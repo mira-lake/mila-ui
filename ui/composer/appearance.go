@@ -27,6 +27,7 @@ type composerPalette struct {
 	session          theme.Tone
 	skill            theme.Tone
 	command          theme.Tone
+	attachment       theme.Tone
 	chipBg           ui.Color
 	chipHoverBg      ui.Color
 	chipBorder       ui.Color
@@ -69,6 +70,7 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool, tagTint theme.Tint)
 		session:          tok.TintTone(tok.Accent.Indigo, tagTint, theme.DefaultTagTintAmount),
 		skill:            tok.TintTone(tok.Accent.Green, tagTint, theme.DefaultTagTintAmount),
 		command:          tok.TintTone(tok.Accent.Teal, tagTint, theme.DefaultTagTintAmount),
+		attachment:       tok.TintTone(tok.Accent.Amber, tagTint, theme.DefaultTagTintAmount),
 		chipBg:           tok.Surface.Base,
 		chipHoverBg:      neutralFace(tok, tok.Surface.Hover),
 		chipBorder:       tok.Border.Control,

@@ -369,6 +369,8 @@ func renderComposerCompletion(c *ui.Context, d *composerCompletionDemo, compactP
 			MaxLines:      maxLines,
 			DisableExpand: compactPreview,
 			Completion:    completionOpts,
+			Dock:          d.dockOptions(),
+			TagTint:       d.tagTint(),
 			OnEditor: func(ed ui.Element) {
 				ed.Bind(&d.editorHandle)
 			},
@@ -398,6 +400,9 @@ func formatStructuredRefLine(ref composer.Reference) string {
 	if ref.Variant != "" {
 		fields = append(fields, "variant: "+ref.Variant)
 	}
+	if ref.FullToken != "" && ref.FullToken != ref.Token {
+		return fmt.Sprintf("%s (%s) -> {%s}", ref.Token, ref.FullToken, strings.Join(fields, ", "))
+	}
 	return fmt.Sprintf("%s -> {%s}", ref.Token, strings.Join(fields, ", "))
 }
 
@@ -416,11 +421,17 @@ composer.Composer(c, &m.Composer, composer.Options{
         Items:                  m.indexedCandidates(prefs),
         Categories:             m.orderedCategories(prefs),
         DisableFolderDrillDown: !prefs.FolderDrillDown,
+        DisableShortRefs:       !prefs.ShortRefs,
         OnSelect:               m.recordMRU,
         OnCommand: func(item composer.CompletionItem, args string) {
             m.runSlashCommand(item.ID, args)
         },
     },
+    Dock: composer.DockOptions{
+        ShowReferences:   prefs.ShowDockRefs,
+        DefaultCollapsed: prefs.DockCollapsed,
+    },
+    TagTint: theme.TintPercent(prefs.TagTintPct),
     OnSubmit: func(ev composer.SubmitEvent) {
         m.sendWithRefs(ev.Text, ev.References)
         m.Composer.ClearDraft()

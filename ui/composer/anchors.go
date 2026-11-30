@@ -169,6 +169,7 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	s.Text = newText
 	s.refs = composercore.ValidateRefs(newText, reconciled)
 	s.lastText = newText
+	s.invalidateDisplaySync()
 	s.setPendingCaret(tokenRuneEnd)
 	return true
 }
@@ -419,6 +420,11 @@ func reconcileTextAndPruneDroppedAnchors(
 	if state == nil {
 		return
 	}
+	prevText := state.lastText
+	var beforeRefs []composercore.TrackedRef
+	if state.Text != prevText && len(state.refs) > 0 {
+		beforeRefs = composercore.CloneTrackedRefs(state.refs)
+	}
 	hasAttachments := false
 	for _, ref := range state.refs {
 		if ref.Trigger == composercore.TriggerAttachment {
@@ -426,14 +432,17 @@ func reconcileTextAndPruneDroppedAnchors(
 			break
 		}
 	}
-	if !hasAttachments {
-		state.reconcileRefsWithCaret(caret)
-		return
-	}
-	beforeRefs := composercore.CloneTrackedRefs(state.refs)
 	state.reconcileRefsWithCaret(caret)
-	if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
-		removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
+	if len(beforeRefs) > len(state.refs) {
+		state.archiveRefsSnapshot(prevText, state.pillProj.Display, beforeRefs)
+	}
+	if state.Text != prevText {
+		state.restoreArchivedRefsIfMatched()
+	}
+	if hasAttachments && len(beforeRefs) > 0 {
+		if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
+			removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
+		}
 	}
 }
 

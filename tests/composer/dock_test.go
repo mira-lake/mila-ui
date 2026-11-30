@@ -11,7 +11,8 @@ import (
 
 func TestComposerMergedDraftDockOrderAndGeometry(t *testing.T) {
 	const draft = "/review @notes.md #model $check"
-	f, tt := setupAttachments(t, 1120, 520, func(f *attachmentFixture) {
+	f, tt := setupAttachments(t, 1160, 520, func(f *attachmentFixture) {
+		f.dock.ShowReferences = true
 		f.state.ReplaceDraft(draft)
 	})
 	before, ok := tt.Find("Send")
@@ -69,7 +70,7 @@ func TestComposerMergedDraftDockOrderAndGeometry(t *testing.T) {
 	if !ok || narrowSend.X+narrowSend.W > 360 {
 		t.Fatalf("narrow send control is outside the card: %+v", narrowSend)
 	}
-	tt.Scroll(32, narrowSend.Y+narrowSend.H/2, 1200, 0)
+	tt.Scroll(72, narrowSend.Y+narrowSend.H/2, 1200, 0)
 	click(t, tt, "Remove check")
 	if f.state.Text != "/review #model" {
 		t.Fatalf("reference at the end of the scrolled dock was not removed: %q", f.state.Text)

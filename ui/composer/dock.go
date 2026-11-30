@@ -24,9 +24,21 @@ type dockOverflowState struct {
 	trackW  float32
 	scrollW float32
 	scopeW  float32
+	toggleW float32
 }
 
 func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, o Options, tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing, reduced bool) {
+	if !state.dockDefaultApplied {
+		state.dockDefaultApplied = true
+		state.lastDefaultCollapsed = o.Dock.DefaultCollapsed
+		if o.Dock.DefaultCollapsed {
+			state.DockCollapsed = true
+		}
+	} else if state.lastDefaultCollapsed != o.Dock.DefaultCollapsed {
+		state.lastDefaultCollapsed = o.Dock.DefaultCollapsed
+		state.DockCollapsed = o.Dock.DefaultCollapsed
+	}
+
 	var images, documents []dropzone.ItemSummary
 	var previews map[string]dropzone.ItemSummary
 	if files != nil && files.Len() > 0 {
@@ -44,8 +56,33 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 			}
 		}
 	}
-	if len(images)+len(documents)+len(state.pastedSnippets)+len(state.draftAttachments)+len(state.refs) == 0 && !preparing {
+	showRefs := o.Dock.ShowReferences
+	visibleRefCount := 0
+	if showRefs {
+		for _, ref := range state.refs {
+			if ref.Trigger != composercore.TriggerAttachment {
+				visibleRefCount++
+			}
+		}
+	}
+	prepCount := 0
+	if preparing {
+		prepCount = 1
+	}
+	visibleCount := len(images) + len(documents) + len(state.pastedSnippets) + len(state.draftAttachments) + visibleRefCount + prepCount
+	if visibleCount == 0 {
 		state.dockScopeOpen = false
+		return
+	}
+
+	collapsed := state.DockCollapsed && !o.Dock.DisableCollapse
+	if collapsed {
+		state.dockScopeOpen = false
+		state.expandedSnippetID = ""
+		c.Key("compact-draft-dock")
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
+			renderDockCollapseToggle(c, state, o, tok, palette, visibleCount, true)
+		})
 		return
 	}
 
@@ -64,6 +101,14 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	dock := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5)
 	ov := ui.Local(dock, "dock-overflow", func() dockOverflowState { return dockOverflowState{} })
 	svc := c.Services()
+	hasToggle := !o.Dock.DisableCollapse
+	if !hasToggle {
+		ov.toggleW = 0
+	}
+	toggleReserve := float32(0)
+	if hasToggle && ov.toggleW > 0 {
+		toggleReserve = ov.toggleW + 5
+	}
 	hasScope := len(state.draftAttachments) > 0 && !o.Disabled && !o.ReadOnly
 	if !hasScope {
 		ov.scopeW = 0
@@ -72,7 +117,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	if hasScope && ov.scopeW > 0 {
 		scopeReserve = ov.scopeW + 5
 	}
-	availNoCue := ov.dockW - scopeReserve
+	availNoCue := ov.dockW - toggleReserve - scopeReserve
 	dock.DrawOver(func(_ *ui.Painter, r ui.Rect) {
 		if math.Abs(float64(r.W-ov.dockW)) > 0.5 {
 			ov.dockW = r.W
@@ -81,6 +126,16 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	})
 
 	dock.Children(func() {
+		if hasToggle {
+			toggleBtn := renderDockCollapseToggle(c, state, o, tok, palette, visibleCount, false)
+			toggleBtn.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+				if math.Abs(float64(r.W-ov.toggleW)) > 0.5 {
+					ov.toggleW = r.W
+					svc.Invalidate()
+				}
+			})
+		}
+
 		c.Key("compact-dock-scroll")
 		scroll := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(compactDockChipHeight + 2).
 			Scrollbars(false).TrackScroll(&state.dockScroll)
@@ -150,11 +205,13 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 				for i, sn := range state.pastedSnippets {
 					trackChip(renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette, reduced))
 				}
-				for i, ref := range state.refs {
-					if ref.Trigger == composercore.TriggerAttachment {
-						continue
+				if showRefs {
+					for i, ref := range state.refs {
+						if ref.Trigger == composercore.TriggerAttachment {
+							continue
+						}
+						trackChip(renderDockReference(c, state, ref, i, armedRefIdx == i, o, tok, palette))
 					}
-					trackChip(renderDockReference(c, state, ref, i, armedRefIdx == i, o, tok, palette))
 				}
 				for _, att := range state.draftAttachments {
 					if att.Kind == "ref" {
@@ -180,6 +237,80 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 			state.dockScopeOpen = false
 		}
 	})
+}
+
+func renderDockCollapseToggle(
+	c *ui.Context,
+	state *State,
+	o Options,
+	tok theme.Tokens,
+	palette composerPalette,
+	visibleCount int,
+	collapsed bool,
+) ui.Element {
+	c.Key("dock-collapse-toggle")
+	if collapsed {
+		tip := i18n.Text(c, "composerDockExpand", map[string]any{"count": visibleCount})
+		btn := ui.ButtonBase(c).Height(compactDockChipHeight).Padding(0, 7).
+			Radius(theme.RadiusControl).Shrink(0).
+			AlignItems(ui.Center).Justify(ui.Center).Gap(4).
+			Label(tip).Tooltip(tip).Expanded(false).Disabled(o.Disabled).KeepFocus().
+			Background(palette.chipBg).Border(1, palette.chipBorder)
+		ink := tok.Text.Secondary
+		if !o.Disabled {
+			btn.Cursor(ui.CursorPointer)
+			if btn.Hovered() || btn.Focused() || btn.Pressed() {
+				btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, palette.chipHoverBorder)
+				ink = tok.Text.Primary
+			}
+		}
+		oledControl(tok, btn, true, false)
+		btn.Children(func() {
+			ui.Icon(c, icons.Paperclip()).Size(12, 12).TextColor(ink).Shrink(0).AccessHidden(true)
+			ui.Text(c, fmt.Sprintf("%d", visibleCount)).
+				FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").LineHeight(1).
+				TextColor(ink).SingleLine().AccessHidden(true)
+		})
+		if !o.Disabled {
+			btn.OnClick(func() {
+				state.DockCollapsed = false
+				if o.Dock.OnCollapsedChange != nil {
+					o.Dock.OnCollapsedChange(false)
+				}
+			})
+		}
+		return btn
+	}
+
+	tip := i18n.Text(c, "composerDockCollapse", nil)
+	btn := ui.ButtonBase(c).Size(22, compactDockChipHeight).
+		Radius(theme.RadiusControl).Shrink(0).
+		AlignItems(ui.Center).Justify(ui.Center).
+		Label(tip).Tooltip(tip).Expanded(true).Disabled(o.Disabled).KeepFocus().
+		Background(ui.Transparent).Border(1, ui.Transparent)
+	ink := tok.Text.Muted
+	if !o.Disabled {
+		btn.Cursor(ui.CursorPointer)
+		if btn.Hovered() || btn.Focused() || btn.Pressed() {
+			btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Control)
+			ink = tok.Text.Primary
+		}
+	}
+	oledControl(tok, btn, false, false)
+	btn.Children(func() {
+		ui.Icon(c, backwardChevron(c.Direction())).Size(12, 12).TextColor(ink).AccessHidden(true)
+	})
+	if !o.Disabled {
+		btn.OnClick(func() {
+			state.DockCollapsed = true
+			state.dockScopeOpen = false
+			state.expandedSnippetID = ""
+			if o.Dock.OnCollapsedChange != nil {
+				o.Dock.OnCollapsedChange(true)
+			}
+		})
+	}
+	return btn
 }
 
 func renderDockOverflowCue(c *ui.Context, state *State, o Options, tok theme.Tokens, ov *dockOverflowState, hidden int) {
@@ -430,6 +561,9 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 			if att.Kind == "ref" {
 				if idx := linkedDraftReferenceIndex(state.refs, att); idx >= 0 {
 					removeTrackedReferenceAt(state, idx)
+					if !o.Completion.DisableShortRefs && shouldShrinkShortRefs(state.refs) {
+						applyShortRefMode(state, true, state.pendingSelStart, state.pendingSelEnd)
+					}
 					state.editorHandle.Focus(c)
 				}
 			}
@@ -490,6 +624,7 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 		spec.removeLabel = i18n.Text(c, "composerCompletionRemoveRef", map[string]any{"label": removeLabel})
 		spec.remove = func() {
 			removeTrackedReferenceAt(state, idx)
+			shrinkShortRefsIfNeeded(state, o, state.pendingSelStart, state.pendingSelEnd)
 			state.editorHandle.Focus(c)
 		}
 	}

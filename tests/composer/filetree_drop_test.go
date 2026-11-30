@@ -55,6 +55,7 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 
 	var moved []filetree.FileTreeActionRequest
 	var submitted []composer.SubmitEvent
+	var selected []composer.Reference
 	readOnly := true
 
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -79,6 +80,11 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 				c.Key("composer")
 				composer.Composer(c, comp, composer.Options{
 					Label: "Prompt",
+					Completion: composer.CompletionOptions{
+						OnSelect: func(ref composer.Reference) {
+							selected = append(selected, ref)
+						},
+					},
 					OnSubmit: func(ev composer.SubmitEvent) {
 						submitted = append(submitted, ev)
 					},
@@ -107,24 +113,26 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	betaConfigRect := ui.Rect{X: betaDir.X, Y: betaDir.Y + betaDir.H + 2, W: betaDir.W, H: betaDir.H}
 
 	// 1. Drag pkg/alpha/config.go into Composer while ReadOnly + AllowExternalDrag.
+	// Short inline refs display the basename by default while preserving full path metadata.
 	dragBetween(tt, alphaConfigRect, promptRect)
-	if !strings.Contains(comp.Text, "Compare") || !strings.Contains(comp.Text, "@pkg/alpha/config.go") {
+	if !strings.Contains(comp.Text, "Compare") || !strings.Contains(comp.Text, "@config.go") {
 		t.Fatalf("first drag did not preserve draft and insert alpha config mention: %q", comp.Text)
 	}
 
 	// 2. Drag pkg/beta/config.go (same basename, different directory) into Composer.
+	// Both references automatically expand to their shortest distinguishing suffix.
 	dragBetween(tt, betaConfigRect, promptRect)
-	if !strings.Contains(comp.Text, "@pkg/beta/config.go") {
-		t.Fatalf("second drag did not insert beta config mention: %q", comp.Text)
+	if !strings.Contains(comp.Text, "@alpha/config.go") || !strings.Contains(comp.Text, "@beta/config.go") {
+		t.Fatalf("second drag did not disambiguate colliding config mentions: %q", comp.Text)
 	}
 
 	// 3. Drag the alpha folder itself into Composer.
 	dragBetween(tt, alphaDir, promptRect)
-	if !strings.Contains(comp.Text, "@pkg/alpha/") {
+	if !strings.Contains(comp.Text, "@alpha/") {
 		t.Fatalf("folder drag did not insert directory mention: %q", comp.Text)
 	}
 
-	// 4. Submit manually and verify full FileRef provenance distinguishes both config.go files and folder.
+	// 4. Submit manually and verify full FileRef provenance and FullToken distinguish both config.go files and folder.
 	click(t, tt, "Prompt")
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	if len(submitted) != 1 {
@@ -134,13 +142,16 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	if len(refs) != 3 {
 		t.Fatalf("expected 3 structured references, got %d: %+v", len(refs), refs)
 	}
-	if refs[0].ID != "alpha-config" || refs[0].Meta["path"] != "pkg/alpha/config.go" || refs[0].Meta["root"] != "/repo" || refs[0].Meta["server"] != "local" {
+	if refs[0].ID != "alpha-config" || refs[0].Token != "@alpha/config.go" || refs[0].FullToken != "@pkg/alpha/config.go" ||
+		refs[0].Meta["path"] != "pkg/alpha/config.go" || refs[0].Meta["root"] != "/repo" || refs[0].Meta["server"] != "local" {
 		t.Fatalf("unexpected ref[0]: %+v", refs[0])
 	}
-	if refs[1].ID != "beta-config" || refs[1].Meta["path"] != "pkg/beta/config.go" || refs[1].Meta["source"] != "workspace" {
+	if refs[1].ID != "beta-config" || refs[1].Token != "@beta/config.go" || refs[1].FullToken != "@pkg/beta/config.go" ||
+		refs[1].Meta["path"] != "pkg/beta/config.go" || refs[1].Meta["source"] != "workspace" {
 		t.Fatalf("unexpected ref[1]: %+v", refs[1])
 	}
-	if refs[2].ID != "dir-alpha" || refs[2].Category != "folder" || refs[2].Meta["directory"] != "true" {
+	if refs[2].ID != "dir-alpha" || refs[2].Token != "@alpha/" || refs[2].FullToken != "@pkg/alpha/" ||
+		refs[2].Category != "folder" || refs[2].Meta["directory"] != "true" {
 		t.Fatalf("unexpected folder ref[2]: %+v", refs[2])
 	}
 
@@ -156,8 +167,12 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 		t.Fatal("missing retry.go row")
 	}
 	dragBetween(tt, retryRect, promptRect)
-	if !strings.Contains(comp.Text, "@pkg/alpha/config.go") || !strings.Contains(comp.Text, "@pkg/alpha/retry.go") {
+	if !strings.Contains(comp.Text, "@config.go") || !strings.Contains(comp.Text, "@retry.go") {
 		t.Fatalf("multi-select drag did not insert both selected files: %q", comp.Text)
+	}
+	if multiRefs := comp.References(); len(multiRefs) != 2 ||
+		multiRefs[0].FullToken != "@pkg/alpha/config.go" || multiRefs[1].FullToken != "@pkg/alpha/retry.go" {
+		t.Fatalf("multi-select drag lost full path tokens: %+v", multiRefs)
 	}
 
 	// 6. Dropping onto an intra-tree folder while writable still dispatches FileTreeMove
@@ -168,6 +183,19 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	if len(moved) != 1 || moved[0].Action != filetree.FileTreeMove || moved[0].Target.ID != "dir-beta" ||
 		len(moved[0].Items) != 2 || moved[0].Items[0].ID != "alpha-config" || moved[0].Items[1].ID != "alpha-retry" {
 		t.Fatalf("intra-tree move broken after filedrag refactor: %+v", moved)
+	}
+
+	// 7. Dragging the exact same file a second time reports the second occurrence's
+	// RuneStart/RuneEnd in OnSelect rather than re-reporting the first occurrence.
+	readOnly = true
+	comp.ClearDraft()
+	selected = nil
+	tt.ClickAt(alphaConfigRect.X+alphaConfigRect.W/2, alphaConfigRect.Y+alphaConfigRect.H/2)
+	tt.Frame()
+	dragBetween(tt, alphaConfigRect, promptRect)
+	dragBetween(tt, alphaConfigRect, promptRect)
+	if len(selected) != 2 || selected[0].RuneStart == selected[1].RuneStart || selected[1].RuneStart <= selected[0].RuneEnd {
+		t.Fatalf("second drop of same file reported wrong OnSelect spans: %+v (text=%q)", selected, comp.Text)
 	}
 }
 

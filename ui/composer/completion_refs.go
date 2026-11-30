@@ -17,6 +17,7 @@ func toPublicReference(ref composercore.TrackedRef) Reference {
 		Trigger:   fromCoreTriggerKind(ref.Trigger),
 		Category:  ref.Category,
 		Token:     ref.Token,
+		FullToken: ref.FullToken,
 		Label:     ref.Label,
 		Subtitle:  ref.Subtitle,
 		Variant:   ref.Variant,
@@ -48,6 +49,7 @@ func restoreTrackedReferences(text string, refs []Reference) []composercore.Trac
 			Trigger:   toCoreTriggerKind(r.Trigger),
 			Category:  r.Category,
 			Token:     r.Token,
+			FullToken: r.FullToken,
 			Label:     r.Label,
 			Subtitle:  r.Subtitle,
 			Variant:   strings.TrimSpace(r.Variant),
@@ -59,29 +61,22 @@ func restoreTrackedReferences(text string, refs []Reference) []composercore.Trac
 	return composercore.ValidateRefs(text, tracked)
 }
 
-func buildHighlightRanges(
-	text string,
-	refs []composercore.TrackedRef,
-	items []CompletionItem,
-	selectedCmd *CompletionItem,
+func buildHighlightRangesFromProjection(
+	proj composercore.PillProjection,
 	palette composerPalette,
 ) []ui.TextRange {
-	if text == "" {
+	if len(proj.Spans) == 0 {
 		return nil
 	}
-	spans := composercore.ComputeHighlights(text, refs, commandHighlightLookup(items, selectedCmd))
-	if len(spans) == 0 {
-		return nil
-	}
-	ranges := make([]ui.TextRange, 0, len(spans))
-	for _, sp := range spans {
-		if sp.RuneEnd <= sp.RuneStart {
+	ranges := make([]ui.TextRange, 0, len(proj.Spans))
+	for _, sp := range proj.Spans {
+		if sp.TokenDisplayRuneEnd <= sp.TokenDisplayRuneStart {
 			continue
 		}
 		col, weight := semanticSpanStyle(sp.Kind, sp.Category, palette)
 		ranges = append(ranges, ui.TextRange{
-			Start:  sp.RuneStart,
-			End:    sp.RuneEnd,
+			Start:  sp.TokenDisplayRuneStart,
+			End:    sp.TokenDisplayRuneEnd,
 			Color:  col,
 			Weight: weight,
 		})
@@ -111,12 +106,15 @@ func referenceTone(kind composercore.TriggerKind, category string, palette compo
 	case composercore.TriggerAttachment:
 		if strings.EqualFold(category, "paste") {
 			return theme.Tone{
-				Text:    palette.pasteAccent,
-				Surface: palette.chipBg,
-				Border:  palette.chipBorder,
+				Text:           palette.pasteAccent,
+				Mark:           palette.model.Mark,
+				Surface:        palette.model.Surface,
+				SurfaceHover:   palette.model.SurfaceHover,
+				SurfacePressed: palette.model.SurfacePressed,
+				Border:         palette.model.Border,
 			}
 		}
-		return palette.mention
+		return palette.attachment
 	default:
 		return palette.mention
 	}
@@ -212,7 +210,7 @@ func handleAtomicRefDeleteKey(
 	if len(state.refs) == 0 {
 		return false
 	}
-	liveText := k.Text()
+	liveText := liveCanonicalKeyText(k, state)
 	if liveText != state.Text {
 		return false
 	}
@@ -230,11 +228,12 @@ func handleAtomicRefDeleteKey(
 		}
 		before := composercore.CloneTrackedRefs(state.refs)
 		removeTrackedReferenceAt(state, idx)
+		shrinkShortRefsIfNeeded(state, o, state.pendingSelStart, state.pendingSelEnd)
 		if dropped := collectDroppedAttachmentRefs(before, state.refs); len(dropped) > 0 {
 			removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
 		}
 		state.dismissDraftPreview()
-		k.SetText(state.Text)
+		commitCanonicalKeyText(k, state, o)
 		return true
 	}
 
@@ -293,13 +292,89 @@ func removeTrackedReferenceAt(state *State, idx int) {
 	if target.Trigger == composercore.TriggerCommand && target.ByteStart == 0 {
 		state.selectedCommand = nil
 	}
+	state.archiveRefsSnapshot(state.Text, state.pillProj.Display, state.refs)
 	state.Text = newText
 	state.lastText = newText
 	state.refs = composercore.ValidateRefs(newText, remaining)
+	state.invalidateDisplaySync()
 	state.setPendingCaret(utf8.RuneCountInString(newText[:start]))
 }
 
+func hasCanonicalFullTokens(refs []composercore.TrackedRef) bool {
+	for _, r := range refs {
+		if r.FullToken != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func shouldShrinkShortRefs(refs []composercore.TrackedRef) bool {
+	for _, r := range refs {
+		if r.FullToken != "" && r.Token != composercore.ShortenToken(r.Trigger, composercore.CanonicalFullToken(r), r.Variant) {
+			return true
+		}
+	}
+	return false
+}
+
+func shrinkShortRefsIfNeeded(state *State, o Options, selStart, selEnd int) bool {
+	if state == nil || o.Completion.DisableShortRefs || !shouldShrinkShortRefs(state.refs) {
+		return false
+	}
+	return applyShortRefMode(state, true, selStart, selEnd)
+}
+
+func applyShortRefMode(state *State, shortMode bool, selStart, selEnd int) bool {
+	if state == nil || len(state.refs) == 0 || state.Text == "" {
+		return false
+	}
+	newText, newRefs, newSelStart, newSelEnd, changed := composercore.RewriteRefTokens(
+		state.Text, state.refs, shortMode, selStart, selEnd,
+	)
+	if !changed {
+		return false
+	}
+	state.Text = newText
+	state.lastText = newText
+	state.refs = newRefs
+	state.invalidateDisplaySync()
+	state.setPendingSelection(newSelStart, newSelEnd)
+	return true
+}
+
 func formatReferenceTooltip(ref composercore.TrackedRef) string {
+	full := composercore.CanonicalFullToken(ref)
+	shortened := full != "" && full != ref.Token
+	if shortened {
+		displayFull := full
+		if ref.Trigger == composercore.TriggerMention {
+			displayFull = strings.TrimPrefix(displayFull, "@")
+		}
+		parts := make([]string, 0, 2+len(ref.Meta))
+		parts = append(parts, displayFull)
+		if ref.Variant != "" && !strings.HasSuffix(displayFull, "("+ref.Variant+")") {
+			parts = append(parts, ref.Variant)
+		}
+		if len(ref.Meta) > 0 {
+			keys := make([]string, 0, len(ref.Meta))
+			for k := range ref.Meta {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				v := strings.TrimSpace(ref.Meta[k])
+				if v == "" {
+					continue
+				}
+				if k == "path" && (v == displayFull || strings.TrimRight(v, "/\\") == strings.TrimRight(displayFull, "/\\")) {
+					continue
+				}
+				parts = append(parts, k+": "+v)
+			}
+		}
+		return strings.Join(parts, " · ")
+	}
 	parts := make([]string, 0, 4+len(ref.Meta))
 	if ref.Label != "" {
 		parts = append(parts, ref.Label)

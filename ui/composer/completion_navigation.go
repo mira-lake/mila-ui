@@ -13,14 +13,16 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		return false
 	}
 
-	liveText := k.Text()
+	liveText := liveCanonicalKeyText(k, state)
 	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {
 		state.completionOpen = false
 		state.completionWasOpen = false
 		return false
 	}
 
-	return navigateCompletion(k, state, o, session, liveText, k.SetText)
+	return navigateCompletion(k, state, o, session, liveText, func(_ string) {
+		commitCanonicalKeyText(k, state, o)
+	})
 }
 
 func (session *completionSession) navigateChooser(k ui.TextKey, state *State, o Options) bool {
@@ -313,13 +315,34 @@ func applyCompletionSelection(
 
 	newText, newCaret, ref := composercore.ApplyCompletion(currentText, trig, candidate, chosenVariant)
 	nextRefs := shiftRefsForCompletion(state.refs, trig.ByteStart, replaceEnd, len(newText)-len(currentText))
+	insertedIdx := -1
 	if ref.Token != "" {
 		nextRefs = append(nextRefs, ref)
 	}
 
+	validated := composercore.ValidateRefs(newText, nextRefs)
+	if !o.Completion.DisableShortRefs && len(validated) > 0 {
+		if rewritten, rewrittenRefs, cStart, _, changed := composercore.RewriteRefTokens(
+			newText, validated, true, newCaret, newCaret,
+		); changed {
+			newText = rewritten
+			validated = rewrittenRefs
+			newCaret = cStart
+		}
+	}
+	if ref.Token != "" {
+		for i, candidateRef := range validated {
+			if candidateRef.ID == ref.ID && candidateRef.Trigger == ref.Trigger &&
+				composercore.CanonicalFullToken(candidateRef) == composercore.CanonicalFullToken(ref) &&
+				candidateRef.RuneEnd <= newCaret {
+				insertedIdx = i
+			}
+		}
+	}
+
 	state.Text = newText
 	state.lastText = newText
-	state.refs = composercore.ValidateRefs(newText, nextRefs)
+	state.refs = validated
 	if (m.item.Trigger == TriggerCommand || trig.Kind == composercore.TriggerCommand) && m.item.ReplaceTrigger == 0 {
 		itemCopy := m.item
 		itemCopy.Meta = composercore.CloneMeta(m.item.Meta)
@@ -332,6 +355,10 @@ func applyCompletionSelection(
 	}
 
 	if ref.Token != "" && o.Completion.OnSelect != nil {
-		o.Completion.OnSelect(toPublicReference(ref))
+		selectedRef := ref
+		if insertedIdx >= 0 && insertedIdx < len(validated) {
+			selectedRef = validated[insertedIdx]
+		}
+		o.Completion.OnSelect(toPublicReference(selectedRef))
 	}
 }

@@ -438,7 +438,7 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) boo
 	}
 
 	// Preserve any same-frame edits in the native editor before snapshotting.
-	if live := k.Text(); live != state.Text {
+	if live := liveCanonicalKeyText(k, state); live != state.Text {
 		state.Text = live
 		state.reconcileRefsWithCaret(-1)
 	}

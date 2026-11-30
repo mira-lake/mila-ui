@@ -103,10 +103,8 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	state.activeFiles = files
 	state.mountedFiles = o.Attachments.Files
 
-	// Reconcile tracked references against any external text edits before building the editor.
-	if state.Text != state.lastText {
-		reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
-	}
+	// Reconcile tracked references against any native editor or external text edits before building the editor.
+	syncCanonicalFromEditor(state, files, o)
 
 	// Keep active draft slot within the configured slot limit.
 	state.syncDraftBox(o.DraftBox)
@@ -426,14 +424,14 @@ func handleTextKey(
 		}
 		if state.HasActiveCheckout() && !o.Disabled && !o.ReadOnly {
 			if state.CancelCheckout() {
-				k.SetText(state.Text)
+				commitCanonicalKeyText(k, state, o)
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
 				}
 				return true
 			}
 		}
-		if !o.Disabled && !o.ReadOnly && k.Text() == state.Text {
+		if !o.Disabled && !o.ReadOnly && liveCanonicalKeyText(k, state) == state.Text {
 			effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
 			if armed := selectedTrackedRefIndex(state.refs, effStart, effEnd); armed >= 0 {
 				state.setPendingCaret(refEscapeCaret(state.Text, state.refs[armed]))
@@ -448,7 +446,7 @@ func handleTextKey(
 			return true
 		}
 		if status == StatusStreaming && !o.Disabled && o.OnStop != nil &&
-			o.EscapeStop != EscapeStopOff && strings.TrimSpace(k.Text()) == "" {
+			o.EscapeStop != EscapeStopOff && strings.TrimSpace(liveCanonicalKeyText(k, state)) == "" {
 			switch o.EscapeStop {
 			case EscapeStopSingle:
 				state.lastEscapeStopAt = time.Time{}
@@ -473,10 +471,10 @@ func handleTextKey(
 		sendMode = &override
 	}
 	if sendMode != nil || isSubmitKey(k, o.SubmitShortcut) {
-		current := k.Text()
+		current := liveCanonicalKeyText(k, state)
 		state.clearDraftPreviewImmediate()
 		if submitText(current, sendMode) && state.Text != current {
-			k.SetText(state.Text)
+			commitCanonicalKeyText(k, state, o)
 		}
 		return true
 	}

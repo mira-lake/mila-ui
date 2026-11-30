@@ -140,6 +140,28 @@ type triggerSignature struct {
 	rawQuery  string
 }
 
+// DockOptions configures the compact attachment and reference dock inside the
+// composer's bottom toolbar. By default, file, image, pasted snippet, and
+// lightweight draft attachments stay visible in the dock, duplicated inline
+// completion reference chips are omitted, and the dock starts expanded with a
+// leading collapse/expand toggle button.
+type DockOptions struct {
+	// ShowReferences displays bottom dock chips for inline completion references
+	// ('@', '#', '$', and '/') alongside attachments. When false (the default),
+	// completion references appear only as styled inline pills in the editor.
+	ShowReferences bool
+	// DefaultCollapsed starts the dock folded into its compact leading count
+	// button. Changing DefaultCollapsed from host settings updates the live
+	// dock state immediately while still allowing manual click toggles.
+	DefaultCollapsed bool
+	// DisableCollapse hides the leading collapse/expand toggle button and keeps
+	// visible dock items expanded inline.
+	DisableCollapse bool
+	// OnCollapsedChange runs when the user toggles the dock's collapsed state
+	// via the leading toolbar button.
+	OnCollapsedChange func(collapsed bool)
+}
+
 // State holds caller-retained editing and UI state for one composer instance.
 // Retain one State per object and window. A zero-value State is ready to use.
 // Call Close when discarding a State that used default implicit attachments
@@ -150,6 +172,7 @@ type State struct {
 	SendMode      SendMode
 	PlanMode      bool
 	Expanded      bool
+	DockCollapsed bool
 	PinnedActions []string
 
 	draftBox        draftBoxState
@@ -158,11 +181,30 @@ type State struct {
 	execState       ExecutionState
 	editorHandle    ui.Handle
 	editorLines     ui.TextLines
+	editorScroll    ui.ScrollState
+	editorText      string
+	lastEditorText  string
+	pillProj        composercore.PillProjection
+	pillProjKey     pillProjCacheKey
+	pillProjValid   bool
+	wasComposing    bool
+	lastDispCaret   int
+	pendingCut      bool
+	pendingCutStart int
+	pendingCutEnd   int
+	refArchive      []refArchiveEntry
+	inlinePills     inlinePillState
 	hasPendingSel   bool
 	pendingSelStart int
 	pendingSelEnd   int
 	lastSelStart    int
 	lastSelEnd      int
+
+	shortRefsSeen        bool
+	lastDisableShortRefs bool
+	shortRefSyncNeeded   bool
+	dockDefaultApplied   bool
+	lastDefaultCollapsed bool
 
 	lastText            string
 	chooserKind         TriggerKind
@@ -238,6 +280,33 @@ func NewState() *State {
 	return &State{}
 }
 
+// EditorScroll returns a snapshot of the native composer editor's current
+// vertical scroll state. Hosts that inspect editor scroll boundaries inside
+// OnEditor can read this snapshot without replacing the editor's TrackScroll
+// binding.
+func (s *State) EditorScroll() ui.ScrollState {
+	if s == nil {
+		return ui.ScrollState{}
+	}
+	return s.editorScroll
+}
+
+// TextSelection returns the current selection or caret position as canonical
+// Unicode rune offsets into State.Text, independent of any visual inline pill
+// spacing inside the native editor buffer.
+func (s *State) TextSelection() (start, end int) {
+	if s == nil {
+		return 0, 0
+	}
+	if s.hasPendingSel {
+		if s.pendingSelStart <= s.pendingSelEnd {
+			return s.pendingSelStart, s.pendingSelEnd
+		}
+		return s.pendingSelEnd, s.pendingSelStart
+	}
+	return s.lastSelStart, s.lastSelEnd
+}
+
 // AttachmentData returns a cloned copy of the in-memory bytes stored for the
 // internally owned attachment matching id (when AttachmentOptions.Files is nil).
 // It returns nil, false when the item is missing or holds no in-memory bytes.
@@ -279,6 +348,10 @@ func (s *State) retireTransientUI() {
 	s.execState.Close()
 	s.dockScopeOpen = false
 	s.expandedSnippetID = ""
+	s.inlinePills.reset()
+	s.wasComposing = false
+	s.pendingCut = false
+	s.lastDispCaret = -1
 	s.invalidateAttachmentViewer()
 	s.dragActive = false
 	s.fileRefDragActive = false
@@ -316,6 +389,12 @@ func (s *State) Close() {
 	}
 	s.pastedSnippets = nil
 	s.attachmentAnchors = nil
+	s.editorText = ""
+	s.lastEditorText = ""
+	s.pillProj = composercore.PillProjection{}
+	s.pillProjKey = pillProjCacheKey{}
+	s.pillProjValid = false
+	s.refArchive = nil
 	s.knownFileIDs = nil
 	s.knownFilesSynced = false
 	s.pendingFileAnchors = nil
@@ -334,6 +413,8 @@ func (s *State) Close() {
 	s.draftAttachments = nil
 	s.draftExcludedIDs = nil
 	s.dockScroll = ui.ScrollState{}
+	s.editorScroll = ui.ScrollState{}
+	s.inlinePills = inlinePillState{}
 	s.draftBox = draftBoxState{}
 }
 
@@ -474,6 +555,7 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	}
 	s.refs = composercore.ReconcileRefsAfterEdit(oldText, s.Text, caretPos, s.refs)
 	s.lastText = s.Text
+	s.invalidateDisplaySync()
 	s.setPendingCaret(caretPos)
 	return true
 }
@@ -580,6 +662,7 @@ type Options struct {
 	Voice              VoiceOptions
 	Completion         CompletionOptions
 	Attachments        AttachmentOptions
+	Dock               DockOptions
 	Toolbar            ToolbarOptions
 	// TagTint scales the semantic color concentration of inline references,
 	// commands, skills and attachment anchors from 0% neutral monochrome to

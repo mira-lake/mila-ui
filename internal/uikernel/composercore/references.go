@@ -10,12 +10,15 @@ import (
 )
 
 // TrackedRef binds an inserted completion token in a draft to its candidate's
-// structured metadata and current text offsets.
+// structured metadata and current text offsets. FullToken records the canonical
+// unshortened token (with trigger prefix and variant) when Token displays a
+// compact short name inline.
 type TrackedRef struct {
 	ID        string
 	Trigger   TriggerKind
 	Category  string
 	Token     string
+	FullToken string
 	Label     string
 	Subtitle  string
 	Variant   string

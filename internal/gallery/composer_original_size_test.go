@@ -120,7 +120,7 @@ func TestComposerOriginalSizeEscape(t *testing.T) {
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
 	send := originalSizeBounds(t, tt, "Send")
-	tt.Scroll(48, send.Y+send.H/2, 500, 0)
+	tt.Scroll(96, send.Y+send.H/2, 500, 0)
 	clickOriginalSize(t, tt, "Preview pasted text (14 lines)")
 	if !tt.HasText("Restore to editor") {
 		t.Fatal("pasted card popover did not open")

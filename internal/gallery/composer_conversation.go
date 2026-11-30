@@ -352,6 +352,8 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 		DraftBox:           d.preferences.draftBoxOptions(),
 		MinLines:           2, MaxLines: maxLines, DisableExpand: compact,
 		ReduceMotion: compact, Voice: d.voice.options(c), Completion: completion,
+		Dock:    d.preferences.dockOptions(),
+		TagTint: d.preferences.tagTint(),
 		Attachments: composer.AttachmentOptions{
 			Enabled:                  true,
 			Files:                    d.toolbar.Files,
@@ -405,13 +407,16 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 		},
 		OnEditor: func(el ui.Element) {
 			d.composing = el.Composing()
+			d.draftScroll = d.toolbar.Composer.EditorScroll()
 			if !compact {
-				el.TrackScroll(&d.draftScroll).HandleInput(func(ev ui.InputEvent) bool {
+				el.HandleInput(func(ev ui.InputEvent) bool {
+					scroll := d.toolbar.Composer.EditorScroll()
+					d.draftScroll = scroll
 					// Keep wheel input in the draft at the native editor's
 					// scroll limits. Inside them MyGo scrolls the editor.
 					return ev.Kind == ui.InputScroll && ev.Mods == 0 &&
-						((ev.DY < 0 && d.draftScroll.Y <= 0) ||
-							(ev.DY > 0 && d.draftScroll.Y >= d.draftScroll.MaxY))
+						((ev.DY < 0 && scroll.Y <= 0) ||
+							(ev.DY > 0 && scroll.Y >= scroll.MaxY))
 				})
 			}
 		},

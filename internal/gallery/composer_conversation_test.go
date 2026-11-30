@@ -67,7 +67,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	// Scroll down inside the unified 6-card dialog to Card 5 (WorkingBar) and toggle shared WorkingBar settings.
-	d.settingsScroll.Y = 1600
+	d.settingsScroll.Y = 1900
 	tt.Frame()
 	clickComposerSelect(t, tt, "Activity mark")
 	clickOriginalSize(t, tt, "Fluid Orb")

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
+	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -374,6 +376,76 @@ func renderComposerCompletionSettingsSection(c *ui.Context, d *composerInputPref
 		ResetLabel:    composerSettingsCopy(locale, "Reset"),
 		OnReset:       d.resetCompletionDefaults,
 	}, func(s *settings.Scope) {
+		s.Row(c.Key("short-refs-toggle"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "ShortRefsTitle"),
+			Description: composerSettingsCopy(locale, "ShortRefsDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Tag()),
+			Modified:    !d.ShortRefs,
+			OnReset:     func() { d.ShortRefs = true },
+		}, func() {
+			c.Key("short-refs-switch")
+			toggle.Switch(c, &d.ShortRefs, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "ShortRefsTitle"),
+			})
+		})
+
+		s.Row(c.Key("dock-refs-toggle"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "DockRefsTitle"),
+			Description: composerSettingsCopy(locale, "DockRefsDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.PanelBottom()),
+			Modified:    d.ShowDockRefs,
+			OnReset:     func() { d.ShowDockRefs = false },
+		}, func() {
+			c.Key("dock-refs-switch")
+			toggle.Switch(c, &d.ShowDockRefs, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "DockRefsTitle"),
+			})
+		})
+
+		s.Row(c.Key("dock-collapsed-toggle"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "DockCollapsedTitle"),
+			Description: composerSettingsCopy(locale, "DockCollapsedDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Paperclip()),
+			Modified:    d.DockCollapsed,
+			OnReset:     func() { d.DockCollapsed = false },
+		}, func() {
+			c.Key("dock-collapsed-switch")
+			toggle.Switch(c, &d.DockCollapsed, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "DockCollapsedTitle"),
+			})
+		})
+
+		defaultTint := float64(theme.DefaultTagTintPercent)
+		liveTint := d.TagTintEdit.Preview(d.TagTintPct)
+		s.Row(c.Key("tag-tint-slider"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "TagTintTitle"),
+			Description: composerSettingsCopy(locale, "TagTintDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Palette()),
+			Modified:    math.Round(liveTint) != math.Round(defaultTint),
+			OnReset:     func() { d.TagTintPct = defaultTint },
+		}, func() {
+			scaleInk := theme.TokensFor(c.Theme()).Text.Muted
+			ui.Column(c).Width(216).MaxWidthPercent(100).Gap(4).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Box(c).Grow(1).MinWidth(0).Children(func() {
+						d.TagTintEdit.ElasticSlider(c.Key("tag-tint-control"), &d.TagTintPct, 0, 100, slider.ElasticSliderOptions{
+							Label: composerSettingsCopy(locale, "TagTintTitle"),
+							Step:  5,
+							Slim:  true,
+						})
+					})
+					ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(liveTint)))).
+						FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
+						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).SingleLine().Shrink(0)
+				})
+				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+				})
+			})
+		})
+
 		s.Row(c.Key("mention-order"), settings.RowOptions{
 			Title:       composerSettingsCopy(locale, "MentionOrderTitle"),
 			Description: composerSettingsCopy(locale, "MentionOrderDesc"),
@@ -743,6 +815,8 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				MinLines:           2,
 				MaxLines:           6,
 				Completion:         d.completionOptions(locale, composerCompletionItems(locale)),
+				Dock:               d.dockOptions(),
+				TagTint:            d.tagTint(),
 				Attachments: composer.AttachmentOptions{
 					Enabled:                  true,
 					Files:                    d.Files,
@@ -875,6 +949,11 @@ composer.Composer(c, &m.Composer, composer.Options{
         DisableLongPasteCollapse: m.prefs.DisableLongPasteCollapse,
         InlineAnchors:            m.prefs.InlineAnchors,
     },
+    Dock: composer.DockOptions{
+        ShowReferences:   m.prefs.ShowDockRefs,
+        DefaultCollapsed: m.prefs.DockCollapsed,
+    },
+    TagTint:    theme.TintPercent(m.prefs.TagTintPct),
     Completion: m.prefs.CompletionOptions(m.Candidates),
     OnSubmit:   m.sendMessage,
     OnStop:     m.stopTurn,

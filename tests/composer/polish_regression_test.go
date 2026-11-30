@@ -328,7 +328,7 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 	})
 
 	t.Run("clipped_edge_with_both_centers_visible_uses_unnumbered_scroll_affordance", func(t *testing.T) {
-		f, tt := setupAttachments(t, 320, 420, func(f *attachmentFixture) {
+		f, tt := setupAttachments(t, 348, 420, func(f *attachmentFixture) {
 			f.state.ReplaceDraft("two wide chips")
 		})
 		f.files.AddCandidates([]dropzone.Candidate{
