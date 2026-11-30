@@ -310,17 +310,12 @@ func paintMorphCheck(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32,
 	p.StrokePath(scratch, sw, mark)
 }
 
-func morphContrastColor(ink ui.Color, t *ui.Theme) ui.Color {
-	if t == nil {
-		return ui.Color{}
-	}
-	fill := morphRGBA(ink)
-	if t.Background.A > 0 {
-		fill = morphBlendOver(fill, morphRGBA(t.Background))
-	}
-	fillLum := morphRGBLuminance(fill)
+var (
+	morphFallbackLight = ui.LightTheme().Background
+	morphFallbackDark  = ui.LightTheme().Text
+)
 
-	candidates := [3]ui.Color{t.Background, t.Text, t.Surface}
+func morphBestContrast(fill [4]uint8, fillLum float64, candidates []ui.Color) ui.Color {
 	var best ui.Color
 	bestRatio := float64(-1)
 	for _, cand := range candidates {
@@ -340,6 +335,23 @@ func morphContrastColor(ink ui.Color, t *ui.Theme) ui.Color {
 		}
 	}
 	return best
+}
+
+func morphContrastColor(ink ui.Color, t *ui.Theme) ui.Color {
+	fill := morphRGBA(ink)
+	if t != nil && t.Background.A > 0 {
+		fill = morphBlendOver(fill, morphRGBA(t.Background))
+	}
+	fillLum := morphRGBLuminance(fill)
+
+	if t != nil {
+		candidates := [3]ui.Color{t.Background, t.Text, t.Surface}
+		if best := morphBestContrast(fill, fillLum, candidates[:]); best.A > 0 {
+			return best
+		}
+	}
+	fallback := [2]ui.Color{morphFallbackLight, morphFallbackDark}
+	return morphBestContrast(fill, fillLum, fallback[:])
 }
 
 func morphRGBA(c ui.Color) [4]uint8 {

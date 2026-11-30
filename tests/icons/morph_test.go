@@ -618,6 +618,77 @@ func TestMorphThemesDPIAndCheckmarkContrast(t *testing.T) {
 			t.Fatalf("transparent-background theme dropped MorphCheck checkmark (changed=%d maxDelta=%d)", changed, maxDelta)
 		}
 	})
+
+	// Theme with all three candidate colors transparent (Background, Text, Surface
+	// all zero alpha): PaintMorph(MorphCheck) must fall back to white/black by
+	// fill luminance so the checkmark stays clearly visible for both dark and light ink.
+	t.Run("all_transparent_theme_candidates_fallback", func(t *testing.T) {
+		emptyTheme := &ui.Theme{}
+		for _, tc := range []struct {
+			name    string
+			ink     ui.Color
+			wantMax bool // true expects bright/white checkmark, false expects dark/black
+		}{
+			{"dark_ink_gets_white_mark", ui.RGB(20, 24, 30), true},
+			{"light_ink_gets_black_mark", ui.RGB(235, 240, 248), false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				checkOn := renderThemeIconScaled(t, emptyTheme, 24, 1, func(c *ui.Context) {
+					ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+						icons.PaintMorph(p, r, icons.MorphCheck, 1, tc.ink)
+					})
+				})
+				solidBox := renderThemeIconScaled(t, emptyTheme, 24, 1, func(c *ui.Context) {
+					ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+						p.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 16, H: 16}, tc.ink, 4)
+						p.Stroke(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 16, H: 16}, tc.ink, 4, 2)
+					})
+				})
+				changed, maxDelta, _ := pixelDiffStats(solidBox, checkOn)
+				if changed < 10 || maxDelta < 180 {
+					t.Fatalf("%s: checkmark not clearly visible (changed=%d maxDelta=%d)", tc.name, changed, maxDelta)
+				}
+				// Inspect only the actual checkmark stroke pixels (pixels inside the solid
+				// checkbox interior that diverge from solidBox) so dark outer background pixels
+				// can never produce a false positive on the light-ink dark-mark check.
+				absDelta := func(a, b uint8) int {
+					if a > b {
+						return int(a - b)
+					}
+					return int(b - a)
+				}
+				strokeCount := 0
+				strokeMinR := uint8(255)
+				strokeMaxR := uint8(0)
+				for y := 6; y < 18; y++ {
+					for x := 6; x < 18; x++ {
+						p := checkOn.RGBAAt(x, y)
+						s := solidBox.RGBAAt(x, y)
+						dr := absDelta(p.R, s.R)
+						dg := absDelta(p.G, s.G)
+						db := absDelta(p.B, s.B)
+						if max(dr, max(dg, db)) >= 100 {
+							strokeCount++
+							strokeMinR = min(strokeMinR, p.R)
+							strokeMaxR = max(strokeMaxR, p.R)
+						}
+					}
+				}
+				if strokeCount < 10 {
+					t.Fatalf("%s: expected >= 10 high-contrast checkmark stroke pixels, got %d", tc.name, strokeCount)
+				}
+				if tc.wantMax {
+					if strokeMaxR < 220 {
+						t.Fatalf("%s: expected light fallback checkmark stroke (max R>=220), got max R=%d", tc.name, strokeMaxR)
+					}
+				} else {
+					if strokeMinR > 35 || strokeMaxR >= 200 {
+						t.Fatalf("%s: expected dark fallback checkmark stroke (min R<=35, max R<200), got R in [%d, %d]", tc.name, strokeMinR, strokeMaxR)
+					}
+				}
+			})
+		}
+	})
 }
 
 func TestMorphHostButtonCompositionAndVariantChange(t *testing.T) {

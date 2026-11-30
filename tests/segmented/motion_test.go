@@ -295,3 +295,203 @@ func TestSegmentedRestingFaceFollowsAppearance(t *testing.T) {
 		})
 	}
 }
+
+func TestSegmentedStillGateWindowBackgroundHiddenAndAncestorDisabled(t *testing.T) {
+	selected := "a"
+	ancestorDisabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Disabled(ancestorDisabled).Children(func() {
+			c.Key("choice")
+			segmented.Segmented(c, &selected, []segmented.SegmentOption{
+				{ID: "a", Label: "Day"},
+				{ID: "b", Label: "Week"},
+				{ID: "c", Label: "Month"},
+			}, segmented.Options{Label: "Motion"})
+		})
+	}, 520, 160)
+
+	// 1. Foreground selection change slides smoothly.
+	aBox := radioMotionBounds(t, tt, "Day")
+	bBox := radioMotionBounds(t, tt, "Week")
+	cBox := radioMotionBounds(t, tt, "Month")
+	startX := segmentedFaceCenter(t, tt)
+	if err := tt.Click("Week"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.FramePending() {
+		t.Fatal("foreground selection change must schedule sliding animation")
+	}
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	midX := segmentedFaceCenter(t, tt)
+	if midX <= startX+2 || midX >= float64(bBox.X+bBox.W/2)-2 {
+		t.Fatalf("expected foreground thumb in flight between %.1f and %.1f, got %.1f", startX, float64(bBox.X+bBox.W/2), midX)
+	}
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("foreground thumb did not settle")
+	}
+
+	// 2. Window inactive: mutating *selected schedules zero frames; returning active lands at target with zero frames.
+	tt.SetWindowActive(false)
+	tt.Frame()
+	selected = "c"
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("selection change while window is inactive must not schedule frames")
+	}
+	tt.SetWindowActive(true)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("returning to active window after inactive selection change must not schedule frames")
+	}
+	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(cBox.X+cBox.W/2)) > 2 {
+		t.Fatalf("thumb after returning active = %.1f, want %.1f", got, float64(cBox.X+cBox.W/2))
+	}
+
+	// 3. Window hidden: mutating *selected schedules zero frames; revealing window lands at target with zero frames.
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	selected = "a"
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("selection change while window is hidden must not schedule frames")
+	}
+	tt.SetWindowHidden(false)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("revealing window after hidden selection change must not schedule frames")
+	}
+	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(aBox.X+aBox.W/2)) > 2 {
+		t.Fatalf("thumb after revealing hidden window = %.1f, want %.1f", got, float64(aBox.X+aBox.W/2))
+	}
+
+	// 4. Ancestor disabled: mutating *selected schedules zero frames; re-enabling schedules zero frames and lands at target.
+	ancestorDisabled = true
+	tt.Frame()
+	selected = "b"
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("selection change under disabled ancestor must not schedule frames")
+	}
+	ancestorDisabled = false
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("re-enabling ancestor after disabled selection change must not schedule frames")
+	}
+	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(bBox.X+bBox.W/2)) > 2 {
+		t.Fatalf("thumb after ancestor re-enable = %.1f, want %.1f", got, float64(bBox.X+bBox.W/2))
+	}
+}
+
+func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
+	selected := "a"
+	earlyDisabled := false
+	lateDisabled := true
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		parent := ui.Column(c).Fill().Padding(16).Disabled(earlyDisabled).DimDisabled(false)
+		parent.Children(func() {
+			c.Key("choice")
+			segmented.Segmented(c, &selected, []segmented.SegmentOption{
+				{ID: "a", Label: "Day"},
+				{ID: "b", Label: "Week"},
+				{ID: "c", Label: "Month"},
+			}, segmented.Options{Label: "Motion"})
+		})
+		if lateDisabled {
+			parent.Disabled(true)
+		}
+	}, 520, 160)
+
+	aBox := radioMotionBounds(t, tt, "Day")
+	bBox := radioMotionBounds(t, tt, "Week")
+	cBox := radioMotionBounds(t, tt, "Month")
+	if tt.FramePending() {
+		t.Fatal("initial late-disabled mount must settle without pending frames")
+	}
+
+	// 1. Steady-state late disabled: mutating *selected schedules zero frames and places thumb immediately.
+	selected = "b"
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("selection change under late-disabled ancestor must not schedule frames")
+	}
+	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(bBox.X+bBox.W/2)) > 2 {
+		t.Fatalf("late-disabled thumb = %.1f, want %.1f", got, float64(bBox.X+bBox.W/2))
+	}
+
+	// 2. Lift late disabled: settles with zero pending frames and restores normal sliding animation.
+	lateDisabled = false
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("lifting late-disabled must settle without pending frames")
+	}
+	if err := tt.Click("Month"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.FramePending() {
+		t.Fatal("selection after lifting late-disabled must animate")
+	}
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame()
+	midX := segmentedFaceCenter(t, tt)
+	if midX <= float64(bBox.X+bBox.W/2)+2 || midX >= float64(cBox.X+cBox.W/2)-2 {
+		t.Fatalf("expected thumb mid-flight before late disable, got %.1f", midX)
+	}
+
+	// 3. Apply late disabled mid-flight: must immediately halt motion and settle at target.
+	lateDisabled = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("mid-flight late-disabled must halt pending animation frames")
+	}
+	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(cBox.X+cBox.W/2)) > 2 {
+		t.Fatalf("mid-flight late-disabled thumb = %.1f, want settled %.1f", got, float64(cBox.X+cBox.W/2))
+	}
+
+	// 4. Lift late disabled again: normal sliding resumes cleanly.
+	lateDisabled = false
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("re-enabling after mid-flight late-disabled must settle cleanly")
+	}
+	if err := tt.Click("Day"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.FramePending() {
+		t.Fatal("click after late-disabled recovery must animate")
+	}
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	midBack := segmentedFaceCenter(t, tt)
+	if midBack >= float64(cBox.X+cBox.W/2)-2 || midBack <= float64(aBox.X+aBox.W/2)+2 {
+		t.Fatalf("expected recovered thumb in flight toward Day, got %.1f", midBack)
+	}
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("recovered thumb did not settle")
+	}
+
+	// 5. Early Disabled(true) -> Disabled(false) transition must settle cleanly with zero idle rebuilds.
+	earlyDisabled = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("early Disabled(true) must settle without pending frames")
+	}
+	earlyDisabled = false
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("early Disabled(true) -> Disabled(false) must settle without pending frames")
+	}
+	beforeIdle := builds
+	tt.Advance(time.Second)
+	if builds != beforeIdle || tt.FramePending() {
+		t.Fatalf("Disabled(true) -> Disabled(false) kept rebuilding at rest: builds %d -> %d", beforeIdle, builds)
+	}
+}

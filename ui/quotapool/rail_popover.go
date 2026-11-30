@@ -92,7 +92,7 @@ func renderRailPopover(c *ui.Context, root, anchor ui.Element, state *RailState,
 			if !in.still {
 				panel.Transition(ui.ElementTransition{
 					Duration:     150 * time.Millisecond,
-					Ease:         popoverEnterEase,
+					Ease:         overlay.EnterEase,
 					ExitDuration: popoverExitDuration,
 					ExitEase:     ui.EaseIn,
 					Enter:        &ui.Motion{Opacity: 0, Scale: 0.96, X: -4, Flip: true},

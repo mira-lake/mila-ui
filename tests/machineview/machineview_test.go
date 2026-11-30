@@ -449,3 +449,47 @@ func TestMachineViewSiblingEscapeIsolationAndHostPassthrough(t *testing.T) {
 		t.Fatalf("2nd Escape in Fleet A must still preserve sibling Fleet B pin, got %q", stateB.Inspection().Pinned())
 	}
 }
+
+func TestMachineViewServiceRowRTLIndentation(t *testing.T) {
+	machines := sampleMachines()[:1]
+	measureGaps := func(dir ui.Direction) (leftGap, rightGap float32) {
+		var state machineview.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).FillWidth().Padding(16).Children(func() {
+				machineview.View(c, &state, machineview.Options{
+					Title:            "RTL Fleet",
+					Machines:         machines,
+					DefaultCollapsed: false,
+					HideLegend:       true,
+					ReduceMotion:     true,
+				})
+			})
+		}, 640, 360)
+		tt.SetLocale("en")
+		tt.SetDirection(dir)
+		tt.Move(2, 2)
+		tt.Frame()
+
+		card, ok := tt.AccessByRole(ui.RoleGroup, "Node Alpha")
+		if !ok {
+			t.Fatalf("dir=%v: missing Node Alpha card group", dir)
+		}
+		bar, ok := tt.AccessByRole(ui.RoleGroup, "Coordinator")
+		if !ok {
+			t.Fatalf("dir=%v: missing Coordinator service bar", dir)
+		}
+		return bar.Bounds.X - card.Bounds.X, (card.Bounds.X + card.Bounds.W) - (bar.Bounds.X + bar.Bounds.W)
+	}
+
+	ltrLeft, ltrRight := measureGaps(ui.LeftToRight)
+	if ltrLeft-ltrRight < theme.SpaceControl-1 {
+		t.Fatalf("LTR service row should indent on leading left edge by SpaceControl (%.1f): leftGap=%.1f rightGap=%.1f",
+			theme.SpaceControl, ltrLeft, ltrRight)
+	}
+
+	rtlLeft, rtlRight := measureGaps(ui.RightToLeft)
+	if rtlRight-rtlLeft < theme.SpaceControl-1 {
+		t.Fatalf("RTL service row should indent on leading right edge by SpaceControl (%.1f): leftGap=%.1f rightGap=%.1f",
+			theme.SpaceControl, rtlLeft, rtlRight)
+	}
+}

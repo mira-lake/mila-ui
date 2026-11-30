@@ -163,7 +163,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			thresholdsBelow = below
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
 				reverseStack := areaGeometry != nil && areaGeometry.mode != AreaOverlay
-				readout := newChartReadout(c, s, areaGeometry, s.selected, format, nil, reverseStack)
+				readout := newChartReadout(c, s, areaGeometry, s.selected, format, reverseStack)
 				// The spacer yields to the panel as the plot narrows. Both
 				// dimensions resolve against this frame's actual plot.
 				x := xs[s.selected]
