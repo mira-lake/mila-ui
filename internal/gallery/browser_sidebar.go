@@ -238,7 +238,11 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 				pinnedGroup, pinnedModName = splitBrowserModuleKey(pinnedTarget)
 			}
 		}
-		for _, group := range browserGroups {
+		groups := projection.groups
+		if pinnedGroup != "" && !slices.Contains(groups, pinnedGroup) {
+			groups = append(slices.Clone(groups), pinnedGroup)
+		}
+		for _, group := range groups {
 			entries, subsections := projection.groupSubsections(group)
 			pinHere := pinnedGroup != "" && group == pinnedGroup
 			if len(entries) == 0 && !pinHere {

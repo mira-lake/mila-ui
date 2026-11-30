@@ -208,6 +208,9 @@ func TestSkeletonGalleryAnimationOnlyPaintsAndHiddenStops(t *testing.T) {
 			}
 			s.RestoreBrowserLocation(route)
 			tt.Frame()
+			// Let finite sidebar disclosure and reveal animations settle before
+			// asserting steady-state paint-only skeleton animation.
+			tt.Advance(time.Second)
 			assertMoving()
 		})
 	}

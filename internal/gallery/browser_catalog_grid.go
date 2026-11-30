@@ -530,13 +530,15 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 	} else if effectiveY > maxScroll {
 		effectiveY = maxScroll
 	}
-	activeTarget := ""
-	if total > 0 {
-		activeTarget = s.catalogScrollTarget(plan, viewportH)
-	}
-	if b.CatalogActiveTarget != activeTarget {
-		b.CatalogActiveTarget = activeTarget
-		c.Invalidate()
+	if s.Mode == "catalog" {
+		activeTarget := ""
+		if total > 0 {
+			activeTarget = s.catalogScrollTarget(plan, viewportH)
+		}
+		if b.CatalogActiveTarget != activeTarget {
+			b.CatalogActiveTarget = activeTarget
+			c.Invalidate()
+		}
 	}
 	const overscan = float32(480)
 	winTop := effectiveY - overscan

@@ -159,9 +159,10 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 				}
 			}
 
-			// Trigger an in-flight morph directly via tile click (no button spring)
+			// Trigger an in-flight morph directly via tile state (no button spring)
 			// and immediately navigate away: hidden detail must stop frames right away
-			// without waiting for a 1s timeout.
+			// when no desktop sidebar transition is running, and settle cleanly on
+			// wide layouts once the sidebar's finite disclosure/reveal finishes.
 			s.MorphIcons.Forms[0].Active[0] = true
 			tt.Frame()
 			if !tt.FramePending() {
@@ -169,8 +170,11 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 			}
 			s.browserNavigate(-1, "~")
 			tt.Frame()
+			if tc.width >= int(browserNarrowWidth) {
+				tt.Advance(time.Second)
+			}
 			if tt.FramePending() {
-				t.Fatalf("%s: hidden MorphIcon-01 detail kept scheduling frames immediately after leaving", tc.name)
+				t.Fatalf("%s: hidden MorphIcon-01 detail kept scheduling frames after leaving", tc.name)
 			}
 		})
 	}

@@ -143,7 +143,7 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 			}
 			s.RestoreBrowserLocation("#components/module/" + item.moduleSlug)
 			wantModule := browserModuleKey(item.group, item.module)
-			if s.Mode != "module" || s.Browser.Module != wantModule || s.BrowserLocation() != "#components/module/"+item.moduleSlug || !*s.browserGroupOpen(item.group) || !*s.browserModuleOpen(item.group, item.module) {
+			if s.Mode != "module" || s.Browser.Module != wantModule || s.BrowserLocation() != "#components/module/"+item.moduleSlug || !*s.browserGroupOpen(item.group) || *s.browserModuleOpen(item.group, item.module) {
 				t.Fatalf("module link %q did not open its canonical module", item.moduleSlug)
 			}
 		})

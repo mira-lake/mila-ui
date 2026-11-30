@@ -75,7 +75,7 @@ func fileTypeCatalogEntry() CatalogEntry {
 func renderFileTypeIcons(c *ui.Context) {
 	locale := c.Locale()
 	t := c.Theme()
-	preview := ui.Column(c).FillWidth().MinWidth(0).Gap(16)
+	preview := ui.Column(c).FillWidth().MaxWidth(812).AlignSelf(ui.Center).MinWidth(0).Gap(16)
 	demo := ui.Local(preview, "file-icon-tint", func() fileTypeIconsDemo {
 		return fileTypeIconsDemo{TintPct: float64(theme.DefaultTagTintPercent)}
 	})
