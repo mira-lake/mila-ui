@@ -103,7 +103,7 @@ func exceedsFineBudget(a, b []string) bool {
 }
 
 func diffEncodedTokens(a, b []string, emit func(Kind, string)) {
-	ids := make(map[string]rune, len(a)+len(b))
+	ids := make(map[string]rune, min(len(a)+len(b), 256))
 	// The 8,192-token bound keeps IDs below the surrogate range.
 	texts := []string{""}
 	encode := func(tokens []string) []rune {

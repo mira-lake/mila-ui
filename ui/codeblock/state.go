@@ -67,18 +67,25 @@ func (s *State) setSource(source string, prefixBytes int) {
 	}
 	s.source, s.ready = source, true
 	s.revision++
+	prefixLines := 0
 	s.breaks = s.breaks[:0]
 	s.lines = 1
 	for i := 0; i < len(source); i++ {
 		switch source[i] {
 		case '\r':
 			s.lines++
+			if i < prefixBytes {
+				prefixLines++
+			}
 			if i+1 < len(source) && source[i+1] == '\n' {
 				s.breaks = append(s.breaks, i-len(s.breaks))
 				i++
 			}
 		case '\n':
 			s.lines++
+			if i < prefixBytes {
+				prefixLines++
+			}
 		}
 	}
 	if s.view.Buffer == nil {
@@ -93,8 +100,18 @@ func (s *State) setSource(source string, prefixBytes int) {
 	if unrelated {
 		s.pendingScrollLine = 0
 		s.clearPulse()
-	} else if s.pulseActive && (s.pulseLine < 0 || s.pulseLine >= s.lines) {
-		s.clearPulse()
+	} else {
+		if prefixLines > 0 {
+			if s.pulseActive && s.pulseLine >= 0 {
+				s.pulseLine += prefixLines
+			}
+			if s.pendingScrollLine > 0 {
+				s.pendingScrollLine = min(s.pendingScrollLine+prefixLines, s.lines)
+			}
+		}
+		if s.pulseActive && (s.pulseLine < 0 || s.pulseLine >= s.lines) {
+			s.clearPulse()
+		}
 	}
 	if len(selections) > 0 {
 		for i := range selections {

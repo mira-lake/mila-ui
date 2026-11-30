@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"fmt"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	mygoi18n "github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -934,6 +936,39 @@ func TestWorkspaceTreeWorktreeDoubleClickReleaseSuppression(t *testing.T) {
 			t.Fatal("single click after canceled second press while hovered was swallowed")
 		}
 	})
+
+	t.Run("drag-out-and-back-before-second-release", func(t *testing.T) {
+		tt, projects, opened, wx, wy := newFixture()
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if projects[0].Worktrees[0].Expanded {
+			t.Fatal("first click did not collapse worktree")
+		}
+		// Second press triggers DoubleClicked and restores Expanded=true.
+		tt.Press(wx, wy)
+		tt.Frame()
+		if *opened != 1 || !projects[0].Worktrees[0].Expanded {
+			t.Fatalf("second press failed to open and restore: opened=%d expanded=%v", *opened, projects[0].Worktrees[0].Expanded)
+		}
+		// Drag pointer outside the row while still holding primary button, then redraw.
+		tt.Move(wx, wy+120)
+		tt.Frame()
+		// Move back inside the row and release: trailing click must stay suppressed.
+		tt.Move(wx, wy)
+		tt.Frame()
+		tt.Release(wx, wy)
+		tt.Frame()
+		if !projects[0].Worktrees[0].Expanded {
+			t.Fatal("moving pointer out and back before releasing second press inverted fold state")
+		}
+		// A later fresh single click while hovered still toggles disclosure.
+		tt.Advance(600 * time.Millisecond)
+		tt.ClickAt(wx, wy)
+		tt.Frame()
+		if projects[0].Worktrees[0].Expanded {
+			t.Fatal("single click after move-out-and-back double-click was swallowed")
+		}
+	})
 }
 
 func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
@@ -996,7 +1031,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 		t.Fatalf("locale switch did not update worktree label: %v", tt.AccessAll())
 	}
 
-	// Flattened mode + QueuePaused + Unread invalidates session label.
+	// Flattened mode + QueuePaused + Unread uses localized sessionWithUnread and sessionWithQueuePaused templates in both EN and ZH.
 	tt.SetLocale("en")
 	opts.ShowWorktrees = false
 	projects[0].Worktrees[0].Sessions[0].Status = status.SessionStatusOptions{
@@ -1005,8 +1040,49 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 		QueuePaused: true,
 	}
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · Worktree: feat/cache · 2 active background workers · Idle, round finished or interrupted · sessionStatusUnreadSuffix · Queue paused"); !ok {
-		t.Fatalf("session state/option changes did not update session label: %v", tt.AccessAll())
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · Worktree: feat/cache · 2 active background workers · Idle, round finished or interrupted · Unread replies · Queue paused"); !ok {
+		t.Fatalf("EN session label mismatch: %v", tt.AccessAll())
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · 独立工作树：feat/cache · 2 个活跃后台子任务 · 空闲、本轮完成或已中断 · 有未读回复 · 队列已暂停"); !ok {
+		t.Fatalf("ZH session label mismatch: %v", tt.AccessAll())
+	}
+
+	// Runtime i18n.Register override takes effect on the next frame without changing locale or remounting rows.
+	opts.ShowWorktrees = true
+	opts.WorktreePeek.Enabled = true
+	opts.WorktreePeek.ForceActive = true
+	projects[0].Worktrees[0].Expanded = true
+	tt.SetLocale("de")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 个活跃终端 · 2 个活跃后台子任务"); !ok {
+		t.Fatalf("precondition: fallback worktree label mismatch before i18n.Register: %v", tt.AccessAll())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · 2 个活跃后台子任务 · 空闲、本轮完成或已中断 · 有未读回复 · 队列已暂停"); !ok {
+		t.Fatalf("precondition: fallback session label mismatch before i18n.Register: %v", tt.AccessAll())
+	}
+	cat, err := mygoi18n.NewCatalog(fstest.MapFS{
+		"de.json": &fstest.MapFile{Data: []byte(`{
+			"@@locale": "de",
+			"mila.sessionShellCount": "{count} Shells aktiv",
+			"mila.sessionWorkersActive": "{count} Worker aktiv",
+			"mila.sessionIdle": "Bereit",
+			"mila.sessionWithUnread": "{status} · Ungelesen",
+			"mila.sessionWithQueuePaused": "{status} · Pausiert"
+		}`)},
+	}, "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mygoi18n.Register(cat)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 Shells aktiv · 2 Worker aktiv"); !ok {
+		t.Fatalf("runtime i18n.Register did not refresh cached worktree label without locale switch: %v", tt.AccessAll())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · 2 Worker aktiv · Bereit · Ungelesen · Pausiert"); !ok {
+		t.Fatalf("runtime i18n.Register did not refresh cached session label without locale switch: %v", tt.AccessAll())
 	}
 }
 

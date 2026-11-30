@@ -201,4 +201,56 @@ func TestCodeBlockSourceChangeLocateRetentionAndClearing(t *testing.T) {
 			t.Fatalf("unrelated swap applied stale pending scroll: scrollY=%v", got)
 		}
 	})
+
+	for _, tc := range []struct {
+		name string
+		eol  string
+	}{
+		{name: "crlf-prefix-receipt-shifts-locate", eol: "\r\n"},
+		{name: "bare-cr-prefix-receipt-shifts-locate", eol: "\r"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body strings.Builder
+			for i := 1; i <= 120; i++ {
+				body.WriteString("stream body ")
+				body.WriteString(strings.Repeat("x", i%5+1))
+				body.WriteString(tc.eol)
+			}
+			initial := body.String()
+			prefix := "restored head 1" + tc.eol + "restored head 2" + tc.eol + "restored head 3" + tc.eol
+
+			// Case 1: pendingScrollLine + pulse armed before receipt arrives.
+			var s codeblock.State
+			s.SetSource(initial)
+			s.ScrollTo(60) // 0-based line 59 in initial; becomes 0-based line 62 after 3-line prefix.
+			source := prefix + initial + "tail" + tc.eol
+			tt := ui.NewTester(func(c *ui.Context) {
+				codeblock.CodeBlock(c, &s, source, codeblock.Options{
+					Height:       160,
+					HideHeader:   true,
+					FollowOutput: true,
+				})
+			}, 400, 200)
+			tt.Frame()
+			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 62 {
+				t.Fatalf("prefix receipt did not shift pulseLine to 62: %+v", s.Editor().LineBackgrounds)
+			}
+			first, last := s.Editor().VisibleLines()
+			if first > 62 || last < 62 {
+				t.Fatalf("prefix receipt did not shift pendingScrollLine to reveal line 62: visible=%d..%d", first, last)
+			}
+
+			// Case 2: active pulse on mounted paused viewer shifts when another 2-line prefix receipt arrives.
+			s.ScrollTo(40) // 0-based line 39; becomes 0-based line 41 after 2-line prefix.
+			tt.Frame()
+			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 39 {
+				t.Fatalf("precondition: pulse not on line 39: %+v", s.Editor().LineBackgrounds)
+			}
+			source = "earlier 1" + tc.eol + "earlier 2" + tc.eol + source
+			tt.Frame()
+			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 41 {
+				t.Fatalf("mounted prefix receipt did not shift active pulseLine to 41: %+v", s.Editor().LineBackgrounds)
+			}
+		})
+	}
 }
