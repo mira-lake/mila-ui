@@ -1009,20 +1009,6 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 	if l == nil {
 		return
 	}
-	if sp != nil {
-		for _, s := range sp.spans {
-			if s.Motion != nil && s.Motion.Active {
-				// Native glyphs paint after Draw callbacks. Keep them live rather
-				// than replaying only the callback over a cached text scene.
-				if s.Motion.FrameRate > 0 {
-					p.AnimationFrameRate(s.Motion.FrameRate)
-				} else {
-					p.AnimationFrame()
-					break
-				}
-			}
-		}
-	}
 	sys := p.rt.text
 	deco := decoration{underline: ts.underline, wavy: ts.wavy, dotted: ts.dotted, strike: ts.strike, solid: ts.solid, color: ts.decoColor, thick: ts.decoThick,
 		offset: ts.decoOffset, hasOffset: ts.set&setDecoOffset != 0}
@@ -1111,11 +1097,6 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 					if f := sw.Frame; f != nil {
 						x = (pen/s - f.X) / max(f.Width, 1)
 						center, width, opacity = f.Phase*1.3-.15, .09, f.Strength
-						if f.Strength > 0 {
-							p.AnimationFrameRate(30)
-						}
-					} else {
-						p.AnimationFrameRate(30)
 					}
 					band := max(float32(0), 1-float32(math.Abs(float64(x-center)))/width)
 					strength := min(max(sw.Strength, 0), 1) * band * min(max(opacity, 0), 1)
@@ -1151,6 +1132,40 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
 		gs.add(p, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end})
+	}
+	if sp != nil {
+		p.requestTextFrame(sp.spans)
+	}
+}
+
+// requestTextFrame keeps animated native glyphs live during paint-only frames.
+func (p *Painter) requestTextFrame(spans []Span) {
+	var hasRequest, fullRate bool
+	var maxRate float32
+	request := func(rate float32) {
+		hasRequest = true
+		if rate > 0 {
+			maxRate = max(maxRate, rate)
+		} else {
+			fullRate = true
+		}
+	}
+	for i := range spans {
+		s := &spans[i]
+		if m := s.Motion; m != nil && m.Active {
+			request(m.FrameRate)
+		}
+		if sw := s.Sweep; sw != nil && (sw.Frame == nil || sw.Frame.Strength > 0) {
+			request(sw.FrameRate)
+		}
+		if fullRate {
+			break
+		}
+	}
+	if fullRate {
+		p.AnimationFrame()
+	} else if hasRequest {
+		p.AnimationFrameRate(maxRate)
 	}
 }
 

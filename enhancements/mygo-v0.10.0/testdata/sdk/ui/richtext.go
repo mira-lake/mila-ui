@@ -25,6 +25,8 @@ type TextSweep struct {
 	Target   Color
 	Strength float32
 	Frame    *TextSweepFrame
+	// FrameRate sets the active paint rate. Zero follows the display.
+	FrameRate float32
 }
 
 // TextGlyphMotion supplies paint-only opacity, vertical offset and blur for a

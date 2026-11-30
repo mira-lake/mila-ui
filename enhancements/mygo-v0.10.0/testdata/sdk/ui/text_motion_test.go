@@ -91,3 +91,39 @@ func TestTextMotionFrameRate(t *testing.T) {
 		}
 	}
 }
+
+func TestTextMotionSweepFrameRate(t *testing.T) {
+	sweep := func(rate float32, frame *TextSweepFrame) Span {
+		return Span{Text: "sweep", Sweep: &TextSweep{Strength: 1, FrameRate: rate, Frame: frame}}
+	}
+	motion := func(rate float32) Span {
+		return Span{Text: "motion", Motion: &TextMotionFrame{Active: true, FrameRate: rate}}
+	}
+	on := &TextSweepFrame{Strength: 1}
+	off := &TextSweepFrame{}
+	for _, tc := range []struct {
+		name                string
+		spans               []Span
+		wantFrame, wantFull bool
+		rate                float32
+	}{
+		{"zero sweep", []Span{{Text: "text", Sweep: &TextSweep{}}}, true, true, 0},
+		{"display", []Span{sweep(0, nil)}, true, true, 0},
+		{"negative rate", []Span{sweep(-1, on)}, true, true, 0},
+		{"clock", []Span{sweep(30, nil)}, true, false, 30},
+		{"shared frame", []Span{sweep(60, on)}, true, false, 60},
+		{"paused", []Span{sweep(0, off)}, false, false, 0},
+		{"faster sweep", []Span{motion(30), sweep(60, on)}, true, false, 60},
+		{"faster motion", []Span{sweep(30, nil), motion(60)}, true, false, 60},
+		{"uncapped sweep", []Span{motion(60), sweep(0, on)}, true, true, 0},
+		{"uncapped motion", []Span{sweep(60, on), motion(0)}, true, true, 0},
+		{"paused sweep with motion", []Span{sweep(0, off), motion(30)}, true, false, 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := NewTester(func(c *Context) { RichText(c, tc.spans...) }, 200, 40)
+			if tt.rt.repainting != tc.wantFrame || tt.rt.repaintFull != tc.wantFull || tt.rt.repaintRate != tc.rate {
+				t.Fatalf("requested=%v, full=%v, rate=%v", tt.rt.repainting, tt.rt.repaintFull, tt.rt.repaintRate)
+			}
+		})
+	}
+}

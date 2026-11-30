@@ -2,7 +2,6 @@ package motion_test
 
 import (
 	"math"
-	"reflect"
 	"testing"
 	"unsafe"
 
@@ -54,7 +53,9 @@ func TestFramePace(t *testing.T) {
 	} {
 		for _, unthrottled := range []bool{false, true} {
 			active := true
+			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
 				motion.Adopt(c, motion.Policy{MaxFPS: tc.maxFPS, NoBackgroundThrottle: unthrottled})
 				if motion.PolicyOf(c).MaxFPS != tc.normalized {
 					t.Fatal("invalid normalized rate", tc.maxFPS)
@@ -76,14 +77,15 @@ func TestFramePace(t *testing.T) {
 				check(motion.CadenceInteractive, tc.interactive)
 				check(motion.CadenceAmbient, tc.ambient)
 			}, 40, 40)
-			// SetWindowActive always rebuilds the Tester. Inspect the recorded
-			// subscription before the tester delivers that synthetic frame.
-			read := reflect.ValueOf(tt).Elem().FieldByName("rt").Elem().FieldByName("activeRead").Bool()
-			if read == unthrottled {
-				t.Fatalf("focus subscription = %v for unthrottled=%v", read, unthrottled)
-			}
+			before := builds
 			active = false
 			tt.SetWindowActive(false)
+			if builds == before {
+				if !unthrottled {
+					t.Fatal("focus loss did not rebuild a throttled view")
+				}
+				tt.Frame() // Exercise both renderer budgets while inactive.
+			}
 		}
 	}
 }
@@ -128,4 +130,26 @@ func TestReducedAndPolicyAllocations(t *testing.T) {
 	}, 40, 40)
 	system = true
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+}
+
+func TestFramePaceLiterals(t *testing.T) {
+	for _, tc := range []struct {
+		pace               motion.FramePace
+		cap, gpu, software float32
+	}{
+		{motion.FramePace{FPS: 60}, 0, 60, 60},
+		{motion.FramePace{FPS: 60}, 90, 60, 60},
+		{motion.FramePace{FPS: 120, SoftwareFPS: 30}, 0, 120, 30},
+		{motion.FramePace{SoftwareFPS: 30}, 60, 60, 30},
+		{motion.FramePace{}, 20, 20, 20},
+		{motion.FramePace{FPS: 30, SoftwareFPS: 60}, 0, 30, 30},
+	} {
+		got := tc.pace.Cap(tc.cap)
+		if got.EffectiveFPS(true) != tc.gpu || got.EffectiveFPS(false) != tc.software {
+			t.Errorf("%+v capped at %v: got %v/%v, want %v/%v", tc.pace, tc.cap, got.EffectiveFPS(true), got.EffectiveFPS(false), tc.gpu, tc.software)
+		}
+		if tc.pace.SoftwareFPS == 0 && got.SoftwareFPS != 0 {
+			t.Errorf("cap changed inherited software rate to %v", got.SoftwareFPS)
+		}
+	}
 }

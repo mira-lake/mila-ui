@@ -37,7 +37,7 @@ type Policy struct {
 type FramePace struct {
 	// FPS is the accelerated rate. Zero follows the display.
 	FPS float32
-	// SoftwareFPS is the software renderer's rate. Zero follows the display.
+	// SoftwareFPS further limits the software renderer's rate. Zero uses FPS.
 	SoftwareFPS float32
 }
 
@@ -47,7 +47,7 @@ func (p FramePace) Cap(fps float32) FramePace {
 		if p.FPS == 0 || p.FPS > fps {
 			p.FPS = fps
 		}
-		if p.SoftwareFPS == 0 || p.SoftwareFPS > fps {
+		if p.SoftwareFPS > fps {
 			p.SoftwareFPS = fps
 		}
 	}
@@ -56,7 +56,10 @@ func (p FramePace) Cap(fps float32) FramePace {
 
 // EffectiveFPS returns the paint rate for the current renderer.
 func (p FramePace) EffectiveFPS(accelerated bool) float32 {
-	if accelerated {
+	if accelerated || p.SoftwareFPS <= 0 {
+		return p.FPS
+	}
+	if p.FPS > 0 && p.FPS < p.SoftwareFPS {
 		return p.FPS
 	}
 	return p.SoftwareFPS

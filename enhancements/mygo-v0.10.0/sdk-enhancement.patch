@@ -3376,26 +3376,7 @@
  		if ed := e.st.editor; ed != nil && e.flags&flagSelectable != 0 && p.rt.textSelectionVisible(e.st) {
  			if a, b := ed.selection(); a != b {
  				for _, r := range l.Selection(a, b) {
-@@ -1002,12 +1009,27 @@
- 	if l == nil {
- 		return
- 	}
-+	if sp != nil {
-+		for _, s := range sp.spans {
-+			if s.Motion != nil && s.Motion.Active {
-+				// Native glyphs paint after Draw callbacks. Keep them live rather
-+				// than replaying only the callback over a cached text scene.
-+				if s.Motion.FrameRate > 0 {
-+					p.AnimationFrameRate(s.Motion.FrameRate)
-+				} else {
-+					p.AnimationFrame()
-+					break
-+				}
-+			}
-+		}
-+	}
- 	sys := p.rt.text
- 	deco := decoration{underline: ts.underline, wavy: ts.wavy, dotted: ts.dotted, strike: ts.strike, solid: ts.solid, color: ts.decoColor, thick: ts.decoThick,
+@@ -1007,7 +1014,8 @@
  		offset: ts.decoOffset, hasOffset: ts.set&setDecoOffset != 0}
  	shade := text.ShadeOf(color.R, color.G, color.B)
  	// Inline transforms do not change while the text paints; look for them once.
@@ -3405,7 +3386,7 @@
  	clips := !p.transform.Set && !moves
  	if paintShadows != nil && (ts.shadow.color.A > 0 || sp != nil && sp.shadows()) {
  		var spans spanPaint
-@@ -1049,9 +1071,23 @@
+@@ -1049,9 +1057,23 @@
  				continue
  			}
  			ix := float32(math.Floor(float64(pen)))
@@ -3430,7 +3411,7 @@
  					if glyphColor.A == 0 {
  						continue // faded out, or hidden: its advance stays
  					}
-@@ -1062,8 +1098,35 @@
+@@ -1062,8 +1084,30 @@
  			if !gi.OK {
  				continue
  			}
@@ -3449,11 +3430,6 @@
 +					if f := sw.Frame; f != nil {
 +						x = (pen/s - f.X) / max(f.Width, 1)
 +						center, width, opacity = f.Phase*1.3-.15, .09, f.Strength
-+						if f.Strength > 0 {
-+							p.AnimationFrameRate(30)
-+						}
-+					} else {
-+						p.AnimationFrameRate(30)
 +					}
 +					band := max(float32(0), 1-float32(math.Abs(float64(x-center)))/width)
 +					strength := min(max(sw.Strength, 0), 1) * band * min(max(opacity, 0), 1)
@@ -3468,7 +3444,48 @@
  			sg := scene.Glyph{
  				X: ix + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
  				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
-@@ -1197,9 +1260,11 @@
+@@ -1089,6 +1133,40 @@
+ 	if end := int32(len(p.s.Glyphs)); end > start {
+ 		gs.add(p, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end})
+ 	}
++	if sp != nil {
++		p.requestTextFrame(sp.spans)
++	}
++}
++
++// requestTextFrame keeps animated native glyphs live during paint-only frames.
++func (p *Painter) requestTextFrame(spans []Span) {
++	var hasRequest, fullRate bool
++	var maxRate float32
++	request := func(rate float32) {
++		hasRequest = true
++		if rate > 0 {
++			maxRate = max(maxRate, rate)
++		} else {
++			fullRate = true
++		}
++	}
++	for i := range spans {
++		s := &spans[i]
++		if m := s.Motion; m != nil && m.Active {
++			request(m.FrameRate)
++		}
++		if sw := s.Sweep; sw != nil && (sw.Frame == nil || sw.Frame.Strength > 0) {
++			request(sw.FrameRate)
++		}
++		if fullRate {
++			break
++		}
++	}
++	if fullRate {
++		p.AnimationFrame()
++	} else if hasRequest {
++		p.AnimationFrameRate(maxRate)
++	}
+ }
+ 
+ // paintStrokes is textStrokes, and strokeGlyph the text system's
+@@ -1197,9 +1275,11 @@
  				continue
  			}
  			sh := ts.shadow
@@ -3480,7 +3497,7 @@
  				c := sp.color(k, color)
  				if c.A == 0 {
  					continue // faded out, or hidden, with its glyph
-@@ -1208,13 +1273,16 @@
+@@ -1208,13 +1288,16 @@
  					glyphShade = text.ShadeOf(c.R, c.G, c.B)
  				}
  				sh = sp.shadow(k, sh)
@@ -3499,7 +3516,7 @@
  			if clips && (gy-reach > p.clip.Y+p.clip.H || gy+line.Height+reach < p.clip.Y ||
  				gx-reach > p.clip.X+p.clip.W || gx+g.Advance+g.Size+reach < p.clip.X) {
  				continue
-@@ -1224,9 +1292,9 @@
+@@ -1224,9 +1307,9 @@
  			if !gi.OK {
  				continue
  			}
@@ -3972,7 +3989,7 @@
 +}
 --- a/ui/richtext.go
 +++ b/ui/richtext.go
-@@ -4,15 +4,57 @@
+@@ -4,15 +4,59 @@
  	"math"
  	"slices"
  	"strings"
@@ -3997,6 +4014,8 @@
 +	Target   Color
 +	Strength float32
 +	Frame    *TextSweepFrame
++	// FrameRate sets the active paint rate. Zero follows the display.
++	FrameRate float32
 +}
 +
 +// TextGlyphMotion supplies paint-only opacity, vertical offset and blur for a
@@ -4030,7 +4049,7 @@
  	Text            string
  	Font            string // a family, as for Element.Font
  	Size            float32
-@@ -248,7 +290,10 @@
+@@ -248,7 +292,10 @@
  	paints := false
  	for i, s := range spans {
  		end += utf8.RuneCountInString(s.Text)
@@ -4042,7 +4061,7 @@
  		same = same && sc.styles[i] == spanStyle(s, end)
  	}
  	sc.paints = paints
-@@ -430,10 +475,39 @@
+@@ -430,10 +477,39 @@
  		if sp.spans[i].Shadow.color.A > 0 {
  			return true
  		}
@@ -4845,7 +4864,7 @@
  	}
 --- /dev/null
 +++ b/ui/text_motion_test.go
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,129 @@
 +package ui
 +
 +import (
@@ -4937,6 +4956,42 @@
 +		if !tt.rt.repainting || tt.rt.repaintFull != full || (!full && tt.rt.repaintRate != fastest) {
 +			t.Fatalf("rates %v: full=%v, fastest=%v", rates, tt.rt.repaintFull, tt.rt.repaintRate)
 +		}
++	}
++}
++
++func TestTextMotionSweepFrameRate(t *testing.T) {
++	sweep := func(rate float32, frame *TextSweepFrame) Span {
++		return Span{Text: "sweep", Sweep: &TextSweep{Strength: 1, FrameRate: rate, Frame: frame}}
++	}
++	motion := func(rate float32) Span {
++		return Span{Text: "motion", Motion: &TextMotionFrame{Active: true, FrameRate: rate}}
++	}
++	on := &TextSweepFrame{Strength: 1}
++	off := &TextSweepFrame{}
++	for _, tc := range []struct {
++		name                string
++		spans               []Span
++		wantFrame, wantFull bool
++		rate                float32
++	}{
++		{"zero sweep", []Span{{Text: "text", Sweep: &TextSweep{}}}, true, true, 0},
++		{"display", []Span{sweep(0, nil)}, true, true, 0},
++		{"negative rate", []Span{sweep(-1, on)}, true, true, 0},
++		{"clock", []Span{sweep(30, nil)}, true, false, 30},
++		{"shared frame", []Span{sweep(60, on)}, true, false, 60},
++		{"paused", []Span{sweep(0, off)}, false, false, 0},
++		{"faster sweep", []Span{motion(30), sweep(60, on)}, true, false, 60},
++		{"faster motion", []Span{sweep(30, nil), motion(60)}, true, false, 60},
++		{"uncapped sweep", []Span{motion(60), sweep(0, on)}, true, true, 0},
++		{"uncapped motion", []Span{sweep(60, on), motion(0)}, true, true, 0},
++		{"paused sweep with motion", []Span{sweep(0, off), motion(30)}, true, false, 30},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			tt := NewTester(func(c *Context) { RichText(c, tc.spans...) }, 200, 40)
++			if tt.rt.repainting != tc.wantFrame || tt.rt.repaintFull != tc.wantFull || tt.rt.repaintRate != tc.rate {
++				t.Fatalf("requested=%v, full=%v, rate=%v", tt.rt.repainting, tt.rt.repaintFull, tt.rt.repaintRate)
++			}
++		})
 +	}
 +}
 --- a/ui/textselection.go
