@@ -27,6 +27,7 @@ func renderEntryRow(
 	state *State,
 	o Options,
 	tok theme.Tokens,
+	iconPalette icons.FileTypePalette,
 	item rankedItem,
 	isActive bool,
 	compact bool,
@@ -89,14 +90,19 @@ func renderEntryRow(
 		}
 
 		mainBtn.Children(func() {
-			// Shared Mila file-tree icon standard: icons.DrawFolder / icons.DrawFileType.
+			// Context rows are non-selectable, so disabled covers both disabled
+			// and context rows and keeps their icons at 0% neutral monochrome.
+			iconTint := o.IconTint
+			if disabled {
+				iconTint = theme.TintPercent(0)
+			}
 			if entry.IsDir {
-				icons.DrawFolder(c, isActive && !disabled, 15, disabled)
+				iconPalette.DrawFolder(c, isActive && !disabled, 15, iconTint)
 			} else {
-				icons.DrawFileType(c, entry.Name, 15, item.contextRow || disabled)
+				iconPalette.DrawFile(c, entry.Name, 15, iconTint)
 			}
 
-			renderHighlightedName(c, tok, entry.Name, item.spans, isActive && item.selectable, item.contextRow || disabled)
+			renderHighlightedName(c, tok, entry.Name, item.spans, isActive && item.selectable, disabled)
 
 			if entry.IsDir && (entry.GitRepo || entry.GitBranch != "") {
 				renderGitBadge(c, tok, entry.GitBranch, isActive || rowHovered)

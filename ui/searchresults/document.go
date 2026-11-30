@@ -3,6 +3,7 @@ package searchresults
 import (
 	"encoding/binary"
 	"fmt"
+	"path"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ type Range struct{ Start, End int }
 // version; a changed source requires a new Document and a new result batch.
 type Document struct {
 	id, version, title, path, text string
+	iconName                       string
 	index                          string
 }
 
@@ -65,6 +67,28 @@ func (d *Document) position(offset int) (line, column int) {
 
 var lineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
+func resolveDocumentIconName(title, docPath string) string {
+	normalizeBase := func(raw string) string {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return ""
+		}
+		if strings.IndexByte(trimmed, '\\') >= 0 {
+			trimmed = strings.ReplaceAll(trimmed, "\\", "/")
+		}
+		return strings.ToLower(path.Base(trimmed))
+	}
+	if base := normalizeBase(title); base != "" {
+		if path.Ext(base) != "" || base == "dockerfile" || base == "makefile" {
+			return base
+		}
+	}
+	if base := normalizeBase(docPath); base != "" {
+		return base
+	}
+	return normalizeBase(title)
+}
+
 // NewDocument creates an immutable snapshot with native editor line endings.
 // CRLF and lone CR become LF. Identity and version must be nonempty.
 func NewDocument(id, version, title, path, text string) *Document {
@@ -74,7 +98,15 @@ func NewDocument(id, version, title, path, text string) *Document {
 	if strings.ContainsRune(text, '\r') {
 		text = lineEndings.Replace(text)
 	}
-	return &Document{id: id, version: version, title: title, path: path, text: text, index: indexPositions(text)}
+	return &Document{
+		id:       id,
+		version:  version,
+		title:    title,
+		path:     path,
+		text:     text,
+		iconName: resolveDocumentIconName(title, path),
+		index:    indexPositions(text),
+	}
 }
 
 // ID returns the original object's identity, independent of individual hits.

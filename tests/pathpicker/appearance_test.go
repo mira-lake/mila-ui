@@ -200,3 +200,50 @@ func TestPickerOverlayOnlyTint(t *testing.T) {
 		})
 	}
 }
+
+func TestPathPickerIconTintAndContextMonochrome(t *testing.T) {
+	renderBrowser := func(mode pathpicker.Mode, showFiles bool, tint theme.Tint, entries []pathpicker.Entry) []byte {
+		state := pathpicker.NewState("~/workspaces")
+		defer state.Close()
+		state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+			Path:    "~/workspaces",
+			Status:  pathpicker.LoadReady,
+			Entries: entries,
+		})
+		tt := newEnTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			pathpicker.Browser(c, state, pathpicker.Options{
+				Mode:                     mode,
+				ShowFilesInDirectoryMode: showFiles,
+				IconTint:                 tint,
+				Width:                    520,
+				Height:                   280,
+				HideFooter:               true,
+				ReduceMotion:             true,
+			})
+		}, 540, 300)
+		return bytes.Clone(tt.Image().Pix)
+	}
+
+	normal := []pathpicker.Entry{
+		{Name: "mila-ui", IsDir: true},
+		{Name: "main.go", IsDir: false},
+	}
+	mono := renderBrowser(pathpicker.ModeFile, false, theme.TintPercent(0), normal)
+	def := renderBrowser(pathpicker.ModeFile, false, theme.Tint{}, normal)
+	vivid := renderBrowser(pathpicker.ModeFile, false, theme.TintPercent(100), normal)
+	if bytes.Equal(mono, def) || bytes.Equal(def, vivid) || bytes.Equal(mono, vivid) {
+		t.Fatal("PathPicker Browser should reflect 0%, 40% default, and 100% IconTint")
+	}
+
+	// Context files in directory mode and disabled entries must remain 0% monochrome.
+	mutedOnly := []pathpicker.Entry{
+		{Name: "locked-dir", IsDir: true, Disabled: true},
+		{Name: "main.go", IsDir: false},
+	}
+	ctxMono := renderBrowser(pathpicker.ModeDirectory, true, theme.TintPercent(0), mutedOnly)
+	ctxVivid := renderBrowser(pathpicker.ModeDirectory, true, theme.TintPercent(100), mutedOnly)
+	if !bytes.Equal(ctxMono, ctxVivid) {
+		t.Fatal("disabled and context rows in PathPicker must remain 0% monochrome")
+	}
+}

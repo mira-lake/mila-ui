@@ -202,6 +202,11 @@ type Options struct {
 	HideFooter   bool
 	Disabled     bool
 	ReduceMotion bool
+	// IconTint scales the semantic color concentration of directory and file
+	// entry icons from 0% neutral monochrome to 100% vivid semantic tint.
+	// The zero value uses theme.DefaultTagTintPercent (40%). Disabled and
+	// non-selectable context rows remain monochrome.
+	IconTint theme.Tint
 }
 
 // DialogOptions configures [PathPickerDialog]. Width defaults to 720 DIP and

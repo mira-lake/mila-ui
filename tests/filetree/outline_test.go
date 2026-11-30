@@ -264,7 +264,9 @@ func TestFileTreeCompactKeepsChoiceAcrossProjectionChanges(t *testing.T) {
 	inner := &filetree.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Expanded: true, Children: s.Nodes[0].Children}
 	s.Nodes[0].Children = []*filetree.FileNode{inner}
 	compact := false
-	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, filetree.Options{Compact: compact}) }, 500, 400)
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.Options{Compact: compact, FolderClick: filetree.FileTreeFolderClickSelectOnly})
+	}, 500, 400)
 	if err := tt.Click("src"); err != nil {
 		t.Fatal(err)
 	}

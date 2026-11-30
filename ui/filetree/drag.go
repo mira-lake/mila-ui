@@ -49,6 +49,11 @@ func (d *rowDragSource) payload(rows []int) any {
 		return nil
 	}
 	m := d.owner.view
+	if m.dirPress != nil {
+		m.dirPress.dragged = true
+		m.dirPress = nil
+	}
+	m.dirRelease = nil
 	items := make([]Item, 0, len(rows))
 	for _, i := range rows {
 		if i < 0 || i >= m.Outline.Rows() {

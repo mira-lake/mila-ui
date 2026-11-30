@@ -1,7 +1,9 @@
 package searchresults_test
 
 import (
+	"bytes"
 	"fmt"
+	"image"
 	"image/color"
 	"math"
 	"slices"
@@ -739,6 +741,89 @@ func TestPanelInvalidDimensionsUseDefaults(t *testing.T) {
 		if !ok || got != baseline {
 			t.Fatalf("dimension %v produced %+v, default bounds %+v", invalid, got, baseline)
 		}
+	}
+}
+
+func cropRectBytes(img *image.RGBA, r image.Rectangle) []byte {
+	r = r.Intersect(img.Bounds())
+	out := make([]byte, 0, max(0, r.Dx()*r.Dy()*4))
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		off := img.PixOffset(r.Min.X, y)
+		out = append(out, img.Pix[off:off+r.Dx()*4]...)
+	}
+	return out
+}
+
+func TestSearchResultsFileTypeIconsAndIconTint(t *testing.T) {
+	goDoc := searchresults.NewDocument("go", "v1", "copy.go", "ui/copy.go", "hit\n")
+	mdDoc := searchresults.NewDocument("md", "v1", "Reading notes", "docs/reading.md", "hit\n")
+	plainDoc := searchresults.NewDocument("plain", "v1", "Reading notes", "docs/reading", "hit\n")
+
+	renderPanel := func(docs []*searchresults.Document, selectTitle string, tint theme.Tint) (listPix, readerIconPix []byte) {
+		var s searchresults.State
+		var rows []searchresults.Result
+		for _, doc := range docs {
+			rows = append(rows, hits(t, doc, "hit")...)
+		}
+		s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			searchresults.Panel(c, &s, searchresults.Options{
+				Width:        900,
+				Height:       360,
+				ReduceMotion: true,
+				IconTint:     tint,
+				Preview: func(c *ui.Context, _ searchresults.Preview) ui.Element {
+					return ui.Box(c).FillWidth().FillHeight()
+				},
+			})
+		}, 900, 380)
+		if selectTitle != "" {
+			if err := tt.Click(selectTitle); err != nil {
+				t.Fatalf("selecting %q: %v", selectTitle, err)
+			}
+			tt.Frame()
+		}
+		sel, ok := s.Selected()
+		if !ok {
+			t.Fatal("expected selected search result")
+		}
+		if len(docs) == 2 && selectTitle == "" && (!tt.HasText("Go") || !tt.HasText("M↓")) {
+			t.Fatalf("expected file-type icon marks for .go and path-resolved .md, texts=%v", tt.Texts())
+		}
+		if selectTitle != "" && sel.Document().Title() != selectTitle {
+			t.Fatalf("selected title = %q, want %q", sel.Document().Title(), selectTitle)
+		}
+		img := tt.Image()
+		// Left list pane occupies X in [0, 360); right reader toolbar occupies
+		// X in [360, 900), Y in [48, 88), with the 14px source icon at X in [373, 387]
+		// (path text starts at X >= 393, excluded from the icon crop).
+		listPix = cropRectBytes(img, image.Rect(0, 48, 355, 325))
+		readerIconPix = cropRectBytes(img, image.Rect(368, 54, 390, 82))
+		return listPix, readerIconPix
+	}
+
+	docs := []*searchresults.Document{goDoc, mdDoc}
+	listMono, readerGoMono := renderPanel(docs, "", theme.TintPercent(0))
+	listDef, readerGoDef := renderPanel(docs, "", theme.Tint{})
+	listVivid, readerGoVivid := renderPanel(docs, "", theme.TintPercent(100))
+	if bytes.Equal(listMono, listDef) || bytes.Equal(listDef, listVivid) || bytes.Equal(listMono, listVivid) {
+		t.Fatal("SearchResults list icons should reflect 0%, 40% default, and 100% IconTint")
+	}
+	if bytes.Equal(readerGoMono, readerGoDef) || bytes.Equal(readerGoDef, readerGoVivid) || bytes.Equal(readerGoMono, readerGoVivid) {
+		t.Fatal("SearchResults reader toolbar Go icon should reflect 0%, 40% default, and 100% IconTint")
+	}
+
+	// Switch to extensionless-title Markdown result and verify reader toolbar path fallback + tint scaling.
+	_, readerMdMono := renderPanel(docs, "Reading notes", theme.TintPercent(0))
+	_, readerMdDef := renderPanel(docs, "Reading notes", theme.Tint{})
+	_, readerMdVivid := renderPanel(docs, "Reading notes", theme.TintPercent(100))
+	_, readerPlain := renderPanel([]*searchresults.Document{plainDoc}, "", theme.TintPercent(100))
+	if bytes.Equal(readerMdMono, readerMdDef) || bytes.Equal(readerMdDef, readerMdVivid) || bytes.Equal(readerMdMono, readerMdVivid) {
+		t.Fatal("SearchResults reader toolbar path-resolved Markdown icon should reflect 0%, 40%, and 100% IconTint")
+	}
+	if bytes.Equal(readerMdVivid, readerPlain) {
+		t.Fatal("SearchResults reader toolbar did not fall back to document path extension for Markdown icon")
 	}
 }
 

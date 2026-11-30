@@ -83,6 +83,7 @@ func (s *State) Replace(nodes []*FileNode) {
 	s.nodesSource, s.hasNodesSource = source, len(nodes) != 0
 	if s.view != nil {
 		s.view.drag = nil
+		s.view.clearPointerInput()
 		s.view.clearHover()
 	}
 	s.Invalidate()

@@ -77,8 +77,14 @@ failed directories still offer expansion/retry.
 
 ## Selection, filtering and compact folders
 
-Arrow clicks expand without choosing a file. Native arrows/Home/End/typeahead
-navigate; Enter or double-click activates. `Multiple` enables Ctrl/Command and
+Arrow clicks expand without choosing a file. By default
+(`FolderClick: FileTreeFolderClickToggle`), a plain primary click (or `Enter`)
+on an expandable directory row selects it and toggles expansion while leaving
+modifier multi-selection (`Ctrl`/`Cmd`/`Shift`), drag-and-drop, context menus,
+trailing controls, inline rename, and `↑`/`↓` keyboard navigation untouched.
+Set `FolderClick: FileTreeFolderClickSelectOnly` to restrict directory
+disclosure to the arrow and keyboard `←`/`→` commands. Native
+arrows/Home/End/typeahead navigate; Enter or double-click activates files. `Multiple` enables Ctrl/Command and
 Shift selection. `OnSelection` and `Selection()` provide detached original
 items in source order. `Selected` remains the legacy single-ID cursor; use
 `Reveal(filetree.Item)` to disambiguate sources and paths. A file click or keyboard cursor change calls `Activate(item, false)` for preview. Native submission calls `Activate(item, true)` to commit or pin. Both paths use `Open` when `Activate` is absent.
@@ -135,10 +141,11 @@ to the 12px indentation and emphasize the active document's directory.
 ### File type icons
 
 `FileTree-01` shows closed, open and ignored folders and representative files
-in color and monochrome. File icons match the base name of a filename or path
-case insensitively, with support for both slash styles. Exact names such as
-`go.mod`, `go.sum`, `go.work`, `.gitignore`, `.gitattributes`, `Dockerfile`
-and `Makefile` take precedence over extensions.
+with a `0%`–`100%` `theme.Tint` concentration slider (5% steps, default `40%`,
+matching `theme.DefaultTagTintPercent`). File icons match the base name of a
+filename or path case insensitively, with support for both slash styles. Exact
+names such as `go.mod`, `go.sum`, `go.work`, `.gitignore`, `.gitattributes`,
+`Dockerfile` and `Makefile` take precedence over extensions.
 
 | Type | Supported suffixes | Mark |
 | --- | --- | --- |
@@ -160,13 +167,21 @@ and `Makefile` take precedence over extensions.
 | Archive | `.zip`, `.gz`, `.tar`, `.7z` | Archive file |
 | Plain text | `.txt`, `.log` | Text file |
 
-Unknown types use the generic file glyph. `FileNode.Icon` overrides the
-default, and `MonochromeIcons` retains marks in neutral ink. Consumers can call
-`icons.DrawFileType(c, name, size, monochrome)` and
-`icons.DrawFolder(c, open, size, monochrome)` from
-`github.com/mira-lake/mila-ui/ui/icons`. Folders use a warm theme tint in color
-mode. [Composer](composer.md) shares these renderers for `@` suggestions and
-reference chips.
+Unknown types use the generic file glyph, and plain-text/unknown files remain
+neutral across all tint concentrations. `FileNode.Icon` overrides the default.
+`Options.IconTint` scales semantic icon saturation from `0%` neutral monochrome
+to `100%` vivid semantic tint (`theme.TintPercent` / `theme.TintAmount`), with
+the zero value defaulting to `40%` (`theme.DefaultTagTintPercent`).
+`MonochromeIcons` overrides `IconTint` to `0%`, and `Ignored` nodes always
+remain `0%` monochrome. Consumers can call
+`icons.DrawFileTypeTinted(c, name, size, tint)` and
+`icons.DrawFolderTinted(c, open, size, tint)` (or the legacy boolean helpers
+`icons.DrawFileType` and `icons.DrawFolder`) from
+`github.com/mira-lake/mila-ui/ui/icons`. Closed folders render the clean
+single-outline `Folder()` silhouette without an interior bar; expanded folders
+render a tilted wide-opening outline for clear open/closed contrast at 14–16
+DIP sizes. [Path Picker](path-picker.md), [Search Results](search-results.md)
+and [Composer](composer.md) share these renderers.
 
 Name/path search paints matching runs without changing original Unicode text
 or paths.
