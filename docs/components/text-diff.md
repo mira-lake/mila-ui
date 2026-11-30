@@ -28,10 +28,19 @@ func ComparisonView(original, replacement string) (func(*ui.Context), error) {
 
 ## Comparison units and exact source
 
-`Words` groups contiguous non-CJK letters and numbers, including following spaces
-and tabs in each token. Whitespace alone therefore does not align unrelated words
-in a rewritten sentence. CJK text, punctuation, other whitespace and emoji use
-Unicode grapheme clusters. This gives readable English
+`Words` initially groups contiguous letters and numbers outside Han, Hiragana,
+Katakana and Hangul into word tokens, while Han/Hiragana/Katakana/Hangul text,
+punctuation, other whitespace and emoji use Unicode grapheme clusters; in that
+first pass, following ASCII spaces and tabs attach to any preceding
+non-line-break token so whitespace alone does not align unrelated words in a
+rewritten sentence. For non-coarse `Words` comparisons, a second refinement pass
+re-diffs contiguous replacement hunks containing both deletions and insertions
+with spaces and tabs separated from preceding tokens—preserving unchanged words
+and punctuation when only whitespace or line breaks change, collapsing isolated
+horizontal spaces sandwiched between non-whitespace rewrites so multi-word
+replacements stay cohesive (updating `Coarse` if a refined hunk exceeds the fine
+budget), and shifting matching adjacent sentence-ending punctuation onto the
+unchanged side on appended sentences. This gives readable English
 word replacements and fine Chinese changes without requiring spaces or a
 dictionary. It is not linguistic Chinese word segmentation. `Characters` uses
 grapheme clusters for every unit, so combining accents, flags, skin tones and
@@ -75,9 +84,12 @@ virtualized file viewer. Use a caller-owned native Scroll to bound its viewport.
 inserted text underlined, each using semantic theme colors and subtle backgrounds.
 Decoration and native deletion/insertion roles distinguish changes beyond color.
 Changed spans have native inline padding to separate adjacent old/new words
-without inserting characters. Following spaces/tabs sit outside decorations;
-whitespace-only changes remain highlighted. These visual gaps do not alter copy
-text or source ranges.
+without inserting characters. Leading and trailing ASCII spaces, tabs and line
+breaks on non-whitespace changed segments sit outside the highlight and text
+decorations; pure ASCII whitespace/line-break changes render visible symbols
+(`·` for space, `→` for tab, `⏎` for CR/LF/CRLF, with inserted line breaks
+retaining a trailing LF for line wrapping) inside their highlighted spans.
+These visual treatments do not alter exact-source exports or source ranges.
 `OriginalOnly` and `ReplacementOnly` render the corresponding undecorated text.
 The same key retains native selection while width and appearance change; changing
 the displayed text or snapshot may reset selection. The component adds no toolbar,
@@ -105,6 +117,6 @@ demonstrates insertion-only and deletion-only inputs by clearing either field.
 AI requests, per-change acceptance, undo of accepted edits, document revisions,
 selection-anchored toolbars and persistence belong to a later editing composition.
 
-`TextDiff-01` is 词与字符级差异 / Word Text Diff. Non-CJK letters and numbers form contiguous tokens; CJK and other text use grapheme clusters. This is not linguistic Chinese word segmentation.
+`TextDiff-01` is 词与字符级差异 / Word Text Diff. Letters and numbers outside Han, Hiragana, Katakana and Hangul form contiguous word tokens, with second-pass whitespace refinement on non-coarse replacement hunks (containing both deletions and insertions); Han/Hiragana/Katakana/Hangul and other text use grapheme clusters. This is not linguistic Chinese word segmentation.
 
 [Implementation](../../ui/textdiff)

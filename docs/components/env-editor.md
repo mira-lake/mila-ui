@@ -62,11 +62,18 @@ editor rather than adding a separate configuration framework.
 
 Environment mode validates names inline, including both occurrences of duplicate
 names. Empty values are valid. Blank names are unfinished drafts and remain
-editable; any invalid row disables Copy .env. Export never silently drops a row.
-Name and duplicate errors mark the key input; unsupported value text marks
-and describes the value input. Copy uses the current list and the shared
-receipt-aware CopyButton; feedback
-reflects the actual clipboard write.
+editable; any invalid row disables Copy .env. When a blank row is newly created
+with Add, its inline blank-name error is deferred until the user edits the row,
+moves focus away from its key field after focusing it, populates the row from
+the host, or presses the primary pointer button on the disabled Copy .env slot. Export never silently drops a
+row. While Copy .env is disabled (for invalid IDs or one or more export issues),
+an inline `RoleStatus` hint beside the button describes why export is blocked;
+the same text is attached as the outer copy slot's tooltip and the button's
+accessible description, and a primary pointer press on that slot reveals any
+deferred blank-row errors. Name and
+duplicate errors mark the key input; unsupported value text marks and describes
+the value input. Copy uses the current list and the shared receipt-aware
+CopyButton; feedback reflects the actual clipboard write.
 
 Paste .env expands an inline multiline editor beneath the existing rows and
 focuses it. Import variables parses on explicit confirmation and appends the

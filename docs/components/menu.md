@@ -104,7 +104,12 @@ These are preferred positions: native attachment flips at window edges. Root
 side requests use native equal-edge anchors and a panel-width offset so native
 attachment can also shift horizontally when neither side fits, including while
 resizing. In that constrained case a panel may overlap its trigger. Menus with submenus
-use at most half the window width (minus margins) per level. Later levels can
+use at most half the window width (minus margins) per level, except that default
+auto-width measurement for ordinary command-bearing menus applies a minimum
+panel-width floor based on their leading command column (within the available
+window width minus edge margins, without overriding an explicit narrower `Width`,
+while searchable or inline-control submenus continue to respect the half-window
+cap). Later levels can
 overlap ancestors on narrow windows while each active panel stays in bounds.
 No SDK patch or second positioning engine is introduced.
 
@@ -119,7 +124,9 @@ avatar or checkbox. An explicit `Width` continues to take precedence.
 gap from their trigger; native flipping carries the gap to the other side.
 Vertical placements clamp `MaxHeight` against the available space above or below
 the trigger so upward menus in short viewports shrink cleanly and scroll without
-clipping. The panel itself scrolls; nested scroll containers are unnecessary.
+clipping; when a button-opened `ActionMenu` does not fit in the available space
+either above or below its trigger, it automatically switches to side attachment
+(`MenuAfter`) to avoid excessive vertical compression. The panel itself scrolls; nested scroll containers are unnecessary.
 Pointer scrolling and native keyboard reveal reach later actions. This is a
 finite action list, not a virtual list; avoid building thousands of actions as a
 menu.
@@ -318,8 +325,9 @@ Footer IDs share the menu's action namespace and dispatch through `OnAction`.
 They are native menu items, **not independently tabbed buttons**: Up/Down,
 Home/End and typeahead traverse them after the body; Enter/Space activates and
 closes; Escape/outside press dismisses and restores trigger focus. A disabled
-footer action or absent callback cannot activate. Footer and header are inside
-the same bounded scrolling panel, and are not pinned when the menu scrolls.
+footer action or absent callback cannot activate. Popup headers (`Title`/`Detail`
+and `HeaderIdentity`) stay pinned sticky at the top of the panel while scrolling;
+only the footer scrolls with the panel body.
 
 ```go
 identity := &menu.MenuIdentity{Name: "Studio team", Detail: "studio@example.com"}
@@ -373,7 +381,9 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
 - **Group header actions (`MenuGroup.ActionLabel` / `OnAction`)**: places a
   quiet right-aligned keep-open native menu item (such as `Reset` or `Show all`)
   beside the group heading, reachable by both pointer and keyboard without
-  closing the popup.
+  closing the popup. Rendered group header rows reserve a `30 DIP` minimum
+  height so showing or hiding the inline action on a retained heading never
+  shifts sibling items or attached submenus vertically.
 - **Current value & modified tint (`Entry.Value` / `Active`)**: displays the
   active selection or filter count beside submenu chevrons, exposes it in the
   item's accessible description, and tints modified rows with restrained accent
@@ -381,12 +391,26 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
 - **Keep-open inline controls (`Entry.Control`)**: `MenuControlSwitch` renders
   a compact trailing toggle switch while preserving the leading icon;
   `MenuControlCheckbox` renders a leading multi-select checkbox; and
-  `MenuControlVisibility` renders a trailing eye / eye-off toggle. All three require a non-nil `Checked` to render the control and
-  keep the menu open on activation so users can adjust multiple controls in one
-  pass.
-- **Searchable submenus (`Entry.SearchPlaceholder`)**: mounts a per-opener live
-  filter input at the top of a submenu panel (focusable via click, `/`,
-  `Ctrl+F`, or keyboard item activation) that narrows matching branches and
-  descendants by case-insensitive label, value and description. Outside IME preedit, Escape in the field clears a nonempty query first. With an empty query it focuses the panel.
+  `MenuControlVisibility` renders a trailing eye / eye-off toggle whose hidden
+  state (`*Checked == false`) dims the row's label, icon, secondary text and
+  eye-off glyph to muted ink (`tok.Text.Muted`). On highlight of an ordinary
+  enabled hidden item, the label, leading icon and eye-off glyph brighten to
+  `tok.Text.Secondary` while secondary metadata stays `tok.Text.Muted` (`Danger`,
+  custom `Highlight` and `Disabled` retain priority). All three require a
+  non-nil `Checked` to render the control and keep the menu open on activation
+  so users can adjust multiple controls in one pass.
+- **Searchable submenus (`Entry.SearchPlaceholder`)**: mounts a sticky
+  top-pinned per-opener search input (with a clear button when nonempty) that
+  auto-focuses when the submenu opens so typing filters immediately without
+  leaking keys to the parent menu. Pressing `Up` or `Down` releases focus from
+  the search bar into the submenu list for keyboard navigation, while `Tab`
+  dismisses the menu; `/` or `Ctrl+F` (or clicking the input) refocuses the
+  search field. Outside IME preedit, `Escape` in the field clears a nonempty
+  query first and, when empty, releases focus to the submenu panel. Matching is
+  case-insensitive across label, value and description: matching descendant
+  leaves inside nested branches are flattened and promoted into the current
+  panel with a neutral trailing category badge naming their parent branch (also
+  appended to the item's accessible description, preserving any ancestor
+  disabled state).
 
 [Implementation](../../ui/menu)

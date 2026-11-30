@@ -26,7 +26,7 @@ picker.Select(c, &model.Provider, choices, picker.SelectOptions{
 ```
 
 The eight gallery entries 131–138 enumerate basic, editable search, multiple,
-grouped, clearable, removable tags, provider icons and searchable multiple
+grouped, clearable, tag chips, provider icons and searchable multiple
 selection. Their shared frame uses the existing inset field and theme tokens.
 Icons appear in both candidates and selected tags. Contiguous group names render
 nonselectable headings. Descriptions wrap, and long selected names truncate
@@ -305,9 +305,11 @@ accessibility limitation above still applies.
 No animation is added to toggling or expansion. Shared field focus transitions
 remain unchanged; there is no selection-driven per-frame window rebuild loop.
 
-On accent hover/focus rows, the native checkbox uses the theme's contrasting
-foreground as its fill, with a contrasting check or mixed dash. Its box stays
-visible against the row; unhighlighted checked rows remain neutral.
+Tree rows use the shared `tok.InteractiveSurface` row fill (varying across
+selected, highlighted and pressed states), adding a 1-DIP `tok.Focus.Ring`
+outline on highlighted rows in pure black and high contrast. In
+`TreeMultiSelect`, enabled checked and mixed native checkboxes are colored with
+`tok.Selection.Mark` independently of row highlight state.
 
 `Select-10` is 极简搜索单选 / Minimal Searchable Select. Its metadata picker remains an ordinary controlled choice.
 

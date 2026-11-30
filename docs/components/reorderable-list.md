@@ -99,7 +99,8 @@ func (p *PrioritySettings) View(c *ui.Context) {
   - If the host adopts the new order on the next build, displaced and dropped
     cards settle smoothly from their residual preview offsets into their new
     slots with zero visual jump, and the trailing ordinal badge rolls via
-    `ui.ContentTransition{Numeric: true}`.
+    `motion.NumericText` (holding the pre-move value while FLIP seeds the row's
+    starting position so digits roll in sync with row movement).
   - If the host declines the move (leaving `items` unchanged), the previewed
     card and its neighbors spring back to the authoritative host order.
 - **Cancellation, external mutation, and unmount safety**:
@@ -123,8 +124,11 @@ func (p *PrioritySettings) View(c *ui.Context) {
   - Clicking a grip handle without crossing the drag threshold neither emits
     `OnReorder` nor activates row controls.
 - **Unimpeded prose and row slots**:
-  - `Title` and `Detail` use native `Selectable()` text so users can highlight
-    and copy names or descriptions directly without starting a drag. By default
+  - When `DragHandle == HandleGripOnly` and `OnSelect == nil`, `Title` and
+    `Detail` use native `Selectable()` text so users can highlight and copy
+    names or descriptions directly without starting a drag; enabling `HandleRow`
+    or `OnSelect` disables text selection on `Title` and `Detail` so row
+    clicks and drags never fight text highlighting. By default
     long text elides on a single line with a tooltip; `Options.Wrap: true`
     allows multi-line wrapping in narrow containers while neighbor displacement
     uses each row's measured height plus gap.
@@ -165,10 +169,10 @@ func (p *PrioritySettings) View(c *ui.Context) {
   - `SurfaceInset`: groups rows inside a single rounded bordered container with crisp hairline dividers; only the actively pressed or lifted row elevates into a floating card. Ideal for embedded settings blocks and popovers without card-in-card nesting.
   - `SurfaceFlush`: removes the outer container border and background so rows drop directly inside an already-framed `settings.Section`, card, or drawer.
 - **Drag handle modes (`Options.DragHandle`)**:
-  - `HandleGripOnly` (default): restricts pointer drag initiation to the leading grip handle so `Title` and `Detail` stay freely selectable.
+  - `HandleGripOnly` (default): restricts pointer drag initiation to the leading grip handle so `Title` and `Detail` stay freely selectable whenever `OnSelect` is `nil`.
   - `HandleRow`: extends pointer drag initiation across the row's non-action surface (grip, icon, and body) while keeping `Trailing` and `Actions` controls independent and clickable. `Title` and `Detail` disable text selection in this mode so pointer drags never fight text highlighting.
 - **Row selection and custom body (`Options.SelectedID`, `Options.OnSelect`, `Item.Body`)**:
-  - Supply `SelectedID` and `OnSelect` when clicking a row's non-action body should select it for side-pane inspection or detail editing without interfering with drag gestures (`>= 4` DIP drags reorder without firing `OnSelect`).
+  - Supply `SelectedID` and `OnSelect` when clicking a row's non-action body should select it for side-pane inspection or detail editing without interfering with drag gestures: on reorderable `HandleRow` rows, pointer travel of `>= 4` DIP suppresses tap selection (`OnSelect`), lifting the row requires at least `4` DIP of vertical displacement, and a reorder commits only when dropped on a valid new slot. Supplying `OnSelect` also disables native text selection on `Title` and `Detail` (mutually exclusive with `HandleGripOnly && OnSelect == nil` prose selection) so row clicks select cleanly instead of highlighting text.
   - Supply `Item.Body` to replace the default `Title`/`Detail` center stack with custom synchronous content while `Item.Title` continues to supply accessible handle labels and live move announcements.
 - **Pre-drop policy validation (`Options.CanMove`, `GroupOptions.CanMove`)**:
   - When `CanMove` returns `false` for a candidate slot, pointer drags block landing (`State.TargetDisallowed() == true`, `CursorNotAllowed`, restrained forbidden header tint) and never commit on release; keyboard `Up`/`Down`/`Home`/`End` automatically skip disallowed slots to land on the next legal destination.
@@ -207,7 +211,7 @@ func (p *PrioritySettings) View(c *ui.Context) {
 `Options.Compact` keeps a 40-DIP minimum row with a 32-DIP grip, a compact
 borderless 15-DIP leading icon slot, hides Detail, and keeps accessories inline
 even in a narrow parent. It ignores Wrap; title text remains selectable (under
-`HandleGripOnly`), elides and exposes the complete value through its tooltip.
+`HandleGripOnly` when `OnSelect == nil`), elides and exposes the complete value through its tooltip.
 Hosts should supply only a few small accessories (the gallery uses one switch or
 compact selector); arbitrary wide custom slots cannot fit every parent width.
 
