@@ -8,7 +8,7 @@ import (
 
 var (
 	helpKeysMove    = []string{"↑", "↓"}
-	helpKeysDrill   = []string{"Tab", "/"}
+	helpKeysDrill   = []string{"Tab", "/", ">"}
 	helpKeysUp      = []string{"⌫"}
 	helpKeysConfirm = []string{"↵"}
 	helpKeysCancel  = []string{"Esc"}

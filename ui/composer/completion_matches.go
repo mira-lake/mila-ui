@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
@@ -55,7 +56,7 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 	if s.effectiveCategory == "" {
 		s.effectiveCategory = state.activeCategory
 	}
-	s.matches = evaluateCompletionMatches(state, items, opts.Query != nil, s.trigger, kind, s.effectiveCategory)
+	s.matches = evaluateCompletionMatches(state, items, opts.Query != nil, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
 
 	// Only the unfiltered All view groups rows. Search keeps the matcher's order.
 	if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
@@ -123,12 +124,21 @@ func evaluateCompletionMatches(
 	trig composercore.ActiveTrigger,
 	pubKind TriggerKind,
 	effectiveCategory string,
+	showHidden bool,
 ) []completionMatch {
+	query := strings.TrimSpace(trig.Query)
+	style := pathcore.DetectStyle(query)
+	pathMention := !fromQuery && pubKind == TriggerMention
+	revealHidden := !pathMention || pathcore.ShouldRevealHidden(showHidden, pathcore.SplitInput(query, "", style).Query)
+	browsingDir := pathMention && pathcore.HasTrailingSeparator(query, style)
 	dirPrefix := ""
-	if !fromQuery && pubKind == TriggerMention && strings.HasSuffix(trig.Query, "/") {
-		dirPrefix = strings.ToLower(strings.TrimSpace(trig.Query))
+	if browsingDir {
+		dirPrefix = strings.ToLower(pathcore.NormalizeDrillPrefix(query, style))
+		if dirPrefix == "."+pathcore.Separator(style) {
+			dirPrefix = ""
+		}
 	}
-	if fromQuery || dirPrefix != "" {
+	if fromQuery || browsingDir {
 		out := make([]completionMatch, 0, len(items))
 		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
 		variantHint := strings.TrimSpace(trig.VariantHint)
@@ -151,9 +161,12 @@ func evaluateCompletionMatches(
 			if catFilter != "" && !strings.EqualFold(item.Category, catFilter) {
 				continue
 			}
+			if !revealHidden && pathcore.IsHiddenLeaf(completionPath(item), pathcore.StyleAuto) {
+				continue
+			}
 			direct := false
-			if dirPrefix != "" {
-				underDirectory, directChild := directoryChild(item, dirPrefix)
+			if browsingDir {
+				underDirectory, directChild := directoryChild(item, dirPrefix, style)
 				if !underDirectory || (hasDirectChildren && !directChild) {
 					continue
 				}
@@ -175,10 +188,10 @@ func evaluateCompletionMatches(
 				selectedVariant: selectedVariant,
 			})
 		}
-		if dirPrefix != "" {
+		if browsingDir {
 			sort.SliceStable(out, func(i, j int) bool {
 				a, b := out[i].item, out[j].item
-				if aFolder, bFolder := isFolderMention(a), isFolderMention(b); aFolder != bFolder {
+				if aFolder, bFolder := isFolderMention(trig.Kind, a), isFolderMention(trig.Kind, b); aFolder != bFolder {
 					return aFolder
 				}
 				if byLabel := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); byLabel != 0 {
@@ -193,54 +206,85 @@ func evaluateCompletionMatches(
 	if len(items) == 0 {
 		return nil
 	}
-	results := composercore.RankCandidates(items, toCoreCandidate, trig.Query, composercore.MatchOptions{
+	candidate := toCoreCandidate
+	if pathMention && style == pathcore.StyleWindows {
+		query = strings.ReplaceAll(query, "/", `\`)
+		candidate = func(item CompletionItem) composercore.Candidate {
+			cand := toCoreCandidate(item)
+			cand.Label = strings.ReplaceAll(cand.Label, "/", `\`)
+			cand.ShortToken = strings.ReplaceAll(cand.ShortToken, "/", `\`)
+			return cand
+		}
+	}
+	results := composercore.RankCandidates(items, candidate, query, composercore.MatchOptions{
 		Trigger:        trig.Kind,
 		CategoryFilter: effectiveCategory,
 		VariantHint:    trig.VariantHint,
 		LastVariants:   state.lastVariants,
 	})
-	out := make([]completionMatch, len(results))
-	for i, res := range results {
-		out[i] = completionMatch{
-			rowKey:          res.Key,
-			item:            items[res.SourceIndex],
-			selectedVariant: res.SelectedVariant,
+	out := make([]completionMatch, 0, len(results))
+	for _, res := range results {
+		item := items[res.SourceIndex]
+		if !revealHidden && pathcore.IsHiddenLeaf(completionPath(item), pathcore.StyleAuto) {
+			continue
 		}
+		out = append(out, completionMatch{
+			rowKey:          res.Key,
+			item:            item,
+			selectedVariant: res.SelectedVariant,
+		})
 	}
 	return out
 }
 
-func isFolderMention(item CompletionItem) bool {
-	return item.Trigger == TriggerMention &&
+func isFolderMention(kind composercore.TriggerKind, item CompletionItem) bool {
+	return kind == composercore.TriggerMention &&
 		(strings.EqualFold(item.Category, "folder") || strings.EqualFold(item.Category, "dir") ||
-			strings.HasSuffix(strings.TrimSpace(item.ShortToken), "/") ||
-			strings.HasSuffix(strings.TrimSpace(item.Label), "/"))
+			pathcore.HasTrailingSeparator(strings.TrimSpace(item.ShortToken), pathcore.StyleAuto) ||
+			pathcore.HasTrailingSeparator(strings.TrimSpace(item.Label), pathcore.StyleAuto))
 }
 
-func folderDrillPath(item CompletionItem) string {
+func completionPath(item CompletionItem) string {
 	path := strings.TrimSpace(item.ShortToken)
 	if path == "" {
 		path = strings.TrimSpace(item.Label)
 	}
-	path = strings.TrimPrefix(path, "@")
-	if !strings.HasSuffix(path, "/") {
-		path += "/"
+	return strings.TrimPrefix(path, "@")
+}
+
+func folderDrillPath(item CompletionItem) string {
+	path := completionPath(item)
+	style := pathcore.DetectStyle(path)
+	if style == pathcore.StyleWindows {
+		path = strings.ReplaceAll(path, "/", `\`)
+	}
+	if !pathcore.HasTrailingSeparator(path, style) {
+		path += pathcore.Separator(style)
 	}
 	return path
 }
 
-func directoryChild(item CompletionItem, dirPrefix string) (underDirectory, directChild bool) {
-	if isFolderMention(item) && strings.EqualFold(folderDrillPath(item), dirPrefix) {
-		return false, false
+func directoryChild(item CompletionItem, dirPrefix string, style pathcore.Style) (underDirectory, directChild bool) {
+	if style == pathcore.StylePOSIX && pathcore.DetectStyle(completionPath(item)) == pathcore.StyleWindows {
+		style = pathcore.StyleWindows
+		dirPrefix = pathcore.NormalizeDrillPrefix(dirPrefix, style)
 	}
-	for _, field := range [...]string{item.ShortToken, item.Label} {
-		path := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(field), "@"))
-		if path == dirPrefix {
+	sep := pathcore.Separator(style)
+	if dirPrefix == "" {
+		// A display label can omit ancestors, so use the candidate's path
+		// to decide whether it belongs directly to the current directory.
+		path := pathcore.NormalizeDrillPrefix(completionPath(item), style)
+		path = strings.TrimSuffix(path, sep)
+		if path == "" || path == "." || path == ".." || strings.HasPrefix(path, ".."+sep) || pathcore.IsAbsolute(path, style) {
 			return false, false
 		}
-		if rest, ok := strings.CutPrefix(path, dirPrefix); ok {
+		return true, !strings.Contains(path, sep)
+	}
+	for _, field := range [...]string{completionPath(item), strings.TrimSpace(item.Label)} {
+		path := strings.ToLower(pathcore.NormalizeDrillPrefix(strings.TrimPrefix(field, "@"), style))
+		if rest, ok := strings.CutPrefix(path, dirPrefix); ok && rest != "" {
 			underDirectory = true
-			directChild = directChild || !strings.Contains(strings.TrimSuffix(rest, "/"), "/")
+			directChild = directChild || !strings.Contains(strings.TrimSuffix(rest, sep), sep)
 		}
 	}
 	return underDirectory, directChild

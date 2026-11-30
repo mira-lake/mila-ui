@@ -398,12 +398,11 @@ func TestMentionFolderDrillDownAndSelect(t *testing.T) {
 		t.Fatal("nested directory should show its direct file")
 	}
 	tt.Key(0, ui.KeyBackspace)
-	assertFolderBrowsing(t, f, tt, "@docs/research")
+	assertFolderBrowsing(t, f, tt, "@docs/")
 	if _, ok := tt.Access("docs/research/"); !ok {
-		t.Fatal("removing the trailing slash should restore fuzzy folder matching")
+		t.Fatal("stepping up should show the exited directory")
 	}
-	// Select the original nested folder via fuzzy search after backing out.
-	click(t, tt, "Folders")
+	// Enter selects the highlighted exited directory after backing out.
 	tt.Key(0, ui.KeyEnter)
 	refs := f.state.References()
 	if f.state.Text != "@research/ " || len(refs) != 1 || refs[0].ID != "research" ||
@@ -436,7 +435,7 @@ func TestMentionFolderBackspaceAndRowClick(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	assertFolderBrowsing(t, f, tt, "@docs/")
 	tt.Key(0, ui.KeyBackspace)
-	assertFolderBrowsing(t, f, tt, "@docs")
+	assertFolderBrowsing(t, f, tt, "@")
 	click(t, tt, "docs/")
 	if refs := f.state.References(); f.state.Text != "@docs/ " || len(refs) != 1 || refs[0].ID != "docs" {
 		t.Fatalf("clicking the folder name selected %q, refs = %+v", f.state.Text, refs)

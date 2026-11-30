@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
 // TriggerKind identifies one of the four symbol-triggered completion families
@@ -129,6 +130,9 @@ type CompletionOptions struct {
 	CategoryPrefixes map[string]string
 	// MentionCategoryPrefixes replaces the default '@' prefixes f: (file) and d: (folder) when non-empty.
 	MentionCategoryPrefixes map[string]string
+	// ShowHidden includes dotfiles in static mention matches without a leading-dot query.
+	// Provider results are displayed as supplied.
+	ShowHidden bool
 	// DisableFolderDrillDown makes plain Tab select a folder like Enter and
 	// hides the inline open action. By default, Tab and the open action continue
 	// browsing at @<folder>/ without a trailing space or a reference. Enter
@@ -210,9 +214,9 @@ func hasItemsForTrigger(opts CompletionOptions, kind TriggerKind) bool {
 }
 
 func resolveCompletionSession(state *State, o Options, selStart, selEnd int, composing, editorFocused bool) completionSession {
-	if state == nil || o.Disabled || o.ReadOnly || composing || !editorFocused || !completionConfigured(o.Completion) {
+	if state == nil || o.Disabled || o.ReadOnly || (composing && !state.completionOpen) || !editorFocused || !completionConfigured(o.Completion) {
 		if state != nil {
-			if state.chooserKind != "" && (state.completionWasOpen || o.Disabled || o.ReadOnly || composing) {
+			if state.chooserKind != "" && (state.completionWasOpen || o.Disabled || o.ReadOnly) {
 				state.resetCompletionPopup()
 			}
 			state.completionOpen = false
@@ -311,6 +315,7 @@ func resolveTriggerSession(state *State, opts CompletionOptions, trig composerco
 	}
 
 	if sig != state.lastTrigger {
+		state.activeRowManual = false
 		prevKind := state.lastTrigger.kind
 		state.lastTrigger = sig
 		state.completionDismissed = false
@@ -339,11 +344,22 @@ func resolveTriggerSession(state *State, opts CompletionOptions, trig composerco
 
 	// Keep activeIndex valid and anchored to activeItemKey when still present.
 	if len(matches) == 0 {
+		state.activeRowManual = false
 		state.activeIndex = 0
 		state.activeItemKey = composercore.ItemKey{}
 	} else {
 		found := -1
-		if state.activeItemKey != (composercore.ItemKey{}) {
+		if state.returnFolder != "" && pubKind == TriggerMention {
+			for i := range matches {
+				item := matches[i].item
+				if isFolderMention(trig.Kind, item) && pathcore.EqualPath(completionPath(item), state.returnFolder, pathcore.StyleAuto) {
+					found = i
+					state.activeRowManual = true
+					break
+				}
+			}
+		}
+		if found < 0 && state.activeItemKey != (composercore.ItemKey{}) {
 			for i := range matches {
 				if matches[i].rowKey == state.activeItemKey {
 					found = i
@@ -353,13 +369,16 @@ func resolveTriggerSession(state *State, opts CompletionOptions, trig composerco
 		}
 		if found >= 0 {
 			state.activeIndex = found
+			state.activeItemKey = matches[found].rowKey
 		} else {
+			state.activeRowManual = false
 			if state.activeIndex < 0 || state.activeIndex >= len(matches) {
 				state.activeIndex = 0
 			}
 			state.activeItemKey = matches[state.activeIndex].rowKey
 		}
 	}
+	state.returnFolder = ""
 
 	state.completionOpen = true
 	state.completionWasOpen = true

@@ -4,7 +4,6 @@ import (
 	"image/color"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -384,7 +383,7 @@ func TestComposerEscapeStopDoubleProtection(t *testing.T) {
 	if stops != 0 {
 		t.Fatalf("single Esc should not stop in EscapeStopDouble mode, stops=%d", stops)
 	}
-	if !st.EscapeStopArmed(time.Now()) {
+	if !st.EscapeStopArmed(tt.Now()) {
 		t.Fatal("expected EscapeStopArmed to be true after first Esc")
 	}
 
@@ -569,12 +568,12 @@ func TestComposerExternalTextEditPrunesDroppedAttachmentAndRestoreDedup(t *testi
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if !st.EscapeStopArmed(time.Now()) {
+	if !st.EscapeStopArmed(tt.Now()) {
 		t.Fatal("expected EscapeStopArmed after first Esc")
 	}
 	status = composer.StatusIdle
 	tt.Frame()
-	if st.EscapeStopArmed(time.Now()) {
+	if st.EscapeStopArmed(tt.Now()) {
 		t.Fatal("expected EscapeStopArmed cleared once streaming stopped")
 	}
 	status = composer.StatusStreaming

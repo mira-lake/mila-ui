@@ -100,6 +100,18 @@ func TestParseTriggerFourSymbolsAndBoundaries(t *testing.T) {
 			wantQ:    "ui/tool",
 		},
 		{
+			name: "directory shorthand", text: "@d:work", caret: len("@d:work"),
+			wantOK: true, wantKind: TriggerMention, wantQ: "work", wantCat: "folder",
+		},
+		{
+			name: "drive before directory shorthand", text: "@d:\\work", caret: len("@d:\\work"),
+			wantOK: true, wantKind: TriggerMention, wantQ: "d:\\work",
+		},
+		{
+			name: "drive before file shorthand", text: "@f:/work", caret: len("@f:/work"),
+			wantOK: true, wantKind: TriggerMention, wantQ: "f:/work",
+		},
+		{
 			name:   "email does not trigger mention",
 			text:   "send to foo@bar.com",
 			caret:  utf8.RuneCountInString("send to foo@bar.com"),

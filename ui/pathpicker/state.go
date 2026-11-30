@@ -58,6 +58,8 @@ type State struct {
 	activeRowPath       string
 	activeRowManual     bool
 	pendingReturnPath   string
+	pendingReturnDir    string
+	pendingTab          directoryShortcut
 	lastHoverPath       string
 	scrollToActive      bool
 	viewportHeight      float32
@@ -104,11 +106,6 @@ type State struct {
 	placesScroll  ui.ScrollState
 	crumbScroll   ui.ScrollState
 	popupScroll   ui.ScrollState
-
-	// Last build context snapshot for slash-expansion on character typing.
-	lastActiveFolderPath string
-	lastQuery            string
-	lastHadManualActive  bool
 }
 
 // NewState returns a State initialized at initialPath. The initial directory
@@ -133,7 +130,7 @@ func (s *State) Close() {
 	s.popupDismissed = false
 	s.dismissedText = ""
 	s.relativeBaseDir = ""
-	s.pendingReturnPath = ""
+	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.invalidateLoad()
 	s.loadedDir = ""
 	s.loadedIncludeHidden = false
@@ -197,7 +194,7 @@ func (s *State) SetPath(raw string) {
 	s.lastInputText = s.inputText
 	s.activeRowPath = ""
 	s.activeRowManual = false
-	s.pendingReturnPath = ""
+	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.invalidateCreate(true)
 	if !pathcore.EqualPath(s.loadedDir, norm, style) {
 		s.invalidateLoad()
@@ -268,7 +265,7 @@ func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, f
 	s.relativeBaseDir = ""
 	s.activeRowPath = ""
 	s.activeRowManual = false
-	s.pendingReturnPath = ""
+	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.lastHoverPath = ""
 	s.invalidateCreate(true)
 	s.listScroll = ui.ScrollState{Handle: s.listScroll.Handle}
@@ -291,6 +288,7 @@ func (s *State) navigateUp(parentDir, fromDir string, style pathcore.Style, upda
 	s.navigateTo(parentDir, style, updateInput, false, load)
 	if fromDir != "" {
 		s.pendingReturnPath = pathcore.Normalize(fromDir, style)
+		s.pendingReturnDir = s.currentDir
 	}
 }
 
@@ -310,6 +308,7 @@ func (s *State) applyPendingSelection(ed ui.Element) {
 
 func (s *State) dismissTransient() {
 	s.pendingSelSet = false
+	s.pendingTab = directoryShortcut{}
 	s.compositionEnter = noEnter
 	s.popupOpen = false
 	s.popupWasOpen = false

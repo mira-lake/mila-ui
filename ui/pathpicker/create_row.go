@@ -87,13 +87,13 @@ func renderInlineCreateRow(
 					ed.AutoFocus()
 					state.createAutoFocus = false
 				}
-				bindEditorKeys(ed, &state.createCompEnter, func(k ui.TextKey) bool {
+				bindEditorKeys(ed, &state.createCompEnter, nil, func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
 						cancel()
 						return true
 					}
 					return false
-				}, submit)
+				}, submit, nil)
 
 				c.Key("create-submit")
 				createButton := button.Button(c, i18n.Text(c, "pathPickerCreateConfirm", nil), button.Options{

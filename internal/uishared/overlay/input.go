@@ -118,6 +118,9 @@ func (p *PreeditTracker) Composing(k ui.TextKey) bool {
 	return TextKeyComposing(k, p.marked)
 }
 
+// Marked reports whether an IME composition marked range is currently active.
+func (p *PreeditTracker) Marked() bool { return p.marked }
+
 // PendingShortcut reports whether a press observed on the field still awaits
 // delivery. A retiring focus scope can drain its own keys without claiming
 // shortcuts pressed on the control that now has focus.

@@ -135,8 +135,11 @@ func TestPathInputPublishesBeforeHostSubmit(t *testing.T) {
 		t.Fatal("missing save button")
 	}
 	x, y := save.Bounds.X+8, save.Bounds.Y+8
-	tt.Press(x, y)
-	events = []func(){func() { tt.Type("/") }, func() { tt.Release(x, y) }}
+	events = []func(){
+		func() { tt.Type("/") },
+		func() { tt.Press(x, y) },
+		func() { tt.Release(x, y) },
+	}
 	tt.Frame()
 	want := "~/workspaces/mila-ui/"
 	if saved != want || !slices.Equal(changes, []string{want}) {

@@ -2,14 +2,16 @@ package composer
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
-func handleCompletionKey(k ui.TextKey, state *State, o Options, session completionSession) bool {
-	if !session.open {
+func handleCompletionKey(k ui.TextKey, state *State, o Options, session completionSession, pending *folderEdit) bool {
+	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open || !state.completionOpen {
 		return false
 	}
 
@@ -20,9 +22,109 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 		return false
 	}
 
+	trig := session.trigger
+	if trig.Kind == composercore.TriggerMention && !trig.Explicit && !o.Completion.DisableFolderDrillDown && k.Mods == 0 {
+		switch k.Key {
+		case ui.KeyBackspace:
+			if trig.ByteEnd == trig.ReplaceByteEnd {
+				style := pathcore.DetectStyle(trig.Query)
+				if parent, exited, ok := pathcore.StepUpSegment(trig.Query, style, true); ok {
+					categoryPrefix := trig.RawQuery[:len(trig.RawQuery)-len(trig.Query)]
+					replaceMentionPath(state, trig, liveText, categoryPrefix+parent, func(string) {
+						commitCanonicalKeyText(k, state, o)
+					})
+					state.returnFolder = exited
+					return true
+				}
+			}
+		case ui.KeyTab:
+			if m, ok := session.activeFolder(state); ok {
+				*pending = folderEdit{owner: state, before: session.buildText, trigger: trig, match: m}
+				return true
+			}
+		}
+	}
+
 	return navigateCompletion(k, state, o, session, liveText, func(_ string) {
 		commitCanonicalKeyText(k, state, o)
 	})
+}
+
+type folderEdit struct {
+	owner   *State
+	before  string
+	trigger composercore.ActiveTrigger
+	match   completionMatch
+}
+
+func (session completionSession) activeFolder(state *State) (completionMatch, bool) {
+	if i := state.activeIndex; i >= 0 && i < len(session.matches) && isFolderMention(session.trigger.Kind, session.matches[i].item) {
+		return session.matches[i], true
+	}
+	return completionMatch{}, false
+}
+
+// Capture the rendered trigger before native text input moves the caret.
+func (session completionSession) folderEditForTyping(state *State, o Options) folderEdit {
+	trig := session.trigger
+	if !session.open || !state.completionOpen || state.Text != session.buildText ||
+		trig.Kind != composercore.TriggerMention || trig.Explicit || o.Completion.DisableFolderDrillDown ||
+		(trig.Query == "" && !state.activeRowManual) {
+		return folderEdit{}
+	}
+	if m, ok := session.activeFolder(state); ok {
+		return folderEdit{owner: state, before: session.buildText, trigger: trig, match: m}
+	}
+	return folderEdit{}
+}
+
+func (edit folderEdit) drillOnChange(editor ui.Element, state *State, o Options) {
+	trig := edit.trigger
+	if edit.owner != state || state.Text != edit.before || o.Completion.DisableFolderDrillDown || !composercore.ValidateTrigger(state.Text, trig) {
+		return
+	}
+	start, end := editor.TextSelection()
+	if start != end {
+		return
+	}
+	next, _, caret := state.pillProj.DecodeDisplayEdit(state.editorText, start, end)
+	insertAt := trig.ReplaceByteEnd
+	if caret != utf8.RuneCountInString(state.Text[:insertAt])+1 {
+		return
+	}
+	style := pathcore.DetectStyle(trig.Query)
+	if pathcore.DetectStyle(completionPath(edit.match.item)) == pathcore.StyleWindows {
+		style = pathcore.StyleWindows
+	}
+	ch, ok := pathcore.DetectInsertedDrillChar(state.Text, next, insertAt+1, style, true)
+	if !ok || (ch != '>' && composercore.IsDrivePrefix(trig.RawQuery)) {
+		return
+	}
+	if insertAt < len(state.Text) {
+		suffix, _ := utf8.DecodeRuneInString(state.Text[insertAt:])
+		if !unicode.IsSpace(suffix) {
+			return
+		}
+	}
+	applyFolderDrillDown(state, trig, edit.match, state.Text, nil)
+	syncDisplayProjection(state, o)
+}
+
+func (edit folderEdit) applyTab(editor ui.Element, state *State, o Options) {
+	if edit.owner != state || edit.before != state.Text || o.Completion.DisableFolderDrillDown ||
+		o.Disabled || o.ReadOnly || !editor.Focused() || editor.Composing() {
+		return
+	}
+	// Drain edits that arrived after Tab before replacing the trigger.
+	editor.Changed()
+	if state.editorText != state.lastEditorText {
+		return
+	}
+	beforeRunes := utf8.RuneCountInString(state.editorText)
+	applyFolderDrillDown(state, edit.trigger, edit.match, edit.before, nil)
+	next := syncDisplayProjection(state, o).Display
+	// Tab is an explicit edit with its own undo step.
+	editor.ReplaceText(0, beforeRunes, next)
 }
 
 func (session *completionSession) navigateChooser(k ui.TextKey, state *State, o Options) bool {
@@ -81,12 +183,13 @@ func navigateCompletion(k ui.TextKey, state *State, o Options, session completio
 		if len(session.matches) == 0 {
 			return true
 		}
-		if k.Key == ui.KeyDown {
-			state.activeIndex = (state.activeIndex + 1) % len(session.matches)
-		} else {
-			state.activeIndex = (state.activeIndex - 1 + len(session.matches)) % len(session.matches)
+		delta := 1
+		if k.Key == ui.KeyUp {
+			delta = -1
 		}
+		state.activeIndex = pathcore.StepSelectableIndex(len(session.matches), state.activeIndex, delta, nil)
 		state.activeItemKey = session.matches[state.activeIndex].rowKey
+		state.activeRowManual = true
 		state.scrollToActive = true
 		return true
 	}
@@ -96,7 +199,7 @@ func navigateCompletion(k ui.TextKey, state *State, o Options, session completio
 		idx := min(max(0, state.activeIndex), len(session.matches)-1)
 		m = session.matches[idx]
 	}
-	folder := isFolderMention(m.item)
+	folder := isFolderMention(session.trigger.Kind, m.item)
 	plainTab := k.Key == ui.KeyTab && k.Mods == 0
 	cycleKey := o.Completion.VariantCycleKey.matches(k)
 	if !folder && len(m.item.Variants) > 1 && cycleKey {
@@ -214,8 +317,13 @@ func applyFolderDrillDown(
 		}
 		return
 	}
+	replaceMentionPath(state, trig, currentText, folderDrillPath(m.item), setText)
+	state.activeCategory = ""
+}
+
+func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentText, path string, setText func(string)) {
 	replaceEnd := max(trig.ByteEnd, trig.ReplaceByteEnd)
-	prefix := string(trig.Rune) + folderDrillPath(m.item)
+	prefix := string(trig.Rune) + path
 	nextText := currentText[:trig.ByteStart] + prefix + currentText[replaceEnd:]
 	newCaret := trig.RuneStart + utf8.RuneCountInString(prefix)
 
@@ -230,9 +338,9 @@ func applyFolderDrillDown(
 	state.completionOpen = true
 	state.completionWasOpen = true
 	state.completionDismissed = false
-	state.activeCategory = ""
 	state.activeIndex = 0
 	state.activeItemKey = composercore.ItemKey{}
+	state.activeRowManual = false
 	state.scrollToActive = true
 }
 
@@ -257,7 +365,7 @@ func applyCompletionSelection(
 	}
 
 	candidate := toCoreCandidate(m.item)
-	folder := isFolderMention(m.item)
+	folder := isFolderMention(trig.Kind, m.item)
 	chosenVariant = strings.TrimSpace(chosenVariant)
 	if folder {
 		candidate.ShortToken = folderDrillPath(m.item)

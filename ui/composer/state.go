@@ -224,6 +224,8 @@ type State struct {
 	lastTrigger         triggerSignature
 	activeIndex         int
 	activeItemKey       composercore.ItemKey
+	activeRowManual     bool
+	returnFolder        string
 	activeCategory      string
 	lastHoveredKey      composercore.ItemKey
 	scrollToActive      bool
@@ -618,6 +620,8 @@ func (s *State) resetCompletionPopup() {
 	s.lastTrigger = triggerSignature{}
 	s.activeIndex = 0
 	s.activeItemKey = composercore.ItemKey{}
+	s.activeRowManual = false
+	s.returnFolder = ""
 	s.activeCategory = ""
 	s.activeVariants = nil
 	s.lastHoveredKey = composercore.ItemKey{}

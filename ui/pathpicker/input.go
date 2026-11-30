@@ -146,19 +146,20 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		selStart, selEnd := ed.TextSelection()
 		if o.ReadOnly {
 			state.compositionEnter = noEnter
+			state.pendingTab = directoryShortcut{}
 		} else {
-			ed.OnChange(func() {
-				if *value == state.externalValue && !ed.IsDisabled() && !clipped(ed) {
-					state.inputText = editText
-					state.resolveEdit(sess.style, true, inputOpts.OnLoadDirectory)
-					state.publishEdit(value, o.OnChange)
-				}
-			})
-			bindEditorKeys(ed, &state.compositionEnter, func(k ui.TextKey) bool {
+			sess.applyPendingTab(ed, &editText, state, inputOpts)
+			bindEditorKeys(ed, &state.compositionEnter, &state.popupOpen, func(k ui.TextKey) bool {
 				return sess.handleTextKey(k, state, inputOpts, selStart, selEnd, true)
 			}, func() {
 				if *value == state.externalValue {
 					sess.submit(state, inputOpts, true)
+				}
+			}, func(allowDrill bool) {
+				if *value == state.externalValue && !ed.IsDisabled() && !clipped(ed) {
+					state.inputText = editText
+					sess.resolveEditorEdit(ed, state, inputOpts, true, allowDrill)
+					state.publishEdit(value, o.OnChange)
 				}
 			})
 		}
@@ -229,7 +230,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 	}
 
 	// Reconcile completion popover open/dismiss lifecycle.
-	canOpenPopup := !o.Disabled && !o.ReadOnly && !state.dialogOpen && !composing && editorFocused && frame.InView()
+	canOpenPopup := !o.Disabled && !o.ReadOnly && !state.dialogOpen && (!composing || state.popupOpen) && editorFocused && frame.InView()
 	if !canOpenPopup {
 		state.popupOpen = false
 		state.popupWasOpen = false
