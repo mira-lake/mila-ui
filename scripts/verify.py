@@ -11,6 +11,18 @@ import sys
 import tempfile
 import time
 
+GALLERY_EXEC = 'python3 ../../scripts/shard_test_exec.py'
+QUICK_VALUE_FLAGS = {
+    'buildmode', 'buildvcs', 'compiler', 'count', 'covermode', 'coverpkg', 'cpu',
+    'gccgoflags', 'gcflags', 'installsuffix', 'ldflags', 'mod', 'modfile', 'o',
+    'outputdir', 'overlay', 'p', 'parallel', 'pgo', 'pkgdir', 'tags', 'timeout',
+    'toolexec', 'vet',
+}
+QUICK_BOOL_FLAGS = {
+    'a', 'asan', 'cover', 'failfast', 'fullpath', 'linkshared', 'modcacherw',
+    'msan', 'race', 'short', 'trimpath', 'v', 'work', 'x',
+}
+
 
 def git(*args, **kwargs):
     return subprocess.check_output(['git', *args], text=True, **kwargs).strip()
@@ -29,12 +41,40 @@ def build_env():
     return env
 
 
+def quick_gallery_index(args):
+    """Find the sole Gallery package in a test command with shard-safe options."""
+    package = None
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg.startswith('-'):
+            name, equals, _ = arg.lstrip('-').partition('=')
+            name = name.removeprefix('test.')
+            if name in QUICK_VALUE_FLAGS:
+                if not equals:
+                    index += 1
+                    if index == len(args):
+                        return None
+            elif name not in QUICK_BOOL_FLAGS:
+                return None
+        elif package is None and arg in ('./internal/gallery', 'internal/gallery'):
+            package = index
+        else:
+            return None
+        index += 1
+    return package
+
+
 def quick(args):
     root = Path(git('rev-parse', '--show-toplevel'))
     base = subprocess.run(['git', 'merge-base', 'HEAD', 'refs/remotes/origin/main'],
                           cwd=root, capture_output=True, text=True)
     subprocess.run(['git', 'diff', '--check', base.stdout.strip() if base.returncode == 0 else 'HEAD'],
                    cwd=root, check=True)
+    gallery = quick_gallery_index(args)
+    if gallery is not None and (root/'scripts/shard_test_exec.py').is_file():
+        # Go treats the unprefixed spelling as a standard-library import.
+        args = ['-exec', GALLERY_EXEC, *args[:gallery], './internal/gallery', *args[gallery+1:]]
     command = ['go', 'test', '-count=1', *args] if args else ['go', 'build', '-o', os.devnull, './cmd/gallery']
     env = dict(build_env(), CGO_ENABLED='0')
     if 'MILA_BUILD_ROOT' not in env:
@@ -89,6 +129,7 @@ def expected_receipt(commit, env, cwd):
         'commit': commit,
         'environment': fingerprint.hexdigest(),
         'node_version': version,
+        'coverage': env.get('MILA_COVERAGE') == '1',
         # TestSkillCatalogIndexUpToDate enforces drift in either strict mode.
         'strict_skill_index': bool(env.get('CI')) or env.get('MILA_STRICT_SKILL') == '1',
     }
@@ -122,9 +163,11 @@ def verify_commit(common, commit, result, env):
         receipt.unlink(missing_ok=True)
         start = time.monotonic()
         print(f'Checking {commit[:12]} with both SDKs. Logs: {result}', flush=True)
+        job_env = env.copy()
+        job_env.setdefault('MILA_GALLERY_SHARDS', str(max(1, (os.cpu_count() or 2) // 2)))
         with ThreadPoolExecutor(2) as pool:
-            official = pool.submit(run_sdk, source, commit, result, env)
-            enhanced = pool.submit(run_sdk, work/'enhanced', commit, result, env, clone_from=common)
+            official = pool.submit(run_sdk, source, commit, result, job_env)
+            enhanced = pool.submit(run_sdk, work/'enhanced', commit, result, job_env, clone_from=common)
             official.result()
             enhanced.result()
         if expected_receipt(commit, env, source) != expected:
