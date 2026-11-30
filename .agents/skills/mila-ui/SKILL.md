@@ -36,6 +36,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 | Content-sized modal task or form | `surface.Dialog` | Explicit submit/cancel; host validates |
 | Destructive or irreversible confirm | `surface.AlertDialog` | Backdrop stays open; cancel `AutoFocus` |
 | Window-edge inspector or multi-step sheet | `surface.Drawer` | Left/right edge (`DrawerLeft` / `DrawerRight`) |
+| Collapsible push or persistent edge overlay panel | `motion.PanelReveal` (`PanelReveal-01`) | Four physical edges, retained state, shared with `split.ShellLayout` |
 
 ### Inputs & Choices ([patterns-forms.md](references/patterns-forms.md))
 

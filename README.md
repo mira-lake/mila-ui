@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 523 forms across 86 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 531 forms across 88 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -128,7 +128,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | --- | --- | --- |
 | **Foundations** | [ui/theme](ui/theme) | Light, dark and pure black (OLED) palettes, typography, spacing, control sizing, appearance scopes |
 | | [ui/icons](ui/icons), [ui/icons/brands](ui/icons/brands) | 24×24 vector UI icons, animated semantic recipes, two-state morphing icons (`Morph`), and brand marks |
-| | [ui/motion](ui/motion) | Finite row transitions and native text motion primitives (`BlurOutUp`, `TextShimmer`, `TextSwap`, `NumericText`) |
+| | [ui/motion](ui/motion) | Finite row transitions, native text motion primitives (`BlurOutUp`, `TextShimmer`, `TextSwap`, `NumericText`), and push/overlay panel reveals (`PanelReveal`) |
 | **Atomic Controls** | [ui/button](ui/button) | Primary/secondary/quiet/danger, icon, toggle, multi-select `ToggleGroup`, mode, menu, split, loading, send/stop, pixel field, hold-to-confirm, timed undo |
 | | [ui/editabletext](ui/editabletext) | Ordinary names and descriptions edited in place, with stable identity and host adoption |
 | | [ui/input](ui/input) | Text, floating-label, icon, prefix/affix, password, segmented, verification code, number, preference inputs |
@@ -154,6 +154,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | **Navigation & Surfaces** | [ui/picker](ui/picker) | Native/custom select, searchable combobox, multi-select, removable tags, tree single and cascading multiple select |
 | | [ui/taginput](ui/taginput) | Free-text tags, local suggestions, explicit creation and keyboard removal |
 | | [ui/menu](ui/menu) | Dropdown menus, nested submenus, context menus, hold-to-confirm `ActionMenu` |
+| | [ui/actioncluster](ui/actioncluster) | Floating circular trigger expanding into fan, corner quadrant, or line icon clusters with liquid metaball adhesion |
 | | [ui/menubar](ui/menubar) | Desktop/application menu bars with keyboard traversal and shortcuts |
 | | [ui/toolbar](ui/toolbar) | Single-line adaptive action toolbars with deterministic overflow menus, switches, and badge preservation |
 | | [ui/tabs](ui/tabs) | Line, card, and inset deck tab bars with horizontal drag reordering, overflow scrolling, close/add intents, and attention notices |
@@ -191,7 +192,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
 | | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |
 | | [ui/calendar](ui/calendar) | Month grids, date pickers, bounded date-range pickers, and cylindrical date-time and time-only reels (`DateReel`, `DateReelPicker`) |
-| | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/normalized bar, and pie/donut charts |
+| | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/segmented/normalized bar, and pie/donut charts |
 | | [ui/gauge](ui/gauge) | Circular damped-motion gauges and threshold arcs |
 | | [ui/heatmap](ui/heatmap) | Yearly/range activity heatmaps with keyboard cell inspection and finite waves |
 | | [ui/terrain](ui/terrain) | 3D isometric/perspective activity terrain with orbit and fly-to-cell camera |

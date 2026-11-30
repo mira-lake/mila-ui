@@ -108,8 +108,10 @@ type State struct {
 	Segmented               segmentedFamily
 	PageTransitions         pageTransitionFamily
 	Compare                 compareFamily
+	PanelReveals            panelRevealFamily
 	TextMotions             textMotionFamily
 	MorphIcons              morphIconFamily
+	ActionClusters          actionClusterFamily
 	FloatingPanels          floatingPanelFamily
 	ToggleGroup             toggleGroupFamily
 	Layouts                 layoutFamily
@@ -136,6 +138,7 @@ type State struct {
 	NotificationCenter      [3]notificationCenterDemo
 	PieCharts               pieChartFamily
 	BarCharts               barChartFamily
+	BarSegmented            barSegmentedFamily
 	AreaCharts              areaChartFamily
 	LineCharts              lineChartFamily
 	Sparklines              sparklineFamily
@@ -175,8 +178,10 @@ func New() *State {
 		Segmented:       newSegmentedFamily(),
 		PageTransitions: newPageTransitionFamily(),
 		Compare:         newCompareFamily(),
+		PanelReveals:    newPanelRevealFamily(),
 		TextMotions:     newTextMotionFamily(),
 		MorphIcons:      newMorphIconFamily(),
+		ActionClusters:  newActionClusterFamily(),
 		FloatingPanels:  newFloatingPanelFamily(),
 		ToggleGroup:     newToggleGroupFamily(),
 		Steppers:        newStepperFamily(),

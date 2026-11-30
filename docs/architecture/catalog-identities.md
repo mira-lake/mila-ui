@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 520 active component forms use named families.
+All 531 active component forms use named families.
 
 ## Current identity index
 
@@ -530,3 +530,12 @@ All 520 active component forms use named families.
 | `MorphIcon-01` | Morphing Icons | `morph-icon` | 805 | [Usage](../components/morph-icon.md) |
 | `StatusBar-01` | Service Status Bar | `status-bar` | 806 | [Usage](../components/status-bar.md) |
 | `MachineView-01` | Machine Status View | `machine-view` | 807 | [Usage](../components/machine-view.md) |
+| `Compare-01` | Comparison Slider | `compare-slider` | 808 | [Usage](../components/compare.md) |
+| `Compare-02` | Interactive Dual Viewport | `compare-live` | 809 | [Usage](../components/compare.md) |
+| `Compare-03` | Curtain Wipe Transition | `compare-wipe` | 810 | [Usage](../components/compare.md) |
+| `PanelReveal-01` | Panel Reveal | `panel-reveal` | 811 | [Usage](../components/panel-reveal.md) |
+| `ActionCluster-01` | Liquid Fan Cluster | `action-cluster-fan` | 812 | [Usage](../components/action-cluster.md) |
+| `ActionCluster-02` | Bottom-Right Corner Cluster | `action-cluster-corner` | 813 | [Usage](../components/action-cluster.md) |
+| `ActionCluster-03` | Corner Stack & Guard Cluster | `action-cluster-rail` | 814 | [Usage](../components/action-cluster.md) |
+| `BarChart-08` | Segmented Stacked Bar Chart | `bar-segmented` | 815 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
+| `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |

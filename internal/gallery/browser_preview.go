@@ -268,6 +268,9 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	if index := barChartIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderBarChart(c, index, &s.BarCharts.Previews[index], true) }
 	}
+	if index := barSegmentedIndex(id); index >= 0 {
+		return func(s *State, c *ui.Context) { renderBarSegmented(c, index, &s.BarSegmented.Previews[index], true) }
+	}
 	if index := areaChartIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderAreaChart(c, index, &s.AreaCharts.Previews[index], true) }
 	}
@@ -498,10 +501,18 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderCompareLiveDemo(c, &s.Compare.LivePreview, true) }
 	case compareWipeID:
 		return func(s *State, c *ui.Context) { renderCompareWipeDemo(c, &s.Compare.WipePreview, true) }
+	case panelRevealID:
+		return func(s *State, c *ui.Context) { renderPanelRevealPreview(c, &s.PanelReveals.Previews[0]) }
 	case textMotionID:
 		return func(s *State, c *ui.Context) { renderTextMotionPreview(c, &s.TextMotions.Previews[0]) }
 	case morphIconID:
 		return func(s *State, c *ui.Context) { renderMorphIconPreview(c, &s.MorphIcons.Previews[0]) }
+	case actionClusterIDs[0]:
+		return func(s *State, c *ui.Context) { renderActionClusterPreview(c, 0) }
+	case actionClusterIDs[1]:
+		return func(s *State, c *ui.Context) { renderActionClusterPreview(c, 1) }
+	case actionClusterIDs[2]:
+		return func(s *State, c *ui.Context) { renderActionClusterPreview(c, 2) }
 	case "command-palette":
 		return func(s *State, c *ui.Context) { renderCommandPalette(c, &s.CommandPalettes.Preview, true) }
 	case compactDescriptionsID:

@@ -54,7 +54,12 @@ space remaining after the inset. A host may supply its own scrolling card stack.
 Surface appearance and all labels/content belong to the caller.
 
 A2/C1 reuse `WorkbenchLayout` and native MyGo `Split`. Drag/capture, Tab focus,
-arrow keys and double-click reset use the native controls. Closing a rail or
+arrow keys and double-click reset use the native controls. Toggling
+`NavigationClosed` or `ToolClosed` in `WorkbenchAll` animates A2 and C1 using
+the shared `motion.PanelRevealState` push reveal cadence while preserving each
+slot's keyed parent, drafts and native undo history; container resizes,
+single-pane switches, active divider edits, keyboard divider focus and
+`ReduceMotion` (instance or system) settle immediately. Closing a rail or
 switching to a single pane ends that rail's active drag. Widths are window-owned
 user preferences. The layout keeps them through compression, close/reopen,
 tool selection and single-pane presentation. With both rails visible, A2
