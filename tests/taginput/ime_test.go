@@ -292,8 +292,25 @@ func TestFocusedChipIMEBoundary(t *testing.T) {
 		f.check(t, "", 1, "alpha", "beta")
 	})
 
-	// 5. Literal "," typed on focused chip acts as comma delimiter (not suppressed as preedit).
-	t.Run("literal-comma-after-same-batch-cancel", func(t *testing.T) {
+	// 5. IME committing a single ASCII comma preserves it as candidate text (no comma split).
+	t.Run("ime-single-comma-commit", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{Comma: true})
+		f.state.Draft = "beta"
+		f.Frame()
+		f.Key(ui.Shift, ui.KeyTab)
+		if !f.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused with existing draft")
+		}
+		f.Compose(",", 1)
+		f.batch(func() { f.Compose("", 0) }, func() { f.Type(",") })
+		if !f.Focused("Tags") {
+			t.Fatal("expected focus moved to editor")
+		}
+		f.check(t, "beta,", 0, "alpha")
+	})
+
+	// 6. Real cancel (Escape or physical comma key after clear) commits via comma delimiter.
+	t.Run("escape-cancel-then-comma-delimiter", func(t *testing.T) {
 		f := newIMEField(t, taginput.Options{Comma: true})
 		f.state.Draft = "beta"
 		f.Frame()
@@ -302,7 +319,23 @@ func TestFocusedChipIMEBoundary(t *testing.T) {
 			t.Fatal("expected alpha chip focused with existing draft")
 		}
 		f.Compose("x", 1)
-		f.batch(func() { f.Compose("", 0) }, func() { f.Type(",") })
+		f.batch(func() { f.Key(0, ui.KeyEscape) }, func() { f.Compose("", 0) }, func() { f.Type(",") })
+		if !f.Focused("Tags") {
+			t.Fatal("expected focus moved to editor")
+		}
+		f.check(t, "", 1, "alpha", "beta")
+	})
+
+	t.Run("physical-comma-key-after-clear", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{Comma: true})
+		f.state.Draft = "beta"
+		f.Frame()
+		f.Key(ui.Shift, ui.KeyTab)
+		if !f.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused with existing draft")
+		}
+		f.Compose("x", 1)
+		f.batch(func() { f.Compose("", 0) }, func() { f.TypeKey(0, ui.KeyComma, ",") })
 		if !f.Focused("Tags") {
 			t.Fatal("expected focus moved to editor")
 		}
@@ -323,4 +356,45 @@ func TestFocusedChipIMEBoundary(t *testing.T) {
 		}
 		f.check(t, "", 1, "alpha", "beta")
 	})
+}
+
+func TestFocusedChipIMEIsolatedAcrossChipFocusChange(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		key       ui.Key
+		sameBatch bool
+	}{
+		{"delete-after-shift-tab", ui.KeyDelete, false},
+		{"backspace-after-shift-tab", ui.KeyBackspace, false},
+		{"delete-same-batch-shift-tab", ui.KeyDelete, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newIMEField(t, taginput.Options{Comma: true})
+			f.values = []string{"first", "second"}
+			f.Frame()
+
+			// Focus the second chip and start an IME composition there.
+			f.Key(0, ui.KeyBackspace)
+			if !f.Focused("Remove second") {
+				t.Fatal("expected second chip focused")
+			}
+			f.Compose("zhong", 5)
+
+			// Move focus to the first chip via Shift+Tab and delete it; the prior
+			// chip's IME state must not block Delete/Backspace on the newly focused chip.
+			if tc.sameBatch {
+				f.batch(func() { f.Key(ui.Shift, ui.KeyTab) }, func() { f.Key(0, tc.key) })
+			} else {
+				f.Key(ui.Shift, ui.KeyTab)
+				if !f.Focused("Remove first") {
+					t.Fatal("Shift+Tab did not focus first chip")
+				}
+				f.Key(0, tc.key)
+			}
+			if !f.Focused("Tags") {
+				t.Fatal("expected focus to return to editor after removing first chip")
+			}
+			f.check(t, "", 1, "second")
+		})
+	}
 }

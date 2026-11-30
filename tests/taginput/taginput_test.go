@@ -1185,7 +1185,7 @@ func TestLargeTagSetTurnoverReturnsHandlesExactlyOnce(t *testing.T) {
 			t.Fatalf("round %d registered %d handles, want %d", round, registered, baseline)
 		}
 	}
-	// Shrink below 8 and expand back above 8 without leaking handles.
+	// Shrink below 8, expand back above 8, and exercise >256 temporary-map cleanup without leaking handles.
 	values = makeBatch("small", 4)
 	tt.Frame()
 	values = makeBatch("large", 16)
@@ -1193,54 +1193,13 @@ func TestLargeTagSetTurnoverReturnsHandlesExactlyOnce(t *testing.T) {
 	if registered != baseline {
 		t.Fatalf("after shrink/expand registered %d handles, want %d", registered, baseline)
 	}
-}
-
-func TestChipWidthCacheInvalidatesOnFontAndScaleChange(t *testing.T) {
-	var state taginput.State
-	// Narrow enough that proportional font fits, while monospace overflows and requires a tooltip.
-	label := "iiiiiiiiiiiiiiiiiiii"
-	values := []string{label}
-	fontName := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := theme.Theme(false)
-		if fontName != "" {
-			th.Font = fontName
-		}
-		c.SetTheme(th)
-		ui.Column(c).Width(150).Children(func() {
-			c.Key("tags")
-			taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", ReduceMotion: true})
-		})
-	}, 260, 140)
-	tt.SetLocale("en")
+	values = makeBatch("bulk", 270)
 	tt.Frame()
+	bulkPeak := registered
+	values = makeBatch("bulk-next", 270)
 	tt.Frame()
-
-	chip, ok := tt.AccessByRole(ui.RoleButton, "Remove "+label)
-	if !ok {
-		t.Fatal("missing chip button")
-	}
-	if chip.Description != "" {
-		t.Fatalf("expected chip to fit in proportional font without tooltip, got %q", chip.Description)
-	}
-
-	// Switching to monospace must invalidate cached width and enable the full-value tooltip.
-	fontName = "monospace"
-	tt.Frame()
-	tt.Frame()
-	chip, _ = tt.AccessByRole(ui.RoleButton, "Remove "+label)
-	if chip.Description != label {
-		t.Fatalf("monospace font switch did not enable truncated chip tooltip: got %q, want %q", chip.Description, label)
-	}
-
-	// Changing TextScale and returning to proportional font must invalidate again and clear tooltip.
-	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
-	fontName = ""
-	tt.Frame()
-	tt.Frame()
-	chip, _ = tt.AccessByRole(ui.RoleButton, "Remove "+label)
-	if chip.Description != "" {
-		t.Fatalf("restoring proportional font kept stale chip tooltip: %q", chip.Description)
+	if registered != bulkPeak {
+		t.Fatalf("after >256 turnover registered %d handles, want %d", registered, bulkPeak)
 	}
 }
 

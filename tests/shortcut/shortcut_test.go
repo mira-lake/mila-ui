@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -1239,9 +1240,9 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 	}
 	tt.Move(trig0.Bounds.X+trig0.Bounds.W/2, trig0.Bounds.Y+trig0.Bounds.H/2)
 
-	// 1. None -> Conflict A in the same frame via leading Reset button.
-	// Reset runs before trigger and changes bound from chordNone to chordA;
-	// Compact mode must invalidate so the leading conflict badge mounts.
+	// 1. None -> Conflict A: leading Reset runs before trigger and changes bound from
+	// chordNone to chordA; Compact mode schedules invalidation on this frame and mounts
+	// the leading conflict badge on the invalidated next build.
 	if err := tt.Click("Reset shortcut"); err != nil {
 		t.Fatal(err)
 	}
@@ -1259,17 +1260,35 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 		t.Fatalf("None -> Conflict A did not mount leading conflict badge: access=%+v", tt.AccessAll())
 	}
 	if badge.Description != msgA {
-		t.Fatalf("None -> Conflict A tooltip = %q, want %q", badge.Description, msgA)
+		t.Fatalf("None -> Conflict A description = %q, want %q", badge.Description, msgA)
 	}
 
-	// 2. Conflict A -> Conflict B in the same frame via leading Reset button.
-	// leadingConflictBadge was already rendered with msgA before Reset mutated bound to chordB;
-	// it must update both its label and tooltip in place on that same frame.
+	// 2. Conflict A -> Conflict B in a single build pass while the leading badge's
+	// tooltip is already visible: focus Reset via keyboard while hovering the badge,
+	// then activate Reset with Space so label, accessible description, and visible
+	// tooltip all update to B with exactly one tooltip overlay and zero pending frames.
 	resetTo = chordB
 	tt.Frame()
-	if err := tt.Click("Reset shortcut"); err != nil {
-		t.Fatal(err)
+	// Focus Reset button via keyboard Tab, then hover the badge until tooltip A opens.
+	focusedReset := false
+	for range 6 {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("Reset shortcut") {
+			focusedReset = true
+			break
+		}
 	}
+	if !focusedReset {
+		t.Fatal("could not focus Reset shortcut via Tab")
+	}
+	badge, _ = tt.AccessByRole(ui.RoleStatus, msgA)
+	tt.Move(badge.Bounds.X+badge.Bounds.W/2, badge.Bounds.Y+badge.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText(msgA) {
+		t.Fatalf("tooltip A did not open on badge hover: texts=%q", tt.Texts())
+	}
+	// Trigger Reset in a single build pass while badge tooltip A is open.
+	tt.Key(0, ui.KeySpace)
 	if bound != chordB {
 		t.Fatalf("Reset did not apply chordB: got %v", bound)
 	}
@@ -1281,7 +1300,23 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 		t.Fatalf("Conflict A -> Conflict B did not update leading badge to Action B: access=%+v", tt.AccessAll())
 	}
 	if badge.Description != msgB {
-		t.Fatalf("Conflict A -> Conflict B tooltip = %q, want %q", badge.Description, msgB)
+		t.Fatalf("Conflict A -> Conflict B description = %q, want %q", badge.Description, msgB)
+	}
+	if !tt.HasText(msgB) || tt.HasText(msgA) {
+		t.Fatalf("Conflict A -> Conflict B visible tooltip mismatch: texts=%q", tt.Texts())
+	}
+	tooltips := 0
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleTooltip {
+			tooltips++
+		}
+	}
+	if tooltips != 1 {
+		t.Fatalf("expected exactly 1 tooltip overlay after Conflict A -> B, got %d", tooltips)
+	}
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("Conflict A -> Conflict B left frames pending at steady state")
 	}
 
 	// 3. Conflict B -> Cleared in the same frame via leading Clear button.

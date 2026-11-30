@@ -62,7 +62,6 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 		if checkedInitialConflict {
 			activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(current, o))
 		}
-		initialConflictMsg := activeConflictMsg
 
 		bar.Children(func() {
 			if leadingActions && !o.Disabled {
@@ -83,7 +82,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 			}
 			var leadingConflictBadge ui.Element
 			if o.Compact && activeConflictMsg != "" {
-				leadingConflictBadge = renderActiveConflictBadge(c, tok, small, activeConflictMsg)
+				leadingConflictBadge = renderActiveConflictBadgeShell(c, tok, small)
 			}
 
 			c.Key("trigger")
@@ -170,8 +169,8 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 			if leadingConflictBadge.Valid() {
 				if activeConflictMsg == "" {
 					leadingConflictBadge.Hidden(true)
-				} else if activeConflictMsg != initialConflictMsg {
-					leadingConflictBadge.Label(activeConflictMsg).Tooltip(activeConflictMsg)
+				} else {
+					leadingConflictBadge.Label(activeConflictMsg).Description(activeConflictMsg).Tooltip(activeConflictMsg)
 				}
 			} else if o.Compact && activeConflictMsg != "" {
 				c.Invalidate()

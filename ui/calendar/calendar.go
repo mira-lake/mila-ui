@@ -98,7 +98,7 @@ func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) u
 	first := calendarFirst(c, o.WeekStartsOn)
 	if s.focus && !calendarAllows(o, first, s.cursor) {
 		skipSearch := false
-		var rangeUpper int64
+		var startSerial, maxDelta int64
 		hasRangeUpper := false
 		if o.Mode == CalendarRange && !o.Value.Start.IsZero() && o.Value.End.IsZero() {
 			start := civil(o.Value.Start)
@@ -109,7 +109,8 @@ func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) u
 				if o.Constraints.MaxDays > 0 && (o.Constraints.DisabledDate == nil || o.Constraints.MaxDays < maxSpan) {
 					maxSpan = o.Constraints.MaxDays
 				}
-				rangeUpper = civilSerial(start) + int64(maxSpan-1)
+				startSerial = civilSerial(start)
+				maxDelta = int64(maxSpan - 1)
 				hasRangeUpper = true
 			}
 		}
@@ -121,16 +122,26 @@ func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) u
 			if !o.Constraints.Max.IsZero() && dateNumber(d) > dateNumber(o.Constraints.Max) {
 				d = civil(o.Constraints.Max)
 			}
-			for n := 0; n < 366; n++ {
-				if hasRangeUpper && civilSerial(d) > rangeUpper {
-					break
+			if target, found, handled := findCalendarRangeStep(o, d, 1, 366); handled {
+				if found {
+					s.cursor = target
+					s.month = monthStart(target)
 				}
-				if calendarAllows(o, first, d) {
-					s.cursor = d
-					s.month = monthStart(d)
-					break
+			} else {
+				for n := 0; n < 366; n++ {
+					if hasRangeUpper {
+						ds := civilSerial(d)
+						if ds > startSerial && ds-startSerial > maxDelta {
+							break
+						}
+					}
+					if calendarAllows(o, first, d) {
+						s.cursor = d
+						s.month = monthStart(d)
+						break
+					}
+					d = addCivilDays(d, 1)
 				}
-				d = addCivilDays(d, 1)
 			}
 		}
 	}
@@ -395,11 +406,99 @@ func civilSerial(d time.Time) int64 {
 	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
 }
 
+// rangeReachableBounds scans outward once from an already-validated Start over
+// a verified contiguous same-location civil subdomain covering [winMin, winMax]
+// for CalendarRange end selection when DisabledDate is set. It returns
+// empty=true when no day in the window can be allowed, or ok=false on any
+// location mismatch, zero-time crossing, or calendar discontinuity so callers
+// can fall back to calendarAllows.
+func rangeReachableBounds(o Options, start time.Time, winMin, winMax int64, loc *time.Location) (minReachable, maxReachable int64, empty, ok bool) {
+	if start.Location() != loc {
+		return 0, 0, false, false
+	}
+
+	startSerial := civilSerial(start)
+	maxSpan := 3660
+	if o.Constraints.MaxDays > 0 && o.Constraints.MaxDays < maxSpan {
+		maxSpan = o.Constraints.MaxDays
+	}
+	maxDelta := int64(maxSpan - 1)
+	if (winMin > startSerial && winMin-startSerial > maxDelta) ||
+		(startSerial > winMax && startSerial-winMax > maxDelta) {
+		return 0, 0, true, true
+	}
+	lowerBound := startSerial - maxDelta
+	upperBound := startSerial + maxDelta
+	if !o.Constraints.Min.IsZero() {
+		lowerBound = max(lowerBound, civilSerial(o.Constraints.Min))
+	}
+	if !o.Constraints.Max.IsZero() {
+		upperBound = min(upperBound, civilSerial(o.Constraints.Max))
+	}
+	if winMax < lowerBound || winMin > upperBound {
+		return 0, 0, true, true
+	}
+
+	needMin := max(winMin, lowerBound)
+	needMax := min(winMax, upperBound)
+
+	minReachable = startSerial
+	maxReachable = startSerial
+
+	if needMax > startSerial {
+		cur := start
+		curSerial := startSerial
+		curNum := dateNumber(cur)
+		for curSerial < needMax {
+			next := addCivilDays(cur, 1)
+			nextSerial := civilSerial(next)
+			nextNum := dateNumber(next)
+			if next.IsZero() || next.Location() != loc || nextSerial != curSerial+1 || nextNum <= curNum || !civil(next).Equal(next) {
+				return 0, 0, false, false
+			}
+			if o.Constraints.DisabledDate(next) {
+				break
+			}
+			cur = next
+			curSerial = nextSerial
+			curNum = nextNum
+			maxReachable = curSerial
+		}
+	}
+
+	if needMin < startSerial {
+		cur := start
+		curSerial := startSerial
+		curNum := dateNumber(cur)
+		for curSerial > needMin {
+			prev := addCivilDays(cur, -1)
+			prevSerial := civilSerial(prev)
+			prevNum := dateNumber(prev)
+			if prev.IsZero() || prev.Location() != loc || prevSerial != curSerial-1 || prevNum >= curNum || !civil(prev).Equal(prev) {
+				return 0, 0, false, false
+			}
+			fwd := addCivilDays(prev, 1)
+			if fwd.IsZero() || fwd.Location() != loc || civilSerial(fwd) != curSerial || dateNumber(fwd) <= prevNum || !fwd.Equal(cur) {
+				return 0, 0, false, false
+			}
+			if o.Constraints.DisabledDate(prev) {
+				break
+			}
+			cur = prev
+			curSerial = prevSerial
+			curNum = prevNum
+			minReachable = curSerial
+		}
+	}
+
+	return minReachable, maxReachable, false, true
+}
+
 // fillCalendarRangeAllowed computes slotAllowed for CalendarRange end selection
 // when DisabledDate is set. Inside a verified contiguous same-location civil
 // subdomain it scans once outward from Start to bound reachable days in O(1)
-// per slot; any location mismatch or calendar discontinuity falls back to the
-// exact per-slot calendarAllows check.
+// per slot; any location mismatch, zero-time crossing, or calendar
+// discontinuity falls back to the exact per-slot calendarAllows check.
 func fillCalendarRangeAllowed(
 	o Options,
 	first time.Weekday,
@@ -423,23 +522,10 @@ func fillCalendarRangeAllowed(
 		return
 	}
 
-	startSerial := civilSerial(start)
-	maxSpan := 3660
-	if o.Constraints.MaxDays > 0 && o.Constraints.MaxDays < maxSpan {
-		maxSpan = o.Constraints.MaxDays
-	}
-	lowerBound := startSerial - int64(maxSpan-1)
-	upperBound := startSerial + int64(maxSpan-1)
-	if !o.Constraints.Min.IsZero() {
-		lowerBound = max(lowerBound, civilSerial(o.Constraints.Min))
-	}
-	if !o.Constraints.Max.IsZero() {
-		upperBound = min(upperBound, civilSerial(o.Constraints.Max))
-	}
-
 	var visMin, visMax int64
 	hasVisible := false
 	prevSerial := int64(0)
+	prevNum := 0
 	loc := start.Location()
 	for slot := range total {
 		if slotHidden[slot] {
@@ -451,69 +537,31 @@ func fillCalendarRangeAllowed(
 			return
 		}
 		s := civilSerial(day)
+		num := dateNumber(day)
 		if !hasVisible {
 			visMin, visMax = s, s
 			hasVisible = true
 		} else {
-			if s != prevSerial+1 {
+			if s != prevSerial+1 || num <= prevNum {
 				fallback()
 				return
 			}
 			visMax = s
 		}
 		prevSerial = s
+		prevNum = num
 	}
-	if !hasVisible || visMax < lowerBound || visMin > upperBound {
+	if !hasVisible {
 		return
 	}
 
-	needMin := max(visMin, lowerBound)
-	needMax := min(visMax, upperBound)
-
-	minReachable := startSerial
-	maxReachable := startSerial
-
-	if needMax > startSerial {
-		cur := start
-		curSerial := startSerial
-		for curSerial < needMax {
-			next := addCivilDays(cur, 1)
-			nextSerial := civilSerial(next)
-			if next.Location() != loc || nextSerial != curSerial+1 || !civil(next).Equal(next) {
-				fallback()
-				return
-			}
-			if o.Constraints.DisabledDate(next) {
-				break
-			}
-			cur = next
-			curSerial = nextSerial
-			maxReachable = curSerial
-		}
+	minReachable, maxReachable, empty, ok := rangeReachableBounds(o, start, visMin, visMax, loc)
+	if !ok {
+		fallback()
+		return
 	}
-
-	if needMin < startSerial {
-		cur := start
-		curSerial := startSerial
-		for curSerial > needMin {
-			prev := addCivilDays(cur, -1)
-			prevSerial := civilSerial(prev)
-			if prev.Location() != loc || prevSerial != curSerial-1 || !civil(prev).Equal(prev) {
-				fallback()
-				return
-			}
-			fwd := addCivilDays(prev, 1)
-			if fwd.Location() != loc || civilSerial(fwd) != curSerial || !fwd.Equal(cur) {
-				fallback()
-				return
-			}
-			if o.Constraints.DisabledDate(prev) {
-				break
-			}
-			cur = prev
-			curSerial = prevSerial
-			minReachable = curSerial
-		}
+	if empty {
+		return
 	}
 
 	for slot := range total {
@@ -523,6 +571,80 @@ func fillCalendarRangeAllowed(
 		s := civilSerial(slotDays[slot])
 		slotAllowed[slot] = s >= minReachable && s <= maxReachable
 	}
+}
+
+// findCalendarRangeStep accelerates bounded linear day scans (such as keyboard
+// navigation) in CalendarRange mode with DisabledDate by reusing
+// rangeReachableBounds. It returns handled=false on any anomalous calendar
+// domain so callers can fall back to exact per-candidate calendarAllows checks.
+func findCalendarRangeStep(o Options, d time.Time, direction, maxTries int) (target time.Time, found, handled bool) {
+	if o.Mode != CalendarRange || o.Value.Start.IsZero() || !o.Value.End.IsZero() || o.Constraints.DisabledDate == nil || maxTries <= 0 {
+		return time.Time{}, false, false
+	}
+	if direction != 1 && direction != -1 {
+		return time.Time{}, false, false
+	}
+	start := civil(o.Value.Start)
+	if !o.Constraints.allows(start) {
+		return time.Time{}, false, true
+	}
+	if d.IsZero() || d.Location() != start.Location() || !civil(d).Equal(d) {
+		return time.Time{}, false, false
+	}
+	loc := start.Location()
+	dSerial := civilSerial(d)
+	winMin, winMax := dSerial, dSerial+int64(maxTries-1)
+	if direction < 0 {
+		winMin, winMax = dSerial-int64(maxTries-1), dSerial
+	}
+	minReachable, maxReachable, empty, ok := rangeReachableBounds(o, start, winMin, winMax, loc)
+	if !ok {
+		return time.Time{}, false, false
+	}
+	if empty {
+		return time.Time{}, false, true
+	}
+
+	var targetSerial int64
+	if direction > 0 {
+		if dSerial > maxReachable {
+			return time.Time{}, false, true
+		}
+		targetSerial = max(dSerial, minReachable)
+		if targetSerial-dSerial >= int64(maxTries) {
+			return time.Time{}, false, true
+		}
+	} else {
+		if dSerial < minReachable {
+			return time.Time{}, false, true
+		}
+		targetSerial = min(dSerial, maxReachable)
+		if dSerial-targetSerial >= int64(maxTries) {
+			return time.Time{}, false, true
+		}
+	}
+
+	// Step along the candidate trajectory from d to targetSerial with zero
+	// predicate calls, falling back if the trajectory hits any discontinuity.
+	cur := d
+	curSerial := dSerial
+	curNum := dateNumber(cur)
+	for curSerial != targetSerial {
+		next := addCivilDays(cur, direction)
+		nextSerial := civilSerial(next)
+		nextNum := dateNumber(next)
+		monotonic := nextNum > curNum
+		if direction < 0 {
+			monotonic = nextNum < curNum
+		}
+		if next.IsZero() || next.Location() != loc || nextSerial != curSerial+int64(direction) || !monotonic || !civil(next).Equal(next) {
+			return time.Time{}, false, false
+		}
+		cur = next
+		curSerial = nextSerial
+		curNum = nextNum
+	}
+	return cur, true, true
 }
 
 func calendarHeader(c *ui.Context, s *State, o Options, month time.Time, index, months int, pick func(time.Time)) {
@@ -673,11 +795,18 @@ func calendarKeys(b ui.Element, s *State, day time.Time, o Options, first time.W
 		if dateNumber(d) < dateNumber(day) {
 			direction = -1
 		}
-		for tries := 0; !calendarAllows(o, first, d); tries++ {
-			if tries >= 366 {
+		if target, found, handled := findCalendarRangeStep(o, d, direction, 366); handled {
+			if !found {
 				return
 			}
-			d = addCivilDays(d, direction)
+			d = target
+		} else {
+			for tries := 0; !calendarAllows(o, first, d); tries++ {
+				if tries >= 366 {
+					return
+				}
+				d = addCivilDays(d, direction)
+			}
 		}
 		s.cursor = civil(d)
 		s.month = monthStart(d)

@@ -19,8 +19,15 @@ type editorInput struct {
 	submittedQuery   *string        // Enter arrived before the popup filtered this query.
 	armedText        string         // Single-line text typed/committed while a tag chip held focus.
 	armedFromPreedit bool           // Armed text came from an IME composition commit.
-	chipMarked       bool           // Active IME preedit while a tag chip holds focus.
-	chipCandidate    candidateState // Pending IME candidate state on a focused tag chip.
+	chipOwner        ui.Handle      // Focused tag chip handle owning chipMarked/chipCandidate.
+	chipMarked       bool           // Active IME preedit while chipOwner holds focus.
+	chipCandidate    candidateState // Pending IME candidate state on chipOwner.
+}
+
+func (in *editorInput) clearChipIME() {
+	in.chipOwner = ui.Handle{}
+	in.chipMarked = false
+	in.chipCandidate = noCandidate
 }
 
 func (in *editorInput) bindKeys(editor ui.Element, marked bool, query string, completion bool, previous ui.Key, focusLast func() bool) bool {

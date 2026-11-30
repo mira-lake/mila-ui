@@ -151,9 +151,6 @@ func strokeNotchedRoundedRect(p *ui.Painter, path *ui.Path, r ui.Rect, radius, w
 		return
 	}
 
-	if path == nil {
-		path = new(ui.Path)
-	}
 	path.Reset()
 	path.Cap(capStyle).Join(ui.RoundJoin)
 	path.MoveTo(gapEnd, y0)

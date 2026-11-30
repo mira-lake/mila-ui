@@ -314,28 +314,34 @@ func collectUnavailableSelectedTags(ids []string, choices []SelectOption, missin
 		return nil
 	}
 	var byID map[string]*SelectOption
-	if len(ids) > 8 && len(choices) > 8 {
-		byID = make(map[string]*SelectOption, len(ids))
-		indexSelectedOptions(byID, ids, choices)
-	}
 	var seen map[string]struct{}
 	if len(ids) > 8 {
-		seen = make(map[string]struct{}, len(ids))
+		if len(choices) > 8 {
+			byID = make(map[string]*SelectOption, len(ids))
+			indexSelectedOptions(byID, ids, choices)
+		} else {
+			seen = make(map[string]struct{}, len(ids))
+		}
 	}
 	var out []unavailableSelectedTag
 	for _, id := range ids {
-		if seen != nil {
-			if _, dup := seen[id]; dup {
-				continue
-			}
-			seen[id] = struct{}{}
-		} else if slices.ContainsFunc(out, func(tag unavailableSelectedTag) bool { return tag.id == id }) {
-			continue
-		}
 		var choice *SelectOption
 		if byID != nil {
-			choice = byID[id]
+			var ok bool
+			choice, ok = byID[id]
+			if !ok {
+				continue
+			}
+			delete(byID, id)
 		} else {
+			if seen != nil {
+				if _, dup := seen[id]; dup {
+					continue
+				}
+				seen[id] = struct{}{}
+			} else if slices.ContainsFunc(out, func(tag unavailableSelectedTag) bool { return tag.id == id }) {
+				continue
+			}
 			choice = firstSelectOption(id, choices)
 		}
 		if choice != nil && !choice.Disabled {

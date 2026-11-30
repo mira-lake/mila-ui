@@ -531,12 +531,17 @@ func BenchmarkMultiSelectOpenPopupSelection(b *testing.B) {
 		}
 		for _, count := range []int{128, 256, 257} {
 			b.Run(mode+"/"+strconv.Itoa(count), func(b *testing.B) {
-				ids := make([]string, 0, count+16)
-				for i := range count {
+				const missingPairs = 8
+				ids := make([]string, 0, count)
+				for i := range count - 2*missingPairs {
 					ids = append(ids, choices[len(choices)-1-i].ID)
 				}
-				for i := range 8 {
-					ids = append(ids, "missing-"+strconv.Itoa(i), "missing-"+strconv.Itoa(i))
+				for i := range missingPairs {
+					m := "missing-" + strconv.Itoa(i)
+					ids = append(ids, m, m)
+				}
+				if len(ids) != count {
+					b.Fatalf("len(ids) = %d, want %d", len(ids), count)
 				}
 				query := ""
 				tt := ui.NewTester(func(c *ui.Context) {
@@ -554,6 +559,9 @@ func BenchmarkMultiSelectOpenPopupSelection(b *testing.B) {
 				}
 				tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
 				tt.Frame()
+				if _, ok := tt.AccessByRole(ui.RoleListBox, ""); !ok {
+					b.Fatal("popup listbox did not open")
+				}
 				b.ReportAllocs()
 				for b.Loop() {
 					tt.Frame()

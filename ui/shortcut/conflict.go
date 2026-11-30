@@ -389,7 +389,7 @@ func activeConflictsText(c *ui.Context, conflicts []Conflict) string {
 	}
 }
 
-func renderActiveConflictBadge(c *ui.Context, tok theme.Tokens, small bool, msg string) ui.Element {
+func renderActiveConflictBadgeShell(c *ui.Context, tok theme.Tokens, small bool) ui.Element {
 	size, iconSize := float32(22), float32(13)
 	if small {
 		size, iconSize = 20, 12
@@ -401,9 +401,7 @@ func renderActiveConflictBadge(c *ui.Context, tok theme.Tokens, small bool, msg 
 		Radius(theme.RadiusSmall).
 		AlignItems(ui.Center).
 		Justify(ui.Center).
-		Role(ui.RoleStatus).
-		Label(msg).
-		Tooltip(msg)
+		Role(ui.RoleStatus)
 	bg := tok.Surface.Inset
 	border := tok.Border.Subtle
 	ink := tok.Text.Muted
@@ -419,6 +417,10 @@ func renderActiveConflictBadge(c *ui.Context, tok theme.Tokens, small bool, msg 
 		ui.Icon(c, icons.TriangleAlert()).Size(iconSize, iconSize).TextColor(ink).Shrink(0).AccessHidden(true)
 	})
 	return badge
+}
+
+func renderActiveConflictBadge(c *ui.Context, tok theme.Tokens, small bool, msg string) ui.Element {
+	return renderActiveConflictBadgeShell(c, tok, small).Label(msg).Description(msg).Tooltip(msg)
 }
 
 func conflictText(c *ui.Context, conf Conflict) string {
