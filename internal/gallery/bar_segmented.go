@@ -427,7 +427,8 @@ func (d *barSegmentedDemo) source(index int, language string) string {
 		plotHeight := barSegmentedPlotHeight(d.Range, d.Horizontal)
 		var b strings.Builder
 		b.WriteString("// Retain chart.BarChartState on your window model and adopt snapshots outside View.\n")
-		b.WriteString("formatTokens := func(v float64) string {\n    switch {\n    case v >= 1_000_000:\n        return fmt.Sprintf(\"%.2fM\", v/1_000_000)\n    case v >= 1_000:\n        return fmt.Sprintf(\"%.1fK\", v/1_000)\n    default:\n        return fmt.Sprintf(\"%.0f\", v)\n    }\n}\n\n")
+		b.WriteString("trimZero := func(s string) string {\n    if !strings.ContainsRune(s, '.') { return s }\n    s = strings.TrimRight(strings.TrimRight(s, \"0\"), \".\")\n    if s == \"-0\" { return \"0\" }\n    return s\n}\n")
+		b.WriteString("formatTokens := func(v float64) string {\n    if math.IsNaN(v) || math.IsInf(v, 0) { return \"—\" }\n    abs := math.Abs(v)\n    switch {\n    case abs >= 1_000_000:\n        return trimZero(fmt.Sprintf(\"%.2f\", v/1_000_000)) + \"M\"\n    case abs >= 1_000:\n        return trimZero(fmt.Sprintf(\"%.1f\", v/1_000)) + \"K\"\n    default:\n        return fmt.Sprintf(\"%.0f\", v)\n    }\n}\n\n")
 		b.WriteString("snapshot := chart.BarChartSnapshot{\n    Categories: []chart.BarChartCategory{\n")
 		for _, cat := range d.snapshot.Categories {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q},\n", cat.ID, cat.Label)
@@ -442,8 +443,9 @@ func (d *barSegmentedDemo) source(index int, language string) string {
 		}
 		b.WriteString("    },\n}\n")
 		b.WriteString("if err := model.Chart.Replace(snapshot); err != nil { return err }\n\n")
-		b.WriteString("// View (frameless directly on the host surface)\n")
-		fmt.Fprintf(&b, "c.Key(\"bar-segmented\")\nchart.BarChart(c, &model.Chart, chart.BarChartOptions{\n    Label: %q, Height: %g,\n    Mode: chart.BarStacked, Horizontal: %t,\n    Segmented: true, HideLabel: true, HideValueAxis: true, HideHelp: true,\n    ShowShares: true, SortReadoutByValue: true,\n    Disabled: %t, ReduceMotion: %t,\n    FormatValue: formatTokens,\n})",
+		b.WriteString("// View (frameless directly on the host surface; wire external series rows via HighlightSeriesID)\n")
+		b.WriteString("plotSlot := ui.Column(c).FillWidth().MinWidth(0)\nhighlighted := \"\"\nfor _, s := range snapshot.Series {\n    active := model.Chart.SeriesVisible(s.ID)\n    c.Key(s.ID)\n    row := ui.ToggleBase(c, &active).Label(s.Label)\n    id := s.ID\n    row.OnClick(func() { model.Chart.SetSeriesVisible(id, active) })\n    if active && (row.Hovered() || row.FocusVisible()) && highlighted == \"\" {\n        highlighted = s.ID\n    }\n    row.Children(func() { ui.Text(c, s.Label) })\n}\n")
+		fmt.Fprintf(&b, "plotSlot.Children(func() {\n    c.Key(\"bar-segmented\")\n    chart.BarChart(c, &model.Chart, chart.BarChartOptions{\n        Label: %q, Height: %g,\n        Mode: chart.BarStacked, Horizontal: %t,\n        Segmented: true, HideLabel: true, HideValueAxis: true, HideLegend: true, HideHelp: true,\n        ShowShares: true, SortReadoutByValue: true,\n        HighlightSeriesID: highlighted,\n        Disabled: %t, ReduceMotion: %t,\n        FormatValue: formatTokens,\n    })\n})",
 			barSegmentedCopy(language, "PlotLabel"), plotHeight,
 			d.Horizontal, d.Disabled, d.Reduced,
 		)

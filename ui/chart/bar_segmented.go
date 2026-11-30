@@ -9,7 +9,6 @@ import (
 const (
 	segmentedGapDIP      float32 = 2
 	segmentedMinBlockDIP float32 = 3
-	segmentedMinStackDIP float32 = 3
 	segmentedZeroSlotDIP float32 = 3
 	segmentedRadiusDIP   float32 = 4
 )
@@ -55,6 +54,15 @@ func (l *barSegmentedLayout) current(horiz bool) float32 {
 		return l.extent
 	}
 	return 0
+}
+
+func (l *barSegmentedLayout) clearCache() {
+	if !l.cacheValid && l.cached == nil && l.cacheKey.owner == nil {
+		return
+	}
+	l.cacheValid = false
+	l.cacheKey = segmentedCacheKey{}
+	l.cached = nil
 }
 
 func (l *barSegmentedLayout) categories(
@@ -282,7 +290,8 @@ func allocateSegmentedSide(
 	} else {
 		rawPx = (startFrac - endFrac) * extentPx
 	}
-	targetPx := min(maxPx, max(rawPx, min(segmentedMinStackDIP, maxPx)))
+	minStackPx := min(maxPx, float32(m)*segmentedMinBlockDIP)
+	targetPx := min(maxPx, max(rawPx, minStackPx))
 	if targetPx <= 0 {
 		return
 	}

@@ -64,8 +64,29 @@ func TestBarSegmentedGalleryFormsAndInteractions(t *testing.T) {
 						t.Fatalf("%s orientation checkbox did not toggle Horizontal", f.code)
 					}
 					src := s.BarSegmented.Forms[idx].source(idx, "en")
-					if !strings.Contains(src, "Segmented: true") || !strings.Contains(src, "HideLabel: true") {
-						t.Fatalf("%s copyable source missing segmented options:\n%s", f.code, src)
+					for _, want := range []string{"Segmented: true", "HideLabel: true", "HideLegend: true", "HighlightSeriesID: highlighted", "strings.TrimRight"} {
+						if !strings.Contains(src, want) {
+							t.Fatalf("%s copyable source missing %q:\n%s", f.code, want, src)
+						}
+					}
+
+					// Verify hovering a series row dims non-highlighted bars on the very first frame.
+					s.BarSegmented.Forms[idx].Horizontal = f.code == "BarChart-09"
+					s.BarSegmented.Forms[idx].Reduced = true
+					tt.Frame()
+					tt.Frame()
+					antMark, okAnt := tt.Access("Thu, Antigravity: 148K")
+					codexRow, okRow := tt.AccessByRole(ui.RoleToggleButton, "Codex")
+					if !okAnt || !okRow {
+						t.Fatalf("%s missing Thu Antigravity mark (%v) or Codex toggle (%v)", f.code, okAnt, okRow)
+					}
+					beforeColor := tt.Image().RGBAAt(int(antMark.Bounds.X+antMark.Bounds.W/2), int(antMark.Bounds.Y+antMark.Bounds.H/2))
+					tt.Move(codexRow.Bounds.X+codexRow.Bounds.W/2, codexRow.Bounds.Y+codexRow.Bounds.H/2)
+					// Single frame: plotSlot deferred Children must reflect row.Hovered() on the same build pass.
+					tt.Frame()
+					afterColor := tt.Image().RGBAAt(int(antMark.Bounds.X+antMark.Bounds.W/2), int(antMark.Bounds.Y+antMark.Bounds.H/2))
+					if beforeColor == afterColor {
+						t.Fatalf("%s hovering Codex series row did not dim Antigravity bar on first frame: color=%v", f.code, beforeColor)
 					}
 				}
 				s.Close()

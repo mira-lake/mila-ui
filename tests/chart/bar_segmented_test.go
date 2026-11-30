@@ -719,3 +719,302 @@ func TestBarChartHideLabelAndCardSizedCenterColumnFloats(t *testing.T) {
 		t.Fatalf("invalid plot bounds: %+v", plot.Bounds)
 	}
 }
+
+func TestBarChartSegmentedTinyMultiSegmentFloorBothOrientations(t *testing.T) {
+	for _, horiz := range []bool{false, true} {
+		name := "vertical"
+		if horiz {
+			name = "horizontal"
+		}
+		t.Run(name, func(t *testing.T) {
+			var state chart.BarChartState
+			if err := state.Replace(chart.BarChartSnapshot{
+				Categories: []chart.BarChartCategory{{ID: "d1", Label: "Mon"}},
+				Series: []chart.BarChartSeries{
+					{ID: "a", Label: "Alpha", Values: []float64{1}},
+					{ID: "b", Label: "Beta", Values: []float64{1}},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			rng := chart.LineChartRange{Min: 0, Max: 1000}
+			tt := ui.NewTester(func(c *ui.Context) {
+				chart.BarChart(c, &state, chart.BarChartOptions{
+					Label:         "TinyStack",
+					Height:        220,
+					Mode:          chart.BarStacked,
+					Horizontal:    horiz,
+					Segmented:     true,
+					HideValueAxis: true,
+					HideLegend:    true,
+					HideHelp:      true,
+					Range:         &rng,
+					ReduceMotion:  true,
+				})
+			}, 360, 280)
+			tt.Frame()
+			tt.Frame()
+			for _, label := range []string{"Mon, Alpha: 1", "Mon, Beta: 1"} {
+				m, ok := tt.Access(label)
+				if !ok {
+					t.Fatalf("missing tiny segment %q", label)
+				}
+				extent := m.Bounds.H
+				if horiz {
+					extent = m.Bounds.W
+				}
+				if extent < 2.9 {
+					t.Fatalf("tiny segment %q extent = %.2f DIP, want >= 3 DIP floor (horizontal=%t, bounds=%+v)", label, extent, horiz, m.Bounds)
+				}
+			}
+		})
+	}
+}
+
+func TestBarChartReadoutReflowsOnParentWidthChangeWithFixedWindow(t *testing.T) {
+	var state chart.BarChartState
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{
+			{ID: "a", Label: "A"}, {ID: "b", Label: "B"}, {ID: "c", Label: "C"},
+		},
+		Series: []chart.BarChartSeries{
+			{ID: "s1", Label: "Primary Source", Values: []float64{120, 90, 140}},
+			{ID: "s2", Label: "Secondary Source", Values: []float64{80, 70, 60}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	state.Inspect("b")
+
+	parentW := float32(600)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(parentW).Children(func() {
+			chart.BarChart(c, &state, chart.BarChartOptions{
+				Label:              "ReflowPlot",
+				Height:             220,
+				Mode:               chart.BarStacked,
+				Segmented:          true,
+				HideLabel:          true,
+				HideValueAxis:      true,
+				HideLegend:         true,
+				HideHelp:           true,
+				ShowShares:         true,
+				SortReadoutByValue: true,
+				ReduceMotion:       true,
+			})
+			ui.Text(c, "BelowReflow")
+		})
+	}, 1000, 600)
+	tt.Frame()
+	tt.Frame()
+	wideAnchor, _ := tt.Find("BelowReflow")
+
+	// Shrink parent container inside the exact same fixed window size; readout must dock cleanly inside parentW.
+	parentW = 240
+	tt.Frame()
+	tt.Frame()
+	narrowAnchor, _ := tt.Find("BelowReflow")
+	if narrowAnchor.Y <= wideAnchor.Y+20 {
+		t.Fatalf("shrinking parent container from 600 to 240 did not dock readout: wideY=%.1f narrowY=%.1f", wideAnchor.Y, narrowAnchor.Y)
+	}
+	row, ok := tt.Find("Primary Source")
+	if !ok || row.X+row.W > parentW+1 {
+		t.Fatalf("docked readout overflowed shrunk parent width %.0f: ok=%v row=%+v", parentW, ok, row)
+	}
+
+	// Widen parent container back to 600 inside the same fixed window; readout must float again.
+	parentW = 600
+	tt.Frame()
+	tt.Frame()
+	restoredAnchor, _ := tt.Find("BelowReflow")
+	if math.Abs(float64(restoredAnchor.Y-wideAnchor.Y)) > 0.5 {
+		t.Fatalf("widening parent container back to 600 left readout docked: wideY=%.1f restoredY=%.1f", wideAnchor.Y, restoredAnchor.Y)
+	}
+	if state.SelectedID() != "b" {
+		t.Fatalf("inspection changed across parent width round-trip: %q", state.SelectedID())
+	}
+}
+
+func TestBarChartRangeAndOrientationChangeWaitForSettleBeforeSegmentEmphasis(t *testing.T) {
+	var state chart.BarChartState
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{
+			{ID: "first", Label: "First"},
+			{ID: "second", Label: "Second"},
+		},
+		Series: []chart.BarChartSeries{
+			{ID: "low", Label: "Low", Values: []float64{40, 20}},
+			{ID: "high", Label: "High", Values: []float64{60, 80}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rng := chart.LineChartRange{Min: 0, Max: 100}
+	horiz := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.BarChart(c, &state, chart.BarChartOptions{
+			Label:              "RangeMotion",
+			Height:             240,
+			Mode:               chart.BarStacked,
+			Horizontal:         horiz,
+			Segmented:          true,
+			HideValueAxis:      true,
+			HideLegend:         true,
+			HideHelp:           true,
+			Range:              &rng,
+			ShowShares:         true,
+			SortReadoutByValue: true,
+		})
+	}, 520, 340)
+	tt.Advance(400 * time.Millisecond)
+
+	// Place pointer inside the Low segment ([0, 40] on [0, 100], around y fraction 0.35 from bottom).
+	lowMark, ok := tt.Access("First, Low: 40")
+	if !ok {
+		t.Fatal("missing First Low mark")
+	}
+	px := lowMark.Bounds.X + lowMark.Bounds.W/2
+	py := lowMark.Bounds.Y + lowMark.Bounds.H*0.2
+	tt.Move(px, py)
+	tt.Frame()
+	tt.Frame()
+
+	lowLbl, _ := tt.Find("Low")
+	highLbl, _ := tt.Find("High")
+	imgBefore := tt.Image()
+	if imgBefore.RGBAAt(int(lowLbl.X)-2, int(lowLbl.Y+lowLbl.H/2)) == imgBefore.RGBAAt(int(highLbl.X)-2, int(highLbl.Y+highLbl.H/2)) {
+		t.Fatal("expected Low row to be emphasized before range change")
+	}
+
+	// Change Range on the SAME snapshot ([0, 100] -> [0, 200]): at the stationary pointer
+	// (0.35 of plot height), the destination geometry puts High there, NOT Low.
+	// Immediately mid-transition, emphasis must suppress instead of prematurely jumping to High.
+	rng = chart.LineChartRange{Min: 0, Max: 200}
+	tt.Frame()
+	lowLbl, _ = tt.Find("Low")
+	highLbl, _ = tt.Find("High")
+	imgMid := tt.Image()
+	if imgMid.RGBAAt(int(lowLbl.X)-2, int(lowLbl.Y+lowLbl.H/2)) != imgMid.RGBAAt(int(highLbl.X)-2, int(highLbl.Y+highLbl.H/2)) {
+		t.Fatal("emphasis jumped immediately during Range transition instead of waiting for settle")
+	}
+
+	// After transition settles, stationary pointer must recover emphasis on High (now drawn at py).
+	tt.Advance(400 * time.Millisecond)
+	lowLbl, _ = tt.Find("Low")
+	highLbl, _ = tt.Find("High")
+	imgSettled := tt.Image()
+	if imgSettled.RGBAAt(int(highLbl.X)-2, int(highLbl.Y+highLbl.H/2)) == imgSettled.RGBAAt(int(lowLbl.X)-2, int(lowLbl.Y+lowLbl.H/2)) {
+		t.Fatal("stationary pointer did not recover High row emphasis after Range transition settled")
+	}
+
+	// Flip orientation on the same snapshot: emphasis must suppress mid-transition as well.
+	horiz = true
+	tt.Frame()
+	if state.SelectedID() != "" {
+		lowLbl, okL := tt.Find("Low")
+		highLbl, okH := tt.Find("High")
+		if okL && okH {
+			imgFlip := tt.Image()
+			if imgFlip.RGBAAt(int(highLbl.X)-2, int(highLbl.Y+highLbl.H/2)) != imgFlip.RGBAAt(int(lowLbl.X)-2, int(lowLbl.Y+lowLbl.H/2)) {
+				t.Fatal("emphasis did not suppress during orientation transition")
+			}
+		}
+	}
+}
+
+func TestBarChartPressCaptureCanceledOnCategoryOrOrientationChange(t *testing.T) {
+	var state chart.BarChartState
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{
+			{ID: "mon", Label: "Mon"},
+			{ID: "tue", Label: "Tue"},
+		},
+		Series: []chart.BarChartSeries{
+			{ID: "s", Label: "S", Values: []float64{40, 60}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var activated []string
+	horiz := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.BarChart(c, &state, chart.BarChartOptions{
+			Label:        "PressCancel",
+			Height:       200,
+			Mode:         chart.BarStacked,
+			Horizontal:   horiz,
+			Segmented:    true,
+			ReduceMotion: true,
+			OnActivate:   func(id string) { activated = append(activated, id) },
+		})
+	}, 480, 300)
+	tt.Frame()
+
+	monMark, ok := tt.Access("Mon, S: 40")
+	if !ok {
+		t.Fatal("missing Mon mark")
+	}
+	px, py := monMark.Bounds.X+monMark.Bounds.W/2, monMark.Bounds.Y+monMark.Bounds.H/2
+
+	// Press down on Mon, then swap categories before release: release must NOT activate the new category at px.
+	tt.Press(px, py)
+	tt.Frame()
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{
+			{ID: "w1", Label: "W1"},
+			{ID: "w2", Label: "W2"},
+			{ID: "w3", Label: "W3"},
+			{ID: "w4", Label: "W4"},
+		},
+		Series: []chart.BarChartSeries{
+			{ID: "s", Label: "S", Values: []float64{30, 50, 40, 20}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Release(px, py)
+	tt.Frame()
+	if len(activated) != 0 {
+		t.Fatalf("release after category set change unexpectedly activated %v", activated)
+	}
+
+	// Same-layout value refresh while held must still allow click activation.
+	w1Mark, ok := tt.Access("W1, S: 30")
+	if !ok {
+		t.Fatal("missing W1 mark")
+	}
+	px, py = w1Mark.Bounds.X+w1Mark.Bounds.W/2, w1Mark.Bounds.Y+w1Mark.Bounds.H/2
+	tt.Press(px, py)
+	tt.Frame()
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{
+			{ID: "w1", Label: "W1"},
+			{ID: "w2", Label: "W2"},
+			{ID: "w3", Label: "W3"},
+			{ID: "w4", Label: "W4"},
+		},
+		Series: []chart.BarChartSeries{
+			{ID: "s", Label: "S", Values: []float64{35, 50, 40, 20}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Release(px, py)
+	tt.Frame()
+	if len(activated) != 1 || activated[0] != "w1" {
+		t.Fatalf("same-layout value refresh broke click activation: got %v, want [w1]", activated)
+	}
+
+	// Orientation flip while held must also cancel activation.
+	tt.Press(px, py)
+	tt.Frame()
+	horiz = true
+	tt.Frame()
+	tt.Release(px, py)
+	tt.Frame()
+	if len(activated) != 1 {
+		t.Fatalf("release after orientation flip unexpectedly activated %v", activated)
+	}
+}

@@ -42,11 +42,129 @@ func withUnit(text, unit string) string {
 	return text + " " + unit
 }
 
+type barReadoutOrderKey struct {
+	owner        *BarChartState
+	revision     uint64
+	visibility   uint64
+	index        int
+	sortByValue  bool
+	reverseStack bool
+}
+
+type barReadoutOrderCache struct {
+	valid   bool
+	key     barReadoutOrderKey
+	indices []int
+}
+
+func (cache *barReadoutOrderCache) clear() {
+	if !cache.valid && cache.indices == nil && cache.key.owner == nil {
+		return
+	}
+	cache.valid = false
+	cache.key = barReadoutOrderKey{}
+	cache.indices = nil
+}
+
+func (cache *barReadoutOrderCache) seriesIndices(
+	state *BarChartState,
+	g *areaChartGeometry,
+	index int,
+	sortByValue, reverseStack bool,
+) []int {
+	s := &state.trend
+	key := barReadoutOrderKey{
+		owner:        state,
+		revision:     state.revision,
+		visibility:   s.visibility,
+		index:        index,
+		sortByValue:  sortByValue,
+		reverseStack: reverseStack,
+	}
+	if cache.valid && cache.key == key {
+		return cache.indices
+	}
+	complete := g != nil && index >= 0 && index < len(g.complete) && g.complete[index]
+	out := cache.indices[:0]
+	if sortByValue {
+		for k, series := range s.data.Series {
+			if s.hidden[series.ID] {
+				continue
+			}
+			v := series.Values[index]
+			if complete && !math.IsNaN(v) && v == 0 {
+				continue
+			}
+			out = append(out, k)
+		}
+		slices.SortStableFunc(out, func(a, b int) int {
+			va, vb := s.data.Series[a].Values[index], s.data.Series[b].Values[index]
+			aNaN, bNaN := math.IsNaN(va), math.IsNaN(vb)
+			if aNaN != bNaN {
+				if aNaN {
+					return 1
+				}
+				return -1
+			}
+			if aNaN {
+				return 0
+			}
+			if va > vb {
+				return -1
+			}
+			if va < vb {
+				return 1
+			}
+			return 0
+		})
+	} else if reverseStack {
+		for k := len(s.data.Series) - 1; k >= 0; k-- {
+			series := s.data.Series[k]
+			if !s.hidden[series.ID] {
+				if v := series.Values[index]; !math.IsNaN(v) && v > 0 {
+					out = append(out, k)
+				}
+			}
+		}
+		for k, series := range s.data.Series {
+			if !s.hidden[series.ID] {
+				if v := series.Values[index]; math.IsNaN(v) || v <= 0 {
+					out = append(out, k)
+				}
+			}
+		}
+	} else {
+		for k, series := range s.data.Series {
+			if !s.hidden[series.ID] {
+				out = append(out, k)
+			}
+		}
+	}
+	cache.valid = true
+	cache.key = key
+	cache.indices = out
+	return out
+}
+
+type barReadoutLayoutState struct {
+	active bool
+	usedW  float32
+	usedH  float32
+}
+
+func (l *barReadoutLayoutState) observe(r ui.Rect) bool {
+	if !l.active || r.W <= 0 || r.H <= 0 {
+		return false
+	}
+	return math.Abs(float64(r.W-l.usedW)) > 0.5 || math.Abs(float64(r.H-l.usedH)) > 0.5
+}
+
 // buildBarReadoutModel constructs the unmeasured row model (shared between
 // assistive readings and visual rendering) without performing text layout.
 func buildBarReadoutModel(
 	c *ui.Context,
-	s *LineChartState,
+	state *BarChartState,
+	orderCache *barReadoutOrderCache,
 	g *areaChartGeometry,
 	index int,
 	format func(float64) string,
@@ -54,10 +172,10 @@ func buildBarReadoutModel(
 	target *readoutRow,
 	reverseStack bool,
 ) chartReadout {
+	s := &state.trend
 	t := theme.TokensFor(c.Theme())
 	title := s.data.Points[index].Label
 	sharesEligible := barReadoutSharesEligible(s, g, index, o)
-	complete := g != nil && index >= 0 && index < len(g.complete) && g.complete[index]
 
 	formatSeries := func(v float64) (display, accessible string) {
 		if o.Mode == BarNormalized {
@@ -90,45 +208,10 @@ func buildBarReadoutModel(
 		return base, baseAcc
 	}
 
-	var ordered []LineChartSeries
-	if o.SortReadoutByValue {
-		ordered = make([]LineChartSeries, 0, len(s.data.Series))
-		for _, series := range s.data.Series {
-			if s.hidden[series.ID] {
-				continue
-			}
-			v := series.Values[index]
-			if complete && !math.IsNaN(v) && v == 0 {
-				continue
-			}
-			ordered = append(ordered, series)
-		}
-		slices.SortStableFunc(ordered, func(a, b LineChartSeries) int {
-			va, vb := a.Values[index], b.Values[index]
-			aNaN, bNaN := math.IsNaN(va), math.IsNaN(vb)
-			if aNaN != bNaN {
-				if aNaN {
-					return 1
-				}
-				return -1
-			}
-			if aNaN {
-				return 0
-			}
-			if va > vb {
-				return -1
-			}
-			if va < vb {
-				return 1
-			}
-			return 0
-		})
-	} else {
-		ordered = appendOrderedSeries(make([]LineChartSeries, 0, len(s.data.Series)), s, index, reverseStack)
-	}
-
-	rows := make([]readoutRow, 0, len(ordered)+2)
-	for _, series := range ordered {
+	orderedIdx := orderCache.seriesIndices(state, g, index, o.SortReadoutByValue, reverseStack)
+	rows := make([]readoutRow, 0, len(orderedIdx)+2)
+	for _, k := range orderedIdx {
+		series := s.data.Series[k]
 		display, accessible := formatSeries(series.Values[index])
 		rows = append(rows, readoutRow{
 			seriesID:        series.ID,
@@ -165,18 +248,13 @@ func buildBarReadoutModel(
 	}
 }
 
-func barFloatingReadout(c *ui.Context, area ui.Element, band chart.Span, horizontal bool, readout chartReadout) bool {
+func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *barReadoutLayoutState, band chart.Span, horizontal bool, readout chartReadout) bool {
 	const minWidth = float32(120)
 	plot := area.LayoutBounds()
-	winW, winH := c.Size()
-	windowSize := [2]float32{winW, winH}
-	lastWindowSize := ui.Local(area, "bar.readout-size", func() [2]float32 { return [2]float32{} })
-	if *lastWindowSize != windowSize {
-		// Plot bounds describe the previous layout. Read them again after
-		// the first layout or a window resize has committed.
-		*lastWindowSize = windowSize
-		c.Invalidate()
-	}
+	winW, _ := c.Size()
+	layoutState.active = true
+	layoutState.usedW = plot.W
+	layoutState.usedH = plot.H
 	plotW := plot.W
 	plotH := plot.H
 	if plot == (ui.Rect{}) {

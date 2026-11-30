@@ -152,11 +152,26 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		plot := chart.Plot(c, axis, func(area ui.Element) {
 			area.Key("bar-plot").Role(ui.RoleGroup).Label(o.Label).Description(plotDescription).Disabled(o.Disabled)
 			guard, still := bindPlotMotion(c, area)
+			segmentedStacked := o.Segmented && o.Mode != BarGrouped
 			segLayout := ui.Local(area, "bar-seg-layout", func() barSegmentedLayout { return barSegmentedLayout{} })
 			snapLayout := segLayout.snapNext
 			segLayout.snapNext = false
+			if !segmentedStacked {
+				segLayout.clearCache()
+			}
 			motion := ui.Local(area, "bar-mark-motion", func() barMarkMotion { return barMarkMotion{} })
-			motion.prepare(c, guard, state, reduceMotion || still, snapLayout)
+			motion.prepare(c, guard, barMotionKey{
+				owner:      state,
+				revision:   state.revision,
+				visibility: state.trend.visibility,
+				mode:       o.Mode,
+				horizontal: o.Horizontal,
+				segmented:  segmentedStacked,
+				domLo:      value.Lo,
+				domHi:      value.Hi,
+			}, reduceMotion || still, snapLayout)
+			orderCache := ui.Local(area, "bar-readout-order", func() barReadoutOrderCache { return barReadoutOrderCache{} })
+			readoutLayout := ui.Local(area, "bar.readout-layout", func() barReadoutLayoutState { return barReadoutLayoutState{} })
 			cachedReadoutIdx := -1
 			var cachedReadout chartReadout
 			readoutFor := func(i int) chartReadout {
@@ -168,7 +183,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					targetRow = &readoutRow{label: barTargetLabel(c, target), value: format(target.Value), color: t.Chart.Threshold}
 				}
 				cachedReadoutIdx = i
-				cachedReadout = buildBarReadoutModel(c, s, g, i, format, o, targetRow, reverseStack)
+				cachedReadout = buildBarReadoutModel(c, state, orderCache, g, i, format, o, targetRow, reverseStack)
 				return cachedReadout
 			}
 			reading := func(i int) string {
@@ -180,7 +195,6 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			services := c.Services()
 			winW, _ := c.Size()
 			horizontal := o.Horizontal
-			segmentedStacked := o.Segmented && o.Mode != BarGrouped
 			hideValueAxis := o.HideValueAxis
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				// Marks animate through native element transitions. A late
@@ -205,6 +219,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 						if segLayout.observe(actualExtent, horizontal) {
 							needsInvalidate = true
 						}
+					}
+					if readoutLayout.observe(r) {
+						needsInvalidate = true
 					}
 				}
 				if needsInvalidate {
@@ -414,9 +431,12 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					minW = readoutCompactMinWidth
 				}
 				readout.measure(c, minW)
-				if !barFloatingReadout(c, area, band.Band(s.selected), o.Horizontal, readout) {
+				if !barFloatingReadout(c, area, readoutLayout, band.Band(s.selected), o.Horizontal, readout) {
 					dockReadout = &readout
 				}
+			} else {
+				readoutLayout.active = false
+				orderCache.clear()
 			}
 		}).Height(o.Height).FillWidth().MinWidth(0).GapX(10).GapY(8)
 		if o.HideValueAxis {
@@ -472,6 +492,13 @@ func barTargetLabel(c *ui.Context, t BarChartTarget) string {
 	return i18n.Text(c, "barTarget", nil)
 }
 
+type barSelectionState struct {
+	plotPointer
+	categoriesRev uint64
+	horizontal    bool
+	ready         bool
+}
+
 // Reuse native focus/commands and nearest-point lookup for either orientation,
 // remembering absolute pointer movement so layout changes do not
 // masquerade as mouse input after a keyboard choice.
@@ -480,11 +507,20 @@ func barSelect(c *ui.Context, area ui.Element, state *BarChartState, positions [
 	// Clickable native elements also take Space by default. A chart activates
 	// only through a pointer click or Enter, not button-style Space presses.
 	area.Shortcut(0, ui.KeySpace)
-	st := ui.Local(area, "bar.selection", func() plotPointer { return plotPointer{} })
+	st := ui.Local(area, "bar.selection", func() barSelectionState { return barSelectionState{} })
 	s := &state.trend
-	st.bind(c, area, s)
+	rebound := st.bind(c, area, s)
 	x, y, over, moved := st.position(area)
 	_, _, held := area.PressedPointer()
+	if !rebound && st.ready && (st.categoriesRev != state.categoriesRev || st.horizontal != horizontal) {
+		// Category additions/removals/reorders or orientation flips reassign
+		// coordinates, so an in-flight pointer capture must not activate a
+		// different category on release.
+		st.canceled = st.canceled || st.held || held
+	}
+	st.categoriesRev = state.categoriesRev
+	st.horizontal = horizontal
+	st.ready = true
 	interactive := plotInteractive(c, area)
 	allowPress := st.allowPress(held, interactive)
 	if !interactive {
@@ -582,20 +618,7 @@ func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart
 	if o.Mode == BarNormalized {
 		return normalizedScale()
 	}
-	lo, hi := 0.0, 0.0
-	for k, series := range s.trend.data.Series {
-		if s.trend.hidden[series.ID] {
-			continue
-		}
-		for i, high := range g.high[k] {
-			if lineFinite(high) {
-				lo, hi = min(lo, high), max(hi, high)
-			}
-			if low := g.low[k][i]; lineFinite(low) {
-				lo, hi = min(lo, low), max(hi, low)
-			}
-		}
-	}
+	lo, hi := g.lo, g.hi
 	for _, target := range s.targets {
 		lo, hi = min(lo, target.Value), max(hi, target.Value)
 	}

@@ -34,23 +34,32 @@ func (m *plotMotion) active(c *ui.Context, r, clip ui.Rect) bool {
 	return !m.disabledAtPaint(c) && paintutil.PaintActive(c, r, clip)
 }
 
-type barMarkMotion struct {
+type barMotionKey struct {
 	owner      *BarChartState
 	revision   uint64
 	visibility uint64
-	paused     bool
-	stop       bool
-	snap       bool
-	settling   time.Time
+	mode       BarChartMode
+	horizontal bool
+	segmented  bool
+	domLo      float64
+	domHi      float64
 }
 
-func (m *barMarkMotion) prepare(c *ui.Context, guard *plotMotion, state *BarChartState, still, snapLayout bool) {
-	mounted := m.owner != nil
-	dataChanged := m.owner != state || m.revision != state.revision || m.visibility != state.trend.visibility
-	if dataChanged {
-		m.owner, m.revision, m.visibility = state, state.revision, state.trend.visibility
-		// A new value can arrive in the same build that enables the chart.
-		// The paint watch checks the completed ancestor tree again.
+type barMarkMotion struct {
+	key      barMotionKey
+	paused   bool
+	stop     bool
+	snap     bool
+	settling time.Time
+}
+
+func (m *barMarkMotion) prepare(c *ui.Context, guard *plotMotion, key barMotionKey, still, snapLayout bool) {
+	mounted := m.key.owner != nil
+	geomChanged := m.key != key
+	if geomChanged {
+		m.key = key
+		// A new value or domain can arrive in the same build that enables the
+		// chart. The paint watch checks the completed ancestor tree again.
 		if !still {
 			guard.disabled = false
 		}
@@ -66,7 +75,7 @@ func (m *barMarkMotion) prepare(c *ui.Context, guard *plotMotion, state *BarChar
 	}
 	m.stop = mounted && paused && !m.paused
 	m.paused = paused
-	m.snap = snapLayout && !dataChanged
+	m.snap = snapLayout && !geomChanged
 	if m.stop {
 		// Removing a native transition cancels its in-flight channels.
 		// Reattach it at rest to retain the origin of the next update.

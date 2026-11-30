@@ -539,6 +539,69 @@ func TestSegmentedAutoWidthNoSpuriousWrapAndResizeRecovery(t *testing.T) {
 	if absSegmented(cWide.Bounds.Y-aWide.Bounds.Y) > 1 || cWide.Bounds.X <= aWide.Bounds.X {
 		t.Fatalf("widened segmented track did not recover single row: alpha=%+v gamma=%+v", aWide.Bounds, cWide.Bounds)
 	}
+	if tt.FramePending() {
+		t.Fatal("widened segmented track kept invalidating after settling")
+	}
+
+	// Empty-label iconless Small options still consume 12 DIP padding each (26 DIP total with gap).
+	// A 30 DIP container (22 DIP inner track) must wrap instead of overflowing, then settle cleanly.
+	t.Run("empty-labels-and-round-narrow-wrap-and-settle", func(t *testing.T) {
+		sel := "a"
+		opts := []segmented.SegmentOption{
+			{ID: "a", Label: "", Description: "first"},
+			{ID: "b", Label: "", Description: "second"},
+		}
+		boxW := float32(30)
+		ttEmpty := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(boxW).Children(func() {
+				c.Key("empty-seg")
+				segmented.Segmented(c, &sel, opts, segmented.Options{
+					Label:        "Empty",
+					Size:         button.Small,
+					ReduceMotion: true,
+				})
+			})
+		}, 240, 200)
+		ttEmpty.Frame()
+		ttEmpty.Frame()
+		var radios []ui.AccessInfo
+		for _, node := range ttEmpty.AccessAll() {
+			if node.Role == ui.RoleRadio {
+				radios = append(radios, node)
+			}
+		}
+		if len(radios) != 2 {
+			t.Fatalf("expected 2 empty-label radios, got %d", len(radios))
+		}
+		for _, r := range radios {
+			if r.Bounds.X+r.Bounds.W > boxW+0.5 {
+				t.Fatalf("empty-label radio overflowed %v DIP container: %+v", boxW, r.Bounds)
+			}
+		}
+		if absSegmented(radios[0].Bounds.Y-radios[1].Bounds.Y) <= 1 {
+			t.Fatalf("expected empty-label radios to wrap in 30 DIP container: %+v vs %+v", radios[0].Bounds, radios[1].Bounds)
+		}
+		if ttEmpty.FramePending() {
+			t.Fatal("narrow empty-label segmented track failed to settle")
+		}
+
+		boxW = 80
+		ttEmpty.Frame()
+		ttEmpty.Frame()
+		radios = radios[:0]
+		for _, node := range ttEmpty.AccessAll() {
+			if node.Role == ui.RoleRadio {
+				radios = append(radios, node)
+			}
+		}
+		if len(radios) != 2 || absSegmented(radios[0].Bounds.Y-radios[1].Bounds.Y) > 1 {
+			t.Fatalf("widened empty-label radios did not recover single row: %+v", radios)
+		}
+		if ttEmpty.FramePending() {
+			t.Fatal("widened empty-label segmented track failed to settle")
+		}
+	})
 }
 
 func BenchmarkSegmentedRebuild(b *testing.B) {

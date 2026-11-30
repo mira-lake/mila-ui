@@ -502,6 +502,13 @@ const (
 	readoutTitleSize       = 11.5
 )
 
+type readoutStyle struct {
+	padY, padX, gap     float32
+	rowGap, dotSize     float32
+	titleSize, fontSize float32
+	emphPadX, emphPadY  float32
+}
+
 type readoutRow struct {
 	seriesID        string
 	label, value    string
@@ -510,25 +517,15 @@ type readoutRow struct {
 	total           bool
 	emphasized      bool
 	labelWidth      float32
+	labelHeight     float32
 	valueWidth      float32
+	valueHeight     float32
 }
 
-func (row readoutRow) render(c *ui.Context, t theme.Tokens, padRow, compact bool) {
-	gap := float32(readoutRowGap)
-	dotSize := float32(readoutDotSize)
-	fontSize := float32(theme.FontCaption)
-	emphPadY := float32(theme.SpaceHairline)
-	emphPadX := float32(readoutEmphasisPadX)
-	if compact {
-		gap = readoutCompactRowGap
-		dotSize = readoutCompactDotSize
-		fontSize = theme.FontMicro
-		emphPadY = 1
-		emphPadX = readoutCompactEmphPadX
-	}
-	container := ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(gap).AlignItems(ui.Center)
+func (row readoutRow) render(c *ui.Context, t theme.Tokens, st readoutStyle, padRow bool) {
+	container := ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(st.rowGap).AlignItems(ui.Center)
 	if padRow {
-		container.Padding(emphPadY, emphPadX).Radius(theme.RadiusSmall)
+		container.Padding(st.emphPadY, st.emphPadX).Radius(theme.RadiusSmall)
 	}
 	if row.emphasized {
 		bg := t.Surface.Hover
@@ -538,23 +535,24 @@ func (row readoutRow) render(c *ui.Context, t theme.Tokens, padRow, compact bool
 		container.Background(bg)
 	}
 	container.Children(func() {
-		ui.Row(c).Grow(1).MinWidth(0).MaxWidthPercent(100).Gap(gap).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).MaxWidthPercent(100).Gap(st.rowGap).AlignItems(ui.Center).Children(func() {
 			if !row.total {
-				ui.Box(c).Size(dotSize, dotSize).Shrink(0).Radius(dotSize / 2.0).Background(row.color)
+				ui.Box(c).Size(st.dotSize, st.dotSize).Shrink(0).Radius(st.dotSize / 2.0).Background(row.color)
 			}
-			lbl := ui.Text(c, row.label).FontSize(fontSize).SingleLine().MinWidth(0)
+			lbl := ui.Text(c, row.label).FontSize(st.fontSize).SingleLine().MinWidth(0)
 			if row.total || row.emphasized {
 				lbl.FontWeight(600).TextColor(t.Text.Primary)
 			} else {
 				lbl.TextColor(t.Text.Secondary)
 			}
 		})
-		ui.Text(c, row.value).FontSize(fontSize).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MinWidth(0).MaxWidthPercent(100)
+		ui.Text(c, row.value).FontSize(st.fontSize).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MinWidth(0).MaxWidthPercent(100)
 	})
 }
 
 type chartReadout struct {
 	title          string
+	titleHeight    float32
 	rows           []readoutRow
 	preferredWidth float32
 	hasEmphasis    bool
@@ -585,85 +583,97 @@ func (r *chartReadout) applyEmphasis(seriesID string) {
 	}
 }
 
-func (r chartReadout) padXY() (padY, padX, gap float32) {
+func (r chartReadout) style() readoutStyle {
 	if r.compact {
-		return 6, readoutCompactPaddingX, 3
+		return readoutStyle{
+			padY:      6,
+			padX:      readoutCompactPaddingX,
+			gap:       3,
+			rowGap:    readoutCompactRowGap,
+			dotSize:   readoutCompactDotSize,
+			titleSize: theme.FontMicro,
+			fontSize:  theme.FontMicro,
+			emphPadX:  readoutCompactEmphPadX,
+			emphPadY:  1,
+		}
 	}
-	return 10, readoutPaddingX, 6
+	return readoutStyle{
+		padY:      10,
+		padX:      readoutPaddingX,
+		gap:       6,
+		rowGap:    readoutRowGap,
+		dotSize:   readoutDotSize,
+		titleSize: readoutTitleSize,
+		fontSize:  theme.FontCaption,
+		emphPadX:  readoutEmphasisPadX,
+		emphPadY:  theme.SpaceHairline,
+	}
 }
 
-func (r chartReadout) metrics() (rowGap, dotSize, fontSize, emphPadX, emphPadY float32) {
-	if r.compact {
-		return readoutCompactRowGap, readoutCompactDotSize, theme.FontMicro, readoutCompactEmphPadX, 1
-	}
-	return readoutRowGap, readoutDotSize, theme.FontCaption, readoutEmphasisPadX, theme.SpaceHairline
-}
-
-// measure populates per-row text widths and computes preferredWidth once for
-// visual rendering and wrapped height estimation.
+// measure populates per-row text widths and line heights using the active
+// readout typography so visual layout and dock-height checks share one source.
 func (r *chartReadout) measure(c *ui.Context, minWidth float32) {
-	_, padX, _ := r.padXY()
-	rowGap, dotSize, fontSize, emphPadX, _ := r.metrics()
-	titleSize := float32(readoutTitleSize)
-	if r.compact {
-		titleSize = theme.FontMicro
-	}
-	width, _ := c.MeasureText(0, ui.Span{Text: r.title, Size: titleSize, Weight: 600})
+	st := r.style()
+	family := c.Theme().Font
+	lang := c.Locale()
+	titleFont := ui.Font{Family: family, Size: st.titleSize, Weight: 600, Lang: lang}
+	labelFont := ui.Font{Family: family, Size: st.fontSize, Lang: lang}
+	boldLabelFont := ui.Font{Family: family, Size: st.fontSize, Weight: 600, Lang: lang}
+	valueFont := ui.Font{Family: family, Size: st.fontSize, Weight: 600, Features: "tnum", Lang: lang}
+
+	var width float32
+	width, r.titleHeight = ui.ShapeText(r.title, titleFont, 0).Size()
 	extraRowW := float32(0)
 	if r.hasEmphasis {
-		extraRowW = 2 * emphPadX
+		extraRowW = 2 * st.emphPadX
 	}
 	for i := range r.rows {
 		row := &r.rows[i]
-		label := ui.Span{Text: row.label, Size: fontSize}
-		dotWidth := dotSize + rowGap
+		lf := labelFont
+		dotWidth := st.dotSize + st.rowGap
 		if row.total {
-			label.Weight = 600
+			lf = boldLabelFont
 			dotWidth = 0
 		} else if row.emphasized {
-			label.Weight = 600
+			lf = boldLabelFont
 		}
-		row.labelWidth, _ = c.MeasureText(0, label)
-		row.valueWidth, _ = c.MeasureText(0, ui.Span{Text: row.value, Size: fontSize, Weight: 600, Features: "tnum"})
-		width = max(width, dotWidth+row.labelWidth+rowGap+row.valueWidth+extraRowW)
+		row.labelWidth, row.labelHeight = ui.ShapeText(row.label, lf, 0).Size()
+		row.valueWidth, row.valueHeight = ui.ShapeText(row.value, valueFont, 0).Size()
+		width = max(width, dotWidth+row.labelWidth+st.rowGap+row.valueWidth+extraRowW)
 	}
 	// Keep compact readings steady and allow for the border and pixel rounding.
-	r.preferredWidth = max(minWidth, width+2*padX+4)
+	r.preferredWidth = max(minWidth, width+2*st.padX+4)
 }
 
-// heightForWidth computes the actual panel height at width, accounting for rows
-// whose label and value wrap onto two lines when width is tight.
+// heightForWidth computes the panel height at width from measured text line
+// heights, accounting for rows whose label and value wrap onto two lines.
 func (r chartReadout) heightForWidth(width float32) float32 {
-	padY, padX, gap := r.padXY()
-	rowGap, dotSize, _, emphPadX, emphPadY := r.metrics()
-	innerW := max(0, width-2*padX-2)
+	st := r.style()
+	innerW := max(0, width-2*st.padX-2)
 	extraRowW := float32(0)
 	extraRowH := float32(0)
 	if r.hasEmphasis {
-		extraRowW = 2 * emphPadX
-		extraRowH = 2 * emphPadY
+		extraRowW = 2 * st.emphPadX
+		extraRowH = 2 * st.emphPadY
 	}
-	titleLineH := float32(16)
-	rowLineH := float32(17)
-	if r.compact {
-		titleLineH = 15
-		rowLineH = 14
-	}
+	titleH := max(r.titleHeight, st.titleSize)
 	// Top/bottom padding + border (2) + title + gap + divider.
-	h := 2*padY + 2 + titleLineH + gap + 1
+	h := 2*st.padY + 2 + titleH + st.gap + 1
 	for i, row := range r.rows {
 		if row.total && i > 0 {
-			h += gap + 1
+			h += st.gap + 1
 		}
-		dotW := dotSize + rowGap
+		dotW := st.dotSize + st.rowGap
 		if row.total {
 			dotW = 0
 		}
-		lines := float32(1)
-		if innerW > 0 && dotW+row.labelWidth+rowGap+row.valueWidth+extraRowW > innerW {
-			lines = 2
+		lblH := max(row.labelHeight, st.fontSize)
+		valH := max(row.valueHeight, st.fontSize)
+		rowH := max(lblH, valH, st.dotSize)
+		if innerW > 0 && dotW+row.labelWidth+st.rowGap+row.valueWidth+extraRowW > innerW {
+			rowH = max(lblH, st.dotSize) + valH
 		}
-		h += gap + lines*rowLineH + extraRowH
+		h += st.gap + rowH + extraRowH
 	}
 	return h
 }
@@ -724,23 +734,19 @@ func (r chartReadout) render(c *ui.Context, panel ui.Element) {
 		// Keep the chart's existing shadow around the clipped readout.
 		t.Shadow.Floating.Apply(panel)
 	}
-	padY, padX, gap := r.padXY()
-	titleSize := float32(readoutTitleSize)
-	if r.compact {
-		titleSize = theme.FontMicro
-	}
+	st := r.style()
 	panel.
 		Clip().
-		Padding(padY, padX).
-		Gap(gap).
+		Padding(st.padY, st.padX).
+		Gap(st.gap).
 		Children(func() {
-			ui.Text(c, r.title).FontSize(titleSize).FontWeight(600).TextColor(t.Text.Primary).SingleLine()
+			ui.Text(c, r.title).FontSize(st.titleSize).FontWeight(600).TextColor(t.Text.Primary).SingleLine()
 			chartReadoutDivider(c)
 			for i, row := range r.rows {
 				if row.total && i > 0 {
 					chartReadoutDivider(c)
 				}
-				row.render(c, t, r.hasEmphasis, r.compact)
+				row.render(c, t, st, r.hasEmphasis)
 			}
 		})
 }
