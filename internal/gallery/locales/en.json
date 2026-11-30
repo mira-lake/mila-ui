@@ -4404,6 +4404,7 @@
   "foundationTryOnDarkBandDesc": "Four dark palettes plus dedicated Pure Black (OLED) edition",
   "foundationTryOnDarkPresetLabel": "Dark preset",
   "foundationTryOnDeferredListTitle": "Deferred virtualized list (TokensOf)",
+  "foundationTryOnListEmpty": "No matching token",
   "foundationTryOnInkRowTitle": "8-family ink + Moss",
   "foundationTryOnInputLabel": "Filter token",
   "foundationTryOnInputPlaceholder": "Search token role...",

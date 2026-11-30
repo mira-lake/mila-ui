@@ -7113,6 +7113,7 @@
   "foundationTryOnDarkBandDesc": "四套深色预设与独立纯黑 OLED 定制版同屏对照",
   "foundationTryOnDarkPresetLabel": "深色预设",
   "foundationTryOnDeferredListTitle": "延迟虚拟列表（TokensOf 继承）",
+  "foundationTryOnListEmpty": "无匹配令牌",
   "foundationTryOnInkRowTitle": "八族语义墨水与派生苔绿（Moss）",
   "foundationTryOnInputLabel": "筛选令牌",
   "foundationTryOnInputPlaceholder": "输入令牌角色...",

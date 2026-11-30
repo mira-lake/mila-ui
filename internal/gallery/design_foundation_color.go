@@ -36,6 +36,8 @@ func (s *State) foundationColorSystemSections() []documentSection {
 							c.Key(string(item.mode))
 							opts := baseOpts
 							opts.Mode = item.mode
+							opts.LightPreset = uitheme.PresetMoon
+							opts.DarkPreset = uitheme.PresetMoon
 							tok := uitheme.TokensForOptions(opts)
 							renderAppearanceMiniature(c, tok, foundationCopy(c.Locale(), item.titleKey), foundationCopy(c.Locale(), item.detailKey))
 						}
@@ -290,7 +292,7 @@ func renderToneSpecimenList(c *ui.Context, tok uitheme.Tokens, tones []foundatio
 }
 
 func renderAppearanceMiniature(c *ui.Context, tok uitheme.Tokens, title, description string) {
-	ui.Column(c).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight).
+	ui.Column(c).Grow(1).MinWidth(210).MaxWidthPercent(100).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight).
 		Radius(uitheme.RadiusPanel).Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 			uitheme.TypeLabel.Apply(ui.Text(c, title)).FontWeight(600).TextColor(tok.Text.Primary)

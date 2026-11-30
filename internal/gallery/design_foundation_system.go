@@ -110,8 +110,16 @@ func (cache *foundationCatalogCache) ensure(app *uitheme.Appearance) {
 	cache.ready = true
 }
 
+var (
+	foundationLightPresets = uitheme.PresetsFor(uitheme.AppearanceLight)
+	foundationDarkPresets  = uitheme.PresetsFor(uitheme.AppearanceDark)
+)
+
 func foundationPresetsFor(mode uitheme.AppearanceMode) []uitheme.PresetInfo {
-	return uitheme.PresetsFor(mode)
+	if mode == uitheme.AppearanceDark {
+		return foundationDarkPresets
+	}
+	return foundationLightPresets
 }
 
 func foundationPresetKey(id uitheme.PresetID) string {
@@ -179,41 +187,30 @@ func foundationPresetTag(locale string, info uitheme.PresetInfo) string {
 	}
 }
 
-func foundationActivePresetInfo(app *uitheme.Appearance) uitheme.PresetInfo {
-	if app == nil || app.Theme == nil {
-		return uitheme.PresetInfo{Mode: uitheme.AppearanceLight, ID: uitheme.PresetMoon, Name: "Moon"}
-	}
-	mode := uitheme.ModeOf(app.Theme)
-	if mode == uitheme.AppearanceBlack {
+func foundationActivePresetInfo(tok uitheme.Tokens) uitheme.PresetInfo {
+	if tok.Mode == uitheme.AppearanceBlack {
 		return uitheme.PresetInfo{Mode: uitheme.AppearanceBlack, Name: "Pure Black (OLED)"}
 	}
-	wantID := app.Options.LightPreset
-	if mode == uitheme.AppearanceDark {
-		wantID = app.Options.DarkPreset
-	}
-	for _, info := range uitheme.PresetsFor(mode) {
-		if info.ID == wantID {
+	for _, info := range foundationPresetsFor(tok.Mode) {
+		if info.ID == tok.Preset {
 			return info
 		}
 	}
-	return uitheme.PresetInfo{Mode: mode, ID: uitheme.PresetMoon, Name: "Moon"}
+	return uitheme.PresetInfo{Mode: tok.Mode, ID: uitheme.PresetMoon, Name: "Moon"}
 }
 
-func foundationAppearanceSummary(locale string, app *uitheme.Appearance) string {
-	info := foundationActivePresetInfo(app)
+func foundationAppearanceSummary(locale string, tok uitheme.Tokens) string {
+	info := foundationActivePresetInfo(tok)
 	name := foundationPresetLabel(locale, info)
-	if app == nil {
-		return name
-	}
 	radKey := "RadiusCompact"
-	switch app.Options.Radius {
+	switch tok.Radius.Style {
 	case uitheme.RadiusSharp:
 		radKey = "RadiusSharp"
 	case uitheme.RadiusSoft:
 		radKey = "RadiusSoft"
 	}
 	matKey := "MaterialSolid"
-	if app.Options.PanelMaterial == uitheme.PanelTranslucent && info.Mode != uitheme.AppearanceBlack {
+	if tok.PanelMaterial == uitheme.PanelTranslucent && tok.Mode != uitheme.AppearanceBlack {
 		matKey = "MaterialTranslucent"
 	}
 	return name + " · " + foundationCopy(locale, radKey) + " · " + foundationCopy(locale, matKey)

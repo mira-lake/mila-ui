@@ -2,7 +2,9 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -41,6 +43,7 @@ type foundationTryOnCacheKey struct {
 
 type foundationTryOnCardState struct {
 	query       string
+	lastQuery   string
 	menuOpen    bool
 	lastAction  string
 	selectedRow int
@@ -48,7 +51,6 @@ type foundationTryOnCardState struct {
 }
 
 type foundationTryOnState struct {
-	tintMode   string // "0" | "40" | "100"
 	layoutMode string // "workbench" | "panorama"
 	cacheReady bool
 	cacheKey   foundationTryOnCacheKey
@@ -60,14 +62,29 @@ type foundationTryOnState struct {
 
 func newFoundationTryOnState() foundationTryOnState {
 	return foundationTryOnState{
-		tintMode:   "40",
 		layoutMode: "workbench",
 		cards:      make(map[string]*foundationTryOnCardState, 10),
 	}
 }
 
-func (st *foundationTryOnState) resolvedTint() uitheme.Tint {
-	switch st.tintMode {
+func foundationTintID(t uitheme.Tint) string {
+	if !t.IsSet() {
+		return "40"
+	}
+	switch int(math.Round(float64(t.Percent(uitheme.DefaultTagTintAmount)))) {
+	case 0:
+		return "0"
+	case 40:
+		return "40"
+	case 100:
+		return "100"
+	default:
+		return ""
+	}
+}
+
+func foundationTintFromID(id string) uitheme.Tint {
+	switch id {
 	case "0":
 		return uitheme.TintPercent(0)
 	case "100":
@@ -84,7 +101,6 @@ func (st *foundationTryOnState) card(id string) *foundationTryOnCardState {
 	card := st.cards[id]
 	if card == nil {
 		card = &foundationTryOnCardState{
-			query:       "mila-ui/theme",
 			selectedRow: 0,
 		}
 		st.cards[id] = card
@@ -99,7 +115,7 @@ func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions
 		accent:           base.Accent,
 		highContrast:     base.HighContrast,
 		highContrastDiff: base.HighContrastDiff,
-		tint:             st.resolvedTint(),
+		tint:             base.Tint,
 	}
 	if st.cacheReady && st.cacheKey == key {
 		return
@@ -148,9 +164,17 @@ func (s *State) foundationThemeTryOnSection() documentSection {
 		Body: func(c *ui.Context, width float32) {
 			tok := uitheme.TokensOf(c)
 			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "ThemeTryOnMeaning"))).TextColor(tok.Text.Secondary)
+			inset := documentExampleInset
+			if width < 520 {
+				inset = uitheme.SpaceTight
+			}
 			available := width
 			if !s.Browser.ModuleStageOnly {
-				available = max(float32(0), width-2*documentExampleInset)
+				if w, _ := c.Size(); s.phonePreviewActive(w) {
+					available = min(width, browserPhonePreviewInnerWidth)
+				} else {
+					available = max(float32(0), width-2*inset)
+				}
 			}
 			owner := ui.Column(c).FillWidth().MinWidth(0)
 			st := ui.Local(owner, "foundation-try-on-state", newFoundationTryOnState)
@@ -159,6 +183,7 @@ func (s *State) foundationThemeTryOnSection() documentSection {
 					ID:    "foundation-theme-try-on",
 					Label: foundationCopy(c.Locale(), "ThemeTryOnTitle"),
 					Code:  foundationThemeTryOnCode,
+					Inset: inset,
 					Preview: func() {
 						s.renderThemeTryOnWall(c, st, available)
 					},
@@ -174,7 +199,10 @@ func (s *State) renderThemeTryOnWall(c *ui.Context, st *foundationTryOnState, av
 	locale := c.Locale()
 	tok := uitheme.TokensOf(c)
 
-	wallWidth := max(float32(280), available)
+	wallWidth := available
+	if wallWidth <= 0 {
+		wallWidth = 280
+	}
 	canPanorama := wallWidth >= 820
 	cols := 2
 	cardGap := float32(16)
@@ -184,10 +212,14 @@ func (s *State) renderThemeTryOnWall(c *ui.Context, st *foundationTryOnState, av
 		cols = 4
 		cardGap = 12
 	}
-	cardWidth := (wallWidth - cardGap*float32(cols-1)) / float32(cols)
+	fillRow := cols == 1
+	cardWidth := wallWidth
+	if cols > 1 {
+		cardWidth = float32(math.Floor(float64((wallWidth - cardGap*float32(cols-1)) / float32(cols))))
+	}
 
 	ui.Column(c).FillWidth().MinWidth(0).Gap(uitheme.SpaceSection).Children(func() {
-		s.renderThemeControlDeck(c, st, opts, canPanorama)
+		s.renderThemeControlDeck(c, st, opts, wallWidth, canPanorama)
 
 		// Band 1: Light Presets
 		lightPresets := foundationPresetsFor(uitheme.AppearanceLight)
@@ -196,7 +228,7 @@ func (s *State) renderThemeTryOnWall(c *ui.Context, st *foundationTryOnState, av
 			ui.Row(c).FillWidth().Wrap().Gap(cardGap).AlignItems(ui.Stretch).Children(func() {
 				for i, info := range lightPresets {
 					cardID := "light-" + foundationPresetKey(info.ID)
-					s.renderTryOnPresetCard(c, st, cardID, info, st.lightApps[i], cardWidth, false)
+					s.renderTryOnPresetCard(c, st, cardID, info, st.lightApps[i], cardWidth, fillRow, false)
 				}
 			})
 		})
@@ -208,11 +240,11 @@ func (s *State) renderThemeTryOnWall(c *ui.Context, st *foundationTryOnState, av
 			ui.Row(c).FillWidth().Wrap().Gap(cardGap).AlignItems(ui.Stretch).Children(func() {
 				for i, info := range darkPresets {
 					cardID := "dark-" + foundationPresetKey(info.ID)
-					s.renderTryOnPresetCard(c, st, cardID, info, st.darkApps[i], cardWidth, false)
+					s.renderTryOnPresetCard(c, st, cardID, info, st.darkApps[i], cardWidth, fillRow, false)
 				}
 			})
 			oledInfo := uitheme.PresetInfo{Mode: uitheme.AppearanceBlack, Name: "Pure Black (OLED)"}
-			s.renderTryOnPresetCard(c, st, "black-oled", oledInfo, st.oledApp, wallWidth, true)
+			s.renderTryOnPresetCard(c, st, "black-oled", oledInfo, st.oledApp, wallWidth, true, true)
 		})
 	})
 }
@@ -230,11 +262,20 @@ func renderTryOnBandHeader(c *ui.Context, tok uitheme.Tokens, title, count, desc
 	})
 }
 
-func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, opts uitheme.AppearanceOptions, canPanorama bool) {
+func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, opts uitheme.AppearanceOptions, wallWidth float32, canPanorama bool) {
 	locale := c.Locale()
 	tok := uitheme.TokensOf(c)
+	narrowDeck := wallWidth < 600
+	tightDeck := wallWidth < 400
+	deckPadH := uitheme.SpaceGroup
+	rowGap := uitheme.SpaceGroup
+	if tightDeck {
+		deckPadH = uitheme.SpaceTight
+		rowGap = uitheme.SpaceControl
+	}
 
-	deck := tok.ApplyPanel(ui.Column(c.Key("try-on-control-deck")).FillWidth().MinWidth(0).Padding(uitheme.SpaceControl, uitheme.SpaceGroup).Gap(uitheme.SpaceControl))
+	deck := tok.ApplyPanel(ui.Column(c.Key("try-on-control-deck")).FillWidth().MinWidth(0).Padding(uitheme.SpaceControl, deckPadH).Gap(uitheme.SpaceControl)).
+		Role(ui.RoleGroup).Label(foundationCopy(locale, "TryOnSwitcherTitle"))
 	deck.Children(func() {
 		// Header with live active summary
 		ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
@@ -242,21 +283,27 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 				ui.Icon(c, icons.Palette()).Size(uitheme.IconDefault, uitheme.IconDefault).TextColor(tok.Brand.Primary).AccessHidden(true)
 				uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(locale, "TryOnSwitcherTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
 			})
-			ui.Row(c).Padding(2, 8).Radius(uitheme.RadiusSmall).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Hairline).Children(func() {
-				uitheme.TypeMono.Apply(ui.Text(c, foundationAppearanceSummary(locale, s.Appearance))).TextColor(tok.Text.Secondary)
+			ui.Row(c).MaxWidthPercent(100).Padding(2, 8).Radius(uitheme.RadiusSmall).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Hairline).Children(func() {
+				uitheme.TypeMono.Apply(ui.Text(c, foundationAppearanceSummary(locale, tok))).TextColor(tok.Text.Secondary).MinWidth(0)
 			})
 		})
 
 		// Row 1: LightPreset and DarkPreset switchers
-		ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceGroup).AlignItems(ui.Start).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(rowGap).AlignItems(ui.Start).Children(func() {
 			// Light Presets
-			ui.Column(c.Key("deck-light-presets")).Grow(1).MinWidth(240).Gap(uitheme.SpaceInline).Children(func() {
+			lightCol := ui.Column(c.Key("deck-light-presets")).MinWidth(0).Gap(uitheme.SpaceInline)
+			if narrowDeck {
+				lightCol.FillWidth()
+			} else {
+				lightCol.Grow(1).MinWidth(240)
+			}
+			lightCol.Children(func() {
 				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnLightPresetLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
 				ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceInline).Children(func() {
 					for _, info := range foundationPresetsFor(uitheme.AppearanceLight) {
 						info := info
 						label := foundationPresetLabel(locale, info)
-						active := opts.Mode == uitheme.AppearanceLight && opts.LightPreset == info.ID
+						active := tok.Mode == uitheme.AppearanceLight && tok.Preset == info.ID
 						saved := opts.LightPreset == info.ID
 						variant := button.Neutral
 						if active {
@@ -278,13 +325,19 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 			})
 
 			// Dark Presets + OLED
-			ui.Column(c.Key("deck-dark-presets")).Grow(1.35).MinWidth(280).Gap(uitheme.SpaceInline).Children(func() {
+			darkCol := ui.Column(c.Key("deck-dark-presets")).MinWidth(0).Gap(uitheme.SpaceInline)
+			if narrowDeck {
+				darkCol.FillWidth()
+			} else {
+				darkCol.Grow(1.35).MinWidth(280)
+			}
+			darkCol.Children(func() {
 				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnDarkPresetLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
 				ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceInline).Children(func() {
 					for _, info := range foundationPresetsFor(uitheme.AppearanceDark) {
 						info := info
 						label := foundationPresetLabel(locale, info)
-						active := opts.Mode == uitheme.AppearanceDark && opts.DarkPreset == info.ID
+						active := tok.Mode == uitheme.AppearanceDark && tok.Preset == info.ID
 						saved := opts.DarkPreset == info.ID
 						variant := button.Neutral
 						if active {
@@ -302,7 +355,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 							s.applyPreset(uitheme.AppearanceDark, info.ID)
 						})
 					}
-					oledActive := opts.Mode == uitheme.AppearanceBlack
+					oledActive := tok.Mode == uitheme.AppearanceBlack
 					oledVariant := button.Neutral
 					var oledIcon *ui.SVG
 					if oledActive {
@@ -324,10 +377,18 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
 
 		// Row 2: RadiusStyle, PanelMaterial, Tint, Layout
-		ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceGroup).AlignItems(ui.End).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Gap(rowGap).AlignItems(ui.End).Children(func() {
+			deckControlCol := func(key string) ui.Element {
+				col := ui.Column(c.Key(key)).MinWidth(0).MaxWidthPercent(100).Gap(uitheme.SpaceInline)
+				if tightDeck {
+					col.FillWidth()
+				}
+				return col
+			}
+
 			// RadiusStyle
-			radiusVal := foundationRadiusID(opts.Radius)
-			ui.Column(c.Key("deck-radius")).Gap(uitheme.SpaceInline).Children(func() {
+			radiusVal := foundationRadiusID(tok.Radius.Style)
+			deckControlCol("deck-radius").Children(func() {
 				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnRadiusLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
 				segmented.Segmented(c.Key("radius-seg"), &radiusVal, []segmented.SegmentOption{
 					{ID: "sharp", Label: foundationCopy(locale, "RadiusSharp")},
@@ -347,7 +408,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 			if opts.PanelMaterial == uitheme.PanelTranslucent {
 				matVal = "translucent"
 			}
-			ui.Column(c.Key("deck-material")).Gap(uitheme.SpaceInline).Children(func() {
+			deckControlCol("deck-material").Children(func() {
 				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnMaterialLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
 				segmented.Segmented(c.Key("material-seg"), &matVal, []segmented.SegmentOption{
 					{ID: "solid", Label: foundationCopy(locale, "MaterialSolid")},
@@ -365,10 +426,11 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 				})
 			})
 
-			// Tint quick toggle (0% / 40% / 100%)
-			ui.Column(c.Key("deck-tint")).Gap(uitheme.SpaceInline).Children(func() {
+			// Tint quick toggle (0% / 40% / 100%) derived directly from live AppearanceOptions.Tint
+			tintVal := foundationTintID(opts.Tint)
+			deckControlCol("deck-tint").Children(func() {
 				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnTintLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
-				segmented.Segmented(c.Key("tint-seg"), &st.tintMode, []segmented.SegmentOption{
+				segmented.Segmented(c.Key("tint-seg"), &tintVal, []segmented.SegmentOption{
 					{ID: "0", Label: foundationCopy(locale, "TryOnTint0")},
 					{ID: "40", Label: foundationCopy(locale, "TryOnTint40")},
 					{ID: "100", Label: foundationCopy(locale, "TryOnTint100")},
@@ -376,14 +438,13 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 					Label: foundationCopy(locale, "TryOnTintLabel"),
 					Size:  button.Small,
 					OnChange: func(id string) {
-						st.tintMode = id
-						s.setAppearanceTint(st.resolvedTint())
+						s.setAppearanceTint(foundationTintFromID(id))
 					},
 				})
 			})
 
 			if canPanorama {
-				ui.Column(c.Key("deck-layout")).Gap(uitheme.SpaceInline).Children(func() {
+				deckControlCol("deck-layout").Children(func() {
 					uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnLayoutLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
 					segmented.Segmented(c.Key("layout-seg"), &st.layoutMode, []segmented.SegmentOption{
 						{ID: "workbench", Label: foundationCopy(locale, "TryOnLayout2Up")},
@@ -428,16 +489,14 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 	})
 }
 
-func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, cardID string, info uitheme.PresetInfo, candidateApp *uitheme.Appearance, cardWidth float32, featuredOLED bool) {
+func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, cardID string, info uitheme.PresetInfo, candidateApp *uitheme.Appearance, cardWidth float32, fillRow, featuredOLED bool) {
 	locale := c.Locale()
 	cardState := st.card(cardID)
 	presetName := foundationPresetLabel(locale, info)
 	presetDesc := foundationPresetTag(locale, info)
-	activeOpts := s.currentAppearanceOptions()
-	isCurrent := activeOpts.Mode == info.Mode &&
-		(info.Mode == uitheme.AppearanceBlack ||
-			(info.Mode == uitheme.AppearanceLight && activeOpts.LightPreset == info.ID) ||
-			(info.Mode == uitheme.AppearanceDark && activeOpts.DarkPreset == info.ID))
+	outerTok := uitheme.TokensOf(c)
+	isCurrent := outerTok.Mode == info.Mode &&
+		(info.Mode == uitheme.AppearanceBlack || outerTok.Preset == info.ID)
 
 	c.Key("try-on-card-" + cardID)
 	uitheme.WithAppearance(c, candidateApp, func() {
@@ -446,7 +505,13 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 		black := tok.Mode == uitheme.AppearanceBlack
 		compactCard := cardWidth < 380
 
-		card := ui.Column(c).Width(cardWidth).MinWidth(0).Background(tok.Surface.Canvas).Clip()
+		card := ui.Column(c).MinWidth(0).Background(tok.Surface.Canvas).Clip().
+			Role(ui.RoleGroup).Label(presetName)
+		if fillRow || featuredOLED {
+			card.FillWidth()
+		} else {
+			card.Width(cardWidth)
+		}
 		if black {
 			spec := tok.OLEDCornerSpec(false, uitheme.CornerBracketRest)
 			if isCurrent {
@@ -598,7 +663,8 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 								button.Button(c, quietLbl, button.Options{
 									Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
 								}).Padding(0, 6).Label(presetName + " · " + quietLbl).OnClick(func() {
-									cardState.query = "mila-ui/theme"
+									cardState.query = ""
+									cardState.selectedRow = 0
 									cardState.lastAction = quietLbl
 								})
 							}
@@ -641,7 +707,8 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 										}
 										cardState.lastAction = foundationCopy(locale, "TryOnActivePreset")
 									case "clear":
-										cardState.query = "mila-ui/theme"
+										cardState.query = ""
+										cardState.selectedRow = 0
 										cardState.lastAction = ""
 									}
 								},
@@ -764,21 +831,64 @@ func renderTryOnDeferredList(c *ui.Context, cardState *foundationTryOnCardState,
 	quiet.InactiveAccent = ui.Transparent
 	quiet.SurfaceHover = ui.Transparent
 
+	query := strings.ToLower(strings.TrimSpace(cardState.query))
+	filtered := tryOnDeferredRows
+	if query != "" {
+		matched := make([]tryOnDeferredRowSpec, 0, len(tryOnDeferredRows))
+		for _, spec := range tryOnDeferredRows {
+			tokenCol, _ := spec.role(tok)
+			if strings.Contains(strings.ToLower(spec.label), query) ||
+				strings.Contains(strings.ToLower(uitheme.FormatHex(tokenCol)), query) {
+				matched = append(matched, spec)
+			}
+		}
+		filtered = matched
+	}
+	if cardState.lastQuery != query {
+		cardState.lastQuery = query
+		cardState.listState = ui.ListState{}
+		cardState.selectedRow = 0
+	}
+	if len(filtered) == 0 {
+		cardState.selectedRow = -1
+	} else if cardState.selectedRow < 0 || cardState.selectedRow >= len(filtered) {
+		cardState.selectedRow = 0
+	}
+
 	cardState.listState.Selected = &cardState.selectedRow
-	cardState.listState.Label = func(i int) string { return tryOnDeferredRows[i].label }
+	cardState.listState.Label = func(i int) string {
+		if i < 0 || i >= len(filtered) {
+			return ""
+		}
+		return filtered[i].label
+	}
 
 	ui.Column(c.Key("deferred-list-wrap")).FillWidth().MinWidth(0).Gap(4).Children(func() {
-		ui.Text(c, foundationCopy(locale, "TryOnDeferredListTitle")).FontSize(tok.Typography.Micro).LineHeight(uitheme.LineHeightCompact).FontWeight(600).TextColor(tok.Text.Tertiary)
+		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Text(c, foundationCopy(locale, "TryOnDeferredListTitle")).FontSize(tok.Typography.Micro).LineHeight(uitheme.LineHeightCompact).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			if query != "" {
+				uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("%d/%d", len(filtered), len(tryOnDeferredRows)))).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
+			}
+		})
 		box := ui.Column(c).FillWidth().MinWidth(0).Height(78).Padding(3).
 			Radius(tok.Radius.Control).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Hairline).Clip()
 		box.Children(func() {
+			if len(filtered) == 0 {
+				ui.Row(c).FillWidth().FillHeight().Center().Children(func() {
+					ui.Text(c, foundationCopy(locale, "TryOnListEmpty")).FontSize(tok.Typography.Micro).LineHeight(uitheme.LineHeightCompact).TextColor(tok.Text.Tertiary)
+				})
+				return
+			}
 			ui.Themed(c, &quiet).Background(ui.Transparent).FillWidth().FillHeight().MinWidth(0).MinHeight(0).Children(func() {
-				native := ui.List(c, &cardState.listState, len(tryOnDeferredRows)).
+				native := ui.List(c, &cardState.listState, len(filtered)).
 					Label(presetName + " · " + foundationCopy(locale, "TryOnDeferredListTitle")).
 					FillWidth().FillHeight().MinWidth(0).MinHeight(0).
-					ItemKey(func(i int) any { return tryOnDeferredRows[i].id })
+					ItemKey(func(i int) any { return filtered[i].id })
 				native.Rows(func(r ui.ListRow) {
-					spec := tryOnDeferredRows[r.Index]
+					if r.Index < 0 || r.Index >= len(filtered) {
+						return
+					}
+					spec := filtered[r.Index]
 					ui.Themed(r.Context, cardTheme).FillWidth().Children(func() {
 						rowTok := uitheme.TokensOf(r.Context)
 						tokenCol, dotCol := spec.role(rowTok)
@@ -823,29 +933,36 @@ func foundationRadiusFromID(id string) uitheme.RadiusStyle {
 	}
 }
 
-const foundationThemeTryOnCode = `// Adopt one coherent Appearance for the window, and scope candidate presets
-// side by side with theme.WithAppearance.
-windowApp := theme.NewAppearance(theme.AppearanceOptions{
-    Mode:          theme.AppearanceDark,
-    LightPreset:   theme.PresetPaperSlate,
-    DarkPreset:    theme.PresetQuietNoir,
-    Radius:        theme.RadiusCompact,
-    PanelMaterial: theme.PanelTranslucent,
-    Tint:          theme.TintPercent(40),
-})
-theme.Adopt(c, windowApp)
+const foundationThemeTryOnCode = `// Retain the window Appearance on host state and construct candidate presets once
+// (rebuild only when options change) instead of allocating NewAppearance per frame.
+theme.Adopt(c, appearance)
 
-for _, info := range theme.PresetsFor(theme.AppearanceLight) {
-    candidate := theme.NewAppearance(theme.AppearanceOptions{
-        Mode:        info.Mode,
-        LightPreset: info.ID,
-    })
-    theme.WithAppearance(c, candidate, func() {
-        tok := theme.TokensOf(c)
-        ui.Column(c).Background(tok.Surface.Canvas).Padding(12).Children(func() {
-            button.Button(c, info.Name, button.Options{
-                Style: button.Style{Variant: button.Primary, Size: button.Small},
+wall := ui.Column(c).FillWidth().Gap(12)
+candidates := ui.Local(wall, "preset-cards", func() []*theme.Appearance {
+    presets := theme.PresetsFor(theme.AppearanceLight)
+    apps := make([]*theme.Appearance, 0, len(presets))
+    for _, info := range presets {
+        apps = append(apps, theme.NewAppearance(theme.AppearanceOptions{
+            Mode:          info.Mode,
+            LightPreset:   info.ID,
+            Radius:        theme.RadiusCompact,
+            PanelMaterial: theme.PanelTranslucent,
+            Tint:          theme.TintPercent(40),
+        }))
+    }
+    return apps
+})
+
+wall.Children(func() {
+    for i, candidate := range *candidates {
+        c.Key(i)
+        theme.WithAppearance(c, candidate, func() {
+            ctok := theme.TokensOf(c)
+            ui.Column(c).Background(ctok.Surface.Canvas).Padding(12).Children(func() {
+                button.Button(c, theme.FormatHex(ctok.Surface.Canvas), button.Options{
+                    Style: button.Style{Variant: button.Primary, Size: button.Small},
+                })
             })
         })
-    })
-}`
+    }
+})`

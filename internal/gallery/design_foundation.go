@@ -111,7 +111,7 @@ func (s *State) designFoundationSections() []documentSection {
 										modeName = galleryText(c.Locale(), "shellBlack")
 									}
 									if tok.Preset != uitheme.PresetMoon && tok.Mode != uitheme.AppearanceBlack {
-										modeName += " · " + foundationPresetLabel(c.Locale(), foundationActivePresetInfo(s.Appearance))
+										modeName += " · " + foundationPresetLabel(c.Locale(), foundationActivePresetInfo(tok))
 									}
 									if s.HighContrast {
 										modeName += " · " + foundationCopy(c.Locale(), "HighContrast")
