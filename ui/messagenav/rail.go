@@ -313,7 +313,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		if s.hoverSince.IsZero() {
 			s.hoverSince = now
 		}
-		if wait := overlay.HoverDelay(c, previewOpenDelay, 40*time.Millisecond) - now.Sub(s.hoverSince); !warm && wait > 0 {
+		if wait := overlay.HoverDelay(c, previewOpenDelay, overlay.HoverPreviewFloor) - now.Sub(s.hoverSince); !warm && wait > 0 {
 			c.After(wait)
 		} else {
 			previewAnchor, previewEntry = hoveredAnchor, hoveredEntry

@@ -9,6 +9,15 @@ import (
 )
 
 const (
+	// defaultTooltipDelay is the native 600 ms cold dwell when TooltipDelay is unset.
+	defaultTooltipDelay = 3 * time.Second / 5
+
+	// HoverOpenFloor keeps scaled pointer-enterable overlays above half their default dwell.
+	HoverOpenFloor = HoverOpenDelay / 2
+
+	// HoverPreviewFloor allows lightweight previews to open twice as fast as pointer-enterable overlays.
+	HoverPreviewFloor = HoverOpenFloor / 2
+
 	// HoverOpenDelay is the cold-hover dwell before opening a pointer-enterable
 	// hover overlay (HoverCard, QuotaPool rail popover, hover-triggered Menu).
 	HoverOpenDelay = 160 * time.Millisecond
@@ -314,6 +323,6 @@ func HoverDelay(c *ui.Context, base, floor time.Duration) time.Duration {
 	if d < 0 {
 		return floor
 	}
-	scale := min(2, max(.4, float64(d)/float64(600*time.Millisecond)))
+	scale := min(2, max(.4, float64(d)/float64(defaultTooltipDelay)))
 	return max(floor, time.Duration(float64(base)*scale))
 }

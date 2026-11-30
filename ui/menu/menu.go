@@ -2,7 +2,6 @@ package menu
 
 import (
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -599,7 +598,7 @@ func (s *menuHoverState) before(c *ui.Context, anchor ui.Element, open *bool, en
 	if !entered && !s.dwell.Active() {
 		return false
 	}
-	if s.dwell.ReadyOn(c, anchor, overlay.HoverDelay(c, overlay.HoverOpenDelay, 80*time.Millisecond)) {
+	if s.dwell.ReadyOn(c, anchor, overlay.HoverDelay(c, overlay.HoverOpenDelay, overlay.HoverOpenFloor)) {
 		*open = true
 		s.session = true
 		return true

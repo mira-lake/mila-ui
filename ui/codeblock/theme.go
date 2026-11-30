@@ -112,11 +112,12 @@ func ApplyFace(parent *ui.Theme, style CodeStyle, dark bool) *ui.Theme {
 }
 
 func setScrollbarColors(face, parent *ui.Theme, highContrast bool) {
+	tok := theme.TokensFor(face)
 	style := parent.ScrollbarStyle
 	style.Track = ui.Transparent
-	style.Thumb, style.Hover, style.Active = face.Text.Alpha(.18), face.Text.Alpha(.36), face.Text.Alpha(.52)
+	style.Thumb, style.Hover, style.Active = face.Scrollbar, tok.Border.Strong, tok.Text.Muted
 	if highContrast {
-		style.Thumb, style.Hover, style.Active = face.TextMuted, face.Text.Alpha(.85), face.Text
+		style.Thumb, style.Hover, style.Active = tok.Text.Muted, tok.Text.Secondary, tok.Text.Primary
 	}
 	face.ScrollbarStyle = style
 }

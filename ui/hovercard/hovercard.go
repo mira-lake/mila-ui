@@ -249,7 +249,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	})
 
 	now := c.Now()
-	openDelay := resolveDuration(o.OpenDelay, overlay.HoverDelay(c, DefaultOpenDelay, 80*time.Millisecond))
+	openDelay := resolveDuration(o.OpenDelay, overlay.HoverDelay(c, DefaultOpenDelay, overlay.HoverOpenFloor))
 	closeDelay := resolveDuration(o.CloseDelay, DefaultCloseDelay)
 	warmWindow := resolveDuration(o.WarmWindow, DefaultWarmWindow)
 	warmDelay := resolveDuration(o.WarmDelay, DefaultWarmDelay)
