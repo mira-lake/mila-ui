@@ -27,11 +27,11 @@ const (
 )
 
 // BarTone selects the semantic theme color family for a [BarStatus] when Color
-// is left transparent.
+// is left transparent (Color.A == 0). Its zero value is [BarToneNeutral].
 type BarTone uint8
 
 const (
-	// BarToneNeutral maps to tok.Status.Neutral.
+	// BarToneNeutral is the zero-value tone and maps to tok.Status.Neutral.
 	BarToneNeutral BarTone = iota
 	// BarToneSuccess maps to tok.Status.Success.
 	BarToneSuccess
@@ -58,10 +58,21 @@ const (
 // BarStatus defines one status category's localized display label, visual tone
 // or explicit seed color, and severity rank for multi-service rollups.
 type BarStatus struct {
-	ID       BarStatusID
-	Label    string
-	Tone     BarTone
-	Color    ui.Color
+	// ID uniquely identifies this status category. Entries with an empty or
+	// duplicate ID are ignored (first entry wins).
+	ID BarStatusID
+	// Label is the display name shown in tooltips and legends. When empty, ID is
+	// used as a fallback.
+	Label string
+	// Tone selects the semantic theme color family when Color is transparent
+	// (Color.A == 0). Defaults to [BarToneNeutral].
+	Tone BarTone
+	// Color optionally supplies an explicit non-transparent seed color resolved
+	// through [theme.ToneFromSeed]. When Color.A > 0, Color takes precedence
+	// over Tone.
+	Color ui.Color
+	// Severity orders statuses for multi-service rollups (higher values indicate
+	// more severe states).
 	Severity int
 }
 
@@ -69,15 +80,29 @@ type BarStatus struct {
 // Supply a stable non-empty ID so live updates smoothly transition the bar's
 // color in place without replaying an entrance animation.
 type BarSegment struct {
-	ID          string
-	Label       string
-	Status      BarStatusID
+	// ID is a stable caller-supplied key for matching this segment across live
+	// updates and tooltip tracking. Color transitions match by (ID, occurrence
+	// index); tooltip leave-grace requires the same slot index and key, and for
+	// empty or duplicate IDs additionally requires the full BarSegment value at
+	// that slot to remain identical.
+	ID string
+	// Label names the time period shown in the tooltip header and accessible
+	// name. When empty, a localized 1-based fallback period label is used.
+	Label string
+	// Status selects the category in [BarOptions.Statuses] (or
+	// [DefaultBarStatuses] when omitted). Unrecognized IDs fall back to
+	// [BarUnknown].
+	Status BarStatusID
+	// Description optionally provides supplemental period detail. The full
+	// string is appended to the accessible label, while the visual floating
+	// tooltip clamps display to three lines.
 	Description string
 }
 
 // BarInspection coordinates bidirectional status highlighting across one or
 // more [Bar] strips and [BarLegend] views. Retain one value per window or
-// grouped view; passing nil to [Bar] uses component-local inspection state.
+// grouped view; passing nil to [Bar] or [BarLegend] falls back to
+// component-local inspection state. All methods are nil-safe.
 //
 // Hovering or focusing a legend item temporarily spotlights matching segments
 // across connected bars; clicking a legend item pins that spotlight until
@@ -99,8 +124,10 @@ type BarInspection struct {
 	hasLastFocus     bool
 }
 
-// ActiveStatus returns the status currently spotlighted by legend hover,
-// keyboard focus, or pinning, or an empty ID when no legend spotlight is active.
+// ActiveStatus returns the status currently spotlighted in priority order:
+// active legend hover, then active legend keyboard focus (unless suppressed by
+// Escape), then pinned status. Returns an empty ID when no legend spotlight is
+// active or when s is nil.
 func (s *BarInspection) ActiveStatus() BarStatusID {
 	if s == nil {
 		return ""
@@ -117,7 +144,8 @@ func (s *BarInspection) ActiveStatus() BarStatusID {
 	return ""
 }
 
-// Pinned returns the pinned status ID, or an empty ID when nothing is pinned.
+// Pinned returns the pinned status ID, or an empty ID when nothing is pinned or
+// s is nil.
 func (s *BarInspection) Pinned() BarStatusID {
 	if s == nil || !s.hasPinned {
 		return ""
@@ -125,8 +153,9 @@ func (s *BarInspection) Pinned() BarStatusID {
 	return s.pinned
 }
 
-// SetPinned pins id for legend spotlight filtering, or clears the pin when id
-// is empty.
+// SetPinned pins id for legend spotlight filtering (re-enabling focus
+// spotlighting if previously dismissed by Escape), or clears the pin when id is
+// empty. Calling SetPinned on a nil receiver is a no-op.
 func (s *BarInspection) SetPinned(id BarStatusID) {
 	if s == nil {
 		return
@@ -141,7 +170,8 @@ func (s *BarInspection) SetPinned(id BarStatusID) {
 	s.suppressFocus = false
 }
 
-// Clear removes any pinned status spotlight.
+// Clear removes any pinned status spotlight without disturbing live legend
+// hover or focus. Calling Clear on a nil receiver is a no-op.
 func (s *BarInspection) Clear() {
 	if s == nil {
 		return

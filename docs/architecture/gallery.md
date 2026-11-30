@@ -8,7 +8,7 @@ Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), org
 
 1. **Level 1 · Family Group** (`视觉标准` / Visual Standards, `基础控件` / Basic Controls, `专业组件` / Specialized, `工作台与场景` / Workbench & Scenarios, `AI 组件` / AI Components): Clicking the group row opens its catalog directory and toggles the list of modules. Its trailing chevron toggles the same list in place.
 2. **Level 2 · Component Module** (for example `按钮` / Buttons, `选择器` / Select, `迷你趋势图` / Sparkline): Clicking the module row opens the all-variants module page (`#components/module/<slug>`); clicking its trailing chevron folds or unfolds its forms in place.
-3. **Level 3 · Discoverable Form** (for example `Button-01` .. `Button-15`, `CodeInput-01`, `NumberInput-01`): Opens the dedicated component detail page with live interactive preview, state controls, contextual table of contents, and copyable Go snippet importing `github.com/mira-lake/mila-ui/ui/<pkg>`.
+3. **Level 3 · Discoverable Form** (for example `Button-01` .. `Button-19`, `CodeInput-01`, `NumberInput-01`): Opens the dedicated component detail page with live interactive preview, state controls, contextual table of contents, and copyable Go snippet importing `github.com/mira-lake/mila-ui/ui/<pkg>`.
 
 ## Domain and product placement
 
@@ -69,15 +69,16 @@ the local official SDK gate and the manual Agent Skill & MCP workflow.
 
 Cards marked `LivePreview: true` mount real `ui/<component>` primitives inside isolated preview state so interactive hover, focus, and finite motion remain genuine while offscreen animations stop repainting automatically.
 
-`Composer-04` and `Composer-08` offer **Original-size preview** above the
-interactive example on their detail pages.
-The stage uses the current window's DIP viewport with a scrollable conversation
-above the bottom-aligned Composer. The detail and the stage share the draft,
-attachments and settings, and mount the Composer one at a time. Return restores
-the detail scroll and focuses the preview action. The stage stays on the
-canonical form route. Escape goes to active input or overlay interactions
-first. In Composer-08 the conversation also shares its pending queue,
-WorkingBar state and transcript with the detail example.
+`Composer-03`, `Composer-07`, `ShellLayout-01`, and `QuotaPool-04` offer
+**Original-size preview** above the interactive example on their detail pages.
+The stage uses the current window's DIP viewport so full-width compositions
+run without the detail column's narrow constraint. The detail and the stage
+share live specimen state (drafts, attachments, layout widths, and settings),
+mounting the active view one at a time. Return restores the detail scroll and
+focuses the preview action. The stage stays on the canonical form route. Escape
+goes to active input or overlay interactions first. In `Composer-07` the
+conversation also shares its pending queue, WorkingBar state and transcript
+with the detail example.
 
 Desktop detail pages also provide a **390px Phone** toggle that constrains
 example previews inside a centered 390 DIP frame without resizing the browser

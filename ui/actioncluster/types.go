@@ -143,9 +143,15 @@ const (
 type Item struct {
 	ID    string
 	Label string
-	Icon  *ui.SVG
-	// Shortcut optionally binds an unmodified single alphanumeric key (such as
-	// "1", "2", or "3") while expanded and renders a compact corner key badge.
+	// Icon optionally provides the SVG glyph rendered inside the action circle.
+	// When nil, a minimal dot glyph is drawn as a fallback.
+	Icon *ui.SVG
+	// Shortcut optionally binds an unmodified single ASCII letter or digit (such
+	// as "1", "2", or "a") while expanded and renders a compact corner key badge.
+	// Leading/trailing whitespace is trimmed and ASCII letters are folded to
+	// uppercase. Disabled items are skipped without claiming a key; duplicate
+	// keys are ignored after the first enabled item claims them. While expanded,
+	// shortcuts are suppressed whenever c.FocusTakesText() is true.
 	Shortcut string
 	// Active highlights the circle as a toggled or selected state.
 	Active bool
@@ -154,13 +160,16 @@ type Item struct {
 	// Pulse enables a gentle breathing ring around a non-zero Status dot when
 	// motion is permitted.
 	Pulse bool
-	// KeepOpen keeps the cluster expanded after activating this item.
+	// KeepOpen keeps the cluster expanded after activating this item. When false,
+	// Cluster writes *open = false before invoking Options.OnSelect and
+	// Item.OnAction.
 	KeepOpen bool
 	// Danger applies destructive semantic styling to the item.
 	Danger bool
-	// Disabled renders the item unavailable and skips it in keyboard navigation.
+	// Disabled renders the item unavailable, skips it in keyboard navigation, and
+	// prevents it from claiming Shortcut.
 	Disabled bool
-	// OnAction optionally runs when this item is activated, in addition to
+	// OnAction optionally runs when this item is activated, after
 	// Options.OnSelect.
 	OnAction func()
 }
@@ -170,31 +179,47 @@ type Item struct {
 // localized fallback accessible labels.
 type Options struct {
 	// Label sets the trigger accessible name and tooltip while collapsed.
+	// When empty or whitespace-only, Cluster resolves a localized default:
+	// Chinese ("zh*") locales use the Chinese catalog, other locales prefer any
+	// host-registered mila.* override matching c.Locale(), and unmatched locales
+	// fall back to English.
 	Label string
 	// CloseLabel sets the trigger accessible name and tooltip while expanded.
+	// When empty or whitespace-only, it uses the same localized fallback rules as
+	// Label.
 	CloseLabel string
 	// Icon optionally replaces the default vector "+" trigger glyph while
-	// collapsed. When nil, the built-in "+" smoothly rotates 45 degrees into "x".
+	// collapsed. When both Icon and CloseIcon are nil, the built-in "+" smoothly
+	// rotates 45 degrees into "x". When only one of Icon or CloseIcon is set, the
+	// omitted side uses the built-in "+" or "x" and cross-fades with rotation.
 	Icon *ui.SVG
 	// CloseIcon optionally replaces the default vector "x" glyph while expanded.
+	// See Icon for single-sided override behavior.
 	CloseIcon *ui.SVG
 	// Layout selects the expansion geometry (defaults to LayoutAuto).
 	Layout Layout
 	// Size selects the circle diameter ladder (defaults to SizeMedium).
 	Size Size
 	// Orbit optionally overrides the radial separation for fan and corner layouts
-	// in DIPs. Non-positive values derive spacing from Size.
+	// (including LayoutAuto when it picks a fan or corner) in DIPs. Non-positive
+	// or non-finite values derive spacing from Size, and small values expand to
+	// avoid overlapping circles. Straight-line layouts (LayoutLine*) ignore Orbit.
 	Orbit float32
-	// HoverOpen optionally opens the cluster after a brief pointer dwell over the
-	// trigger and retracts once the pointer leaves the cluster corridor.
+	// HoverOpen optionally opens the cluster by setting *open = true after a
+	// brief pointer dwell over the trigger (when hover input is available) and
+	// retracts (*open = false) after a short grace period once the pointer leaves
+	// the cluster corridor. Explicit click or keyboard toggling takes ownership
+	// of *open until dismissed, and clicking closed suppresses immediate hover
+	// re-opening until the pointer leaves the trigger.
 	HoverOpen bool
 	// Disabled makes the trigger unavailable and closes any open expansion.
 	Disabled bool
 	// ReduceMotion snaps transitions immediately in addition to system
 	// Preferences.ReduceMotion.
 	ReduceMotion bool
-	// Appearance optionally overrides theme tokens when matching c.Theme().
+	// Appearance optionally overrides theme tokens when non-nil and
+	// Appearance.Theme matches c.Theme(); otherwise tokens come from c.Theme().
 	Appearance *theme.Appearance
-	// OnSelect runs whenever an enabled item is activated.
+	// OnSelect runs whenever an enabled item is activated, before Item.OnAction.
 	OnSelect func(id string)
 }

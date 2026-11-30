@@ -250,11 +250,18 @@ func (st *compareState) rotateControl() {
 //
 // Callers retain position (*float64 in [0, 1], where 0 reveals only after and
 // 1 reveals only before) and key the control before calling when siblings can
-// change. A nil position falls back to local component state initialized at
-// 0.5. Both before and after build every frame so their subtrees retain scroll
-// and local state; callbacks must not start side effects while building.
+// change. Values outside [0, 1] clamp to the nearest edge and NaN renders as
+// 0.5 without mutating *position until user interaction. A nil position falls
+// back to local component state initialized at 0.5 and still fires OnChange and
+// OnCommit on user edits. Modifying *position externally supersedes any active
+// drag and glides smoothly to the new target; rebinding to a different pointer
+// jumps immediately without gliding.
 //
-// Size the returned root element with Height, Size, Fill, or Grow.
+// Both before and after may be nil. Non-nil callbacks build every frame inside
+// absolutely positioned full-size layers so their subtrees retain scroll and
+// local state; callbacks must not start side effects while building. Because
+// both layers are absolutely positioned, callers must size the returned root
+// element explicitly with Height, Size, Fill, or Grow.
 func Compare(c *ui.Context, position *float64, o Options, before, after func()) ui.Element {
 	radius := sanitizeRadius(o.Radius)
 	root := ui.Box(c).FillWidth().MinWidth(0).MinHeight(0).Clip()

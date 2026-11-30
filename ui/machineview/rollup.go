@@ -172,8 +172,13 @@ func machineLiveHealth(m Machine, dict rollupDict) (worst resolvedRollupStatus, 
 
 // RollupMachine synthesizes a single collapsed history bar for m by taking the
 // highest-severity status across aligned service periods. Host-supplied
-// SummarySegments take precedence. Unaligned service slices return Aligned: false
-// rather than fabricating mismatched time buckets.
+// SummarySegments take precedence (returning a copy with Aligned: true).
+// Otherwise alignment requires at least one service, identical non-zero segment
+// counts across all services, and identical non-empty segment Labels at each
+// index (empty labels are tolerated). Unaligned service slices return
+// RollupResult{Aligned: false} rather than fabricating mismatched time buckets.
+// Passing a nil c is safe; synthesized labels and descriptions use the default
+// source catalog locale.
 func RollupMachine(c *ui.Context, m Machine, statuses []status.BarStatus) RollupResult {
 	dict := buildRollupDict(c, statuses)
 	return rollupMachineWithDict(c, m, dict)
@@ -304,8 +309,16 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 	}
 }
 
-// Summarize aggregates live machine health, service counts, worst status, and
-// total per-status segment counts across machines.
+// Summarize aggregates live machine health, service counts, worst live status,
+// and total per-status segment counts across machines.
+//
+// Each service's live status uses Service.Current when non-empty, otherwise the
+// last entry of Service.Segments, or [status.BarUnknown] when empty. Machines
+// with zero services count toward AffectedMachines and contribute
+// [status.BarUnknown] to WorstStatus. SegmentCounts aggregates every segment
+// across all services under its resolved status ID (unknown IDs map to
+// [status.BarUnknown]). Passing a nil c is safe; default status labels fall
+// back to the source catalog locale.
 func Summarize(c *ui.Context, machines []Machine, statuses []status.BarStatus) Summary {
 	dict := buildRollupDict(c, statuses)
 	return summarizeWithDict(machines, dict, true)

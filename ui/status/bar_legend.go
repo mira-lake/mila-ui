@@ -13,13 +13,29 @@ import (
 // Pass the same *BarInspection to [BarLegend] and one or more [Bar] controls
 // to coordinate hover, keyboard focus, and click-to-pin status spotlighting.
 type BarLegendOptions struct {
-	Statuses     []BarStatus
-	Counts       map[BarStatusID]int
-	Style        BarStyle
-	ShowCounts   bool
-	HideZero     bool
-	Inspection   *BarInspection
-	Disabled     bool
+	// Statuses optionally supplies the status vocabulary in display order. When
+	// empty, [DefaultBarStatuses] is used.
+	Statuses []BarStatus
+	// Counts optionally supplies per-status segment totals (for example from
+	// [CountBarSegments]). When Counts is nil, both ShowCounts and HideZero have
+	// no effect.
+	Counts map[BarStatusID]int
+	// Style selects slim strip swatches ([BarStyleStrip], default) or square
+	// block swatches ([BarStyleBlock]).
+	Style BarStyle
+	// ShowCounts displays numeric count badges beside each legend item when
+	// Counts is non-nil.
+	ShowCounts bool
+	// HideZero omits legend items whose count is zero when Counts is non-nil.
+	HideZero bool
+	// Inspection coordinates spotlighting with connected [Bar] controls. When
+	// nil, BarLegend falls back to component-local inspection state so hover,
+	// focus, and pin highlights still work locally without linking to external
+	// bars.
+	Inspection *BarInspection
+	// Disabled makes legend items non-interactive.
+	Disabled bool
+	// ReduceMotion snaps item opacity transitions immediately.
 	ReduceMotion bool
 }
 
@@ -32,7 +48,12 @@ type barLegendLocal struct {
 // BarLegend renders a compact horizontal status legend with optional per-status
 // counts and bidirectional spotlight highlighting. Hovering or focusing an item
 // highlights matching segments across connected [Bar] instances; clicking pins
-// that status until clicked again or cleared with Escape.
+// that status until clicked again, cleared with Escape within the legend's
+// scope, or reconciled away if the pinned status is removed from Statuses.
+// While legend hover, active legend focus, or pinning is active, reverse
+// bar-segment highlighting yields to the legend spotlight. Passing a nil
+// Inspection uses component-local state so the legend remains locally
+// interactive without affecting external bars.
 func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 	tok := theme.TokensFor(c.Theme())
 	root := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).

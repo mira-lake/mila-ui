@@ -4,7 +4,8 @@ The [quick start](../README.md#quick-start) builds a small MyGo application. Bro
 
 | When you need to | Read |
 | --- | --- |
-| Bind an action, edit a value or show an anchored preview | [Buttons](components/button.md), [inputs](components/input.md), [hover cards](components/hover-card.md), [scroll progress](components/scroll-progress.md) |
+| Bind an action, edit a value or show an anchored preview | [Buttons](components/button.md), [inputs](components/input.md), [action clusters](components/action-cluster.md), [hover cards](components/hover-card.md), [scroll progress](components/scroll-progress.md) |
+| Reveal panels, compare viewports or monitor service status | [Panel reveal](components/panel-reveal.md), [viewport compare](components/compare.md), [morphing icons](components/morph-icon.md), [service status bars](components/status-bar.md), [machine views](components/machine-view.md) |
 | Retain state across frames or retire a view | [Public API conventions](architecture/api-conventions.md), [native lifetimes](architecture/maintenance.md) |
 | Find a particular control in the Gallery | [Form codes and routes](architecture/catalog-identities.md), [navigation and search](architecture/gallery.md) |
 | Change an implementation or test a consumer | [Package boundaries](architecture/README.md), [component authoring](contributing/components.md), [builds and checks](contributing/README.md) |

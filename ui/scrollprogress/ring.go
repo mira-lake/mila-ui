@@ -8,16 +8,18 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Ring renders a minimal hollow circular scroll progress indicator.
+// Ring renders a minimal hollow circular scroll progress indicator. Key it with
+// c.Key(...) when sibling order can change so local spring state stays stable.
 //
 // A subtle monochrome track circle remains quietly visible while the active
 // progress arc sweeps clockwise from twelve o'clock in the theme's primary ink
 // (tok.Text.Primary). No percentage text or center glyph is drawn.
 //
 // When RingOptions.OnClick is nil, Ring is a passive, non-focusable, pointer
-// pass-through indicator (ui.RoleProgress). When RingOptions.OnClick is non-nil,
-// Ring becomes a native focusable circular button (ui.RoleButton) suitable for
-// host-owned actions such as scrolling back to the top.
+// pass-through indicator (ui.RoleProgress) and RingOptions.Tooltip is ignored.
+// When RingOptions.OnClick is non-nil, Ring becomes a native focusable circular
+// button (ui.RoleButton) suitable for host-owned actions such as scrolling back
+// to the top.
 func Ring(c *ui.Context, o RingOptions) ui.Element {
 	diameter := finiteClamped(o.Size, DefaultRingSize, minRingSize, maxRingSize)
 	stroke := finiteClamped(o.StrokeWidth, DefaultRingStroke, minRingStroke, diameter*0.25)

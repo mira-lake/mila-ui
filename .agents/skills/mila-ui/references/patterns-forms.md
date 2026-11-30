@@ -4,7 +4,7 @@ Package sources include [button](../../../../ui/button), [input](../../../../ui/
 
 ## 1. Choosing Input & Choice Controls
 
-- **Buttons (`ui/button`)**: `Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `HoldButton` (600 ms deliberate press), `UndoButton` (reversible wait window), `PixelButton`, and `SendButton` (`SendButton-01`).
+- **Buttons (`ui/button`)**: `Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `HoldButton` (600 ms deliberate press), `SlideConfirm` (`Button-19`, horizontal slide-to-confirm), `UndoButton` (reversible wait window), `PixelButton`, and `SendButton` (`SendButton-01`).
 - **Text & structured fields**:
   - `input.Input` / `FloatInput` (`FloatNotch` default 36 DIP, `FloatInside` 52 DIP) / `PasswordInput` / `ActionInput` / `DecimalInput` / `NumberInput` / `CodeInput` / `InputGroup` (`Input-01`..`10`, `CodeInput-01`, `NumberInput-01`).
   - `textarea.TextArea` for multi-line plain prose (`TextArea-01`..`02`); Enter inserts newlines.
@@ -18,9 +18,9 @@ Package sources include [button](../../../../ui/button), [input](../../../../ui/
   - Rich option descriptions or previews: `radiocard.RadioCards` / `AppearanceCards` (`RadioCards-01`..`06`, `AppearanceCards-01`) or `checkboxcard.CheckboxCards` (`CheckboxCards-01`..`03`).
   - Binary switches & checks: `checkbox.Checkbox`, `checkbox.CheckboxGroup`, `toggle.Switch`, `toggle.SwitchRow`, `toggle.AutoSaveSwitch` (bound to `*status.PreferenceField[bool]`; close on disposal).
 - **Specialized pickers & settings**:
-  - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider`, `ReasoningSlider` (`Slider-01`..`08`).
+  - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).
-  - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder`, `filter.Editor`.
+  - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder` + `shortcut.IndexBindings` / `BindingIndex` / `ConflictBanner` (call `RecorderState.Close()` on disposal), `filter.Editor`.
   - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`..`02`).
 
 Dropzone’s `OnChange` receives `[]dropzone.ItemSummary` metadata. Fetch cloned
@@ -78,7 +78,7 @@ Return the original request to `w.field.Receive` on the owning window and call
 
 ### Sliders & Dynamic Rows: Stable Keys + Host Pointers
 
-`slider.Slider`, `slider.RangeSlider`, and `slider.ReasoningSlider` bind directly to caller-owned pointers and manage native pointer capture across builds:
+`slider.Slider`, `slider.RangeSlider`, `slider.ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count in `12..64`, automatically thinning drawn ticks down to as few as `1` on narrow tracks), `slider.ReasoningSlider`, and `slider.BasicReasoningSlider` bind directly to caller-owned pointers and manage native pointer capture across builds:
 
 ```go
 c.Key("temp-slider")
@@ -89,6 +89,8 @@ slider.Slider(c, &w.temperature, 0, 2, slider.Options{
     OnChange: w.onModelParamChange,
 })
 ```
+
+For multi-row keybinding tables (`ui/shortcut`), pre-index bindings with `shortcut.IndexBindings` (`*shortcut.BindingIndex`) and render pending conflicts via `shortcut.ConflictBanner`, calling `RecorderState.Close()` when retiring each recorder state.
 
 ### Settings Page with Sub-Navigation & Inline Reset (`ui/settings`)
 

@@ -56,11 +56,20 @@ label; an item without an icon falls back to visible text. Do not nest actions.
 `segmented.Options` adds `Size` (Medium by default), `Block`, `Round`, `Vertical`,
 `Disabled`, `ReduceMotion`, and `OnChange`. The track adds 4 DIP padding on each
 side. Large supports a 44 DIP item target; Small is for pointer-driven density.
-Horizontal item padding follows the size: 8/12/16 DIP for Small/Medium/Large.
+Horizontal item padding follows the size: 6/12/16 DIP for Small/Medium/Large.
 Icon-only items remain square; short text in a round track retains a capsule.
-Natural-width tracks wrap between items and long labels wrap within each item.
-Block rows split parent width equally; Vertical stacks items. Very small parents
-still need room for their icon and padding. Prefer short labels for this control.
+Natural-width horizontal tracks enable wrapping only when the observed track
+width is more than 0.5 DIP narrower than the items' natural single-line width
+(preventing sub-pixel rounding wraps), while long labels wrap within each item.
+`Block` rows split parent width equally across the container and wrap onto
+additional rows when the uniform minimum item width still fits within the track
+but exceeds a single equal-width row (if the track is even narrower than that
+uniform minimum, the minimum width falls back to `0` so items shrink instead of
+overflowing); `Vertical` stacks items. Very small parents still need room for
+their icon and padding.
+Prefer short labels for this control. For custom native `SegmentedBase` or
+`TabsBase` compositions, `segmented.StyleChoice` styles individual choices
+while preserving the primitive's native radio or tab semantics.
 
 ## State, input and motion
 
@@ -80,11 +89,13 @@ occurs automatically.
 The shared selected face uses native matched-element spring transitions, scoped
 to the keyed group. It continues from its current position during rapid changes,
 interpolates between differently sized options, and settles without a timer.
-System or instance reduced motion places it immediately. Availability, focus and
-selection remain distinguishable without motion. Hidden state belongs to the
-host's original keyed window tree, as for other native controls.
-The keyboard focus ring sits inside its item. Disabling a selected option or the
-whole group dims both its label and selected face while retaining its value.
+System or instance reduced motion, a disabled group or late ancestor
+`Disabled(true)`, and hidden or inactive windows place the selected face
+immediately without spring motion. Availability, focus and selection remain
+distinguishable without motion. Hidden state belongs to the host's original
+keyed window tree, as for other native controls. The keyboard focus ring sits
+inside its item. Disabling a selected option or the whole group dims both its
+label and selected face while retaining its value.
 
 ## Browser accessibility
 

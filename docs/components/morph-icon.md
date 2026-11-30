@@ -3,16 +3,16 @@
 `ui/icons` provides eight native two-state geometric morphing icons built on
 MyGo's `ui.Path` vector primitives:
 
-- `MorphSidebar` — slides a vertical divider between left and right sidebar panes.
-- `MorphList` — expands a leading rail bar while indenting three horizontal rows.
-- `MorphGrid` — rounds four rounded-square cells into circular dots.
-- `MorphCompact` — pulls three horizontal bars closer together for dense spacing.
-- `MorphMenu` — morphs three horizontal menu bars into a diagonal close cross.
-- `MorphSearch` — enlarges the search lens and extends its diagonal handle.
-- `MorphPlay` — morphs a filled play triangle into a filled stop square.
-- `MorphCheck` — fills a rounded square and draws a contrasting checkmark via `ui.Path.Trim`.
+- `MorphSidebar` (`"sidebar"`) — slides a vertical divider from the left sidebar pane (`active: false`) to the right sidebar pane (`active: true`).
+- `MorphList` (`"list"`) — expands a leading rail bar while indenting three horizontal rows.
+- `MorphGrid` (`"grid"`) — rounds four rounded-square cells into circular dots.
+- `MorphCompact` (`"compact"`) — pulls three horizontal bars closer together for dense spacing.
+- `MorphMenu` (`"menu"`) — morphs three horizontal menu bars into a diagonal close cross.
+- `MorphSearch` (`"search"`) — enlarges the search lens and extends its diagonal handle.
+- `MorphPlay` (`"play"`) — morphs a filled play triangle into a filled stop square.
+- `MorphCheck` (`"check"`) — fills a rounded square and draws a contrasting checkmark via `ui.Path.Trim`.
 
-Example imports and complete consumer program:
+Example imports and consumer view example:
 
 ```go
 package example
@@ -86,9 +86,12 @@ func (s *ToolbarState) View(c *ui.Context) {
   tooltips, and accessible names.
 - **Seamless mid-flight reversal**: Transitions run along a `300 ms`
   `cubic-bezier(0.645, 0.045, 0.355, 1)` curve by default (overridable via
-  `MorphOptions.Duration`). Flipping `active` mid-flight reverses smoothly from
-  the current interpolated progress with duration scaled proportionally to the
-  remaining distance, without jumping back to either endpoint.
+  `MorphOptions.Duration`). Flipping `active` mid-flight snaps directly to the
+  target when remaining progress distance is `<= 1e-4`; otherwise it reverses
+  smoothly from the current interpolated progress with duration scaled
+  proportionally to the remaining distance (floored at `1 ms`, or at the
+  configured duration if shorter than `1 ms`), without jumping back to either
+  endpoint.
 - **Zero idle frames & dormancy**: Initial mounts start settled at `active`.
   Once a transition reaches its target, `Morph` schedules zero animation frames.
   Transitions snap immediately with zero pending frames under
@@ -101,14 +104,31 @@ func (s *ToolbarState) View(c *ui.Context) {
   Dark, and OLED Pure Black appearances. Omitting `MorphOptions.Color` inherits
   the painter's active theme `Text` color; `MorphCheck` automatically chooses
   the highest-contrast visible color among the active theme's `Background`,
-  `Text`, and `Surface` against the resolved fill unless
-  `MorphOptions.CheckColor` is supplied.
+  `Text`, and `Surface` against the resolved fill (falling back to light/dark
+  contrast defaults from `ui.LightTheme().Background` vs `ui.LightTheme().Text`
+  when `p.Theme()` is `nil` or all theme candidates are transparent) unless
+  `MorphOptions.CheckColor` is supplied. Passing an invalid `MorphVariant` to
+  `Morph` is a safe no-op that clears local motion state and renders an empty
+  sized `AccessHidden(true)` box without drawing or animating.
 
 ## Low-level painting and lookup
 
 Custom-drawn controls that manage their own progress value in `[0, 1]` can call
 `icons.PaintMorph` directly inside a `Draw` callback, and enumerate or look up
 variants with `icons.MorphVariants` and `icons.MorphVariantByName`:
+
+- `icons.MorphVariants()` allocates and returns a fresh slice of all eight
+  variants in display order (`MorphSidebar` through `MorphCheck`), so callers
+  may mutate or reorder the returned slice safely.
+- `icons.MorphVariantByName(name)` trims surrounding whitespace and matches
+  case-insensitively against the eight canonical names (`"sidebar"`, `"list"`,
+  `"grid"`, `"compact"`, `"menu"`, `"search"`, `"play"`, `"check"`).
+- `icons.PaintMorph` clamps finite out-of-range `progress` values to `[0, 1]`
+  (and falls back to `0` for non-finite values), fits the 24×24 viewBox
+  uniformly into the largest centered square inside non-square rects
+  (`min(r.W, r.H)`), applies the same theme-or-light/dark contrast selection
+  for `MorphCheck`, and safely no-ops on invalid variants, `nil` painters,
+  invalid rects, or transparent colors.
 
 ```go
 func paintProgress(p *ui.Painter, r ui.Rect, progress float32, ink ui.Color) {
