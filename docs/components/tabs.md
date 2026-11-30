@@ -45,15 +45,22 @@ Default `TabsLine` uses a quiet bottom rule and an inset, rounded selection
 marker. Its 38 DIP targets center icons, labels and optional close controls;
 selected labels use neutral theme ink unless a custom accent is supplied.
 `TabsCard` keeps the individual top/card outline with a subtle elevated selected
-face and the same inset marker, rather than a fully accent-colored outline. `TabsDeck` frames
-tabs inside an inset deck rail with subtle inactive dividers and a floating
-elevated active card. `Accent` optionally changes selected text and selection marker
-together (and the selected card/deck edge); a transparent value uses the current theme (brighter focus emphasis in
+face and the same inset marker, rather than a fully accent-colored outline. `TabsDeck` frames tabs inside an inset deck rail with subtle inactive dividers and a floating
+elevated active card. `TabsPlucked` keeps tabs transparent without hover fill blocks over the
+quiet bottom rule: inactive tabs remain clean at rest and reveal a secondary string-like underline
+from the pointer entry position on hover, press, or keyboard focus, bending along the entry
+direction and settling with width-tuned damped oscillation (shorter labels settle briskly; wider
+labels bend slightly further and ring longer) while the active tab keeps a persistent full-width
+selection string that also responds lightly when swept. Horizontal scrolling beneath a stationary
+pointer does not trigger false motion; `ReduceMotion` switches the indicator to an immediate flat
+underline with zero animation frames, and all active rings stop scheduling frames once settled.
+`Accent` optionally changes selected text and selection marker
+together (and the selected card/deck edge, or softened hover string in `TabsPlucked`); a transparent value uses the current theme (brighter focus emphasis in
 dark appearances). Supply contrasting custom colors for both appearances. A
 leading `Icon` is decorative and keeps the text label meaningful. Native focus
 rings remain independent of selection color.
 
-The strip scrolls horizontally; add stays beside it. `TabsLine` and `TabsCard`
+The strip scrolls horizontally; add stays beside it. `TabsLine`, `TabsCard`, and `TabsPlucked`
 hide the native scrollbar. Only overflowing strips show a pair of quiet paging
 arrows; both keep their places, with the unavailable direction disabled at an
 edge. A 24 DIP edge fade hints at clipped labels. Paging moves by roughly 70%
@@ -67,7 +74,7 @@ Native keyboard focus and selection changes reveal the selected tab. An
 unchanged selection does not continually reset manual scrolling. Long labels
 ellipsize with a full accessible name and tooltip. Fully visible labels omit the
 title tooltip. `MaxTabWidth` defaults to 260
-DIP. Line/Card additionally cap labels to the host rail, reserving room for
+DIP. Line, Card, and Plucked additionally cap labels to the host rail, reserving room for
 paging controls in multipage strips and for add when present. The cap remains
 stable when paging controls appear/disappear, avoiding fit/overflow oscillation.
 For Deck, pass a smaller value when the host's strip is narrower, leaving room
@@ -77,7 +84,7 @@ document directory.
 ## Same-strip drag and keyboard reordering
 
 Supply `OnReorder` when the host allows reordering within the same horizontal
-tab strip (`TabsDeck`, `TabsCard`, or `TabsLine`):
+tab strip (`TabsDeck`, `TabsCard`, `TabsLine`, or `TabsPlucked`):
 
 ```go
 package docsexample
@@ -235,6 +242,7 @@ buttons are local demonstrations, not evidence of a connected Agent.
 | Tabs-05 | Horizontal overflow | tabs-scrollable | 172 |
 | Tabs-06 | Host control and attention | tabs-controlled | 173 |
 | Tabs-07 | Draggable deck tabs | tabs-draggable | 452 |
+| Tabs-08 | Plucked underline tabs | tabs-plucked | 817 |
 
 The [public tab tests](../../tests/tabs) cover close requests, selection, keyboard and pointer reordering, and focus after the last tab closes.
 

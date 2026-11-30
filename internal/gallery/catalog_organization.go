@@ -41,7 +41,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "颜色选择器", "color-picker", strings.Fields("ColorPicker-01")},
 	{"基础控件", "滑块", "slider", strings.Fields("Slider-01 Slider-02 Slider-03 Slider-04 Slider-05 Slider-06 Slider-07 Slider-08")},
 	{"基础控件", "面包屑", "breadcrumb", strings.Fields("Breadcrumb-01 Breadcrumb-02 Breadcrumb-03 Breadcrumb-04 Breadcrumb-05")},
-	{"基础控件", "标签页", "tabs", strings.Fields("Tabs-01 Tabs-02 Tabs-03 Tabs-04 Tabs-05 Tabs-06 Tabs-07")},
+	{"基础控件", "标签页", "tabs", strings.Fields("Tabs-01 Tabs-02 Tabs-03 Tabs-04 Tabs-05 Tabs-06 Tabs-07 Tabs-08")},
 	{"基础控件", "侧边栏", "sidebar", strings.Fields("Sidebar-01 Sidebar-02 Sidebar-03 Sidebar-04 Sidebar-05 Sidebar-06 Sidebar-07 Sidebar-08 " + sidebarIconTreeCode)},
 	{"基础控件", "步骤条", "stepper", strings.Fields("Stepper-01 Stepper-02 Stepper-03 Stepper-04 Stepper-05 Stepper-06 Stepper-07")},
 	{"基础控件", "页面过渡", "page-transition", strings.Fields("PageTransition-01")},
