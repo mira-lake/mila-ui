@@ -20,17 +20,23 @@ func bindEditorKeys(ed ui.Element, pending *enterBatch, popupOpen *bool, key fun
 	}
 	marked := ed.Composing()
 	source := ui.Local(ed, "path-editor-edit-source", func() pathEditSource { return pathEditSource{} })
+	// Some input methods end the mark just before delivering their commit.
+	endedCompose := false
 	preedit := overlay.TrackPreeditOn(ed, ed, func(ev ui.InputEvent, nextMarked bool) {
 		switch ev.Kind {
 		case ui.InputText:
 			source.pasted = false
-			source.typed = !marked && len(ev.Text) == 1 && (popupOpen == nil || *popupOpen)
+			source.typed = !marked && !endedCompose && len(ev.Text) == 1 && (popupOpen == nil || *popupOpen)
+			endedCompose = false
 		case ui.InputCommand:
+			endedCompose = false
 			source.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
 			source.typed = false
 		case ui.InputKeyDown:
+			endedCompose = false
 			source.pasted = source.pasted || ev.Mods == ui.Cmd && ev.Key == ui.KeyV
 		case ui.InputCompose:
+			endedCompose = !nextMarked && (marked || endedCompose)
 			source.typed = false
 		}
 		marked = nextMarked

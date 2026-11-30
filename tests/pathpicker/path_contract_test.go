@@ -209,6 +209,18 @@ func TestPathPickerPathCompositionAndUndo(t *testing.T) {
 			t.Fatalf("composition commit %q drilled to %q", text, f.value)
 		}
 	}
+	t.Run("end before commit", func(t *testing.T) {
+		f := newCompositionField(t, "input")
+		f.batch(func() { f.Compose("ni", 2) }, func() { f.Compose("", 0) }, func() { f.Type(">") })
+		if f.value != "~/workspaces/back>" {
+			t.Fatalf("ended composition drilled to %q", f.value)
+		}
+		f.Key(0, ui.KeyBackspace)
+		f.Type(">")
+		if f.value != "~/workspaces/backend-api/" {
+			t.Fatalf("ordinary input after composition produced %q", f.value)
+		}
+	})
 	f := newCompositionField(t, "input")
 	f.batch(func() { f.Compose("e", 1) }, func() { f.Command("copy") })
 	f.Key(0, ui.KeyTab)

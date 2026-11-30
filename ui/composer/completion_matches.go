@@ -130,11 +130,15 @@ func evaluateCompletionMatches(
 	style := pathcore.DetectStyle(query)
 	pathMention := !fromQuery && pubKind == TriggerMention
 	revealHidden := !pathMention || pathcore.ShouldRevealHidden(showHidden, pathcore.SplitInput(query, "", style).Query)
+	browsingDir := pathMention && pathcore.HasTrailingSeparator(query, style)
 	dirPrefix := ""
-	if pathMention && pathcore.HasTrailingSeparator(query, style) {
+	if browsingDir {
 		dirPrefix = strings.ToLower(pathcore.NormalizeDrillPrefix(query, style))
+		if dirPrefix == "."+pathcore.Separator(style) {
+			dirPrefix = ""
+		}
 	}
-	if fromQuery || dirPrefix != "" {
+	if fromQuery || browsingDir {
 		out := make([]completionMatch, 0, len(items))
 		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
 		variantHint := strings.TrimSpace(trig.VariantHint)
@@ -161,7 +165,7 @@ func evaluateCompletionMatches(
 				continue
 			}
 			direct := false
-			if dirPrefix != "" {
+			if browsingDir {
 				underDirectory, directChild := directoryChild(item, dirPrefix, style)
 				if !underDirectory || (hasDirectChildren && !directChild) {
 					continue
@@ -184,7 +188,7 @@ func evaluateCompletionMatches(
 				selectedVariant: selectedVariant,
 			})
 		}
-		if dirPrefix != "" {
+		if browsingDir {
 			sort.SliceStable(out, func(i, j int) bool {
 				a, b := out[i].item, out[j].item
 				if aFolder, bFolder := isFolderMention(trig.Kind, a), isFolderMention(trig.Kind, b); aFolder != bFolder {
@@ -266,6 +270,16 @@ func directoryChild(item CompletionItem, dirPrefix string, style pathcore.Style)
 		dirPrefix = pathcore.NormalizeDrillPrefix(dirPrefix, style)
 	}
 	sep := pathcore.Separator(style)
+	if dirPrefix == "" {
+		// A display label can omit ancestors, so use the candidate's path
+		// to decide whether it belongs directly to the current directory.
+		path := pathcore.NormalizeDrillPrefix(completionPath(item), style)
+		path = strings.TrimSuffix(path, sep)
+		if path == "" || path == "." || path == ".." || strings.HasPrefix(path, ".."+sep) || pathcore.IsAbsolute(path, style) {
+			return false, false
+		}
+		return true, !strings.Contains(path, sep)
+	}
 	for _, field := range [...]string{completionPath(item), strings.TrimSpace(item.Label)} {
 		path := strings.ToLower(pathcore.NormalizeDrillPrefix(strings.TrimPrefix(field, "@"), style))
 		if rest, ok := strings.CutPrefix(path, dirPrefix); ok && rest != "" {

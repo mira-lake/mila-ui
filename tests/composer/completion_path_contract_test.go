@@ -53,8 +53,6 @@ func TestComposerTypedPathNavigation(t *testing.T) {
 		{"dismissed", "@sr", ">", "@sr>", ui.KeyEscape},
 		{"file", "@main.go", ">", "@main.go>", 0},
 		{"entity", "#session", ">", "#session>", 0},
-		{"drive separator", "@d:", "\\", "@d:\\", 0},
-		{"drive alternate separator", "@f:", "/", "@f:/", 0},
 		{"drive folder", "@d:\\work", "\\", "@D:\\Workspaces\\", 0},
 		{"mixed separators", "@f:/work", "/", "@F:\\Workspace\\", 0},
 		{"unc", "@\\\\srv\\share\\fol", "\\", "@\\\\srv\\share\\folder\\", 0},
@@ -72,6 +70,55 @@ func TestComposerTypedPathNavigation(t *testing.T) {
 			f.Type(tt.typed)
 			if f.state.Text != tt.want || len(f.state.References()) != 0 {
 				t.Fatalf("draft=%q refs=%v, want %q without refs", f.state.Text, f.state.References(), tt.want)
+			}
+		})
+	}
+}
+
+func TestComposerDriveRootWithHighlightedFolder(t *testing.T) {
+	for _, tt := range []struct{ prefix, separator string }{{"@d:", "\\"}, {"@f:", "/"}} {
+		t.Run(tt.prefix, func(t *testing.T) {
+			f := newComposerPathField(t)
+			f.opts.Completion.MentionCategoryPrefixes = map[string]string{"d": "folder", "f": "folder"}
+			f.opts.Completion.Items = []composer.CompletionItem{
+				pathCompletionItem("folder", "Workspaces", "D:\\Workspaces\\", "folder"),
+			}
+			f.Frame()
+			f.Type(tt.prefix)
+			f.Key(0, ui.KeyDown)
+			if row, ok := f.Access("Workspaces"); !ok || !row.Checked {
+				t.Fatalf("folder is not highlighted: %+v", row)
+			}
+			f.Type(tt.separator)
+			if want := tt.prefix + tt.separator; f.state.Text != want {
+				t.Fatalf("draft=%q, want %q", f.state.Text, want)
+			}
+		})
+	}
+}
+
+func TestComposerCurrentDirectoryMatches(t *testing.T) {
+	for _, sep := range []string{"/", "\\"} {
+		t.Run(sep, func(t *testing.T) {
+			f := newComposerPathField(t)
+			f.opts.Completion.Items = []composer.CompletionItem{
+				pathCompletionItem("folder", "src", "."+sep+"src"+sep, "folder"),
+				pathCompletionItem("file", "main.go", "."+sep+"main.go", "file"),
+				pathCompletionItem("nested", "nested.go", "."+sep+"src"+sep+"nested.go", "file"),
+				pathCompletionItem("absolute", "outside.go", "/outside.go", "file"),
+				pathCompletionItem("parent", "parent.go", ".."+sep+"parent.go", "file"),
+			}
+			f.Frame()
+			f.Type("@." + sep)
+			for _, label := range []string{"src", "main.go"} {
+				if _, ok := f.Access(label); !ok {
+					t.Errorf("current directory omits %q", label)
+				}
+			}
+			for _, label := range []string{"nested.go", "outside.go", "parent.go"} {
+				if _, ok := f.Access(label); ok {
+					t.Errorf("current directory includes %q", label)
+				}
 			}
 		})
 	}
@@ -235,6 +282,19 @@ func TestComposerPathComposition(t *testing.T) {
 			t.Fatalf("composition commit %q drilled to %q", text, f.state.Text)
 		}
 	}
+	t.Run("end before commit", func(t *testing.T) {
+		f := newComposerPathField(t)
+		f.Type("@sr")
+		f.batch(func() { f.Compose("ni", 2) }, func() { f.Compose("", 0) }, func() { f.Type(">") })
+		if f.state.Text != "@sr>" {
+			t.Fatalf("ended composition drilled to %q", f.state.Text)
+		}
+		f.Key(0, ui.KeyBackspace)
+		f.Type(">")
+		if f.state.Text != "@src/" {
+			t.Fatalf("ordinary input after composition produced %q", f.state.Text)
+		}
+	})
 	f := newComposerPathField(t)
 	f.Type("@s")
 	f.batch(func() { f.Compose("r", 1) }, func() { f.Command("copy") })

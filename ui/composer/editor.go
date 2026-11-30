@@ -471,20 +471,26 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 	source := ui.Local(editor, "path-editor-edit-source", func() pathEditSource { return pathEditSource{} })
 	var session completionSession
 	wasMarked := marked
+	// Some input methods end the mark just before delivering their commit.
+	endedCompose := false
 	preedit := overlay.TrackPreeditOn(editor, editorWrap, func(ev ui.InputEvent, nextMarked bool) {
 		switch ev.Kind {
 		case ui.InputText:
 			source.pasted = false
 			source.edit = folderEdit{}
-			if !wasMarked && len(ev.Text) == 1 {
+			if !wasMarked && !endedCompose && len(ev.Text) == 1 {
 				source.edit = session.folderEditForTyping(state, o)
 			}
+			endedCompose = false
 		case ui.InputCommand:
+			endedCompose = false
 			source.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
 			source.edit = folderEdit{}
 		case ui.InputCompose:
+			endedCompose = !nextMarked && (wasMarked || endedCompose)
 			source.edit = folderEdit{}
 		case ui.InputKeyDown:
+			endedCompose = false
 			source.pasted = source.pasted || ev.Mods == ui.Cmd && ev.Key == ui.KeyV
 			// The field may have been idle since the last build.
 			now = ev.Time
