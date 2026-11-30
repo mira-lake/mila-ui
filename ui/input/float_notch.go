@@ -70,16 +70,16 @@ func (s floatNotchSpec) gapBounds(c *ui.Context, r ui.Rect) (start, end float32,
 	return mid - half, mid + half, true
 }
 
-func paintFloatNotchedBorder(c *ui.Context, p *ui.Painter, r ui.Rect, edge ui.Color, spec floatNotchSpec) {
+func paintFloatNotchedBorder(c *ui.Context, p *ui.Painter, r ui.Rect, edge ui.Color, spec floatNotchSpec, path *ui.Path) {
 	gapStart, gapEnd, notched := spec.gapBounds(c, r)
 	if !notched {
 		p.Stroke(r, edge, spec.radius, theme.BorderWidthBase)
 		return
 	}
-	strokeNotchedRoundedRect(p, r, spec.radius, theme.BorderWidthBase, edge, ui.ButtCap, gapStart, gapEnd)
+	strokeNotchedRoundedRect(p, path, r, spec.radius, theme.BorderWidthBase, edge, ui.ButtCap, gapStart, gapEnd)
 }
 
-func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, tok theme.Tokens, invalid bool, spec floatNotchSpec) {
+func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, tok theme.Tokens, invalid bool, spec floatNotchSpec, path *ui.Path) {
 	gapStart, gapEnd, notched := spec.gapBounds(c, r)
 	if !notched {
 		tok.PaintFocusRing(p, r, spec.radius, invalid)
@@ -117,16 +117,18 @@ func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, tok the
 			H: outer.H + 2*haloWidth,
 		}
 		capInset := haloWidth * 0.5
-		strokeNotchedRoundedRect(p, haloRect, ringRadius+haloWidth, haloWidth, halo, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
+		strokeNotchedRoundedRect(p, path, haloRect, ringRadius+haloWidth, haloWidth, halo, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
 	}
 
 	capInset := width * 0.5
-	strokeNotchedRoundedRect(p, outer, ringRadius, width, ring, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
+	strokeNotchedRoundedRect(p, path, outer, ringRadius, width, ring, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
 }
 
 // strokeNotchedRoundedRect paints an inset-aligned rounded rectangle outline
 // with a horizontal opening along its top edge between gapStart and gapEnd.
-func strokeNotchedRoundedRect(p *ui.Painter, r ui.Rect, radius, width float32, col ui.Color, capStyle ui.LineCap, gapStart, gapEnd float32) {
+// Callers may pass a per-instance reusable path buffer to reduce steady-state
+// allocations; StrokePath synchronously flattens path before returning.
+func strokeNotchedRoundedRect(p *ui.Painter, path *ui.Path, r ui.Rect, radius, width float32, col ui.Color, capStyle ui.LineCap, gapStart, gapEnd float32) {
 	if r.W <= 0 || r.H <= 0 || width <= 0 || col.A == 0 {
 		return
 	}
@@ -149,7 +151,10 @@ func strokeNotchedRoundedRect(p *ui.Painter, r ui.Rect, radius, width float32, c
 		return
 	}
 
-	var path ui.Path
+	if path == nil {
+		path = new(ui.Path)
+	}
+	path.Reset()
 	path.Cap(capStyle).Join(ui.RoundJoin)
 	path.MoveTo(gapEnd, y0)
 	if cr <= 0 {
@@ -174,5 +179,5 @@ func strokeNotchedRoundedRect(p *ui.Painter, r ui.Rect, radius, width float32, c
 			path.LineTo(gapStart, y0)
 		}
 	}
-	p.StrokePath(&path, width, col)
+	p.StrokePath(path, width, col)
 }

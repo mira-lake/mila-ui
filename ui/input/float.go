@@ -46,6 +46,7 @@ type floatMount struct {
 	fallback     string
 	editorGen    uint64
 	lateDisabled bool
+	notchPath    ui.Path
 }
 
 type floatMetrics struct {
@@ -481,7 +482,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		frame.Draw(func(p *ui.Painter, r ui.Rect) {
 			disabledWatch.Sample(c, &mount.lateDisabled)
 			if notched && o.Appearance != InputUnderlined {
-				paintFloatNotchedBorder(c, p, r, edge, notchSpec)
+				paintFloatNotchedBorder(c, p, r, edge, notchSpec, &mount.notchPath)
 			}
 		})
 
@@ -496,7 +497,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 					ring = tok.Focus.InvalidRing
 				}
 				frame.FocusRingColor(ring).FocusRingOffset(tok.Focus.Offset).DrawOver(func(p *ui.Painter, r ui.Rect) {
-					paintFloatNotchedFocusRing(c, p, r, tok, invalid, notchSpec)
+					paintFloatNotchedFocusRing(c, p, r, tok, invalid, notchSpec, &mount.notchPath)
 				})
 			} else {
 				tok.ApplyFocusRingRadius(frame, frameRadius, invalid)

@@ -1313,3 +1313,71 @@ func TestElasticSliderResizeAcrossDensityBoundaryWithInput(t *testing.T) {
 		t.Fatal("resized slider did not settle to idle")
 	}
 }
+
+func TestElasticSliderBoundsValidationAndExtremeValues(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		lo, hi float64
+	}{
+		{"equal", 50, 50},
+		{"reversed", 100, 0},
+	} {
+		t.Run("panics-"+tc.name, func(t *testing.T) {
+			panicked := false
+			func() {
+				defer func() {
+					if recover() != nil {
+						panicked = true
+					}
+				}()
+				v := tc.lo
+				ui.NewTester(func(c *ui.Context) {
+					slider.ElasticSlider(c, &v, tc.lo, tc.hi, slider.ElasticSliderOptions{Label: "Invalid"})
+				}, 320, 100)
+			}()
+			if !panicked {
+				t.Fatalf("expected panic for bounds [%g, %g]", tc.lo, tc.hi)
+			}
+		})
+	}
+
+	for _, rtl := range []bool{false, true} {
+		for _, tc := range []struct {
+			name     string
+			val      float64
+			wantFrac float32
+		}{
+			{"below-min", -25, 0},
+			{"at-min", 0, 0},
+			{"at-max", 100, 1},
+			{"above-max", 150, 1},
+			{"nan", math.NaN(), 0},
+		} {
+			t.Run(fmt.Sprintf("rtl=%t/%s", rtl, tc.name), func(t *testing.T) {
+				v := tc.val
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(false))
+					ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+						slider.ElasticSlider(c, &v, 0, 100, slider.ElasticSliderOptions{
+							Label: "Clamp", ReduceMotion: true,
+						}).Width(336)
+					})
+				}, 460, 140)
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				r := sliderAccess(t, tt, ui.RoleSlider, "Clamp").Bounds
+				img := tt.Image()
+				bg := img.RGBAAt(4, 4)
+				vis := tc.wantFrac
+				if rtl {
+					vis = 1 - vis
+				}
+				wantX := r.X + max(float32(2), min(r.W-2, vis*r.W))
+				if h := elasticPeakHeightNear(img, r, bg, wantX, 6); h < 38 {
+					t.Fatalf("marker missing near expected edge x=%g (vis=%g): peak h=%d", wantX, vis, h)
+				}
+			})
+		}
+	}
+}

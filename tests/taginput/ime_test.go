@@ -228,3 +228,99 @@ func TestPendingInputWhenSuggestionsAreRemoved(t *testing.T) {
 		f.check(t, "北,", 0, "alpha")
 	})
 }
+
+func TestFocusedChipIMEBoundary(t *testing.T) {
+	focusAlphaChip := func(t *testing.T, f *imeField) {
+		t.Helper()
+		f.Key(0, ui.KeyBackspace)
+		if !f.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused")
+		}
+	}
+
+	// 1. Same-batch Compose("") + InputText preserves IME preedit commit (no comma split).
+	t.Run("same-batch-clear-then-text", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{Comma: true})
+		focusAlphaChip(t, f)
+		f.Compose("bei", 3)
+		f.batch(func() { f.Compose("", 0) }, func() { f.Type("北,") })
+		if !f.Focused("Tags") {
+			t.Fatal("expected focus moved to editor")
+		}
+		f.check(t, "北,", 0, "alpha")
+	})
+
+	// 2. Cross-frame commit without Enter while preedit is marked suppresses comma split.
+	t.Run("cross-frame-commit-without-enter", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{Comma: true})
+		focusAlphaChip(t, f)
+		f.Compose("bei", 3)
+		f.Frame()
+		f.Type("北,")
+		if !f.Focused("Tags") {
+			t.Fatal("expected focus moved to editor")
+		}
+		f.check(t, "北,", 0, "alpha")
+	})
+
+	// 3. Enter confirmation survives Compose("") and rebuild before committed text arrives.
+	t.Run("enter-confirmed-across-clear-and-rebuild", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{Comma: true})
+		focusAlphaChip(t, f)
+		f.Compose("bei,", 4)
+		f.Key(0, ui.KeyEnter)
+		f.Compose("", 0)
+		f.Frame()
+		f.Type("北,")
+		if !f.Focused("Tags") {
+			t.Fatal("expected focus moved to editor")
+		}
+		f.check(t, "北,", 0, "alpha")
+	})
+
+	// 4. Focused chip starts IME -> cancels -> rebuilds -> typing "beta," commits via comma.
+	t.Run("cancel-rebuild-then-comma-commit", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{Comma: true})
+		focusAlphaChip(t, f)
+		f.Compose("x", 1)
+		f.Compose("", 0)
+		f.Frame()
+		f.Type("beta,")
+		if !f.Focused("Tags") {
+			t.Fatal("expected focus moved to editor")
+		}
+		f.check(t, "", 1, "alpha", "beta")
+	})
+
+	// 5. Literal "," typed on focused chip acts as comma delimiter (not suppressed as preedit).
+	t.Run("literal-comma-after-same-batch-cancel", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{Comma: true})
+		f.state.Draft = "beta"
+		f.Frame()
+		f.Key(ui.Shift, ui.KeyTab)
+		if !f.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused with existing draft")
+		}
+		f.Compose("x", 1)
+		f.batch(func() { f.Compose("", 0) }, func() { f.Type(",") })
+		if !f.Focused("Tags") {
+			t.Fatal("expected focus moved to editor")
+		}
+		f.check(t, "", 1, "alpha", "beta")
+	})
+
+	t.Run("literal-comma-direct", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{Comma: true})
+		f.state.Draft = "beta"
+		f.Frame()
+		f.Key(ui.Shift, ui.KeyTab)
+		if !f.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused with existing draft")
+		}
+		f.Type(",")
+		if !f.Focused("Tags") {
+			t.Fatal("expected focus moved to editor")
+		}
+		f.check(t, "", 1, "alpha", "beta")
+	})
+}

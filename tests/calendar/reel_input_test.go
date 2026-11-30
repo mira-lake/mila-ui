@@ -1,6 +1,7 @@
 package calendar_test
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -374,5 +375,45 @@ func TestDateReelDiscreteWheelAndPreciseTrackpad(t *testing.T) {
 	tt.Scroll(mx, my, 0, 90)
 	if got := state.Draft().Minute(); got < 10 {
 		t.Fatalf("continuous multi-row precise swipe did not advance proportionally: minute=%d", got)
+	}
+}
+
+func TestDateReelIgnoresNonFiniteWheelAndScroll(t *testing.T) {
+	initial := calDay(2026, 11, 12).Add(10 * time.Hour)
+	value := initial
+	var state calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
+			Today: initial, MinuteStep: 5, ReduceMotion: true,
+		})
+	}, 520, 540)
+	tt.SetLocale("en")
+	hour, ok := tt.Find("Hour")
+	if !ok {
+		t.Fatal("missing Hour drum")
+	}
+	hx, hy := hour.X+hour.W/2, hour.Y+hour.H/2
+
+	posInf := float32(math.Inf(1))
+	negInf := float32(math.Inf(-1))
+	nanVal := float32(math.NaN())
+	for _, dy := range []float32{posInf, negInf, nanVal} {
+		tt.Wheel(hx, hy, 0, dy)
+		tt.Scroll(hx, hy, 0, dy)
+		if got := state.Draft(); got != initial {
+			t.Fatalf("non-finite dy=%v mutated draft to %v, want %v", dy, got, initial)
+		}
+	}
+
+	// Normal wheel and precise scroll continue working without accumulator corruption.
+	tt.Wheel(hx, hy, 0, 120)
+	if got := state.Draft().Hour(); got != 11 {
+		t.Fatalf("discrete wheel after +/-Inf gave hour=%d, want 11", got)
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.Scroll(hx, hy, 0, 40)
+	if got := state.Draft().Hour(); got != 12 {
+		t.Fatalf("precise scroll after +/-Inf gave hour=%d, want 12", got)
 	}
 }

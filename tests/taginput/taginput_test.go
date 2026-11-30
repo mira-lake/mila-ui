@@ -1159,3 +1159,107 @@ func TestArmedTagTypingWithSuggestionsOpensPopup(t *testing.T) {
 		t.Fatal("expected matching suggestion option after typing from armed tag")
 	}
 }
+
+func TestLargeTagSetTurnoverReturnsHandlesExactlyOnce(t *testing.T) {
+	var state taginput.State
+	makeBatch := func(prefix string, n int) []string {
+		out := make([]string, n)
+		for i := range n {
+			out[i] = fmt.Sprintf("%s-%02d", prefix, i)
+		}
+		return out
+	}
+	values := makeBatch("init", 16)
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		taginput.Input(c.Key("tags"), &state, &values, taginput.Options{Label: "Tags", ReduceMotion: true})
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 480)
+	tt.Frame()
+	baseline := registered
+
+	for round := range 5 {
+		values = makeBatch(fmt.Sprintf("r%d", round), 16)
+		tt.Frame()
+		if registered != baseline {
+			t.Fatalf("round %d registered %d handles, want %d", round, registered, baseline)
+		}
+	}
+	// Shrink below 8 and expand back above 8 without leaking handles.
+	values = makeBatch("small", 4)
+	tt.Frame()
+	values = makeBatch("large", 16)
+	tt.Frame()
+	if registered != baseline {
+		t.Fatalf("after shrink/expand registered %d handles, want %d", registered, baseline)
+	}
+}
+
+func TestChipWidthCacheInvalidatesOnFontAndScaleChange(t *testing.T) {
+	var state taginput.State
+	// Narrow enough that proportional font fits, while monospace overflows and requires a tooltip.
+	label := "iiiiiiiiiiiiiiiiiiii"
+	values := []string{label}
+	fontName := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := theme.Theme(false)
+		if fontName != "" {
+			th.Font = fontName
+		}
+		c.SetTheme(th)
+		ui.Column(c).Width(150).Children(func() {
+			c.Key("tags")
+			taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", ReduceMotion: true})
+		})
+	}, 260, 140)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	chip, ok := tt.AccessByRole(ui.RoleButton, "Remove "+label)
+	if !ok {
+		t.Fatal("missing chip button")
+	}
+	if chip.Description != "" {
+		t.Fatalf("expected chip to fit in proportional font without tooltip, got %q", chip.Description)
+	}
+
+	// Switching to monospace must invalidate cached width and enable the full-value tooltip.
+	fontName = "monospace"
+	tt.Frame()
+	tt.Frame()
+	chip, _ = tt.AccessByRole(ui.RoleButton, "Remove "+label)
+	if chip.Description != label {
+		t.Fatalf("monospace font switch did not enable truncated chip tooltip: got %q, want %q", chip.Description, label)
+	}
+
+	// Changing TextScale and returning to proportional font must invalidate again and clear tooltip.
+	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
+	fontName = ""
+	tt.Frame()
+	tt.Frame()
+	chip, _ = tt.AccessByRole(ui.RoleButton, "Remove "+label)
+	if chip.Description != "" {
+		t.Fatalf("restoring proportional font kept stale chip tooltip: %q", chip.Description)
+	}
+}
+
+func BenchmarkTagInputHotFrame200Tags(b *testing.B) {
+	var state taginput.State
+	values := make([]string, 200)
+	for i := range values {
+		values[i] = fmt.Sprintf("service-tag-%03d", i)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(480).Children(func() {
+			c.Key("tags")
+			taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", ReduceMotion: true})
+		})
+	}, 540, 800)
+	tt.Frame()
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.Frame()
+	}
+}

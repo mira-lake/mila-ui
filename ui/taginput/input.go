@@ -83,10 +83,23 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		s.field, s.editor = ui.Handle{}, ui.Handle{}
 		s.input = editorInput{}
 	})
-	for value, handle := range state.tags {
-		if !slices.Contains(*values, value) {
-			pool.Put(*handle)
-			delete(state.tags, value)
+	if len(state.tags) > 8 {
+		present := make(map[string]struct{}, len(*values))
+		for _, v := range *values {
+			present[v] = struct{}{}
+		}
+		for value, handle := range state.tags {
+			if _, ok := present[value]; !ok {
+				pool.Put(*handle)
+				delete(state.tags, value)
+			}
+		}
+	} else {
+		for value, handle := range state.tags {
+			if !slices.Contains(*values, value) {
+				pool.Put(*handle)
+				delete(state.tags, value)
+			}
 		}
 	}
 	pool = handlepool.For(c)
@@ -252,9 +265,11 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				})
 				// Compare native shaping with the committed text box, so only
 				// ellipsized values describe themselves on hover/keyboard focus.
-				width, _ := c.MeasureText(0, ui.Span{Text: value, Font: t.Font, Size: theme.FontCaption, Weight: 500})
-				if available := text.Bounds().W; available > 0 && width > available+.5 {
-					chip.Tooltip(value)
+				if available := text.Bounds().W; available > 0 {
+					width := measureChipTextWidth(c, chip, value, t.Font)
+					if width > available+.5 {
+						chip.Tooltip(value)
+					}
 				}
 				if editable {
 					removeTag := func() { remove(value) }
@@ -325,6 +340,13 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			if !anyChipFocused {
 				state.input.chipMarked = false
 				state.input.chipCandidate = noCandidate
+			} else if state.input.chipCandidate != confirmedByEnter {
+				// Only a confirmed candidate can still be awaiting text after a build
+				// with no marked range.
+				state.input.chipCandidate = noCandidate
+				if state.input.chipMarked {
+					state.input.chipCandidate = awaitingText
+				}
 			}
 			c.Key(0) // Tag keys are strings, including user-entered "editor".
 			var editor ui.Element
@@ -451,4 +473,35 @@ func singleLineText(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+type chipWidthKey struct {
+	text      string
+	font      string
+	textScale float32
+	locale    string
+}
+
+type chipWidthCache struct {
+	valid bool
+	key   chipWidthKey
+	width float32
+}
+
+func measureChipTextWidth(c *ui.Context, chip ui.Element, value, font string) float32 {
+	key := chipWidthKey{
+		text:      value,
+		font:      font,
+		textScale: c.Preferences().TextScale,
+		locale:    c.Locale(),
+	}
+	cache := ui.Local(chip, "chip-width", func() chipWidthCache { return chipWidthCache{} })
+	if cache.valid && cache.key == key {
+		return cache.width
+	}
+	w, _ := c.MeasureText(0, ui.Span{Text: value, Font: font, Size: theme.FontCaption, Weight: 500})
+	cache.valid = true
+	cache.key = key
+	cache.width = w
+	return w
 }

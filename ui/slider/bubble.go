@@ -92,6 +92,9 @@ func (bs *sliderBubbleState) reset() {
 	bs.hasPos = false
 	bs.velX = 0
 	bs.lastPressed = false
+	bs.lastThumbIdx = 0
+	bs.lastLabel = ""
+	bs.hasAnchor = false
 	bs.keyStepUntil = time.Time{}
 }
 
@@ -113,8 +116,6 @@ func (bs *sliderBubbleState) keyStepActive(c *ui.Context, now time.Time, eligibl
 }
 
 type bubbleFrameState struct {
-	visible      bool
-	windowActive bool
 	still        bool
 	hardCut      bool
 	bubbleActive bool
@@ -146,8 +147,6 @@ func (bs *sliderBubbleState) resolveFrame(
 	keyActive := bs.keyStepActive(c, c.Now(), hasFocus && !pressed && !disabled && !o.HideBubble && visible && windowActive)
 	bubbleActive := !o.HideBubble && !disabled && visible && windowActive && (pressed || focusVisible || keyActive)
 	return bubbleFrameState{
-		visible:      visible,
-		windowActive: windowActive,
 		still:        still,
 		hardCut:      hardCut,
 		bubbleActive: bubbleActive,

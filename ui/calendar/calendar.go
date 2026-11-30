@@ -96,21 +96,42 @@ func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) u
 	today := calendarToday(c, o.Today)
 	s.sync(o.Value, today, o.Mode)
 	first := calendarFirst(c, o.WeekStartsOn)
-	if !calendarAllows(o, first, s.cursor) && s.focus {
-		d := s.cursor
-		if !o.Constraints.Min.IsZero() && dateNumber(d) < dateNumber(o.Constraints.Min) {
-			d = civil(o.Constraints.Min)
-		}
-		if !o.Constraints.Max.IsZero() && dateNumber(d) > dateNumber(o.Constraints.Max) {
-			d = civil(o.Constraints.Max)
-		}
-		for n := 0; n < 366; n++ {
-			if calendarAllows(o, first, d) {
-				s.cursor = d
-				s.month = monthStart(d)
-				break
+	if s.focus && !calendarAllows(o, first, s.cursor) {
+		skipSearch := false
+		var rangeUpper int64
+		hasRangeUpper := false
+		if o.Mode == CalendarRange && !o.Value.Start.IsZero() && o.Value.End.IsZero() {
+			start := civil(o.Value.Start)
+			if !o.Constraints.allows(start) {
+				skipSearch = true
+			} else if o.Constraints.MaxDays > 0 || o.Constraints.DisabledDate != nil {
+				maxSpan := 3660
+				if o.Constraints.MaxDays > 0 && (o.Constraints.DisabledDate == nil || o.Constraints.MaxDays < maxSpan) {
+					maxSpan = o.Constraints.MaxDays
+				}
+				rangeUpper = civilSerial(start) + int64(maxSpan-1)
+				hasRangeUpper = true
 			}
-			d = addCivilDays(d, 1)
+		}
+		if !skipSearch {
+			d := s.cursor
+			if !o.Constraints.Min.IsZero() && dateNumber(d) < dateNumber(o.Constraints.Min) {
+				d = civil(o.Constraints.Min)
+			}
+			if !o.Constraints.Max.IsZero() && dateNumber(d) > dateNumber(o.Constraints.Max) {
+				d = civil(o.Constraints.Max)
+			}
+			for n := 0; n < 366; n++ {
+				if hasRangeUpper && civilSerial(d) > rangeUpper {
+					break
+				}
+				if calendarAllows(o, first, d) {
+					s.cursor = d
+					s.month = monthStart(d)
+					break
+				}
+				d = addCivilDays(d, 1)
+			}
 		}
 	}
 	s.labels.setLocale(c.Locale())
@@ -119,22 +140,56 @@ func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) u
 	if o.Months == 2 && w >= 700 && o.Mode < CalendarMonth && !s.zoom {
 		months = 2
 	}
-	if o.Mode < CalendarMonth && !s.zoom && !o.Disabled {
+	dayGrid := o.Mode < CalendarMonth && !s.zoom
+	var slotDays [84]time.Time
+	var slotHidden [84]bool
+	var slotAllowed [84]bool
+	if dayGrid {
+		rangeScan := o.Mode == CalendarRange && !o.Value.Start.IsZero() && o.Value.End.IsZero() && o.Constraints.DisabledDate != nil
+		for m := range months {
+			month := ShiftMonth(s.month, m)
+			start := addCivilDays(month, -weekOffset(month, first))
+			for row := range calendarDayRows {
+				for col := range 7 {
+					slot := m*42 + row*7 + col
+					day := addCivilDays(start, row*7+col)
+					slotDays[slot] = day
+					if months == 2 && day.Month() != month.Month() {
+						slotHidden[slot] = true
+						continue
+					}
+					if !rangeScan {
+						slotAllowed[slot] = calendarAllows(o, first, day)
+					}
+				}
+			}
+		}
+		if rangeScan {
+			fillCalendarRangeAllowed(o, first, months, &slotDays, &slotHidden, &slotAllowed)
+		}
+	}
+	if dayGrid && !o.Disabled {
 		end := ShiftMonth(s.month, months)
 		visible := func(d time.Time) bool {
 			return dateNumber(d) >= dateNumber(s.month) && dateNumber(d) < dateNumber(end)
 		}
-		if !visible(s.cursor) || !calendarAllows(o, first, s.cursor) {
+		dayAllowed := func(d time.Time) bool {
+			for slot := range months * 42 {
+				if !slotHidden[slot] && sameDate(slotDays[slot], d) {
+					return slotAllowed[slot]
+				}
+			}
+			return calendarAllows(o, first, d)
+		}
+		if !visible(s.cursor) || !dayAllowed(s.cursor) {
 			d := s.cursor
 			for range dateDays(s.month, end) - 1 {
 				if !visible(d) {
 					d = s.month
 				}
-				if calendarAllows(o, first, d) {
+				if dayAllowed(d) {
 					s.cursor = civil(d)
-					for i := range s.days {
-						s.focus = s.focus || s.days[i].Focused(c)
-					}
+					s.focus = s.focus || hasFocusedDay(c, s)
 					break
 				}
 				d = addCivilDays(d, 1)
@@ -199,29 +254,6 @@ func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) u
 						s.pointerAnchorIn = over
 						s.pointerRootBounds = rootBounds
 					}
-				}
-			}
-		}
-	}
-
-	dayGrid := o.Mode < CalendarMonth && !s.zoom
-	var slotDays [84]time.Time
-	var slotHidden [84]bool
-	var slotAllowed [84]bool
-	if dayGrid {
-		for m := range months {
-			month := ShiftMonth(s.month, m)
-			start := addCivilDays(month, -weekOffset(month, first))
-			for row := range calendarDayRows {
-				for col := range 7 {
-					slot := m*42 + row*7 + col
-					day := addCivilDays(start, row*7+col)
-					slotDays[slot] = day
-					if months == 2 && day.Month() != month.Month() {
-						slotHidden[slot] = true
-						continue
-					}
-					slotAllowed[slot] = calendarAllows(o, first, day)
 				}
 			}
 		}
@@ -359,247 +391,137 @@ func calendarView(c *ui.Context, s *State, o Options, stickyHeaderBg ui.Color) u
 	return root
 }
 
-type calendarCellRole uint8
-
-const (
-	cellNormal calendarCellRole = iota
-	cellSelectedSingle
-	cellRangeStart
-	cellRangeEnd
-	cellRangeMiddle
-	cellPreviewMiddle
-	cellPreviewEnd
-)
-
-type calendarCellConfig struct {
-	role         calendarCellRole
-	previewStart bool
-	today        bool
-	outside      bool
-	disabled     bool
-	readOnly     bool
-	keyNav       bool
-	col          int
-	rtl          bool
+func civilSerial(d time.Time) int64 {
+	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
 }
 
-func resolveCalendarCellRole(v CalendarValue, day time.Time, selected, confirmedSpan, previewSpan bool, previewRange DateRange, previewEnd time.Time) (calendarCellRole, bool) {
-	if confirmedSpan {
-		switch {
-		case sameDate(day, v.Start):
-			return cellRangeStart, false
-		case sameDate(day, v.End):
-			return cellRangeEnd, false
-		case dateNumber(day) > dateNumber(v.Start) && dateNumber(day) < dateNumber(v.End):
-			return cellRangeMiddle, false
-		}
-	}
-	if previewSpan {
-		switch {
-		case sameDate(day, v.Start):
-			if sameDate(day, previewRange.Start) {
-				return cellRangeStart, false
+// fillCalendarRangeAllowed computes slotAllowed for CalendarRange end selection
+// when DisabledDate is set. Inside a verified contiguous same-location civil
+// subdomain it scans once outward from Start to bound reachable days in O(1)
+// per slot; any location mismatch or calendar discontinuity falls back to the
+// exact per-slot calendarAllows check.
+func fillCalendarRangeAllowed(
+	o Options,
+	first time.Weekday,
+	months int,
+	slotDays *[84]time.Time,
+	slotHidden *[84]bool,
+	slotAllowed *[84]bool,
+) {
+	total := months * 42
+	fallback := func() {
+		for slot := range total {
+			if slotHidden[slot] {
+				continue
 			}
-			return cellRangeEnd, false
-		case sameDate(day, previewEnd):
-			return cellPreviewEnd, sameDate(day, previewRange.Start)
-		case dateNumber(day) > dateNumber(previewRange.Start) && dateNumber(day) < dateNumber(previewRange.End):
-			return cellPreviewMiddle, false
+			slotAllowed[slot] = calendarAllows(o, first, slotDays[slot])
 		}
 	}
-	if selected {
-		return cellSelectedSingle, false
-	}
-	return cellNormal, false
-}
 
-func calendarCellRadii(base float32, role calendarCellRole, previewStart bool, col int, rtl bool) [4]float32 {
-	roundAll := [4]float32{base, base, base, base}
-	roundLeft := [4]float32{base, 0, 0, base}
-	roundRight := [4]float32{0, base, base, 0}
-	if rtl {
-		roundLeft, roundRight = roundRight, roundLeft
-	}
-	switch role {
-	case cellRangeStart:
-		if col == 6 {
-			return roundAll
-		}
-		return roundLeft
-	case cellRangeEnd:
-		if col == 0 {
-			return roundAll
-		}
-		return roundRight
-	case cellPreviewEnd:
-		if previewStart {
-			if col == 6 {
-				return roundAll
-			}
-			return roundLeft
-		}
-		if col == 0 {
-			return roundAll
-		}
-		return roundRight
-	case cellRangeMiddle, cellPreviewMiddle:
-		return [4]float32{0, 0, 0, 0}
-	default:
-		return roundAll
-	}
-}
-
-func paintCalendarFocusRing(p *ui.Painter, tok theme.Tokens, r ui.Rect, radius float32, solid bool) {
-	if r.W <= 0 || r.H <= 0 {
+	start := civil(o.Value.Start)
+	if !o.Constraints.allows(start) {
 		return
 	}
-	width := tok.Focus.Width
-	if width <= 0 {
-		width = theme.BorderWidthStrong
-	}
-	p.Stroke(r, tok.Focus.Ring, radius, width)
-	if solid {
-		sep := tok.Action.OnPrimary
-		if tok.Mode != theme.AppearanceLight {
-			sep = tok.Surface.Canvas
-		}
-		inner := ui.Rect{X: r.X + width, Y: r.Y + width, W: r.W - 2*width, H: r.H - 2*width}
-		if inner.W > 0 && inner.H > 0 {
-			p.Stroke(inner, sep, max(0, radius-width), 1.5)
-		}
-	}
-}
 
-func paintCalendarTodayDot(p *ui.Painter, r ui.Rect, dotColor ui.Color) {
-	if r.W <= 0 || r.H <= 0 || dotColor.A == 0 {
+	startSerial := civilSerial(start)
+	maxSpan := 3660
+	if o.Constraints.MaxDays > 0 && o.Constraints.MaxDays < maxSpan {
+		maxSpan = o.Constraints.MaxDays
+	}
+	lowerBound := startSerial - int64(maxSpan-1)
+	upperBound := startSerial + int64(maxSpan-1)
+	if !o.Constraints.Min.IsZero() {
+		lowerBound = max(lowerBound, civilSerial(o.Constraints.Min))
+	}
+	if !o.Constraints.Max.IsZero() {
+		upperBound = min(upperBound, civilSerial(o.Constraints.Max))
+	}
+
+	var visMin, visMax int64
+	hasVisible := false
+	prevSerial := int64(0)
+	loc := start.Location()
+	for slot := range total {
+		if slotHidden[slot] {
+			continue
+		}
+		day := slotDays[slot]
+		if day.IsZero() || day.Location() != loc || !civil(day).Equal(day) {
+			fallback()
+			return
+		}
+		s := civilSerial(day)
+		if !hasVisible {
+			visMin, visMax = s, s
+			hasVisible = true
+		} else {
+			if s != prevSerial+1 {
+				fallback()
+				return
+			}
+			visMax = s
+		}
+		prevSerial = s
+	}
+	if !hasVisible || visMax < lowerBound || visMin > upperBound {
 		return
 	}
-	const dot = float32(3.5)
-	p.Fill(ui.Rect{
-		X: r.X + (r.W-dot)/2,
-		Y: r.Y + r.H - dot - 4,
-		W: dot,
-		H: dot,
-	}, dotColor, dot/2)
-}
 
-func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calendarCellConfig) ui.Element {
-	accessSelected := cfg.role == cellSelectedSingle || cfg.role == cellRangeStart || cfg.role == cellRangeEnd || cfg.role == cellRangeMiddle
-	baseRadius := c.Theme().Radius
-	radii := calendarCellRadii(baseRadius, cfg.role, cfg.previewStart, cfg.col, cfg.rtl)
-	b := ui.ButtonBase(c).Size(calendarDayCellWidth, calendarDayCellHeight).MinWidth(0).Shrink(1).Padding(0).Center().
-		Radius(radii[0], radii[1], radii[2], radii[3]).
-		Label(label).AccessSelected(accessSelected).Disabled(cfg.disabled).ReadOnly(cfg.readOnly).
-		FocusRing(false)
+	needMin := max(visMin, lowerBound)
+	needMax := min(visMax, upperBound)
 
-	hovered := !cfg.readOnly && !cfg.keyNav && b.Hovered()
-	pressed := !cfg.readOnly && b.Pressed()
-	fg, bg := tok.Text.Primary, ui.Transparent
-	weight := 500
-	solid := false
-	var todayDot ui.Color
+	minReachable := startSerial
+	maxReachable := startSerial
 
-	switch {
-	case b.IsDisabled():
-		fg = tok.Disabled.Text
-		if cfg.today {
-			todayDot = tok.Disabled.Icon
-		}
-	case cfg.role == cellSelectedSingle || cfg.role == cellRangeStart || cfg.role == cellRangeEnd:
-		solid = true
-		weight = 600
-		fg = tok.Action.OnPrimary
-		switch {
-		case pressed:
-			bg = tok.Action.PrimaryPressed
-		case hovered:
-			bg = tok.Action.PrimaryHover
-		default:
-			bg = tok.Action.Primary
-		}
-		if cfg.today {
-			todayDot = tok.Action.OnPrimary
-		}
-	case cfg.role == cellRangeMiddle:
-		bg = calendarSelectionFace(tok, hovered, pressed)
-		fg = tok.Selection.Text
-		if cfg.today {
-			fg = tok.Action.InlineText
-			weight = 600
-			todayDot = tok.Action.InlineText
-		}
-		if tok.HighContrast {
-			b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
-		} else if tok.Mode == theme.AppearanceBlack {
-			b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
-		}
-	case cfg.role == cellPreviewMiddle:
-		bg = tok.Selection.Surface
-		if cfg.outside {
-			fg = tok.Text.Tertiary
-		}
-		if cfg.today {
-			fg = tok.Action.InlineText
-			weight = 600
-			todayDot = tok.Action.InlineText
-		}
-		if tok.HighContrast {
-			b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
-		}
-	case cfg.role == cellPreviewEnd:
-		bg = tok.Selection.SurfaceHover
-		if pressed {
-			bg = tok.Selection.SurfacePressed
-		}
-		fg = tok.Selection.Text
-		b.Border(1, tok.Selection.Border)
-		if cfg.today {
-			fg = tok.Action.InlineText
-			weight = 600
-			todayDot = tok.Action.InlineText
-		}
-	default:
-		if cfg.today {
-			fg = tok.Action.InlineText
-			weight = 600
-			todayDot = tok.Action.InlineText
-		} else if cfg.outside {
-			fg = tok.Text.Tertiary
-		}
-		switch {
-		case pressed:
-			bg = tok.Surface.Pressed
-		case hovered:
-			bg = tok.Surface.Hover
+	if needMax > startSerial {
+		cur := start
+		curSerial := startSerial
+		for curSerial < needMax {
+			next := addCivilDays(cur, 1)
+			nextSerial := civilSerial(next)
+			if next.Location() != loc || nextSerial != curSerial+1 || !civil(next).Equal(next) {
+				fallback()
+				return
+			}
+			if o.Constraints.DisabledDate(next) {
+				break
+			}
+			cur = next
+			curSerial = nextSerial
+			maxReachable = curSerial
 		}
 	}
 
-	b.Background(bg).TextColor(fg)
-	if todayDot.A != 0 {
-		b.Draw(func(p *ui.Painter, r ui.Rect) {
-			paintCalendarTodayDot(p, r, todayDot)
-		})
+	if needMin < startSerial {
+		cur := start
+		curSerial := startSerial
+		for curSerial > needMin {
+			prev := addCivilDays(cur, -1)
+			prevSerial := civilSerial(prev)
+			if prev.Location() != loc || prevSerial != curSerial-1 || !civil(prev).Equal(prev) {
+				fallback()
+				return
+			}
+			fwd := addCivilDays(prev, 1)
+			if fwd.Location() != loc || civilSerial(fwd) != curSerial || !fwd.Equal(cur) {
+				fallback()
+				return
+			}
+			if o.Constraints.DisabledDate(prev) {
+				break
+			}
+			cur = prev
+			curSerial = prevSerial
+			minReachable = curSerial
+		}
 	}
-	if !b.IsDisabled() && b.Focused() && (b.FocusVisible() || cfg.keyNav) {
-		ringRadius := max(radii[0], radii[1], radii[2], radii[3])
-		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			paintCalendarFocusRing(p, tok, r, ringRadius, solid)
-		})
-	}
-	b.Children(func() {
-		ui.Text(c, text).FontSize(theme.FontBody).FontWeight(weight).FontFeatures("tnum").TextColor(fg)
-	})
-	return b
-}
 
-func calendarSelectionFace(tok theme.Tokens, hovered, pressed bool) ui.Color {
-	switch {
-	case pressed:
-		return tok.Selection.SurfacePressed
-	case hovered:
-		return tok.Selection.SurfaceHover
-	default:
-		return tok.Selection.Surface
+	for slot := range total {
+		if slotHidden[slot] {
+			continue
+		}
+		s := civilSerial(slotDays[slot])
+		slotAllowed[slot] = s >= minReachable && s <= maxReachable
 	}
 }
 
@@ -774,162 +696,4 @@ func calendarKeys(b ui.Element, s *State, day time.Time, o Options, first time.W
 	b.OnShortcut(0, ui.KeyPageDown, func() { move(ShiftMonth(day, 1)) })
 	b.OnShortcut(ui.Shift, ui.KeyPageUp, func() { move(ShiftMonth(day, -12)) })
 	b.OnShortcut(ui.Shift, ui.KeyPageDown, func() { move(ShiftMonth(day, 12)) })
-}
-func calendarUnits(c *ui.Context, s *State, o Options, month, today time.Time, pick func(time.Time)) {
-	if s.focus {
-		s.unitFocus = true
-		s.focus = false
-	}
-	right := horizontalStep(c)
-	count, columns := 12, 3
-	if o.Mode == CalendarQuarter {
-		count, columns = 4, 2
-	}
-	unit := o.Mode
-	if s.zoom {
-		unit = CalendarMonth
-	}
-	first := calendarFirst(c, o.WeekStartsOn)
-	// This build's enabled units also choose the roving stop. Never retain a
-	// predicate result across builds: callers may change its captured inputs.
-	var dates [12]time.Time
-	var enabled [12]bool
-	for n := range count {
-		dates[n] = calendarUnitDate(month, n, o.Mode)
-		enabled[n] = s.zoom || o.Constraints.AllowsRange(dateUnit(dates[n], unit, first))
-	}
-	s.unitCursor = (s.unitCursor%count + count) % count
-	if !enabled[s.unitCursor] {
-		for offset := 1; offset <= count; offset++ {
-			at := (s.unitCursor + offset) % count
-			if enabled[at] {
-				s.unitCursor = at
-				for i := range s.units {
-					s.unitFocus = s.unitFocus || s.units[i].Focused(c)
-				}
-				break
-			}
-		}
-	}
-	names := s.labels.months
-	tok := theme.TokensFor(c.Theme())
-	unitReadOnly := o.ReadOnly && !s.zoom
-	for row := 0; row < (count+columns-1)/columns; row++ {
-		c.Key(row)
-		ui.Row(c).Gap(theme.SpaceMicro).Children(func() {
-			for col := range columns {
-				n := row*columns + col
-				if n >= count {
-					break
-				}
-				d := dates[n]
-				label := names[n]
-				if o.Mode == CalendarYear {
-					label = fmt.Sprint(d.Year())
-				}
-				if o.Mode == CalendarQuarter {
-					label = fmt.Sprintf("Q%d", n+1)
-				}
-				r := dateUnit(d, unit, first)
-				selected := !o.Value.Start.IsZero() && dateNumber(o.Value.Start) >= dateNumber(r.Start) && dateNumber(o.Value.Start) <= dateNumber(r.End)
-				currentUnit := !today.IsZero() && dateNumber(today) >= dateNumber(r.Start) && dateNumber(today) <= dateNumber(r.End)
-				c.Key(col)
-				b := button.Button(c, label, button.Options{Style: button.Style{Variant: button.Quiet, Disabled: o.Disabled || !enabled[n]}}).
-					Width((calendarMonthWidth - float32(columns-1)*theme.SpaceMicro) / float32(columns)).MinWidth(0).Shrink(1).Height(calendarUnitRowHeight).
-					AccessSelected(selected).Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(unitReadOnly).
-					FocusRing(false)
-				solid := false
-				if !b.IsDisabled() {
-					hovered := !unitReadOnly && !s.keyNav && b.Hovered()
-					pressed := !unitReadOnly && b.Pressed()
-					if selected {
-						solid = true
-						bg := tok.Action.Primary
-						switch {
-						case pressed:
-							bg = tok.Action.PrimaryPressed
-						case hovered:
-							bg = tok.Action.PrimaryHover
-						}
-						b.Background(bg).TextColor(tok.Action.OnPrimary).FontWeight(600).Border(theme.BorderWidthBase, bg)
-					} else if s.keyNav && !pressed {
-						b.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
-					}
-					if currentUnit {
-						ink := tok.Action.InlineText
-						if solid {
-							ink = tok.Action.OnPrimary
-						}
-						b.TextColor(ink).FontWeight(600).Draw(func(p *ui.Painter, rect ui.Rect) {
-							paintCalendarTodayDot(p, rect, ink)
-						})
-					}
-					if b.Focused() && (b.FocusVisible() || s.keyNav) {
-						b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
-							paintCalendarFocusRing(p, tok, rect, c.Theme().Radius, solid)
-						})
-					}
-				} else if currentUnit {
-					b.Draw(func(p *ui.Painter, rect ui.Rect) {
-						paintCalendarTodayDot(p, rect, tok.Disabled.Icon)
-					})
-				}
-				if s.unitFocus && n == s.unitCursor {
-					s.units[n].Focus(c)
-					s.unitFocus = false
-				}
-				for _, key := range [...]struct {
-					k     ui.Key
-					delta int
-				}{{ui.KeyLeft, -right}, {ui.KeyRight, right}, {ui.KeyUp, -columns}, {ui.KeyDown, columns}} {
-					b.OnShortcut(0, key.k, func() {
-						for tries := 1; tries <= count; tries++ {
-							at := (n + key.delta*tries + count*12) % count
-							if enabled[at] {
-								s.unitCursor = at
-								s.unitFocus = true
-								s.enterKeyNav()
-								break
-							}
-						}
-					})
-				}
-				for _, key := range [...]struct {
-					k     ui.Key
-					delta int
-				}{{ui.KeyPageUp, -1}, {ui.KeyPageDown, 1}} {
-					b.OnShortcut(0, key.k, func() {
-						years := key.delta
-						if o.Mode == CalendarYear {
-							years *= 12
-						}
-						s.month = ShiftMonth(s.month, 12*years)
-						s.unitFocus = true
-						s.enterKeyNav()
-					})
-				}
-				b.OnClick(func() {
-					s.unitCursor = n
-					if s.zoom {
-						s.month = d
-						s.cursor = d
-						s.zoom = false
-						s.focus = true
-					} else {
-						pick(d)
-					}
-				})
-			}
-		})
-	}
-}
-
-func calendarUnitDate(month time.Time, n int, mode CalendarMode) time.Time {
-	if mode == CalendarYear {
-		return civilDate(yearGridStart(month.Year())+n, time.January, 1, month.Location())
-	}
-	if mode == CalendarQuarter {
-		n *= 3
-	}
-	return civilDate(month.Year(), time.Month(n+1), 1, month.Location())
 }

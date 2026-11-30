@@ -391,3 +391,174 @@ func BenchmarkMultiSelectTailSelection(b *testing.B) {
 		})
 	}
 }
+
+func TestMultiSelectPopupThresholdDuplicatesAndOrder(t *testing.T) {
+	choices := []picker.SelectOption{
+		{ID: "c1", Label: "One"},
+		{ID: "c2", Label: "Two"},
+		{ID: "c3", Label: "Three"},
+		{ID: "c4", Label: "Four"},
+		{ID: "c5", Label: "Five"},
+		{ID: "c6", Label: "Six"},
+		{ID: "c7", Label: "Seven"},
+		{ID: "c8", Label: "Eight"},
+		{ID: "c9", Label: "Nine"},
+		{ID: "d1", Label: "Locked One", Disabled: true},
+		{ID: "d2", Label: "Locked Two", Disabled: true},
+	}
+	missing := map[string]string{
+		"m1": "Archived One",
+		"m2": "Archived Two",
+	}
+
+	// Reference oracle for unavailable chip labels in first-seen order and selected rows.
+	oracleUnavailable := func(ids []string) []string {
+		var out []string
+		var seen []string
+		for _, id := range ids {
+			if slices.Contains(seen, id) {
+				continue
+			}
+			var found *picker.SelectOption
+			for i := range choices {
+				if choices[i].ID == id {
+					found = &choices[i]
+					break
+				}
+			}
+			if found != nil && !found.Disabled {
+				continue
+			}
+			seen = append(seen, id)
+			switch {
+			case found != nil:
+				out = append(out, "Remove "+found.Label)
+			case missing[id] != "":
+				out = append(out, "Remove "+missing[id])
+			default:
+				out = append(out, "Remove "+id)
+			}
+		}
+		return out
+	}
+
+	cases := []struct {
+		name string
+		ids  []string
+	}{
+		// 8 items: linear path with missing, disabled, and duplicate entries.
+		{"len-8", []string{"m2", "c1", "d1", "m2", "c2", "ghost", "d1", "c3"}},
+		// 9 items: crosses >8 map threshold; adds a second disabled and missing item + duplicate.
+		{"len-9", []string{"m2", "c1", "d1", "m2", "c2", "ghost", "d1", "c3", "m1"}},
+		// 12 items: repeated enabled/disabled/missing IDs in non-sorted order.
+		{"len-12", []string{"ghost", "c9", "d2", "m1", "c9", "d1", "ghost", "m2", "d2", "c4", "c5", "m1"}},
+		// Shrink back to 9 with c9 removed: verifies reused map clears stale IDs cleanly.
+		{"shrink-9-dropped", []string{"c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "d2"}},
+		// Shrink back to 8: switches back to linear path with no stale selection.
+		{"shrink-8", []string{"c1", "d1", "c2", "m1", "c3", "c4", "c5", "c6"}},
+	}
+
+	for _, mode := range []struct {
+		name  string
+		popup bool
+		role  ui.Role
+	}{
+		{"inline", false, ui.RoleComboBox},
+		{"popup-search", true, ui.RolePopUpButton},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			var ids []string
+			query := ""
+			tt := ui.NewTester(func(c *ui.Context) {
+				picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+					SelectOptions: picker.SelectOptions{
+						Label:         "Choices",
+						Query:         &query,
+						PopupSearch:   mode.popup,
+						MissingLabels: missing,
+					},
+				})
+			}, 480, 560)
+			tt.SetLocale("en")
+			pickerClickRole(t, tt, mode.role, "Choices")
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					ids = slices.Clone(tc.ids)
+					tt.Frame()
+
+					// Check every option row's selected state against linear oracle.
+					for _, choice := range choices {
+						row, ok := tt.AccessByRole(ui.RoleOption, choice.Label)
+						if !ok {
+							t.Fatalf("missing option row %q", choice.Label)
+						}
+						wantSel := slices.Contains(ids, choice.ID)
+						if row.Selected != wantSel {
+							t.Fatalf("option %q selected=%t, want %t (ids=%v)", choice.ID, row.Selected, wantSel, ids)
+						}
+					}
+
+					// Check unavailable remove chips appear deduplicated in exact ids order.
+					var gotRemove []string
+					for _, a := range tt.AccessAll() {
+						if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Remove ") {
+							gotRemove = append(gotRemove, a.Name)
+						}
+					}
+					wantRemove := oracleUnavailable(ids)
+					if !slices.Equal(gotRemove, wantRemove) {
+						t.Fatalf("unavailable chips = %q, want %q", gotRemove, wantRemove)
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkMultiSelectOpenPopupSelection(b *testing.B) {
+	choices := make([]picker.SelectOption, 512)
+	for i := range choices {
+		id := strconv.Itoa(i)
+		choices[i] = picker.SelectOption{ID: id, Label: "Option " + id, Disabled: i%64 == 0}
+	}
+	for _, popup := range []bool{false, true} {
+		mode := "inline"
+		role := ui.RoleComboBox
+		if popup {
+			mode = "popup-search"
+			role = ui.RolePopUpButton
+		}
+		for _, count := range []int{128, 256, 257} {
+			b.Run(mode+"/"+strconv.Itoa(count), func(b *testing.B) {
+				ids := make([]string, 0, count+16)
+				for i := range count {
+					ids = append(ids, choices[len(choices)-1-i].ID)
+				}
+				for i := range 8 {
+					ids = append(ids, "missing-"+strconv.Itoa(i), "missing-"+strconv.Itoa(i))
+				}
+				query := ""
+				tt := ui.NewTester(func(c *ui.Context) {
+					picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+						SelectOptions: picker.SelectOptions{
+							Label:       "Choices",
+							Query:       &query,
+							PopupSearch: popup,
+						},
+					})
+				}, 640, 480)
+				node, ok := tt.AccessByRole(role, "Choices")
+				if !ok {
+					b.Fatal("missing trigger")
+				}
+				tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+				tt.Frame()
+				b.ReportAllocs()
+				for b.Loop() {
+					tt.Frame()
+				}
+			})
+		}
+	}
+}

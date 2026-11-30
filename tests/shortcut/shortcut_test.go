@@ -1189,3 +1189,115 @@ func TestRecorderBindingIndexAndCustomConflictRuleConsistency(t *testing.T) {
 		t.Fatal("persistent conflict badge did not clear after ActiveConflicts became nil")
 	}
 }
+
+func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
+	chordNone := shortcut.NewChord(ui.Ctrl, ui.KeyJ)
+	chordA := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	chordB := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+
+	bound := chordNone
+	resetTo := chordA
+	var state shortcut.RecorderState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Row(c).Width(420).Padding(16).Justify(ui.End).Children(func() {
+			shortcut.Recorder(c.Key("compact"), &bound, &state, shortcut.RecorderOptions{
+				BindingID:       "self",
+				Label:           "Run",
+				Scope:           "Always",
+				Platform:        shortcut.PlatformStandard,
+				Compact:         true,
+				AutoHideActions: true,
+				Clearable:       true,
+				HasReset:        true,
+				ResetValue:      resetTo,
+				ReduceMotion:    true,
+				Bindings: []shortcut.Binding{
+					{ID: "self", Label: "Run", Scope: "Always", Chord: bound},
+					{ID: "actA", Label: "Action A", Scope: "Always", Chord: chordA},
+					{ID: "actB", Label: "Action B", Scope: "Always", Chord: chordB},
+				},
+			})
+		})
+	}, 480, 160)
+	tt.SetLocale("en")
+	t.Cleanup(state.Close)
+
+	const msgA = "Already used by Action A"
+	const msgB = "Already used by Action B"
+
+	// Initially bound to chordNone: no conflict badge.
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatal("unexpected conflict badge before conflict exists")
+	}
+
+	// Hover the row so auto-hidden leading actions settle before clicking Reset.
+	trig0, ok := tt.AccessByRole(ui.RoleButton, "Run: Control + J")
+	if !ok {
+		t.Fatal("missing initial compact trigger")
+	}
+	tt.Move(trig0.Bounds.X+trig0.Bounds.W/2, trig0.Bounds.Y+trig0.Bounds.H/2)
+
+	// 1. None -> Conflict A in the same frame via leading Reset button.
+	// Reset runs before trigger and changes bound from chordNone to chordA;
+	// Compact mode must invalidate so the leading conflict badge mounts.
+	if err := tt.Click("Reset shortcut"); err != nil {
+		t.Fatal(err)
+	}
+	if bound != chordA {
+		t.Fatalf("Reset did not apply chordA: got %v", bound)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, msgA); !ok {
+		if !tt.FramePending() {
+			t.Fatal("None -> Conflict A neither mounted badge nor scheduled invalidation")
+		}
+		tt.Frame()
+	}
+	badge, ok := tt.AccessByRole(ui.RoleStatus, msgA)
+	if !ok {
+		t.Fatalf("None -> Conflict A did not mount leading conflict badge: access=%+v", tt.AccessAll())
+	}
+	if badge.Description != msgA {
+		t.Fatalf("None -> Conflict A tooltip = %q, want %q", badge.Description, msgA)
+	}
+
+	// 2. Conflict A -> Conflict B in the same frame via leading Reset button.
+	// leadingConflictBadge was already rendered with msgA before Reset mutated bound to chordB;
+	// it must update both its label and tooltip in place on that same frame.
+	resetTo = chordB
+	tt.Frame()
+	if err := tt.Click("Reset shortcut"); err != nil {
+		t.Fatal(err)
+	}
+	if bound != chordB {
+		t.Fatalf("Reset did not apply chordB: got %v", bound)
+	}
+	if _, stale := tt.AccessByRole(ui.RoleStatus, msgA); stale {
+		t.Fatal("Conflict A -> Conflict B retained stale Action A badge")
+	}
+	badge, ok = tt.AccessByRole(ui.RoleStatus, msgB)
+	if !ok {
+		t.Fatalf("Conflict A -> Conflict B did not update leading badge to Action B: access=%+v", tt.AccessAll())
+	}
+	if badge.Description != msgB {
+		t.Fatalf("Conflict A -> Conflict B tooltip = %q, want %q", badge.Description, msgB)
+	}
+
+	// 3. Conflict B -> Cleared in the same frame via leading Clear button.
+	if err := tt.Click("Clear shortcut"); err != nil {
+		t.Fatal(err)
+	}
+	if !bound.IsZero() {
+		t.Fatalf("Clear did not clear chord: got %v", bound)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatalf("Conflict -> Cleared left conflict badge visible: access=%+v", tt.AccessAll())
+	}
+	if tt.FramePending() {
+		tt.Frame()
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatal("Conflict -> Cleared badge reappeared on settled frame")
+	}
+}

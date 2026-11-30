@@ -1,7 +1,6 @@
 package picker
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -91,6 +90,10 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 				}, func() {
 					st.input.Focus(c)
 				})
+				selectedSet := populateSelectedSet(panel, ids)
+				if selectedSet != nil {
+					defer clear(selectedSet)
+				}
 				group := ""
 				for i, choice := range filtered {
 					if choice.Group != group {
@@ -111,7 +114,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 						}
 					}
 					isHL := !choice.Disabled && i == hlIdx
-					selected := slices.Contains(ids, choice.ID)
+					selected := isSelectedID(ids, selectedSet, choice.ID)
 					item.AccessSelected(selected)
 					selectOptionFaceState(c, item, choice, selected, multi, o.Variant == SelectMinimal, isHL, nil, nil)
 					if isHL {

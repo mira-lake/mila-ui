@@ -58,9 +58,11 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 
 		var triggerHovered, triggerFocused bool
 		var activeConflictMsg string
-		if !state.recording && !state.HasConflict() {
+		checkedInitialConflict := !state.recording && !state.HasConflict()
+		if checkedInitialConflict {
 			activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(current, o))
 		}
+		initialConflictMsg := activeConflictMsg
 
 		bar.Children(func() {
 			if leadingActions && !o.Disabled {
@@ -162,11 +164,17 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 			activeCurrent := boundChord(binding.value)
 			if state.recording || state.HasConflict() {
 				activeConflictMsg = ""
-			} else if activeCurrent != current {
+			} else if !checkedInitialConflict || activeCurrent != current {
 				activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(activeCurrent, o))
 			}
-			if leadingConflictBadge.Valid() && activeConflictMsg == "" {
-				leadingConflictBadge.Hidden(true)
+			if leadingConflictBadge.Valid() {
+				if activeConflictMsg == "" {
+					leadingConflictBadge.Hidden(true)
+				} else if activeConflictMsg != initialConflictMsg {
+					leadingConflictBadge.Label(activeConflictMsg).Tooltip(activeConflictMsg)
+				}
+			} else if o.Compact && activeConflictMsg != "" {
+				c.Invalidate()
 			}
 			emphasis := tok.Action.InlineText
 			if o.Compact {

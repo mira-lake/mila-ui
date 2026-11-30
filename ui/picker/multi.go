@@ -68,7 +68,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 					insetStart = 4
 				}
 				if compactSingle {
-					// Summary text + gap + 2px editor slot matches Select-09's trailing inset.
+					// Summary text + gap + 2px editor slot preserves SelectMinimal's trailing inset.
 					insetEnd = 0
 				}
 			}
@@ -178,6 +178,10 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 					cb.SetOpen(true)
 					cb.Input.Focus()
 				})
+				selectedSet := populateSelectedSet(panel, ids)
+				if selectedSet != nil {
+					defer clear(selectedSet)
+				}
 				group, count := "", 0
 				needle := ""
 				if cb.Filtering() || composition.filterOnReopen {
@@ -206,7 +210,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 					if !choice.Disabled && item.Highlighted() {
 						highlighted = choice.ID
 					}
-					selectOptionFace(c, item, choice, slices.Contains(ids, choice.ID), multiple != nil, o.Variant == SelectMinimal)
+					selectOptionFace(c, item, choice, isSelectedID(ids, selectedSet, choice.ID), multiple != nil, o.Variant == SelectMinimal)
 					count++
 				}
 				if count == 0 {
@@ -272,6 +276,35 @@ func renderSelectedChips(c *ui.Context, ids []string, tags []selectValueLabel, f
 	}
 }
 
+func populateSelectedSet(owner ui.Element, ids []string) map[string]struct{} {
+	if len(ids) <= 8 {
+		return nil
+	}
+	const maxReusableIDs = 256
+	var set map[string]struct{}
+	if len(ids) <= maxReusableIDs {
+		// Reuse empty map storage on the popup without retaining host IDs
+		// between builds or pinning a large selection's peak capacity.
+		set = *ui.Local(owner, "selected-id-set", func() map[string]struct{} {
+			return make(map[string]struct{}, len(ids))
+		})
+	} else {
+		set = make(map[string]struct{}, len(ids))
+	}
+	for _, id := range ids {
+		set[id] = struct{}{}
+	}
+	return set
+}
+
+func isSelectedID(ids []string, set map[string]struct{}, id string) bool {
+	if set != nil {
+		_, ok := set[id]
+		return ok
+	}
+	return slices.Contains(ids, id)
+}
+
 type unavailableSelectedTag struct {
 	id, label string
 }
@@ -285,9 +318,18 @@ func collectUnavailableSelectedTags(ids []string, choices []SelectOption, missin
 		byID = make(map[string]*SelectOption, len(ids))
 		indexSelectedOptions(byID, ids, choices)
 	}
+	var seen map[string]struct{}
+	if len(ids) > 8 {
+		seen = make(map[string]struct{}, len(ids))
+	}
 	var out []unavailableSelectedTag
 	for _, id := range ids {
-		if slices.ContainsFunc(out, func(tag unavailableSelectedTag) bool { return tag.id == id }) {
+		if seen != nil {
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+		} else if slices.ContainsFunc(out, func(tag unavailableSelectedTag) bool { return tag.id == id }) {
 			continue
 		}
 		var choice *SelectOption
