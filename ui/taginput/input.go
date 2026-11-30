@@ -22,6 +22,7 @@ type State struct {
 	editor    ui.Handle
 	field     ui.Handle
 	tags      map[string]*ui.Handle
+	present   map[string]struct{}
 	duplicate string
 	input     editorInput
 }
@@ -78,15 +79,42 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			pool.Put(*h)
 		}
 		clear(s.tags)
+		s.present = nil
 		pool.Put(s.field)
 		pool.Put(s.editor)
 		s.field, s.editor = ui.Handle{}, ui.Handle{}
 		s.input = editorInput{}
 	})
-	for value, handle := range state.tags {
-		if !slices.Contains(*values, value) {
-			pool.Put(*handle)
-			delete(state.tags, value)
+	if len(state.tags) > 8 {
+		const maxReusablePresent = 256
+		var present map[string]struct{}
+		reusePresent := len(*values) <= maxReusablePresent
+		if reusePresent {
+			if state.present == nil {
+				state.present = make(map[string]struct{}, len(*values))
+			}
+			present = state.present
+		} else {
+			present = make(map[string]struct{}, len(*values))
+		}
+		for _, v := range *values {
+			present[v] = struct{}{}
+		}
+		for value, handle := range state.tags {
+			if _, ok := present[value]; !ok {
+				pool.Put(*handle)
+				delete(state.tags, value)
+			}
+		}
+		if reusePresent {
+			clear(present)
+		}
+	} else {
+		for value, handle := range state.tags {
+			if !slices.Contains(*values, value) {
+				pool.Put(*handle)
+				delete(state.tags, value)
+			}
 		}
 	}
 	pool = handlepool.For(c)
@@ -203,12 +231,13 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		tok.ApplyControl(frame).Radius(t.Radius)
 		field = frame
 		frame.Children(func() {
-			anyChipFocused := false
+			var focusedChip ui.Handle
 			for _, value := range *values {
 				c.Key(value)
 				h := tagHandle(value)
+				chipID := *h
 				if h.Focused(c) {
-					anyChipFocused = true
+					focusedChip = chipID
 				}
 				name := value
 				if !o.ReadOnly {
@@ -252,14 +281,19 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				})
 				// Compare native shaping with the committed text box, so only
 				// ellipsized values describe themselves on hover/keyboard focus.
-				width, _ := c.MeasureText(0, ui.Span{Text: value, Font: t.Font, Size: theme.FontCaption, Weight: 500})
-				if available := text.Bounds().W; available > 0 && width > available+.5 {
-					chip.Tooltip(value)
+				if available := text.Bounds().W; available > 0 {
+					width, _ := c.MeasureText(0, ui.Span{Text: value, Font: t.Font, Size: theme.FontCaption, Weight: 500})
+					if width > available+.5 {
+						chip.Tooltip(value)
+					}
 				}
 				if editable {
+					chipComposing := func() bool {
+						return state.input.chipMarked && state.input.chipOwner == chipID
+					}
 					removeTag := func() { remove(value) }
 					keyRemoveTag := func() {
-						if !state.input.chipMarked {
+						if !chipComposing() {
 							remove(value)
 						}
 					}
@@ -268,37 +302,44 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					// Enter and Space must not trigger the chip's pointer removal.
 					chip.OnShortcut(0, ui.KeyEnter, func() {}).OnShortcut(0, ui.KeySpace, func() {})
 					chip.OnShortcut(0, ui.KeyEscape, func() {
-						if !state.input.chipMarked {
+						if !chipComposing() {
 							state.editor.Focus(c)
 						}
 					})
 					chip.OnShortcut(0, previous, func() {
-						if !state.input.chipMarked {
+						if !chipComposing() {
 							focusNeighbor(value, -1)
 						}
 					})
 					chip.OnShortcut(0, next, func() {
-						if !state.input.chipMarked {
+						if !chipComposing() {
 							focusNeighbor(value, 1)
 						}
 					})
 					chip.ObserveInput(func(ev ui.InputEvent) {
+						if state.input.chipOwner != (ui.Handle{}) && state.input.chipOwner != chipID {
+							state.input.clearChipIME()
+						}
 						switch ev.Kind {
 						case ui.InputCompose:
 							state.input.chipMarked = ev.Text != ""
 							if state.input.chipMarked {
+								state.input.chipOwner = chipID
 								state.input.chipCandidate = awaitingText
 							}
 						case ui.InputKeyDown:
-							if state.input.chipMarked {
-								if ev.Key == ui.KeyEnter && ev.Mods == 0 {
+							if state.input.chipMarked && state.input.chipOwner == chipID {
+								switch {
+								case ev.Key == ui.KeyEnter && ev.Mods == 0:
 									state.input.chipCandidate = confirmedByEnter
+								case ev.Key == ui.KeyEscape && ev.Mods == 0:
+									state.input.chipCandidate = noCandidate
 								}
 							} else {
 								state.input.chipCandidate = noCandidate
 							}
 						case ui.InputCommand:
-							if !state.input.chipMarked {
+							if !state.input.chipMarked || state.input.chipOwner != chipID {
 								state.input.chipCandidate = noCandidate
 							}
 						}
@@ -308,9 +349,11 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 						case ui.InputCompose:
 							return true
 						case ui.InputText:
-							fromPreedit := state.input.chipMarked || state.input.chipCandidate == confirmedByEnter || (state.input.chipCandidate == awaitingText && ev.Text != ",")
-							state.input.chipMarked = false
-							state.input.chipCandidate = noCandidate
+							if state.input.chipOwner != (ui.Handle{}) && state.input.chipOwner != chipID {
+								state.input.clearChipIME()
+							}
+							fromPreedit := state.input.chipMarked || state.input.chipCandidate != noCandidate
+							state.input.clearChipIME()
 							if typed := singleLineText(ev.Text); typed != "" {
 								state.input.armedText += typed
 								state.input.armedFromPreedit = fromPreedit
@@ -322,9 +365,15 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					})
 				}
 			}
-			if !anyChipFocused {
-				state.input.chipMarked = false
+			if focusedChip == (ui.Handle{}) || (state.input.chipOwner != (ui.Handle{}) && state.input.chipOwner != focusedChip) {
+				state.input.clearChipIME()
+			} else if state.input.chipCandidate != confirmedByEnter {
+				// Only a confirmed candidate can still be awaiting text after a build
+				// with no marked range.
 				state.input.chipCandidate = noCandidate
+				if state.input.chipMarked {
+					state.input.chipCandidate = awaitingText
+				}
 			}
 			c.Key(0) // Tag keys are strings, including user-entered "editor".
 			var editor ui.Element

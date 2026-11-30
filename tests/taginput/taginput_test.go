@@ -1159,3 +1159,66 @@ func TestArmedTagTypingWithSuggestionsOpensPopup(t *testing.T) {
 		t.Fatal("expected matching suggestion option after typing from armed tag")
 	}
 }
+
+func TestLargeTagSetTurnoverReturnsHandlesExactlyOnce(t *testing.T) {
+	var state taginput.State
+	makeBatch := func(prefix string, n int) []string {
+		out := make([]string, n)
+		for i := range n {
+			out[i] = fmt.Sprintf("%s-%02d", prefix, i)
+		}
+		return out
+	}
+	values := makeBatch("init", 16)
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		taginput.Input(c.Key("tags"), &state, &values, taginput.Options{Label: "Tags", ReduceMotion: true})
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 480)
+	tt.Frame()
+	baseline := registered
+
+	for round := range 5 {
+		values = makeBatch(fmt.Sprintf("r%d", round), 16)
+		tt.Frame()
+		if registered != baseline {
+			t.Fatalf("round %d registered %d handles, want %d", round, registered, baseline)
+		}
+	}
+	// Shrink below 8, expand back above 8, and exercise >256 temporary-map cleanup without leaking handles.
+	values = makeBatch("small", 4)
+	tt.Frame()
+	values = makeBatch("large", 16)
+	tt.Frame()
+	if registered != baseline {
+		t.Fatalf("after shrink/expand registered %d handles, want %d", registered, baseline)
+	}
+	values = makeBatch("bulk", 270)
+	tt.Frame()
+	bulkPeak := registered
+	values = makeBatch("bulk-next", 270)
+	tt.Frame()
+	if registered != bulkPeak {
+		t.Fatalf("after >256 turnover registered %d handles, want %d", registered, bulkPeak)
+	}
+}
+
+func BenchmarkTagInputHotFrame200Tags(b *testing.B) {
+	var state taginput.State
+	values := make([]string, 200)
+	for i := range values {
+		values[i] = fmt.Sprintf("service-tag-%03d", i)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(480).Children(func() {
+			c.Key("tags")
+			taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", ReduceMotion: true})
+		})
+	}, 540, 800)
+	tt.Frame()
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.Frame()
+	}
+}

@@ -1499,3 +1499,132 @@ func diffPixels(a, b *image.RGBA, area ui.Rect) int {
 	}
 	return count
 }
+
+func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight, HighContrast: true},
+		{Mode: theme.AppearanceDark, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%v/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			tok := theme.TokensForAppearance(app)
+			if tok.Focus.Halo.A == 0 {
+				t.Fatalf("expected non-zero focus halo for %+v", opts)
+			}
+
+			valA, valB := "one", "two"
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Gap(28).Children(func() {
+					c.Key("first")
+					input.FloatInput(c, &valA, input.FloatOptions{
+						Label:        "Code",
+						ReduceMotion: true,
+					})
+					c.Key("second")
+					input.FloatInput(c, &valB, input.FloatOptions{
+						Label:        "Workspace Identifier",
+						ReduceMotion: true,
+					})
+				})
+			}, 420, 220)
+
+			if err := tt.Click("Code"); err != nil {
+				t.Fatal(err)
+			}
+			imgA := tt.Image()
+
+			fieldA, ok := tt.AccessByRole(ui.RoleTextField, "Code")
+			if !ok {
+				t.Fatal("missing Code field")
+			}
+			fieldB, ok := tt.AccessByRole(ui.RoleTextField, "Workspace Identifier")
+			if !ok {
+				t.Fatal("missing Workspace Identifier field")
+			}
+
+			checkFocusedNotch := func(img *image.RGBA, field ui.AccessInfo, label string) {
+				t.Helper()
+				frameLeft := field.Bounds.X - 1
+				frameTop := field.Bounds.Y - 1
+				frameW := field.Bounds.W + 2
+
+				labelBand := ui.Rect{X: frameLeft + 8, Y: frameTop - 10, W: frameW - 16, H: 18}
+				labelInk, ok := paintedTintBounds(img, labelBand, tok.Brand.Text, tok.Surface.Canvas)
+				if !ok {
+					t.Fatalf("%s: missing focused brand label ink", label)
+				}
+				// Border shoulders remain intact while border gap clears the label.
+				rightShoulder := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop, W: 20, H: 2}
+				if !inputContainsColor(img, rightShoulder, tok.Border.Control) {
+					t.Fatalf("%s: missing top border shoulder %v", label, rightShoulder)
+				}
+				borderGap := ui.Rect{X: labelInk.X + 2, Y: frameTop, W: max(float32(4), labelInk.W-4), H: 2}
+				if inputContainsColor(img, borderGap, tok.Border.Control) {
+					t.Fatalf("%s: border crossed notch gap %v", label, borderGap)
+				}
+				// Focus ring and outer focus halo both render outside the notch and leave the notch open.
+				ringExpand := tok.Focus.Offset + tok.Focus.Width
+				rightRing := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop - ringExpand - 1, W: 20, H: tok.Focus.Width + 2}
+				if !inputContainsColor(img, rightRing, tok.Focus.Ring) {
+					t.Fatalf("%s: missing focus ring shoulder %v", label, rightRing)
+				}
+				haloTint := theme.Composite(tok.Focus.Halo, tok.Surface.Canvas)
+				rightHalo := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop - ringExpand - 2, W: 20, H: 2}
+				if !areaHasTint(img, rightHalo, haloTint, tok.Surface.Canvas) {
+					t.Fatalf("%s: missing outer focus halo shoulder %v (want ~%v)", label, rightHalo, haloTint)
+				}
+				notchRingCut := ui.Rect{X: labelInk.X + 2, Y: frameTop - ringExpand - 3, W: max(float32(4), labelInk.W-4), H: ringExpand + 2}
+				if inputContainsColor(img, notchRingCut, tok.Focus.Ring) || areaHasTint(img, notchRingCut, haloTint, tok.Surface.Canvas) {
+					t.Fatalf("%s: focus ring or halo crossed notched label opening %v", label, notchRingCut)
+				}
+			}
+
+			checkUnfocusedNotch := func(img *image.RGBA, field ui.AccessInfo, label string) {
+				t.Helper()
+				frameLeft := field.Bounds.X - 1
+				frameTop := field.Bounds.Y - 1
+				frameW := field.Bounds.W + 2
+
+				labelBand := ui.Rect{X: frameLeft + 8, Y: frameTop - 10, W: frameW - 16, H: 18}
+				labelInk, ok := paintedTintBounds(img, labelBand, tok.Text.Secondary, tok.Surface.Canvas)
+				if !ok {
+					t.Fatalf("%s: missing unfocused secondary label ink", label)
+				}
+				rightShoulder := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop, W: 20, H: 2}
+				if !inputContainsColor(img, rightShoulder, tok.Border.Control) {
+					t.Fatalf("%s: missing unfocused top border shoulder %v", label, rightShoulder)
+				}
+				borderGap := ui.Rect{X: labelInk.X + 2, Y: frameTop, W: max(float32(4), labelInk.W-4), H: 2}
+				if inputContainsColor(img, borderGap, tok.Border.Control) {
+					t.Fatalf("%s: unfocused border crossed notch gap %v", label, borderGap)
+				}
+				ringExpand := tok.Focus.Offset + tok.Focus.Width
+				aboveShoulder := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop - ringExpand - 3, W: 20, H: ringExpand + 2}
+				if inputContainsColor(img, aboveShoulder, tok.Focus.Ring) {
+					t.Fatalf("%s: unfocused field painted stray focus ring %v", label, aboveShoulder)
+				}
+			}
+
+			// Same frame: A paints border + halo + ring; B paints its own wider notched border.
+			checkFocusedNotch(imgA, fieldA, "Code")
+			checkUnfocusedNotch(imgA, fieldB, "Workspace Identifier")
+
+			// Repeated frame with reused paths paints identical pixels.
+			tt.Frame()
+			imgA2 := tt.Image()
+			full := ui.Rect{W: 420, H: 220}
+			if n := diffPixels(imgA, imgA2, full); n != 0 {
+				t.Fatalf("steady-state reused path frame differed by %d pixels", n)
+			}
+
+			// Move focus to the wider-label field and verify both instances switch cleanly.
+			if err := tt.Click("Workspace Identifier"); err != nil {
+				t.Fatal(err)
+			}
+			imgB := tt.Image()
+			checkUnfocusedNotch(imgB, fieldA, "Code")
+			checkFocusedNotch(imgB, fieldB, "Workspace Identifier")
+		})
+	}
+}

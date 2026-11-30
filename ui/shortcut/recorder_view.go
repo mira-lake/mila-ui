@@ -58,7 +58,8 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 
 		var triggerHovered, triggerFocused bool
 		var activeConflictMsg string
-		if !state.recording && !state.HasConflict() {
+		checkedInitialConflict := !state.recording && !state.HasConflict()
+		if checkedInitialConflict {
 			activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(current, o))
 		}
 
@@ -81,7 +82,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 			}
 			var leadingConflictBadge ui.Element
 			if o.Compact && activeConflictMsg != "" {
-				leadingConflictBadge = renderActiveConflictBadge(c, tok, small, activeConflictMsg)
+				leadingConflictBadge = renderActiveConflictBadgeShell(c, tok, small)
 			}
 
 			c.Key("trigger")
@@ -162,11 +163,17 @@ func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding
 			activeCurrent := boundChord(binding.value)
 			if state.recording || state.HasConflict() {
 				activeConflictMsg = ""
-			} else if activeCurrent != current {
+			} else if !checkedInitialConflict || activeCurrent != current {
 				activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(activeCurrent, o))
 			}
-			if leadingConflictBadge.Valid() && activeConflictMsg == "" {
-				leadingConflictBadge.Hidden(true)
+			if leadingConflictBadge.Valid() {
+				if activeConflictMsg == "" {
+					leadingConflictBadge.Hidden(true)
+				} else {
+					leadingConflictBadge.Label(activeConflictMsg).Description(activeConflictMsg).Tooltip(activeConflictMsg)
+				}
+			} else if o.Compact && activeConflictMsg != "" {
+				c.Invalidate()
 			}
 			emphasis := tok.Action.InlineText
 			if o.Compact {

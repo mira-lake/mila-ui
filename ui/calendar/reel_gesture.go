@@ -201,7 +201,7 @@ func (d reelDrum) scroll(ev ui.InputEvent) bool {
 	col := d.col
 
 	// Keep vertical wheel input within the reel, including in read-only mode.
-	if ev.DY == 0 || math.IsNaN(float64(ev.DY)) {
+	if ev.DY == 0 || math.IsNaN(float64(ev.DY)) || math.IsInf(float64(ev.DY), 0) {
 		return false
 	}
 	if d.options.ReadOnly {

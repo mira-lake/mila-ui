@@ -137,16 +137,8 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	// control has the pointer, including while another control is pressed.
 	over := inside && e.Hovered() && !disabled && windowActive
 	width := e.LayoutBounds().W
-	rawFraction := (*value - lo) / (hi - lo)
-	if math.IsNaN(rawFraction) {
-		rawFraction = 0
-	}
-	fraction := float32(math.Max(0, math.Min(1, rawFraction)))
 	rtl := c.Direction() == ui.RightToLeft
-	at := fraction
-	if rtl {
-		at = 1 - at
-	}
+	at := sliderVisualFraction(*value, lo, hi, rtl)
 	followPointer := over || pressed
 	lastPointer := ui.Local(e, "elastic-last-pointer", func() float32 { return at })
 	if width > 0 && followPointer {

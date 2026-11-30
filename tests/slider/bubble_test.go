@@ -959,3 +959,120 @@ func TestRangeSliderReduceMotionZeroPendingFramesOnPressAndRelease(t *testing.T)
 		})
 	}
 }
+
+func TestSliderBubbleRebindZeroLayoutDoesNotFlashAndPreservesFadeOut(t *testing.T) {
+	t.Run("same-owner-fade-out-preserved", func(t *testing.T) {
+		v := 80.0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Padding(52, 24).Children(func() {
+				c.Key("fade")
+				slider.Slider(c, &v, 0, 100, slider.Options{
+					Label:        "Fade",
+					FormatBubble: func(val float64) string { return fmt.Sprintf("F:%.0f", val) },
+				})
+			})
+		}, 340, 180)
+		a := sliderAccess(t, tt, ui.RoleSlider, "Fade")
+		x, y := sliderPoint(a, 0.8)
+		tt.Press(x, y)
+		tt.Advance(240 * time.Millisecond)
+		if !tt.HasText("F:80") {
+			t.Fatalf("bubble did not open: %v", tt.Texts())
+		}
+		tt.Release(x, y)
+		tt.Advance(16 * time.Millisecond)
+		if !tt.HasText("F:80") || !tt.FramePending() {
+			t.Fatalf("same-owner release skipped exit fade-out: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+		}
+		tt.Advance(time.Second)
+		if tt.HasText("F:80") || tt.FramePending() {
+			t.Fatalf("same-owner exit fade-out did not settle: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+		}
+	})
+
+	t.Run("single-rebind-zero-layout-no-flash", func(t *testing.T) {
+		first, second := 80.0, 20.0
+		ptr := &first
+		boxW := float32(280)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Padding(52, 24).Children(func() {
+				ui.Box(c).Width(boxW).Children(func() {
+					c.Key("rebind-single")
+					slider.Slider(c, ptr, 0, 100, slider.Options{
+						Label:        "Volume",
+						ReduceMotion: true,
+						FormatBubble: func(val float64) string { return fmt.Sprintf("V:%.0f", val) },
+					})
+				})
+			})
+		}, 360, 180)
+
+		// Establish a valid anchor and label on the first binding.
+		tt.Key(0, ui.KeyTab)
+		if !tt.HasText("V:80") {
+			t.Fatalf("initial focused bubble missing: %v", tt.Texts())
+		}
+
+		// Rebind to second while collapsing layout width to zero, then activate via keyboard.
+		ptr = &second
+		boxW = 0
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		if tt.HasText("V:80") || tt.HasText("V:20") {
+			t.Fatalf("zero-layout rebind flashed stale or unanchored bubble: %v", tt.Texts())
+		}
+
+		// Restore geometry: bubble now opens cleanly with the new owner's value.
+		boxW = 280
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("V:20") || tt.HasText("V:80") {
+			t.Fatalf("restored geometry did not show new owner bubble: %v", tt.Texts())
+		}
+	})
+
+	t.Run("range-rebind-zero-layout-resets-thumb-and-anchor", func(t *testing.T) {
+		low1, high1 := 10.0, 90.0
+		low2, high2 := 30.0, 70.0
+		loPtr, hiPtr := &low1, &high1
+		boxW := float32(280)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Padding(52, 24).Children(func() {
+				ui.Box(c).Width(boxW).Children(func() {
+					c.Key("rebind-range")
+					slider.RangeSlider(c, loPtr, hiPtr, 0, 100, slider.Options{
+						Label:        "Range",
+						ReduceMotion: true,
+						FormatBubble: func(val float64) string { return fmt.Sprintf("R:%.0f", val) },
+					})
+				})
+			})
+		}, 360, 180)
+
+		// Focus the maximum thumb so lastThumbIdx becomes 1 with anchor at R:90.
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyTab)
+		if !tt.HasText("R:90") {
+			t.Fatalf("maximum thumb bubble missing: %v", tt.Texts())
+		}
+
+		// Rebind under zero layout and activate; old label/thumb must not flash.
+		loPtr, hiPtr = &low2, &high2
+		boxW = 0
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		if tt.HasText("R:90") || tt.HasText("R:70") || tt.HasText("R:30") {
+			t.Fatalf("zero-layout range rebind flashed bubble: %v", tt.Texts())
+		}
+
+		boxW = 280
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("R:30") || tt.HasText("R:90") {
+			t.Fatalf("restored range slider did not show minimum thumb bubble: %v", tt.Texts())
+		}
+	})
+}

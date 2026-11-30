@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -1187,5 +1188,151 @@ func TestRecorderBindingIndexAndCustomConflictRuleConsistency(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Custom Action (editor)"); ok {
 		t.Fatal("persistent conflict badge did not clear after ActiveConflicts became nil")
+	}
+}
+
+func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
+	chordNone := shortcut.NewChord(ui.Ctrl, ui.KeyJ)
+	chordA := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	chordB := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+
+	bound := chordNone
+	resetTo := chordA
+	var state shortcut.RecorderState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Row(c).Width(420).Padding(16).Justify(ui.End).Children(func() {
+			shortcut.Recorder(c.Key("compact"), &bound, &state, shortcut.RecorderOptions{
+				BindingID:       "self",
+				Label:           "Run",
+				Scope:           "Always",
+				Platform:        shortcut.PlatformStandard,
+				Compact:         true,
+				AutoHideActions: true,
+				Clearable:       true,
+				HasReset:        true,
+				ResetValue:      resetTo,
+				ReduceMotion:    true,
+				Bindings: []shortcut.Binding{
+					{ID: "self", Label: "Run", Scope: "Always", Chord: bound},
+					{ID: "actA", Label: "Action A", Scope: "Always", Chord: chordA},
+					{ID: "actB", Label: "Action B", Scope: "Always", Chord: chordB},
+				},
+			})
+		})
+	}, 480, 160)
+	tt.SetLocale("en")
+	t.Cleanup(state.Close)
+
+	const msgA = "Already used by Action A"
+	const msgB = "Already used by Action B"
+
+	// Initially bound to chordNone: no conflict badge.
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatal("unexpected conflict badge before conflict exists")
+	}
+
+	// Hover the row so auto-hidden leading actions settle before clicking Reset.
+	trig0, ok := tt.AccessByRole(ui.RoleButton, "Run: Control + J")
+	if !ok {
+		t.Fatal("missing initial compact trigger")
+	}
+	tt.Move(trig0.Bounds.X+trig0.Bounds.W/2, trig0.Bounds.Y+trig0.Bounds.H/2)
+
+	// 1. None -> Conflict A: leading Reset runs before trigger and changes bound from
+	// chordNone to chordA; Compact mode schedules invalidation on this frame and mounts
+	// the leading conflict badge on the invalidated next build.
+	if err := tt.Click("Reset shortcut"); err != nil {
+		t.Fatal(err)
+	}
+	if bound != chordA {
+		t.Fatalf("Reset did not apply chordA: got %v", bound)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, msgA); !ok {
+		if !tt.FramePending() {
+			t.Fatal("None -> Conflict A neither mounted badge nor scheduled invalidation")
+		}
+		tt.Frame()
+	}
+	badge, ok := tt.AccessByRole(ui.RoleStatus, msgA)
+	if !ok {
+		t.Fatalf("None -> Conflict A did not mount leading conflict badge: access=%+v", tt.AccessAll())
+	}
+	if badge.Description != msgA {
+		t.Fatalf("None -> Conflict A description = %q, want %q", badge.Description, msgA)
+	}
+
+	// 2. Conflict A -> Conflict B in a single build pass while the leading badge's
+	// tooltip is already visible: focus Reset via keyboard while hovering the badge,
+	// then activate Reset with Space so label, accessible description, and visible
+	// tooltip all update to B with exactly one tooltip overlay and zero pending frames.
+	resetTo = chordB
+	tt.Frame()
+	// Focus Reset button via keyboard Tab, then hover the badge until tooltip A opens.
+	focusedReset := false
+	for range 6 {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("Reset shortcut") {
+			focusedReset = true
+			break
+		}
+	}
+	if !focusedReset {
+		t.Fatal("could not focus Reset shortcut via Tab")
+	}
+	badge, _ = tt.AccessByRole(ui.RoleStatus, msgA)
+	tt.Move(badge.Bounds.X+badge.Bounds.W/2, badge.Bounds.Y+badge.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText(msgA) {
+		t.Fatalf("tooltip A did not open on badge hover: texts=%q", tt.Texts())
+	}
+	// Trigger Reset in a single build pass while badge tooltip A is open.
+	tt.Key(0, ui.KeySpace)
+	if bound != chordB {
+		t.Fatalf("Reset did not apply chordB: got %v", bound)
+	}
+	if _, stale := tt.AccessByRole(ui.RoleStatus, msgA); stale {
+		t.Fatal("Conflict A -> Conflict B retained stale Action A badge")
+	}
+	badge, ok = tt.AccessByRole(ui.RoleStatus, msgB)
+	if !ok {
+		t.Fatalf("Conflict A -> Conflict B did not update leading badge to Action B: access=%+v", tt.AccessAll())
+	}
+	if badge.Description != msgB {
+		t.Fatalf("Conflict A -> Conflict B description = %q, want %q", badge.Description, msgB)
+	}
+	if !tt.HasText(msgB) || tt.HasText(msgA) {
+		t.Fatalf("Conflict A -> Conflict B visible tooltip mismatch: texts=%q", tt.Texts())
+	}
+	tooltips := 0
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleTooltip {
+			tooltips++
+		}
+	}
+	if tooltips != 1 {
+		t.Fatalf("expected exactly 1 tooltip overlay after Conflict A -> B, got %d", tooltips)
+	}
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("Conflict A -> Conflict B left frames pending at steady state")
+	}
+
+	// 3. Conflict B -> Cleared in the same frame via leading Clear button.
+	if err := tt.Click("Clear shortcut"); err != nil {
+		t.Fatal(err)
+	}
+	if !bound.IsZero() {
+		t.Fatalf("Clear did not clear chord: got %v", bound)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatalf("Conflict -> Cleared left conflict badge visible: access=%+v", tt.AccessAll())
+	}
+	if tt.FramePending() {
+		tt.Frame()
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatal("Conflict -> Cleared badge reappeared on settled frame")
 	}
 }
