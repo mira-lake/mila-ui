@@ -15,25 +15,65 @@ type barTooltipOwnerKey struct {
 }
 
 type barTooltipState struct {
-	hasGrace   bool
-	graceIndex int
-	graceKey   barSegmentKey
-	leaveGrace overlay.LeaveGrace
-	showing    bool
-	exitUntil  time.Time
-	dismissed  barSegmentKey
-	hasDismiss bool
-	lastKey    barSegmentKey
-	hasLast    bool
+	hasGrace      bool
+	graceIndex    int
+	graceKey      barSegmentKey
+	graceMatchSeg bool
+	graceSeg      BarSegment
+	leaveGrace    overlay.LeaveGrace
+	showing       bool
+	exitUntil     time.Time
+	dismissed     barSegmentKey
+	hasDismiss    bool
+	lastKey       barSegmentKey
+	hasLast       bool
 }
 
 func (s *barTooltipState) reset() {
 	s.hasGrace = false
 	s.graceIndex = -1
 	s.graceKey = barSegmentKey{}
+	s.graceMatchSeg = false
+	s.graceSeg = BarSegment{}
 	s.leaveGrace.Reset()
 	s.showing = false
 	s.exitUntil = time.Time{}
+}
+
+func (s *barTooltipState) clearGrace() {
+	s.hasGrace = false
+	s.graceIndex = -1
+	s.graceKey = barSegmentKey{}
+	s.graceMatchSeg = false
+	s.graceSeg = BarSegment{}
+	s.leaveGrace.Reset()
+}
+
+func barSegmentIDAmbiguous(segments []BarSegment, id string) bool {
+	if id == "" {
+		return true
+	}
+	seen := 0
+	for _, seg := range segments {
+		if seg.ID == id {
+			seen++
+			if seen > 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func barTooltipAnchorX(geom barGeometry, plotW float32, active, count int, rtl bool) float32 {
+	if geom.count == count {
+		return geom.centerX(active)
+	}
+	slot := active
+	if rtl {
+		slot = count - 1 - active
+	}
+	return plotW * (float32(slot) + .5) / float32(max(1, count))
 }
 
 func barSegmentLabel(c *ui.Context, seg BarSegment, index int) string {
@@ -78,32 +118,32 @@ func (s *barTooltipState) render(
 		s.hasGrace = true
 		s.graceIndex = active
 		s.graceKey = keys[active]
+		s.graceMatchSeg = barSegmentIDAmbiguous(segments, segments[active].ID)
+		if s.graceMatchSeg {
+			s.graceSeg = segments[active]
+		} else {
+			s.graceSeg = BarSegment{}
+		}
 		s.leaveGrace.Reset()
 	}
 	if focusIdx >= 0 && focusIdx < len(segments) && (keyboardMode || active < 0) {
 		active = focusIdx
-		s.hasGrace = false
-		s.graceIndex = -1
-		s.graceKey = barSegmentKey{}
-		s.leaveGrace.Reset()
+		s.clearGrace()
 	} else if active < 0 && s.hasGrace {
-		if s.graceIndex >= 0 && s.graceIndex < len(segments) && s.graceIndex < len(keys) && keys[s.graceIndex] == s.graceKey {
+		sameSource := s.graceIndex >= 0 && s.graceIndex < len(segments) && s.graceIndex < len(keys) &&
+			keys[s.graceIndex] == s.graceKey &&
+			(!s.graceMatchSeg || segments[s.graceIndex] == s.graceSeg)
+		if sameSource {
 			if s.leaveGrace.Hold(c, now, overlay.HoverPreviewCloseDelay) {
 				active = s.graceIndex
 			} else {
-				s.hasGrace = false
-				s.graceIndex = -1
-				s.graceKey = barSegmentKey{}
-				s.leaveGrace.Reset()
+				s.clearGrace()
 			}
 		} else {
 			s.reset()
 		}
 	} else if active < 0 {
-		s.hasGrace = false
-		s.graceIndex = -1
-		s.graceKey = barSegmentKey{}
-		s.leaveGrace.Reset()
+		s.clearGrace()
 	}
 
 	var activeKey barSegmentKey
@@ -139,11 +179,7 @@ func (s *barTooltipState) render(
 		resolved := table.lookup(seg.Status)
 		periodLabel := barSegmentLabel(c, seg, active)
 
-		anchorX := geom.centerX(active)
-		if geom.count != len(segments) {
-			b := plot.LayoutBounds()
-			anchorX = b.W * (float32(active) + .5) / float32(max(1, len(segments)))
-		}
+		anchorX := barTooltipAnchorX(geom, plot.LayoutBounds().W, active, len(segments), c.Direction() == ui.RightToLeft)
 		var anchor ui.Element
 		plot.Children(func() {
 			anchor = ui.Box(c.Key("bar-tooltip-anchor")).Absolute().Size(0, 0).Left(anchorX).Top(0).IgnoreInput(true).AccessHidden(true)

@@ -205,14 +205,94 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 	}
 }
 
+func TestBarNonIntegerDPRBuildDrawGeometryConsistency(t *testing.T) {
+	makeSegs := func(n int) []status.BarSegment {
+		out := make([]status.BarSegment, n)
+		for i := range n {
+			out[i] = status.BarSegment{
+				ID:          "s-" + string(rune('a'+i)),
+				Label:       "P" + string(rune('0'+i)),
+				Status:      status.BarOperational,
+				Description: "Slot " + string(rune('0'+i)),
+			}
+		}
+		return out
+	}
+
+	const scale = float32(1.5)
+	segs := makeSegs(5)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Padding(20, 20, 20, 20.5).Children(func() {
+			c.Key("bar")
+			status.Bar(c, status.BarOptions{
+				Label:        "DPRBar",
+				Segments:     segs,
+				ReduceMotion: true,
+			})
+		})
+	}, 361, 160)
+	tt.SetLocale("en")
+	tt.SetScale(scale)
+	tt.Move(2, 2)
+	tt.Frame()
+
+	findPlot := func() ui.AccessInfo {
+		t.Helper()
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleGroup && strings.HasPrefix(node.Name, "DPRBar") {
+				return node
+			}
+		}
+		t.Fatal("missing DPRBar plot")
+		return ui.AccessInfo{}
+	}
+	plot := findPlot()
+
+	// Compute the exact 1.5x device-pixel geometry for 10 segments on plot.Bounds.
+	n := 10
+	left := float32(math.Ceil(float64(plot.Bounds.X * scale)))
+	right := float32(math.Floor(float64((plot.Bounds.X + plot.Bounds.W) * scale)))
+	totalPx := right - left
+	gapPx := float32(math.Round(float64(theme.SpaceHairline * scale)))
+	barW := (totalPx - float32(n-1)*gapPx) / float32(n) / scale
+	gap := gapPx / scale
+	step := barW + gap
+	originX := left/scale - plot.Bounds.X
+
+	// Place pointer right inside slot 6 (close to its leading edge) while 5 segments are mounted,
+	// then grow segments 5 -> 10 without moving the pointer.
+	wantSlot := 6
+	slotCenterLocal := originX + float32(wantSlot)*step + barW/2
+	probeLocalX := originX + float32(wantSlot)*step + barW*0.15
+	tt.Move(plot.Bounds.X+probeLocalX, plot.Bounds.Y+plot.Bounds.H*0.5)
+	tt.Frame()
+
+	segs = makeSegs(n)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("1.5x DPR bar must settle cleanly after same-frame segment count change")
+	}
+
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || !strings.Contains(tip.Name, "Slot 6") {
+		t.Fatalf("expected 1.5x DPR stationary pointer to hit Slot 6 after 5->10 change; ok=%v name=%q", ok, tip.Name)
+	}
+	wantWindowX := plot.Bounds.X + slotCenterLocal
+	tipCenterX := tip.Bounds.X + tip.Bounds.W/2
+	if math.Abs(float64(tipCenterX-wantWindowX)) > float64(step) {
+		t.Fatalf("1.5x DPR tooltip center=%.1f drifted from painted Slot 6 center=%.1f (step=%.1f)", tipCenterX, wantWindowX, step)
+	}
+}
+
 func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	segs := sampleBarSegments()
 
-	// 1. Rebinding Inspection from inspA to inspB releases inspA hover without breaking winTip.
+	// 1. Rebinding Inspection from inspA to inspB releases inspA highlight and transfers
+	// bar hover to inspB without disrupting winTip.
 	var inspA, inspB status.BarInspection
 	curInsp := &inspA
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(20).Gap(10).Children(func() {
+		ui.Column(c).FillWidth().Padding(90, 20, 20, 20).Gap(10).Children(func() {
 			c.Key("bar")
 			status.Bar(c, status.BarOptions{
 				Label:        "RebindBar",
@@ -225,8 +305,13 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 				Inspection:   &inspA,
 				ReduceMotion: true,
 			})
+			c.Key("legB")
+			status.BarLegend(c, status.BarLegendOptions{
+				Inspection:   &inspB,
+				ReduceMotion: true,
+			})
 		})
-	}, 520, 200)
+	}, 520, 320)
 	tt.SetLocale("en")
 	tt.Move(2, 2)
 	tt.Frame()
@@ -235,23 +320,60 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	if !ok {
 		t.Fatal("missing RebindBar")
 	}
-	// Hover slot 2 (Outage).
+	var outagePills []ui.AccessInfo
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleToggleButton && node.Name == "Outage" {
+			outagePills = append(outagePills, node)
+		}
+	}
+	if len(outagePills) != 2 {
+		t.Fatalf("expected 2 Outage legend pills (legA and legB), got %d", len(outagePills))
+	}
+	legAPill, legBPill := outagePills[0], outagePills[1]
+	baseLegA := samplePlotRegion(tt, legAPill.Bounds, 0, 1)
+	baseLegB := samplePlotRegion(tt, legBPill.Bounds, 0, 1)
+
+	// Hover slot 2 (Outage): legA highlights, legB stays at baseline.
 	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, plot.Bounds.Y+plot.Bounds.H*0.5)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
-		t.Fatal("expected tooltip while hovering RebindBar")
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "Upstream timeout") {
+		t.Fatalf("expected Outage tooltip while hovering RebindBar; ok=%v name=%q", ok, tip.Name)
+	}
+	if bytes.Equal(baseLegA, samplePlotRegion(tt, legAPill.Bounds, 0, 1)) {
+		t.Fatal("expected legA Outage pill to illuminate while hovering RebindBar bound to inspA")
+	}
+	if !bytes.Equal(baseLegB, samplePlotRegion(tt, legBPill.Bounds, 0, 1)) {
+		t.Fatal("expected legB Outage pill to stay unhighlighted while RebindBar is bound to inspA")
 	}
 
-	// Switch bar to inspB while still hovered: inspA must release the owner, tooltip stays valid.
+	// Switch bar to inspB while still hovered: legA clears old highlight, legB illuminates, tooltip stays valid.
 	curInsp = &inspB
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
-		t.Fatal("rebinding Inspection must not break window tooltip tracking")
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "Upstream timeout") {
+		t.Fatalf("rebinding Inspection must keep Outage tooltip valid; ok=%v name=%q", ok, tip.Name)
 	}
-	// Verify inspA has no lingering bar hover by hovering legend item on inspA or checking active state.
+	if !bytes.Equal(baseLegA, samplePlotRegion(tt, legAPill.Bounds, 0, 1)) {
+		t.Fatal("rebinding RebindBar away from inspA must clear legA Outage highlight")
+	}
+	if bytes.Equal(baseLegB, samplePlotRegion(tt, legBPill.Bounds, 0, 1)) {
+		t.Fatal("rebinding RebindBar to inspB must illuminate legB Outage pill")
+	}
+
+	// Confirm inspB now controls spotlight on RebindBar while inspA no longer affects it.
 	tt.Move(2, 2)
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
+	barBaseLeft := samplePlotRegion(tt, plot.Bounds, 0.02, 0.18)
+	inspA.SetPinned(status.BarOutage)
+	tt.Frame()
+	if !bytes.Equal(barBaseLeft, samplePlotRegion(tt, plot.Bounds, 0.02, 0.18)) {
+		t.Fatal("old inspA pin must not spotlight RebindBar after rebinding to inspB")
+	}
+	inspB.SetPinned(status.BarOutage)
+	tt.Frame()
+	if bytes.Equal(barBaseLeft, samplePlotRegion(tt, plot.Bounds, 0.02, 0.18)) {
+		t.Fatal("new inspB pin must spotlight RebindBar after rebinding")
+	}
 
 	// 2. Unmounting BarLegend while hovered must invalidate on the unmount frame and
 	// immediately restore the connected Bar (both instant under ReduceMotion and
@@ -400,7 +522,16 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	}
 
 	// 4. Same-frame remount under a fresh key: BarOne mounts cleanly under a new key while
-	// old key retires, without breaking BarTwo or leaving stale tooltips.
+	// old key retires, preserving a single valid tooltip with expected content.
+	collectTooltips := func(tester *ui.Tester) []string {
+		var out []string
+		for _, node := range tester.AccessAll() {
+			if node.Role == ui.RoleTooltip {
+				out = append(out, node.Name)
+			}
+		}
+		return out
+	}
 	sharedTT.Move(2, 2)
 	sharedTT.Advance(250 * time.Millisecond)
 	sharedTT.Frame()
@@ -413,13 +544,13 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	}
 	sharedTT.Move(b1Remount.Bounds.X+b1Remount.Bounds.W*0.5, b1Remount.Bounds.Y+b1Remount.Bounds.H*0.5)
 	sharedTT.Frame()
-	if _, ok := sharedTT.AccessByRole(ui.RoleTooltip, ""); !ok {
-		t.Fatal("expected tooltip on BarOne before same-frame remount")
+	if tips := collectTooltips(sharedTT); len(tips) != 1 || !strings.Contains(tips[0], "Upstream timeout") {
+		t.Fatalf("expected single Outage tooltip on BarOne before same-frame remount; tips=%v", tips)
 	}
 	barKey = "slot-c"
 	sharedTT.Frame()
-	if _, ok := sharedTT.AccessByRole(ui.RoleTooltip, ""); !ok {
-		t.Fatal("expected BarOne to stay interactive after same-frame key remount")
+	if tips := collectTooltips(sharedTT); len(tips) != 1 || !strings.Contains(tips[0], "Upstream timeout") {
+		t.Fatalf("expected single Outage tooltip on BarOne after same-frame remount; tips=%v", tips)
 	}
 }
 
@@ -515,6 +646,80 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("changing duplicate-ID occurrence during leave grace must close tooltip, got %q", tip.Name)
 	}
+
+	// 3b. Duplicate IDs swapped in place ([dup(A), dup(B), end] -> [dup(B), dup(A), end]):
+	// same (id, occurrence) key at index 1 now holds a different segment, so leave grace must close immediately.
+	segs = []status.BarSegment{
+		{ID: "dup", Label: "10:00", Status: status.BarOperational, Description: "DupA"},
+		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupB"},
+		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
+	}
+	tt.Frame()
+	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "DupB") {
+		t.Fatalf("expected DupB tooltip on hover; ok=%v name=%q", ok, tip.Name)
+	}
+	tt.Move(2, 2)
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "DupB") {
+		t.Fatalf("expected DupB tooltip to persist during leave grace before swap; ok=%v name=%q", ok, tip.Name)
+	}
+	segs = []status.BarSegment{
+		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupB"},
+		{ID: "dup", Label: "10:00", Status: status.BarOperational, Description: "DupA"},
+		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
+	}
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatalf("swapping duplicate-ID segments in place during leave grace must close tooltip, got %q", tip.Name)
+	}
+
+	// 3c. Empty IDs swapped in place during leave grace must also close immediately.
+	segs = []status.BarSegment{
+		{ID: "", Label: "10:00", Status: status.BarOperational, Description: "EmptyA"},
+		{ID: "", Label: "10:10", Status: status.BarDegraded, Description: "EmptyB"},
+		{ID: "", Label: "10:20", Status: status.BarOutage, Description: "EmptyC"},
+	}
+	tt.Frame()
+	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "EmptyB") {
+		t.Fatalf("expected EmptyB tooltip on hover; ok=%v name=%q", ok, tip.Name)
+	}
+	tt.Move(2, 2)
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "EmptyB") {
+		t.Fatalf("expected EmptyB tooltip to persist during leave grace before swap; ok=%v name=%q", ok, tip.Name)
+	}
+	segs = []status.BarSegment{
+		{ID: "", Label: "10:10", Status: status.BarDegraded, Description: "EmptyB"},
+		{ID: "", Label: "10:00", Status: status.BarOperational, Description: "EmptyA"},
+		{ID: "", Label: "10:20", Status: status.BarOutage, Description: "EmptyC"},
+	}
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatalf("swapping empty-ID segments in place during leave grace must close tooltip, got %q", tip.Name)
+	}
+
+	// 3d. Unique non-empty ID refreshed in place during leave grace remains visible with updated content.
+	segs = []status.BarSegment{
+		{ID: "u0", Label: "10:00", Status: status.BarOperational, Description: "U0"},
+		{ID: "u1", Label: "10:10", Status: status.BarDegraded, Description: "BeforeRefresh"},
+		{ID: "u2", Label: "10:20", Status: status.BarOutage, Description: "U2"},
+	}
+	tt.Frame()
+	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.Frame()
+	tt.Move(2, 2)
+	tt.Frame()
+	segs[1].Description = "AfterRefresh"
+	tt.Frame()
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "AfterRefresh") {
+		t.Fatalf("refreshing unique-ID segment in place during leave grace should keep updated tooltip; ok=%v name=%q", ok, tip.Name)
+	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
 
 	// 4. Normal leave grace without source mutation closes cleanly after grace expires.
 	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)

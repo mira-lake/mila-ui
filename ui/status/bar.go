@@ -1,6 +1,8 @@
 package status
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -36,6 +38,7 @@ type barLocal struct {
 	filter            barFilterMotion
 	tooltip           barTooltipState
 	geom              barGeometry
+	lastScale         float32
 	targets           []ui.Color
 	statuses          []BarStatusID
 	keyboardIndex     int
@@ -192,8 +195,20 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		}
 
 		pb := plot.LayoutBounds()
-		if !local.geom.matches(pb.W, pb.H, n, visualH, rtl) {
-			local.geom = computeBarGeometry(ui.Rect{X: 0, Y: 0, W: pb.W, H: pb.H}, 1, n, visualH, rtl)
+		var plotRect ui.Rect
+		if pb.W > 0 && pb.H > 0 {
+			pwx, pwy := plot.LocalToWindow(0, 0)
+			plotRect = ui.Rect{X: pwx, Y: pwy, W: pb.W, H: pb.H}
+			winTip.setBar(ownerID, plotRect, available)
+		} else {
+			winTip.setBar(ownerID, ui.Rect{}, false)
+		}
+		scale := local.lastScale
+		if scale <= 0 {
+			scale = 1
+		}
+		if !local.geom.matches(plotRect.X, plotRect.W, plotRect.H, scale, n, visualH, rtl) {
+			local.geom = computeBarGeometry(plotRect, scale, n, visualH, rtl)
 		}
 		geom := local.geom
 
@@ -257,16 +272,13 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			}
 		})
 
-		if pb.W > 0 && pb.H > 0 {
-			pwx, pwy := plot.LocalToWindow(0, 0)
-			winTip.setBar(ownerID, ui.Rect{X: pwx, Y: pwy, W: pb.W, H: pb.H}, available)
-		} else {
-			winTip.setBar(ownerID, ui.Rect{}, false)
-		}
-
 		hoverIdx := -1
+		pointerOver := false
+		var pointerLocalX, pointerLocalY float32
 		if available {
 			if px, py, over := plot.PointerPosition(); over {
+				pointerOver = true
+				pointerLocalX, pointerLocalY = px, py
 				hoverIdx = geom.at(px, py)
 			}
 		}
@@ -358,6 +370,10 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			o.Segments, local.colors.keys, table,
 			tipHoverIdx, tipFocusIdx, local.keyboardMode, available, reduced,
 		)
+		var buildAnchorX float32
+		if activeTooltipIdx >= 0 {
+			buildAnchorX = barTooltipAnchorX(geom, pb.W, activeTooltipIdx, n, rtl)
+		}
 		if (!available || (hoverIdx < 0 && focusIdx < 0 && activeTooltipIdx < 0 && !local.tooltip.showing)) && winTip.preferOwner == ownerID {
 			winTip.preferOwner = 0
 			c.Invalidate()
@@ -426,9 +442,20 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			if !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
 			}
-			geom := computeBarGeometry(r, p.Scale(), n, visualH, rtl)
-			local.geom = geom
-			if geom.count == 0 {
+			drawScale := p.Scale()
+			if drawScale > 0 {
+				local.lastScale = drawScale
+			}
+			drawGeom := computeBarGeometry(r, drawScale, n, visualH, rtl)
+			local.geom = drawGeom
+			if available {
+				hoverMismatch := pointerOver && drawGeom.at(pointerLocalX, pointerLocalY) != hoverIdx
+				anchorMismatch := activeTooltipIdx >= 0 && math.Abs(float64(barTooltipAnchorX(drawGeom, r.W, activeTooltipIdx, n, rtl)-buildAnchorX)) > 0.25
+				if hoverMismatch || anchorMismatch {
+					services.Invalidate()
+				}
+			}
+			if drawGeom.count == 0 {
 				return
 			}
 
@@ -440,7 +467,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			animating := !effReduced && (colorProg < 1 || local.filter.animating(paintNow, effReduced))
 
 			for i := 0; i < n; i++ {
-				box := geom.rect(i)
+				box := drawGeom.rect(i)
 				if !paintutil.VisibleOverlap(box, p.Visible()) {
 					continue
 				}
@@ -464,7 +491,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 						col = local.colors.colorAt(i, colorProg).Mix(dimBackdrop, .28*filterAmt)
 					}
 				}
-				rad := min(geom.radius, min(box.W/2, box.H/2))
+				rad := min(drawGeom.radius, min(box.W/2, box.H/2))
 				p.Fill(box, col, rad)
 
 				if isActive && highContrast && box.W >= 3 {

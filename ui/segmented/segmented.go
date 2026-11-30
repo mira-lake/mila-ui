@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -71,6 +72,10 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		group.FillWidth()
 	}
 	owner := ui.Local(group, "mila-segmented-motion", func() segmentedMotionOwner { return segmentedMotionOwner{} })
+	groupWatch := paintutil.BindDisabledWatch(c, group)
+	group.Draw(func(_ *ui.Painter, _ ui.Rect) {
+		groupWatch.Sample(c, &owner.lateDisabled)
+	})
 	padding, fontSize := segmentedItemMetrics(o.Size)
 	style := segmentedMeasureStyle{
 		font:     ui.Font{Family: t.Font, Size: fontSize, Weight: segmentedFontWeight, Lang: c.Locale()},
@@ -95,7 +100,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	wrap := owner.shouldWrap(availW, planOpts)
 	services := c.Services()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	still := reduced || groupDisabled || c.WindowHidden() || !c.WindowActive()
+	still := reduced || groupDisabled || owner.lateDisabled || c.WindowHidden() || !c.WindowActive()
 	group.Children(func() {
 		c.Key("choices")
 		choices := segmentedTrack(c, o, wrap)
@@ -233,6 +238,7 @@ type segmentedPlanOptions struct {
 }
 
 type segmentedMotionOwner struct {
+	lateDisabled     bool
 	hasStyle         bool
 	style            segmentedMeasureStyle
 	items            []segmentedMinWidthItem

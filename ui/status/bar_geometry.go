@@ -9,8 +9,10 @@ import (
 
 type barGeometry struct {
 	x, y, w, h   float32
+	rawX         float32
 	rawW, rawH   float32
 	visualH      float32
+	scale        float32
 	originX      float32
 	barY, barH   float32
 	barW, gap    float32
@@ -20,8 +22,10 @@ type barGeometry struct {
 	rtl          bool
 }
 
-func (g barGeometry) matches(w, h float32, count int, visualH float32, rtl bool) bool {
-	return g.count == count && g.rtl == rtl && g.rawW == w && g.rawH == h && g.visualH == visualH
+func (g barGeometry) matches(x, w, h, scale float32, count int, visualH float32, rtl bool) bool {
+	return g.count == count && g.rtl == rtl &&
+		g.rawX == x && g.rawW == w && g.rawH == h &&
+		g.visualH == visualH && g.scale == scale
 }
 
 func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rtl bool) barGeometry {
@@ -70,9 +74,11 @@ func computeBarGeometry(r ui.Rect, scale float32, count int, visualH float32, rt
 		y:         r.Y,
 		w:         totalW,
 		h:         r.H,
+		rawX:      r.X,
 		rawW:      r.W,
 		rawH:      r.H,
 		visualH:   visualH,
+		scale:     scale,
 		originX:   left/scale - r.X,
 		barY:      barY,
 		barH:      effH,

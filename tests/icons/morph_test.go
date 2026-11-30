@@ -648,29 +648,42 @@ func TestMorphThemesDPIAndCheckmarkContrast(t *testing.T) {
 				if changed < 10 || maxDelta < 180 {
 					t.Fatalf("%s: checkmark not clearly visible (changed=%d maxDelta=%d)", tc.name, changed, maxDelta)
 				}
-				// Verify fallback picked the higher-contrast pole (white for dark ink, black for light ink).
-				var extreme uint8
-				if tc.wantMax {
-					extreme = 0
-					for y := 6; y < 18; y++ {
-						for x := 6; x < 18; x++ {
-							p := checkOn.RGBAAt(x, y)
-							extreme = max(extreme, p.R)
+				// Inspect only the actual checkmark stroke pixels (pixels inside the solid
+				// checkbox interior that diverge from solidBox) so dark outer background pixels
+				// can never produce a false positive on the light-ink dark-mark check.
+				absDelta := func(a, b uint8) int {
+					if a > b {
+						return int(a - b)
+					}
+					return int(b - a)
+				}
+				strokeCount := 0
+				strokeMinR := uint8(255)
+				strokeMaxR := uint8(0)
+				for y := 6; y < 18; y++ {
+					for x := 6; x < 18; x++ {
+						p := checkOn.RGBAAt(x, y)
+						s := solidBox.RGBAAt(x, y)
+						dr := absDelta(p.R, s.R)
+						dg := absDelta(p.G, s.G)
+						db := absDelta(p.B, s.B)
+						if max(dr, max(dg, db)) >= 100 {
+							strokeCount++
+							strokeMinR = min(strokeMinR, p.R)
+							strokeMaxR = max(strokeMaxR, p.R)
 						}
 					}
-					if extreme < 220 {
-						t.Fatalf("%s: expected white fallback checkmark (R>=220), got max R=%d", tc.name, extreme)
+				}
+				if strokeCount < 10 {
+					t.Fatalf("%s: expected >= 10 high-contrast checkmark stroke pixels, got %d", tc.name, strokeCount)
+				}
+				if tc.wantMax {
+					if strokeMaxR < 220 {
+						t.Fatalf("%s: expected light fallback checkmark stroke (max R>=220), got max R=%d", tc.name, strokeMaxR)
 					}
 				} else {
-					extreme = 255
-					for y := 6; y < 18; y++ {
-						for x := 6; x < 18; x++ {
-							p := checkOn.RGBAAt(x, y)
-							extreme = min(extreme, p.R)
-						}
-					}
-					if extreme > 35 {
-						t.Fatalf("%s: expected black fallback checkmark (R<=35), got min R=%d", tc.name, extreme)
+					if strokeMinR > 35 || strokeMaxR >= 200 {
+						t.Fatalf("%s: expected dark fallback checkmark stroke (min R<=35, max R<200), got R in [%d, %d]", tc.name, strokeMinR, strokeMaxR)
 					}
 				}
 			})
