@@ -22,10 +22,20 @@ type SliderEdit struct {
 // Preview returns the current preview for value, falling back to value when
 // the caller has replaced the committed value.
 func (s *SliderEdit) Preview(value float64) float64 {
-	if s != nil && s.draft != nil && s.base == value {
+	if s != nil && s.draft != nil && s.source != nil && s.base == value {
 		return *s.draft
 	}
 	return value
+}
+
+// PreviewTint returns the active drag preview for a TintRow bound to this edit,
+// falling back to tint when no drag draft differs from the committed tint or
+// when the caller has replaced the committed tint externally.
+func (s *SliderEdit) PreviewTint(tint theme.Tint) theme.Tint {
+	if s != nil && s.draft != nil && s.tintSrc != nil && s.tintBase == tint && *s.draft != s.base {
+		return theme.TintPercent(float32(*s.draft))
+	}
+	return tint
 }
 
 // ElasticSlider builds a slider that writes to value only when the edit
@@ -37,6 +47,7 @@ func (s *SliderEdit) ElasticSlider(c *ui.Context, value *float64, lo, hi float64
 	}
 
 	if s.source != value || s.base != *value {
+		s.tintSrc = nil
 		s.source, s.base = value, *value
 		s.draft = new(float64)
 		*s.draft = *value

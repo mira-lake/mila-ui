@@ -13,7 +13,8 @@ import (
 // TintRowOptions configures a standardized semantic color concentration row
 // bound directly to a caller-owned *theme.Tint. When Global is false, an unset
 // tint follows the active appearance's DefaultTint and shows a localized
-// "Follow global" readout; dragging writes an explicit percentage and Reset
+// "Follow global" readout; live drag previews are observed through
+// SliderEdit.PreviewTint while *tint is written only on commit, and Reset
 // clears *tint back to the zero value. When Global is true, an unset tint
 // tracks DefaultTagTintPercent (40%) and displays a localized "Default 40%"
 // readout.
@@ -94,21 +95,19 @@ func renderTintRow(c *ui.Context, surface SectionSurface, nested bool, edit *Sli
 		inheritedPct = tintPercentFloat64(tok.DefaultTint)
 	}
 
-	var draft *float64
-	if edit != nil {
-		draft = edit.syncTint(tint, inheritedPct)
+	col, disabled, sampleDisabled := buildStackedRowShell(c, surface, nested, o.Disabled)
+	activeEdit := edit
+	if activeEdit == nil {
+		activeEdit = ui.Local(col, "tint-edit", func() SliderEdit { return SliderEdit{} })
 	}
-	livePct := inheritedPct
-	if draft != nil {
-		livePct = *draft
-	} else if tint.IsSet() {
-		livePct = tintPercentFloat64(*tint)
-	}
+	draft := activeEdit.syncTint(tint, inheritedPct)
+	curBase := *tint
+	previewTint := activeEdit.PreviewTint(curBase)
 
-	shown := int(math.Round(livePct))
+	shown := int(math.Round(*draft))
 	var valueText string
 	switch {
-	case tint.IsSet():
+	case previewTint.IsSet():
 		valueText = fmt.Sprintf("%d%%", shown)
 	case o.Global:
 		valueText = i18nui.Text(c, "settingsTintDefault", map[string]any{"pct": shown})
@@ -118,34 +117,31 @@ func renderTintRow(c *ui.Context, surface SectionSurface, nested bool, edit *Sli
 
 	onReset := func() {
 		*tint = theme.Tint{}
-		if edit != nil {
-			edit.draft = nil
-			edit.tintBase = theme.Tint{}
-			edit.tintRef = inheritedPct
-		}
+		activeEdit.draft = nil
+		activeEdit.tintBase = theme.Tint{}
+		activeEdit.tintRef = inheritedPct
 		if o.OnReset != nil {
 			o.OnReset()
 		}
 	}
 
-	return renderStackedRow(c, surface, nested, StackedRowOptions{
+	midPct := int(math.Round(inheritedPct))
+	midText := i18nui.Text(c, "settingsTintDefault", map[string]any{"pct": midPct})
+	if !o.Global && midPct != int(math.Round(float64(theme.DefaultTagTintPercent))) {
+		midText = i18nui.Text(c, "settingsTintFollowGlobal", map[string]any{"pct": midPct})
+	}
+
+	return populateStackedRow(c, col, surface, nested, StackedRowOptions{
 		Title:       title,
 		Description: o.Description,
 		Leading:     o.Leading,
 		Value:       valueText,
-		Modified:    tint.IsSet(),
+		Modified:    curBase.IsSet(),
 		ResetLabel:  o.ResetLabel,
 		OnReset:     onReset,
 		Disabled:    o.Disabled,
-	}, func() {
-		activeEdit := edit
-		activeDraft := draft
-		if activeEdit == nil {
-			holder := ui.Box(c.Key("tint-edit-host")).Absolute().Size(0, 0).PassThrough().AccessHidden(true)
-			activeEdit = ui.Local(holder, "tint-edit", func() SliderEdit { return SliderEdit{} })
-			activeDraft = activeEdit.syncTint(tint, inheritedPct)
-		}
-		curEdit, curDraft := activeEdit, activeDraft
+	}, disabled, sampleDisabled, func() {
+		curEdit, curDraft := activeEdit, draft
 		slider.ElasticSlider(c.Key("tint-slider"), curDraft, 0, 100, slider.ElasticSliderOptions{
 			Label:    title,
 			Step:     step,
@@ -155,16 +151,12 @@ func renderTintRow(c *ui.Context, surface SectionSurface, nested bool, edit *Sli
 				if curEdit.draft != curDraft {
 					return
 				}
-				next := theme.TintPercent(float32(*curDraft))
-				*tint = next
-				curEdit.tintBase = next
-				curEdit.base = *curDraft
 				if o.OnChange != nil {
 					o.OnChange()
 				}
 			},
 			OnCommit: func() {
-				if curEdit.draft != curDraft {
+				if curEdit.draft != curDraft || *tint != curBase {
 					return
 				}
 				next := theme.TintPercent(float32(*curDraft))
@@ -178,13 +170,12 @@ func renderTintRow(c *ui.Context, surface SectionSurface, nested bool, edit *Sli
 		})
 		scaleRow := ui.Row(c.Key("tint-scale")).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center)
 		scaleInk := tok.Text.Muted
-		if o.Disabled || scaleRow.IsDisabled() {
+		if disabled {
 			scaleInk = tok.Disabled.Text
 		}
-		defaultPct := int(math.Round(float64(theme.DefaultTagTintPercent)))
 		scaleRow.Children(func() {
 			ui.Text(c, i18nui.Text(c, "settingsTintScaleMono", nil)).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-			ui.Text(c, i18nui.Text(c, "settingsTintDefault", map[string]any{"pct": defaultPct})).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+			ui.Text(c, midText).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
 			ui.Text(c, i18nui.Text(c, "settingsTintScaleVivid", nil)).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
 		})
 	})

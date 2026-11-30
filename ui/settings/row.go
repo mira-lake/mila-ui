@@ -213,12 +213,20 @@ func renderRowMetadata(c *ui.Context, tok *theme.Tokens, o RowOptions, labelWidt
 }
 
 func renderStackedRow(c *ui.Context, surface SectionSurface, nested bool, o StackedRowOptions, control func()) ui.Element {
+	col, disabled, sampleDisabled := buildStackedRowShell(c, surface, nested, o.Disabled)
+	return populateStackedRow(c, col, surface, nested, o, disabled, sampleDisabled, control)
+}
+
+func buildStackedRowShell(c *ui.Context, surface SectionSurface, nested, optDisabled bool) (ui.Element, bool, func(*ui.Painter, ui.Rect)) {
+	pv, phStart, phEnd := rowPadding(surface, nested)
+	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(10)
+	disabled, sampleDisabled := effectiveDisabled(c, col, optDisabled)
+	return col, disabled, sampleDisabled
+}
+
+func populateStackedRow(c *ui.Context, col ui.Element, surface SectionSurface, nested bool, o StackedRowOptions, disabled bool, sampleDisabled func(*ui.Painter, ui.Rect), control func()) ui.Element {
 	tok := theme.TokensOf(c)
 	black := tok.Mode == theme.AppearanceBlack
-	pv, phStart, phEnd := rowPadding(surface, nested)
-
-	col := ui.Column(c).FillWidth().MinWidth(0).Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(10)
-	disabled, sampleDisabled := effectiveDisabled(c, col, o.Disabled)
 	if !disabled && surface == SurfaceGrouped && !nested && !black && col.Hovered() {
 		col.Background(tok.Surface.Hover)
 	}

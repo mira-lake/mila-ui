@@ -93,7 +93,7 @@ func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bo
 	f.prepare(c.Now(), b, o.Style.Busy, still || availability.disabled)
 	var pace motion.FramePace
 	if !still && !availability.disabled {
-		pace = motion.PaceOf(c, motion.CadenceAmbient)
+		pace = motion.PaceOf(c, motion.CadenceAmbient).Cap(24)
 	}
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		if paintutil.VisibleOverlap(r, p.Visible()) {
