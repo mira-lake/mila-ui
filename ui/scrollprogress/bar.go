@@ -35,7 +35,8 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		Value(formatPercent(builtTarget)).
 		Disabled(o.Disabled)
 
-	disabled := o.Disabled || box.IsDisabled()
+	st := ui.Local(box, "scrollprogress-bar-state", func() barState { return barState{} })
+	disabled := o.Disabled || box.IsDisabled() || st.lateDisabled
 	canScrub := scrubRequested && builtScrollable && !disabled
 	hitSize := thickness
 	if canScrub {
@@ -46,7 +47,6 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	}
 	anchorBarEdge(box, pos, hitSize)
 
-	st := ui.Local(box, "scrollprogress-bar-state", func() barState { return barState{} })
 	rebound := st.spring.willRebind(o.Scroll, explicit)
 	if rebound {
 		st.glideTaken = false
@@ -72,8 +72,10 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 				px, py, _ := box.PointerPosition()
 				bounds := box.LayoutBounds()
 				if frac, ok := scrubFraction(px, py, bounds, pos, rtl); ok {
-					// Defer committing Scroll/OnSeek until Draw, where late
-					// ancestor Disabled/Hidden flags are settled on the completed tree.
+					// Defer committing Scroll/OnSeek until Draw so late ancestor
+					// Disabled/Hidden flags are settled on the completed tree.
+					// Draw clears pendingSeek on its first pass, so repeated
+					// paints of the same build never emit a duplicate seek.
 					st.pendingSeek = true
 					st.pendingFrac = frac
 				}
@@ -119,15 +121,21 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	onSeek := o.OnSeek
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		// Unconditionally sample the completed tree so clearing a late ancestor
+		// disable always updates st.lateDisabled and triggers a rebuild.
+		lateDis, _ := watch.Sample(c, &st.lateDisabled)
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		disabledNow := disabled || watch.Disabled(c)
+		disabledNow := disabled || lateDis
 		visible := paintutil.VisibleOverlap(r, p.Visible())
 		paintActive := !c.WindowHidden() && c.WindowActive() && visible
 		liveTarget, liveScrollable := resolveSource(scrollRef, progressVal, hasProgress)
 
 		scrubEligible := canScrub && !disabledNow && paintActive && liveScrollable && !st.dragCut
+		// Commit at most once per build: pendingSeek is cleared before seeking,
+		// and applyScrubSeek deduplicates unchanged scroll.Y / OnSeek fractions,
+		// so repeated Draw passes without a new build never perform a second seek.
 		if st.pendingSeek {
 			frac := st.pendingFrac
 			st.pendingSeek = false

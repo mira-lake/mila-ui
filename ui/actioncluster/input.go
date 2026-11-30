@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
 type resolvedItem struct {
@@ -129,24 +130,28 @@ func stepEnabledIndex(items []resolvedItem, current, delta int) int {
 }
 
 func fallbackLabels(c *ui.Context, label, closeLabel string) (string, string) {
-	isZH := false
-	if c != nil {
-		loc := strings.ToLower(strings.TrimSpace(c.Locale()))
-		isZH = strings.HasPrefix(loc, "zh")
-	}
 	if strings.TrimSpace(label) == "" {
-		if isZH {
-			label = "快捷操作"
-		} else {
-			label = "Quick actions"
-		}
+		label = resolveFallbackLabel(c, "actionClusterLabel")
 	}
 	if strings.TrimSpace(closeLabel) == "" {
-		if isZH {
-			closeLabel = "收起操作"
-		} else {
-			closeLabel = "Close actions"
-		}
+		closeLabel = resolveFallbackLabel(c, "actionClusterCloseLabel")
 	}
 	return label, closeLabel
+}
+
+func resolveFallbackLabel(c *ui.Context, key string) string {
+	if c != nil {
+		if loc := strings.TrimSpace(c.Locale()); loc != "" {
+			if strings.HasPrefix(strings.ToLower(loc), "zh") {
+				return i18n.Catalog.Format(loc, key, nil)
+			}
+			// Prefer any host-registered mila.* override matching the actual
+			// locale; fall back to English when lookup only reaches the
+			// library's zh-Hans source catalog.
+			if _, lang, ok := i18n.Catalog.Message(loc, key); ok && lang != i18n.Catalog.Source() {
+				return i18n.Catalog.Format(loc, key, nil)
+			}
+		}
+	}
+	return i18n.Catalog.Format("en", key, nil)
 }

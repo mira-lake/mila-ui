@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -523,5 +524,82 @@ func TestWorkbenchResizeSnapDoesNotSuppressNextToggleAndDropsEffectLayer(t *test
 	}
 	if got := countWorkbenchEffectLayers(t, rtVal); got != 0 {
 		t.Fatalf("mid-blur workbench snap to closed leaked %d MyGo effect layers, want 0", got)
+	}
+}
+
+func TestWorkbenchSlidingDividerTranslucentBorderAlpha(t *testing.T) {
+	base := *theme.Theme(true)
+	base.Background = ui.RGB(0, 0, 0)
+	base.Border = ui.Color{R: 255, G: 255, B: 255, A: 128}
+	customTheme := &base
+
+	navW, toolW := float32(200), float32(200)
+	toolClosed := true
+	var refState motion.PanelRevealState
+	var refOpacity float32
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(customTheme)
+		ui.Box(c).Fill().Background(ui.RGB(0, 0, 0)).Children(func() {
+			probe := ui.Box(c.Key("opacity-probe")).Absolute().Top(0).Left(0).Size(1, 1).PassThrough().IgnoreInput(true)
+			refFrame := refState.Step(c, probe, "ref-tool", !toolClosed, motion.PanelRevealStepOptions{
+				Edge: motion.PanelEdgeRight,
+			})
+			refOpacity = refFrame.Opacity
+
+			c.Key("wb")
+			split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{
+				Width:            600,
+				NavigationWidth:  &navW,
+				ToolWidth:        &toolW,
+				NavigationClosed: true,
+				ToolClosed:       toolClosed,
+			}, func() { ui.Box(c).Fill() }, func() { ui.Box(c).Fill() }, func() { ui.Box(c).Fill() }).FillHeight()
+		})
+	}, 600, 120)
+
+	tt.Frame()
+	toolClosed = false
+	tt.Frame()
+
+	// Advance until the reveal opacity is near 0.5 so a double-alpha bug would
+	// halve the divider brightness (~32 instead of ~64 on a pure black canvas).
+	foundMid := false
+	for range 30 {
+		tt.Advance(5 * time.Millisecond)
+		if refOpacity >= 0.4 && refOpacity <= 0.65 {
+			foundMid = true
+			break
+		}
+	}
+	if !foundMid {
+		t.Fatalf("never observed mid-reveal opacity near 0.5 (last=%v)", refOpacity)
+	}
+
+	// Also paint a reference swatch using dividerColor.Alpha(refOpacity) on the
+	// same black canvas to compare exact composited brightness directly.
+	var wantSwatchR, doubleAlphaR uint8
+	ttSwatch := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(ui.RGB(0, 0, 0)).Draw(func(p *ui.Painter, _ ui.Rect) {
+			p.Fill(ui.Rect{X: 0, Y: 0, W: 10, H: 10}, customTheme.Border.Alpha(refOpacity), 0)
+			p.Fill(ui.Rect{X: 20, Y: 0, W: 10, H: 10}, customTheme.Border.Alpha(float32(customTheme.Border.A)/255*refOpacity), 0)
+		})
+	}, 40, 20)
+	wantSwatchR = ttSwatch.Image().RGBAAt(5, 5).R
+	doubleAlphaR = ttSwatch.Image().RGBAAt(25, 5).R
+
+	// Find the peak divider pixel along the horizontal midline.
+	img := tt.Image()
+	var peakR uint8
+	peakX := -1
+	for x := 0; x < 600; x++ {
+		if r := img.RGBAAt(x, 60).R; r > peakR {
+			peakR = r
+			peakX = x
+		}
+	}
+	if math.Abs(float64(peakR)-float64(wantSwatchR)) > 6 {
+		t.Fatalf("sliding translucent divider peak R=%d at x=%d opacity=%.3f, want ~%d (double-alpha=%d)",
+			peakR, peakX, refOpacity, wantSwatchR, doubleAlphaR)
 	}
 }

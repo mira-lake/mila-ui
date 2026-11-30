@@ -1,6 +1,10 @@
 package clustercore
 
-import "math"
+import (
+	"cmp"
+	"math"
+	"slices"
+)
 
 // Layout describes how secondary action circles arrange around the trigger.
 type Layout uint8
@@ -122,7 +126,6 @@ type LayoutSpec struct {
 	ViewportW    float64
 	ViewportH    float64
 	EdgeMargin   float64
-	RTL          bool
 }
 
 // ResolvedLayout contains the concrete layout mode, target offsets from the
@@ -176,7 +179,7 @@ func ResolveLayout(spec LayoutSpec) ResolvedLayout {
 		baseOrbit = minRadial
 	}
 
-	kind := pickLayout(req, n, r0, r1, baseOrbit, gap, anchor, vw, vh, margin, spec.RTL)
+	kind := pickLayout(req, n, r0, r1, baseOrbit, gap, anchor, vw, vh, margin)
 	orbit := effectiveOrbit(kind, n, r0, r1, baseOrbit, gap)
 	offsets := computeOffsets(kind, n, r0, r1, orbit, gap)
 	centers := offsetsToCenters(anchor, offsets)
@@ -289,7 +292,7 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 	minTrig := r0 + r1 + gap*0.5
 
 	candidates := make([]slot, 0, cols*rows)
-	fallback := make([]slot, 0, cols*rows)
+	fallback := make([]slot, 0, min(cols*rows, 16))
 	for row := range rows {
 		y := originY + float64(row)*step
 		if y > hiY+0.5 {
@@ -319,19 +322,17 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 		}
 	}
 
-	sortSlots := func(s []slot) {
-		for i := 1; i < len(s); i++ {
-			cur := s[i]
-			j := i - 1
-			for j >= 0 && s[j].score > cur.score {
-				s[j+1] = s[j]
-				j--
-			}
-			s[j+1] = cur
+	cmpSlot := func(a, b slot) int {
+		if c := cmp.Compare(a.score, b.score); c != 0 {
+			return c
 		}
+		if c := cmp.Compare(a.pt.Y, b.pt.Y); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.pt.X, b.pt.X)
 	}
-	sortSlots(candidates)
-	sortSlots(fallback)
+	slices.SortFunc(candidates, cmpSlot)
+	slices.SortFunc(fallback, cmpSlot)
 
 	out := make([]Point, 0, n)
 	for _, s := range candidates {
@@ -428,7 +429,7 @@ func orderReflowedPoints(kind Layout, pts []Point) {
 	}
 }
 
-func pickLayout(req Layout, n int, r0, r1, orbit, gap float64, anchor Point, vw, vh, margin float64, rtl bool) Layout {
+func pickLayout(req Layout, n int, r0, r1, orbit, gap float64, anchor Point, vw, vh, margin float64) Layout {
 	if n == 0 || vw <= 0 || vh <= 0 {
 		if req == LayoutAuto {
 			return LayoutFanUp
@@ -467,9 +468,6 @@ func pickLayout(req Layout, n int, r0, r1, orbit, gap float64, anchor Point, vw,
 		case nearLeft && rightRoom >= leftRoom:
 			return LayoutFanRight
 		default:
-			if rtl && rightRoom < leftRoom && topRoom < needCorner {
-				return LayoutFanLeft
-			}
 			return LayoutFanUp
 		}
 	}

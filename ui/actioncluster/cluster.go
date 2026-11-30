@@ -280,21 +280,16 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuil
 		ViewportW:     float64(winW),
 		ViewportH:     float64(winH),
 		EdgeMargin:    clusterEdgeMargin,
-		RTL:           c.Direction() == ui.RightToLeft,
 	})
 
 	st := cfg.st
 	isOpen := *cfg.open
 	openGen := st.openGen
 	isAnimating := st.motion.Animating()
+	paintInFlight := isAnimating || !isOpen
 	services := c.Services()
 	watch := paintutil.BindDisabledWatch(c, host)
 
-	// Extract a plain item slice once for paint callbacks.
-	rawItems := make([]Item, len(cfg.items))
-	for i, ri := range cfg.items {
-		rawItems[i] = ri.item
-	}
 	isLine := resolved.Kind.IsLine()
 	maxBridgeDist := (trigR + itemR) * bridgeReachMultiplier
 	// Ensure bridges detach cleanly before droplets reach their settled rest
@@ -392,7 +387,7 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuil
 		}
 
 		// Unified metaball liquid canvas.
-		paintOverlayCanvas(c, st, cfg, anchorCenter, trigR, itemR, resolved.Offsets, rawItems, isLine, maxBridgeDist, watch, services)
+		paintOverlayCanvas(c, st, cfg, anchorCenter, trigR, itemR, resolved.Offsets, isLine, maxBridgeDist, paintInFlight, watch, services)
 
 		if !isOpen {
 			return
@@ -427,9 +422,9 @@ func paintOverlayCanvas(
 	anchorCenter clustercore.Point,
 	trigR, itemR float64,
 	offsets []clustercore.Point,
-	rawItems []Item,
 	isLine bool,
 	maxBridgeDist float64,
+	paintInFlight bool,
 	watch paintutil.DisabledWatch,
 	services ui.Services,
 ) {
@@ -490,12 +485,12 @@ func paintOverlayCanvas(
 			curCircles,
 			curProg,
 			bridges,
-			rawItems,
+			cfg.items,
 			st.motion.Trigger.Value,
 			cfg.iconSize,
 			cfg.o.Icon,
 			cfg.o.CloseIcon,
-			st.motion.Animating(),
+			paintInFlight,
 		)
 	})
 }
@@ -601,7 +596,7 @@ func buildOverlayItems(
 				btn.OnClick(func() {
 					activateItem(idx)
 				})
-				if ri.hasShortcut && (scope.Shortcut(0, ri.shortcutKey) || scope.OverlayShortcut(0, ri.shortcutKey)) {
+				if ri.hasShortcut && !c.FocusTakesText() && (scope.Shortcut(0, ri.shortcutKey) || scope.OverlayShortcut(0, ri.shortcutKey)) {
 					st.pendingID = ri.key
 					st.pendingGen = openGen
 					scope.SetChanged()

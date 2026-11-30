@@ -139,14 +139,15 @@ func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveT
 }
 
 type barState struct {
-	spring      springState
-	hover       scalarSpring
-	scrubbing   bool
-	dragCut     bool
-	pendingSeek bool
-	pendingFrac float32
-	hasLastSeek bool
-	lastSeek    float32
-	glideTaken  bool
-	glideTarget float32
+	spring       springState
+	hover        scalarSpring
+	lateDisabled bool
+	scrubbing    bool
+	dragCut      bool
+	pendingSeek  bool
+	pendingFrac  float32
+	hasLastSeek  bool
+	lastSeek     float32
+	glideTaken   bool
+	glideTarget  float32
 }
