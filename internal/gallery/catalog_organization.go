@@ -102,6 +102,7 @@ var catalogModules = []catalogModule{
 	{"专业组件", "活动热力图", "activity-heatmap", strings.Fields("ActivityHeatmap-01 ActivityHeatmap-02 ActivityHeatmap-03 ActivityHeatmap-04 ActivityHeatmap-05 ActivityHeatmap-06")},
 	{"专业组件", "活动地形", "activity-terrain", strings.Fields("ActivityTerrain-01 ActivityTerrain-02 ActivityTerrain-03 ActivityTerrain-04")},
 	{"专业组件", "活动指示器", "activity-indicator", strings.Fields("ActivityIndicator-01 ActivityIndicator-02")},
+	{"专业组件", "服务状态条", "status-bar", strings.Fields("StatusBar-01")},
 	{"工作台与场景", "默认工作台布局", "workbench-layout", strings.Fields("ShellLayout-01")},
 	{"工作台与场景", "会话动作菜单", "session-action-menu", strings.Fields("SessionMenu-01 WorktreeMenu-01")},
 	{"工作台与场景", "会话信息面板", "session-info-panel", strings.Fields("ThreadInfo-01")},
@@ -125,6 +126,7 @@ var catalogModules = []catalogModule{
 	{"AI 组件", "AI 输入框", "composer", strings.Fields("Composer-01 Composer-02 Composer-03 Composer-04 Composer-05 Composer-06 Composer-07 Composer-08")},
 	{"AI 组件", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02 ModelSelector-03")},
 	{"AI 组件", "订阅水池", "quota-pool", strings.Fields("QuotaPool-01 QuotaPool-02 QuotaPool-03 QuotaPool-04")},
+	{"AI 组件", "机器视图", "machine-view", strings.Fields("MachineView-01")},
 }
 
 func organizedNavigationModules() map[string][]string {

@@ -2121,5 +2121,144 @@
   "@compareLabel": {
     "description": "Default accessible label for a horizontal before/after comparison slider."
   },
-  "worktreeMenuViewDiff": "查看改动"
+  "worktreeMenuViewDiff": "查看改动",
+  "statusBarLabel": "服务状态历史",
+  "@statusBarLabel": {
+    "description": "Default accessible label for a discrete service status history bar."
+  },
+  "statusBarEmpty": "暂无状态记录",
+  "@statusBarEmpty": {
+    "description": "Fallback text shown when a status history bar has no segments."
+  },
+  "statusBarOperational": "正常",
+  "@statusBarOperational": {
+    "description": "Default label for the operational status bar category."
+  },
+  "statusBarDegraded": "降级",
+  "@statusBarDegraded": {
+    "description": "Default label for the degraded status bar category."
+  },
+  "statusBarOutage": "中断",
+  "@statusBarOutage": {
+    "description": "Default label for the outage status bar category."
+  },
+  "statusBarMaintenance": "维护",
+  "@statusBarMaintenance": {
+    "description": "Default label for the maintenance status bar category."
+  },
+  "statusBarUnknown": "未知",
+  "@statusBarUnknown": {
+    "description": "Default label for unknown or missing status bar segments."
+  },
+  "statusBarLegendLabel": "状态图例",
+  "@statusBarLegendLabel": {
+    "description": "Accessible label for the status bar legend group."
+  },
+  "statusBarInspectHint": "悬停或用左右方向键巡检时段，Esc 关闭提示",
+  "@statusBarInspectHint": {
+    "description": "Accessible keyboard inspection hint for a status history bar."
+  },
+  "statusBarSegmentAccessible": "{label}，{status}",
+  "@statusBarSegmentAccessible": {
+    "description": "Accessible reading combining a segment label and its status.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "statusBarSegmentFallback": "第 {index} 段",
+  "@statusBarSegmentFallback": {
+    "description": "Fallback segment label when a status bar segment omits its label.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewTitle": "机器视图",
+  "@machineViewTitle": {
+    "description": "Default title for the multi-machine service status overview."
+  },
+  "machineViewEmpty": "暂无已接入的机器",
+  "@machineViewEmpty": {
+    "description": "Empty-state text when no machines are supplied to the machine view."
+  },
+  "machineViewNoServices": "暂无监控服务",
+  "@machineViewNoServices": {
+    "description": "Empty-state text when a machine has no monitored services."
+  },
+  "machineViewAllHealthy": "全部正常",
+  "@machineViewAllHealthy": {
+    "description": "Summary badge text when every machine or service is operational."
+  },
+  "machineViewHealthyRatio": "{healthy}/{total} 正常",
+  "@machineViewHealthyRatio": {
+    "description": "Summary count of operational machines or services out of total.",
+    "placeholders": {
+      "healthy": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewServiceCount": "{count} 项服务",
+  "@machineViewServiceCount": {
+    "description": "Service count subtitle for a machine group.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewAllServicesOperational": "全部 {count} 项服务正常",
+  "@machineViewAllServicesOperational": {
+    "description": "Collapsed rollup tooltip note when every service on a machine is operational in a period.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewMoreAffected": "另有 {count} 项",
+  "@machineViewMoreAffected": {
+    "description": "Overflow suffix listing additional affected services in a collapsed rollup tooltip.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewIssueCount": "{count} 项异常",
+  "@machineViewIssueCount": {
+    "description": "Summary count of non-operational services on a machine.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "machineViewExpand": "展开 {name}",
+  "@machineViewExpand": {
+    "description": "Accessible disclosure label to expand a collapsed machine group.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "machineViewCollapse": "收起 {name}",
+  "@machineViewCollapse": {
+    "description": "Accessible disclosure label to collapse an expanded machine group.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -87,6 +87,8 @@ type State struct {
 	FloatInputs             floatInputFamily
 	Skeletons               skeletonFamily
 	StatusIndicator         statusIndicatorDemo
+	StatusBars              statusBarFamily
+	MachineViews            machineViewFamily
 	TaskChecklist           taskChecklistFamily
 	toolCall                toolCallDemo
 	toolCallModule          *toolCallDemo

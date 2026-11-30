@@ -148,7 +148,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |
 | | [ui/scrollprogress](ui/scrollprogress) | Minimal monochrome four-edge scroll progress hairlines (`Bar` with optional `Scrub`), compact hollow rings (`Ring`), and `Scroll` container wrapper with `HideScrollbar` |
 | | [ui/skeleton](ui/skeleton) | Composable loading blocks, circles and paragraphs with static, pulse and shimmer appearances |
-| | [ui/status](ui/status) | Working states, session dots/program tags, status indicators, inline feedback |
+| | [ui/status](ui/status) | Working states, session dots/program tags, discrete service status history bars (`Bar`, `BarLegend`), status indicators, inline feedback |
 | | [ui/expandabletext](ui/expandabletext) | Measured plain-text preview with line clamping and inline expand/collapse toggle |
 | | [ui/shortcut](ui/shortcut) | Tactile keycaps, normalized chords, and capture-scoped shortcut recorder |
 | **Navigation & Surfaces** | [ui/picker](ui/picker) | Native/custom select, searchable combobox, multi-select, removable tags, tree single and cascading multiple select |
@@ -213,6 +213,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/quotapool](ui/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |
 | | [ui/taskcard](ui/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
 | | [ui/taskmonitor](ui/taskmonitor) | Background task monitoring popovers and live task status panels |
+| | [ui/machineview](ui/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |
 
 ## AI Agents: Skill & Local MCP
 

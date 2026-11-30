@@ -807,6 +807,10 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return renderProgressRingCard
 	case scrollProgressID:
 		return func(s *State, c *ui.Context) { renderScrollProgressShowcase(c, &s.ScrollProgress.Preview, true) }
+	case statusBarID:
+		return func(s *State, c *ui.Context) { renderStatusBarPreviewCard(c, &s.StatusBars.Preview) }
+	case machineViewID:
+		return func(s *State, c *ui.Context) { renderMachineViewPreviewCard(c, &s.MachineViews.Preview) }
 	case "file-tree-icons":
 		return renderFileIconsCard
 	case settingsPrimitiveIDs[0]:
