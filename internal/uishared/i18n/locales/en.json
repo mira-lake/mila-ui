@@ -2118,5 +2118,13 @@
         "type": "String"
       }
     }
+  },
+  "actionClusterLabel": "Quick actions",
+  "@actionClusterLabel": {
+    "description": "Default accessible label for an ActionCluster trigger button when collapsed."
+  },
+  "actionClusterCloseLabel": "Close actions",
+  "@actionClusterCloseLabel": {
+    "description": "Default accessible label for an ActionCluster trigger button when expanded."
   }
 }

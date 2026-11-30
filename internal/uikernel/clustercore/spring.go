@@ -46,8 +46,14 @@ func (s *SpringTrack) SetTarget(target, delay float64, params SpringParams) {
 	if !isFinite(delay) || delay < 0 {
 		delay = 0
 	}
-	if params.Stiffness <= 0 {
+	if !isFinite(params.Stiffness) || params.Stiffness <= 0 {
 		params = OpenItemSpring
+	}
+	if !isFinite(params.Damping) || params.Damping <= 0 {
+		params.Damping = OpenItemSpring.Damping
+	}
+	if !isFinite(params.Precision) || params.Precision <= 0 {
+		params.Precision = OpenItemSpring.Precision
 	}
 	s.Target = target
 	s.Params = params
@@ -96,10 +102,10 @@ func (s *SpringTrack) Step(dt float64) bool {
 
 	k := s.Params.Stiffness
 	c := s.Params.Damping
-	if k <= 0 {
+	if !isFinite(k) || k <= 0 {
 		k = OpenItemSpring.Stiffness
 	}
-	if c <= 0 {
+	if !isFinite(c) || c <= 0 {
 		c = OpenItemSpring.Damping
 	}
 
@@ -117,11 +123,11 @@ func (s *SpringTrack) Step(dt float64) bool {
 
 func (s *SpringTrack) atRest() bool {
 	eps := s.Params.Precision
-	if eps <= 0 {
-		eps = 0.0015
+	if !isFinite(eps) || eps <= 0 {
+		eps = OpenItemSpring.Precision
 	}
 	k := s.Params.Stiffness
-	if k <= 0 {
+	if !isFinite(k) || k <= 0 {
 		k = OpenItemSpring.Stiffness
 	}
 	return math.Abs(s.Value-s.Target) <= eps && math.Abs(s.Velocity) <= eps*math.Sqrt(k)

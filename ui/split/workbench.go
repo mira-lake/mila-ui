@@ -358,7 +358,7 @@ func renderWorkbenchGap(c *ui.Context, key string, all bool, gapWidth float32, s
 	}
 	col := dividerColor
 	if frame.Active && frame.Opacity < 1 {
-		col = dividerColor.Alpha(float32(dividerColor.A) / 255 * frame.Opacity)
+		col = dividerColor.Alpha(frame.Opacity)
 	}
 	gap.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 || col.A == 0 {

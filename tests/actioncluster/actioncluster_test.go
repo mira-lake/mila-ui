@@ -632,3 +632,312 @@ func cloneRGBA(src *image.RGBA) *image.RGBA {
 	copy(dst.Pix, src.Pix)
 	return dst
 }
+
+// countLocalInkPixels counts pixels inside a centered square box around (cx, cy)
+// whose RGB differs noticeably from surfaceCol, isolating glyph ink from background.
+func countLocalInkPixels(img *image.RGBA, cx, cy, half int, surfaceCol ui.Color) int {
+	b := img.Bounds()
+	x0, x1 := max(b.Min.X, cx-half), min(b.Max.X-1, cx+half)
+	y0, y1 := max(b.Min.Y, cy-half), min(b.Max.Y-1, cy+half)
+	n := 0
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			c := img.RGBAAt(x, y)
+			dr := absDiffU8(c.R, surfaceCol.R)
+			dg := absDiffU8(c.G, surfaceCol.G)
+			db := absDiffU8(c.B, surfaceCol.B)
+			if dr+dg+db > 60 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func absDiffU8(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}
+
+func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
+	open := false
+	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	surfaceCol := theme.TokensForAppearance(oled).Surface.Canvas
+	surfaceCol.A = 255
+	var actions []string
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(oled.Theme)
+		ui.Box(c).Fill().Background(oled.Theme.Background).Center().Children(func() {
+			c.Key("landing")
+			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
+				Label:      "Quick actions",
+				CloseLabel: "Close actions",
+				Layout:     actioncluster.LayoutLineUp,
+				Appearance: oled,
+			})
+		})
+	}, 360, 280)
+
+	trigNode, ok := tt.Access("Quick actions")
+	if !ok {
+		t.Fatal("missing initial trigger")
+	}
+	trigCX := int(trigNode.Bounds.X + trigNode.Bounds.W/2)
+	trigCY := int(trigNode.Bounds.Y + trigNode.Bounds.H/2)
+
+	// Expand and capture every frame until settled; check the landing frame where
+	// motion finishes between Build and Draw (before the next settled rebuild).
+	open = true
+	tt.Frame()
+	item0Node, ok := tt.Access("Quick note")
+	if !ok {
+		t.Fatal("missing expanded item 0")
+	}
+	item0CX := int(item0Node.Bounds.X + item0Node.Bounds.W/2)
+	item0CY := int(item0Node.Bounds.Y + item0Node.Bounds.H/2)
+
+	minExpandTrigInk := math.MaxInt
+	minExpandItemInk := math.MaxInt
+	sawExpandLanding := false
+	for step := range 120 {
+		tt.Advance(16 * time.Millisecond)
+		img := tt.Image()
+		tInk := countLocalInkPixels(img, trigCX, trigCY, 10, surfaceCol)
+		iInk := countLocalInkPixels(img, item0CX, item0CY, 10, surfaceCol)
+		if tInk < minExpandTrigInk {
+			minExpandTrigInk = tInk
+		}
+		if step > 15 && iInk < minExpandItemInk {
+			minExpandItemInk = iInk
+		}
+		if !tt.FramePending() {
+			sawExpandLanding = true
+			break
+		}
+	}
+	if !sawExpandLanding {
+		t.Fatal("expand animation did not settle")
+	}
+	tt.Frame()
+	settledOpenImg := tt.Image()
+	settledOpenTrigInk := countLocalInkPixels(settledOpenImg, trigCX, trigCY, 10, surfaceCol)
+	settledOpenItemInk := countLocalInkPixels(settledOpenImg, item0CX, item0CY, 10, surfaceCol)
+	if minExpandTrigInk < settledOpenTrigInk/2 {
+		t.Fatalf("trigger glyph vanished during expand landing: min=%d settled=%d", minExpandTrigInk, settledOpenTrigInk)
+	}
+	if minExpandItemInk < settledOpenItemInk/2 {
+		t.Fatalf("item glyph vanished during expand landing: min=%d settled=%d", minExpandItemInk, settledOpenItemInk)
+	}
+
+	// Collapse and verify trigger glyph stays visible through the landing frame
+	// and stops scheduling frames once retracted.
+	open = false
+	tt.Frame()
+	minCloseTrigInk := math.MaxInt
+	sawCloseLanding := false
+	for range 120 {
+		tt.Advance(16 * time.Millisecond)
+		img := tt.Image()
+		tInk := countLocalInkPixels(img, trigCX, trigCY, 10, surfaceCol)
+		if tInk < minCloseTrigInk {
+			minCloseTrigInk = tInk
+		}
+		if !tt.FramePending() {
+			sawCloseLanding = true
+			break
+		}
+	}
+	if !sawCloseLanding {
+		t.Fatal("collapse animation did not settle")
+	}
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("settled collapsed cluster still has FramePending")
+	}
+	settledClosedTrigInk := countLocalInkPixels(tt.Image(), trigCX, trigCY, 10, surfaceCol)
+	if minCloseTrigInk < settledClosedTrigInk/2 {
+		t.Fatalf("trigger glyph vanished during collapse landing: min=%d settled=%d", minCloseTrigInk, settledClosedTrigInk)
+	}
+}
+
+func TestClusterShortcutsYieldToFocusedTextInput(t *testing.T) {
+	open := false
+	draft := ""
+	var selected []string
+	items := []actioncluster.Item{
+		{ID: "alpha", Label: "Alpha", Icon: icons.FileText(), Shortcut: "a", KeepOpen: true},
+		{ID: "one", Label: "One", Icon: icons.Terminal(), Shortcut: "1", KeepOpen: true},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Gap(20).Children(func() {
+			ui.TextInput(c.Key("draft"), &draft).Width(200).Height(32).Label("Draft input")
+			ui.Button(c.Key("other"), "Other control")
+			ui.Box(c).Height(120).Center().Children(func() {
+				c.Key("hover-cluster")
+				actioncluster.Cluster(c, &open, items, actioncluster.Options{
+					Label:        "Hover actions",
+					CloseLabel:   "Close actions",
+					Layout:       actioncluster.LayoutFanUp,
+					HoverOpen:    true,
+					ReduceMotion: true,
+					OnSelect:     func(id string) { selected = append(selected, id) },
+				})
+			})
+		})
+	}, 420, 320)
+
+	// Expand the HoverOpen cluster via pointer dwell so no backdrop intercepts clicks.
+	trig, ok := tt.Access("Hover actions")
+	if !ok {
+		t.Fatal("missing trigger")
+	}
+	cx := trig.Bounds.X + trig.Bounds.W/2
+	cy := trig.Bounds.Y + trig.Bounds.H/2
+	tt.Move(cx, cy)
+	tt.Advance(220 * time.Millisecond)
+	if !open {
+		t.Fatal("expected HoverOpen cluster to open")
+	}
+
+	// Focus the text input while keeping the cluster open.
+	if err := tt.Click("Draft input"); err != nil {
+		t.Fatalf("click Draft input: %v", err)
+	}
+	if !tt.Focused("Draft input") {
+		t.Fatal("expected Draft input to be focused")
+	}
+	if !open {
+		t.Fatal("expected HoverOpen cluster to remain open during grace window")
+	}
+
+	tt.TypeKey(0, ui.KeyA, "a")
+	tt.TypeKey(0, ui.Key1, "1")
+	if draft != "a1" {
+		t.Fatalf("draft = %q, want %q", draft, "a1")
+	}
+	if len(selected) != 0 {
+		t.Fatalf("single-key shortcuts escaped focused text input: selected=%v", selected)
+	}
+	if !tt.Focused("Draft input") {
+		t.Fatal("focus left Draft input after typing shortcut characters")
+	}
+
+	// Move focus to a non-text control while cluster is open: shortcut must fire.
+	open = true
+	tt.Move(cx, cy)
+	tt.Frame()
+	if err := tt.Click("Other control"); err != nil {
+		t.Fatalf("click Other control: %v", err)
+	}
+	tt.Key(0, ui.KeyA)
+	if len(selected) != 1 || selected[0] != "alpha" {
+		t.Fatalf("shortcut did not fire without text focus: selected=%v", selected)
+	}
+}
+
+func TestClusterShortcutsYieldToCustomTextReceiver(t *testing.T) {
+	open := true
+	customText := ""
+	var selected []string
+	items := []actioncluster.Item{
+		{ID: "alpha", Label: "Alpha", Icon: icons.FileText(), Shortcut: "a", KeepOpen: true},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Gap(20).Children(func() {
+			custom := ui.Box(c.Key("custom-editor")).Width(200).Height(32).
+				Focusable().Label("Custom editor").
+				TextCaret(ui.Rect{W: 1, H: 16}).
+				HandleInput(func(ev ui.InputEvent) bool {
+					if ev.Kind == ui.InputText {
+						customText += ev.Text
+						return true
+					}
+					return false
+				})
+			custom.OnClick(func() {})
+			ui.Box(c).Height(120).Center().Children(func() {
+				c.Key("hover-cluster")
+				actioncluster.Cluster(c, &open, items, actioncluster.Options{
+					Label:        "Hover actions",
+					CloseLabel:   "Close actions",
+					Layout:       actioncluster.LayoutFanUp,
+					HoverOpen:    true,
+					ReduceMotion: true,
+					OnSelect:     func(id string) { selected = append(selected, id) },
+				})
+			})
+		})
+	}, 420, 320)
+
+	// Focus the custom text receiver via Tab so FocusTakesText() is true while
+	// InputKeyDown is not consumed by the receiver itself.
+	for range 6 {
+		if tt.Focused("Custom editor") {
+			break
+		}
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("Custom editor") {
+		t.Fatal("failed to focus custom text receiver")
+	}
+	tt.TypeKey(0, ui.KeyA, "a")
+	if customText != "a" {
+		t.Fatalf("customText = %q, want %q", customText, "a")
+	}
+	if len(selected) != 0 {
+		t.Fatalf("single-key shortcut escaped custom text receiver: selected=%v", selected)
+	}
+	if !tt.Focused("Custom editor") {
+		t.Fatal("focus left custom text receiver")
+	}
+}
+
+func TestClusterFallbackLabelsLocaleAndOverrides(t *testing.T) {
+	cases := []struct {
+		name       string
+		locale     string
+		label      string
+		closeLabel string
+		wantOpen   string
+		wantClose  string
+	}{
+		{"empty locale", "", "", "", "Quick actions", "Close actions"},
+		{"non-zh locale fr", "fr", "", "", "Quick actions", "Close actions"},
+		{"zh-TW", "zh-TW", "", "", "快捷操作", "收起操作"},
+		{"zh-Hans", "zh-Hans", "", "", "快捷操作", "收起操作"},
+		{"custom label only en", "en", "Tools", "", "Tools", "Close actions"},
+		{"custom close only zh", "zh-Hans", "", "关闭工具", "快捷操作", "关闭工具"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			open := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Center().Children(func() {
+					c.Key("loc-cluster")
+					actioncluster.Cluster(c, &open, []actioncluster.Item{
+						{ID: "a", Label: "Item A", Icon: icons.FileText()},
+					}, actioncluster.Options{
+						Label:        tc.label,
+						CloseLabel:   tc.closeLabel,
+						ReduceMotion: true,
+					})
+				})
+			}, 320, 240)
+			tt.SetLocale(tc.locale)
+			if _, ok := tt.Access(tc.wantOpen); !ok {
+				t.Fatalf("collapsed trigger label want %q not found in locale %q", tc.wantOpen, tc.locale)
+			}
+			open = true
+			tt.Frame()
+			if _, ok := tt.Access(tc.wantClose); !ok {
+				t.Fatalf("expanded trigger label want %q not found in locale %q", tc.wantClose, tc.locale)
+			}
+		})
+	}
+}

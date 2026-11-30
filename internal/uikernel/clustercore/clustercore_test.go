@@ -2,6 +2,7 @@ package clustercore
 
 import (
 	"math"
+	"math/rand/v2"
 	"testing"
 )
 
@@ -359,5 +360,230 @@ func TestBridgePairsIntoReusesBackingStorage(t *testing.T) {
 	out := BridgePairsInto(buf, trigger, items, true, 56)
 	if len(out) != 2 || cap(out) != 8 {
 		t.Fatalf("BridgePairsInto len=%d cap=%d, want len=2 cap=8", len(out), cap(out))
+	}
+}
+
+func BenchmarkResolveLayout4KBottomRightReflow(b *testing.B) {
+	spec := LayoutSpec{
+		Requested:     LayoutFanUp,
+		Count:         5,
+		TriggerRadius: 22,
+		ItemRadius:    20,
+		Gap:           10,
+		AnchorCenter:  Point{X: 3800, Y: 2120},
+		ViewportW:     3840,
+		ViewportH:     2160,
+		EdgeMargin:    12,
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = ResolveLayout(spec)
+	}
+}
+
+// referenceReflowInsertionSort mirrors the original insertion-sort reflow order
+// so changes to candidate sorting remain coordinate-identical across all cases.
+func referenceReflowInsertionSort(kind Layout, n int, r0, r1, gap float64, anchor Point, vw, vh, margin float64) []Point {
+	step := 2*r1 + gap
+	loX, hiX := margin+r1, vw-margin-r1
+	loY, hiY := margin+r1, vh-margin-r1
+	if hiX < loX {
+		mid := vw * 0.5
+		loX, hiX = mid, mid
+	}
+	if hiY < loY {
+		mid := vh * 0.5
+		loY, hiY = mid, mid
+	}
+	type slot struct {
+		pt    Point
+		score float64
+	}
+	cols := max(1, int(math.Floor((hiX-loX)/step))+1)
+	rows := max(1, int(math.Floor((hiY-loY)/step))+1)
+	gridW := float64(cols-1) * step
+	gridH := float64(rows-1) * step
+	originX := clamp(anchor.X-math.Round((anchor.X-loX)/step)*step, loX, math.Max(loX, hiX-gridW))
+	originY := clamp(anchor.Y-math.Round((anchor.Y-loY)/step)*step, loY, math.Max(loY, hiY-gridH))
+	prefX, prefY := layoutPreferredDir(kind)
+	minTrig := r0 + r1 + gap*0.5
+
+	var candidates, fallback []slot
+	for row := range rows {
+		y := originY + float64(row)*step
+		if y > hiY+0.5 {
+			continue
+		}
+		y = clamp(y, loY, hiY)
+		for col := range cols {
+			x := originX + float64(col)*step
+			if x > hiX+0.5 {
+				continue
+			}
+			x = clamp(x, loX, hiX)
+			dx, dy := x-anchor.X, y-anchor.Y
+			dist := math.Hypot(dx, dy)
+			alignPenalty := 0.0
+			if dist > 1e-3 {
+				dot := (dx*prefX + dy*prefY) / dist
+				alignPenalty = (1.0 - dot) * step * 0.85
+			}
+			sc := dist + alignPenalty
+			if dist >= minTrig-0.5 {
+				candidates = append(candidates, slot{pt: Point{X: x, Y: y}, score: sc})
+			} else {
+				fallback = append(fallback, slot{pt: Point{X: x, Y: y}, score: sc + 1e4})
+			}
+		}
+	}
+	sortSlots := func(s []slot) {
+		for i := 1; i < len(s); i++ {
+			cur := s[i]
+			j := i - 1
+			for j >= 0 && s[j].score > cur.score {
+				s[j+1] = s[j]
+				j--
+			}
+			s[j+1] = cur
+		}
+	}
+	sortSlots(candidates)
+	sortSlots(fallback)
+
+	out := make([]Point, 0, n)
+	for _, s := range candidates {
+		if len(out) == n {
+			break
+		}
+		out = append(out, s.pt)
+	}
+	for _, s := range fallback {
+		if len(out) == n {
+			break
+		}
+		out = append(out, s.pt)
+	}
+	for len(out) < n {
+		idx := len(out)
+		t := 0.5
+		if n > 1 {
+			t = float64(idx) / float64(n-1)
+		}
+		out = append(out, Point{
+			X: loX + (hiX-loX)*t,
+			Y: clamp(anchor.Y+prefY*(r0+r1), loY, hiY),
+		})
+	}
+	orderReflowedPoints(kind, out)
+	return out
+}
+
+func TestReflowGridMatchesReferenceAcrossEdgeAndRandomCases(t *testing.T) {
+	type reflowCase struct {
+		name   string
+		kind   Layout
+		n      int
+		r0, r1 float64
+		gap    float64
+		anchor Point
+		vw, vh float64
+		margin float64
+	}
+	cases := []reflowCase{
+		{"top-left corner", LayoutFanUp, 6, 22, 20, 10, Point{10, 10}, 400, 300, 12},
+		{"top-right corner", LayoutFanUp, 6, 22, 20, 10, Point{390, 10}, 400, 300, 12},
+		{"bottom-left corner", LayoutFanDown, 6, 22, 20, 10, Point{10, 290}, 400, 300, 12},
+		{"bottom-right 4k", LayoutFanUp, 5, 22, 20, 10, Point{3800, 2120}, 3840, 2160, 12},
+		{"offscreen negative", LayoutLineRight, 8, 22, 20, 10, Point{-240, -180}, 600, 400, 12},
+		{"offscreen positive", LayoutLineLeft, 8, 22, 20, 10, Point{1400, 900}, 600, 400, 12},
+		{"single row", LayoutLineUp, 5, 20, 18, 8, Point{200, 32}, 500, 64, 12},
+		{"single column", LayoutLineRight, 5, 20, 18, 8, Point{32, 200}, 64, 500, 12},
+		{"insufficient cells", LayoutFanUp, 12, 22, 20, 10, Point{60, 60}, 120, 120, 12},
+		{"tiny degenerate viewport", LayoutCornerTopLeft, 4, 22, 20, 10, Point{20, 20}, 40, 40, 12},
+		{"symmetric tie-break", LayoutFanUp, 6, 22, 20, 10, Point{200, 150}, 400, 300, 12},
+	}
+
+	rng := rand.New(rand.NewPCG(42, 99))
+	kinds := []Layout{
+		LayoutFanUp, LayoutFanDown, LayoutFanLeft, LayoutFanRight,
+		LayoutCornerTopLeft, LayoutCornerTopRight, LayoutCornerBottomLeft, LayoutCornerBottomRight,
+		LayoutLineUp, LayoutLineDown, LayoutLineLeft, LayoutLineRight,
+	}
+	for i := range 120 {
+		vw := 40 + rng.Float64()*1200
+		vh := 40 + rng.Float64()*900
+		cases = append(cases, reflowCase{
+			name:   "random",
+			kind:   kinds[rng.IntN(len(kinds))],
+			n:      1 + rng.IntN(12),
+			r0:     14 + rng.Float64()*16,
+			r1:     12 + rng.Float64()*14,
+			gap:    4 + rng.Float64()*12,
+			anchor: Point{X: -100 + rng.Float64()*(vw+200), Y: -100 + rng.Float64()*(vh+200)},
+			vw:     vw,
+			vh:     vh,
+			margin: rng.Float64() * 20,
+		})
+		_ = i
+	}
+
+	for idx, tc := range cases {
+		got := reflowGridInViewport(tc.kind, tc.n, tc.r0, tc.r1, tc.gap, tc.anchor, tc.vw, tc.vh, tc.margin)
+		want := referenceReflowInsertionSort(tc.kind, tc.n, tc.r0, tc.r1, tc.gap, tc.anchor, tc.vw, tc.vh, tc.margin)
+		if len(got) != len(want) {
+			t.Fatalf("case %d (%s): len=%d, want %d", idx, tc.name, len(got), len(want))
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				t.Fatalf("case %d (%s) idx=%d: got=%+v want=%+v", idx, tc.name, i, got[i], want[i])
+			}
+		}
+	}
+}
+
+func TestSpringTrackNonFiniteParamsFallBackAndSettle(t *testing.T) {
+	badValues := []float64{math.NaN(), math.Inf(1), math.Inf(-1), 0, -10}
+	badParams := []SpringParams{
+		{Stiffness: math.NaN(), Damping: 20, Precision: 0.001},
+		{Stiffness: math.Inf(1), Damping: 20, Precision: 0.001},
+		{Stiffness: 300, Damping: math.NaN(), Precision: 0.001},
+		{Stiffness: 300, Damping: math.Inf(1), Precision: 0.001},
+		{Stiffness: 300, Damping: 20, Precision: math.NaN()},
+		{Stiffness: 300, Damping: 20, Precision: math.Inf(1)},
+		{Stiffness: math.NaN(), Damping: math.Inf(-1), Precision: math.NaN()},
+	}
+	for _, v := range badValues {
+		badParams = append(badParams, SpringParams{Stiffness: v, Damping: v, Precision: v})
+	}
+
+	assertSettles := func(t *testing.T, label string, tr *SpringTrack) {
+		t.Helper()
+		settled := false
+		for step := range 240 {
+			moving := tr.Step(1.0 / 60.0)
+			if !isFinite(tr.Value) || !isFinite(tr.Velocity) {
+				t.Fatalf("%s step %d produced non-finite state: val=%v vel=%v", label, step, tr.Value, tr.Velocity)
+			}
+			if !moving {
+				settled = true
+				break
+			}
+		}
+		if !settled || tr.Moving || tr.Value != tr.Target || tr.Velocity != 0 {
+			t.Fatalf("%s did not settle cleanly: settled=%v moving=%v val=%v vel=%v target=%v",
+				label, settled, tr.Moving, tr.Value, tr.Velocity, tr.Target)
+		}
+	}
+
+	for i, p := range badParams {
+		var viaSetTarget SpringTrack
+		viaSetTarget.SetTarget(1, 0, p)
+		assertSettles(t, "SetTarget", &viaSetTarget)
+
+		var directMutate SpringTrack
+		directMutate.SetTarget(1, 0, OpenItemSpring)
+		directMutate.Params = p
+		assertSettles(t, "directParams", &directMutate)
+		_ = i
 	}
 }

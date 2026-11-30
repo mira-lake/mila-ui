@@ -23,12 +23,10 @@ type clusterPalette struct {
 	hoverFill   ui.Color
 	pressedFill ui.Color
 	ink         ui.Color
-	mutedInk    ui.Color
 	disabledInk ui.Color
 	activeFill  ui.Color
 	activeEdge  ui.Color
 	activeInk   ui.Color
-	dangerFill  ui.Color
 	dangerHover ui.Color
 	dangerEdge  ui.Color
 	dangerInk   ui.Color
@@ -78,12 +76,10 @@ func resolvePalette(c *ui.Context, appearance *theme.Appearance) clusterPalette 
 		hoverFill:   tok.Surface.Hover,
 		pressedFill: tok.Surface.Pressed,
 		ink:         tok.Text.Primary,
-		mutedInk:    tok.Text.Secondary,
 		disabledInk: tok.Disabled.Icon,
 		activeFill:  tok.Brand.Surface,
 		activeEdge:  tok.Brand.Border,
 		activeInk:   tok.Brand.Text,
-		dangerFill:  tok.Action.DangerSurface,
 		dangerHover: tok.Action.DangerSurfaceHover,
 		dangerEdge:  tok.Action.DangerBorder,
 		dangerInk:   tok.Action.DangerText,
@@ -135,11 +131,11 @@ func paintLiquidCluster(
 	itemCircles []clustercore.Circle,
 	itemProgress []float64,
 	bridges []clustercore.Bridge,
-	items []Item,
+	items []resolvedItem,
 	triggerProgress float64,
 	iconSize float32,
 	customIcon, closeIcon *ui.SVG,
-	animating bool,
+	paintInFlight bool,
 ) {
 	scratch := pathPool.Get().(*ui.Path)
 	defer pathPool.Put(scratch)
@@ -213,7 +209,7 @@ func paintLiquidCluster(
 	// Pass 3: In-flight item icons track moving droplets seamlessly; once settled,
 	// interactive ButtonBase circles own foreground rendering so hover/press
 	// surfaces paint beneath the crisp icons.
-	if animating {
+	if paintInFlight {
 		for i, ic := range itemCircles {
 			if i >= len(items) || i >= len(itemProgress) {
 				continue
@@ -222,7 +218,7 @@ func paintLiquidCluster(
 			if reveal <= 0.01 {
 				continue
 			}
-			it := items[i]
+			it := items[i].item
 			if it.Active && !it.Disabled {
 				ringCol := pal.activeEdge
 				if reveal < 0.999 {

@@ -1289,6 +1289,78 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 		}
 		tt.Release(116, 150)
 	})
+
+	t.Run("late-ancestor-disabled-shrinks-hit-strip-and-recovers", func(t *testing.T) {
+		scroll := ui.ScrollState{Y: 0, MaxY: 400}
+		lateDisabled := false
+		seeks := 0
+		underClicks := 0
+		var barBounds ui.Rect
+
+		tt := ui.NewTester(func(c *ui.Context) {
+			root := ui.Box(c).Size(200, 100)
+			root.Children(func() {
+				// Clickable button positioned strictly inside y=[3..10] outside the
+				// resting 2 DIP bar but inside the 10 DIP scrub hit strip.
+				ui.ButtonBase(c.Key("under")).Absolute().Left(0).Top(3).Size(200, 12).
+					Label("Underneath").OnClick(func() { underClicks++ })
+
+				wrap := ui.Box(c.Key("wrap")).Absolute().Fill().PassThrough()
+				wrap.Children(func() {
+					b := scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
+						Scroll:   &scroll,
+						Position: scrollprogress.Top,
+						Scrub:    true,
+						OnSeek:   func(float32) { seeks++ },
+						Label:    "Late disabled scrub bar",
+					})
+					barBounds = b.Bounds()
+				})
+				// Applied AFTER Children so Bar observes it only via DisabledWatch.
+				wrap.Disabled(lateDisabled)
+			})
+		}, 200, 100)
+
+		tt.Frame()
+		if math.Abs(float64(barBounds.H-10)) > 0.5 {
+			t.Fatalf("enabled scrub bar height=%v, want 10", barBounds.H)
+		}
+
+		// Transition to late-disabled while clicking inside the 10 DIP strip:
+		// must NOT seek on the late-disabled frame, and must shrink back to
+		// DefaultBarThickness (2 DIP) with pointer pass-through on the next frame.
+		lateDisabled = true
+		tt.Press(100, 6)
+		tt.Frame()
+		tt.Release(100, 6)
+		if scroll.Y != 0 || seeks != 0 {
+			t.Fatalf("late-disabled frame sought: Y=%v seeks=%d, want 0/0", scroll.Y, seeks)
+		}
+
+		tt.Frame()
+		if math.Abs(float64(barBounds.H-float32(scrollprogress.DefaultBarThickness))) > 0.5 {
+			t.Fatalf("late-disabled bar kept expanded height=%v, want %v", barBounds.H, scrollprogress.DefaultBarThickness)
+		}
+		beforeUnder := underClicks
+		tt.ClickAt(100, 6)
+		if underClicks != beforeUnder+1 {
+			t.Fatalf("late-disabled bar blocked pointer pass-through at y=6: underClicks=%d, want %d", underClicks, beforeUnder+1)
+		}
+
+		// Clearing late-disabled must restore the 10 DIP hit strip and scrubbing.
+		lateDisabled = false
+		tt.Frame()
+		tt.Frame()
+		if math.Abs(float64(barBounds.H-10)) > 0.5 {
+			t.Fatalf("re-enabled bar did not restore 10 DIP hit strip: height=%v", barBounds.H)
+		}
+		tt.Press(100, 6)
+		tt.Frame()
+		tt.Release(100, 6)
+		if math.Abs(float64(scroll.Y-200)) > 2 || seeks == 0 {
+			t.Fatalf("re-enabled bar failed to scrub: Y=%v seeks=%d", scroll.Y, seeks)
+		}
+	})
 }
 
 func TestExtremeFiniteScrollRatioClampsToOne(t *testing.T) {

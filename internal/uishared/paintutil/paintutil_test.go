@@ -322,3 +322,48 @@ func TestStrokeArcSweepsClockwiseAndIgnoresNonPositiveSpan(t *testing.T) {
 		t.Fatalf("unexpected arc pixel at 9 o'clock, got %+v", got)
 	}
 }
+
+func TestStrokeArcGuardsInvalidAndTransparentInputs(t *testing.T) {
+	arcInk := ui.RGB(0xFF, 0x00, 0x00)
+	bg := ui.RGB(0x00, 0x00, 0x00)
+	nan32 := float32(math.NaN())
+	inf32 := float32(math.Inf(1))
+	nan64 := math.NaN()
+	inf64 := math.Inf(1)
+
+	cases := []struct {
+		name                   string
+		cx, cy, radius, stroke float32
+		start, end             float64
+		col                    ui.Color
+	}{
+		{"nan cx", nan32, 30, 18, 4, 0, math.Pi, arcInk},
+		{"nan cy", 30, nan32, 18, 4, 0, math.Pi, arcInk},
+		{"inf radius", 30, 30, inf32, 4, 0, math.Pi, arcInk},
+		{"zero radius", 30, 30, 0, 4, 0, math.Pi, arcInk},
+		{"negative radius", 30, 30, -5, 4, 0, math.Pi, arcInk},
+		{"zero stroke", 30, 30, 18, 0, 0, math.Pi, arcInk},
+		{"nan stroke", 30, 30, 18, nan32, 0, math.Pi, arcInk},
+		{"nan start", 30, 30, 18, 4, nan64, math.Pi, arcInk},
+		{"inf end", 30, 30, 18, 4, 0, inf64, arcInk},
+		{"span overflow", 30, 30, 18, 4, -math.MaxFloat64, math.MaxFloat64, arcInk},
+		{"transparent color", 30, 30, 18, 4, 0, math.Pi, ui.Transparent},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Background(bg).Draw(func(p *ui.Painter, _ ui.Rect) {
+					paintutil.StrokeArc(p, tc.cx, tc.cy, tc.radius, tc.stroke, tc.start, tc.end, tc.col)
+				})
+			}, 60, 60)
+			pix := tt.Image().Pix
+			for i := 0; i < len(pix); i += 4 {
+				if pix[i] != 0 || pix[i+1] != 0 || pix[i+2] != 0 {
+					t.Fatalf("case %s painted non-background pixel at offset %d: (%d,%d,%d,%d)",
+						tc.name, i/4, pix[i], pix[i+1], pix[i+2], pix[i+3])
+				}
+			}
+		})
+	}
+}

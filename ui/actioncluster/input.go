@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
 type resolvedItem struct {
@@ -129,24 +130,17 @@ func stepEnabledIndex(items []resolvedItem, current, delta int) int {
 }
 
 func fallbackLabels(c *ui.Context, label, closeLabel string) (string, string) {
-	isZH := false
+	lang := "en"
 	if c != nil {
-		loc := strings.ToLower(strings.TrimSpace(c.Locale()))
-		isZH = strings.HasPrefix(loc, "zh")
+		if loc := strings.TrimSpace(c.Locale()); strings.HasPrefix(strings.ToLower(loc), "zh") {
+			lang = loc
+		}
 	}
 	if strings.TrimSpace(label) == "" {
-		if isZH {
-			label = "快捷操作"
-		} else {
-			label = "Quick actions"
-		}
+		label = i18n.Catalog.Format(lang, "actionClusterLabel", nil)
 	}
 	if strings.TrimSpace(closeLabel) == "" {
-		if isZH {
-			closeLabel = "收起操作"
-		} else {
-			closeLabel = "Close actions"
-		}
+		closeLabel = i18n.Catalog.Format(lang, "actionClusterCloseLabel", nil)
 	}
 	return label, closeLabel
 }

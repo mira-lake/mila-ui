@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/gaugecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -143,9 +144,10 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			if o.Compact {
 				cx, cy, radius, stroke = r.X+9, r.Y+12, 7.5, 2
 			}
-			gaugeArc(p, cx, cy, radius, stroke, 1, theme.Border)
+			const startAngle = -math.Pi / 2
+			paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi, theme.Border)
 			if known && fraction > 0 {
-				gaugeArc(p, cx, cy, radius, stroke, fraction, color)
+				paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi*fraction, color)
 			}
 			font := min(float32(32), size*.22)
 			weight := 600
@@ -233,15 +235,4 @@ func gaugeColor(t *ui.Theme, tone Tone) ui.Color {
 		return t.Focus
 	}
 	return t.Accent
-}
-func gaugeArc(p *ui.Painter, cx, cy, radius, stroke float32, fraction float64, color ui.Color) {
-	// At most 129 points, independent of host data size. Exact endpoints retain
-	// a smooth round cap; 100% closes at twelve without a permanent gap.
-	var points [129][2]float32
-	count := max(2, int(math.Ceil(fraction*128)))
-	for i := 0; i <= count; i++ {
-		angle := -math.Pi/2 + 2*math.Pi*fraction*float64(i)/float64(count)
-		points[i] = [2]float32{cx + radius*float32(math.Cos(angle)), cy + radius*float32(math.Sin(angle))}
-	}
-	p.StrokePolyline(points[:count+1], stroke, color)
 }
