@@ -562,4 +562,5 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("HelpTip-03", "Multi-Section & Custom Legend Bubble", helpTipCatalogEntry(2)),
 	catalogIdentity("StatusBar-01", "Service Status Bar", statusBarCatalogEntry()),
 	catalogIdentity("MachineView-01", "Machine Status View", machineViewCatalogEntry()),
+	catalogIdentity("TurnChanges-01", "Turn Changes Summary Card", turnChangesCatalogEntry()),
 })

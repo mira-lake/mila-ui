@@ -128,21 +128,65 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	return diffStats(c, o, tok, tok.Diff)
 }
 
-func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.DiffTokens) ui.Element {
-	keys := [...]string{"inlineStatsUnknown", "inlineStatsComplete", "inlineStatsPartial", "inlineStatsPending", "inlineStatsBinary", "inlineStatsUncountable"}
-	if int(o.Status) >= len(keys) {
-		o.Status = StatsUnknown
+var statsStatusKeys = [...]string{
+	"inlineStatsUnknown",
+	"inlineStatsComplete",
+	"inlineStatsPartial",
+	"inlineStatsPending",
+	"inlineStatsBinary",
+	"inlineStatsUncountable",
+}
+
+func normalizeStatsStatus(s StatsStatus) StatsStatus {
+	if int(s) >= len(statsStatusKeys) {
+		return StatsUnknown
 	}
-	statusText := i18n.Text(c, keys[o.Status], nil)
-	value, detail := statusText, statusText
-	counted := o.Status == StatsComplete || o.Status == StatsPartial
-	var added, deleted string
-	if counted {
+	return s
+}
+
+type statsSummary struct {
+	status        StatsStatus
+	statusText    string
+	value         string
+	prefixedValue string
+	detail        string
+	added         string
+	deleted       string
+	counted       bool
+}
+
+func summarizeStats(c *ui.Context, o DiffStatsOptions) statsSummary {
+	status := normalizeStatsStatus(o.Status)
+	statusText := i18n.Text(c, statsStatusKeys[status], nil)
+	out := statsSummary{
+		status:        status,
+		statusText:    statusText,
+		value:         statusText,
+		prefixedValue: statusText,
+		detail:        statusText,
+		counted:       status == StatsComplete || status == StatsPartial,
+	}
+	if out.counted {
 		// Share decimal strings within this build, never across caller updates.
-		added, deleted = strconv.FormatUint(o.Added, 10), strconv.FormatUint(o.Deleted, 10)
-		value = "+" + added + " −" + deleted
-		detail += ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": added, "deleted": deleted})
+		out.added = strconv.FormatUint(o.Added, 10)
+		out.deleted = strconv.FormatUint(o.Deleted, 10)
+		out.value = "+" + out.added + " −" + out.deleted
+		out.prefixedValue = out.value
+		if status == StatsPartial {
+			out.prefixedValue = "≥ " + out.value
+		}
+		out.detail = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": out.added, "deleted": out.deleted})
 	}
+	return out
+}
+
+func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.DiffTokens) ui.Element {
+	summary := summarizeStats(c, o)
+	o.Status = summary.status
+	statusText := summary.statusText
+	value, detail := summary.value, summary.detail
+	counted := summary.counted
+	added, deleted := summary.added, summary.deleted
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "inlineStatsLabel", nil)
@@ -265,10 +309,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 				display = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": groupedCount(added), "deleted": groupedCount(deleted)})
 			}
 			ui.Text(c, display).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
-			copied := value
-			if o.Status == StatsPartial {
-				copied = "≥ " + value
-			}
+			copied := summary.prefixedValue
 			copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
 				Margin(2, 0, 0, 0).AlignSelf(ui.Start)
 			status := clipboard.BindWhen(c, copy, copied, func() string { return copied }, 2*time.Second, available)

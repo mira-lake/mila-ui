@@ -2268,5 +2268,72 @@
   "actionClusterCloseLabel": "收起操作",
   "@actionClusterCloseLabel": {
     "description": "Default accessible label for an ActionCluster trigger button when expanded."
+  },
+  "turnChangesTitle": "{count} 个已更改的文件",
+  "@turnChangesTitle": {
+    "description": "Default summary heading for a turn changes card with multiple changed files.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "turnChangesTitleSingle": "1 个已更改的文件",
+  "@turnChangesTitleSingle": {
+    "description": "Default summary heading for a turn changes card with one changed file."
+  },
+  "turnChangesEmpty": "本轮没有文件变更",
+  "@turnChangesEmpty": {
+    "description": "Default summary heading when a turn changes card has no files."
+  },
+  "turnChangesAdded": "新增",
+  "@turnChangesAdded": {
+    "description": "Short status badge label for an added file row."
+  },
+  "turnChangesDeleted": "删除",
+  "@turnChangesDeleted": {
+    "description": "Short status badge label for a deleted file row."
+  },
+  "turnChangesRenamed": "重命名",
+  "@turnChangesRenamed": {
+    "description": "Short status badge label for a renamed file row."
+  },
+  "turnChangesOpenDiff": "打开详细差异",
+  "@turnChangesOpenDiff": {
+    "description": "Action label to open the host full diff view for a changed file."
+  },
+  "turnChangesOpenFile": "打开原文件",
+  "@turnChangesOpenFile": {
+    "description": "Action label to open the host source file view for a changed file."
+  },
+  "turnChangesOpenAll": "查看全部详细差异",
+  "@turnChangesOpenAll": {
+    "description": "Footer action label to open the full diff view for the whole turn."
+  },
+  "turnChangesShowMore": "展开其余 {count} 个文件",
+  "@turnChangesShowMore": {
+    "description": "Toggle label revealing additional folded file rows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "turnChangesShowMoreSingle": "展开其余 1 个文件",
+  "@turnChangesShowMoreSingle": {
+    "description": "Toggle label revealing one additional folded file row."
+  },
+  "turnChangesShowLess": "收起多余文件",
+  "@turnChangesShowLess": {
+    "description": "Toggle label folding extra file rows back to the initial limit."
+  },
+  "turnChangesRenamedFrom": "重命名自 {path}",
+  "@turnChangesRenamedFrom": {
+    "description": "Accessible description noting the prior path of a renamed file.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
   }
 }

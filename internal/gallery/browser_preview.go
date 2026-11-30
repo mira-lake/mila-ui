@@ -534,6 +534,8 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderWorkingDefinitions(c) }
 	case workingRoundMetricsID:
 		return func(s *State, c *ui.Context) { renderWorkingRoundMetrics(c, &s.WorkingBars.RoundPrv, true) }
+	case turnChangesID:
+		return func(s *State, c *ui.Context) { renderTurnChanges(c, &s.TurnChanges.Preview, true) }
 	case contextWindowID:
 		return func(s *State, c *ui.Context) { renderContextWindow(c, &s.ContextWindows.Preview) }
 	case sessionStatusID:
