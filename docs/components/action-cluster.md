@@ -52,20 +52,58 @@ func (m *quickModel) View(c *ui.Context) {
 
 ## Options and contracts
 
+- **Open state (`open *bool`)**: When `open` is `nil`, `Cluster` renders nothing
+  and returns a zero `ui.Element`. Otherwise the caller retains `open` across
+  builds.
+- **Labels and localization**: When `Label` or `CloseLabel` is empty or
+  whitespace-only, `Cluster` resolves localized accessible/tooltip defaults:
+  Chinese locales (`zh*`) use the Chinese catalog, other locales prefer any
+  host-registered `mila.*` catalog override matching `c.Locale()`, and
+  unmatched locales fall back to English.
+- **Trigger glyphs (`Icon` / `CloseIcon`)**: When both `Icon` and `CloseIcon`
+  are `nil`, the built-in vector `+` smoothly rotates 45 degrees into `×`. When
+  only one side is supplied, the omitted side keeps the built-in `+` or `×` and
+  cross-fades with rotation between states. Items with a `nil` `Icon` draw a
+  minimal fallback dot.
 - **Layouts**: `LayoutAuto` chooses a safe fan or 90-degree corner quadrant
   from the trigger's current viewport position. Explicit layouts include
   `LayoutFanUp` / `LayoutFanDown` / `LayoutFanLeft` / `LayoutFanRight`,
   `LayoutCornerTopLeft` / `LayoutCornerTopRight` / `LayoutCornerBottomLeft` /
   `LayoutCornerBottomRight`, and `LayoutLineUp` / `LayoutLineDown` /
   `LayoutLineLeft` / `LayoutLineRight`.
-- **Sizes and orbit**: `SizeSmall`, `SizeMedium` (default), and `SizeLarge`
-  scale trigger and item diameters; positive `Orbit` overrides radial spacing.
-- **Per-item state**: `Shortcut` binds an unmodified single alphanumeric key
-  while expanded and renders a corner badge; `Active` highlights toggled items;
-  `Status` (`StatusSuccess`, `StatusInfo`, `StatusWarning`, `StatusDanger`) with
-  optional `Pulse` renders a semantic rim indicator; `KeepOpen` keeps the
-  cluster expanded after activation; `Danger` applies destructive styling;
-  `Disabled` skips keyboard traversal.
+- **Sizes and `Orbit`**: `SizeSmall`, `SizeMedium` (default), and `SizeLarge`
+  scale trigger and item diameters. Positive finite `Orbit` overrides radial
+  spacing for fan and corner layouts (including `LayoutAuto` when it resolves
+  to a fan or corner), expanding automatically when needed to avoid overlap;
+  straight-line layouts (`LayoutLine*`) ignore `Orbit` and space circles
+  sequentially from `Size`.
+- **Hover and click interaction (`HoverOpen`)**: When `HoverOpen` is true and
+  hover input is available (`c.Preferences().Hover()`), dwelling on the trigger
+  sets `*open = true` without a click-blocking backdrop and retracts (`*open =
+  false`) after a short grace period once the pointer leaves the trigger and
+  item corridor. Clicking the trigger or opening via keyboard toggles `*open`
+  explicitly (clearing hover-open mode so outside clicks dismiss it), and
+  closing explicitly suppresses immediate hover re-opening until the pointer
+  leaves the trigger.
+- **Appearance**: Non-nil `Appearance` overrides theme tokens only when
+  `Appearance.Theme` matches the window theme `c.Theme()`; otherwise tokens
+  resolve from `c.Theme()`.
+- **Per-item state and shortcuts**: `Shortcut` accepts an unmodified single
+  ASCII letter or digit after trimming whitespace, folding letters to uppercase
+  for both key binding and badge text. Disabled items are skipped without
+  claiming a key, duplicate keys are ignored after the first enabled item
+  claims them (no binding or badge), and expanded single-key shortcuts are
+  suppressed whenever `c.FocusTakesText()` is true so text inputs are never
+  hijacked. `Active` highlights toggled items; `Status` (`StatusSuccess`,
+  `StatusInfo`, `StatusWarning`, `StatusDanger`) with optional `Pulse` renders
+  a semantic rim indicator; `Danger` applies destructive styling; `Disabled`
+  skips keyboard traversal.
+- **Activation order and `KeepOpen`**: When an enabled item is activated with
+  `KeepOpen: false`, `Cluster` writes `*open = false` first (and queues focus
+  return to the trigger), then invokes `Options.OnSelect(item.ID)`, and finally
+  invokes `Item.OnAction()`. If a callback synchronously sets `*open = true`,
+  the queued focus return is cancelled. Setting `KeepOpen: true` leaves `*open`
+  unchanged.
 - **Motion and availability**: `ReduceMotion` (or system reduced-motion) snaps
   open and close immediately. Disabled triggers, hidden windows, or scrolled-off
   anchors close the cluster immediately.

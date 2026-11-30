@@ -68,21 +68,28 @@ type Options struct {
 	// values render flush square corners suitable for full-bleed workbench panes.
 	Radius float32
 	// Step overrides the single-arrow keyboard increment in normalized [0, 1]
-	// units. Zero or invalid values default to 0.05 (5%).
+	// units. Zero, negative, >1, or non-finite values default to 0.05 (5%).
+	// Coarse steps (Shift+arrow, PageUp/PageDown) use min(1.0, max(fine*3, 0.15)).
 	Step float64
 	// DisableFlick disables release-velocity flick-to-edge inertia so every
 	// pointer drag stops exactly where released.
 	DisableFlick bool
-	// Disabled suppresses pointer and keyboard interaction and settles active
-	// motion immediately.
+	// Disabled suppresses pointer and keyboard interaction, cancels any
+	// uncommitted drag (restoring *position to the drag origin if not externally
+	// overwritten), and settles active motion immediately.
 	Disabled bool
 	// ReduceMotion suppresses spring glide and hover/press transitions for this
 	// instance, converging with the system ReduceMotion preference.
 	ReduceMotion bool
-	// OnChange runs after user interaction updates *position.
+	// OnChange runs when user interaction updates *position (or local state when
+	// position is nil). During a drag it fires on each drag update; for clicks,
+	// double-clicks, flicks, and keyboard steps it fires once immediately when
+	// the target value is written, before the visual spring glide finishes.
+	// Canceled drags that revert to the drag origin also invoke OnChange.
 	OnChange func()
-	// OnCommit runs once when a user drag, flick, click, double-click or
-	// keyboard edit finishes with a changed value.
+	// OnCommit runs once immediately when a drag release, flick, click,
+	// double-click, or keyboard edit finishes with a changed value (before any
+	// visual spring glide settles). It also runs when position is nil.
 	OnCommit func()
 }
 
@@ -94,7 +101,7 @@ type WipeOptions struct {
 	// square corners suitable for embedded workbench panes.
 	Radius float32
 	// Duration overrides the sweep spring period. Zero or non-positive values
-	// use the theme's release cadence.
+	// default to theme.DurationRelease.
 	Duration time.Duration
 	// ReduceMotion skips the animated sweep and switches immediately,
 	// converging with the system ReduceMotion preference.

@@ -43,7 +43,10 @@ func closeCluster(open *bool) {
 // When open is nil, Cluster renders nothing and returns a zero Element.
 // Expansion floats above surrounding content without shifting layout and closes
 // on Escape, outside clicks, anchor loss, or item selection (unless KeepOpen is
-// set). The returned Element is the trigger button for this build.
+// set). When an enabled item is activated with KeepOpen false, *open is set to
+// false before Options.OnSelect and then Item.OnAction run; if a callback
+// synchronously reopens *open, pending focus return to the trigger is
+// cancelled. The returned Element is the trigger button for this build.
 func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 	if open == nil {
 		return ui.Element{}

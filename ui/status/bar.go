@@ -16,19 +16,47 @@ import (
 // Statuses optionally overrides [DefaultBarStatuses]. Retain a shared
 // *BarInspection to coordinate legend spotlighting across multiple bars.
 type BarOptions struct {
-	Label        string
-	Segments     []BarSegment
-	Statuses     []BarStatus
-	StartLabel   string
-	EndLabel     string
-	Style        BarStyle
-	Height       float32
-	Compact      bool
-	ShowLegend   bool
-	ShowCounts   bool
-	Inspection   *BarInspection
-	Appearance   *theme.Appearance
-	Disabled     bool
+	// Label sets the accessible name of the bar and prefixes each inspected
+	// segment's accessible description. It does not render a visible heading;
+	// when empty, a localized default label is used.
+	Label string
+	// Segments holds the ordered status intervals to render. An empty slice
+	// renders a localized empty-state placeholder inset row (and still shows the
+	// legend when ShowLegend is true).
+	Segments []BarSegment
+	// Statuses optionally overrides [DefaultBarStatuses]. If a custom dictionary
+	// omits [BarUnknown], unrecognized segment statuses still fall back to a
+	// neutral [BarUnknown] entry without adding it to the legend.
+	Statuses []BarStatus
+	// StartLabel optionally renders the leading endpoint label below the bar.
+	StartLabel string
+	// EndLabel optionally renders the trailing endpoint label below the bar.
+	EndLabel string
+	// Style selects [BarStyleStrip] (default) or [BarStyleBlock].
+	Style BarStyle
+	// Height optionally overrides the visual bar height in DIPs, clamped to
+	// [8, 64] DIP. When <= 0 or non-finite, default height follows Style and
+	// Compact (Strip: 20/16 DIP; Block: 13/10 DIP).
+	Height float32
+	// Compact selects denser default bar height (when Height <= 0), tighter
+	// minimum hit height, and narrower vertical spacing between bar, endpoints,
+	// and legend.
+	Compact bool
+	// ShowLegend mounts a coordinated [BarLegend] beneath the bar.
+	ShowLegend bool
+	// ShowCounts passes per-status segment counts to the built-in legend when
+	// ShowLegend is true and Segments is non-empty.
+	ShowCounts bool
+	// Inspection coordinates bidirectional highlighting with a shared
+	// [BarLegend] and other bars. When nil, Bar uses component-local state.
+	Inspection *BarInspection
+	// Appearance optionally styles the floating period tooltip when non-nil and
+	// compatible with c.Theme(); otherwise tokens come from c.Theme().
+	Appearance *theme.Appearance
+	// Disabled suppresses hover, focus, tooltips, and animations.
+	Disabled bool
+	// ReduceMotion disables color, filter, and tooltip transitions while keeping
+	// period tooltips inspectable.
 	ReduceMotion bool
 }
 

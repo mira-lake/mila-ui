@@ -147,21 +147,25 @@ type PanelRevealOptions struct {
 	// top/bottom edges) in DIPs. Non-positive or non-finite values fall back to
 	// measuring the panel body's layout bounds.
 	Size float32
-	// OpenDuration overrides the opening duration (default 220ms).
+	// OpenDuration overrides the opening duration (non-positive values default to
+	// 220ms).
 	OpenDuration time.Duration
-	// CloseDuration overrides the closing duration (default 150ms).
+	// CloseDuration overrides the closing duration (non-positive values default
+	// to 150ms).
 	CloseDuration time.Duration
-	// Blur overrides the peak Gaussian blur sigma in DIPs during reveal
-	// (default 3.5, clamped to 24).
+	// Blur overrides the peak Gaussian blur sigma in DIPs during reveal.
+	// Non-positive or non-finite values default to 3.5; positive values are
+	// clamped to 24. Ignored when DisableBlur is true.
 	Blur float32
-	// DisableBlur suppresses Gaussian blur while keeping slide and fade motion.
+	// DisableBlur suppresses Gaussian blur (forcing sigma 0) while keeping slide
+	// and fade motion.
 	DisableBlur bool
 	// UnmountOnClose skips building body once the panel has settled closed
 	// instead of retaining the hidden subtree. Leave false (default) to preserve
 	// scroll positions, drafts and native undo history across toggles.
 	UnmountOnClose bool
 	// ZIndex sets the stacking index of the overlay host in PanelRevealOverlay
-	// mode (default 2 when zero).
+	// mode (zero defaults to 2; ignored in PanelRevealPush mode).
 	ZIndex int
 	// ReduceMotion suppresses animated reveal for this instance, converging with
 	// the system ReduceMotion preference.
@@ -172,13 +176,18 @@ type PanelRevealOptions struct {
 type PanelRevealStepOptions struct {
 	// Edge selects the physical container edge (default PanelEdgeRight).
 	Edge PanelRevealEdge
-	// OpenDuration overrides the opening duration (default 220ms).
+	// OpenDuration overrides the opening duration (non-positive values default to
+	// 220ms).
 	OpenDuration time.Duration
-	// CloseDuration overrides the closing duration (default 150ms).
+	// CloseDuration overrides the closing duration (non-positive values default
+	// to 150ms).
 	CloseDuration time.Duration
-	// Blur overrides the peak Gaussian blur sigma in DIPs (default 3.5).
+	// Blur overrides the peak Gaussian blur sigma in DIPs (non-positive or
+	// non-finite values default to 3.5; positive values clamp to 24). Ignored
+	// when DisableBlur is true.
 	Blur float32
-	// DisableBlur suppresses Gaussian blur while keeping slide and fade motion.
+	// DisableBlur suppresses Gaussian blur (forcing sigma 0) while keeping slide
+	// and fade motion.
 	DisableBlur bool
 	// Snap settles the reveal immediately to open on this frame without
 	// animating (for example on container resize, pane switches, or divider drag).
@@ -289,6 +298,16 @@ func (f PanelRevealFrame) NeedsDisabledWatch() bool {
 // explicit pane widths while sharing the standard panel reveal cadence and
 // visual pose. Store it via ui.Local on a stable visible host element; it holds
 // no external resources and requires no Close call.
+//
+// Per-build integration order:
+//  1. Call Step(c, host, key, open, o) to obtain the PanelRevealFrame.
+//  2. When frame.NeedsDisabledWatch() is true, mount a tiny pass-through probe
+//     outside the closing subtree and call WatchDisabled(c, probe).
+//  3. Size or translate the pane from frame.Progress / frame.SlidePercent().
+//  4. When frame.Visible is true, call frame.ApplyContent(layer).
+//  5. When !frame.Visible && frame.NeedsLayerFlush(), paint one effect-free
+//     pass on the retained closed layer calling frame.MarkLayerFlushed() in
+//     Draw; otherwise mark the layer Hidden(true).
 type PanelRevealState struct {
 	initialized    bool
 	lastOpen       bool
@@ -566,18 +585,26 @@ type panelRevealLocalState struct {
 
 // PanelReveal renders a collapsible edge panel using the shared directional
 // slide, subtle cross-blur, and brisk close cadence. Key independent instances
-// before calling.
+// before calling. Initial mounts settle quietly at the requested open state
+// (including open == true) with no entrance animation. Passing a nil body is
+// safe.
 //
 // In PanelRevealPush mode (default), PanelReveal returns a flex slot element
-// sized along the reveal axis (full height for left/right edges, full width for
-// top/bottom edges) that smoothly pushes and releases sibling workspace panes
-// while keeping body laid out at its full target extent inside a clipped slot.
+// sized along the reveal axis (full height for left/right edges inside a
+// horizontal ui.Row; full width for top/bottom edges inside a vertical
+// ui.Column) that smoothly pushes and releases sibling workspace panes while
+// keeping body laid out at its full target extent inside a clipped slot. When
+// Size is <= 0 in push mode, the first cold open from closed settles in normal
+// flow to measure body's intrinsic bounds and subsequent toggles animate using
+// that measured extent.
 //
-// In PanelRevealOverlay mode, PanelReveal returns an absolute, workspace-clipped
-// pass-through overlay host that does not shift siblings, dim the backdrop, or
-// block pointer and scroll input outside the panel bounds. Chain inset or
-// stacking modifiers (such as Top or ZIndex) on the returned host, and paint the
-// panel's own surface, border, radius and shadow inside body.
+// In PanelRevealOverlay mode, PanelReveal returns an absolute, pre-clipped
+// (.Clip()) pass-through overlay host filling its positioned parent that does
+// not shift siblings, dim the backdrop, or block pointer and scroll input
+// outside the panel bounds. Chain inset or stacking modifiers (such as Top or
+// ZIndex) on the returned host, and paint the panel's own surface, border,
+// radius and shadow inside body. When Size is <= 0 in overlay mode, the layer
+// sizes to body's intrinsic extent (clamped to 100% of the host axis).
 //
 // By default body remains mounted while closed so scroll positions, drafts and
 // native undo history survive toggles; set UnmountOnClose to unmount body once

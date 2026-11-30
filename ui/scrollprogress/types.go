@@ -58,11 +58,18 @@ const (
 // the active theme's primary ink (tok.Text.Primary) with critically damped
 // spring smoothing enabled. Position accepts Top, Bottom, Right, or Left;
 // Right and Left render vertical hairlines filling from top to bottom.
+// Thickness defaults to DefaultBarThickness (2 DIP) and clamps to [1, 8] DIP.
+// TrackColor is only painted while a scrub-enabled bar is hovered or actively
+// scrubbed; passive and resting bars never paint a track. Empty Label falls
+// back to a localized accessible name.
 //
 // Set Scrub to enable a subtle 10 DIP edge hit target that expands smoothly on
-// hover and lets primary pointer clicks or drags seek Scroll (and/or invoke
-// OnSeek for virtualized containers) without stealing keyboard focus. Set
-// NoSpring to snap directly to the current scroll ratio without spring damping.
+// hover and lets primary pointer clicks or drags seek without stealing keyboard
+// focus. When HasProgress is false and both Scroll and OnSeek are non-nil,
+// scrubbing updates Scroll.Y directly and also invokes OnSeek(fraction). When
+// HasProgress is true, Scrub requires a non-nil OnSeek (with HasProgress true
+// and OnSeek nil, Scrub has no seek target and stays passive). Set NoSpring to
+// snap directly to the current scroll ratio without spring damping.
 type BarOptions struct {
 	Scroll       *ui.ScrollState
 	Progress     float32
@@ -85,12 +92,14 @@ type BarOptions struct {
 // Progress directly; otherwise Scroll.Y / Scroll.MaxY is read and clamped to
 // [0, 1].
 //
-// Zero values render a 22 DIP hollow circle with a 1.75 DIP stroke. When
-// OnClick is nil, Ring renders as a passive, non-focusable, pointer
-// pass-through indicator (ui.RoleProgress). When OnClick is non-nil, Ring
-// renders as a native focusable circular button (ui.RoleButton) supporting
-// pointer clicks and keyboard activation (Enter/Space) while keeping the same
-// minimal hollow appearance at rest.
+// Zero values render a 22 DIP hollow circle with a 1.75 DIP stroke (Size clamps
+// to [14, 64] DIP; StrokeWidth clamps to [1, Size*0.25] DIP). Empty Label falls
+// back to a localized accessible name. When OnClick is nil, Ring renders as a
+// passive, non-focusable, pointer pass-through indicator (ui.RoleProgress) and
+// Tooltip is ignored. When OnClick is non-nil, Ring renders as a native
+// focusable circular button (ui.RoleButton) supporting pointer clicks, keyboard
+// activation (Enter/Space), and optional Tooltip while keeping the same minimal
+// hollow appearance at rest.
 type RingOptions struct {
 	Scroll       *ui.ScrollState
 	Progress     float32
@@ -116,10 +125,11 @@ type RingOptions struct {
 //
 // Set NoBar to omit Bar, or ShowRing to mount a compact Ring inset inside the
 // top-trailing corner (top-right in LTR, top-left in RTL). RingInset defaults
-// to 14 DIP so a corner Ring stays clear of any 10 DIP Scrub edge strip. Bar
-// and Ring inherit scroll unless overridden via their own Scroll or
-// HasProgress fields; setting NoSpring or ReduceMotion on ScrollOptions applies
-// to both indicators (logical OR with each child's flag).
+// to 14 DIP when non-positive or non-finite and clamps to [4, 64] DIP so a
+// corner Ring stays clear of any 10 DIP Scrub edge strip. Bar and Ring inherit
+// scroll unless overridden via their own Scroll or HasProgress fields; setting
+// NoSpring or ReduceMotion on ScrollOptions applies to both indicators (logical
+// OR with each child's flag).
 type ScrollOptions struct {
 	HideScrollbar bool
 	NoBar         bool

@@ -57,15 +57,19 @@ A2/C1 reuse `WorkbenchLayout` and native MyGo `Split`. Drag/capture, Tab focus,
 arrow keys and double-click reset use the native controls. Toggling
 `NavigationClosed` or `ToolClosed` in `WorkbenchAll` animates A2 and C1 using
 the shared `motion.PanelRevealState` push reveal cadence while preserving each
-slot's keyed parent, drafts and native undo history; container resizes,
-single-pane switches, active divider edits, keyboard divider focus and
-`ReduceMotion` (instance or system) settle immediately. Closing a rail or
-switching to a single pane ends that rail's active drag. Widths are window-owned
-user preferences. The layout keeps them through compression, close/reopen,
-tool selection and single-pane presentation. With both rails visible, A2
-reserves room for C1's native minimum and divider. Native minimum is 40 DIP
-with the Mila theme. A1/A2/B1/C1 keep their physical positions in an RTL host.
-Keep recovery controls in A1/C2 outside the resizable regions.
+slot's keyed parent, drafts and native undo history. While a pane is sliding,
+the native `Split` draws at opacity `0` so its disabled watcher and keyboard
+focusability remain intact while the sliding gap paints a translucent divider
+(`dividerColor.Alpha(frame.Opacity)`); if a visible native divider rail holds
+keyboard focus (`FocusWithin`), reveal animations settle immediately to preserve
+native divider focus. Container resizes, single-pane switches, active divider
+edits, and `ReduceMotion` (instance or system) also settle immediately. Closing
+a rail or switching to a single pane ends that rail's active drag. Widths are
+window-owned user preferences. The layout keeps them through compression,
+close/reopen, tool selection and single-pane presentation. With both rails
+visible, A2 reserves room for C1's native minimum and divider. Native minimum is
+40 DIP with the Mila theme. A1/A2/B1/C1 keep their physical positions in an RTL
+host. Keep recovery controls in A1/C2 outside the resizable regions.
 
 Each slot keeps the same keyed parent even while hidden. Callbacks run every
 build and must not perform I/O. Keep object/window identity, focus policy,

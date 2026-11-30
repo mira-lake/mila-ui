@@ -3,10 +3,14 @@ package scrollprogress
 import "github.com/egoist/mygo/ui"
 
 // Scroll renders a clipped scrollable container bound to scroll with an
-// optional edge-attached Bar and optional corner Ring.
+// optional edge-attached Bar and optional corner Ring. Key it with c.Key(...)
+// when sibling order can change.
 //
 // Callers size and style the returned outer container (for example .Height(340),
-// .Fill(), .Border(...), or .Radius(...)). By default MyGo's native vertical
+// .Fill(), .Border(...), or .Radius(...)). Passing a nil scroll renders the
+// clipped scrollable container without calling TrackScroll (child indicators
+// then read their own Scroll or explicit Progress/HasProgress, defaulting to
+// 0), and a nil content callback is safe. By default MyGo's native vertical
 // scrollbar remains enabled and a Top Bar tracks scroll. Set
 // ScrollOptions.HideScrollbar to hide MyGo's native vertical scrollbar while
 // keeping wheel, trackpad, keyboard, and programmatic scrolling intact.

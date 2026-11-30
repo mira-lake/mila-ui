@@ -140,10 +140,12 @@ affecting the default forms above:
   `area.Value` and keyboard announcements share one readout model; moving the
   pointer directly over a bar mark emphasizes that series row inside the
   floating readout.
+- `Height` defaults to `250` DIP when left `<= 0`.
 - `HighlightSeriesID` accepts an external series highlight from a host-owned
-  series list or legend, `OnVisibilityChange` reports built-in legend
-  visibility toggles after state commits, and `BarChartState.SeriesColor`
-  returns a series' resolved base color under the active theme.
+  series list or legend—yielding to an active built-in legend hover and ignoring
+  hidden series—`OnVisibilityChange` reports built-in legend visibility toggles
+  after state commits, and `BarChartState.SeriesColor` returns a series'
+  resolved base color under the active theme.
 
 `BarChart-05` is 100% Stacked Bar Chart. This display name does not rename the `Normalized` API.
 

@@ -37,7 +37,10 @@ type MorphOptions struct {
 	Color ui.Color
 	// CheckColor overrides the contrasting checkmark cutout stroke color for
 	// MorphCheck. Zero chooses the highest-contrast visible color among the
-	// active theme's Background, Text, and Surface against the resolved fill.
+	// active theme's Background, Text, and Surface against the resolved fill,
+	// falling back to light/dark contrast defaults (ui.LightTheme().Background
+	// vs ui.LightTheme().Text) when no theme is active or all candidates are
+	// transparent.
 	CheckColor ui.Color
 	// Duration overrides the full 0-to-1 morph transition duration (defaults
 	// to 300ms when non-positive). Mid-flight reversals scale proportionally
@@ -144,9 +147,9 @@ func resolveMorphInk(p *ui.Painter, explicit ui.Color) ui.Color {
 	return ui.Color{}
 }
 
-// MorphVariantByName returns the built-in morph variant matching a
+// MorphVariantByName trims leading and trailing whitespace and matches a
 // case-insensitive canonical name (sidebar, list, grid, compact, menu, search,
-// play, or check).
+// play, or check). Unknown names return (0, false).
 func MorphVariantByName(name string) (MorphVariant, bool) {
 	k := strings.TrimSpace(strings.ToLower(name))
 	for i, n := range morphVariantNames {
@@ -159,9 +162,13 @@ func MorphVariantByName(name string) (MorphVariant, bool) {
 
 // PaintMorph draws variant at normalized progress in [0, 1] (0 = inactive,
 // 1 = active) inside r using foreground color c and the default 2-unit stroke
-// on the 24x24 grid. Non-finite progress falls back to 0; unknown variants,
-// nil painters, non-finite or non-positive rects, and transparent colors are
-// safe no-ops.
+// on the 24x24 grid. Finite progress values outside [0, 1] clamp to [0, 1],
+// while non-finite progress falls back to 0. Non-square rects fit the icon
+// uniformly into the largest centered square (min(r.W, r.H)). For MorphCheck,
+// the checkmark picks the highest-contrast visible color among p.Theme()'s
+// Background, Text, and Surface against c, falling back to light/dark defaults
+// when p.Theme() is nil or transparent. Unknown variants, nil painters,
+// non-finite or non-positive rects, and transparent colors are safe no-ops.
 func PaintMorph(p *ui.Painter, r ui.Rect, variant MorphVariant, progress float32, c ui.Color) {
 	paintMorphRecipe(p, r, variant, progress, c, ui.Color{}, morphStrokeWidth)
 }
@@ -171,6 +178,8 @@ func PaintMorph(p *ui.Painter, r ui.Rect, variant MorphVariant, progress float32
 // can change. Rapid active flips reverse seamlessly from the current
 // interpolated progress without jumping back to an endpoint.
 //
+// An invalid variant is a safe no-op that clears local motion state and returns
+// an empty sized AccessHidden(true) box without drawing or animating.
 // Motion settles immediately under MorphOptions.ReduceMotion, system
 // ReduceMotion, c.Instant(), hidden or inactive windows, offscreen clipping,
 // or disabled ancestors (including late Disabled applied after Children), and

@@ -10,14 +10,19 @@ import (
 )
 
 // Bar renders a monochrome hairline progress line attached flush to the top,
-// bottom, right, or left inner edge of its parent container.
+// bottom, right, or left inner edge of its parent container. The returned
+// element is already positioned with .Absolute().ZIndex(1) and anchored to its
+// chosen edge; mount it inside a bounded (typically clipped) parent container
+// and key it with c.Key(...) when sibling order can change.
 //
-// At 0% progress or when the bound ScrollState is not scrollable (MaxY <= 0),
-// a resting Bar paints nothing and schedules zero idle frames. By default Bar
-// passes pointer events through to content underneath and never takes keyboard
-// focus. When BarOptions.Scrub is set on a scrollable, enabled bar, a 10 DIP
-// edge strip thickens smoothly on hover and lets primary clicks or drags seek
-// directly without stealing focus.
+// At 0% progress while not hovered/scrubbing, or when the bound ScrollState is
+// not scrollable (MaxY <= 0), Bar paints zero pixels and schedules zero idle
+// frames; a scrub-enabled scrollable bar hovered at 0% still paints its
+// expanded track strip. By default Bar passes pointer events through to content
+// underneath and never takes keyboard focus. When BarOptions.Scrub is set on a
+// scrollable, enabled bar with an active seek target (OnSeek != nil, or
+// !HasProgress && Scroll != nil), a 10 DIP edge strip thickens smoothly on
+// hover and lets primary clicks or drags seek directly without stealing focus.
 func Bar(c *ui.Context, o BarOptions) ui.Element {
 	thickness := finiteClamped(o.Thickness, DefaultBarThickness, minBarThickness, maxBarThickness)
 	expandedThickness := min(max(thickness+2, barScrubMinExpanded), maxBarThickness)

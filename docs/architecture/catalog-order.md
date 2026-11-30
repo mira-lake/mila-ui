@@ -131,11 +131,12 @@ The inventory lists all 531 active forms in display order. Sidebar positions cou
 - **工作状态**: `Working-01`, `Working-02`, `Working-03`, `Working-04`, `Working-05`, `Working-06`, `Working-07`, `Working-08`, `Working-09`, `Working-10`, `Working-11`, `Working-12`.
 - **上下文**: `Context-01`, `Context-02`, `Context-03`.
 - **AI 输入框**: `Composer-01`, `Composer-02`, `Composer-03`, `Composer-04`, `Composer-05`, `Composer-06`, `Composer-07`, `Composer-08`.
-  Keep **06 WorkingBar and visible settings → 07 input orchestration → 08
-  complete conversation**. The sidebar positions and form codes for 06 and 07
-  match. Each form from 01 to 07 focuses on its own topic. 07 uses the same
-  WorkingBar and adds the pending queue. 08 combines the capabilities in one
-  conversation. On 06, the live example, state controls and WorkingBar
+  Keep **05 WorkingBar and visible settings → 06 input orchestration → 07
+  complete conversation → 08 settings overview**. The sidebar positions and
+  form codes for 05 and 06 match. Each form from 01 to 06 focuses on its own
+  topic. 06 uses the same WorkingBar and adds the pending queue. 07 combines
+  the capabilities in one conversation, and 08 presents the unified composer
+  settings sections. On 05, the live example, state controls and WorkingBar
   settings come before the usage code.
 - **模型选择器**: `ModelSelector-01`, `ModelSelector-02`, `ModelSelector-03`.
 - **订阅水池**: `QuotaPool-01`, `QuotaPool-02`, `QuotaPool-03`, `QuotaPool-04`.

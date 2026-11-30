@@ -20,12 +20,15 @@ type wipeState struct {
 // At rest (Before at 1 or After at 0), the active viewport is unclipped and
 // fully interactive while the inactive viewport is marked Invisible so it
 // retains layout and local state without painting or taking input. Changing
-// active sweeps a restrained hairline across the container to reveal the other
-// viewport; toggling mid-sweep reverses smoothly from the current position.
-// Initial mounts, hidden windows or routes, disabled ancestors and ReduceMotion
-// settle immediately without motion.
+// active sweeps a restrained hairline painted via DrawOver across the container
+// without blocking input, keeping each pane's exposed clipped region
+// interactive mid-sweep; toggling active mid-sweep reverses smoothly from the
+// current position. Initial mounts, hidden windows or routes, disabled
+// ancestors and ReduceMotion settle immediately without motion.
 //
-// Size the returned root element with Height, Size, Fill, or Grow.
+// Both before and after may be nil. Because both viewport layers are absolutely
+// positioned, callers must size the returned root element explicitly with
+// Height, Size, Fill, or Grow.
 func Wipe(c *ui.Context, active Pane, o WipeOptions, before, after func()) ui.Element {
 	radius := sanitizeRadius(o.Radius)
 	root := ui.Box(c).FillWidth().MinWidth(0).MinHeight(0).Clip()

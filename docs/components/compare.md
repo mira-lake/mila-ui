@@ -73,25 +73,45 @@ compare.Wipe(c, model.ActivePane, compare.WipeOptions{
 ## Interaction and state contract
 
 - **Caller-owned position (`Compare`)**: `position` is a caller-owned `*float64`
-  in `[0, 1]` (`0` shows only `after`, `1` shows only `before`). Non-finite or
-  out-of-range values are clamped for rendering without mutating `*position`
-  until the user edits it. A `nil` pointer falls back to local state at `0.5`.
-- **Dual-viewport clipping**: Both `before` and `after` callbacks run on every
-  frame so child scroll offsets and local state survive across drags and wipes;
-  callbacks must not start side effects while building. At `0` or `1`, the
-  occluded pane is marked invisible (zero painting, pointer, focus or assistive
-  exposure) while the active pane renders unclipped.
+  in `[0, 1]` (`0` shows only `after`, `1` shows only `before`). Out-of-range
+  values clamp to `0` or `1`, and `NaN` renders as `0.5`, without mutating
+  `*position` until the user edits it. A `nil` pointer falls back to local state
+  initialized at `0.5` and still fires `OnChange` and `OnCommit` on user edits.
+- **External writes and pointer rebinds**: Writing a new value to `*position`
+  externally supersedes any active drag (releasing capture) and glides smoothly
+  to the new target (or jumps under `ReduceMotion`, disabled, or hidden state).
+  Rebinding to a different `*float64` pointer (or switching between `nil` and
+  non-`nil`) jumps immediately without gliding.
+- **Write and callback timing (`OnChange` / `OnCommit`)**: During a drag, each
+  pointer move beyond the drag threshold writes `*position` and fires `OnChange`
+  (deferred via tree-end `OnChange` so a late ancestor `Disabled(true)` vetoes
+  it); releasing a slow drag fires `OnCommit` once if the value moved from the
+  drag origin. For flicks, click-glides (`SurfaceDrag`), double-click resets to
+  `0.5`, and keyboard steps, `*position` is updated to the final target
+  immediately and `OnChange` / `OnCommit` fire right away while the visual
+  divider glides to that target. A canceled drag (`PressCanceled`) reverts
+  `*position` to the drag origin and fires `OnChange` without `OnCommit`.
+- **Dual-viewport layout and `nil` safety**: Both `before` and `after` callbacks
+  may be `nil`. Non-nil callbacks run on every frame inside absolutely
+  positioned full-size layers so child scroll offsets and local state survive
+  across drags and wipes; callbacks must not start side effects while building.
+  Because both layers are absolutely positioned, callers must give the returned
+  root element an explicit height (`Height`, `Size`, `Fill`, or `Grow`) or it
+  will collapse to zero height. At `0` or `1`, the occluded pane is marked
+  invisible (zero painting, pointer, focus or assistive exposure) while the
+  active pane renders unclipped.
 - **Drag modes**: `compare.SurfaceDrag` (default) lets pointer presses anywhere
   on the frame drag or click-glide the divider while disabling child pointer and
   keyboard input. `compare.HandleOnly` confines pointer hit-testing to the
   divider band (and a centered vertical edge band when docked with `EdgePeek`),
   leaving exposed controls in both panes interactive.
-- **Flick, click and keyboard**: Slow drags stop precisely where released. Fast
-  releases glide with critically damped inertia to `0` or `1` unless
-  `DisableFlick` is set. Double-clicking the handle glides back to `0.5`.
+- **Flick, click and keyboard (`Step`)**: Slow drags stop precisely where
+  released. Fast releases glide with critically damped inertia to `0` or `1`
+  unless `DisableFlick` is set. Double-clicking the handle glides back to `0.5`.
   Focusing the slider supports `ArrowLeft`/`ArrowRight` (mirrored in RTL),
-  `ArrowUp`/`ArrowDown`, `Shift` + arrow and `PageUp`/`PageDown` coarse steps,
-  and `Home`/`End`.
+  `ArrowUp`/`ArrowDown` by `Options.Step` (defaults to `0.05` when `<= 0`, `> 1`,
+  or non-finite), `Shift` + arrow and `PageUp`/`PageDown` by the coarse step
+  `min(1.0, max(fine*3, 0.15))`, and `Home`/`End`.
 - **Edge resting**: `compare.EdgePeek` (default) collapses the divider into a
   compact centered edge tab at `0` and `1` so edge scrollbars and corner buttons
   stay unobstructed. `compare.EdgeHide` fades the divider and handle out at `0`
@@ -102,11 +122,16 @@ compare.Wipe(c, model.ActivePane, compare.WipeOptions{
   reaches them.
 - **Curtain wipe (`Wipe`)**: Initial mounts settle immediately without motion.
   Switching between `compare.Before` and `compare.After` sweeps a pure
-  dual-contrast hairline across stationary viewports and reverses smoothly from
-  its current position if toggled mid-flight.
-- **Safety and reduced motion**: Pointer rebinds, `PressCanceled`, disabled
-  ancestors, hidden routes and hidden windows terminate active drags and settle
-  immediately. Both `Compare` and `Wipe` converge `ReduceMotion` with the
-  window's system preference.
+  dual-contrast hairline across stationary viewports using a zero-bounce spring
+  whose period is `WipeOptions.Duration` (defaulting to `theme.DurationRelease`
+  when `<= 0`), reversing smoothly from its current position if toggled
+  mid-flight. The hairline is painted in `DrawOver` with no input-blocking
+  overlay, so each viewport's exposed clipped region stays interactive during
+  the sweep while the resting inactive pane is marked invisible.
+- **Disabled and reduced motion**: `Options.Disabled` (as well as disabled
+  ancestors), pointer rebinds, `PressCanceled`, hidden routes, and hidden
+  windows terminate active drags, restore uncommitted drag previews when cut,
+  and settle immediately. Both `Compare` and `Wipe` converge `ReduceMotion` with
+  the window's system preference.
 
 [Implementation](../../ui/compare)

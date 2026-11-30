@@ -108,6 +108,11 @@ func (l *machineCardLocal) getRollup(c *ui.Context, m Machine, custom []status.B
 // View renders a collapsible multi-machine service status overview backed by
 // [status.Bar] strips and a shared interactive [status.BarLegend].
 //
+// Callers usually retain a [State] across builds to drive bulk disclosure
+// helpers or inspect shared legend spotlighting. Passing a nil state falls back
+// to element-local state so interactive toggles and legend spotlighting still
+// work within the mounted view.
+//
 // Each machine expands to show every monitored service's own full-width history
 // bar and collapses into a compact header line above a full-width worst-case
 // rolled-up status bar (when services align or SummarySegments is supplied).

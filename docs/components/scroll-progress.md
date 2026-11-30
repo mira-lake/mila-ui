@@ -100,24 +100,47 @@ func VirtualBar(c *ui.Context, ratio float32, seek func(float32)) {
 
 ## Behavior and contracts
 
-- **Four edges and optional `Scrub`**: `Position` accepts `Top` (default),
+- **Keying and standalone placement**: Call `c.Key(...)` before `Bar`, `Ring`,
+  or `Scroll` whenever sibling order can change so local spring and scrub state
+  stay attached to the right instance. Standalone `Bar` already sets
+  `.Absolute().ZIndex(1)` anchored to its chosen edge, so mount it inside a
+  bounded (typically `.Clip()`) parent container.
+- **`Scroll` wrapper options and `nil` safety**: `Scroll(c, nil, ...)` renders
+  the clipped scrollable container without calling `TrackScroll` (and tolerates
+  a `nil` `content` callback); child indicators then use their own `Scroll` or
+  explicit `Progress`/`HasProgress` (defaulting to `0`). Set `NoBar: true` to
+  omit `Bar`; set `ShowRing: true` to mount the top-trailing corner `Ring` inset
+  by `RingInset` (defaults to `14` DIP when `<= 0` or non-finite, clamped to
+  `[4, 64]` DIP so the ring stays clear of a 10 DIP scrub edge strip).
+- **Four edges, thickness, and `Scrub`**: `Position` accepts `Top` (default),
   `Bottom`, `Right`, or `Left`. `Right` and `Left` fill top-to-bottom flush
-  along the vertical edge. Leaving `Scrub` false keeps `Bar` purely passive and
-  pointer pass-through. Setting `Scrub: true` on an enabled, scrollable bar
-  exposes a 10 DIP edge hit strip that stays a resting 2 DIP hairline, expands
-  smoothly on hover with a subtle track, seeks `Scroll` (and/or calls `OnSeek`)
-  on primary pointer press or drag without stealing keyboard focus, and cancels
-  cleanly if disabled, hidden, inactive, non-scrollable, or rebound mid-drag.
+  along the vertical edge. `BarOptions.Thickness` defaults to `2` DIP and
+  clamps to `[1, 8]` DIP (expanding up to `min(max(thickness+2, 4), 8)` DIP on
+  scrub hover). Leaving `Scrub` false keeps `Bar` purely passive and pointer
+  pass-through. Setting `Scrub: true` requires a seek target (`OnSeek != nil`,
+  or `!HasProgress && Scroll != nil`): when `HasProgress: true` and
+  `OnSeek == nil`, `Scrub` stays inactive and pass-through even if `Scroll` is
+  set. When `!HasProgress` and both `Scroll` and `OnSeek` are set, scrubbing
+  updates `Scroll.Y` directly (canceling any active smooth glide) and also
+  invokes `OnSeek(fraction)`. Scrubbing uses a 10 DIP edge hit strip without
+  stealing keyboard focus and cancels cleanly if disabled, hidden, inactive,
+  non-scrollable, or rebound mid-drag.
 - **Zero and non-scrollable safety**: `Scroll.Y / Scroll.MaxY` clamps to
   `[0, 1]`, and non-finite inputs (`NaN`, `Inf`) or non-scrollable states
-  (`MaxY <= 0`) resolve cleanly to `0`. At `0%` rest or when not scrollable,
-  `Bar` paints zero pixels and `Ring` paints only its quiet track circle.
+  (`MaxY <= 0`) resolve cleanly to `0`. When not scrollable or at `0%` without
+  active hover/scrub, `Bar` paints zero pixels; a scrollable bar with
+  `Scrub: true` at `0%` still paints its expanded track strip while hovered or
+  scrubbed (with zero progress fill). `Ring` always paints its quiet track
+  circle at `0%`.
 - **Compact passive vs. interactive `Ring`**: `Ring` defaults to 22 DIP
-  diameter and 1.75 DIP stroke (clamped to `[14, 64]` DIP). Leaving `OnClick`
-  nil keeps `Ring` passive, non-focusable, and pointer pass-through
-  (`ui.RoleProgress`). Supplying `OnClick` upgrades `Ring` to a native
-  focusable `ui.RoleButton` supporting pointer clicks and `Enter`/`Space`
-  activation while keeping the same minimal hollow appearance at rest.
+  diameter (clamped to `[14, 64]` DIP) and 1.75 DIP stroke (clamped to
+  `[1, Size*0.25]` DIP), with a localized default accessible label when `Label`
+  is empty (shared by `Bar`). Leaving `OnClick` nil keeps `Ring` passive,
+  non-focusable, and pointer pass-through (`ui.RoleProgress`), and ignores
+  `RingOptions.Tooltip`. Supplying `OnClick` upgrades `Ring` to a native
+  focusable `ui.RoleButton` supporting pointer clicks, `Enter`/`Space`
+  activation, and `Tooltip` while keeping the same minimal hollow appearance at
+  rest.
 - **Critically damped spring and zero idle frames**: Spring smoothing is
   enabled by default and advances in paint-only frames without rebuilding the
   parent view, stopping completely once settled; active scrub drags track 1:1
@@ -125,10 +148,13 @@ func VirtualBar(c *ui.Context, ratio float32, seek func(float32)) {
   `ReduceMotion`, system reduced motion, `c.Instant()`, hidden or inactive
   windows, hidden routes, offscreen bounds, disabled ancestors, source swaps,
   and non-scrollable transitions snap immediately with zero pending frames.
-- **Appearances and direction**: Monochrome ink resolves from `tok.Text.Primary`
-  and `tok.Border.Subtle` (`tok.Border.Base` in High Contrast) across Moon
-  Light, Moon Dark, and OLED Pure Black, with optional `Color` and `TrackColor`
-  overrides. Horizontal `Bar` mirrors fill and scrub direction in right-to-left
-  layouts, and `Scroll` mirrors its corner `Ring` to the top-left edge in RTL.
+- **Appearances, `TrackColor`, and direction**: Monochrome ink resolves from
+  `tok.Text.Primary` and `tok.Border.Subtle` (`tok.Border.Base` in High
+  Contrast) across Moon Light, Moon Dark, and OLED Pure Black, with optional
+  `Color` and `TrackColor` overrides. On `Bar`, `TrackColor` only paints while
+  a scrub-enabled bar is hovered or actively scrubbed (passive and resting bars
+  never draw a track). Horizontal `Bar` mirrors fill and scrub direction in
+  right-to-left layouts, and `Scroll` mirrors its corner `Ring` to the top-left
+  edge in RTL.
 
 [Implementation](../../ui/scrollprogress)

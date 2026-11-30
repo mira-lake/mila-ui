@@ -129,7 +129,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | **Foundations** | [ui/theme](ui/theme) | Light, dark and pure black (OLED) palettes, typography, spacing, control sizing, appearance scopes |
 | | [ui/icons](ui/icons), [ui/icons/brands](ui/icons/brands) | 24×24 vector UI icons, animated semantic recipes, two-state morphing icons (`Morph`), and brand marks |
 | | [ui/motion](ui/motion) | Finite row transitions, native text motion primitives (`BlurOutUp`, `TextShimmer`, `TextSwap`, `NumericText`), and push/overlay panel reveals (`PanelReveal`) |
-| **Atomic Controls** | [ui/button](ui/button) | Primary/secondary/quiet/danger, icon, toggle, multi-select `ToggleGroup`, mode, menu, split, loading, send/stop, pixel field, hold-to-confirm, timed undo |
+| **Atomic Controls** | [ui/button](ui/button) | Primary/secondary/quiet/danger, icon, toggle, multi-select `ToggleGroup`, mode, menu, split, loading, send/stop, pixel field, hold-to-confirm, slide-to-confirm, timed undo |
 | | [ui/editabletext](ui/editabletext) | Ordinary names and descriptions edited in place, with stable identity and host adoption |
 | | [ui/input](ui/input) | Text, floating-label, icon, prefix/affix, password, segmented, verification code, number, preference inputs |
 | | [ui/textarea](ui/textarea) | Multi-line text input, auto-grow, character counters, validation |
@@ -171,23 +171,21 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/card](ui/card) | Info cards, expandable disclosure cards with interactive summary strips, and flat stacked sections |
 | | [ui/notificationcenter](ui/notificationcenter) | Host-owned notification inbox with unread filtering and batch intents |
 | | [ui/notification](ui/notification) | Actionable toast/inline notifications, severity banners, progress/countdown notices, window stacks with collapse, follow-up actions and same-ID updates |
-| | [ui/descriptions](ui/descriptions) | Responsive key-value metadata grids and compact readouts |
-| | [ui/descriptions](ui/descriptions) + [ui/picker](ui/picker) | Compact icon metadata, path-tail display and minimal native selection (`Descriptions-07`–`08`, `Select-09`–`10`) |
-| | [ui/descriptions](ui/descriptions) | Compact bordered variant of the original description list (`Descriptions-09`) |
+| | [ui/descriptions](ui/descriptions) | Responsive key-value metadata grids, compact bordered lists (`Descriptions-04`), compact icon metadata, path-tail display, and interactive metadata values (`Descriptions-08`–`09`) |
 | | [ui/checklist](ui/checklist) | Finite task checklists and external three-state AI Todo popovers |
 | | [ui/reorderlist](ui/reorderlist) | Grip-initiated priority stacks, compact rows, finite grouped transfers and switch-driven visibility groups with spring neighbor displacement, keyboard moves, independent row actions, and bounded edge auto-scroll |
 | | [ui/speechbubble](ui/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
 | | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
 | | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
 | | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, sub-navigation, and keybindings layouts |
-| **Composite & Domain Widgets** | [ui/composer](ui/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-08. |
+| **Composite & Domain Widgets** | [ui/composer](ui/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-07. |
 | | [ui/enveditor](ui/enveditor) | Plaintext key/value rows, literal .env copy and atomic paste import |
 | | [ui/meter](ui/meter) | Capacity bars, full-width capacity readings, aligned reading rows, usage meters, context percentage indicators, context window breakdowns |
 | | [ui/sidebar](ui/sidebar) | Grouped, icon-rail, nested tree, accordion, and connected sidebars |
 | | [ui/recorder](ui/recorder) | Microphone-to-strip recording with centered or adaptive anchored reveal and caller-owned audio |
 | | [ui/dropzone](ui/dropzone) | File & screenshot dropzone with folding prompt, image previews, limits, and host-owned uploads |
 | | [ui/imageviewer](ui/imageviewer) | Standard single-image zoom viewer with shared-bounds slot flight, cursor zoom, clamped drag panning, and generation-checked updates |
-| | [ui/split](ui/split) | Horizontal/vertical resizable panes and multi-slot `ShellLayout` |
+| | [ui/split](ui/split) | Horizontal resizable panes, three-pane `WorkbenchLayout`, and multi-slot `ShellLayout` |
 | | [ui/table](ui/table) | Sortable, selectable tables with column visibility, sticky headers, empty/loading states and pagination plus five-page sliding `PageNav` |
 | | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
 | | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |

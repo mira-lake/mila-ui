@@ -16,7 +16,8 @@ const (
 type MorphVariant uint8
 
 const (
-	// MorphSidebar slides a vertical panel divider between left and right sides.
+	// MorphSidebar slides a vertical panel divider from the left pane
+	// (active=false) to the right pane (active=true).
 	MorphSidebar MorphVariant = iota
 	// MorphList expands a leading rail bar while indenting three horizontal rows.
 	MorphList
@@ -59,8 +60,9 @@ func (v MorphVariant) String() string {
 	return morphVariantNames[v]
 }
 
-// MorphVariants returns a fresh slice containing all built-in two-state morph
-// variants in display order.
+// MorphVariants allocates and returns a fresh slice containing all built-in
+// two-state morph variants in display order, so callers may safely modify or
+// reorder the returned slice without affecting package state.
 func MorphVariants() []MorphVariant {
 	out := make([]MorphVariant, len(morphVariantNames))
 	for i := range morphVariantNames {
