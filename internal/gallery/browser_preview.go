@@ -754,24 +754,24 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	case "foundation":
 		return func(s *State, c *ui.Context) {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				p := theme.PaletteFor(c.Theme())
+				tok := theme.TokensOf(c)
 				ui.Text(c, galleryText(c.Locale(), "foundationOverviewPreviewTitle")).FontSize(22).FixedLineHeight(26).FontWeight(600)
 				ui.Row(c).Gap(8).Children(func() {
-					for _, color := range []ui.Color{c.Theme().Text, p.Secondary, p.Brand, c.Theme().Accent} {
-						ui.Box(c).Size(38, 26).Radius(6).Background(color)
+					for _, color := range []ui.Color{tok.Text.Primary, tok.Text.Secondary, tok.Brand.Primary, tok.Action.Primary} {
+						ui.Box(c).Size(38, 26).Radius(tok.Radius.Panel).Background(color)
 					}
 				})
-				ui.Text(c, galleryText(c.Locale(), "foundationOverviewPreviewScale")).FontSize(12).FixedLineHeight(18).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "foundationOverviewPreviewScale")).FontSize(12).FixedLineHeight(18).TextColor(tok.Text.Tertiary)
 			})
 		}
 	case "foundation-color-system":
 		return func(s *State, c *ui.Context) {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				tok := theme.TokensFor(c.Theme())
+				tok := theme.TokensOf(c)
 				ui.Text(c, "Tokens · WCAG AA").FontSize(14).FixedLineHeight(20).FontWeight(600).TextColor(tok.Text.Primary)
 				ui.Row(c).Gap(6).Children(func() {
 					for _, col := range []ui.Color{tok.Brand.Primary, tok.Status.Success.Fill, tok.Status.Warning.Fill, tok.Status.Danger.Fill, tok.Status.Info.Fill} {
-						ui.Box(c).Size(28, 22).Radius(theme.RadiusSmall).Background(col)
+						ui.Box(c).Size(28, 22).Radius(tok.Radius.Small).Background(col)
 					}
 				})
 				ui.Text(c, "Light · Dark · OLED").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
@@ -780,7 +780,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	case "foundation-scales":
 		return func(s *State, c *ui.Context) {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				tok := theme.TokensFor(c.Theme())
+				tok := theme.TokensOf(c)
 				scaleLine := fmt.Sprintf("%g / %g / %g / %g / %g / %g",
 					theme.FontDisplay, theme.FontTitle, theme.FontHeading, theme.FontReading, theme.FontBody, theme.FontCaption)
 				heightsLine := fmt.Sprintf("%g / %g / %g DIP",
@@ -788,7 +788,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 				ui.Text(c, scaleLine).Font("monospace").FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)
 				ui.Row(c).Gap(6).AlignItems(ui.End).Children(func() {
 					for _, h := range []float32{14, 20, 26, 32} {
-						ui.Box(c).Size(28, h).Radius(theme.RadiusSmall).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Base)
+						ui.Box(c).Size(28, h).Radius(tok.Radius.Small).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Base)
 					}
 				})
 				ui.Text(c, heightsLine).Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
@@ -797,11 +797,11 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	case "foundation-governance":
 		return func(s *State, c *ui.Context) {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				tok := theme.TokensFor(c.Theme())
+				tok := theme.TokensOf(c)
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(44, 24).Radius(theme.RadiusControl).Background(tok.Action.Primary)
-					ui.Box(c).Size(44, 24).Radius(theme.RadiusControl).Background(tok.Surface.Inset).Border(theme.BorderWidthStrong, tok.Focus.Ring)
-					ui.Box(c).Size(44, 24).Radius(theme.RadiusControl).Background(tok.Status.Danger.Surface).Border(theme.BorderWidthStrong, tok.Focus.InvalidRing)
+					ui.Box(c).Size(44, 24).Radius(tok.Radius.Control).Background(tok.Action.Primary)
+					ui.Box(c).Size(44, 24).Radius(tok.Radius.Control).Background(tok.Surface.Inset).Border(theme.BorderWidthStrong, tok.Focus.Ring)
+					ui.Box(c).Size(44, 24).Radius(tok.Radius.Control).Background(tok.Status.Danger.Surface).Border(theme.BorderWidthStrong, tok.Focus.InvalidRing)
 				})
 				ui.Text(c, "States · Recipes · Ratchet").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
 			})

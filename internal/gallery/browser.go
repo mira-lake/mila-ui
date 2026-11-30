@@ -438,10 +438,11 @@ func (s *State) browserView(c *ui.Context) {
 	if b.Go == nil && len(b.History) == 0 {
 		b.History = []string{s.BrowserLocation()}
 	}
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		ui.Column(c).FillWidth().Height(toolbarHeight).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
+	tok := uitheme.TokensOf(c)
+	ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+		ui.Column(c).FillWidth().Height(toolbarHeight).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().Height(36).Padding(0, toolbarPad).Gap(toolbarGap).AlignItems(ui.Center).Children(func() {
-				wordmark := ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(uitheme.PaletteFor(c.Theme()).Brand).SingleLine().Shrink(0)
+				wordmark := ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(tok.Brand.Primary).SingleLine().Shrink(0)
 				if narrow {
 					wordmark.FontSize(16)
 				}
@@ -456,7 +457,7 @@ func (s *State) browserView(c *ui.Context) {
 				}
 				ui.Box(c).Grow(1)
 				if !narrow && s.PreviewVersion != "" {
-					ui.Text(c, strings.Replace(s.PreviewVersion, "build-", "build ", 1)).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, strings.Replace(s.PreviewVersion, "build-", "build ", 1)).FontSize(12).TextColor(tok.Text.Tertiary)
 				}
 				c.Key("gallery-language")
 				language := "简体中文"
@@ -486,7 +487,7 @@ func (s *State) browserView(c *ui.Context) {
 		})
 		ui.Row(c).FillWidth().Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
 			if !narrow {
-				s.browserSidebar(c, 12).Width(navigationWidth).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.25))
+				s.browserSidebar(c, 12).Width(navigationWidth).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(tok.Border.Hairline)
 			}
 			available := w
 			if !narrow {
@@ -531,8 +532,8 @@ func (s *State) browserView(c *ui.Context) {
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
 							}).OnClick(func() { s.browserNavigateModule(modKey) })
 						} else if entry.Legacy {
-							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
-							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.FontCaption).TextColor(tok.Text.Tertiary).Selectable()
+							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.FontCaption).TextColor(tok.Text.Tertiary)
 						}
 						ui.Box(c).Grow(1)
 						if !narrow {
@@ -546,7 +547,7 @@ func (s *State) browserView(c *ui.Context) {
 									prevEntry := siblings[siblingIdx-1]
 									prevBtn.Tooltip(sidebarName(c.Locale(), prevEntry)).OnClick(func() { s.browserNavigateReference(prevEntry) })
 								}
-								ui.Text(c, strconv.Itoa(siblingIdx+1)+" / "+strconv.Itoa(len(siblings))).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
+								ui.Text(c, strconv.Itoa(siblingIdx+1)+" / "+strconv.Itoa(len(siblings))).Font("monospace").FontSize(11).TextColor(tok.Text.Tertiary)
 								c.Key("sibling-next")
 								nextBtn := button.IconButton(c, galleryText(c.Locale(), "siblingNext"), icons.ChevronRight(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx >= len(siblings)-1)
 								if siblingIdx+1 < len(siblings) {
@@ -580,7 +581,7 @@ func (s *State) browserView(c *ui.Context) {
 			if hasContents && wide {
 				c.Key("browser-info")
 				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(32, 16).Gap(2).TrackScroll(&b.InfoScroll).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted).Margin(0, 0, 10, 12)
+					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(tok.Text.Tertiary).Margin(0, 0, 10, 12)
 					s.browserContents(c, sections)
 				})
 			}
@@ -650,7 +651,7 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 		}
 	})
 	if frame.FocusWithin() {
-		frame.BorderColor(c.Theme().Focus)
+		frame.BorderColor(uitheme.TokensOf(c).Focus.Ring)
 	}
 	return frame
 }

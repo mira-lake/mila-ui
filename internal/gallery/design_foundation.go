@@ -95,58 +95,60 @@ func (s *State) designFoundationSections() []documentSection {
 					Code:  foundationSurfaceCode,
 					Preview: func() {
 						t := c.Theme()
-						p := uitheme.PaletteFor(t)
-						tok := uitheme.TokensForAppearance(s.Appearance)
-						black := uitheme.ModeOf(t) == uitheme.AppearanceBlack
+						tok := uitheme.TokensOf(c)
+						black := tok.Mode == uitheme.AppearanceBlack
 						ui.Column(c).FillWidth().Gap(20).Children(func() {
 							// Live surface and boundary hierarchy specimen.
-							ui.Column(c).FillWidth().Padding(16).Gap(12).Radius(uitheme.RadiusPanel).
-								Background(t.Background).Border(1, t.Border).Children(func() {
+							ui.Column(c).FillWidth().Padding(16).Gap(12).Radius(tok.Radius.Panel).
+								Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
 								ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-									ui.Text(c, foundationCopy(c.Locale(), "SurfaceSpecimenTitle")).FontSize(uitheme.FontBody).FontWeight(600).TextColor(t.Text)
+									ui.Text(c, foundationCopy(c.Locale(), "SurfaceSpecimenTitle")).FontSize(uitheme.FontBody).FontWeight(600).TextColor(tok.Text.Primary)
 									modeName := galleryText(c.Locale(), "shellDark")
-									switch uitheme.ModeOf(t) {
+									switch tok.Mode {
 									case uitheme.AppearanceLight:
 										modeName = galleryText(c.Locale(), "shellLight")
 									case uitheme.AppearanceBlack:
 										modeName = galleryText(c.Locale(), "shellBlack")
 									}
+									if tok.Preset != uitheme.PresetMoon && tok.Mode != uitheme.AppearanceBlack {
+										modeName += " · " + foundationPresetLabel(c.Locale(), foundationActivePresetInfo(s.Appearance))
+									}
 									if s.HighContrast {
 										modeName += " · " + foundationCopy(c.Locale(), "HighContrast")
 									}
-									ui.Text(c, modeName).Font("monospace").FontSize(11).TextColor(t.TextMuted)
+									ui.Text(c, modeName).Font("monospace").FontSize(11).TextColor(tok.Text.Tertiary)
 								})
 								ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Stretch).Children(func() {
 									// Panel card surface
-									ui.Column(c).Grow(1).MinWidth(160).Padding(12).Gap(8).Radius(t.Radius).
-										Background(t.Surface).Border(1, t.Border).Children(func() {
-										ui.Text(c, foundationCopy(c.Locale(), "SurfaceCard")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(t.Text)
-										ui.Text(c, foundationColorHex(t.Surface)).Font("monospace").FontSize(11).TextColor(t.TextMuted)
-										ui.Column(c).FillWidth().Padding(8, 10).Radius(max(float32(2), t.Radius-2)).
-											Background(p.Inset).Border(1, t.Border.Alpha(.75)).Children(func() {
-											ui.Text(c, foundationCopy(c.Locale(), "SurfaceInset")+" · "+foundationColorHex(p.Inset)).Font("monospace").FontSize(11).TextColor(p.Secondary)
+									ui.Column(c).Grow(1).MinWidth(160).Padding(12).Gap(8).Radius(tok.Radius.Control).
+										Background(tok.Surface.Base).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
+										ui.Text(c, foundationCopy(c.Locale(), "SurfaceCard")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary)
+										ui.Text(c, foundationColorHex(tok.Surface.Base)).Font("monospace").FontSize(11).TextColor(tok.Text.Tertiary)
+										ui.Column(c).FillWidth().Padding(8, 10).Radius(max(float32(2), tok.Radius.Control-2)).
+											Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Subtle).Children(func() {
+											ui.Text(c, foundationCopy(c.Locale(), "SurfaceInset")+" · "+foundationColorHex(tok.Surface.Inset)).Font("monospace").FontSize(11).TextColor(tok.Text.Secondary)
 										})
 									})
 									// Floating panel surface with selection & focus cues
-									ui.Column(c).Grow(1).MinWidth(180).Padding(12).Gap(8).Radius(t.Radius).
-										Background(uitheme.OverlaySurfaceColor(t)).Border(1, tok.Border.Floating).Children(func() {
-										ui.Text(c, foundationCopy(c.Locale(), "SurfaceOverlay")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(t.Text)
+									ui.Column(c).Grow(1).MinWidth(180).Padding(12).Gap(8).Radius(tok.Radius.Control).
+										Background(tok.Surface.Overlay).Border(uitheme.BorderWidthBase, tok.Border.Floating).Children(func() {
+										ui.Text(c, foundationCopy(c.Locale(), "SurfaceOverlay")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary)
 										// Selected row specimen
-										selRow := ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), t.Radius-2)).AlignItems(ui.Center).Gap(8)
+										selRow := ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), tok.Radius.Control-2)).AlignItems(ui.Center).Gap(8)
 										if black {
-											selRow.Background(t.Background).Border(1, t.Border).Draw(func(painter *ui.Painter, r ui.Rect) {
-												painter.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 5, W: 2, H: max(float32(4), r.H-10)}, t.Text, 0)
+											selRow.Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base).Draw(func(painter *ui.Painter, r ui.Rect) {
+												painter.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 5, W: 2, H: max(float32(4), r.H-10)}, tok.Text.Primary, 0)
 											})
 										} else {
-											selRow.Background(t.Selection)
+											selRow.Background(tok.Selection.TextSurface)
 										}
 										selRow.Children(func() {
-											ui.Text(c, foundationCopy(c.Locale(), "SurfaceSelectedItem")).FontSize(uitheme.FontCaption).FontWeight(500).TextColor(t.Text)
+											ui.Text(c, foundationCopy(c.Locale(), "SurfaceSelectedItem")).FontSize(uitheme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary)
 										})
 										// Focused outline specimen
-										ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), t.Radius-2)).
+										ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), tok.Radius.Control-2)).
 											Background(tok.Surface.Canvas).Border(tok.Focus.Width, tok.Focus.Ring).Children(func() {
-											ui.Text(c, foundationCopy(c.Locale(), "SurfaceFocusedItem")).FontSize(uitheme.FontCaption).TextColor(t.Text)
+											ui.Text(c, foundationCopy(c.Locale(), "SurfaceFocusedItem")).FontSize(uitheme.FontCaption).TextColor(tok.Text.Primary)
 										})
 									})
 								})
@@ -167,8 +169,8 @@ func (s *State) designFoundationSections() []documentSection {
 									{key: "TokenSurface", token: "t.Surface", color: t.Surface},
 									{key: "TokenSurfaceHover", token: "t.SurfaceHover", color: t.SurfaceHover},
 									{key: "TokenSurfacePressed", token: "t.SurfacePressed", color: t.SurfacePressed},
-									{key: "TokenInset", token: "p.Inset", color: p.Inset},
-									{key: "TokenOverlay", token: "OverlaySurfaceColor", color: uitheme.OverlaySurfaceColor(t)},
+									{key: "TokenInset", token: "tok.Surface.Inset", color: tok.Surface.Inset},
+									{key: "TokenOverlay", token: "tok.Surface.Overlay", color: tok.Surface.Overlay},
 									{key: "TokenBorder", token: "t.Border", color: t.Border, ring: true},
 									{key: "TokenFloatingBorder", token: "tok.Border.Floating", color: tok.Border.Floating, ring: true},
 									{key: "TokenFocus", token: "tok.Focus.Ring", color: tok.Focus.Ring, ring: true},
@@ -337,8 +339,9 @@ func (s *State) designFoundationSections() []documentSection {
 						})
 					})
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						ui.Text(c, foundationCopy(c.Locale(), "MetadataSample")).FontSize(uitheme.FontCaption).TextColor(palette.Tertiary).LineHeight(uitheme.LineHeightCaption)
-						ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.FontCaption).TextColor(uitheme.TokensForAppearance(s.Appearance).Disabled.Text).LineHeight(uitheme.LineHeightCaption)
+						tok := uitheme.TokensOf(c)
+						ui.Text(c, foundationCopy(c.Locale(), "MetadataSample")).FontSize(uitheme.FontCaption).TextColor(tok.Text.Tertiary).LineHeight(uitheme.LineHeightCaption)
+						ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.FontCaption).TextColor(tok.Disabled.Text).LineHeight(uitheme.LineHeightCaption)
 						spaces := fmt.Sprintf("%g / %g / %g / %g / %g",
 							uitheme.SpaceMicro, uitheme.SpaceInline, uitheme.SpaceControl, uitheme.SpaceSection, uitheme.SpacePage)
 						radii := fmt.Sprintf("%g / %g", c.Theme().Radius, uitheme.RadiusPanel)
@@ -463,7 +466,7 @@ func (s *State) designFoundationSections() []documentSection {
 			last := ui.Local(owner, "size-sample", func() string { return "" })
 			owner.Children(func() {
 				s.documentExample(c, documentExampleOptions{ID: "foundation-sizes", Label: foundationCopy(c.Locale(), "Sizes"), Code: "for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n    button.Button(c, label, button.Options{Style: button.Style{Size: size}})\n}", Preview: func() {
-					tok := uitheme.TokensForAppearance(s.Appearance)
+					tok := uitheme.TokensOf(c)
 					scaleItems := []struct {
 						size     button.Size
 						key      string
@@ -510,20 +513,18 @@ type foundationToolbar struct {
 	Fast, Edit, Applied bool
 }
 
-const foundationSurfaceCode = `// Construct one coherent appearance per window and share it with popups/menus.
+const foundationSurfaceCode = `// Construct one coherent appearance per window and adopt it once per build pass.
 appearance := theme.NewAppearance(theme.AppearanceOptions{
     Mode:         theme.AppearanceBlack, // OLED: #000000 surfaces + neutral strokes
     HighContrast: false,
 })
-c.SetTheme(appearance.Theme)
+theme.Adopt(c, appearance)
 
-t := c.Theme()
-p := theme.PaletteFor(t)
-tok := theme.TokensForAppearance(appearance)
+tok := theme.TokensOf(c)
 tok.ApplyFloating(ui.Column(c), appearance).
     Padding(theme.SpaceControl).Children(func() {
-    ui.Text(c, "OLED panel").TextColor(t.Text)
-    ui.Text(c, "Zero gray fill; boundaries rely on space and strokes.").TextColor(p.Secondary)
+    ui.Text(c, "OLED panel").TextColor(tok.Text.Primary)
+    ui.Text(c, "Zero gray fill; boundaries rely on space and strokes.").TextColor(tok.Text.Secondary)
 })`
 
 const foundationColorsCode = `p, t := theme.PaletteFor(c.Theme()), c.Theme()

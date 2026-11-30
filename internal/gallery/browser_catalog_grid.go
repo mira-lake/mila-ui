@@ -20,25 +20,21 @@ func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 		title = galleryText(c.Locale(), "shellComponents")
 	}
 	catOuter, _, catPad := browserCatalogLayout(available)
+	tok := uitheme.TokensOf(c)
 	divider := ui.Transparent
 	if s.Browser.CatalogScroll.Y > 0.5 {
-		tok := uitheme.TokensFor(c.Theme())
-		if tok.Mode == uitheme.AppearanceBlack {
-			divider = tok.Border.Subtle
-		} else {
-			divider = c.Theme().Border.Alpha(.25)
-		}
+		divider = browserCatalogBorder(tok)
 	}
 	c.Key("browser-catalog-toolbar")
 	ui.Column(c).FillWidth().AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(divider).Children(func() {
 		ui.Row(c).Width(catOuter).Padding(16, catPad, 14, catPad).Gap(12).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Shrink(0).MaxWidthPercent(100).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, title).FontSize(28).FontWeight(600)
-				ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(tok.Text.Tertiary)
 			})
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				s.browserPaletteButton(c)
-				ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.FontCaption).TextColor(tok.Text.Tertiary)
 				identities := append([]string{""}, browserGroups...)
 				options := make([]string, len(identities))
 				label := ""
@@ -359,15 +355,15 @@ func (s *State) renderCatalogCardWithTag(c *ui.Context, e CatalogEntry, cardWidt
 	b.LastFrameVisiblePreviews++
 	b.VisitedCatalogCards[e.Index] = true
 	hdl := b.cardHandles(e.Index)
+	tok := uitheme.TokensOf(c)
 	c.Key(e.Index)
-	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.35)).Background(browserPreviewSurface(c.Theme(), browserCatalogSurface)).Clip().Children(func() {
+	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(tok.Radius.Panel).Border(uitheme.BorderWidthBase, browserCatalogBorder(tok)).Background(browserCatalogSurface(tok)).Clip().Children(func() {
 		c.Key("preview")
 		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(previewHeight).Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, e) })
 		ui.Column(c).FillWidth().Grow(1).Padding(0, 16, 12, 16).Gap(4).Children(func() {
 			if showFamilyTag && e.NavigationModule != "" {
-				tok := uitheme.TokensFor(c.Theme())
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					pill := ui.Row(c).Padding(2, 7).Radius(uitheme.RadiusSmall).AlignItems(ui.Center).
+					pill := ui.Row(c).Padding(2, 7).Radius(tok.Radius.Small).AlignItems(ui.Center).
 						Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Subtle)
 					if tok.Mode == uitheme.AppearanceBlack {
 						pill.Background(tok.Surface.Canvas)
@@ -379,17 +375,17 @@ func (s *State) renderCatalogCardWithTag(c *ui.Context, e CatalogEntry, cardWidt
 			}
 			c.Key("open")
 			name := sidebarLabel(c.Locale(), e)
-			title := button.StyleButton(c, ui.Button(c, name), button.Style{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(26).FontSize(16).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
+			title := button.StyleButton(c, ui.Button(c, name), button.Style{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(26).FontSize(16).FontWeight(600).TextColor(tok.Text.Primary).OnClick(func() { s.browserNavigate(e.Index, "~") })
 			if s.catalogTitleOverflows(c, e.Index, name, cardWidth) {
 				title.Tooltip(name)
 			}
 			if !strings.HasPrefix(c.Locale(), "en") {
-				ui.Text(c, e.EnglishName).Width(cardWidth - 34).FontSize(12).TextColor(uitheme.PaletteFor(c.Theme()).Secondary).Selectable()
+				ui.Text(c, e.EnglishName).Width(cardWidth - 34).FontSize(12).TextColor(tok.Text.Secondary).Selectable()
 			}
-			ui.Text(c, catalogSummary(c.Locale(), e)).Width(cardWidth - 34).FontSize(13).LineHeight(1.4).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
+			ui.Text(c, catalogSummary(c.Locale(), e)).Width(cardWidth - 34).FontSize(13).LineHeight(1.4).TextColor(tok.Text.Secondary)
 			ui.Box(c).Grow(1)
 			ui.Row(c).FillWidth().Margin(4, 0, 0, 0).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(uitheme.PaletteFor(c.Theme()).Secondary).Selectable()
+				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(tok.Text.Secondary).Selectable()
 				ui.Box(c).Grow(1)
 				c.Key("example")
 				button.Button(c, galleryText(c.Locale(), "shellOpen"), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).FontSize(12).Height(26).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
@@ -452,20 +448,21 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 		}
 		return
 	}
+	tok := uitheme.TokensOf(c)
 	projection := s.cachedCatalogProjection()
 	total := projection.total
 	hasFilterBar := s.Query != "" || s.Category != ""
 	if hasFilterBar {
 		ui.Row(c.Key("catalog-filter-bar")).Bind(&b.catalogFilterBar).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 			if s.Query != "" {
-				ui.Text(c, galleryText(c.Locale(), "searchQuery", map[string]any{"query": s.Query})).FontSize(14).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
+				ui.Text(c, galleryText(c.Locale(), "searchQuery", map[string]any{"query": s.Query})).FontSize(14).TextColor(tok.Text.Secondary)
 			}
 			action(c, "browser-reset", galleryText(c.Locale(), "shellClear"), button.Style{Variant: button.Quiet, Size: button.Small}, func() { s.Query = ""; s.browserNavigate(-1, "") })
 		})
 	}
 	if total == 0 {
 		ui.Text(c, galleryText(c.Locale(), "shellNoResults")).FontSize(18)
-		ui.Text(c, galleryText(c.Locale(), "shellNoResultsHelp")).FontSize(14).TextColor(c.Theme().TextMuted)
+		ui.Text(c, galleryText(c.Locale(), "shellNoResultsHelp")).FontSize(14).TextColor(tok.Text.Tertiary)
 	}
 	columns := max(1, int((width+16)/316))
 	cardWidth := (width - float32(columns-1)*16) / float32(columns)
@@ -555,7 +552,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 		ui.Column(c).FillWidth().Gap(20).Children(func() {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, navigationText(c.Locale(), group)).FontSize(18).FontWeight(600)
-				ui.Text(c, strconv.Itoa(layoutGroup.entryCount)).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(c, strconv.Itoa(layoutGroup.entryCount)).FontSize(12).TextColor(tok.Text.Tertiary)
 			})
 			for _, sub := range subsections {
 				modKey := sub.key
@@ -599,7 +596,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 					if sub.module != "" {
 						totalInMod := len(browserModuleEntries(modKey))
 						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, navigationText(c.Locale(), sub.module)+" · "+strconv.Itoa(len(sub.entries))).FontSize(14).FontWeight(600).TextColor(uitheme.PaletteFor(c.Theme()).Secondary)
+							ui.Text(c, navigationText(c.Locale(), sub.module)+" · "+strconv.Itoa(len(sub.entries))).FontSize(14).FontWeight(600).TextColor(tok.Text.Secondary)
 							ui.Box(c).Grow(1)
 							if totalInMod > 1 {
 								c.Key("open-module")
@@ -649,11 +646,22 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 	}
 }
 
-// browserCatalogSurface is the quiet directory backing, independent of the
-// component surfaces and input borders used by the real previews.
-func browserCatalogSurface(dark bool) ui.Color {
-	if dark {
-		return ui.Hex("#222220")
+// browserCatalogSurface resolves the semantic directory card backing across
+// light, dark, and OLED black appearances.
+func browserCatalogSurface(tok uitheme.Tokens) ui.Color {
+	switch tok.Mode {
+	case uitheme.AppearanceBlack:
+		return tok.Surface.Canvas
+	case uitheme.AppearanceDark:
+		return tok.Surface.Subtle
+	default:
+		return tok.Surface.Raised
 	}
-	return ui.Hex("#f4f3ee")
+}
+
+func browserCatalogBorder(tok uitheme.Tokens) ui.Color {
+	if tok.Mode == uitheme.AppearanceBlack {
+		return tok.Border.Subtle
+	}
+	return tok.Border.Hairline
 }

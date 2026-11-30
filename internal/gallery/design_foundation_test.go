@@ -115,6 +115,7 @@ func TestFoundationGuidanceUsageCompiles(t *testing.T) {
 		{"type", foundationTypeCode},
 		{"reading", foundationReadingCode},
 		{"geometry", foundationGeometryCode},
+		{"themeTryOn", foundationThemeTryOnCode},
 		{"threeModes", foundationThreeModesCode},
 		{"statusTones", foundationStatusTonesCode},
 		{"accentTones", foundationAccentTonesCode},
@@ -502,5 +503,184 @@ func TestFoundationSemanticPagesNarrowViewportAndCopy(t *testing.T) {
 		if tt.FramePending() {
 			t.Fatalf("route %s kept animations pending at rest", route)
 		}
+	}
+}
+
+func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/DesignFoundation-02")
+			tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(lang)
+			tt.Frame()
+
+			// All 4 Light presets, 4 Dark presets, and Pure Black (OLED) must render side by side.
+			for _, hex := range []string{"#f7f6f2", "#f3f1ec", "#eaeff5", "#fffcf0", "#1e1e1c", "#0e0e10", "#1a1917", "#11161d", "#000000"} {
+				if !tt.HasText(hex) {
+					t.Fatalf("missing candidate preset canvas hex %s on DesignFoundation-02", hex)
+				}
+			}
+			// 8-family semantic ink + derived Moss swatches must be visible.
+			for _, family := range []string{"Brand", "Blue", "Indigo", "Purple", "Teal", "Green", "Moss", "Amber", "Rose"} {
+				if !tt.HasText(family) {
+					t.Fatalf("missing ink swatch %q on Try-On Wall", family)
+				}
+			}
+			shot(t, tt, "tryon-wall-dark-2up-"+lang)
+
+			// Switch active Gallery window to Light Paper Slate via live switcher.
+			paperSlateLabel := foundationCopy(lang, "TryOnLightPresetLabel") + " · " + foundationCopy(lang, "PresetPaperSlate")
+			mustClick(t, tt, paperSlateLabel)
+			tt.Frame()
+			if s.Appearance.Options.Mode != theme.AppearanceLight || s.Appearance.Options.LightPreset != theme.PresetPaperSlate {
+				t.Fatalf("Paper Slate switch failed: %+v", s.Appearance.Options)
+			}
+			wantPaper := ui.Hex("#F3F1EC")
+			if got := tt.Image().RGBAAt(1438, 2); got.R != wantPaper.R || got.G != wantPaper.G || got.B != wantPaper.B {
+				t.Fatalf("window canvas after Paper Slate = %v, want %v", got, wantPaper)
+			}
+			shot(t, tt, "tryon-wall-paperslate-2up-"+lang)
+
+			// Switch Dark preset to Quiet Noir and verify LightPreset is retained independently.
+			quietNoirLabel := foundationCopy(lang, "TryOnDarkPresetLabel") + " · " + foundationCopy(lang, "PresetQuietNoir")
+			mustClick(t, tt, quietNoirLabel)
+			tt.Frame()
+			if s.Appearance.Options.Mode != theme.AppearanceDark ||
+				s.Appearance.Options.DarkPreset != theme.PresetQuietNoir ||
+				s.Appearance.Options.LightPreset != theme.PresetPaperSlate {
+				t.Fatalf("Quiet Noir switch dropped independent LightPreset: %+v", s.Appearance.Options)
+			}
+			wantNoir := ui.Hex("#0E0E10")
+			if got := tt.Image().RGBAAt(1438, 2); got.R != wantNoir.R || got.G != wantNoir.G || got.B != wantNoir.B {
+				t.Fatalf("window canvas after Quiet Noir = %v, want %v", got, wantNoir)
+			}
+
+			// Switch RadiusStyle to Soft and PanelMaterial to Translucent.
+			mustClick(t, tt, foundationCopy(lang, "RadiusSoft"))
+			tt.Frame()
+			if s.Appearance.Options.Radius != theme.RadiusSoft || s.Appearance.Theme.Radius != theme.RadiusTokensFor(theme.RadiusSoft).Control {
+				t.Fatalf("RadiusSoft did not rebuild appearance cleanly: opts=%+v radius=%g", s.Appearance.Options, s.Appearance.Theme.Radius)
+			}
+			mustClick(t, tt, foundationCopy(lang, "MaterialTranslucent"))
+			tt.Frame()
+			if s.Appearance.Options.PanelMaterial != theme.PanelTranslucent || s.Appearance.Overlay.A == 255 {
+				t.Fatalf("PanelTranslucent did not rebuild translucent overlay: opts=%+v alpha=%d", s.Appearance.Options, s.Appearance.Overlay.A)
+			}
+
+			// Switch back to Solid so portal overlay pixel assertions are exact opaque surfaces.
+			mustClick(t, tt, foundationCopy(lang, "MaterialSolid"))
+			tt.Frame()
+
+			// Switch Accent swatch to Pine and then reset to Preset default.
+			pineLabel := foundationCopy(lang, "TryOnAccentLabel") + " · " + foundationCopy(lang, "AccentPine")
+			mustClick(t, tt, pineLabel)
+			tt.Frame()
+			if s.Appearance.Options.Accent != ui.Hex("#2F7A52") {
+				t.Fatalf("Accent Pine was not applied: %+v", s.Appearance.Options.Accent)
+			}
+			defaultAccentLabel := foundationCopy(lang, "TryOnAccentLabel") + " · " + foundationCopy(lang, "AccentDefault")
+			mustClick(t, tt, defaultAccentLabel)
+			tt.Frame()
+			if s.Appearance.Options.Accent != (ui.Color{}) {
+				t.Fatalf("Accent reset failed: %+v", s.Appearance.Options.Accent)
+			}
+
+			// Switch Tint quick toggle 0% -> 100% -> 40%.
+			mustClick(t, tt, foundationCopy(lang, "TryOnTint0"))
+			tt.Frame()
+			if !tt.HasText("Tint 0%") {
+				t.Fatal("Tint 0% toggle did not update cards")
+			}
+			mustClick(t, tt, foundationCopy(lang, "TryOnTint100"))
+			tt.Frame()
+			if !tt.HasText("Tint 100%") {
+				t.Fatal("Tint 100% toggle did not update cards")
+			}
+			mustClick(t, tt, foundationCopy(lang, "TryOnTint40"))
+			tt.Frame()
+
+			// Switch outer window to Light Paper Slate, then open the Light Paper Ink
+			// card's scoped Portal Menu vs Quiet Noir card's scoped Portal Menu to
+			// prove Portal overlays inherit each card's scoped appearance without leaking.
+			mustClick(t, tt, paperSlateLabel)
+			tt.Frame()
+
+			scrollToTarget := func(label string) {
+				t.Helper()
+				for range 10 {
+					node, ok := tt.Access(label)
+					if !ok {
+						t.Fatalf("missing control %q", label)
+					}
+					if node.Bounds.Y >= 90 && node.Bounds.Y+node.Bounds.H <= 1020 {
+						return
+					}
+					delta := node.Bounds.Y - 360
+					s.documentState().Scroll.Y = max(float32(0), s.documentState().Scroll.Y+delta)
+					tt.Frame()
+					tt.Frame()
+				}
+			}
+
+			// Open Mist Slate card's scoped portal menu while on Light Paper Slate.
+			mistMenuTrigger := foundationCopy(lang, "PresetMistSlate") + " · " + foundationCopy(lang, "TryOnMenuTrigger")
+			scrollToTarget(mistMenuTrigger)
+			mustClick(t, tt, mistMenuTrigger)
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleMenu, ""); !ok {
+				t.Fatal("Mist Slate scoped portal menu did not open")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+
+			// Scroll down to Dark band, open Quiet Noir's scoped portal menu while the
+			// outer Gallery window is still Light Paper Slate, and verify the opened
+			// menu paints Quiet Noir's dark overlay (#242429), not Light #ffffff!
+			noirMenuTrigger := foundationCopy(lang, "PresetQuietNoir") + " · " + foundationCopy(lang, "TryOnMenuTrigger")
+			scrollToTarget(noirMenuTrigger)
+			mustClick(t, tt, noirMenuTrigger)
+			tt.Frame()
+			menuNode, ok := tt.AccessByRole(ui.RoleMenu, "")
+			if !ok {
+				t.Fatal("Quiet Noir scoped portal menu did not open")
+			}
+			wantNoirOverlay := ui.Hex("#242429")
+			px := tt.Image().RGBAAt(int(menuNode.Bounds.X+menuNode.Bounds.W-10), int(menuNode.Bounds.Y+10))
+			if px.R != wantNoirOverlay.R || px.G != wantNoirOverlay.G || px.B != wantNoirOverlay.B {
+				t.Fatalf("Quiet Noir scoped portal menu painted %v, want Quiet Noir overlay %v (leaked outer Light theme!)", px, wantNoirOverlay)
+			}
+			shot(t, tt, "tryon-wall-scoped-portal-noir-"+lang)
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+
+			// Verify deferred virtualized ui.List inside Quiet Noir resolves Quiet Noir's
+			// Action.Primary (#ededef) when scrolled into view (buildLate after WithAppearance returns).
+			noirListLabel := foundationCopy(lang, "PresetQuietNoir") + " · " + foundationCopy(lang, "TryOnDeferredListTitle")
+			listNode, ok := tt.AccessByRole(ui.RoleList, noirListLabel)
+			if !ok {
+				t.Fatalf("missing virtualized ui.List %q", noirListLabel)
+			}
+			tt.Scroll(listNode.Bounds.X+listNode.Bounds.W/2, listNode.Bounds.Y+listNode.Bounds.H/2, 0, 120)
+			tt.Frame()
+			tt.Frame()
+			if !tt.HasText("#ededef") {
+				t.Fatal("deferred virtualized ui.List in Quiet Noir card did not resolve Quiet Noir Action.Primary (#ededef)")
+			}
+
+			// Toggle 4-up Panorama mode and verify zero idle animation leaks.
+			s.documentState().Scroll.Y = 0
+			tt.Frame()
+			mustClick(t, tt, foundationCopy(lang, "TryOnLayout4Up"))
+			tt.Frame()
+			shot(t, tt, "tryon-wall-paperslate-4up-"+lang)
+
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("Try-On Wall kept animations pending at rest")
+			}
+		})
 	}
 }

@@ -53,7 +53,7 @@ func (s expandableTextSettings) width() int {
 }
 
 func renderExpandableText(c *ui.Context, index int) {
-	renderExpandableTextConfigured(c, index, expandableTextSettings{Duration: expandableTextDefaultDuration}, browserPreviewSurface(c.Theme(), browserCatalogSurface))
+	renderExpandableTextConfigured(c, index, expandableTextSettings{Duration: expandableTextDefaultDuration}, browserCatalogSurface(theme.TokensOf(c)))
 }
 
 func renderExpandableTextConfigured(c *ui.Context, index int, settings expandableTextSettings, background ui.Color) {
@@ -90,14 +90,14 @@ func expandableTextSource(index int, language string) string {
 }
 
 func expandableTextSourceSettings(index int, language string, settings expandableTextSettings) string {
-	light, dark := browserStageColor(false), browserStageColor(true)
 	return fmt.Sprintf(`// Match the fade to the opaque surface hosting the text.
-background := ui.RGB(%d, %d, %d)
-switch theme.ModeOf(c.Theme()) {
+tok := theme.TokensOf(c)
+background := tok.Surface.Raised
+switch tok.Mode {
 case theme.AppearanceBlack:
-    background = c.Theme().Background
+    background = tok.Surface.Canvas
 case theme.AppearanceDark:
-    background = ui.RGB(%d, %d, %d)
+    background = tok.Surface.Subtle
 }
 // Keep message with its original window and stable ID.
 c.Key(message.ID)
@@ -107,7 +107,7 @@ ui.Column(c).FillWidth().MaxWidth(%d).MinWidth(0).Padding(12, 16).Background(bac
         Duration: %d * time.Millisecond,
         Lines: %d, FadeBackground: background, MoreLabel: %q, LessLabel: %q,
     }).FillWidth().MaxWidthPercent(100)
-})`, light.R, light.G, light.B, dark.R, dark.G, dark.B, settings.width(), int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"))
+})`, settings.width(), int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"))
 }
 
 func (s *State) expandableTextSections(index int) []documentSection {
@@ -126,7 +126,7 @@ func (s *State) expandableTextSections(index int) []documentSection {
 				Label: galleryText(c.Locale(), "etUsage"),
 				Code:  code,
 				Preview: func() {
-					renderExpandableTextConfigured(c, index, demo.Settings, browserPreviewSurface(c.Theme(), browserStageColor))
+					renderExpandableTextConfigured(c, index, demo.Settings, browserStageSurface(theme.TokensOf(c)))
 				},
 				Settings: func() { renderExpandableTextSettings(c, &demo.Settings) },
 			})

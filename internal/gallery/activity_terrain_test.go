@@ -129,7 +129,7 @@ func TestActivityTerrainStaticCatalogImages(t *testing.T) {
 				d.adopt(index, "zh-Hans")
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(12).Background(browserStageColor(dark)).Children(func() {
+					ui.Column(c).Fill().Padding(12).Background(browserStageSurface(theme.TokensOf(c))).Children(func() {
 						o := d.options(index, c)
 						o.ShowSummary = false
 						o.Height = 190

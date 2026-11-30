@@ -408,15 +408,17 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 				}
 			}
 		},
-	}).Background(navigationBackground(c.Theme()))
+	}).Background(navigationBackground(c))
 }
 
-func navigationBackground(t *ui.Theme) ui.Color {
-	if uitheme.ModeOf(t) == uitheme.AppearanceBlack {
-		return t.Background
+func navigationBackground(c *ui.Context) ui.Color {
+	tok := uitheme.TokensOf(c)
+	switch tok.Mode {
+	case uitheme.AppearanceBlack:
+		return tok.Surface.Canvas
+	case uitheme.AppearanceDark:
+		return tok.Surface.Inset
+	default:
+		return tok.Surface.Subtle
 	}
-	if t.Dark {
-		return ui.Hex("#1a1a18")
-	}
-	return ui.Hex("#f2f1ec")
 }

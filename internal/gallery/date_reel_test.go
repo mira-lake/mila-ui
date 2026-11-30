@@ -186,7 +186,7 @@ func TestGenerateDateReelBrowserPreviews(t *testing.T) {
 			const canvasW, canvasH = 420, 480
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Background(browserStageColor(dark)).Padding(12).Children(func() {
+				ui.Column(c).Fill().Background(browserStageSurface(theme.TokensOf(c))).Padding(12).Children(func() {
 					renderDateReelForm(c, index, d, true)
 				})
 			}, canvasW, canvasH)

@@ -20,9 +20,9 @@ func TestCatalogCardPreviewBindings(t *testing.T) {
 	s.ComponentsOnly, s.Mode = true, "catalog"
 	var entry CatalogEntry
 	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(s.Appearance.Theme)
+		theme.Adopt(c, s.Appearance)
 		if entry.LivePreview {
-			ui.Column(c.Key(entry.ID)).Fill().Background(browserPreviewSurface(c.Theme(), browserCatalogSurface)).
+			ui.Column(c.Key(entry.ID)).Fill().Background(browserCatalogSurface(theme.TokensOf(c))).
 				Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, entry) })
 		}
 	}, 302, 184, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -245,8 +245,8 @@ func TestSpeechBubbleAndMenuCardPreviewsDifferentiated(t *testing.T) {
 		defer s.Close()
 		s.ComponentsOnly, s.Mode = true, "catalog"
 		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(s.Appearance.Theme)
-			ui.Column(c.Key(entry.ID)).Fill().Background(browserPreviewSurface(c.Theme(), browserCatalogSurface)).
+			theme.Adopt(c, s.Appearance)
+			ui.Column(c.Key(entry.ID)).Fill().Background(browserCatalogSurface(theme.TokensOf(c))).
 				Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, entry) })
 		}, 302, int(catalogPreviewHeight(entry)), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
