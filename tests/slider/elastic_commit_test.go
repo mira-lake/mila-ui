@@ -3,6 +3,7 @@ package slider_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -121,5 +122,93 @@ func TestElasticSliderDoesNotCommitAWithdrawnCallback(t *testing.T) {
 	tt.ClickAt(r.X+r.W*.3, y)
 	if value != 30 || commits != 1 {
 		t.Fatalf("new click after reinstall: value=%v, commits=%d", value, commits)
+	}
+}
+
+func TestElasticSliderWindowInactivePreservesUnfinishedCommit(t *testing.T) {
+	value := 50.0
+	var commits []float64
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+			Label:    "Level",
+			Step:     5,
+			OnCommit: func() { commits = append(commits, value) },
+		})
+	}, 400, 100)
+	r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+	x := func(v float32) float32 { return r.X + r.W*v/100 }
+	y := r.Y + r.H/2
+
+	tt.Press(x(50), y)
+	tt.Move(x(80), y)
+	if value != 80 || len(commits) != 0 {
+		t.Fatalf("preview before inactive: value=%g commits=%v", value, commits)
+	}
+	// Losing active window appearance without releasing must not commit early
+	// and must stop pending animation frames.
+	tt.SetWindowActive(false)
+	tt.Frame()
+	if value != 80 || len(commits) != 0 || tt.FramePending() {
+		t.Fatalf("window inactive committed early or kept animating: value=%g commits=%v pending=%t",
+			value, commits, tt.FramePending())
+	}
+	// Returning active and finishing the drag commits once with the final value.
+	tt.SetWindowActive(true)
+	tt.Move(x(85), y)
+	tt.Release(x(85), y)
+	tt.Frame()
+	if value != 85 || !slices.Equal(commits, []float64{85}) {
+		t.Fatalf("finish after returning active: value=%g commits=%v", value, commits)
+	}
+
+	// Losing keyboard focus mid-drag (SurfaceBlur) cancels the press and discards preview.
+	tt.Press(x(85), y)
+	tt.Move(x(30), y)
+	tt.SetFocused(false)
+	tt.Frame()
+	if value != 85 || !slices.Equal(commits, []float64{85}) {
+		t.Fatalf("SurfaceBlur mid-drag did not discard preview: value=%g commits=%v", value, commits)
+	}
+}
+
+func TestElasticSliderExternalWriteDuringDragWinsAndCancelsCommit(t *testing.T) {
+	value := 50.0
+	commits := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+			Label:    "Level",
+			Step:     5,
+			OnCommit: func() { commits++ },
+		})
+	}, 400, 100)
+	r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+	x := func(v float32) float32 { return r.X + r.W*v/100 }
+	y := r.Y + r.H/2
+
+	tt.Press(x(50), y)
+	tt.Move(x(80), y)
+	if value != 80 || commits != 0 {
+		t.Fatalf("drag setup: value=%g commits=%d", value, commits)
+	}
+	// Host replaces the bound float64 value while pointer capture is still held.
+	value = 25
+	tt.Frame()
+	if value != 25 || commits != 0 {
+		t.Fatalf("host write during drag was overwritten or emitted commit: value=%g commits=%d", value, commits)
+	}
+	// Subsequent stale pointer movement and release from the superseded drag must
+	// not overwrite the host's new value or emit a commit.
+	tt.Move(x(90), y)
+	tt.Release(x(90), y)
+	tt.Frame()
+	if value != 25 || commits != 0 {
+		t.Fatalf("superseded drag overwrote host value: value=%g commits=%d", value, commits)
+	}
+	// Leaving the control settles cleanly with the host's value indicator at 25%.
+	tt.Move(x(90), r.Y+r.H+40)
+	tt.Advance(2 * time.Second)
+	bg := tt.Image().RGBAAt(4, 4)
+	if tt.FramePending() || elasticPeakHeightNear(tt.Image(), r, bg, x(25), 4) < 38 {
+		t.Fatalf("superseded drag did not settle at host value: pending=%t", tt.FramePending())
 	}
 }

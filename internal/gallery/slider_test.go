@@ -74,11 +74,12 @@ func TestElasticSliderGallerySettingsAndEvidence(t *testing.T) {
 				for _, key := range []string{"sliderElasticAccent", "sliderElasticStep", "sliderElasticReduced"} {
 					mustClick(t, tt, galleryText("zh-Hans", key))
 				}
-				if !d.Accent || !d.Stepped || !d.ReduceMotion || s.Sliders.Previews[form].Accent {
+				mustClick(t, tt, "24")
+				if !d.Accent || !d.Stepped || !d.ReduceMotion || d.Segments != "24" || s.Sliders.Previews[form].Accent || s.Sliders.Previews[form].Segments != "0" {
 					t.Fatal("settings leaked or not adopted")
 				}
 				code := sliderCode(form, d, "zh-Hans")
-				if !strings.Contains(code, "Step: 5") || !strings.Contains(code, "ReduceMotion: true") || !strings.Contains(code, "Color: c.Theme().Accent") {
+				if !strings.Contains(code, "Step: 5") || !strings.Contains(code, "ReduceMotion: true") || !strings.Contains(code, "Color: c.Theme().Accent") || !strings.Contains(code, "Segments: 24") {
 					t.Fatal(code)
 				}
 				if strings.Contains(code, "Slim: true") != (form == 7) {

@@ -3,12 +3,15 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,6 +24,7 @@ type sliderDemo struct {
 	Value, Low, High              float64
 	Disabled, HideBubble          bool
 	ReduceMotion, Accent, Stepped bool
+	Segments                      string
 	code                          exampleCodeCache[sliderCodeKey]
 }
 
@@ -30,7 +34,15 @@ type sliderFamily struct {
 }
 
 func newSliderDemo() sliderDemo {
-	return sliderDemo{Value: 60, Low: 20, High: 80}
+	return sliderDemo{Value: 60, Low: 20, High: 80, Segments: "0"}
+}
+
+func sliderDemoSegments(id string) int {
+	n, err := strconv.Atoi(id)
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
 }
 
 func newSliderFamily() sliderFamily {
@@ -101,7 +113,13 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 		c.Key("control")
 		switch index {
 		case 6, 7:
-			elastic := slider.ElasticSliderOptions{Label: o.Label, Disabled: d.Disabled, ReduceMotion: d.ReduceMotion, Slim: index == 7}
+			elastic := slider.ElasticSliderOptions{
+				Label:        o.Label,
+				Disabled:     d.Disabled,
+				ReduceMotion: d.ReduceMotion,
+				Slim:         index == 7,
+				Segments:     sliderDemoSegments(d.Segments),
+			}
 			if d.Accent {
 				elastic.Color = c.Theme().Accent
 			}
@@ -130,11 +148,15 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 		if index == 7 {
 			slim = " Slim: true,"
 		}
+		segments := ""
+		if n := sliderDemoSegments(d.Segments); n > 0 {
+			segments = fmt.Sprintf(" Segments: %d,", n)
+		}
 		step := 0
 		if d.Stepped {
 			step = 5
 		}
-		return fmt.Sprintf("c.Key(\"volume\")\nslider.ElasticSlider(c, &model.Volume, 0, 100, slider.ElasticSliderOptions{\n    Label: %q, Step: %d, Disabled: %t, ReduceMotion: %t,%s%s\n})", o.Label, step, d.Disabled, d.ReduceMotion, slim, color)
+		return fmt.Sprintf("c.Key(\"volume\")\nslider.ElasticSlider(c, &model.Volume, 0, 100, slider.ElasticSliderOptions{\n    Label: %q, Step: %d, Disabled: %t, ReduceMotion: %t,%s%s%s\n})", o.Label, step, d.Disabled, d.ReduceMotion, slim, segments, color)
 	}
 	var b strings.Builder
 	b.WriteString("// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\n")
@@ -189,6 +211,17 @@ func (s *State) sliderSections(index int) []documentSection {
 				checkbox.Checkbox(c, &d.Accent, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticAccent")})
 				checkbox.Checkbox(c, &d.Stepped, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticStep")})
 				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
+				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
+					segLabel := galleryText(c.Locale(), "sliderElasticSegments")
+					ui.Text(c, segLabel).FontSize(theme.FontLabel).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+					c.Key("elastic-segments")
+					segmented.Segmented(c, &d.Segments, []segmented.SegmentOption{
+						{ID: "0", Label: galleryText(c.Locale(), "sliderElasticSegmentsAuto")},
+						{ID: "24", Label: "24"},
+						{ID: "36", Label: "36"},
+						{ID: "64", Label: "64"},
+					}, segmented.Options{Label: segLabel, Size: button.Small, ReduceMotion: d.ReduceMotion})
+				})
 			} else {
 				checkbox.Checkbox(c, &d.HideBubble, checkbox.Options{Label: galleryText(c.Locale(), "sliderHideBubble")})
 				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})

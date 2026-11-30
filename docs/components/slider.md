@@ -146,22 +146,32 @@ Web accessibility limitation remains documented in [publishing](../architecture/
 
 ## Elastic segmented slider
 
-`ElasticSlider` draws 40 fine pill-ended ticks (capped to 3.2 DIP width with
-generous breathing room) on the same native SliderBase inside a 48 DIP hit
-region. A taller 40 DIP continuous value indicator separates bright filled
-ticks (16 DIP baseline) from quiet unfilled ticks (10 DIP baseline in
-theme-calibrated ≥3:1 neutral ink) along the reading direction, with a gentle
-resting shoulder around the active value. Native hover sweeps a responsive
-32 DIP wave directly under the pointer (190ms follow with subtle bounce, 260ms
-critically damped fade in place), illuminates unfilled ticks with a neutral
-specular highlight without leaking custom accent colors past the marker, and
-gently lifts the value indicator; a captured primary press lifts the active
-bars further. Pulling outside an endpoint stretches the track and value
-indicator by at most 12 DIP while anchoring the opposite edge before a 420ms
-elastic spring returns them. The layout and actual numeric bounds never
-stretch. The keyboard focus ring surrounds the track as it stretches and
-returns. Allow room beside it for up to 12 DIP of stretch plus the theme's
-focus outline. No thumb or extra Tab stop is introduced.
+`ElasticSlider` draws 48 fuller pill-ended ticks by default (capped to 4.2 DIP
+width with a balanced 40% pitch ratio) on the same native SliderBase inside a
+48 DIP hit region. Set `Segments` to any positive integer to customize the tick
+density (clamped to `12..64`; zero uses the default 48 or `Slim` 56 density).
+A taller 40 DIP continuous value indicator divides bright filled ticks (22 DIP
+baseline) from quiet unfilled ticks (16 DIP baseline in theme-calibrated ≥3:1
+neutral ink) along the reading direction, with a subtle resting shoulder around
+the active value.
+
+Dragging across ticks gives the trailing ticks behind the value indicator (up
+to the nearest 14 segments) a tapered, restrained lift capped strictly below
+the tall value indicator so they shrink back one tick at a time; pulling back
+also eases newly unfilled ticks' height and luminance down smoothly rather than
+snapping in a single frame. Distant track clicks focus a compact local ripple
+around the landing position without sweeping across the rest of the track, and
+keyboard steps trigger a subtle local ripple around the indicator. Native hover
+adds a restrained specular wave (29 DIP crest, 190ms follow with subtle bounce,
+260ms critically damped fade in place) that illuminates unfilled ticks neutrally
+without leaking custom accent colors past the marker, and gently breathes the
+value indicator; a captured primary press lifts the active bars slightly
+further. Pulling outside an endpoint stretches the track and value indicator by
+at most 12 DIP while anchoring the opposite edge before a 420ms elastic spring
+returns them. The layout and actual numeric bounds never stretch. The keyboard
+focus ring surrounds the track as it stretches and returns. Allow room beside
+it for up to 12 DIP of stretch plus the theme's focus outline. No thumb or
+extra Tab stop is introduced.
 
 ```go
 c.Key("volume")
@@ -180,28 +190,33 @@ edits commit immediately. Settings rows can pair `ElasticSlider` with
 modified/reset state until release.
 
 `Color` defaults to the theme foreground. Pass `c.Theme().Accent` for blue
-ticks. Adjacent grid ticks preserve uniform stroke width and dissolve smoothly
-only inside the marker's clearance zone; hover waves fade in place when the
-pointer leaves, narrow widths reduce drawn tick density to preserve clear
-inter-tick gaps without changing native input bounds, and disabled states keep
-a monotonic luminance ramp from empty ticks through the active value.
-`ReduceMotion` or the system preference removes wave motion, stretch and spring
-return while preserving immediate value feedback. `Disabled` blocks editing.
+ticks. Adjacent grid ticks preserve uniform stroke width and dissolve
+symmetrically inside the marker's clearance zone; hover waves fade in place
+when the pointer leaves, narrow widths reduce drawn tick density automatically
+to preserve clear inter-tick gaps without changing native input bounds,
+external host value assignments synchronize quietly without spawning a drag
+wake, and disabled states keep a monotonic luminance ramp from empty ticks
+through the active value. `ReduceMotion`, `c.Instant()`, `Disabled`, or hidden
+and inactive windows immediately snap all per-segment wake, luminance
+transitions, hover waves, and endpoint pull to rest with zero idle frames.
 The same finite bounds and evenly dividing Step validation apply. Label/value
 headers and contextual state icons belong to the consumer. Values and callbacks
 are never delayed by animation. Pointer clicks and dragging use native absolute
 positioning; arrows/Page Up/Down/Home/End retain native scale behavior and RTL
-mirroring. Animation only changes the tick artwork and settles without timers.
+mirroring.
 
-`Slider-07` (`slider-elastic`, numeric alias 255) demonstrates local alert volume,
-with below-preview accent, 5% stepping, disabled and reduced-motion settings.
+`Slider-07` (`slider-elastic`, numeric alias 255) demonstrates local alert
+volume, with below-preview accent, 5% stepping, segment count, disabled and
+reduced-motion settings.
 
 ### Slim ticks
 
-Set `Slim: true` on the same `ElasticSliderOptions` for 56 precision 2.2 DIP
-ticks: 8 DIP empty baseline, 13 DIP filled body, a 36 DIP value indicator, and
-a 26 DIP hover wave. The 48 DIP hit area, native scale, keys, three-theme quiet
-contrast and 420ms endpoint pull spring stay the same.
+Set `Slim: true` on the same `ElasticSliderOptions` for 56 finer ticks by
+default (capped to 3.0 DIP width): 13 DIP empty baseline, 18 DIP filled body, a
+36 DIP value indicator, a 25 DIP hover wave, and a 28 DIP capped trailing wake.
+Setting `Segments` still overrides the default 56-tick density (clamped to
+`12..64`). The 48 DIP hit area, native scale, keys, three-theme quiet contrast
+and 420ms endpoint pull spring stay the same.
 
 ```go
 c.Key("fine-volume")
@@ -211,8 +226,9 @@ slider.ElasticSlider(c, &model.Volume, 0, 100, slider.ElasticSliderOptions{
 ```
 
 `Slider-08` (`slider-elastic-slim`, numeric alias 256) is the independently
-editable slim example. Standard and slim shapes share one implementation;
-changing Slim on an existing keyed control preserves its value and focus.
+editable slim example. Standard, slim, and custom segment counts share one
+implementation; changing `Slim` or `Segments` on an existing keyed control
+preserves its value and focus.
 
 ## Unified reasoning bar height contract
 

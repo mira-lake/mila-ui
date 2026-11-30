@@ -156,7 +156,7 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 				}
 				inside = ink
 			}
-			wantBars := 40
+			wantBars := 48
 			if slim {
 				wantBars = 56
 			}
@@ -273,7 +273,7 @@ func TestElasticSliderRestingStaircaseAndFocusedStretch(t *testing.T) {
 	for _, slim := range []bool{false, true} {
 		for _, rtl := range []bool{false, true} {
 			t.Run(fmt.Sprintf("slim=%t/rtl=%t", slim, rtl), func(t *testing.T) {
-				segments := 40
+				segments := 48
 				if slim {
 					segments = 56
 				}
@@ -508,7 +508,7 @@ func TestElasticSliderValueMarkerSeparatesFillDuringHover(t *testing.T) {
 					direction = -1
 				}
 				r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
-				segments := 40
+				segments := 48
 				if slim {
 					segments = 56
 				}
@@ -606,7 +606,7 @@ func TestElasticSliderDisabledHierarchyMonotonic(t *testing.T) {
 			img := tt.Image()
 			bg := img.RGBAAt(4, 4)
 			y := int(r.Y + r.H/2)
-			segments := 40
+			segments := 48
 			if slim {
 				segments = 56
 			}
@@ -822,5 +822,494 @@ func TestElasticSliderUltraNarrowBounds(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func elasticCountGridTicks(img *image.RGBA, r ui.Rect, bg color.RGBA) int {
+	bars, inside := 0, false
+	for x := int(r.X); x < int(r.X+r.W); x++ {
+		top, bot := int(r.Y+r.H), int(r.Y)
+		for py := int(r.Y); py < int(r.Y+r.H); py++ {
+			if img.RGBAAt(x, py) != bg {
+				top = min(top, py)
+				bot = max(bot, py)
+			}
+		}
+		h := 0
+		if bot >= top {
+			h = bot - top + 1
+		}
+		// Count only grid-tick columns, excluding the tall value indicator (36..44 DIP).
+		hit := h > 0 && h < 34
+		if hit && !inside {
+			bars++
+		}
+		inside = hit
+	}
+	return bars
+}
+
+func elasticPeakHeightNear(img *image.RGBA, r ui.Rect, bg color.RGBA, cx float32, radius int) int {
+	center := int(math.Round(float64(cx)))
+	best := 0
+	for dx := -radius; dx <= radius; dx++ {
+		x := center + dx
+		if x < int(r.X) || x >= int(r.X+r.W) {
+			continue
+		}
+		top, bot := int(r.Y+r.H), int(r.Y)
+		for py := int(r.Y); py < int(r.Y+r.H); py++ {
+			if img.RGBAAt(x, py) != bg {
+				top = min(top, py)
+				bot = max(bot, py)
+			}
+		}
+		if bot >= top && bot-top+1 > best {
+			best = bot - top + 1
+		}
+	}
+	return best
+}
+
+func TestElasticSliderCustomSegmentsAndClamping(t *testing.T) {
+	cases := []struct {
+		name     string
+		slim     bool
+		segments int
+		want     int
+	}{
+		{"standard-default", false, 0, 48},
+		{"slim-default", true, 0, 56},
+		{"negative-default", false, -8, 48},
+		{"custom-16", false, 16, 16},
+		{"custom-32", true, 32, 32},
+		{"custom-64", true, 64, 64},
+		{"clamp-low", false, 3, 12},
+		{"clamp-high", true, 128, 64},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			value := 50.0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Custom", Slim: tc.slim, Segments: tc.segments,
+					}).Width(384)
+				})
+			}, 480, 120)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Custom").Bounds
+			img := tt.Image()
+			bg := img.RGBAAt(4, 4)
+			if got := elasticCountGridTicks(img, r, bg); got != tc.want {
+				t.Fatalf("segments=%d slim=%t: got %d grid ticks, want %d", tc.segments, tc.slim, got, tc.want)
+			}
+			if tt.FramePending() {
+				t.Fatal("initial render kept frames pending")
+			}
+		})
+	}
+
+	// Changing Segments dynamically preserves focus, value, and zero idle frames.
+	value, segments, changes := 42.0, 24, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("custom-focus")
+		slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+			Label: "Density", Segments: segments, OnChange: func() { changes++ },
+		}).Width(336)
+	}, 420, 100)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Density") {
+		t.Fatal("native focus unavailable")
+	}
+	for _, next := range []int{64, 16, 0, 36} {
+		segments = next
+		tt.Frame()
+		if value != 42 || !tt.Focused("Density") || changes != 0 || tt.FramePending() {
+			t.Fatalf("segment change to %d disrupted control: value=%g focused=%t changes=%d pending=%t",
+				next, value, tt.Focused("Density"), changes, tt.FramePending())
+		}
+	}
+}
+
+func TestElasticSliderWakeTrailGradualSettleAndCap(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%t", rtl), func(t *testing.T) {
+			value := 15.0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme)
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Wake", Color: ui.RGB(240, 96, 32),
+					}).Width(336)
+				})
+			}, 460, 140)
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			r := sliderAccess(t, tt, ui.RoleSlider, "Wake").Bounds
+			y := r.Y + r.H/2
+			posX := func(pct float32) float32 {
+				if rtl {
+					return r.X + r.W*(1-pct/100)
+				}
+				return r.X + r.W*(pct/100)
+			}
+			img := tt.Image()
+			bg := img.RGBAAt(4, 4)
+			restEmptyH := elasticPeakHeightNear(img, r, bg, posX(50), 5)
+
+			// Slow forward drag from 15% to 75% leaves a tapered trailing wake
+			// behind the value indicator that shrinks gradually one bar after another.
+			tt.Press(posX(15), y)
+			for pct := float32(20); pct <= 75; pct += 5 {
+				tt.Advance(35 * time.Millisecond)
+				tt.Move(posX(pct), y)
+			}
+			tt.Release(posX(75), y)
+			// Move pointer vertically away so hover wave fades and the swept wake stands alone.
+			tt.Move(posX(75), r.Y+r.H+40)
+			tt.Advance(25 * time.Millisecond)
+			afterDrag := tt.Image()
+			recentTrailH := elasticPeakHeightNear(afterDrag, r, bg, posX(65), 5)
+			olderTrailH := elasticPeakHeightNear(afterDrag, r, bg, posX(25), 5)
+			if recentTrailH <= olderTrailH {
+				t.Fatalf("expected tapered wake behind slow drag: recent(65%%)=%d older(25%%)=%d", recentTrailH, olderTrailH)
+			}
+			if !tt.FramePending() {
+				t.Fatal("expected trailing settle animation frames after drag")
+			}
+
+			// Advancing mid-settle lowers the trail smoothly without snapping immediately.
+			tt.Advance(140 * time.Millisecond)
+			midSettle := tt.Image()
+			midTrailH := elasticPeakHeightNear(midSettle, r, bg, posX(65), 5)
+			if midTrailH >= recentTrailH {
+				t.Fatalf("wake trail did not shrink during settle: before=%d mid=%d", recentTrailH, midTrailH)
+			}
+
+			// Full settle returns cleanly to resting geometry with zero pending frames.
+			tt.Advance(2 * time.Second)
+			settled := tt.Image()
+			restFilledH := elasticPeakHeightNear(settled, r, bg, posX(65), 5)
+			if restFilledH >= recentTrailH || restFilledH <= restEmptyH || tt.FramePending() {
+				t.Fatalf("did not settle cleanly: restFilled=%d restEmpty=%d recent=%d pending=%t",
+					restFilledH, restEmptyH, recentTrailH, tt.FramePending())
+			}
+
+			// Slow reverse drag from 75% back to 25% eases newly unfilled bars down
+			// rather than dropping them to resting empty height in a single frame.
+			tt.Press(posX(75), y)
+			for pct := float32(70); pct >= 25; pct -= 5 {
+				tt.Advance(30 * time.Millisecond)
+				tt.Move(posX(pct), y)
+			}
+			tt.Release(posX(25), y)
+			tt.Move(posX(25), r.Y+r.H+40)
+			tt.Advance(25 * time.Millisecond)
+			reverseTrailH := elasticPeakHeightNear(tt.Image(), r, bg, posX(40), 5)
+			if reverseTrailH <= restEmptyH+2 {
+				t.Fatalf("reverse drag dropped bar immediately instead of easing down: reverse=%d restEmpty=%d",
+					reverseTrailH, restEmptyH)
+			}
+			tt.Advance(2 * time.Second)
+			if got := elasticPeakHeightNear(tt.Image(), r, bg, posX(40), 5); math.Abs(float64(got-restEmptyH)) > 1 || tt.FramePending() {
+				t.Fatalf("reverse drag did not settle to empty rest: got=%d restEmpty=%d pending=%t",
+					got, restEmptyH, tt.FramePending())
+			}
+
+			// Fast full-range fling stays strictly capped below the tall value indicator
+			// and tapers instead of lifting the entire track into a flat wall.
+			tt.Press(posX(5), y)
+			tt.Advance(16 * time.Millisecond)
+			tt.Move(posX(95), y)
+			tt.Release(posX(95), y)
+			tt.Move(posX(95), r.Y+r.H+40)
+			tt.Advance(16 * time.Millisecond)
+			fling := tt.Image()
+			indicatorH := elasticPeakHeightNear(fling, r, bg, posX(95), 4)
+			nearHeadH := elasticPeakHeightNear(fling, r, bg, posX(85), 5)
+			farBehindH := elasticPeakHeightNear(fling, r, bg, posX(20), 5)
+			if !(nearHeadH < indicatorH-4 && nearHeadH > farBehindH) {
+				t.Fatalf("fast fling violated restrained cap or taper: indicator=%d nearHead=%d farBehind=%d",
+					indicatorH, nearHeadH, farBehindH)
+			}
+			tt.Advance(2 * time.Second)
+			if tt.FramePending() {
+				t.Fatal("fast fling did not settle to idle")
+			}
+		})
+	}
+}
+
+func TestElasticSliderKeyboardWakeAndExternalQuietSync(t *testing.T) {
+	for _, step := range []float64{5, 0.5} {
+		t.Run(fmt.Sprintf("step=%g", step), func(t *testing.T) {
+			value := 40.0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Level", Step: step,
+					}).Width(336)
+				})
+			}, 460, 140)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("focus alone should not keep frames pending")
+			}
+
+			// Sample the crossed tick behind the new indicator position for multi-bar
+			// steps, or the immediate visible neighbor for single-bar steps.
+			bg := tt.Image().RGBAAt(4, 4)
+			probeX := r.X + r.W*float32((40+step)/100) + r.W/48
+			if step >= 5 {
+				probeX = r.X + r.W*float32(42)/100
+			}
+			restProbeH := elasticPeakHeightNear(tt.Image(), r, bg, probeX, 3)
+
+			// Keyboard step produces a visible local ripple that settles cleanly.
+			tt.Key(0, ui.KeyRight)
+			if value != 40+step {
+				t.Fatalf("keyboard step failed: got %g want %g", value, 40+step)
+			}
+			activeProbeH := elasticPeakHeightNear(tt.Image(), r, bg, probeX, 3)
+			if activeProbeH <= restProbeH+1 {
+				t.Fatalf("keyboard step produced no visible ripple: rest=%d active=%d", restProbeH, activeProbeH)
+			}
+			tt.Advance(2 * time.Second)
+			if got := elasticPeakHeightNear(tt.Image(), r, bg, probeX, 3); got >= activeProbeH || tt.FramePending() {
+				t.Fatalf("keyboard wake did not settle: settled=%d active=%d pending=%t", got, activeProbeH, tt.FramePending())
+			}
+
+			// External host updates synchronize immediately without spurious wake frames.
+			value = 80
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("external host update launched spurious wake animation")
+			}
+			if h := elasticPeakHeightNear(tt.Image(), r, bg, r.X+r.W*0.80, 4); h < 38 {
+				t.Fatalf("external host update did not move value indicator: h=%d", h)
+			}
+		})
+	}
+}
+
+func TestElasticSliderWakeStopsOnInactiveHiddenDisabledAndReduced(t *testing.T) {
+	for _, mode := range []string{"inactive", "window-hidden", "hidden", "ancestor-disabled", "reduced"} {
+		t.Run(mode, func(t *testing.T) {
+			value := 20.0
+			hidden, disabled, reduced := false, false, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					ui.Column(c).Width(336).Hidden(hidden).Disabled(disabled).Children(func() {
+						c.Key("guarded")
+						slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+							Label: "Guarded", ReduceMotion: reduced,
+						})
+					})
+				})
+			}, 460, 140)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Guarded").Bounds
+			y := r.Y + r.H/2
+			tt.Press(r.X+r.W*0.20, y)
+			tt.Advance(24 * time.Millisecond)
+			tt.Move(r.X+r.W*0.70, y)
+			tt.Release(r.X+r.W*0.70, y)
+			tt.Move(r.X+r.W*0.70, r.Y+r.H+40)
+			if !tt.FramePending() {
+				t.Fatal("expected active wake animation before interruption")
+			}
+			switch mode {
+			case "inactive":
+				tt.SetWindowActive(false)
+			case "window-hidden":
+				tt.SetWindowHidden(true)
+			case "hidden":
+				hidden = true
+			case "ancestor-disabled":
+				disabled = true
+			case "reduced":
+				reduced = true
+			}
+			tt.Frame()
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatalf("mode %q left animation frames pending", mode)
+			}
+		})
+	}
+}
+
+func TestElasticSliderDistantClickSnapsMidTrackAndRipplesLanding(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		start     float64
+		clickPct  float32
+		midFilled bool
+	}{
+		{"backward-90-to-10", 90, 10, false},
+		{"forward-10-to-90", 10, 90, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := tc.start
+			fill := ui.RGB(240, 96, 32)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme)
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Jump", Color: fill,
+					}).Width(336)
+				})
+			}, 460, 140)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Jump").Bounds
+			y := r.Y + r.H/2
+			bg := tt.Image().RGBAAt(4, 4)
+
+			// Click far across the track and move the pointer vertically away so
+			// hover does not obscure the landing neighborhood.
+			clickX := r.X + r.W*(tc.clickPct/100)
+			tt.ClickAt(clickX, y)
+			tt.Move(clickX, r.Y+r.H+40)
+			img := tt.Image()
+
+			// Mid-track (50%) lies outside the landing ripple and must already be
+			// at its resting height and fill color on the first frame.
+			midX := r.X + r.W*0.50
+			midH := elasticPeakHeightNear(img, r, bg, midX, 5)
+			midCol := img.RGBAAt(int(math.Round(float64(midX+r.W/96))), int(y))
+			if tc.midFilled {
+				if midH < 21 || midH > 23 || int(midCol.R)-int(midCol.B) < 80 {
+					t.Fatalf("forward distant click left mid-track off rest: h=%d col=%v", midH, midCol)
+				}
+			} else {
+				if midH < 15 || midH > 17 || midCol.R != midCol.B {
+					t.Fatalf("backward distant click left mid-track fading instead of snapped to empty rest: h=%d col=%v", midH, midCol)
+				}
+			}
+
+			// The landing neighborhood shows a compact local ripple that settles cleanly.
+			landNearX := clickX + r.W/48
+			if tc.clickPct > 50 {
+				landNearX = clickX - r.W/48
+			}
+			landH := elasticPeakHeightNear(img, r, bg, landNearX, 3)
+			tt.Advance(2 * time.Second)
+			settledLandH := elasticPeakHeightNear(tt.Image(), r, bg, landNearX, 3)
+			if landH <= settledLandH || tt.FramePending() {
+				t.Fatalf("distant click landing did not ripple and settle: initial=%d settled=%d pending=%t",
+					landH, settledLandH, tt.FramePending())
+			}
+		})
+	}
+}
+
+func TestElasticSliderContinuousBackwardDragFadesTrailingBarsMidDrag(t *testing.T) {
+	value := 85.0
+	fill := ui.RGB(240, 96, 32)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme)
+		ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+			slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+				Label: "Reverse", Color: fill,
+			}).Width(336)
+		})
+	}, 460, 140)
+	r := sliderAccess(t, tt, ui.RoleSlider, "Reverse").Bounds
+	y := r.Y + r.H/2
+	posX := func(pct float32) float32 { return r.X + r.W*(pct/100) }
+
+	// Sample the brightest pixel on a bar near pct along the midline.
+	warmthAt := func(img *image.RGBA, pct float32) int {
+		cx := int(math.Round(float64(posX(pct))))
+		best := -1
+		for dx := -4; dx <= 4; dx++ {
+			p := img.RGBAAt(cx+dx, int(y))
+			if diff := int(p.R) - int(p.B); diff > best {
+				best = diff
+			}
+		}
+		return best
+	}
+
+	filledWarmth := warmthAt(tt.Image(), 70)
+	// Continuous spaced backward moves without releasing must keep fading
+	// earlier exited bars (70%) while the pointer is still moving toward 20%.
+	tt.Press(posX(85), y)
+	for pct := float32(80); pct >= 20; pct -= 5 {
+		tt.Advance(35 * time.Millisecond)
+		tt.Move(posX(pct), y)
+	}
+	midDragImg := tt.Image()
+	earlyExitedWarmth := warmthAt(midDragImg, 70)
+	recentExitedWarmth := warmthAt(midDragImg, 28)
+	if !(earlyExitedWarmth < filledWarmth/3 && earlyExitedWarmth < recentExitedWarmth) {
+		t.Fatalf("continuous reverse drag stalled earlier bar fade while still moving: filled=%d early(70%%)=%d recent(28%%)=%d",
+			filledWarmth, earlyExitedWarmth, recentExitedWarmth)
+	}
+	tt.Release(posX(20), y)
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("continuous reverse drag did not settle after release")
+	}
+}
+
+func TestElasticSliderNaNValueRendersDeterministicallyAndRecovers(t *testing.T) {
+	value := math.NaN()
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+			slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+				Label: "NaN",
+			}).Width(336)
+		})
+	}, 460, 140)
+	r := sliderAccess(t, tt, ui.RoleSlider, "NaN").Bounds
+	img := tt.Image()
+	bg := img.RGBAAt(4, 4)
+	// View sampling clamps NaN to a finite resting position without mutating host state.
+	if !math.IsNaN(value) || tt.FramePending() {
+		t.Fatalf("NaN host value mutated or left frames pending: value=%g pending=%t", value, tt.FramePending())
+	}
+	if h := elasticPeakHeightNear(img, r, bg, r.X+2, 6); h < 38 {
+		t.Fatalf("NaN value did not render finite start indicator: h=%d", h)
+	}
+	value = 60
+	tt.Frame()
+	if h := elasticPeakHeightNear(tt.Image(), r, bg, r.X+r.W*0.60, 4); h < 38 || tt.FramePending() {
+		t.Fatalf("failed to recover after finite value returned: h=%d pending=%t", h, tt.FramePending())
+	}
+}
+
+func TestElasticSliderResizeAcrossDensityBoundaryWithInput(t *testing.T) {
+	value := 25.0
+	width := float32(336)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+			slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+				Label: "Resize",
+			}).Width(width)
+		})
+	}, 460, 140)
+	r := sliderAccess(t, tt, ui.RoleSlider, "Resize").Bounds
+	y := r.Y + r.H/2
+	tt.Press(r.X+r.W*0.25, y)
+	// Cross below the narrow-density threshold (48 * 3.6 = 172.8 DIP) on the
+	// same frame as a live drag edit; queued wake must survive and settle cleanly.
+	width = 120
+	tt.Advance(24 * time.Millisecond)
+	tt.Move(r.X+120*0.75, y)
+	tt.Release(r.X+120*0.75, y)
+	tt.Move(r.X+120*0.75, r.Y+r.H+40)
+	if !tt.FramePending() {
+		t.Fatal("resize crossing density threshold dropped the active wake")
+	}
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("resized slider did not settle to idle")
 	}
 }
