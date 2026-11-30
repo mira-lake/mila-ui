@@ -210,7 +210,7 @@ and `State.FocusRailRange` to inspect the active block or rendered span in
 content coordinates without retaining any `Element` or `Context`. Switching
 source resets previous block geometry cleanly. `MarkdownReader-14` defaults to
 conversation mode using the standalone `FocusRail` spanning multiple replies
-alongside untracked tool and status rows, and includes a mode switcher for
+alongside untracked tool rows and user messages, and includes a mode switcher for
 single-document `MarkdownReaderOptions.FocusRail` across mixed headings,
 paragraphs, lists, quotes, tables and code fences. For standalone `FocusRail`,
 retain one `FocusRailState` for the shared viewport, enable the rail, call

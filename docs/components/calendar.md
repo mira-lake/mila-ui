@@ -50,10 +50,12 @@ second endpoint, hovering or moving keyboard focus over an eligible day renders
 a live preview band and framed candidate endpoint in either direction.
 Week/month/quarter/year select whole units.
 The header keeps the month or year title on the left and the optional current-date
-action followed by previous/next arrows on the right. The current day and current
-month/quarter/year unit use `tok.Action.InlineText` bold text with a persistent
-3.5-DIP bottom dot (switching to `tok.Action.OnPrimary` on solid selected fills
-and `tok.Disabled.Icon` when disabled). Clicking the month heading opens a month grid.
+action followed by previous/next arrows on the right. Enabled current-day and
+current-unit (month/quarter/year) cells use `tok.Action.InlineText` weight-600
+text with a persistent 3.5-DIP bottom dot (switching to `tok.Action.OnPrimary`
+on solid selected fills). Disabled current-day and current-unit cells keep
+normal `tok.Disabled.Text` styling and render the 3.5-DIP dot in
+`tok.Disabled.Icon`. Clicking the month heading opens a month grid.
 Two visible months share one navigation group in the second month's header. Both arrows move the displayed
 pair together; a narrow or zoomed single-month view retains that same group.
 There is no standalone current-date row below the grid.
@@ -96,8 +98,9 @@ keyboard stop; headers, unit buttons, presets and footer remain native controls.
 Day and unit cells disable the default native focus ring and paint a custom
 `DrawOver` focus ring (`tok.Focus.Ring`, adding an inner separator stroke on
 solid selected fills); pointer selection does not force a keyboard ring. While
-navigating by keyboard (`keyNav`), pointer hover fills on cells are suppressed
-until actual pointer movement or press.
+navigating by keyboard, pointer hover fills on cells are suppressed until actual
+pointer movement, pointer press, or focus leaves the calendar (disabling the
+calendar or hiding the window also clears this transient navigation state).
 `ReadOnly` allows navigation but blocks selection. `Disabled` blocks all actions.
 Opening a month's title in a two-month view focuses that month in its year grid.
 Choosing a month there navigates the view, including in read-only fields.
@@ -118,9 +121,9 @@ caller-owned; library actions use the component catalog.
 
 Popovers open below the trigger when space allows and flip above automatically
 when space below is shorter than their natural height and more room exists
-above. Presets sit above the scrolling month grid in their own height-capped
-scroll container (`presets-scroll`, capped at up to 120 DIP or one third of
-available vertical room), and confirmation stays below the grid.
+above. The calendar grid (`calendar-scroll`) and presets area (`presets-scroll`)
+scroll independently—with the presets area bounded by available vertical height
+up to `120 DIP`—while the confirmation bar remains fixed below both.
 
 ```go
 // Window model: field calendar.DateFieldState; period calendar.DateRange.
@@ -144,12 +147,12 @@ reopening resets from the current caller value. Clear is an explicit adoption of
 an absent range. Two months use one shared navigation state and collapse to one
 below 700 DIP window width.
 Day and unit columns contract with the available width in narrower popovers.
-In short popovers, scrolling is confined to `calendar-scroll` while each month's
-header and weekday row stay sticky at the top on an opaque overlay surface. The
-bounded `presets-scroll` row stays above `calendar-scroll`, and the footer stays
-below it; popovers at least 420 DIP wide place the range draft summary and
-right-aligned Cancel/Apply actions on a single row, while narrower popovers
-stack the summary above the actions.
+In short popovers, `calendar-scroll` and `presets-scroll` scroll independently
+(with presets bounded by available height up to `120 DIP`) while each month's
+header and weekday row stay sticky at the top on an opaque overlay surface and
+the confirmation footer remains fixed below both; popovers at least 420 DIP wide
+place the range draft summary and right-aligned Cancel/Apply actions on a single
+row, while narrower popovers stack the summary above the actions.
 
 Both fields close and discard their candidate when the field or an ancestor is
 disabled, the route or window is hidden, the field is removed, or another

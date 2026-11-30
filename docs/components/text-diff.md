@@ -28,17 +28,19 @@ func ComparisonView(original, replacement string) (func(*ui.Context), error) {
 
 ## Comparison units and exact source
 
-`Words` initially groups contiguous non-CJK letters and numbers with their
-following spaces and tabs so whitespace alone does not align unrelated words in
-a rewritten sentence, while CJK text, punctuation, other whitespace and emoji
-use Unicode grapheme clusters. For non-coarse `Words` comparisons, a second
-refinement pass re-diffs contiguous changed hunks with spaces and tabs separated
-from preceding words and punctuation—preserving unchanged words and punctuation
-when only whitespace or line breaks change and keeping sentence-ending
-punctuation unchanged on appended sentences, while collapsing isolated
+`Words` initially groups contiguous letters and numbers outside Han, Hiragana,
+Katakana and Hangul into word tokens, while Han/Hiragana/Katakana/Hangul text,
+punctuation, other whitespace and emoji use Unicode grapheme clusters; in that
+first pass, following ASCII spaces and tabs attach to any preceding
+non-line-break token so whitespace alone does not align unrelated words in a
+rewritten sentence. For non-coarse `Words` comparisons, a second refinement pass
+re-diffs contiguous replacement hunks containing both deletions and insertions
+with spaces and tabs separated from preceding tokens—preserving unchanged words
+and punctuation when only whitespace or line breaks change, collapsing isolated
 horizontal spaces sandwiched between non-whitespace rewrites so multi-word
 replacements stay cohesive (updating `Coarse` if a refined hunk exceeds the fine
-budget). This gives readable English
+budget), and shifting matching adjacent sentence-ending punctuation onto the
+unchanged side on appended sentences. This gives readable English
 word replacements and fine Chinese changes without requiring spaces or a
 dictionary. It is not linguistic Chinese word segmentation. `Characters` uses
 grapheme clusters for every unit, so combining accents, flags, skin tones and
@@ -115,6 +117,6 @@ demonstrates insertion-only and deletion-only inputs by clearing either field.
 AI requests, per-change acceptance, undo of accepted edits, document revisions,
 selection-anchored toolbars and persistence belong to a later editing composition.
 
-`TextDiff-01` is 词与字符级差异 / Word Text Diff. Non-CJK letters and numbers form contiguous tokens with second-pass whitespace refinement on non-coarse changed hunks; CJK and other text use grapheme clusters. This is not linguistic Chinese word segmentation.
+`TextDiff-01` is 词与字符级差异 / Word Text Diff. Letters and numbers outside Han, Hiragana, Katakana and Hangul form contiguous word tokens, with second-pass whitespace refinement on non-coarse replacement hunks (containing both deletions and insertions); Han/Hiragana/Katakana/Hangul and other text use grapheme clusters. This is not linguistic Chinese word segmentation.
 
 [Implementation](../../ui/textdiff)

@@ -305,11 +305,11 @@ accessibility limitation above still applies.
 No animation is added to toggling or expansion. Shared field focus transitions
 remain unchanged; there is no selection-driven per-frame window rebuild loop.
 
-Tree rows use the neutral `tok.InteractiveSurface` row fill across resting,
-hover, press and focus states, adding a 1-DIP `tok.Focus.Ring` outline on
-highlighted rows in pure black and high contrast. `TreeMultiSelect` renders its
-native checkbox with `tok.Selection.Mark` consistently on both resting and
-highlighted rows.
+Tree rows use the shared `tok.InteractiveSurface` row fill (varying across
+selected, highlighted and pressed states), adding a 1-DIP `tok.Focus.Ring`
+outline on highlighted rows in pure black and high contrast. In
+`TreeMultiSelect`, enabled checked and mixed native checkboxes are colored with
+`tok.Selection.Mark` independently of row highlight state.
 
 `Select-10` is 极简搜索单选 / Minimal Searchable Select. Its metadata picker remains an ordinary controlled choice.
 

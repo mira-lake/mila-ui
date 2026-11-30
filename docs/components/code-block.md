@@ -101,12 +101,16 @@ history. An empty snapshot clears old content. `ScrollTo(line)` reveals a
 one-based logical line without activating another file, clamping lines outside
 the snapshot to its first or last line, positioning the target near the upper
 third of the viewport (clamped at document boundaries), and triggering a brief
-locate pulse highlight on that line (holding then fading smoothly, or using a
-softer linear 0.65-peak hold/fade under `ReduceMotion`; hiding the block or
-window clears the pulse immediately). Replacing with an unrelated snapshot
-clears any pending scroll target and active locate pulse; prepending leading
-lines shifts both pending scroll and active pulse lines forward by the prepended
-line count; trailing appends preserve them while in bounds; jumping to the
+locate pulse highlight on that line (holding then fading smoothly; under the
+system reduced-motion preference it holds briefly and fades linearly from 65%
+of the normal peak, and collapsing the body or hiding the window clears the
+pulse immediately). Replacing with an unrelated snapshot clears any pending
+scroll target and active locate pulse; when `FollowOutput` rendering detects
+complete prepended lines ahead of a unique occurrence of the previous snapshot,
+both pending scroll and active pulse lines shift forward by the prepended line
+count (calling `SetSource(prefix + old)` directly or rendering with
+`FollowOutput` off treats the replacement as an unrelated snapshot and clears
+them); trailing appends preserve them while in bounds; jumping to the
 latest output clears both pending scroll and pulse, and `Select` clears any
 pending scroll. `ViewOffset` and `RawOffset` map
 between original and normalized byte positions, clamping to the corresponding

@@ -104,10 +104,12 @@ These are preferred positions: native attachment flips at window edges. Root
 side requests use native equal-edge anchors and a panel-width offset so native
 attachment can also shift horizontally when neither side fits, including while
 resizing. In that constrained case a panel may overlap its trigger. Menus with submenus
-use at most half the window width (minus margins) per level, except that
-command-bearing menus honor a minimum panel-width floor that keeps their full
-leading command column untruncated (up to the available window width minus edge
-margins). Later levels can
+use at most half the window width (minus margins) per level, except that default
+auto-width measurement for ordinary command-bearing menus applies a minimum
+panel-width floor based on their leading command column (within the available
+window width minus edge margins, without overriding an explicit narrower `Width`,
+while searchable or inline-control submenus continue to respect the half-window
+cap). Later levels can
 overlap ancestors on narrow windows while each active panel stays in bounds.
 No SDK patch or second positioning engine is introduced.
 
@@ -379,9 +381,9 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
 - **Group header actions (`MenuGroup.ActionLabel` / `OnAction`)**: places a
   quiet right-aligned keep-open native menu item (such as `Reset` or `Show all`)
   beside the group heading, reachable by both pointer and keyboard without
-  closing the popup. Group header rows reserve a `30 DIP` minimum height so
-  showing or hiding the inline action never shifts sibling items or attached
-  submenus vertically.
+  closing the popup. Rendered group header rows reserve a `30 DIP` minimum
+  height so showing or hiding the inline action on a retained heading never
+  shifts sibling items or attached submenus vertically.
 - **Current value & modified tint (`Entry.Value` / `Active`)**: displays the
   active selection or filter count beside submenu chevrons, exposes it in the
   item's accessible description, and tints modified rows with restrained accent
@@ -391,21 +393,24 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
   `MenuControlCheckbox` renders a leading multi-select checkbox; and
   `MenuControlVisibility` renders a trailing eye / eye-off toggle whose hidden
   state (`*Checked == false`) dims the row's label, icon, secondary text and
-  eye-off glyph to muted ink (`tok.Text.Muted`, brightening to `tok.Text.Secondary`
-  on highlight). All three require a non-nil `Checked` to render the control and
-  keep the menu open on activation so users can adjust multiple controls in one
-  pass.
+  eye-off glyph to muted ink (`tok.Text.Muted`). On highlight of an ordinary
+  enabled hidden item, the label, leading icon and eye-off glyph brighten to
+  `tok.Text.Secondary` while secondary metadata stays `tok.Text.Muted` (`Danger`,
+  custom `Highlight` and `Disabled` retain priority). All three require a
+  non-nil `Checked` to render the control and keep the menu open on activation
+  so users can adjust multiple controls in one pass.
 - **Searchable submenus (`Entry.SearchPlaceholder`)**: mounts a sticky
   top-pinned per-opener search input (with a clear button when nonempty) that
   auto-focuses when the submenu opens so typing filters immediately without
-  leaking keys to the parent menu. Pressing `Up`, `Down`, or `Tab` releases
-  focus from the search bar into the submenu list for keyboard navigation; `/`
-  or `Ctrl+F` (or clicking the input) refocuses the search field. Outside IME
-  preedit, `Escape` in the field clears a nonempty query first and, when empty,
-  releases focus to the submenu panel. Matching is case-insensitive across
-  label, value and description: matching descendant leaves inside nested
-  branches are flattened and promoted into the current panel with a neutral
-  trailing category badge naming their parent branch (also appended to the
-  item's accessible description, preserving any ancestor disabled state).
+  leaking keys to the parent menu. Pressing `Up` or `Down` releases focus from
+  the search bar into the submenu list for keyboard navigation, while `Tab`
+  dismisses the menu; `/` or `Ctrl+F` (or clicking the input) refocuses the
+  search field. Outside IME preedit, `Escape` in the field clears a nonempty
+  query first and, when empty, releases focus to the submenu panel. Matching is
+  case-insensitive across label, value and description: matching descendant
+  leaves inside nested branches are flattened and promoted into the current
+  panel with a neutral trailing category badge naming their parent branch (also
+  appended to the item's accessible description, preserving any ancestor
+  disabled state).
 
 [Implementation](../../ui/menu)

@@ -56,8 +56,9 @@ split is fixed at 50%.
 the full supplied text. Native rendering virtualizes visible rows; initial diff
 computation and full-text copy still scale with the supplied text. Statistics are
 cached by both buffer identities, buffer versions, and `Editable`; while
-`Comparing()` is true, statistics show a pending state and hunk navigation
-disables until comparison completes, then triggers a refresh automatically. The six palettes listed by `codeblock.CodeStyles()` and local color
+`Comparing()` is true, a visible status bar shows a pending state and toolbar
+(`Controls`) hunk navigation disables until comparison completes, then triggers
+a refresh automatically. The six palettes listed by `codeblock.CodeStyles()` and local color
 modes reuse [CodeBlock](code-block.md); the entire frame, native panels and
 popups share that local appearance.
 
@@ -72,8 +73,8 @@ colored line numbers, intraline highlights and text selection still apply.
 ## Editing and hunk actions
 
 `Editable` permits typing into New, including in unified mode; toggling it
-refreshes the cached comparison statistics and status bar alongside `Comparing()`
-transitions. Old stays
+refreshes the cached comparison statistics and status bar (when shown) alongside
+`Comparing()` transitions. Old stays
 read-only. Native undo/redo commands remain available through `comparison.Run`.
 `HunkActions` is a separate explicit opt-in for memory mutations: Revert places
 Old lines back in New; Keep adopts New lines into Old. Enabling hunk actions
