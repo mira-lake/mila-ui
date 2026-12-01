@@ -130,12 +130,20 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 		t.Fatal("expected SessionHoverCards.Form.Scope to be open before Close")
 	}
 
+	s.Query = "Badge"
+	s.catalogProjectionFor("")
+	if s.Browser.unscopedFilter == nil || s.Browser.catalogFilterLocale != "en" {
+		t.Fatal("expected the unscoped query projection to be populated")
+	}
 	s.Close()
 	// Second Close call must be an idempotent no-op.
 	s.Close()
 
 	if s.Browser.Documents != nil || s.Browser.ModuleDocuments != nil {
 		t.Fatal("Close did not clear Browser.Documents and Browser.ModuleDocuments")
+	}
+	if s.Browser.unscopedFilter != nil || s.Browser.catalogFilterLocale != "" {
+		t.Fatal("Close did not clear the unscoped query projection")
 	}
 	if s.Browser.Expanded != nil || s.Browser.SearchExpanded != nil || s.Browser.deferredCode != nil || s.Browser.paletteItems != nil {
 		t.Fatal("Close did not clear Expanded, SearchExpanded, deferredCode, and paletteItems")

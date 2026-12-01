@@ -40,7 +40,10 @@ function deferred() {
   return {promise, resolve, reject};
 }
 
-function start(search = '', {runtimeError, missingTypeface, earlyExit, storedBytes, timing = []} = {}) {
+function start(search = '', {
+  runtimeError, missingTypeface, earlyExit, storedBytes, timing = [],
+  documentURL = baseURI, missingPerformance = false,
+} = {}) {
   const download = deferred();
   const compile = deferred();
   const fontSetReady = deferred();
@@ -65,7 +68,7 @@ function start(search = '', {runtimeError, missingTypeface, earlyExit, storedByt
 
   const context = {
     location: {search}, URL, URLSearchParams, TransformStream,
-    performance: {now: () => events.length, getEntriesByType: () => timing},
+    performance: missingPerformance ? undefined : {now: () => events.length, getEntriesByType: () => timing},
     fetch(url) {
       assert.match(url, /^assets\/app\.[a-f0-9]+\.wasm\.gz$/);
       events.push('fetch');
@@ -93,7 +96,7 @@ function start(search = '', {runtimeError, missingTypeface, earlyExit, storedByt
       disconnect() { observer = undefined; disconnected++; }
     },
     document: {
-      baseURI,
+      baseURI: documentURL,
       getElementById: id => elements[id],
       querySelector: selector => {
         assert.equal(selector, '.mygo-window');
@@ -223,6 +226,24 @@ async function test() {
   await tick();
   assert.equal(timed.font.assetTransferObserved, true);
   assert.doesNotMatch(timed.elements['typeface-status'].textContent, /0 KB|命中/);
+
+  for (const [scenario, options] of [
+    ['malformed timing URL', {timing: [{name: 'http://[bad', transferSize: 100}]}],
+    ['opaque base URL', {documentURL: 'about:srcdoc'}],
+    ['missing performance API', {missingPerformance: true}],
+  ]) {
+    const diagnostics = start('', options);
+    diagnostics.deliverProgram();
+    diagnostics.finishCompile();
+    diagnostics.finishFontTransfers();
+    diagnostics.fontSetReady.resolve();
+    await tick();
+    assert.equal(diagnostics.font.selected, 'geist', scenario);
+    assert.equal(diagnostics.font.error, null, scenario);
+    assert.equal(diagnostics.registered.size, 3, scenario);
+    assert.equal(diagnostics.font.assetTransferObserved, false, scenario);
+    assert.deepEqual(diagnostics.events, ['fetch', 'compile', 'run'], scenario);
+  }
 
   for (const total of [0, stored.length - 1, stored.length + 1]) {
     const uncertain = start('?font=system', {storedBytes: total});

@@ -201,15 +201,20 @@ func (s *State) buttonDetail(kind string) documentDetail {
 		dReplace := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-replace")
 		dIcon := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-icon")
 		locale := s.locale
+		code := loadingButtonDocumentCode{
+			language: locale,
+			text:     loadingButtonCodeOptions{disabled: dText.Disabled, reduced: dText.Reduced},
+			replace:  loadingButtonCodeOptions{disabled: dReplace.Disabled, reduced: dReplace.Reduced},
+			icon:     loadingButtonCodeOptions{disabled: dIcon.Disabled, reduced: dIcon.Reduced},
+		}
 		return documentDetail{
 			Stages: []documentStage{
 				s.loadingStage("button-loading-text", galleryText(locale, "buttonSections48"), nil, false),
 				s.loadingStage("button-loading-replace", galleryText(locale, "buttonSections50"), icons.Download(), false),
 				s.loadingStage("button-loading-icon", galleryText(locale, "buttonSections52"), icons.RefreshCw(), true),
 			},
-			BuildCode: func() string {
-				return s.mergedLoadingButtonCode(dText, dReplace, dIcon, locale)
-			},
+			CodeKey:   code,
+			BuildCode: code.build,
 		}
 	case "button-motion":
 		motionToggleCode := strings.ReplaceAll(buttonCode("motion-toggle", s.locale), "angle", "chevronAngle")
@@ -234,12 +239,21 @@ func (s *State) buttonDetail(kind string) documentDetail {
 
 var loadingCodeFormatObserver func()
 
-func (s *State) mergedLoadingButtonCode(dText, dReplace, dIcon *buttonExample, language string) string {
+type loadingButtonCodeOptions struct {
+	disabled, reduced bool
+}
+
+type loadingButtonDocumentCode struct {
+	language            string
+	text, replace, icon loadingButtonCodeOptions
+}
+
+func (code loadingButtonDocumentCode) build() string {
 	if loadingCodeFormatObserver != nil {
 		loadingCodeFormatObserver()
 	}
-	submitLabel := galleryText(language, "loadingSpec01")
-	doneLabel := galleryText(language, "loadingSpecDone")
+	submitLabel := galleryText(code.language, "loadingSpec01")
+	doneLabel := galleryText(code.language, "loadingSpecDone")
 	return fmt.Sprintf(`// Retain model.TextDue, model.ReplaceDue, and model.IconDue (time.Time) outside the view; zero means idle.
 // This gallery simulates 1.2 s of work per button; real hosts use each job's real result.
 now := c.Now()
@@ -304,9 +318,9 @@ c.Key("submit-icon")
 button.LoadingButton(c, iconLabel, iconOpts).AlignSelf(ui.Start).
     OnClick(func() { model.IconDue = now.Add(1200 * time.Millisecond) })`,
 		doneLabel,
-		submitLabel, dText.Disabled, dText.Reduced, doneLabel,
-		submitLabel, dReplace.Disabled, dReplace.Reduced, doneLabel,
-		submitLabel, dIcon.Disabled, dIcon.Reduced, doneLabel,
+		submitLabel, code.text.disabled, code.text.reduced, doneLabel,
+		submitLabel, code.replace.disabled, code.replace.reduced, doneLabel,
+		submitLabel, code.icon.disabled, code.icon.reduced, doneLabel,
 	)
 }
 

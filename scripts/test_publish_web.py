@@ -5,9 +5,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import ssl
 import tempfile
 import subprocess
 import unittest
+import urllib.error
 from test_worktree import Repository
 from unittest.mock import patch
 
@@ -58,6 +60,54 @@ class DeploymentVersionTest(unittest.TestCase):
 
 
 class PayloadLifecycleTest(unittest.TestCase):
+    def test_retry_rechecks_again_after_gateway_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'asset'
+            path.write_bytes(b'asset')
+            assets = {'hash': publisher.PageAsset(path, 'application/octet-stream', 5)}
+            errors = [publisher.PagesHTTPError(502, []), publisher.PagesHTTPError(502, [])]
+            with (patch.object(publisher, 'api', side_effect=[*errors, ['hash'], None]) as request,
+                  patch.object(publisher.time, 'sleep') as backoff):
+                publisher.upload_batch('fixture', ['hash'], assets)
+            self.assertEqual([call.args[0] for call in request.call_args_list], [
+                '/pages/assets/upload',
+                '/pages/assets/check-missing',
+                '/pages/assets/check-missing',
+                '/pages/assets/upload',
+            ])
+            self.assertEqual([call.args[0] for call in backoff.call_args_list],
+                             list(publisher.UPLOAD_RETRY_DELAYS[:2]))
+
+    def test_retry_reconciles_after_tls_eof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'asset'
+            path.write_bytes(b'asset')
+            assets = {'hash': publisher.PageAsset(path, 'application/octet-stream', 5)}
+            failure = ssl.SSLEOFError('connection closed during upload')
+            with (patch.object(publisher, 'api', side_effect=[failure, ['hash'], None]) as request,
+                  patch.object(publisher.time, 'sleep') as backoff):
+                publisher.upload_batch('fixture', ['hash'], assets)
+            self.assertEqual([call.args[0] for call in request.call_args_list], [
+                '/pages/assets/upload', '/pages/assets/check-missing', '/pages/assets/upload',
+            ])
+            backoff.assert_called_once_with(publisher.UPLOAD_RETRY_DELAYS[0])
+
+    def test_certificate_verification_error_is_not_retried(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'asset'
+            path.write_bytes(b'asset')
+            assets = {'hash': publisher.PageAsset(path, 'application/octet-stream', 5)}
+            failure = ssl.SSLCertVerificationError('certificate rejected')
+            failure.reason = 'CERTIFICATE_VERIFY_FAILED'
+            for error in (failure, urllib.error.URLError(failure)):
+                with (self.subTest(error=type(error)),
+                      patch.object(publisher, 'api', side_effect=error) as request,
+                      patch.object(publisher.time, 'sleep') as backoff,
+                      self.assertRaises(type(error))):
+                    publisher.upload_batch('fixture', ['hash'], assets)
+                request.assert_called_once()
+                backoff.assert_not_called()
+
     def test_upload_retry_rechecks_failed_batch_before_encoding_remaining_assets(self):
         with tempfile.TemporaryDirectory() as tmp:
             record = Path(tmp)

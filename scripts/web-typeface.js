@@ -16,7 +16,9 @@ window.prepareMilaTypeface = async function () {
   const show = text => { if (label) label.textContent = text; };
   const finish = () => {
     state.ready = true;
-    state.readyAt = performance.now();
+    if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+      state.readyAt = performance.now();
+    }
     if (label) label.title = JSON.stringify(state, null, 2);
   };
   const buildSource = item => {
@@ -28,13 +30,19 @@ window.prepareMilaTypeface = async function () {
     return locals.map(name => `local("${name}")`).join(', ') + ', ' + remote;
   };
   const assetTransferObserved = () => {
-    const entries = performance.getEntriesByType?.('resource') || [];
+    if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return false;
     const path = name => {
-      const url = new URL(name, document.baseURI);
-      return url.origin + url.pathname;
+      if (typeof name !== 'string') return null;
+      try {
+        const url = new URL(name, document.baseURI);
+        return url.origin === 'null' ? null : url.origin + url.pathname;
+      } catch {
+        return null;
+      }
     };
-    const assets = new Set(window.milaFontFaces.map(item => path(item.asset)));
-    return entries.some(entry => entry.transferSize > 0 && assets.has(path(entry.name)));
+    const assets = new Set(window.milaFontFaces.map(item => path(item.asset)).filter(Boolean));
+    const entries = performance.getEntriesByType('resource') || [];
+    return entries.some(entry => entry?.transferSize > 0 && assets.has(path(entry.name)));
   };
 
   if (requested === 'system') {
@@ -70,11 +78,12 @@ window.prepareMilaTypeface = async function () {
         if (!document.fonts.check(`${weight} 14px "${family}"`)) throw new Error(`Font weight unavailable: ${family} ${weight}`);
       }
     }
-    state.selected = 'geist';
     state.assetTransferObserved = assetTransferObserved();
+    state.selected = 'geist';
     show('字体：Geist + Noto Sans SC 已就绪');
   } catch (error) {
     faces.forEach(face => document.fonts.delete(face));
+    state.selected = 'system';
     state.error = String(error);
     show('字体：加载失败 · 已回退系统字体');
   } finally {

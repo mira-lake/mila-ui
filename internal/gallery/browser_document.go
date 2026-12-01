@@ -32,6 +32,7 @@ type documentDetail struct {
 	Stages    []documentStage
 	Code      string        // single page-level Go usage example; empty string for zero-code pages
 	BuildCode func() string // optional lazy Go snippet builder; used on expand/copy/export only
+	CodeKey   any           // optional comparable snapshot of the inputs used by BuildCode
 }
 
 func (d documentDetail) hasCode() bool {
@@ -68,7 +69,7 @@ type documentState struct {
 	copyTarget               string
 	copyResultKey            string
 	copyAttempt              uint64
-	goCode                   exampleCodeCache[documentCodeInputs]
+	goCode                   exampleCodeCache[documentCodeCacheKey]
 	agentGuideReader         *uimarkdown.State
 	agentGuideCode           string
 	agentGuideSlug           string
@@ -92,56 +93,9 @@ type deferredCodeEntry struct {
 	ID, Label, Code string
 }
 
-type documentCodeInputs struct {
-	id, locale, flags string
-	indicator         statusIndicatorCodeKey
-}
-
-// documentCodeRevision samples the live settings used by the lazy snippets.
-// Text editing, clocks and animations do not change their generated source.
-func (s *State) documentCodeRevision(entry CatalogEntry, stages []documentStage) (documentCodeInputs, bool) {
-	key := documentCodeInputs{id: entry.ID, locale: s.locale}
-	var flags strings.Builder
-	switch entry.sourceFile {
-	case "status_indicator.go":
-		d := &s.StatusIndicator
-		key.indicator = statusIndicatorCodeKey{state: d.State, reduceMotion: d.ReduceMotion}
-	case "button_family.go":
-		if entry.ID != "button-loading" {
-			return key, false
-		}
-		for _, stage := range stages {
-			d := s.ButtonFamily.Examples[stage.ID]
-			var mask byte
-			if d != nil {
-				mask = documentCodeFlags(d.Disabled, d.Reduced)
-			}
-			flags.WriteByte(mask)
-		}
-	case "input_family.go":
-		for _, stage := range stages {
-			d := s.InputFamily.Examples[stage.ID]
-			var mask byte
-			if d != nil {
-				mask = documentCodeFlags(d.Disabled, d.ReadOnly, d.Invalid, d.Reduced)
-			}
-			flags.WriteByte(mask)
-		}
-	default:
-		return key, false
-	}
-	key.flags = flags.String()
-	return key, true
-}
-
-func documentCodeFlags(values ...bool) byte {
-	var flags byte
-	for i, value := range values {
-		if value {
-			flags |= 1 << i
-		}
-	}
-	return flags
+type documentCodeCacheKey struct {
+	id  string
+	key any
 }
 
 // documentStageProbe is a test-only hook for automated preview centering verification.
@@ -1152,13 +1106,10 @@ func (s *State) renderDocumentFooter(c *ui.Context, entry CatalogEntry, detail d
 	}
 	d := s.documentState()
 	resolveCode := func() string {
-		if detail.BuildCode == nil {
-			return detail.Code
+		if detail.BuildCode != nil && detail.CodeKey != nil {
+			return d.goCode.get(documentCodeCacheKey{id: entry.ID, key: detail.CodeKey}, detail.BuildCode)
 		}
-		if key, ok := s.documentCodeRevision(entry, detail.Stages); ok {
-			return d.goCode.get(key, detail.BuildCode)
-		}
-		return detail.BuildCode()
+		return detail.resolveCode()
 	}
 	tok := theme.TokensOf(c)
 	ui.Column(c.Key("document-footer")).FillWidth().Padding(20, 0, 0, 0).Gap(14).

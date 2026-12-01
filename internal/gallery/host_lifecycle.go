@@ -87,6 +87,8 @@ func (s *State) Close() {
 	s.Browser.CatalogTitleOverflow = nil
 	s.Browser.CatalogFilterReady = false
 	s.Browser.CatalogFilter = catalogProjection{}
+	s.Browser.unscopedFilter = nil
+	s.Browser.catalogFilterLocale = ""
 }
 
 func (s *State) closeHoverAndOverlayStates() {

@@ -142,9 +142,38 @@ func inputOptions(id string, d *inputExample, lang ...string) input.Options {
 	return o
 }
 
+const (
+	inputCodeDisabled = 1 << iota
+	inputCodeReadOnly
+	inputCodeInvalid
+	inputCodeReduced
+)
+
+func inputCodeFlags(d *inputExample) byte {
+	if d == nil {
+		return 0
+	}
+	var flags byte
+	if d.Disabled {
+		flags |= inputCodeDisabled
+	}
+	if d.ReadOnly {
+		flags |= inputCodeReadOnly
+	}
+	if d.Invalid {
+		flags |= inputCodeInvalid
+	}
+	if d.Reduced {
+		flags |= inputCodeReduced
+	}
+	return flags
+}
+
 func (s *State) inputDetail(kind string) documentDetail {
 	specs := inputSpecs(kind, s.locale)
 	stages := make([]documentStage, 0, len(specs))
+	var codeFlags strings.Builder
+	codeFlags.Grow(len(specs))
 	states := &s.InputFamily.Examples
 	if s.Browser.ModuleStageOnly {
 		states = &s.InputFamily.Modules
@@ -156,6 +185,7 @@ func (s *State) inputDetail(kind string) documentDetail {
 	for _, spec := range specs {
 		spec := spec
 		d := inputExampleState(states, spec.ID)
+		codeFlags.WriteByte(inputCodeFlags(s.InputFamily.Examples[spec.ID]))
 		stage := documentStage{
 			ID:    spec.ID,
 			Title: spec.Title,
@@ -190,14 +220,21 @@ func (s *State) inputDetail(kind string) documentDetail {
 		}
 		stages = append(stages, stage)
 	}
-	locale := s.locale
+	key := struct{ language, flags string }{language: s.locale, flags: codeFlags.String()}
 	return documentDetail{
-		Stages: stages,
+		Stages:  stages,
+		CodeKey: key,
 		BuildCode: func() string {
 			var parts []string
 			for i, spec := range specs {
-				d := inputExampleState(&s.InputFamily.Examples, spec.ID)
-				snippet := inputCode(spec.ID, d, locale)
+				flags := key.flags[i]
+				d := inputExample{
+					Disabled: flags&inputCodeDisabled != 0,
+					ReadOnly: flags&inputCodeReadOnly != 0,
+					Invalid:  flags&inputCodeInvalid != 0,
+					Reduced:  flags&inputCodeReduced != 0,
+				}
+				snippet := inputCode(spec.ID, &d, key.language)
 				if len(specs) > 1 {
 					if i > 0 {
 						snippet = strings.TrimPrefix(snippet, "// value and flags belong to the retained host model.\n")

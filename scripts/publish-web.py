@@ -423,8 +423,31 @@ def missing_assets(jwt, hashes):
     return set(api('/pages/assets/check-missing', jwt, 'POST', {'hashes': hashes}))
 
 
+def is_transient_pages_error(error):
+    if isinstance(error, PagesHTTPError):
+        return 500 <= error.status < 600
+    if isinstance(error, urllib.error.URLError):
+        return not isinstance(error.reason, ssl.SSLCertVerificationError)
+    if isinstance(error, ssl.SSLCertVerificationError):
+        return False
+    return isinstance(error, (ConnectionError, TimeoutError, http.client.IncompleteRead, ssl.SSLError))
+
+
 def upload_batch(jwt, batch, assets):
-    for attempt in range(len(UPLOAD_RETRY_DELAYS) + 1):
+    retry_count = len(UPLOAD_RETRY_DELAYS)
+    for attempt in range(retry_count + 1):
+        if attempt:
+            time.sleep(UPLOAD_RETRY_DELAYS[attempt - 1])
+            # An ambiguous upload must be reconciled before sending more bytes.
+            try:
+                missing = missing_assets(jwt, batch)
+            except (RuntimeError, OSError, http.client.IncompleteRead) as error:
+                if attempt == retry_count or not is_transient_pages_error(error):
+                    raise
+                continue
+            batch = [key for key in batch if key in missing]
+            if not batch:
+                return
         try:
             payload = [asset_payload(key, assets[key], base64.b64encode(assets[key].path.read_bytes()).decode('ascii'))
                        for key in batch]
@@ -433,21 +456,14 @@ def upload_batch(jwt, batch, assets):
         try:
             api('/pages/assets/upload', jwt, 'POST', payload, timeout=180)
             return
-        except (PagesHTTPError, urllib.error.URLError, ConnectionError, TimeoutError,
-                http.client.IncompleteRead) as error:
-            if isinstance(error, PagesHTTPError) and not 500 <= error.status < 600:
-                raise
-            if isinstance(getattr(error, 'reason', error), ssl.SSLCertVerificationError):
+        except (RuntimeError, OSError, http.client.IncompleteRead) as error:
+            if not is_transient_pages_error(error):
                 raise
             del payload
-            if attempt < len(UPLOAD_RETRY_DELAYS):
-                time.sleep(UPLOAD_RETRY_DELAYS[attempt])
-            missing = missing_assets(jwt, batch)
-            batch = [key for key in batch if key in missing]
-            if not batch:
+            if attempt == retry_count:
+                if missing_assets(jwt, batch):
+                    raise
                 return
-            if attempt == len(UPLOAD_RETRY_DELAYS):
-                raise
 
 
 def _upload_and_deploy(config, publish_main, destination, public, record, info):

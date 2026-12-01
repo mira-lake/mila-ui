@@ -19,7 +19,6 @@ type statusIndicatorCodeKey struct {
 type statusIndicatorDemo struct {
 	State        status.State
 	ReduceMotion bool
-	code         exampleCodeCache[statusIndicatorCodeKey]
 }
 
 var statusIndicatorCodeFormatObserver func()
@@ -81,29 +80,28 @@ func (s *State) statusIndicatorDetail() documentDetail {
 			},
 		})
 	}
-	locale := s.locale
+	key := statusIndicatorCodeKey{language: s.locale, state: d.State, reduceMotion: d.ReduceMotion}
 	return documentDetail{
-		Stages: stages,
+		Stages:  stages,
+		CodeKey: key,
 		BuildCode: func() string {
-			return d.code.get(statusIndicatorCodeKey{language: locale, state: d.State, reduceMotion: d.ReduceMotion}, func() string {
-				if statusIndicatorCodeFormatObserver != nil {
-					statusIndicatorCodeFormatObserver()
+			if statusIndicatorCodeFormatObserver != nil {
+				statusIndicatorCodeFormatObserver()
+			}
+			symbol := "status.StatusUnknown"
+			for _, spec := range indicatorSpecs {
+				if spec.State == key.state {
+					symbol = spec.Symbol
 				}
-				symbol := "status.StatusUnknown"
-				for _, spec := range indicatorSpecs {
-					if spec.State == d.State {
-						symbol = spec.Symbol
-					}
-				}
-				var b strings.Builder
-				b.WriteString("// Current task status\n")
-				b.WriteString(indicatorCode(symbol, galleryText(locale, "indicatorSample"), d.ReduceMotion))
-				b.WriteString("\n\n// All task status phases")
-				for _, spec := range indicatorSpecs {
-					fmt.Fprintf(&b, "\nc.Key(%q)\nstatus.StatusIndicator(c, status.StatusIndicatorOptions{State: %s})", "task-"+spec.ID, spec.Symbol)
-				}
-				return b.String()
-			})
+			}
+			var b strings.Builder
+			b.WriteString("// Current task status\n")
+			b.WriteString(indicatorCode(symbol, galleryText(key.language, "indicatorSample"), key.reduceMotion))
+			b.WriteString("\n\n// All task status phases")
+			for _, spec := range indicatorSpecs {
+				fmt.Fprintf(&b, "\nc.Key(%q)\nstatus.StatusIndicator(c, status.StatusIndicatorOptions{State: %s})", "task-"+spec.ID, spec.Symbol)
+			}
+			return b.String()
 		},
 	}
 }
