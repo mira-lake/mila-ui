@@ -1,0 +1,127 @@
+{
+  "forbidden_zh_patterns": [
+    {
+      "id": "worktree",
+      "pattern": "工作树",
+      "reason": "Use Worktree verbatim."
+    },
+    {
+      "id": "workspace",
+      "pattern": "工作区|工作空间",
+      "reason": "Use Workspace verbatim."
+    },
+    {
+      "id": "agent",
+      "pattern": "智能体|子代理",
+      "reason": "Use Agent or 子 Agent."
+    },
+    {
+      "id": "agent_proxy_disambiguation",
+      "pattern": "代理",
+      "reason": "Use Agent for AI agents. Only the listed network proxy messages are exempt.",
+      "allow_keys": {
+        "gallery": [
+          "machineViewDemoSvcProxy",
+          "settingsDemoEndpointDesc",
+          "settingsDemoSecConnDesc",
+          "settingsDemoStreamKeepaliveDesc"
+        ]
+      }
+    },
+    {
+      "id": "token",
+      "pattern": "词元|令牌",
+      "reason": "Use Token verbatim. Only the listed credential message is exempt.",
+      "allow_keys": {
+        "gallery": ["navDemotokens"]
+      }
+    },
+    {
+      "id": "skill",
+      "pattern": "技能",
+      "reason": "Use Skill verbatim."
+    },
+    {
+      "id": "pin_mistranslation",
+      "pattern": "钉选",
+      "reason": "Use Pin or 取消 Pin."
+    },
+    {
+      "id": "markdown",
+      "pattern": "标记语言",
+      "reason": "Use Markdown verbatim."
+    },
+    {
+      "id": "dip",
+      "pattern": "设备无关像素",
+      "reason": "Use DIP verbatim."
+    },
+    {
+      "id": "quota",
+      "pattern": "配额",
+      "reason": "Use 额度."
+    },
+    {
+      "id": "filter",
+      "pattern": "过滤",
+      "reason": "Use 筛选."
+    },
+    {
+      "id": "date_format_tokens",
+      "pattern": "年年年年|年年[-/.]月月|月月[-/.]日日",
+      "reason": "Preserve date format tokens such as YYYY-MM-DD and yyyyMMdd."
+    },
+    {
+      "id": "redundant_card_names",
+      "pattern": "情报卡|聚光灯",
+      "reason": "Use 悬浮卡 or 快捷跳转提示 as appropriate."
+    },
+    {
+      "id": "internal_variant_labels",
+      "pattern": "变种\\s*[A-Z]",
+      "reason": "Use public component names."
+    }
+  ],
+  "conditional_zh_rules": [
+    {
+      "id": "turn_verbatim",
+      "en_pattern": "\\bturns?\\b",
+      "forbidden_zh_pattern": "轮次|回合",
+      "reason": "Use Turn verbatim."
+    },
+    {
+      "id": "pin_verbatim",
+      "en_pattern": "\\b(?:pin|pinned|unpin|pinning)\\b",
+      "forbidden_zh_pattern": "固定|置顶|钉选",
+      "reason": "Use Pin, 已 Pin, or 取消 Pin."
+    },
+    {
+      "id": "diff_verbatim",
+      "en_pattern": "\\bdiffs?\\b",
+      "forbidden_zh_pattern": "差异",
+      "reason": "Use Diff verbatim."
+    }
+  ],
+  "preserved_format_tokens": {
+    "pattern": "\\b(?:YYYY-MM-DD|yyyyMMdd|YYYY/MM/DD|HH:mm(?::ss)?)\\b",
+    "reason": "Preserve the exact date and time format tokens from English."
+  },
+  "required_verbatim_keys": {
+    "shared": {
+      "composerExecFast": "Fast",
+      "composerExecSpeedStandard": "Standard",
+      "composerExecSpeedUltrafast": "Ultrafast",
+      "executionThinking": "Thinking",
+      "executionWorking": "Working",
+      "settingsPinShort": "Pin"
+    },
+    "gallery": {
+      "callInputBlock": "Input",
+      "callFeedbackBlock": "Output",
+      "workingRunning": "Working",
+      "workingThinking": "Thinking",
+      "workingStateWorking": "Working",
+      "workingStateThinking": "Thinking"
+    }
+  }
+}

@@ -25,7 +25,7 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 	tt := ui.NewTesterWith(s.View, 1280, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// 1. Default clean preset opens menu via real trigger click with aligned git commands and enabled 600ms hold remove.
-	trig, okT := tt.Find("工作树操作 · feat/session-nav")
+	trig, okT := tt.Find("Worktree 操作 · feat/session-nav")
 	if !okT {
 		t.Fatal("missing SessionMenu-02 trigger button")
 	}

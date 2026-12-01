@@ -1,13 +1,18 @@
+from contextlib import redirect_stderr
+import io
 import json
 import os
 from pathlib import Path
+from runpy import run_path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 CHECKER = Path(__file__).with_name('check-locales.py')
+GLOSSARY = CHECKER.with_name('locale_glossary.json')
 
 
 class CheckLocalesTest(unittest.TestCase):
@@ -15,8 +20,8 @@ class CheckLocalesTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        self.gallery = root / 'gallery'
-        self.shared = root / 'shared'
+        self.gallery = root / 'examples'
+        self.shared = root / 'controls'
         for directory in (self.gallery, self.shared):
             directory.mkdir()
             self.write_catalogs(directory, {'greeting': '你好'}, {'greeting': 'Hello'})
@@ -127,6 +132,149 @@ assert Path(os.environ["GOCACHE"]) == Path(os.environ["MILA_GO_CACHE_ROOT"])/"ca
                     self.assertNotEqual(result.returncode, 0, result.stdout)
                     self.assertIn(f'{directory}/en.json: {label} English keys (1):', result.stdout)
                     self.assertIn('  greeting', result.stdout)
+
+    def assert_glossary_failure(self, directory, key, rule, language='zh-Hans'):
+        result = self.run_checker()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(f"{directory}/{language}.json: {key} violates glossary rule '{rule}':",
+                      result.stdout)
+        self.assertNotIn('Checking ', result.stdout)
+
+    def test_forbidden_chinese_terms_fail(self):
+        examples = {
+            'worktree': '工作树',
+            'workspace': '工作区',
+            'agent': '智能体',
+            'agent_proxy_disambiguation': '代理',
+            'token': '设计令牌',
+            'skill': '技能',
+            'pin_mistranslation': '钉选',
+            'markdown': '标记语言',
+            'dip': '设备无关像素',
+            'quota': '配额',
+            'filter': '过滤',
+            'date_format_tokens': '年年年年-月月-日日',
+            'redundant_card_names': '悬浮情报卡',
+            'internal_variant_labels': '变种 A',
+        }
+        for rule, zh in examples.items():
+            with self.subTest(rule=rule):
+                self.write_catalogs(self.gallery, {'label': zh}, {'label': 'Label'})
+                self.assert_glossary_failure(self.gallery, 'label', rule)
+
+    def test_allowlisted_proxy_and_credential_messages_pass(self):
+        self.write_catalogs(
+            self.gallery,
+            {'navDemotokens': '访问令牌', 'machineViewDemoSvcProxy': '路由代理'},
+            {'navDemotokens': 'Access tokens', 'machineViewDemoSvcProxy': 'Routing proxy'},
+        )
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_allowlist_is_scoped_to_the_catalog_and_rule(self):
+        self.write_catalogs(self.shared, {'navDemotokens': '访问令牌'}, {'navDemotokens': 'Access tokens'})
+        self.assert_glossary_failure(self.shared, 'navDemotokens', 'token')
+        self.write_catalogs(self.shared, {'greeting': '你好'}, {'greeting': 'Hello'})
+        self.write_catalogs(
+            self.gallery, {'machineViewDemoSvcProxy': '路由代理令牌'},
+            {'machineViewDemoSvcProxy': 'Routing proxy credentials'},
+        )
+        self.assert_glossary_failure(self.gallery, 'machineViewDemoSvcProxy', 'token')
+
+    def test_conditional_terms_fail(self):
+        for rule, en, zh in (
+            ('turn_verbatim', 'Close turn directory', '关闭轮次目录'),
+            ('turn_verbatim', 'Close all TURNS', '关闭所有回合'),
+            ('pin_verbatim', 'Pin preview', '固定预览'),
+            ('pin_verbatim', 'Pinned preview', '置顶预览'),
+            ('diff_verbatim', 'View all diffs', '查看全部差异'),
+            ('date_format_tokens', 'Use YYYY-MM-DD', '使用 年年年年-月月-日日'),
+        ):
+            with self.subTest(en=en, zh=zh):
+                self.write_catalogs(self.shared, {'label': zh}, {'label': en})
+                self.assert_glossary_failure(self.shared, 'label', rule)
+
+    def test_unrelated_english_terms_pass(self):
+        self.write_catalogs(
+            self.shared,
+            {'rounds': '轮次', 'width': '固定宽度', 'contrast': '对比度', 'comparison': '差异对照'},
+            {'rounds': 'Rounds', 'width': 'Fixed width', 'contrast': 'Contrast', 'comparison': 'Comparison'},
+        )
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_format_tokens_must_match_exactly(self):
+        for en, zh in (
+            ('Use YYYY-MM-DD', '使用 YYYY/MM/DD'),
+            ('Use yyyyMMdd', '使用 YYYYMMDD'),
+            ('Use YYYY/MM/DD', '使用 YYYY/MM/DDx'),
+            ('Use HH:mm:ss', '使用 HH:mm'),
+            ('Use HH:mm', '使用 HH:mm:ss'),
+            ('Use YYYY-MM-DD and HH:mm', '使用 YYYY-MM-DD'),
+        ):
+            with self.subTest(en=en, zh=zh):
+                self.write_catalogs(self.gallery, {'formats': zh}, {'formats': en})
+                self.assert_glossary_failure(self.gallery, 'formats', 'preserved_format_tokens')
+
+    def test_format_tokens_can_touch_chinese_text(self):
+        self.write_catalogs(
+            self.gallery,
+            {'formats': '用YYYY-MM-DD、yyyyMMdd或YYYY/MM/DD表示日期，用HH:mm或HH:mm:ss表示时间'},
+            {'formats': 'Dates use YYYY-MM-DD, yyyyMMdd or YYYY/MM/DD. Times use HH:mm or HH:mm:ss.'},
+        )
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_required_values_must_be_verbatim_in_both_languages(self):
+        for directory, key, expected, translated in (
+            (self.gallery, 'callInputBlock', 'Input', '输入'),
+            (self.shared, 'executionThinking', 'Thinking', '思考中'),
+        ):
+            with self.subTest(key=key, language='zh-Hans'):
+                self.write_catalogs(directory, {key: translated}, {key: expected})
+                self.assert_glossary_failure(directory, key, 'required_verbatim_keys')
+            with self.subTest(key=key, language='en'):
+                self.write_catalogs(directory, {key: expected}, {key: expected.lower()})
+                self.assert_glossary_failure(directory, key, 'required_verbatim_keys', 'en')
+            self.write_catalogs(directory, {key: expected}, {key: expected})
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_malformed_glossary_fails(self):
+        load_glossary = run_path(str(CHECKER))['load_glossary']
+        filename = self.gallery.parent / 'glossary.json'
+        for changes, message in (
+            ({'conditional_zh_rules': None}, 'conditional_zh_rules must be a non-empty list'),
+            ({'forbidden_zh_patterns': [{'id': 'term', 'pattern': '(', 'reason': 'Example'}]},
+             'invalid regex'),
+            ({'forbidden_zh_patterns': [{'id': 'term', 'pattern': '示例', 'reason': 'Example',
+                                         'allow_keys': {'examples': ['label']}}]},
+             'unknown fields examples'),
+            ({'required_verbatim_keys': {'gallery': {'label': False}, 'shared': {'label': 'Label'}}},
+             'required_verbatim_keys.gallery must map message keys to strings'),
+        ):
+            with self.subTest(message=message):
+                data = json.loads(GLOSSARY.read_text(encoding='utf-8'))
+                data.update(changes)
+                filename.write_text(json.dumps(data), encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, message):
+                    load_glossary(filename)
+
+    def test_dead_allowlist_key_fails_in_repo_catalog(self):
+        main = run_path(str(CHECKER))['main']
+        filename = self.gallery.parent / 'glossary.json'
+        data = json.loads(GLOSSARY.read_text(encoding='utf-8'))
+        token = next(rule for rule in data['forbidden_zh_patterns'] if rule['id'] == 'token')
+        token['allow_keys']['gallery'].append('nonexistentCredentialMessage')
+        filename.write_text(json.dumps(data), encoding='utf-8')
+        stderr = io.StringIO()
+        with patch.dict(main.__globals__, GLOSSARY=filename), redirect_stderr(stderr):
+            self.assertEqual(main(shared=self.shared), 1)
+        self.assertIn(
+            "internal/gallery/locales/zh-Hans.json: nonexistentCredentialMessage "
+            "violates glossary rule 'token': Remove this allowlist entry for a missing message.",
+            stderr.getvalue(),
+        )
 
 
 if __name__ == '__main__':

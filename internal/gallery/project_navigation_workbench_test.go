@@ -193,7 +193,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if s.NavWorkbench.Form.ShowWorktrees || s.NavWorkbench.Module.initialized {
 		t.Fatal("ShowWorktrees switch leaked out of ProjectNavigation-04 detail state")
 	}
-	if _, ok := tt.Find("独立工作树：feat/session-nav"); !ok {
+	if _, ok := tt.Find("Worktree：feat/session-nav"); !ok {
 		t.Fatal("flattened mode missing standalone worktree icon badge")
 	}
 

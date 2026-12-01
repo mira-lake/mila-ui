@@ -5638,7 +5638,7 @@
   "catalog_working_kimi_name": "Kimi 月相",
   "catalog_working_kimi_purpose": "以明暗月相循环呈现持续工作。",
   "catalog_working_lifecycle_name": "完整状态与轮次切换",
-  "catalog_working_lifecycle_purpose": "独立展示执行、连接与轮次状态，结束后保留读数。",
+  "catalog_working_lifecycle_purpose": "独立展示执行、连接与 Turn 状态，结束后保留读数。",
   "catalog_working_orb_name": "流体小球",
   "catalog_working_orb_purpose": "珍珠灰的固定圆点，Working 与 Thinking 各有内部流动节奏。",
   "catalog_working_particle_ring_name": "粒子圆环",
