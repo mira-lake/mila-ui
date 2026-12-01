@@ -326,24 +326,18 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 		}
 		// If caller changed t.Accent without updating hover/pressed presets, derive them.
 		defaultHover, defaultPressed := spec.native.AccentHover, spec.native.AccentPressed
+		derivedHover, derivedPressed := actionStates(primaryFill, onPrimary, t.Dark)
+		lightFill := RelativeLuminance(onPrimary) < .5
 		if primaryHover == defaultHover {
-			mixTarget := black
-			if onPrimary == black {
-				mixTarget = white
-			}
-			primaryHover = primaryFill.Mix(mixTarget, .12)
+			primaryHover = derivedHover
 			if ContrastRatio(onPrimary, primaryHover) < ContrastNormalText {
-				primaryHover = adjustContrast(primaryHover, onPrimary, ContrastNormalText+0.2, onPrimary == black)
+				primaryHover = adjustContrast(primaryHover, onPrimary, ContrastNormalText+0.2, lightFill)
 			}
 		}
 		if primaryPressed == defaultPressed {
-			mixTarget := black
-			if onPrimary == black {
-				mixTarget = white
-			}
-			primaryPressed = primaryFill.Mix(mixTarget, .22)
+			primaryPressed = derivedPressed
 			if ContrastRatio(onPrimary, primaryPressed) < ContrastNormalText {
-				primaryPressed = adjustContrast(primaryPressed, onPrimary, ContrastNormalText+0.2, onPrimary == black)
+				primaryPressed = adjustContrast(primaryPressed, onPrimary, ContrastNormalText+0.2, lightFill)
 			}
 		}
 	}

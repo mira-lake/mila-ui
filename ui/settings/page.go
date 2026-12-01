@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -263,7 +264,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 					if fadeH > 0 && r.W > 0 {
 						pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
 							From:  fadeBg,
-							To:    ui.Transparent,
+							To:    paintutil.TransparentOf(fadeBg),
 							Angle: 180,
 							Start: 0.22,
 						}, 0)

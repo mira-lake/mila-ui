@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -145,7 +146,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 				clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					h := min(lineHeight, r.H)
 					r.Y, r.H = r.Y+r.H-h, h
-					p.FillGradient(r, ui.LinearGradient{From: ui.Transparent, To: bg, Angle: 180}, 0)
+					p.FillGradient(r, ui.LinearGradient{From: paintutil.TransparentOf(bg), To: bg, Angle: 180}, 0)
 				})
 			}
 			if contentHandle.FocusWithin(c) {

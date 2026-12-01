@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -290,7 +291,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 						if fadeH > 0 && r.W > 0 {
 							pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
 								From:  fadeBg,
-								To:    ui.Transparent,
+								To:    paintutil.TransparentOf(fadeBg),
 								Angle: 180,
 								Start: 0.18,
 							}, 0)

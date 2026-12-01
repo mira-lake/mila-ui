@@ -181,3 +181,43 @@ func TestToneFromSeedUsesResolvedBackdrops(t *testing.T) {
 		}
 	}
 }
+
+func TestPresetPrimaryActionStatesDistinctAndReadable(t *testing.T) {
+	maxChannelDelta := func(a, b ui.Color) int {
+		dr := int(a.R) - int(b.R)
+		if dr < 0 {
+			dr = -dr
+		}
+		dg := int(a.G) - int(b.G)
+		if dg < 0 {
+			dg = -dg
+		}
+		db := int(a.B) - int(b.B)
+		if db < 0 {
+			db = -db
+		}
+		return max(dr, max(dg, db))
+	}
+	for _, o := range allPresetCombos() {
+		if o.HighContrastDiff {
+			continue
+		}
+		tok := theme.NewAppearance(o).Tokens()
+		a := tok.Action
+		if a.Primary == a.PrimaryHover || a.Primary == a.PrimaryPressed || a.PrimaryHover == a.PrimaryPressed {
+			t.Fatalf("%s %q highContrast=%v: primary action states collapsed: %+v", tok.Mode, tok.Preset, o.HighContrast, a)
+		}
+		if delta := maxChannelDelta(a.Primary, a.PrimaryPressed); delta < 18 {
+			t.Fatalf("%s %q highContrast=%v: Primary→PrimaryPressed delta=%d (< 18): %v -> %v", tok.Mode, tok.Preset, o.HighContrast, delta, a.Primary, a.PrimaryPressed)
+		}
+		for _, fill := range [...]ui.Color{a.Primary, a.PrimaryHover, a.PrimaryPressed} {
+			if ratio := theme.ContrastRatio(a.OnPrimary, fill); ratio < theme.ContrastNormalText {
+				t.Fatalf("%s %q highContrast=%v: OnPrimary contrast %.3f on %v", tok.Mode, tok.Preset, o.HighContrast, ratio, fill)
+			}
+		}
+	}
+	noir := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetQuietNoir}).Tokens()
+	if theme.RelativeLuminance(noir.Action.PrimaryPressed) >= theme.RelativeLuminance(noir.Action.Primary) {
+		t.Fatalf("Quiet Noir PrimaryPressed (%v) must step darker than Primary (%v)", noir.Action.PrimaryPressed, noir.Action.Primary)
+	}
+}

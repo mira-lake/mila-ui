@@ -148,7 +148,7 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 				{At: 1 - pStop, Color: fill},
 				{At: 1 - (2.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(2.0/3.0))},
 				{At: 1 - (1.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(1.0/3.0))},
-				{At: 1, Color: ui.Transparent},
+				{At: 1, Color: scaleAlpha(fill, 0)},
 			}
 			p.Transform(ui.Translation(dx, 0), 0, 0, func() {
 				p.FillGradient(
@@ -197,7 +197,7 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 							p.FillGradient(
 								ui.Rect{X: edgeX - sheenW, Y: bounds.Y, W: sheenW + overlap, H: bounds.H},
 								ui.LinearGradient{
-									From:  ui.Transparent,
+									From:  scaleAlpha(edge, 0),
 									To:    scaleAlpha(edge, 0.16*sheenEnv),
 									Angle: 90,
 								},

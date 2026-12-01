@@ -19,14 +19,14 @@ func (s SurfaceTokens) contrastReference(dark bool) ui.Color {
 func actionStates(primary, ink ui.Color, dark bool) (ui.Color, ui.Color) {
 	end := rgb000000
 	hover, pressed := float32(.12), float32(.22)
-	if ink == rgbFFFFFF {
+	if RelativeLuminance(ink) >= .5 {
 		if dark {
 			hover, pressed = .10, .18
 		}
 		if RelativeLuminance(primary) < .04 {
 			end = rgbFFFFFF
 		}
-	} else if RelativeLuminance(primary) > .90 {
+	} else if RelativeLuminance(primary) > .65 {
 		hover, pressed = .10, .18
 	} else {
 		end = rgbFFFFFF

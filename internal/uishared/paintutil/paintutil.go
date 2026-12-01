@@ -84,3 +84,10 @@ func finite32(v float32) bool {
 func finite64(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
+
+// TransparentOf returns color with zero alpha while preserving its RGB channels
+// so linear and radial gradient endpoints do not interpolate through black.
+func TransparentOf(color ui.Color) ui.Color {
+	color.A = 0
+	return color
+}

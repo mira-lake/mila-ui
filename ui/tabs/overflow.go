@@ -3,6 +3,7 @@ package tabs
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -81,7 +82,7 @@ func drawTabOverflow(viewport, list ui.Element, fill ui.Color, deck bool, leftRa
 		width := min(cap, r.W*.18)
 		paint := func(x, angle, radius float32) {
 			box := ui.Rect{X: x, Y: r.Y + inset, W: width, H: r.H - 2*inset}
-			gradient := ui.LinearGradient{From: fill, To: ui.Transparent, Angle: angle}
+			gradient := ui.LinearGradient{From: fill, To: paintutil.TransparentOf(fill), Angle: angle}
 			if deck {
 				p.Clip(box, radius, func() { p.FillGradient(box, gradient, 0) })
 			} else {

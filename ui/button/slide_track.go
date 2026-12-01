@@ -167,7 +167,7 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 				}
 				stops := [...]ui.GradientStop{
 					{At: 0, Color: pal.halo.Alpha(haloIntensity * 0.30)},
-					{At: 1, Color: ui.Transparent},
+					{At: 1, Color: paintutil.TransparentOf(pal.halo)},
 				}
 				p.FillRadialGradient(haloBox, ui.RadialGradient{
 					Center: ui.Point{X: 0.5, Y: 0.5},
@@ -187,9 +187,9 @@ func attachSlideTrackDraw(track ui.Element, snap slidePaintSnapshot) {
 					}
 					sheenRect := ui.Rect{X: sx, Y: r.Y, W: bandW, H: r.H}
 					stops := [...]ui.GradientStop{
-						{At: 0.0, Color: ui.Transparent},
+						{At: 0.0, Color: paintutil.TransparentOf(pal.sheen)},
 						{At: 0.5, Color: pal.sheen.Alpha(env * 0.20)},
-						{At: 1.0, Color: ui.Transparent},
+						{At: 1.0, Color: paintutil.TransparentOf(pal.sheen)},
 					}
 					p.FillGradient(sheenRect, ui.LinearGradient{
 						Angle: 90,

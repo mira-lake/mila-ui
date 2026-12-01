@@ -26,11 +26,7 @@ func (p *paletteSpec) initialize() {
 	t.SurfaceHover = p.base.Mix(end, .06)
 	t.SurfacePressed = p.base.Mix(end, .10)
 	t.Border = p.base.Mix(end, .18)
-	target := rgb000000
-	if RelativeLuminance(p.onAction) < .5 {
-		target = rgbFFFFFF
-	}
-	t.AccentHover, t.AccentPressed = p.action.Mix(target, .12), p.action.Mix(target, .22)
+	t.AccentHover, t.AccentPressed = actionStates(p.action, p.onAction, dark)
 	if dark {
 		p.invalidRing = rgbEB7A82
 		p.hcText, p.hcMuted, p.hcBorder = rgbFFFFFF, rgbCACACA, rgb888888

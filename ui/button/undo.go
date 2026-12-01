@@ -366,7 +366,7 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 			dy := totalH * (1 - f)
 			pStop := feather / totalH
 			var stops [4]ui.GradientStop
-			stops[0] = ui.GradientStop{At: 0, Color: ui.Transparent}
+			stops[0] = ui.GradientStop{At: 0, Color: paintutil.TransparentOf(color)}
 			for i := 1; i <= 2; i++ {
 				u := float32(i) / 3
 				stops[i] = ui.GradientStop{At: u * pStop, Color: theme.ScaleAlpha(color, hold.Smoothstep(u))}
