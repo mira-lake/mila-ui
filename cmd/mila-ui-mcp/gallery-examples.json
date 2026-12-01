@@ -1411,7 +1411,7 @@
     "// Keep draftState and tags on the window model.\nc.Key(\"project-tags\")\ntaginput.Input(c, &draftState, &tags, taginput.Options{\n    Label: \"Project tags\", Placeholder: \"Add a tag…\", Comma: true,\n    Description: \"Enter or comma to add. Backspace twice to remove.\",\n    Disabled: false, ReadOnly: false, ReduceMotion: false,\n})"
   ],
   "TagInput-02": [
-    "// Keep draftState and tags on the window model.\nc.Key(\"project-tags\")\ntaginput.Input(c, &draftState, &tags, taginput.Options{\n    Label: \"Project tags\", Placeholder: \"Add a tag…\",\n    Suggestions: []string{\"设计系统\", \"设计评审\", \"release\"},\n    Description: \"Choose a tag or Create. Escape closes suggestions.\",\n    Disabled: false, ReadOnly: false, ReduceMotion: false,\n})"
+    "// Keep draftState and tags on the window model.\nc.Key(\"project-tags\")\ntaginput.Input(c, &draftState, &tags, taginput.Options{\n    Label: \"Project tags\", Placeholder: \"Add a tag…\",\n    Suggestions: []string{\"design-system\", \"design-review\", \"release\"},\n    Description: \"Choose a tag or Create. Escape closes suggestions.\",\n    Disabled: false, ReadOnly: false, ReduceMotion: false,\n})"
   ],
   "TaskCard-01": [
     "// Keep the original dispatch and each conversation's reading state.\nc.Key(attempt.ID)\ntaskcard.Card(c, &reading, taskcard.Options{\n    Attempt: attempt, Observation: snapshot, Side: taskcard.Sent,\n    ToolName: \"Dispatch task\",\n    Actions: taskcard.Actions{\n        Session: \"Open conversation\", Details: \"Dispatch details\",\n        OnIntent: adoptIntent,\n    },\n})"
