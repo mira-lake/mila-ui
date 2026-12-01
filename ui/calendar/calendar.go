@@ -69,6 +69,9 @@ func calendarContentHeight(mode CalendarMode, zoom bool) float32 {
 // shared date navigation adds arrows, week Home/End, PageUp/Down and Shift+Page
 // for years without changing the selection. Enter/Space selects. No host I/O.
 func Calendar(c *ui.Context, s *State, o Options) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
 	return calendarView(c, s, o, ui.Color{})
 }
 

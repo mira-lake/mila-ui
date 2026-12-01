@@ -107,19 +107,26 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			}
 		}
 		dial := ui.Box(c).Size(width, height).Shrink(0).AccessHidden(true)
+		disabledWatch := paintutil.BindDisabledWatch(c, dial)
+		lastDisabled := ui.Local(dial, "disabled-watch", func() bool { return false })
 		animation := ui.Local(dial, "reading", func() gaugecore.Motion { return gaugecore.Motion{} })
 		if !known {
 			animation.Ready = false
 		}
-		animation.Retarget(c.Now(), target, reduced)
-		theme := *c.Theme()
+		buildDisabled := dial.IsDisabled()
+		animation.Retarget(c.Now(), target, reduced || buildDisabled)
 		dial.Draw(func(p *ui.Painter, r ui.Rect) {
+			if !paintutil.VisibleOverlap(r, p.Visible()) {
+				return
+			}
+			paintDisabled, _ := disabledWatch.Sample(c, lastDisabled)
+			freeze := reduced || buildDisabled || paintDisabled
 			fraction, active := animation.Sample(p.Now())
 			if known && !animation.Ready {
-				animation.Begin(p.Now(), target, reduced)
+				animation.Begin(p.Now(), target, freeze)
 				fraction, active = animation.Sample(p.Now())
 			}
-			if active && known {
+			if active && known && !freeze && paintutil.PaintActive(c, r, p.Visible()) {
 				motion.RequestFrame(p, interactivePace)
 			}
 			// At the target, reuse the exact supplied reading and band. A
@@ -138,9 +145,9 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 				}
 				readout = gaugeText(reading, fraction, o)
 			}
-			color := gaugeColor(&theme, displayedTone)
+			color := gaugeColor(tok, displayedTone)
 			if !known {
-				color = theme.TextMuted
+				color = tok.Text.Muted
 				readout = "—"
 			}
 			cx, cy, radius, stroke := r.X+r.W/2, r.Y+size/2, (size-8)/2, float32(6)
@@ -148,7 +155,7 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 				cx, cy, radius, stroke = r.X+9, r.Y+12, 7.5, 2
 			}
 			const startAngle = -math.Pi / 2
-			paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi, theme.Border)
+			paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi, tok.Border.Base)
 			if known && fraction > 0 {
 				paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi*fraction, color)
 			}
@@ -158,7 +165,7 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 				font = tok.Typography.Body
 				weight = 500
 			}
-			span := ui.Span{Text: readout, Size: font, Weight: weight, Color: theme.Text, Features: "tnum"}
+			span := ui.Span{Text: readout, Size: font, Weight: weight, Color: tok.Text.Primary, Features: "tnum"}
 			tw, th := p.MeasureText(0, span)
 			x, y := cx-tw/2, cy-th/2
 			if o.Compact {
@@ -225,17 +232,17 @@ func gaugeBand(o Options, reached func(float64) bool) (Tone, string) {
 	}
 	return tone, label
 }
-func gaugeColor(t *ui.Theme, tone Tone) ui.Color {
+func gaugeColor(tok themepkg.Tokens, tone Tone) ui.Color {
 	switch tone {
 	case GaugeSuccess:
-		return t.Success
+		return tok.Status.Success.Mark
 	case GaugeWarning:
-		return t.Warning
+		return tok.Status.Warning.Mark
 	case GaugeDanger:
-		return t.Danger
+		return tok.Status.Danger.Mark
 	}
-	if t.Dark {
-		return t.Focus
+	if tok.Mode != themepkg.AppearanceLight {
+		return tok.Focus.Ring
 	}
-	return t.Accent
+	return tok.Action.Primary
 }

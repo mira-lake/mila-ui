@@ -76,6 +76,9 @@ type barStackEnds struct{ positive, negative int }
 // inspection and legend visibility by original IDs, never by rank or label.
 // Repeating a snapshot preserves animation progress.
 func (s *BarChartState) Replace(data BarChartSnapshot) error {
+	if s == nil {
+		return nil
+	}
 	points := s.trend.data.Points
 	revision := s.trend.revision
 	sameCategories := revision != 0 && slices.EqualFunc(data.Categories, points, func(c BarChartCategory, p LineChartPoint) bool {
@@ -186,28 +189,49 @@ func (s *BarChartState) barGeometry(mode BarChartMode) *areaChartGeometry {
 
 // SelectedID returns the original ID of the category under inspection, or an
 // empty string if no category is under inspection.
-func (s *BarChartState) SelectedID() string { return s.trend.SelectedID() }
+func (s *BarChartState) SelectedID() string {
+	if s == nil {
+		return ""
+	}
+	return s.trend.SelectedID()
+}
 
 // Inspect sets the category under inspection by its original ID. An empty ID
 // clears inspection. It returns false only for an unknown nonempty ID, which
 // leaves the current inspection in place.
-func (s *BarChartState) Inspect(id string) bool { return s.trend.Inspect(id) }
+func (s *BarChartState) Inspect(id string) bool {
+	if s == nil {
+		return false
+	}
+	return s.trend.Inspect(id)
+}
 
 // SetSeriesVisible shows or hides a series by its original ID. It returns
 // whether the series exists, even if its visibility was already as requested.
 func (s *BarChartState) SetSeriesVisible(id string, visible bool) bool {
+	if s == nil {
+		return false
+	}
 	return s.trend.SetSeriesVisible(id, visible)
 }
 
 // SeriesVisible reports whether id names a series in the current snapshot
 // that is enabled for display. New series are visible by default.
-func (s *BarChartState) SeriesVisible(id string) bool { return s.trend.SeriesVisible(id) }
+func (s *BarChartState) SeriesVisible(id string) bool {
+	if s == nil {
+		return false
+	}
+	return s.trend.SeriesVisible(id)
+}
 
 // SeriesColor returns the base display color BarChart resolves for id under t,
 // honoring explicit series colors and stable automatic palette assignments.
 // Hover dimming, selection attenuation and NegativeColor overrides apply on top
 // of this base color during rendering. Returns zero ui.Color if id is absent.
 func (s *BarChartState) SeriesColor(t *ui.Theme, id string) ui.Color {
+	if s == nil {
+		return ui.Color{}
+	}
 	i, ok := s.seriesIndex[id]
 	if !ok || i < 0 || i >= len(s.trend.data.Series) {
 		return ui.Color{}

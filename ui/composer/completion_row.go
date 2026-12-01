@@ -13,10 +13,6 @@ import (
 
 const completionMeasureCacheCap = 256
 
-func completionMeasureFont(c *ui.Context) string {
-	return theme.TokensOf(c).Typography.UIFont
-}
-
 type completionMeasureKey struct {
 	text     string
 	font     string
@@ -54,8 +50,8 @@ func (cache *completionMeasureCache) measure(c *ui.Context, key completionMeasur
 	return w
 }
 
-func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, baseFont string, popupWidth float32, item CompletionItem) bool {
-	tok := theme.TokensOf(c)
+func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, tok theme.Tokens, popupWidth float32, item CompletionItem) bool {
+	baseFont := tok.Typography.UIFont
 	variants := item.Variants
 	if len(variants) == 0 {
 		return false
@@ -125,7 +121,6 @@ type completionRows struct {
 	pathIcons icons.FileTypePalette
 	tokens    theme.Tokens
 	measure   *completionMeasureCache
-	font      string
 	width     float32
 }
 
@@ -137,7 +132,7 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 	folder := isFolderMention(rows.session.trigger.Kind, item)
 	selectedVariant := m.variant(state)
 	hasVariants := !folder && len(item.Variants) > 0
-	stackVariants := hasVariants && shouldStackVariants(c, rows.measure, rows.font, rows.width, item)
+	stackVariants := hasVariants && shouldStackVariants(c, rows.measure, tok, rows.width, item)
 
 	c.Key(m.rowKey)
 	var row ui.Element

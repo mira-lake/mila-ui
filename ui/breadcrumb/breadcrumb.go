@@ -165,16 +165,15 @@ func breadcrumbTrigger(c *ui.Context, open *bool, item Item, fold bool) ui.MenuP
 }
 
 func breadcrumbFace(c *ui.Context, e ui.Element, open bool) {
-	t := c.Theme()
 	tok := theme.TokensOf(c)
-	color, background := t.TextMuted, ui.Transparent
+	color, background := tok.Text.Muted, ui.Transparent
 	if !e.IsDisabled() {
 		e.Cursor(ui.CursorPointer)
 		switch {
 		case e.Pressed():
-			color, background = t.Text, t.SurfacePressed
+			color, background = tok.Text.Primary, tok.Surface.Pressed
 		case open || e.Hovered() || e.FocusVisible():
-			color, background = t.Text, t.SurfaceHover
+			color, background = tok.Text.Primary, tok.Surface.Hover
 		}
 	} else {
 		e.Cursor(ui.CursorDefault)
@@ -206,10 +205,10 @@ func breadcrumbText(c *ui.Context, item Item, current bool) {
 	tok := theme.TokensOf(c)
 	row := ui.Row(c).MinWidth(0).MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
 		Gap(theme.SpaceInline).AlignItems(ui.Center).ClipX().Role(ui.RoleGroup).Label(item.Label)
-	color, weight := c.Theme().TextMuted, 400
+	color, weight := tok.Text.Muted, 400
 	if current {
 		row.Current(ui.CurrentPage)
-		color, weight = c.Theme().Text, 500
+		color, weight = tok.Text.Primary, 500
 	}
 	row.Children(func() {
 		if item.Icon != nil {
@@ -220,19 +219,20 @@ func breadcrumbText(c *ui.Context, item Item, current bool) {
 }
 
 func breadcrumbSeparator(c *ui.Context, text string) {
+	tok := theme.TokensOf(c)
 	// Put the spacing inside the decoration's width so it can give up
 	// space along with the glyph before it pushes a control out of the row.
 	slot := ui.Row(c).MinWidth(0).Shrink(1).ClipX().AccessHidden(true)
 	slot.Children(func() {
 		if text != "" {
-			ui.Text(c, text).TextColor(c.Theme().TextMuted).Shrink(0).MarginEnd(theme.SpaceMicro)
+			ui.Text(c, text).TextColor(tok.Text.Muted).Shrink(0).MarginEnd(theme.SpaceMicro)
 			return
 		}
 		icon := icons.ChevronRight()
 		if c.Direction() == ui.RightToLeft {
 			icon = icons.ChevronLeft()
 		}
-		ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).TextColor(c.Theme().TextMuted).Shrink(0).MarginEnd(theme.SpaceMicro)
+		ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Text.Muted).Shrink(0).MarginEnd(theme.SpaceMicro)
 	})
 }
 

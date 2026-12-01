@@ -417,6 +417,9 @@ func autoScrollStripOnDrag(c *ui.Context, strip *ui.ScrollState, viewport ui.Ele
 	}
 	width := viewport.LayoutBounds().W
 	zone := min(tabEdgeScrollZone, width*.24)
+	if zone <= 0 {
+		return
+	}
 	delta := float32(0)
 	switch {
 	case ptrX < zone:

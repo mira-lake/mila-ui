@@ -323,6 +323,7 @@ func resolveTriggerSession(state *State, opts CompletionOptions, trig composerco
 		state.activeVariants = nil
 		state.lastHoveredKey = composercore.ItemKey{}
 		state.scrollToActive = true
+		state.completionScroll = ui.ScrollState{}
 		if prevKind != trig.Kind {
 			if !trig.Explicit {
 				state.activeCategory = ""

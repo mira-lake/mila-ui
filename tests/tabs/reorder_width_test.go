@@ -2,6 +2,7 @@ package tabs_test
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -197,4 +198,43 @@ func tabSettlePositions(t *testing.T, end string, rtl, resize bool) [3]float32 {
 		t.Fatalf("after settle: x=%g want=%g calls=%d want=%d selected=%q pending=%t", settled.X, wantX, calls, wantCalls, selected, tt.FramePending())
 	}
 	return [3]float32{released.X, midway.X, settled.X}
+}
+
+func TestTabsZeroWidthAutoScrollDoesNotProduceNaN(t *testing.T) {
+	items := make([]tabs.TabItem, 10)
+	for i := range items {
+		items[i] = tabs.TabItem{ID: fmt.Sprintf("tab-%d", i), Label: fmt.Sprintf("Long Tab %d", i)}
+	}
+	selected := items[0].ID
+	stripW := float32(220)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(stripW).Children(func() {
+			tabs.Tabs(c, &selected, items, tabs.Options{
+				Variant:      tabs.TabsDeck,
+				ReduceMotion: true,
+				OnReorder:    func(string, int) {},
+			})
+		})
+	}, 320, 120)
+
+	x, y, _ := tabCenter(t, tt, "Long Tab 0")
+	tt.Press(x, y)
+	tt.Move(x+12, y)
+
+	// Collapse the strip to zero width while dragging; edge auto-scroll must not divide by zero.
+	stripW = 0
+	tt.Frame()
+	tt.Move(x+16, y)
+	tt.Advance(32 * time.Millisecond)
+
+	// Restore width and finish drag cleanly; tab bounds must stay finite.
+	stripW = 220
+	tt.Frame()
+	tt.Release(x+16, y)
+	tt.Advance(time.Second)
+
+	_, _, after := tabCenter(t, tt, "Long Tab 0")
+	if math.IsNaN(float64(after.X)) || math.IsInf(float64(after.X), 0) {
+		t.Fatalf("tab bounds became non-finite after zero-width drag: %+v", after)
+	}
 }

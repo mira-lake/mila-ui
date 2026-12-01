@@ -122,13 +122,17 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 	pal := resolveSlidePalette(tok, o.Variant, disabled)
 	configureSlideAccessAndLabels(c, track, tok, pal, label, o, frame, h, rtl, done, reduced, st.keyMode)
 
-	var pace motion.FramePace
+	var pace, busyPace motion.FramePace
 	if !still && !hidden && (!st.detentStart.IsZero() || !st.confirmStart.IsZero() || !st.nudgeStart.IsZero() || !st.sweepStart.IsZero()) {
 		pace = motion.PaceOf(c, motion.CadenceInteractive)
+	}
+	if !still && !hidden && o.Busy {
+		busyPace = motion.PaceOf(c, motion.CadenceAmbient)
 	}
 	snap := slidePaintSnapshot{
 		pal:            pal,
 		pace:           pace,
+		busyPace:       busyPace,
 		isDanger:       o.Variant == SlideDanger,
 		rtl:            rtl,
 		disabled:       disabled,

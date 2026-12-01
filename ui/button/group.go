@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -262,6 +263,9 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				}
 
 				fill.Draw(func(p *ui.Painter, r ui.Rect) {
+					if !paintutil.VisibleOverlap(r, p.Visible()) {
+						return
+					}
 					now := p.Now()
 					// Only a painted target can start motion. Discarded input
 					// passes and hidden builds do not advance the face.
@@ -276,7 +280,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 							p.FillRadii(box, radii, ink)
 						}
 					}
-					if moving {
+					if moving && paintutil.PaintActive(c, r, p.Visible()) {
 						motion.RequestFrame(p, pace)
 					}
 				})

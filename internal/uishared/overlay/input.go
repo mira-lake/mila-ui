@@ -160,6 +160,77 @@ func (p *PreeditTracker) Shortcut(scope ui.Element, mods ui.Modifiers, key ui.Ke
 	return false
 }
 
+// EditSource follows direct single-character typing versus IME commits and
+// paste commands on a text field. Obtain it from TrackEditSourceOn each build.
+type EditSource struct {
+	preedit *PreeditTracker
+	state   *editSourceState
+}
+
+type editSourceState struct {
+	typed  bool
+	pasted bool
+}
+
+// TrackEditSourceOn samples field, installs preedit and edit-source tracking
+// on surface, and forwards each surface event to after when non-nil. The
+// directChar argument to after is true only for an InputText event carrying a
+// single non-composed byte (not preceded by an IME composition commit).
+func TrackEditSourceOn(field, surface ui.Element, after func(ev ui.InputEvent, marked, directChar bool)) *EditSource {
+	state := ui.Local(field, "edit-source", func() editSourceState { return editSourceState{} })
+	if state == nil {
+		state = &editSourceState{}
+	}
+	marked := field.Composing()
+	// Some input methods end the mark just before delivering their commit.
+	endedCompose := false
+	preedit := TrackPreeditOn(field, surface, func(ev ui.InputEvent, nextMarked bool) {
+		directChar := false
+		switch ev.Kind {
+		case ui.InputText:
+			state.pasted = false
+			directChar = !marked && !endedCompose && len(ev.Text) == 1
+			state.typed = directChar
+			endedCompose = false
+		case ui.InputCommand:
+			endedCompose = false
+			state.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
+			state.typed = false
+		case ui.InputKeyDown:
+			endedCompose = false
+			state.pasted = state.pasted || (ev.Mods == ui.Cmd && ev.Key == ui.KeyV)
+		case ui.InputCompose:
+			endedCompose = !nextMarked && (marked || endedCompose)
+			state.typed = false
+		}
+		marked = nextMarked
+		if after != nil {
+			after(ev, nextMarked, directChar)
+		}
+	})
+	return &EditSource{preedit: preedit, state: state}
+}
+
+// Preedit returns the underlying PreeditTracker bound to the same field and surface.
+func (e *EditSource) Preedit() *PreeditTracker {
+	if e == nil {
+		return nil
+	}
+	return e.preedit
+}
+
+// ConsumeDirectChar reports whether the pending change came from a direct
+// single-character keystroke (neither pasted nor composed) and resets the
+// recorded source state for the next change.
+func (e *EditSource) ConsumeDirectChar() bool {
+	if e == nil || e.state == nil {
+		return false
+	}
+	direct := e.state.typed && !e.state.pasted && (e.preedit == nil || !e.preedit.Marked())
+	*e.state = editSourceState{}
+	return direct
+}
+
 // Preedit holds the fallback snapshot for use inside the editor's active OnTextKey callback.
 type Preedit bool
 

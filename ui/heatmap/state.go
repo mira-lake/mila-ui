@@ -60,7 +60,7 @@ type calendarSnapshot struct {
 var emptySnapshot calendarSnapshot
 
 func (s *ActivityHeatmapState) current() *calendarSnapshot {
-	if s.snapshot == nil {
+	if s == nil || s.snapshot == nil {
 		return &emptySnapshot
 	}
 	return s.snapshot
@@ -117,6 +117,9 @@ func (s *calendarSnapshot) matches(start, end string, days []HeatmapDay) bool {
 // hosts aggregate timestamped events in their chosen timezone before calling.
 // Repeating equivalent days in any order preserves the current animation.
 func (s *ActivityHeatmapState) Replace(start, end string, days []HeatmapDay) error {
+	if s == nil {
+		return nil
+	}
 	if !s.current().matches(start, end, days) {
 		snapshot, err := newCalendarSnapshot(start, end, days)
 		if err != nil {

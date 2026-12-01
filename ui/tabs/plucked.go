@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -522,7 +523,7 @@ func stepPluckedStrings(
 			st.snapIdle(reveal, el.Hovered(), false, false, on)
 			st.wasDragged = false
 			if on {
-				attachPluckedDraw(el, st, &p.path, true, item.Closable, colors.disabledSelected, colors.selectedWidth, rtl, true, now, motion.FramePace{})
+				attachPluckedDraw(c, el, st, &p.path, true, item.Closable, colors.disabledSelected, colors.selectedWidth, rtl, true, now, motion.FramePace{})
 			}
 		}
 		p.pruneStrings(len(items))
@@ -604,7 +605,7 @@ func stepPluckedStrings(
 		if !reduced {
 			pace = motion.PaceOf(c, motion.CadenceInteractive)
 		}
-		attachPluckedDraw(el, st, &p.path, on, item.Closable, strokeCol, strokeW, rtl, reduced, now, pace)
+		attachPluckedDraw(c, el, st, &p.path, on, item.Closable, strokeCol, strokeW, rtl, reduced, now, pace)
 	}
 
 	p.hasArmedHover = anyArmed
@@ -760,6 +761,7 @@ func updatePluckedTab(
 }
 
 func attachPluckedDraw(
+	c *ui.Context,
 	el ui.Element,
 	st *tabStringState,
 	path *ui.Path,
@@ -775,6 +777,9 @@ func attachPluckedDraw(
 		return
 	}
 	el.DrawOver(func(painter *ui.Painter, r ui.Rect) {
+		if !paintutil.VisibleOverlap(r, painter.Visible()) {
+			return
+		}
 		t := painter.Now()
 		rev, rActive := st.evalReveal(t, on, reduced)
 		bend, bActive := st.evalBend(t, reduced)
@@ -800,7 +805,7 @@ func attachPluckedDraw(
 		}
 		// Keep advancing during an opening frame (rev == 0, rActive == true)
 		// or while visible and ringing; stop immediately once fully retracted or settled.
-		if !reduced && (rActive || (rev > 0.001 && bActive)) {
+		if !reduced && (rActive || (rev > 0.001 && bActive)) && paintutil.PaintActive(c, r, painter.Visible()) {
 			motion.RequestFrame(painter, pace)
 		}
 	})

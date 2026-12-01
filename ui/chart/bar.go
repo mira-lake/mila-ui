@@ -55,6 +55,9 @@ type barPointerState struct {
 // Inspection uses native focus/shortcuts and nearest-category lookup along the
 // category axis. No sampling job is started.
 func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element {
+	if state == nil {
+		return ui.Element{}
+	}
 	s := &state.trend
 	if !s.ready {
 		s.ready = true

@@ -13,6 +13,7 @@ import (
 type slidePaintSnapshot struct {
 	pal            slidePalette
 	pace           motion.FramePace
+	busyPace       motion.FramePace
 	isDanger       bool
 	rtl            bool
 	disabled       bool

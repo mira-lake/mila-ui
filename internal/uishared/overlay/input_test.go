@@ -318,3 +318,45 @@ func TestTextKeyComposingState(t *testing.T) {
 		t.Fatalf("states = %v, want %v", got, want)
 	}
 }
+
+func TestTrackEditSourceOn(t *testing.T) {
+	var text string
+	var changes []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		wrap := ui.Row(c)
+		wrap.Children(func() {
+			field := ui.TextInputBase(c, &text).AutoFocus()
+			src := TrackEditSourceOn(field, wrap, nil)
+			field.OnChange(func() {
+				changes = append(changes, src.ConsumeDirectChar())
+			})
+		})
+	}, 240, 80)
+
+	// Direct single-byte character counts as direct typing.
+	tt.Type("/")
+	// Multi-byte or multi-char text does not count as single-byte direct typing.
+	tt.Type("ab")
+	// IME composition ending right before commit suppresses direct typing.
+	tt.Compose("a", 1)
+	tt.Compose("", 0)
+	tt.Type("/")
+	// Paste command suppresses direct typing.
+	tt.Command("paste")
+	tt.Key(ui.Cmd, ui.KeyV)
+	// Next direct single-byte character recovers cleanly.
+	tt.Type("x")
+
+	if len(changes) < 4 {
+		t.Fatalf("expected at least 4 OnChange events, got %v (text=%q)", changes, text)
+	}
+	if !changes[0] {
+		t.Errorf("first direct '/' should report true, got %v", changes)
+	}
+	if changes[1] {
+		t.Errorf("multi-char 'ab' should report false, got %v", changes)
+	}
+	if !changes[len(changes)-1] {
+		t.Errorf("final direct 'x' should recover to true, got %v", changes)
+	}
+}

@@ -274,3 +274,53 @@ func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
 		})
 	}
 }
+
+func TestDisclosureShapingCacheUpdatesAcrossLocaleAndAttachments(t *testing.T) {
+	expanded := false
+	attachmentCount := 0
+	longText := strings.Repeat("Long message line to trigger speechbubble disclosure.\n", 14)
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		c.SetTheme(app.Theme)
+		speechbubble.Bubble(c.Key("bubble"), speechbubble.Options{
+			Expanded:        &expanded,
+			PreviewLines:    4,
+			AttachmentCount: attachmentCount,
+			Content:         func() { ui.Text(c, longText).MinWidth(0) },
+		})
+	}, 360, 420)
+
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	enBtn, ok := tt.AccessByRole(ui.RoleButton, "Read more")
+	if !ok {
+		t.Fatal("expected English disclosure button")
+	}
+	// Repeated frames keep exact cached dimensions.
+	tt.Frame()
+	enBtn2, ok := tt.AccessByRole(ui.RoleButton, "Read more")
+	if !ok || enBtn2.Bounds != enBtn.Bounds {
+		t.Fatalf("repeat frame changed disclosure button bounds: %+v -> %+v", enBtn.Bounds, enBtn2.Bounds)
+	}
+
+	// Switching locale must invalidate cached label widths.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "展开全文"); !ok {
+		t.Fatal("expected zh-Hans disclosure button after locale change")
+	}
+
+	// Switching back to English with attachments changes the toggle label and must re-measure cleanly.
+	tt.SetLocale("en")
+	attachmentCount = 2
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Show all"); !ok {
+		t.Fatal("expected attachment-aware disclosure button label")
+	}
+}

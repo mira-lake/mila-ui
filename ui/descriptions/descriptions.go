@@ -125,11 +125,11 @@ func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons 
 			if withIcons {
 				ui.Box(c).Size(theme.IconSmall, font*1.5).Shrink(0).Center().AccessHidden(true).Children(func() {
 					if item.Icon != nil {
-						ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).TextColor(c.Theme().TextMuted).AccessHidden(true)
+						ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Text.Muted).AccessHidden(true)
 					}
 				})
 			}
-			text := ui.Text(c, item.Label).Grow(1).MinWidth(0).FontSize(font).LineHeight(1.5).TextColor(c.Theme().TextMuted).Selectable()
+			text := ui.Text(c, item.Label).Grow(1).MinWidth(0).FontSize(font).LineHeight(1.5).TextColor(tok.Text.Muted).Selectable()
 			if item.SingleLine {
 				text.SingleLine().Tooltip(item.Label)
 			}
@@ -160,7 +160,7 @@ func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons 
 			}
 		}
 		if item.Detail != "" {
-			ui.Text(c, item.Detail).MinWidth(0).FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(c.Theme().TextMuted).Selectable()
+			ui.Text(c, item.Detail).MinWidth(0).FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Muted).Selectable()
 		}
 	})
 }

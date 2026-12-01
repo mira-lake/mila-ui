@@ -68,6 +68,92 @@ func measureToolCallDiffStatsWidth(c *ui.Context, stats *ToolCallDiffStats) floa
 	return w
 }
 
+type toolCallRowPlanKey struct {
+	availW         float32
+	fromBoxBounds  bool
+	font           string
+	monoFont       string
+	labelSize      float32
+	captionSize    float32
+	microSize      float32
+	locale         string
+	name           string
+	nameWidth      float32
+	hasIcon        bool
+	hasSummary     bool
+	status         string
+	compactStatus  string
+	elapsed        string
+	showStatusPill bool
+	hasDiffStats   bool
+	diffAdded      int
+	diffDeleted    int
+	showFailure    bool
+	failureText    string
+	hasTrailing    bool
+}
+
+type toolCallRowPlanCache struct {
+	valid bool
+	key   toolCallRowPlanKey
+	plan  toolCallRowPlan
+}
+
+func cachedToolCallRowPlan(
+	c *ui.Context,
+	owner ui.Element,
+	tok theme.Tokens,
+	availW float32,
+	fromBoxBounds bool,
+	o ToolCallOptions,
+	summary string,
+	showStatusPill bool,
+	hasDiffStats bool,
+	showFailure bool,
+	failureText string,
+	hasTrailing bool,
+) toolCallRowPlan {
+	key := toolCallRowPlanKey{
+		availW:         availW,
+		fromBoxBounds:  fromBoxBounds,
+		font:           c.Theme().Font,
+		monoFont:       tok.Typography.MonoFont,
+		labelSize:      tok.Typography.Label,
+		captionSize:    tok.Typography.Caption,
+		microSize:      tok.Typography.Micro,
+		locale:         c.Locale(),
+		name:           o.Name,
+		nameWidth:      o.NameWidth,
+		hasIcon:        o.Icon != nil,
+		hasSummary:     summary != "",
+		status:         o.Status,
+		compactStatus:  o.CompactStatus,
+		elapsed:        o.Elapsed,
+		showStatusPill: showStatusPill,
+		hasDiffStats:   hasDiffStats,
+		showFailure:    showFailure,
+		hasTrailing:    hasTrailing,
+	}
+	if hasDiffStats && o.DiffStats != nil {
+		key.diffAdded = o.DiffStats.Added
+		key.diffDeleted = o.DiffStats.Deleted
+	}
+	if showFailure {
+		key.failureText = failureText
+	}
+	cache := ui.Local(owner, "tool-call-row-plan", func() toolCallRowPlanCache { return toolCallRowPlanCache{} })
+	if cache != nil && cache.valid && cache.key == key {
+		return cache.plan
+	}
+	plan := planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, hasTrailing)
+	if cache != nil {
+		cache.valid = true
+		cache.key = key
+		cache.plan = plan
+	}
+	return plan
+}
+
 // planToolCallRowLayout computes header compression in strict priority order:
 // summary/detail compresses first, tool type title compresses second (degrading
 // cleanly to icon-only before breaking into single-letter fragments), and the

@@ -15,10 +15,16 @@ import (
 )
 
 const (
-	defaultCompletionMaxVisible = 7
-	completionRowEstimateHeight = 36
-	completionHeaderHeight      = 36
-	completionPopupMaxHeightCap = 372
+	defaultCompletionMaxVisible    = 7
+	completionRowEstimateHeight    = 36
+	completionRowMinHeight         = 34
+	completionRowGap               = 2
+	completionGroupHeaderHeight    = 22
+	completionGroupHeaderTopHeight = 25
+	completionHeaderHeight         = 36
+	completionPopupMaxHeightCap    = 372
+	completionVirtualThreshold     = 40
+	completionVirtualOverscan      = 4
 	// completionPopupMaxWidth caps the completion popover on wide containers so
 	// standard and expanded composers keep flush alignment without stretching
 	// into an overly wide banner on ultrawide hosts.
@@ -69,6 +75,8 @@ func renderCompletionPopup(
 		popupWidth = completionPopupMaxWidth
 	}
 
+	listMaxH := max(float32(120), maxH-float32(completionHeaderHeight)-4)
+
 	c.Key(&state.completionOpen)
 	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
 		Placement:        surface.PopoverAboveStart,
@@ -79,7 +87,7 @@ func renderCompletionPopup(
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 			renderCompletionHeader(c, state, o, session, tok)
-			renderCompletionList(c, state, o, session, palette, popupWidth, tok)
+			renderCompletionList(c, state, o, session, palette, popupWidth, listMaxH, tok)
 		})
 	})
 	if panel != (ui.Element{}) {
@@ -261,6 +269,53 @@ func renderCategoryTab(
 	})
 }
 
+type completionVirtualSlot struct {
+	isHeader bool
+	catKey   string
+	topSpace bool
+	matchIdx int
+	y        float32
+	height   float32
+}
+
+func buildCompletionVirtualSlots(c *ui.Context, session completionSession) ([]completionVirtualSlot, float32) {
+	slots := make([]completionVirtualSlot, 0, len(session.matches)+session.groupHeaders)
+	var cursorY float32
+	lastGroup := ""
+	for i := range session.matches {
+		m := &session.matches[i]
+		if session.groupHeaders > 0 {
+			catKey := completionGroupKey(m.item.Category)
+			if catKey != lastGroup {
+				lastGroup = catKey
+				if categoryGroupLabel(c, catKey, session.categories) != "" {
+					h := float32(completionGroupHeaderHeight)
+					if i > 0 {
+						h = completionGroupHeaderTopHeight
+					}
+					slots = append(slots, completionVirtualSlot{
+						isHeader: true,
+						catKey:   catKey,
+						topSpace: i > 0,
+						matchIdx: -1,
+						y:        cursorY,
+						height:   h,
+					})
+					cursorY += h + completionRowGap
+				}
+			}
+		}
+		slots = append(slots, completionVirtualSlot{
+			matchIdx: i,
+			y:        cursorY,
+			height:   completionRowMinHeight,
+		})
+		cursorY += completionRowMinHeight + completionRowGap
+	}
+	totalH := max(float32(0), cursorY-completionRowGap)
+	return slots, totalH
+}
+
 func renderCompletionList(
 	c *ui.Context,
 	state *State,
@@ -268,10 +323,21 @@ func renderCompletionList(
 	session completionSession,
 	palette composerPalette,
 	popupWidth float32,
+	listMaxH float32,
 	tok theme.Tokens,
 ) {
+	virtualize := len(session.matches) > completionVirtualThreshold
 	c.Key("completion-list")
-	list := ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(2)
+	var list ui.Element
+	if virtualize {
+		list = ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(listMaxH).TrackScroll(&state.completionScroll).
+			Padding(4, 6, 8, 6).Gap(completionRowGap)
+		if bh := list.Bounds().H; bh > 0 {
+			state.completionViewportHeight = bh
+		}
+	} else {
+		list = ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(completionRowGap)
+	}
 	measureCache := ui.Local(list, "measure-cache", func() completionMeasureCache { return completionMeasureCache{} })
 	list.Children(func() {
 		if o.Completion.Loading && len(session.matches) == 0 {
@@ -295,10 +361,82 @@ func renderCompletionList(
 
 		rows := completionRows{
 			state: state, options: o, session: session, palette: palette, tokens: tok,
-			measure: measureCache, font: completionMeasureFont(c), width: popupWidth,
+			measure: measureCache, width: popupWidth,
 			pathIcons: icons.NewFileTypePalette(tok, tok.Text.Muted),
 		}
 		var hoveredKey composercore.ItemKey
+		if virtualize {
+			slots, totalH := buildCompletionVirtualSlots(c, session)
+			visH := state.completionViewportHeight
+			if visH <= 0 {
+				visH = listMaxH
+			}
+			innerH := max(float32(completionRowEstimateHeight), visH-12)
+			activeSlot := -1
+			for si := range slots {
+				if !slots[si].isHeader && slots[si].matchIdx == state.activeIndex {
+					activeSlot = si
+					break
+				}
+			}
+			if state.scrollToActive && activeSlot >= 0 {
+				rowTop := slots[activeSlot].y
+				rowBot := rowTop + slots[activeSlot].height
+				if rowTop < state.completionScroll.Y {
+					state.completionScroll.Y = rowTop
+				} else if rowBot > state.completionScroll.Y+innerH {
+					state.completionScroll.Y = max(0, rowBot-innerH)
+				}
+			}
+			maxScroll := max(float32(0), totalH-innerH)
+			state.completionScroll.Y = min(max(0, state.completionScroll.Y), maxScroll)
+
+			firstVis := 0
+			for firstVis < len(slots) && slots[firstVis].y+slots[firstVis].height < state.completionScroll.Y {
+				firstVis++
+			}
+			lastVis := firstVis
+			viewEnd := state.completionScroll.Y + visH
+			for lastVis+1 < len(slots) && slots[lastVis+1].y <= viewEnd {
+				lastVis++
+			}
+			startSlot := max(0, firstVis-completionVirtualOverscan)
+			endSlot := min(len(slots), lastVis+1+completionVirtualOverscan)
+			if state.scrollToActive && activeSlot >= 0 {
+				if activeSlot < startSlot {
+					startSlot = activeSlot
+				}
+				if activeSlot >= endSlot {
+					endSlot = activeSlot + 1
+				}
+			}
+			if startSlot > 0 {
+				if topH := slots[startSlot].y - completionRowGap; topH > 0 {
+					c.Key("virt-top")
+					ui.Box(c).FillWidth().Height(topH).Shrink(0).AccessHidden(true)
+				}
+			}
+			for si := startSlot; si < endSlot; si++ {
+				slot := slots[si]
+				if slot.isHeader {
+					renderGroupCaption(c, slot.catKey, session.categories, slot.topSpace, tok)
+					continue
+				}
+				if rows.render(c, slot.matchIdx) {
+					hoveredKey = session.matches[slot.matchIdx].rowKey
+				}
+			}
+			if endSlot < len(slots) && endSlot > 0 {
+				lastBottom := slots[endSlot-1].y + slots[endSlot-1].height
+				if botH := totalH - lastBottom - completionRowGap; botH > 0 {
+					c.Key("virt-bottom")
+					ui.Box(c).FillWidth().Height(botH).Shrink(0).AccessHidden(true)
+				}
+			}
+			state.lastHoveredKey = hoveredKey
+			return
+		}
+
 		lastGroup := ""
 		for i := range session.matches {
 			m := &session.matches[i]

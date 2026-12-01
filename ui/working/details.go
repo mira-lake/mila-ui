@@ -421,7 +421,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 			}
 			sec.Children(func() {
 				if showGroupChrome && g.title != "" {
-					ui.Text(c, g.title).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(c.Theme().TextMuted).Padding(2, 0, 2, 0)
+					ui.Text(c, g.title).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Text.Muted).Padding(2, 0, 2, 0)
 				}
 				listLabel := title
 				if g.title != "" {
@@ -433,11 +433,11 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		if s.RequestCount != "" || s.SpeedBasis != "" {
 			ui.Column(c).FillWidth().Gap(theme.SpaceInline).Children(func() {
 				if s.RequestCount != "" {
-					ui.Text(c, i18n.Text(c, "metricsRequests", map[string]any{"count": s.RequestCount})).FontSize(tok.Typography.Caption).TextColor(c.Theme().TextMuted).Selectable()
+					ui.Text(c, i18n.Text(c, "metricsRequests", map[string]any{"count": s.RequestCount})).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Selectable()
 				}
 				if s.SpeedBasis != "" {
 					ui.Collapsible(c, i18n.Text(c, "metricsSpeedBasis", nil), basisOpen, func() {
-						ui.Text(c, s.SpeedBasis).FontSize(tok.Typography.Caption).TextColor(c.Theme().TextMuted).Selectable()
+						ui.Text(c, s.SpeedBasis).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Selectable()
 					})
 				}
 			})
@@ -474,9 +474,9 @@ func metricsDetailButton(c *ui.Context, open *bool, compact bool, width float32,
 			Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: reduceMotion,
 		}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize).
 			Padding(0).Label(label).Tooltip(label)
-		fg := c.Theme().TextMuted
+		fg := tok.Text.Muted
 		if b.Hovered() || b.Pressed() || *open {
-			fg = c.Theme().Text
+			fg = tok.Text.Primary
 		}
 		b.Children(func() {
 			ui.Icon(c, icons.Info()).Size(13, 13).TextColor(fg).AccessHidden(true)
@@ -490,9 +490,9 @@ func metricsDetailButton(c *ui.Context, open *bool, compact bool, width float32,
 		Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
 	}).Width(width).Shrink(0).Padding(0, 6).FontSize(tok.Typography.Caption).FontWeight(400)
 	if b.Hovered() || b.Pressed() || *open {
-		b.TextColor(c.Theme().Text)
+		b.TextColor(tok.Text.Primary)
 	} else {
-		b.TextColor(c.Theme().TextMuted)
+		b.TextColor(tok.Text.Muted)
 	}
 	return b.OnClick(func() { *open = !*open })
 }

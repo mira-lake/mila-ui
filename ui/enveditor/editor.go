@@ -67,8 +67,8 @@ type sectionKey struct {
 // synchronized, leaving unrelated selection, composition and undo intact.
 // Returned layout is valid only during this build.
 func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
-	styleTokens := theme.TokensOf(c)
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(styleTokens.Radius.Card).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
+	tok := theme.TokensOf(c)
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(tok.Radius.Card).Background(tok.Surface.Canvas).Border(1, tok.Border.Base).Disabled(o.Disabled)
 	mount.Bind(c, root, "env-owner", s, (*State).retire)
 	source := s.sync(c, values)
 	lateDisabled := ui.Local(root, "env-disabled", func() bool { return false })
@@ -108,7 +108,6 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			o.OnChange(next)
 		}
 	}
-	tok := theme.TokensOf(c)
 	export := ui.Local(root, "env-export", func() draftExport { return draftExport{} })
 	if o.Environment && idsOK {
 		export.prepare(source, values)
@@ -121,10 +120,10 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		header.Draw(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, lateDisabled) }).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 				if o.Title != "" {
-					ui.Text(c, o.Title).FontSize(styleTokens.Typography.Body).FontWeight(600)
+					ui.Text(c, o.Title).FontSize(tok.Typography.Body).FontWeight(600)
 				}
 				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(styleTokens.Typography.Caption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, o.Description).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 				}
 			})
 			if o.Environment {
@@ -150,7 +149,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				ui.Row(c.Key("copy-actions")).AlignItems(ui.Center).Gap(8).Wrap().Shrink(0).Children(func() {
 					if blockedHint != "" {
 						c.Key("copy-hint")
-						ui.Text(c, blockedHint).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+						ui.Text(c, blockedHint).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 					}
 					copySlot := ui.Box(c.Key("copy-slot")).Shrink(0)
 					if blockedHint != "" {
@@ -202,7 +201,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				}
 				keyInvalid, valueInvalid := code != "" && code != "text", code == "text"
 				c.Key(id)
-				ui.Column(c).FillWidth().MinWidth(0).Gap(5).Padding(8, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(5).Padding(8, 16).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 						label := fmt.Sprintf("%s %d", text("Key"), i+1)
 						c.Key("key-slot")
@@ -220,7 +219,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							c.Key("value")
 							// Short values stay compact; long or multiline values grow to
 							// three lines, then scroll without changing native identity.
-							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(styleTokens.Typography.Body).LineHeight(1.4).
+							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(tok.Typography.Body).LineHeight(1.4).
 								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).Bind(&r.valueHandle).
 								OnChange(edit)
 							if valueInvalid && !valueEditor.IsDisabled() {
@@ -243,7 +242,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					})
 					if code != "" {
 						c.Key("problem")
-						message := ui.Text(c, text(problemLabel(code))).FontSize(styleTokens.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+						message := ui.Text(c, text(problemLabel(code))).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 						target := r.keyHandle
 						if valueInvalid {
 							target = r.valueHandle
@@ -258,7 +257,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			importPanel(c, s, values, tok, emit)
 		}
 		c.Key(sectionKey{s, "footer"})
-		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
 			c.Key("add")
 			button.Button(c, text("Add"), button.Options{Icon: icons.Plus(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.add).OnClick(func() {
 				next, _, ok := s.proposal(values, "")
@@ -320,10 +319,10 @@ func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, e
 		s.pendingImport = nil
 		s.paste.Focus(c)
 	}
-	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border)
+	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base)
 	panel.Children(func() {
 		ui.Text(c, text("PasteTitle")).FontSize(tok.Typography.Body).FontWeight(500)
-		ui.Text(c, text("PasteHelp")).FontSize(tok.Typography.Caption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, text("PasteHelp")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		c.Key("paste-text")
 		editor := textarea.TextArea(c, &s.pasteText, textarea.Options{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
 			OnChange(func() { s.importError = "" })

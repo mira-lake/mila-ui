@@ -422,3 +422,32 @@ func TestFocusRailCustomBlockReplacementAndHostKeyIsolation(t *testing.T) {
 		t.Fatal("FocusRail failed with custom replacing block using 'focus-block' key")
 	}
 }
+
+func TestFocusRailSubHalfDipViewportDoesNotLoopInvalidate(t *testing.T) {
+	var state markdownui.State
+	height := float32(200.0)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		markdownui.MarkdownReader(c.Key("subdip"), &state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+			Height:       height,
+			FocusRail:    true,
+			ReduceMotion: true,
+		})
+	}, 480, 260)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := state.FocusRailBlock(); !ok {
+		t.Fatal("expected active focus rail block")
+	}
+	if tt.FramePending() {
+		t.Fatal("expected settled focus rail without pending frames")
+	}
+
+	// Perturb height by a sub-0.5 DIP fractional delta and verify paint settles without looping.
+	height = 200.25
+	tt.Frame()
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("sub-0.5 DIP height delta caused an infinite invalidate loop")
+	}
+}

@@ -18,33 +18,20 @@ func bindEditorKeys(ed ui.Element, pending *enterBatch, popupOpen *bool, key fun
 	if ed.IsDisabled() {
 		return
 	}
-	marked := ed.Composing()
-	source := ui.Local(ed, "path-editor-edit-source", func() pathEditSource { return pathEditSource{} })
-	// Some input methods end the mark just before delivering their commit.
-	endedCompose := false
-	preedit := overlay.TrackPreeditOn(ed, ed, func(ev ui.InputEvent, nextMarked bool) {
+	popupOpenAtText := ui.Local(ed, "path-editor-popup-open", func() bool { return false })
+	editSource := overlay.TrackEditSourceOn(ed, ed, func(ev ui.InputEvent, _ bool, directChar bool) {
 		switch ev.Kind {
 		case ui.InputText:
-			source.pasted = false
-			source.typed = !marked && !endedCompose && len(ev.Text) == 1 && (popupOpen == nil || *popupOpen)
-			endedCompose = false
-		case ui.InputCommand:
-			endedCompose = false
-			source.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
-			source.typed = false
-		case ui.InputKeyDown:
-			endedCompose = false
-			source.pasted = source.pasted || ev.Mods == ui.Cmd && ev.Key == ui.KeyV
-		case ui.InputCompose:
-			endedCompose = !nextMarked && (marked || endedCompose)
-			source.typed = false
+			*popupOpenAtText = directChar && (popupOpen == nil || *popupOpen)
+		case ui.InputCommand, ui.InputCompose:
+			*popupOpenAtText = false
 		}
-		marked = nextMarked
 	})
+	preedit := editSource.Preedit()
 	if edit != nil {
 		ed.OnChange(func() {
-			allowDrill := source.typed && !source.pasted && !preedit.Marked()
-			*source = pathEditSource{}
+			allowDrill := editSource.ConsumeDirectChar() && *popupOpenAtText
+			*popupOpenAtText = false
 			edit(allowDrill)
 		})
 	}
@@ -71,11 +58,6 @@ func bindEditorKeys(ed ui.Element, pending *enterBatch, popupOpen *bool, key fun
 			submit()
 		}
 	})
-}
-
-type pathEditSource struct {
-	typed  bool
-	pasted bool
 }
 
 // Native submit notices coalesce within an input batch. Any ordinary Enter

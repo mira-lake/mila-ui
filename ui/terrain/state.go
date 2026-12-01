@@ -52,6 +52,9 @@ type terrainWeek struct {
 // Missing coordinates remain unknown; an explicit zero is a known zero.
 // Repeating the adopted week in any order preserves its totals and camera.
 func (s *ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) error {
+	if s == nil {
+		return nil
+	}
 	for i, label := range days {
 		if label == "" {
 			return fmt.Errorf("terrain day %d needs a label", i)
@@ -135,11 +138,16 @@ func topHours(slots *[168]TerrainHour) (peaks [3]TerrainHour) {
 }
 
 // Summary returns known-only totals from the last accepted snapshot.
-func (s *ActivityTerrainState) Summary() TerrainSummary { return s.summary }
+func (s *ActivityTerrainState) Summary() TerrainSummary {
+	if s == nil {
+		return TerrainSummary{}
+	}
+	return s.summary
+}
 
 // Hour returns a copy of a known hour. Omitted or out-of-range hours return false.
 func (s *ActivityTerrainState) Hour(day, hour int) (TerrainHour, bool) {
-	if day < 0 || day > 6 || hour < 0 || hour > 23 {
+	if s == nil || day < 0 || day > 6 || hour < 0 || hour > 23 {
 		return TerrainHour{}, false
 	}
 	i := day*24 + hour

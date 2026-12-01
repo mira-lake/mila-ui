@@ -340,8 +340,13 @@ func (f *focusRailState) renderOverlay(c *ui.Context, rootHandle *ui.Handle, scr
 			// On official builds without AfterLayout, detect post-layout block
 			// or viewport geometry drift during paint and schedule one refresh.
 			rootRect := rootHandle.Bounds(c)
-			if f.geometryDrifted(c, rootRect) || (boundedHeight > 0 && isFiniteRect(r) && r.H > 0 && r.H != f.lastVpH) {
+			vpH := finiteNonNegative(scroll.Bounds(c).H)
+			vpDrift := boundedHeight > 0 && vpH > 0 && math.Abs(float64(vpH-f.lastVpH)) > 0.5
+			if f.geometryDrifted(c, rootRect) || vpDrift {
 				f.signature = rootRect
+				if vpDrift {
+					f.lastVpH = vpH
+				}
 				services.Invalidate()
 			}
 		}

@@ -12,6 +12,41 @@ import (
 type contentGeometry struct {
 	width, height float32
 	preview       textPreview
+	lineFont      ui.Font
+	lineHeight    float32
+	lineValid     bool
+	labelFont     ui.Font
+	moreLabel     string
+	lessLabel     string
+	moreWidth     float32
+	lessWidth     float32
+	labelValid    bool
+}
+
+func (g *contentGeometry) measureLineHeight(font ui.Font) float32 {
+	if g.lineValid && g.lineFont == font {
+		return g.lineHeight
+	}
+	_, lh := ui.ShapeText("M", font, 0).Size()
+	g.lineFont = font
+	g.lineHeight = lh
+	g.lineValid = true
+	return lh
+}
+
+func (g *contentGeometry) measureToggleLabels(font ui.Font, more, less string) (moreWidth, lessWidth float32) {
+	if g.labelValid && g.labelFont == font && g.moreLabel == more && g.lessLabel == less {
+		return g.moreWidth, g.lessWidth
+	}
+	mw, _ := ui.ShapeText(more, font, 0).Size()
+	lw, _ := ui.ShapeText(less, font, 0).Size()
+	g.labelFont = font
+	g.moreLabel = more
+	g.lessLabel = less
+	g.moreWidth = mw
+	g.lessWidth = lw
+	g.labelValid = true
+	return mw, lw
 }
 
 // messageContent clips the combined message, including attachment controls.
@@ -58,7 +93,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 		// Attachments have no text line count. Use the same typography's line
 		// height as a shared reading-height budget for the complete message.
 		font := ui.Font{Family: tok.Typography.ReadingFont, Size: readingSize(o, tok.Typography), LineHeight: theme.LineHeightBody, Lang: c.Locale()}
-		_, lineHeight := ui.ShapeText("M", font, 0).Size()
+		lineHeight := state.measureLineHeight(font)
 		limit := float32(lines) * lineHeight
 		full := bounds.H
 		overflow := o.PreviewLines >= 0 && full > limit+.5
@@ -134,8 +169,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 		// otherwise geometry changes would jump the height transition to its end.
 		font.Family = tok.Typography.UIFont
 		font.Size = tok.Typography.Label
-		moreWidth, _ := ui.ShapeText(more, font, 0).Size()
-		lessWidth, _ := ui.ShapeText(less, font, 0).Size()
+		moreWidth, lessWidth := state.measureToggleLabels(font, more, less)
 		c.Key("disclosure")
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			c.Key("toggle")

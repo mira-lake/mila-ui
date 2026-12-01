@@ -11,7 +11,6 @@ import (
 )
 
 func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dirRowHook, indentClicked, indentDouble bool) {
-	styleTokens := theme.TokensOf(c)
 	m, o, tok := v.m, v.o, v.tok
 	n, row := m.index[key], m.Rows[key]
 	missing := n == nil
@@ -39,9 +38,9 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				v.nameEditor(c)
 				if docked {
-					ui.Text(c, key.Ref.Path).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
+					ui.Text(c, key.Ref.Path).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
 					if missing {
-						ui.Text(c, fileTreeText(c, "Missing")).FontSize(styleTokens.Typography.Caption).TextColor(tok.Status.Danger.Text)
+						ui.Text(c, fileTreeText(c, "Missing")).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text)
 					}
 				}
 			})
@@ -63,12 +62,12 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 				} else {
 					label = ui.RichText(c, fileTreeSpans(row.Label, m.query, tok.Selection.TextSurface)...)
 				}
-				label.FontSize(styleTokens.Typography.Body).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
+				label.FontSize(tok.Typography.Body).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
 				if m.query != "" && !n.Directory {
-					ui.RichText(c, fileTreeSpans(pathcore.LiteralDir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
+					ui.RichText(c, fileTreeSpans(pathcore.LiteralDir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
 				}
 				if n.Error != "" {
-					ui.Text(c, n.Error).FontSize(styleTokens.Typography.Caption).TextColor(tok.Status.Danger.Text).FillWidth()
+					ui.Text(c, n.Error).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).FillWidth()
 				}
 			})
 		}
@@ -141,7 +140,6 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 }
 
 func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
-	styleTokens := theme.TokensOf(c)
 	o, tok := v.o, v.tok
 	retry := n.Directory && n.Error != "" && o.Read != nil
 	readState := n.Loading || retry || n.Directory && (!n.Loaded || n.Partial)
@@ -202,14 +200,14 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
 			if !n.Loaded {
 				key = "Unloaded"
 			}
-			ui.Text(c, fileTreeText(c, key)).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
+			ui.Text(c, fileTreeText(c, key)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 		}
 		if n.ReadOnly {
 			slot(func() { ui.Icon(c, icons.Lock()).Size(12, 12).Label(fileTreeText(c, "ReadOnly")) })
 		}
 		if n.Status != "" {
 			slot(func() {
-				ui.Text(c, n.Status).Font(styleTokens.Typography.MonoFont).FontSize(styleTokens.Typography.Caption).FontWeight(500).
+				ui.Text(c, n.Status).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(500).
 					TextColor(fileTreeTone(tok, n.StatusTone)).SingleLine().Tooltip(n.StatusLabel).Label(n.StatusLabel)
 			})
 		}

@@ -301,11 +301,11 @@ func todoList(c *ui.Context, o TodoOptions, title string, rowPad float32) ui.Ele
 	tok := theme.TokensOf(c)
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 		if o.Loading {
-			ui.Text(c, i18n.Text(c, "todoUpdating", nil)).FontSize(tok.Typography.Caption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(4, 0, 8, 0)
+			ui.Text(c, i18n.Text(c, "todoUpdating", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus).Padding(4, 0, 8, 0)
 		}
 		ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleList).Label(title).Children(func() {
 			if len(o.Items) == 0 && !o.Loading {
-				ui.Text(c, i18n.Text(c, "todoEmpty", nil)).FontSize(tok.Typography.Body).TextColor(c.Theme().TextMuted).Padding(12, 0)
+				ui.Text(c, i18n.Text(c, "todoEmpty", nil)).FontSize(tok.Typography.Body).TextColor(tok.Text.Muted).Padding(12, 0)
 			}
 			for _, item := range o.Items {
 				c.Key(item.ID)
@@ -347,14 +347,14 @@ func todoRow(c *ui.Context, item TodoItem, reduced bool, rowPad float32) {
 			label := ui.Text(c, text).FontSize(tok.Typography.Body).LineHeight(1.55).MinWidth(0)
 			switch item.Status {
 			case TodoCompleted:
-				label.TextColor(c.Theme().TextMuted).Strikethrough()
+				label.TextColor(tok.Text.Muted).Strikethrough()
 			case TodoInProgress:
 				label.FontWeight(500)
 			default:
-				label.TextColor(c.Theme().TextMuted)
+				label.TextColor(tok.Text.Muted)
 			}
 			if item.Detail != "" {
-				ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.55).TextColor(c.Theme().TextMuted)
+				ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.55).TextColor(tok.Text.Muted)
 			}
 		})
 	})

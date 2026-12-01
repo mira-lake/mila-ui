@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -96,7 +97,7 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 			switch {
 			case snap.busy:
 				disabled := availability.disabledAtPaint(c)
-				paintSlideBusyOrbital(p, thumbCX, thumbCY, glyphSize*0.52, glyphColor, pNow, snap.reduced || disabled)
+				paintSlideBusyOrbital(c, p, thumbCX, thumbCY, glyphSize*0.52, glyphColor, pNow, snap.reduced || disabled, snap.busyPace)
 			case snap.done:
 				p.Icon(snap.confirmedIcon, glyphRect, glyphColor)
 			case snap.armed:
@@ -113,20 +114,21 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 	})
 }
 
-func paintSlideBusyOrbital(p *ui.Painter, cx, cy, radius float32, color ui.Color, now time.Time, reduced bool) {
+func paintSlideBusyOrbital(c *ui.Context, p *ui.Painter, cx, cy, radius float32, color ui.Color, now time.Time, reduced bool, pace motion.FramePace) {
 	if radius <= 1 {
 		return
 	}
 	ringRect := ui.Rect{X: cx - radius, Y: cy - radius, W: radius * 2, H: radius * 2}
 	outer := radius + 1.1 // Half the orbital stroke extends beyond the path.
-	if !paintutil.VisibleOverlap(ui.Rect{X: cx - outer, Y: cy - outer, W: 2 * outer, H: 2 * outer}, p.Visible()) {
+	outerRect := ui.Rect{X: cx - outer, Y: cy - outer, W: 2 * outer, H: 2 * outer}
+	if !paintutil.VisibleOverlap(outerRect, p.Visible()) {
 		return
 	}
 	if reduced {
 		p.StrokeDashed(ringRect, color, radius, 2)
 		return
 	}
-	// Paint-driven rotation advances at ~30fps only while visible, with zero view rebuilds.
+	// Paint-driven rotation advances via motion cadence only while active and visible.
 	startAngle := paintutil.CyclePhase(now, slideBusyPeriod) * 2 * math.Pi
 	const sweep = 1.45 * math.Pi
 	const segs = 18
@@ -142,5 +144,7 @@ func paintSlideBusyOrbital(p *ui.Painter, cx, cy, radius float32, color ui.Color
 		}
 	}
 	p.StrokePath(&path, 2.2, color)
-	p.After(slideBusyFrameStep)
+	if paintutil.PaintActive(c, outerRect, p.Visible()) {
+		motion.RequestFrame(p, pace)
+	}
 }

@@ -10,6 +10,9 @@ import (
 // reflects its eligible children's checks. A branch with unknown children
 // keeps its own check. It returns ui.CheckOff for an unknown ID.
 func (s *State) CheckState(id string) ui.CheckState {
+	if s == nil {
+		return ui.CheckOff
+	}
 	if n := s.nodes[id]; n != nil {
 		return n.check
 	}
@@ -20,40 +23,74 @@ func (s *State) CheckState(id string) ui.CheckState {
 // enabled branches with unknown children. It returns ui.CheckMixed for a
 // partial selection and ui.CheckOff if none are checked.
 func (s *State) AllCheckState() ui.CheckState {
+	if s == nil {
+		return ui.CheckOff
+	}
 	return aggregateCheck(len(s.leafIDs)+len(s.pendingIDs), s.eligibleTotal)
 }
 
 // CheckedLeafIDs returns a copy of the checked, enabled leaf IDs in snapshot
 // order, including leaves in collapsed branches.
-func (s *State) CheckedLeafIDs() []string { return slices.Clone(s.leafIDs) }
+func (s *State) CheckedLeafIDs() []string {
+	if s == nil {
+		return nil
+	}
+	return slices.Clone(s.leafIDs)
+}
 
 // CheckedLeafCount counts checked, enabled leaves, including those in collapsed branches.
-func (s *State) CheckedLeafCount() int { return len(s.leafIDs) }
+func (s *State) CheckedLeafCount() int {
+	if s == nil {
+		return 0
+	}
+	return len(s.leafIDs)
+}
 
 // PendingBranchCount counts checked, enabled branches whose children are still
 // unknown, whether or not a load is in progress.
-func (s *State) PendingBranchCount() int { return len(s.pendingIDs) }
+func (s *State) PendingBranchCount() int {
+	if s == nil {
+		return 0
+	}
+	return len(s.pendingIDs)
+}
 
 // PendingBranchIDs returns a copy of the IDs of checked, enabled branches
 // whose children are still unknown, in snapshot order.
-func (s *State) PendingBranchIDs() []string { return slices.Clone(s.pendingIDs) }
+func (s *State) PendingBranchIDs() []string {
+	if s == nil {
+		return nil
+	}
+	return slices.Clone(s.pendingIDs)
+}
 
 // CanSelect reports whether the subtree rooted at id contains an enabled leaf
 // or an enabled branch with unknown children. It returns false after Close.
 func (s *State) CanSelect(id string) bool {
+	if s == nil {
+		return false
+	}
 	n := s.nodes[id]
 	return !s.closed && n != nil && n.eligible > 0
 }
 
 // HasSelectableRows reports whether any row in the tree can be checked,
 // including rows under collapsed branches. It returns false after Close.
-func (s *State) HasSelectableRows() bool { return !s.closed && s.eligibleTotal > 0 }
+func (s *State) HasSelectableRows() bool {
+	if s == nil {
+		return false
+	}
+	return !s.closed && s.eligibleTotal > 0
+}
 
 // SetChecked checks or unchecks selectable rows in the subtree rooted at id,
 // skipping disabled rows and their descendants. When a checked branch receives
 // children, its selectable descendants inherit the check. Calls for unknown
 // IDs or after Close have no effect.
 func (s *State) SetChecked(id string, on bool) {
+	if s == nil {
+		return
+	}
 	if !s.closed && s.setSubtree(id, checkValue(on)) {
 		s.recheck()
 	}
@@ -63,6 +100,9 @@ func (s *State) SetChecked(id string, on bool) {
 // of collapsed branches and branches with unknown children. It has no effect
 // after Close.
 func (s *State) SetAllChecked(on bool) {
+	if s == nil {
+		return
+	}
 	value := checkValue(on)
 	if !s.HasSelectableRows() || s.AllCheckState() == value {
 		return

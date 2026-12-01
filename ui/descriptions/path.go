@@ -36,7 +36,7 @@ func PathValue(c *ui.Context, value string, o PathValueOptions) ui.Element {
 	}
 	box := ui.Box(c).FillWidth().MinWidth(0).Height(size * 1.5).Clip().Role(ui.RoleText).Label(value).Tooltip(value)
 	fit := ui.Local(box, "path-fit", func() pathFit { return pathFit{width: -1} })
-	font, color := c.Theme().Font, c.Theme().Text
+	font, color := tok.Typography.UIFont, tok.Text.Primary
 	locale, rtl := c.Locale(), c.Direction() == ui.RightToLeft
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
 		span := ui.Span{Font: font, Size: size, Color: color}

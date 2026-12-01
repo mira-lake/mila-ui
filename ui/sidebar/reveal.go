@@ -1,7 +1,6 @@
 package sidebar
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -91,13 +90,13 @@ func (r *sidebarReveal) haltOwnGlide(scroll *ui.ScrollState, atY float32) {
 	}
 }
 
-func (r *sidebarReveal) prepare(c *ui.Context, selectedID string, epoch uint64, scroll *ui.ScrollState, committedScrollY float32) {
+func (r *sidebarReveal) prepare(c *ui.Context, selectedID string, epoch uint64, scroll *ui.ScrollState, committedScrollY float32, reduced bool) {
 	if scroll == nil || (r.glideOwner == scroll && !scroll.Scrolling()) {
 		r.glideOwner = nil
 	}
-	// If system ReduceMotion turned on while our own smooth glide is running,
+	// If ReduceMotion turned on while our own smooth glide is running,
 	// retarget to the same destination so MyGo snaps immediately.
-	if r.ownsGlide(scroll) && motion.Reduced(c, false) {
+	if r.ownsGlide(scroll) && reduced {
 		scroll.ScrollTo(scroll.X, r.glideTargetY, revealScrollAnimation)
 		r.glideOwner = nil
 	}
@@ -158,7 +157,7 @@ func (r *sidebarReveal) arm(selectedID string, instant bool, scroll *ui.ScrollSt
 	r.retries = 0
 }
 
-func (r *sidebarReveal) finish(c *ui.Context, selectedID string, rendered bool, scroll *ui.ScrollState, committedScrollY float32) {
+func (r *sidebarReveal) finish(c *ui.Context, selectedID string, rendered bool, scroll *ui.ScrollState, committedScrollY float32, reduced bool) {
 	if r.pendingID == "" || r.pendingID != selectedID || scroll == nil {
 		return
 	}
@@ -208,12 +207,12 @@ func (r *sidebarReveal) finish(c *ui.Context, selectedID string, rendered bool, 
 	}
 	if nextY, move := revealTargetY(viewport, row, committedScrollY, scroll.MaxY); move {
 		switch {
-		case (motion.Reduced(c, r.instant)) && !scroll.Scrolling():
+		case (reduced || r.instant) && !scroll.Scrolling():
 			scroll.Y = nextY
 			if r.glideOwner == scroll {
 				r.glideOwner = nil
 			}
-		case motion.Reduced(c, false):
+		case reduced:
 			scroll.ScrollTo(scroll.X, nextY, revealScrollAnimation)
 			if r.glideOwner == scroll {
 				r.glideOwner = nil

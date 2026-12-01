@@ -46,10 +46,38 @@ func (s *ToolGroupState) Includes(id, category string) bool {
 	return s.filter == "" || s.filter == category || s.temporary[id]
 }
 
-func toolGroupNameWidth(c *ui.Context, label string) float32 {
-	tok := theme.TokensOf(c)
-	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: tok.Typography.Label, Weight: 600})
-	return float32(math.Ceil(float64(w))) + 2
+type toolGroupNameWidthKey struct {
+	label     string
+	font      string
+	labelSize float32
+	locale    string
+}
+
+type toolGroupNameWidthCache struct {
+	valid bool
+	key   toolGroupNameWidthKey
+	width float32
+}
+
+func toolGroupNameWidth(c *ui.Context, owner ui.Element, tok theme.Tokens, label string) float32 {
+	key := toolGroupNameWidthKey{
+		label:     label,
+		font:      c.Theme().Font,
+		labelSize: tok.Typography.Label,
+		locale:    c.Locale(),
+	}
+	cache := ui.Local(owner, "tool-group-name-width", func() toolGroupNameWidthCache { return toolGroupNameWidthCache{} })
+	if cache != nil && cache.valid && cache.key == key {
+		return cache.width
+	}
+	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: key.font, Size: key.labelSize, Weight: 600})
+	width := float32(math.Ceil(float64(w))) + 2
+	if cache != nil {
+		cache.valid = true
+		cache.key = key
+		cache.width = width
+	}
+	return width
 }
 
 var toolGroupPriorityBuckets = [...]ToolGroupFilterPriority{

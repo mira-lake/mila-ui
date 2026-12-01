@@ -148,7 +148,7 @@ func (s *State) indexTreeRows(rows []TreeTableRow, parent string, inheritCheck b
 // open/check IDs survive; omitted IDs and in-flight loads do not. Call after
 // source values used by Compare change, even if hierarchy is unchanged.
 func (s *State) ReplaceRows(rows []TreeTableRow) error {
-	if s.closed {
+	if s == nil || s.closed {
 		return ErrTreeTableClosed
 	}
 	nodes := make(map[string]*treeTableNode, len(rows))
@@ -168,6 +168,9 @@ func (s *State) branch(id string) bool {
 
 // IsExpanded reports whether id is marked expanded, even if an ancestor is collapsed.
 func (s *State) IsExpanded(id string) bool {
+	if s == nil {
+		return false
+	}
 	outline := s.activeOutline()
 	return outline != nil && outline.Open.Has(treeTableKey{row: s.nodes[id]})
 }
@@ -175,6 +178,9 @@ func (s *State) IsExpanded(id string) bool {
 // Label returns the row's label, or its ID if no label was supplied.
 // It returns an empty string for an unknown ID.
 func (s *State) Label(id string) string {
+	if s == nil {
+		return ""
+	}
 	if n := s.nodes[id]; n != nil {
 		return n.label
 	}
@@ -183,20 +189,32 @@ func (s *State) Label(id string) string {
 
 // HasChildren reports whether id has known children or names a branch whose
 // children are still unknown. It returns false for a leaf or an unknown ID.
-func (s *State) HasChildren(id string) bool { return s.branch(id) }
+func (s *State) HasChildren(id string) bool {
+	if s == nil {
+		return false
+	}
+	return s.branch(id)
+}
 
 // LoadState returns the row's child-loading status, including refreshes of
 // known children. It returns TreeTableReady for an unknown ID.
 func (s *State) LoadState(id string) TreeTableLoadState {
+	if s == nil {
+		return TreeTableReady
+	}
 	if n := s.nodes[id]; n != nil {
 		return n.status
 	}
 	return TreeTableReady
 }
 
-// LoadError returns the row's child-load error message, or an empty string
-// if there is no recorded error for id. Starting another load clears the message.
+// LoadError returns the current failure message for a row in TreeTableError,
+// or an empty string if there is no recorded error for id. Starting another
+// load clears the message.
 func (s *State) LoadError(id string) string {
+	if s == nil {
+		return ""
+	}
 	if n := s.nodes[id]; n != nil {
 		return n.message
 	}
@@ -206,6 +224,9 @@ func (s *State) LoadError(id string) string {
 // RequestChildren begins or refreshes one branch without discarding old rows.
 // Dispatch the returned request through the owning host, then ReceiveChildren.
 func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
+	if s == nil {
+		return TreeTableRequest{}, false
+	}
 	n := s.nodes[id]
 	if s.closed || n == nil || n.status == TreeTableLoading || !s.branch(id) {
 		return TreeTableRequest{}, false
@@ -221,6 +242,9 @@ func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
 // ReceiveChildren adopts one reply on the original UI thread. Failed reads keep
 // existing children. Invalid snapshots fail visibly and preserve the old tree.
 func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadErr error) error {
+	if s == nil {
+		return ErrTreeTableStaleRequest
+	}
 	n := s.nodes[req.ID]
 	if s.closed || req.owner != s || req.Token == 0 || n == nil || n.request != req.Token || n.status != TreeTableLoading {
 		return ErrTreeTableStaleRequest
@@ -377,6 +401,9 @@ func (s *State) currentKey() (treeTableKey, bool) {
 
 // CurrentID is the focused/current native row, independent of checkbox selection.
 func (s *State) CurrentID() string {
+	if s == nil {
+		return ""
+	}
 	key, ok := s.currentKey()
 	if !ok || key.notice {
 		return ""
@@ -386,7 +413,7 @@ func (s *State) CurrentID() string {
 
 // SetExpanded changes presentation only; it does not start host I/O.
 func (s *State) SetExpanded(id string, open bool) {
-	if s.closed || !s.branch(id) {
+	if s == nil || s.closed || !s.branch(id) {
 		return
 	}
 	key := treeTableKey{row: s.nodes[id]}
@@ -518,7 +545,7 @@ func (s *State) syncKnownOpen(open ui.Selection[treeTableKey]) {
 
 // ExpandLoaded opens known branches without fetching unknown descendants.
 func (s *State) ExpandLoaded() {
-	if s.closed {
+	if s == nil || s.closed {
 		return
 	}
 	for _, n := range s.nodes {
@@ -531,7 +558,7 @@ func (s *State) ExpandLoaded() {
 // CollapseAll collapses every branch, including nested branches, and preserves
 // checkbox selection. It has no effect after Close.
 func (s *State) CollapseAll() {
-	if s.closed || s.outline == nil {
+	if s == nil || s.closed || s.outline == nil {
 		return
 	}
 	for _, id := range s.roots {
@@ -549,7 +576,7 @@ func (s *State) CollapseAll() {
 // ReplaceRows then returns ErrTreeTableClosed and ReceiveChildren returns
 // ErrTreeTableStaleRequest. The last rows and checkbox states remain readable.
 func (s *State) Close() {
-	if s.closed {
+	if s == nil || s.closed {
 		return
 	}
 	s.closed = true

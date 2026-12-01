@@ -464,34 +464,19 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 
 	// Observe on the wrapper so OnEditor keeps the field's input hook.
 	now := c.Now()
-	type pathEditSource struct {
-		edit   folderEdit
-		pasted bool
-	}
-	source := ui.Local(editor, "path-editor-edit-source", func() pathEditSource { return pathEditSource{} })
+	pendingEdit := ui.Local(editor, "path-editor-folder-edit", func() folderEdit { return folderEdit{} })
 	var session completionSession
-	wasMarked := marked
-	// Some input methods end the mark just before delivering their commit.
-	endedCompose := false
-	preedit := overlay.TrackPreeditOn(editor, editorWrap, func(ev ui.InputEvent, nextMarked bool) {
+	editSource := overlay.TrackEditSourceOn(editor, editorWrap, func(ev ui.InputEvent, _ bool, directChar bool) {
 		switch ev.Kind {
 		case ui.InputText:
-			source.pasted = false
-			source.edit = folderEdit{}
-			if !wasMarked && !endedCompose && len(ev.Text) == 1 {
-				source.edit = session.folderEditForTyping(state, o)
+			if directChar {
+				*pendingEdit = session.folderEditForTyping(state, o)
+			} else {
+				*pendingEdit = folderEdit{}
 			}
-			endedCompose = false
-		case ui.InputCommand:
-			endedCompose = false
-			source.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
-			source.edit = folderEdit{}
-		case ui.InputCompose:
-			endedCompose = !nextMarked && (wasMarked || endedCompose)
-			source.edit = folderEdit{}
+		case ui.InputCommand, ui.InputCompose:
+			*pendingEdit = folderEdit{}
 		case ui.InputKeyDown:
-			endedCompose = false
-			source.pasted = source.pasted || ev.Mods == ui.Cmd && ev.Key == ui.KeyV
 			// The field may have been idle since the last build.
 			now = ev.Time
 			if state.inlinePills.suppressHover() {
@@ -502,8 +487,8 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 				svc.Invalidate()
 			}
 		}
-		wasMarked = nextMarked
 	})
+	preedit := editSource.Preedit()
 	editorFocused := editor.Focused() && c.WindowActive()
 	chooserFocused := state.chooserKind != "" && c.WindowActive() && (editorFocused || state.chooserFilterInput.Focused(c) || !state.chooserAutoFocused)
 	armedRefIdx := -1
@@ -516,9 +501,9 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 
 	editor.OnChange(func() {
 		state.clearDraftPreviewImmediate()
-		edit := source.edit
-		allowDrill := edit.before != "" && !source.pasted && !preedit.Marked()
-		*source = pathEditSource{}
+		edit := *pendingEdit
+		*pendingEdit = folderEdit{}
+		allowDrill := editSource.ConsumeDirectChar() && edit.before != ""
 		if allowDrill && !editor.IsDisabled() {
 			edit.drillOnChange(editor, state, o)
 		}

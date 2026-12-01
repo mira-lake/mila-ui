@@ -15,9 +15,8 @@ const (
 	// - slideSweepDuration: 460ms one-shot directional specular sweep on fresh hover/focus entry.
 	slideDetentDuration = 110 * time.Millisecond
 	slideSweepDuration  = 460 * time.Millisecond
-	// The docked orbital turns once per 960ms, sampling at 30fps.
-	slideBusyPeriod    = 960 * time.Millisecond
-	slideBusyFrameStep = time.Second / 30
+	// The docked orbital turns once per 960ms.
+	slideBusyPeriod = 960 * time.Millisecond
 )
 
 var (

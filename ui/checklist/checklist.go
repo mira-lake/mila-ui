@@ -55,17 +55,17 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 						}
 					}
 					ui.Text(c, i18n.Text(c, "checklistSummary", map[string]any{"done": done, "total": len(o.Items)})).
-						FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(c.Theme().TextMuted).MinWidth(0)
+						FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Text.Muted).MinWidth(0)
 				}
 			})
 			if o.Description != "" {
-				ui.Text(c, o.Description).FontSize(tok.Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, o.Description).FontSize(tok.Typography.Body).LineHeight(1.6).TextColor(tok.Text.Muted)
 			}
 		})
 		c.Key("items")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Role(ui.RoleList).Label(title).Children(func() {
 			if len(o.Items) == 0 {
-				ui.Text(c, i18n.Text(c, "checklistEmpty", nil)).TextColor(c.Theme().TextMuted)
+				ui.Text(c, i18n.Text(c, "checklistEmpty", nil)).TextColor(tok.Text.Muted)
 			}
 			for _, item := range o.Items {
 				c.Key(item.ID)
@@ -82,13 +82,13 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 							label := ui.Text(c, item.Title).FontSize(tok.Typography.Body).LineHeight(1.55).MinWidth(0).Grow(1).AccessHidden(true)
 							switch item.State {
 							case statuspkg.StatusDone:
-								label.TextColor(c.Theme().TextMuted).Strikethrough()
+								label.TextColor(tok.Text.Muted).Strikethrough()
 							case statuspkg.StatusRunning:
 								label.FontWeight(500)
 							case statuspkg.StatusFailed:
-								label.TextColor(c.Theme().Danger)
+								label.TextColor(tok.Status.Danger.Text)
 							default:
-								label.TextColor(c.Theme().TextMuted)
+								label.TextColor(tok.Text.Muted)
 							}
 						})
 						if item.ActionLabel != "" {
@@ -105,7 +105,7 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 					if item.Detail != "" {
 						c.Key("detail")
 						status.DescribedBy(ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.6).
-							TextColor(c.Theme().TextMuted).PaddingStart(statuspkg.TaskMarkerSize + theme.SpaceControl))
+							TextColor(tok.Text.Muted).PaddingStart(statuspkg.TaskMarkerSize + theme.SpaceControl))
 					}
 				})
 			}

@@ -162,74 +162,64 @@ type DockOptions struct {
 	OnCollapsedChange func(collapsed bool)
 }
 
-// State holds caller-retained editing and UI state for one composer instance.
-// Retain one State per object and window. A zero-value State is ready to use.
-// Call Close when discarding a State that used default implicit attachments
-// (AttachmentOptions.Enabled with nil Files or ImageViewer) so pending
-// background preparation work and decoded thumbnails are released promptly.
-type State struct {
-	Text          string
-	SendMode      SendMode
-	PlanMode      bool
-	Expanded      bool
-	DockCollapsed bool
-	PinnedActions []string
-
-	draftBox        draftBoxState
-	sendMenuOpen    bool
-	plusMenuOpen    bool
-	execState       ExecutionState
-	editorHandle    ui.Handle
-	editorLines     ui.TextLines
-	editorScroll    ui.ScrollState
-	editorText      string
-	lastEditorText  string
-	pillProj        composercore.PillProjection
-	pillProjKey     pillProjCacheKey
-	pillProjValid   bool
-	wasComposing    bool
-	lastDispCaret   int
-	pendingCut      bool
-	pendingCutStart int
-	pendingCutEnd   int
-	refArchive      []refArchiveEntry
-	inlinePills     inlinePillState
-	hasPendingSel   bool
-	pendingSelStart int
-	pendingSelEnd   int
-	lastSelStart    int
-	lastSelEnd      int
-
+type editorState struct {
+	editorHandle         ui.Handle
+	editorLines          ui.TextLines
+	editorScroll         ui.ScrollState
+	editorText           string
+	lastEditorText       string
+	lastText             string
+	pillProj             composercore.PillProjection
+	pillProjKey          pillProjCacheKey
+	pillProjValid        bool
+	wasComposing         bool
+	lastDispCaret        int
+	pendingCut           bool
+	pendingCutStart      int
+	pendingCutEnd        int
+	refArchive           []refArchiveEntry
+	inlinePills          inlinePillState
+	hasPendingSel        bool
+	pendingSelStart      int
+	pendingSelEnd        int
+	lastSelStart         int
+	lastSelEnd           int
 	shortRefsSeen        bool
 	lastDisableShortRefs bool
 	shortRefSyncNeeded   bool
-	dockDefaultApplied   bool
-	lastDefaultCollapsed bool
+	refs                 []composercore.TrackedRef
+	selectedCommand      *CompletionItem
+	pendingFocusID       string
+	pendingFocusEditor   bool
+}
 
-	lastText            string
-	chooserKind         TriggerKind
-	chooserDraft        string
-	chooserQuery        string
-	chooserFilterInput  ui.Handle
-	chooserAutoFocused  bool
-	refs                []composercore.TrackedRef
-	selectedCommand     *CompletionItem
-	queryCatalog        queryCatalog
-	lastVariants        map[composercore.ItemKey]string
-	activeVariants      map[composercore.ItemKey]string
-	completionOpen      bool
-	completionWasOpen   bool
-	completionDismissed bool
-	dismissedTrigger    triggerSignature
-	lastTrigger         triggerSignature
-	activeIndex         int
-	activeItemKey       composercore.ItemKey
-	activeRowManual     bool
-	returnFolder        string
-	activeCategory      string
-	lastHoveredKey      composercore.ItemKey
-	scrollToActive      bool
+type completionState struct {
+	chooserKind              TriggerKind
+	chooserDraft             string
+	chooserQuery             string
+	chooserFilterInput       ui.Handle
+	chooserAutoFocused       bool
+	queryCatalog             queryCatalog
+	lastVariants             map[composercore.ItemKey]string
+	activeVariants           map[composercore.ItemKey]string
+	completionOpen           bool
+	completionWasOpen        bool
+	completionDismissed      bool
+	dismissedTrigger         triggerSignature
+	lastTrigger              triggerSignature
+	activeIndex              int
+	activeItemKey            composercore.ItemKey
+	activeRowManual          bool
+	returnFolder             string
+	activeCategory           string
+	lastHoveredKey           composercore.ItemKey
+	scrollToActive           bool
+	completionScroll         ui.ScrollState
+	completionViewportHeight float32
+	rankCache                completionRankCache
+}
 
+type attachmentState struct {
 	pastedSnippets      []PastedSnippet
 	nextSnippetID       uint64
 	expandedSnippetID   string
@@ -238,8 +228,6 @@ type State struct {
 	dragActive          bool
 	fileRefDragActive   bool
 	seenDropAnnounceSeq uint64
-	pendingFocusID      string
-	pendingFocusEditor  bool
 	attachmentViewer    *imageviewer.State
 	viewerRequest       imageviewer.Request
 	viewerDraftID       string
@@ -254,8 +242,24 @@ type State struct {
 	nextImageAnchorSeq  int
 	nextFileAnchorSeq   int
 	nextPasteAnchorSeq  int
-	lastEscapeStopAt    time.Time
+	draftAttachments    []QueuedAttachment
+	draftExcludedIDs    map[string]bool
+	nextDraftAttachSeq  uint64
+}
 
+type trayState struct {
+	draftBox             draftBoxState
+	sendMenuOpen         bool
+	plusMenuOpen         bool
+	execState            ExecutionState
+	dockDefaultApplied   bool
+	lastDefaultCollapsed bool
+	dockScopeOpen        bool
+	dockScroll           ui.ScrollState
+	lastEscapeStopAt     time.Time
+}
+
+type orchestrationState struct {
 	orchestration       composercore.OrchestrationQueue
 	activeFiles         *dropzone.State
 	mountedFiles        *dropzone.State
@@ -270,11 +274,26 @@ type State struct {
 	orchDrag            orchDragState
 	orchScroll          ui.ScrollState
 	orchScrollAnchor    orchScrollAnchor
-	draftAttachments    []QueuedAttachment
-	draftExcludedIDs    map[string]bool
-	dockScopeOpen       bool
-	dockScroll          ui.ScrollState
-	nextDraftAttachSeq  uint64
+}
+
+// State holds caller-retained editing and UI state for one composer instance.
+// Retain one State per object and window. A zero-value State is ready to use.
+// Call Close when discarding a State that used default implicit attachments
+// (AttachmentOptions.Enabled with nil Files or ImageViewer) so pending
+// background preparation work and decoded thumbnails are released promptly.
+type State struct {
+	Text          string
+	SendMode      SendMode
+	PlanMode      bool
+	Expanded      bool
+	DockCollapsed bool
+	PinnedActions []string
+
+	editorState
+	completionState
+	attachmentState
+	trayState
+	orchestrationState
 }
 
 // NewState allocates an initialized State ready to pass to Composer.
@@ -626,6 +645,9 @@ func (s *State) resetCompletionPopup() {
 	s.activeVariants = nil
 	s.lastHoveredKey = composercore.ItemKey{}
 	s.scrollToActive = false
+	s.completionScroll = ui.ScrollState{}
+	s.completionViewportHeight = 0
+	s.rankCache.clear()
 }
 
 const escapeStopDoubleWindow = 700 * time.Millisecond

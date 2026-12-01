@@ -141,6 +141,13 @@ type TurnChangesOptions struct {
 	RenderPreview func(*ui.Context, FileChange)
 }
 
+type turnChangesIdentitySig struct {
+	id           string
+	path         string
+	previousPath string
+	kind         FileChangeKind
+}
+
 type turnChangesLocal struct {
 	initialized     bool
 	listWidth       float32
@@ -151,6 +158,52 @@ type turnChangesLocal struct {
 	countHasNumeric bool
 	countWidth      float32
 	countValid      bool
+	identitySigs    []turnChangesIdentitySig
+	identityKeys    []string
+	identityValid   bool
+}
+
+func cachedTurnChangesIdentities(local *turnChangesLocal, files []FileChange) []string {
+	if len(files) == 0 {
+		if local != nil {
+			local.identitySigs = local.identitySigs[:0]
+			local.identityKeys = nil
+			local.identityValid = true
+		}
+		return nil
+	}
+	if local != nil && local.identityValid && len(local.identitySigs) == len(files) {
+		same := true
+		for i, f := range files {
+			sig := local.identitySigs[i]
+			if sig.id != f.ID || sig.path != f.Path || sig.previousPath != f.PreviousPath || sig.kind != f.Kind {
+				same = false
+				break
+			}
+		}
+		if same {
+			return local.identityKeys
+		}
+	}
+	keys := resolveTurnChangesIdentities(files)
+	if local != nil {
+		if cap(local.identitySigs) < len(files) {
+			local.identitySigs = make([]turnChangesIdentitySig, len(files))
+		} else {
+			local.identitySigs = local.identitySigs[:len(files)]
+		}
+		for i, f := range files {
+			local.identitySigs[i] = turnChangesIdentitySig{
+				id:           f.ID,
+				path:         f.Path,
+				previousPath: f.PreviousPath,
+				kind:         f.Kind,
+			}
+		}
+		local.identityKeys = keys
+		local.identityValid = true
+	}
+	return keys
 }
 
 func saturatingAddUint64(a, b uint64) (sum uint64, overflow bool) {
@@ -456,7 +509,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 		if hasOverflow && !showingAll {
 			visibleCount = o.VisibleLimit
 		}
-		allKeys := resolveTurnChangesIdentities(files)
+		allKeys := cachedTurnChangesIdentities(local, files)
 		visibleFiles := files[:visibleCount]
 		visibleKeys := allKeys[:visibleCount]
 

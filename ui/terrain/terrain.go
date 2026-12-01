@@ -49,6 +49,7 @@ type terrainMotion struct {
 	dragTravel             float32
 	pointerX, pointerY     float32
 	pointerKnown           bool
+	scratchPath            ui.Path
 }
 
 func (m *terrainMotion) cancelDrag() {
@@ -167,6 +168,9 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 // Native input capture, shortcuts, buttons, segmented choices and springs remain
 // with MyGo; no WebView, JS engine, timer or host I/O is introduced.
 func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
 	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Role(ui.RoleGroup).Label(o.Label).Busy(o.Loading).Disabled(o.Disabled)
 	m := ui.Local(root, "activity-terrain", func() terrainMotion {
@@ -542,18 +546,18 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 			// MyGo's software scan converter is faster for flat polygons than
 			// inverse-mapping every rectangle pixel. Keep the same geometry.
 			floor := terrainFloorPoints(projection, -3.5, 3.5)
-			shadow := terrainPath(floor, 0, 4)
-			p.FillPath(&shadow, tok.Shadow.Subtle.Color)
-			path := terrainPath(floor, 0, 0)
-			p.FillPath(&path, base)
+			setTerrainPath(&m.scratchPath, floor, 0, 4)
+			p.FillPath(&m.scratchPath, tok.Shadow.Subtle.Color)
+			setTerrainPath(&m.scratchPath, floor, 0, 0)
+			p.FillPath(&m.scratchPath, base)
 			if activeDay >= 0 {
 				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
-				path := terrainPath(row, 0, 0)
-				p.FillPath(&path, tok.Accent.Blue.SurfaceHover)
+				setTerrainPath(&m.scratchPath, row, 0, 0)
+				p.FillPath(&m.scratchPath, tok.Accent.Blue.SurfaceHover)
 				x := float64(activeHour) - 12
 				column := [4]terrainPoint{projection.Point(terrainVec{X: x, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: 3.5}), projection.Point(terrainVec{X: x, Y: 0, Z: 3.5})}
-				path = terrainPath(column, 0, 0)
-				p.FillPath(&path, tok.Accent.Blue.SurfaceHover)
+				setTerrainPath(&m.scratchPath, column, 0, 0)
+				p.FillPath(&m.scratchPath, tok.Accent.Blue.SurfaceHover)
 			}
 		}
 		for faceIndex, face := range scene.Faces {
@@ -583,23 +587,23 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 					p.Fill(terrainLocalRect, fill, 0)
 				})
 			} else {
-				path := terrainPath(face.Points, 0, 0)
-				p.FillPath(&path, fill)
+				setTerrainPath(&m.scratchPath, face.Points, 0, 0)
+				p.FillPath(&m.scratchPath, fill)
 			}
 			if face.Top {
 				if (annotations.Cell == face.Cell || selected) && !unavailable {
-					path := terrainPath(face.Points, 0, 0)
+					setTerrainPath(&m.scratchPath, face.Points, 0, 0)
 					outline := tok.Text.Primary
 					if selected || m.keyboard {
 						outline = tok.Focus.Ring
 					}
-					p.StrokePath(&path, 1.4, outline)
+					p.StrokePath(&m.scratchPath, 1.4, outline)
 				}
 				if hour.ID == "" {
-					var line ui.Path
-					line.MoveTo(face.Points[0].X, face.Points[0].Y)
-					line.LineTo(face.Points[2].X, face.Points[2].Y)
-					p.StrokePath(&line, .7, tok.Border.Control)
+					m.scratchPath.Reset()
+					m.scratchPath.MoveTo(face.Points[0].X, face.Points[0].Y)
+					m.scratchPath.LineTo(face.Points[2].X, face.Points[2].Y)
+					p.StrokePath(&m.scratchPath, .7, tok.Border.Control)
 				}
 			}
 		}

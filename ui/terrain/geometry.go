@@ -79,12 +79,11 @@ func terrainWave(now, started time.Time, cell int, reduced bool) float32 {
 	return ui.EaseOut(max(0, min(1, k)))
 }
 
-func terrainPath(points [4]terrainPoint, dx, dy float32) ui.Path {
-	var path ui.Path
+func setTerrainPath(path *ui.Path, points [4]terrainPoint, dx, dy float32) {
+	path.Reset()
 	path.MoveTo(points[0].X+dx, points[0].Y+dy)
 	for _, v := range points[1:] {
 		path.LineTo(v.X+dx, v.Y+dy)
 	}
 	path.Close()
-	return path
 }

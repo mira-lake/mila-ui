@@ -403,7 +403,7 @@ func attachInlinePills(
 	spansCopy := make([]composercore.ProjectedSpan, len(spans))
 	copy(spansCopy, spans)
 	font := ui.Font{
-		Family:     completionMeasureFont(c),
+		Family:     tok.Typography.UIFont,
 		Size:       tok.Typography.Body,
 		LineHeight: inlinePillLineHeight,
 		Lang:       c.Locale(),

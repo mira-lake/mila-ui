@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -9,6 +10,74 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
+
+type completionRankCacheKey struct {
+	triggerKind       composercore.TriggerKind
+	pubKind           TriggerKind
+	query             string
+	variantHint       string
+	effectiveCategory string
+	showHidden        bool
+}
+
+type completionRankCache struct {
+	valid                bool
+	key                  completionRankCacheKey
+	sourceItems          []CompletionItem
+	configuredCategories []CompletionCategory
+	lastVariants         map[composercore.ItemKey]string
+	categories           []CompletionCategory
+	matches              []completionMatch
+	groupHeaders         int
+}
+
+func (c *completionRankCache) clear() {
+	*c = completionRankCache{}
+}
+
+func cloneCompletionItems(items []CompletionItem) []CompletionItem {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]CompletionItem, len(items))
+	for i, item := range items {
+		item.Keywords = slices.Clone(item.Keywords)
+		item.Variants = slices.Clone(item.Variants)
+		item.Meta = maps.Clone(item.Meta)
+		out[i] = item
+	}
+	return out
+}
+
+func completionItemsEqual(a, b []CompletionItem) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		x, y := &a[i], &b[i]
+		if x.ID != y.ID ||
+			x.Trigger != y.Trigger ||
+			x.Category != y.Category ||
+			x.Label != y.Label ||
+			x.ShortToken != y.ShortToken ||
+			x.Subtitle != y.Subtitle ||
+			x.Badge != y.Badge ||
+			x.Description != y.Description ||
+			x.Icon != y.Icon ||
+			x.DefaultVariant != y.DefaultVariant ||
+			x.ArgHint != y.ArgHint ||
+			x.ReplaceTrigger != y.ReplaceTrigger ||
+			x.ExecuteOnSelect != y.ExecuteOnSelect ||
+			x.RecentRank != y.RecentRank ||
+			x.Pinned != y.Pinned ||
+			!slices.Equal(x.Keywords, y.Keywords) ||
+			!slices.Equal(x.Variants, y.Variants) ||
+			!maps.Equal(x.Meta, y.Meta) {
+			return false
+		}
+	}
+	return true
+}
 
 type completionMatch struct {
 	rowKey          composercore.ItemKey
@@ -47,16 +116,56 @@ func toCoreCandidate(item CompletionItem) composercore.Candidate {
 }
 
 func (s *completionSession) matchItems(state *State, opts CompletionOptions, kind TriggerKind) {
-	items := opts.Items
-	if opts.Query != nil {
-		items = opts.Query(kind, s.trigger.Query)
-	}
-	s.categories = completionCategories(kind, opts.Categories, items)
 	s.effectiveCategory = s.trigger.CategoryFilter
 	if s.effectiveCategory == "" {
 		s.effectiveCategory = state.activeCategory
 	}
-	s.matches = evaluateCompletionMatches(state, items, opts.Query != nil, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
+
+	if opts.Query == nil {
+		key := completionRankCacheKey{
+			triggerKind:       s.trigger.Kind,
+			pubKind:           kind,
+			query:             s.trigger.Query,
+			variantHint:       s.trigger.VariantHint,
+			effectiveCategory: s.effectiveCategory,
+			showHidden:        opts.ShowHidden,
+		}
+		cache := &state.rankCache
+		if cache.valid &&
+			cache.key == key &&
+			slices.Equal(cache.configuredCategories, opts.Categories) &&
+			maps.Equal(cache.lastVariants, state.lastVariants) &&
+			completionItemsEqual(cache.sourceItems, opts.Items) {
+			s.categories = cache.categories
+			s.matches = cache.matches
+			s.groupHeaders = cache.groupHeaders
+			return
+		}
+
+		s.categories = completionCategories(kind, opts.Categories, opts.Items)
+		s.matches = evaluateCompletionMatches(state, opts.Items, false, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
+
+		// Only the unfiltered All view groups rows. Search keeps the matcher's order.
+		if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
+			strings.TrimSpace(s.trigger.Query) == "" && strings.TrimSpace(s.trigger.VariantHint) == "" && len(s.matches) > 1 {
+			s.matches, s.groupHeaders = groupMatchesByCategory(s.matches, s.categories)
+		}
+
+		cache.valid = true
+		cache.key = key
+		cache.sourceItems = cloneCompletionItems(opts.Items)
+		cache.configuredCategories = slices.Clone(opts.Categories)
+		cache.lastVariants = maps.Clone(state.lastVariants)
+		cache.categories = s.categories
+		cache.matches = s.matches
+		cache.groupHeaders = s.groupHeaders
+		return
+	}
+
+	state.rankCache.clear()
+	items := opts.Query(kind, s.trigger.Query)
+	s.categories = completionCategories(kind, opts.Categories, items)
+	s.matches = evaluateCompletionMatches(state, items, true, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
 
 	// Only the unfiltered All view groups rows. Search keeps the matcher's order.
 	if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&

@@ -1,0 +1,30 @@
+package chart_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/chart"
+)
+
+func TestBarChartNilStateSafeNoOp(t *testing.T) {
+	var s *chart.BarChartState
+	if err := s.Replace(chart.BarChartSnapshot{}); err != nil {
+		t.Fatalf("nil Replace returned error: %v", err)
+	}
+	if s.SelectedID() != "" || s.Inspect("a") || s.SetSeriesVisible("s", false) || s.SeriesVisible("s") {
+		t.Fatal("nil BarChartState methods should return zero/false")
+	}
+	if col := s.SeriesColor(nil, "s"); col != (ui.Color{}) {
+		t.Fatalf("nil SeriesColor = %+v, want zero", col)
+	}
+
+	var el ui.Element
+	tt := ui.NewTester(func(c *ui.Context) {
+		el = chart.BarChart(c, nil, chart.BarChartOptions{Label: "Bars"})
+	}, 320, 200)
+	tt.Frame()
+	if el.Valid() {
+		t.Fatal("nil BarChart state should return zero Element")
+	}
+}

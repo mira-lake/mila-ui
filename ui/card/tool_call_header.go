@@ -193,7 +193,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	compactGroup := isGroup && availW > 0 && availW < toolGroupNarrowWidth
 	var rowPlan toolCallRowPlan
 	if !isGroup && filters == nil {
-		rowPlan = planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, layout.trailing)
+		rowPlan = cachedToolCallRowPlan(c, stateOwner, tok, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, layout.trailing)
 		face.Padding(rowPlan.padTop, rowPlan.padEnd).PaddingStart(rowPlan.padStart).Gap(rowPlan.gap)
 	} else if compactGroup {
 		face.Padding(4, 6).PaddingStart(8).Gap(4)
@@ -481,7 +481,7 @@ func renderToolGroupSummary(c *ui.Context, face, name ui.Element, o ToolCallOpti
 		}
 		maxNamePct = 23
 	}
-	measuredName := toolGroupNameWidth(c, o.Name)
+	measuredName := toolGroupNameWidth(c, name, tok, o.Name)
 	if expandableCardWidth(o.NameWidth) {
 		measuredName = min(o.NameWidth, measuredName)
 	}

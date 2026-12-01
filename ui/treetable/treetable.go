@@ -145,6 +145,9 @@ func treeTableCheckbox(c *ui.Context, s *State, n *treeTableNode, o Options) {
 // content. The host cell callback receives original row IDs and column indexes.
 // Internal load notices never reach it. Bound Height/Grow on the result.
 func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id string, col int), o Options) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
 	restore := s.prepareRows(o.Compare)
 	if previous := s.previousOutline.Value(); previous != nil {
 		// Reuse the live viewport at the same address. Its flattened rows

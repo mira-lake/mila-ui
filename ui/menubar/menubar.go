@@ -163,17 +163,17 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.E
 			background := ui.Transparent
 			switch {
 			case opened[i] || (active < 0 && !trigger.IsDisabled() && trigger.Pressed()):
-				background = c.Theme().SurfacePressed
+				background = tok.Surface.Pressed
 			case active < 0 && !interaction.quietPointer && menu.ID == hovered:
-				background = c.Theme().SurfaceHover
+				background = tok.Surface.Hover
 			}
 			trigger.Background(background)
 			if active < 0 && menu.ID == interaction.keyboardReturn && trigger.Focused() && !trigger.FocusVisible() {
 				// Escape dismisses a pointer-opened native popup without
 				// setting native focus-visible. Mark the returned opener.
-				trigger.BorderColor(c.Theme().Focus)
+				trigger.BorderColor(tok.Focus.Ring)
 			}
-			cutout := theme.Composite(background, c.Theme().Background)
+			cutout := theme.Composite(background, tok.Surface.Canvas)
 			menuBarTriggerContent(c, trigger, menu, cutout)
 		}
 		if active < 0 {

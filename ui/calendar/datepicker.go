@@ -78,6 +78,9 @@ func dateDisplay(c *ui.Context, d time.Time, mode CalendarMode) string {
 // Clear. Navigation never changes value. Returned Element is the native trigger.
 // Selecting a unit returns its first civil day; no time-of-day is retained.
 func DatePicker(c *ui.Context, s *DateFieldState, value *time.Time, o DatePickerOptions) ui.Element {
+	if s == nil || value == nil {
+		return ui.Element{}
+	}
 	if o.Mode == CalendarMultiple || o.Mode == CalendarRange {
 		o.Mode = CalendarDay
 	}
@@ -97,6 +100,9 @@ func DatePicker(c *ui.Context, s *DateFieldState, value *time.Time, o DatePicker
 // Missing/reversed/blocked/overlong candidates cannot be applied. Picking an
 // earlier endpoint orders the two selected days; a third pick starts a new range.
 func DateRangePicker(c *ui.Context, s *DateFieldState, value *DateRange, o DateRangePickerOptions) ui.Element {
+	if s == nil || value == nil {
+		return ui.Element{}
+	}
 	opts := DatePickerOptions{
 		Label: o.Label, Placeholder: o.Placeholder, Constraints: o.Constraints,
 		Today: o.Today, WeekStartsOn: o.WeekStartsOn, ShowToday: o.ShowToday,
