@@ -407,7 +407,7 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 	radius, reduced := tok.Radius.Control, motion.Reduced(c, style.ReduceMotion)
 	var pace motion.FramePace
 	if phase == UndoPending {
-		pace = motion.PaceOf(c, motion.CadenceAmbient)
+		pace = motion.PaceOf(c, motion.CadenceInteractive)
 	}
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
