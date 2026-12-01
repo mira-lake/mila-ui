@@ -10,6 +10,8 @@ func (s *State) invalidateLoad() {
 	s.activeLoadReq = 0
 	s.requestedDir = ""
 	s.requestedIncludeHidden = false
+	s.retainedListing = false
+	s.refreshLoader = nil
 }
 
 // Refresh re-requests the current directory from load.
@@ -22,17 +24,29 @@ func (s *State) Refresh(load func(LoadRequest)) {
 }
 
 func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden, refresh bool, load func(LoadRequest)) {
+	s.startDirectoryRequest(dir, style, includeHidden, refresh, false, load)
+}
+
+func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeHidden, refresh, keepReady bool, load func(LoadRequest)) {
 	norm := pathcore.Normalize(dir, style)
 	if norm == "" {
 		return
 	}
+	sameListing := pathcore.EqualPath(s.loadedDir, norm, style)
+	s.retainedListing = sameListing && (s.status == LoadReady || s.retainedListing)
 	reqID := requestSeq.Add(1)
 	s.activeLoadReq = reqID
 	s.requestedDir = norm
 	s.requestedIncludeHidden = includeHidden
-	s.status = LoadLoading
+	s.refreshLoader = nil
+	if refresh && s.retainedListing {
+		s.refreshLoader = load
+	}
+	if !keepReady {
+		s.status = LoadLoading
+	}
 	s.errorMessage = ""
-	if !pathcore.EqualPath(s.loadedDir, norm, style) {
+	if !sameListing {
 		s.loadedIncludeHidden = false
 		s.setEntries(nil, style)
 	}
@@ -89,6 +103,11 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	if status == LoadIdle {
 		status = LoadReady
 	}
+	if status == LoadLoading && s.retainedListing && pathcore.EqualPath(normPath, s.loadedDir, style) {
+		return true
+	}
+	s.retainedListing = false
+	s.refreshLoader = nil
 
 	if normPath != "" {
 		s.loadedDir = normPath

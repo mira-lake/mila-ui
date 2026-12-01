@@ -168,7 +168,7 @@ func renderTaskList(c *ui.Context, opts Options, listLabel string, tok theme.Tok
 				TextColor(tok.Text.Muted).Padding(12, 6)
 			return
 		}
-		visitTaskRows(opts.Tasks, func(task Task, rowKey, target taskRowKey) {
+		visitTaskRows(opts.Tasks, func(task Task, rowKey taskRowKey, target taskActionTarget) {
 			renderTaskRow(c.Key(rowKey), target, task, opts, tok, rowBackdrop, available)
 		})
 	})
@@ -194,8 +194,8 @@ func (a taskAction) callback(task Task, opts Options) func(string) {
 	return nil
 }
 
-func (a taskAction) invoke(key taskRowKey, opts Options) {
-	task, ok := key.lookup(opts.Tasks)
+func (a taskAction) invoke(target taskActionTarget, opts Options) {
+	task, ok := target.lookup(opts.Tasks)
 	if !ok {
 		return
 	}
@@ -204,7 +204,7 @@ func (a taskAction) invoke(key taskRowKey, opts Options) {
 	}
 }
 
-func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, tok theme.Tokens, rowBackdrop ui.Color, available func() bool) {
+func renderTaskRow(c *ui.Context, target taskActionTarget, task Task, opts Options, tok theme.Tokens, rowBackdrop ui.Color, available func() bool) {
 	reduced := motion.Reduced(c, opts.ReduceMotion)
 	rtl := c.Direction() == ui.RightToLeft
 	rowLabel := i18n.Text(c, "taskMonitorRowAccessible", map[string]any{
@@ -261,7 +261,14 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 			// width without reserving dead space, while keeping buttons reachable by Tab.
 			const fadeW float32 = 14
 			hoverFill := theme.Composite(tok.Surface.Hover, rowBackdrop)
-			actions := ui.Row(c.Key(target)).Absolute().Top(0).Bottom(0).AlignItems(ui.Center).Gap(2)
+			// Changing an occurrence's fingerprint changes its native button
+			// identity, so a release cannot hit the replacement's buttons.
+			if target.nonUnique {
+				c.Key(target)
+			} else {
+				c.Key(target.key)
+			}
+			actions := ui.Row(c).Absolute().Top(0).Bottom(0).AlignItems(ui.Center).Gap(2)
 			if rtl {
 				actions.Left(0).Padding(0, fadeW, 0, 4).Radius(tok.Radius.Control, 0, 0, tok.Radius.Control)
 			} else {

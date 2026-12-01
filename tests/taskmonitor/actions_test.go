@@ -215,6 +215,52 @@ func TestHeldStopDoesNotFollowAnotherTaskWithTheSameID(t *testing.T) {
 	}
 }
 
+func TestHeldTaskActionRejectsSameStatusSwap(t *testing.T) {
+	for _, surface := range taskSurfaces {
+		t.Run(surface.name, func(t *testing.T) {
+			for _, identity := range []struct{ name, id string }{
+				{"duplicate", "shared"}, {"anonymous", ""},
+			} {
+				t.Run(identity.name, func(t *testing.T) {
+					for _, action := range []struct {
+						name, label string
+						status      taskmonitor.TaskStatus
+					}{
+						{"open", "View output: ", taskmonitor.TaskRunning},
+						{"stop", "Stop task: ", taskmonitor.TaskRunning},
+						{"dismiss", "Dismiss task: ", taskmonitor.TaskFailed},
+					} {
+						t.Run(action.name, func(t *testing.T) {
+							h := taskActionHost{}
+							first := taskmonitor.Task{
+								ID: identity.id, Title: "Build", Status: action.status,
+								CanOpen: true, CanStop: true, CanDismiss: true,
+							}
+							second := first
+							second.Title = "Docs"
+							h.Tasks = []taskmonitor.Task{first, second}
+							var calls []string
+							h.recordActions(&calls)
+							tt := h.mount(t, surface)
+							release := pressTaskAction(t, tt, action.label+first.Title)
+							h.Tasks[0], h.Tasks[1] = h.Tasks[1], h.Tasks[0]
+							tt.Frame()
+							release()
+							if len(calls) != 0 {
+								t.Fatalf("held action activated the replacement: %v", calls)
+							}
+							pressTaskAction(t, tt, action.label+second.Title)()
+							if !slices.Equal(calls, []string{action.name + "/" + identity.id}) {
+								t.Fatalf("a fresh press should activate the current task, got %v", calls)
+							}
+						})
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestClearChecksCurrentFinishedTasks(t *testing.T) {
 	for _, surface := range taskSurfaces {
 		t.Run(surface.name, func(t *testing.T) {

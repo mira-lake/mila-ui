@@ -2,7 +2,9 @@ package card_test
 
 import (
 	"bytes"
+	"fmt"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -321,6 +323,52 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if group.Filter() != "" {
 		t.Fatal("removed category left the group filtered")
 	}
+}
+
+func TestToolGroupReconcilesLargeReorderedRevealSnapshots(t *testing.T) {
+	var group card.ToolGroupState
+	requests := make([]string, 64)
+	for i := range requests {
+		requests[i] = fmt.Sprintf("request-%d", i)
+	}
+	const header = "Process  Working"
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		card.ToolGroup(c, &group, card.ToolGroupOptions{
+			Header:    card.ToolCallOptions{Name: "Process", Status: "Working"},
+			Filters:   []card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 64}},
+			RevealIDs: requests,
+			Rows:      func() { ui.Text(c, "Receipts") },
+		})
+	}, 630, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	click := func(name string) {
+		t.Helper()
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkOpen := func(want bool) {
+		t.Helper()
+		row, ok := tt.AccessByRole(ui.RoleDisclosure, header)
+		if !ok || row.Expanded != want {
+			t.Fatalf("group disclosure present=%v expanded=%v, want %v", ok, row.Expanded, want)
+		}
+	}
+	click("Read 64")
+	slices.Reverse(requests)
+	requests = append(requests, "", "fresh")
+	tt.Frame()
+	if group.Filter() != "read" || !group.Includes("fresh", "approval") ||
+		group.Includes("request-0", "approval") || group.Includes("", "approval") {
+		t.Fatal("only the newly appended non-empty ID should pass the current filter")
+	}
+	click(header)
+	checkOpen(false)
+	slices.Reverse(requests)
+	tt.Frame()
+	checkOpen(false)
+	requests = append(requests, "another")
+	tt.Frame()
+	checkOpen(true)
 }
 
 func TestToolGroupStylesAndFailureSurfacing(t *testing.T) {

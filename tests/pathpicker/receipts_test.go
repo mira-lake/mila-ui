@@ -93,6 +93,86 @@ func TestCreateResultsStayWithRequestingPicker(t *testing.T) {
 	}
 }
 
+func TestCreateAndRefreshReceiptsPreserveConfirmedFolder(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		refreshFirst bool
+	}{
+		{name: "create before refresh"},
+		{name: "refresh before create", refreshFirst: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const dir = "/projects"
+			state := pathpicker.NewState(dir)
+			defer state.Close()
+			siblings := []pathpicker.Entry{{Name: "existing", IsDir: true}}
+			state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: dir, Entries: siblings})
+			var loads []pathpicker.LoadRequest
+			load := func(req pathpicker.LoadRequest) { loads = append(loads, req) }
+			var create pathpicker.CreateRequest
+			tt := newEnTester(func(c *ui.Context) {
+				pathpicker.Browser(c, state, pathpicker.Options{
+					OnLoadDirectory:   load,
+					OnCreateDirectory: func(req pathpicker.CreateRequest) { create = req },
+				})
+			}, 780, 540)
+			state.BeginCreateFolder("archive")
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			if create.RequestID == 0 {
+				t.Fatal("inline row did not request creation")
+			}
+			if tc.refreshFirst {
+				state.Refresh(load)
+			} else if err := tt.Click("Refresh directory"); err != nil {
+				t.Fatal(err)
+			}
+			if len(loads) != 1 || !loads[0].Refresh {
+				t.Fatalf("expected one refresh, got %+v", loads)
+			}
+			stale := pathpicker.DirectoryResult{RequestID: loads[0].RequestID, Path: dir, Entries: siblings}
+			unrelated := stale
+			unrelated.Path = "/elsewhere"
+			if state.ApplyDirectoryResult(unrelated) {
+				t.Fatal("accepted a refresh reply for an unrelated directory")
+			}
+			if tc.refreshFirst && !state.ApplyDirectoryResult(stale) {
+				t.Fatal("refresh was rejected before creation completed")
+			}
+			if !state.ApplyCreateResult(pathpicker.CreateResult{
+				RequestID: create.RequestID, ParentPath: dir, CreatedPath: create.FullPath,
+			}) {
+				t.Fatal("creation receipt was rejected")
+			}
+
+			checkListing := func(sibling string) {
+				t.Helper()
+				tt.Frame()
+				row, ok := tt.AccessByRole(ui.RoleOption, "archive")
+				if !ok || !row.Selected || !tt.HasText(sibling) {
+					t.Fatalf("expected selected archive beside %q, texts=%v", sibling, tt.Texts())
+				}
+			}
+			checkListing("existing")
+			if !tc.refreshFirst {
+				if state.ApplyDirectoryResult(stale) {
+					t.Fatal("accepted the refresh issued before the create receipt")
+				}
+				if len(loads) != 2 || !loads[1].Refresh || loads[1].RequestID == loads[0].RequestID {
+					t.Fatalf("expected a fresh sibling read, got %+v", loads)
+				}
+				if !state.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					RequestID: loads[1].RequestID, Path: dir,
+					Entries: []pathpicker.Entry{{Name: "new-sibling", IsDir: true}, {Name: "archive", IsDir: true}},
+				}) {
+					t.Fatal("the new refresh was rejected")
+				}
+				checkListing("new-sibling")
+			}
+		})
+	}
+}
+
 func TestPathInputRoutesBrowseDialogResults(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

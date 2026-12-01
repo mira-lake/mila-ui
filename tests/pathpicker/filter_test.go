@@ -2,11 +2,65 @@ package pathpicker_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 )
+
+func TestBrowserRendersRowsOnFirstFrameAfterFilterShrink(t *testing.T) {
+	const dir = "/projects"
+	state := pathpicker.NewState(dir)
+	defer state.Close()
+	entries := make([]pathpicker.Entry, 600)
+	for i := range entries {
+		ext := ".txt"
+		if i < 50 {
+			ext = ".md"
+		}
+		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("file-%03d%s", i, ext)}
+	}
+	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: dir, Entries: entries})
+	var extensions []string
+	tt := newEnTester(func(c *ui.Context) {
+		pathpicker.Browser(c, state, pathpicker.Options{Mode: pathpicker.ModeFile, AllowedExtensions: extensions})
+	}, 780, 540)
+	focusOmnibar(t, tt)
+	tt.Key(0, ui.KeyUp)
+	if !tt.HasText("file-599.txt") {
+		t.Fatal("expected to reach the bottom of the long list")
+	}
+	extensions = []string{".md"}
+	tt.Frame()
+	if !tt.HasText("file-049.md") || tt.HasText("file-599.txt") {
+		t.Fatalf("filtered rows were not visible immediately: %v", tt.Texts())
+	}
+}
+
+func TestBrowserRevealsActiveRowBelowInlineCreation(t *testing.T) {
+	const dir = "/projects"
+	state := pathpicker.NewState(dir)
+	defer state.Close()
+	entries := make([]pathpicker.Entry, 100)
+	for i := range entries {
+		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("folder-%03d", i), IsDir: true}
+	}
+	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: dir, Entries: entries})
+	tt := newEnTester(func(c *ui.Context) {
+		pathpicker.Browser(c, state, pathpicker.Options{OnCreateDirectory: func(pathpicker.CreateRequest) {}})
+	}, 780, 540)
+	state.BeginCreateFolder(strings.Repeat("invalid/", 8))
+	tt.Frame()
+	focusOmnibar(t, tt)
+	tt.Key(0, ui.KeyUp)
+	row, ok := tt.AccessByRole(ui.RoleOption, "folder-099")
+	viewport, visible := tt.AccessByRole(ui.RoleListBox, dir)
+	if !ok || !row.Selected || !visible || row.Bounds.H == 0 ||
+		row.Bounds.Y+row.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H {
+		t.Fatalf("last folder should be visible and selected with the create row mounted: row=%+v viewport=%+v", row, viewport)
+	}
+}
 
 func TestBrowserRefreshesCachedFiltersAndSiblingNames(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")

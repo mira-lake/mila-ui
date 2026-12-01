@@ -43,6 +43,7 @@ type machineCardLocal struct {
 	rollupHandle   *ui.Handle
 	wasRollupFocus bool
 	rollupReady    bool
+	rollupOverride bool
 	rollupLocale   string
 	rollupHash     uint64
 	rollup         RollupResult
@@ -71,13 +72,6 @@ func machineRollupFingerprint(m Machine, custom []status.BarStatus) uint64 {
 		writeInt(int(st.Tone))
 		writeInt(st.Severity)
 	}
-	writeInt(len(m.SummarySegments))
-	for _, seg := range m.SummarySegments {
-		writeStr(seg.ID)
-		writeStr(seg.Label)
-		writeStr(string(seg.Status))
-		writeStr(seg.Description)
-	}
 	writeInt(len(m.Services))
 	for _, svc := range m.Services {
 		writeStr(svc.ID)
@@ -94,12 +88,22 @@ func machineRollupFingerprint(m Machine, custom []status.BarStatus) uint64 {
 }
 
 func (l *machineCardLocal) getRollup(c *ui.Context, m Machine, custom []status.BarStatus, dict rollupDict) RollupResult {
+	if len(m.SummarySegments) > 0 {
+		// The bar resolves the current status dictionary when it renders.
+		// This rollup is just an owned copy of the explicit intervals.
+		if !l.rollupOverride || !slices.Equal(l.rollup.Segments, m.SummarySegments) {
+			l.rollup = rollupMachineWithDict(c, m, dict)
+			l.rollupOverride = true
+		}
+		return l.rollup
+	}
 	locale := c.Locale()
 	fp := machineRollupFingerprint(m, custom)
-	if l.rollupReady && l.rollupLocale == locale && l.rollupHash == fp {
+	if l.rollupReady && !l.rollupOverride && l.rollupLocale == locale && l.rollupHash == fp {
 		return l.rollup
 	}
 	l.rollupReady = true
+	l.rollupOverride = false
 	l.rollupLocale = locale
 	l.rollupHash = fp
 	l.rollup = rollupMachineWithDict(c, m, dict)

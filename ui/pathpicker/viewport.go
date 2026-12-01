@@ -24,11 +24,13 @@ func renderDirectoryViewport(
 	vpHeight := &state.viewportHeight
 	rowH := entryRowHeight
 	defaultVpH := float32(360)
+	topPadding, bottomPadding := float32(6), float32(6)
 	if compact {
 		scroll = &state.popupScroll
 		vpHeight = &state.popupViewportHeight
 		rowH = compactRowHeight
 		defaultVpH = 220
+		topPadding = 4
 		if compactMaxHeight > 0 {
 			defaultVpH = compactMaxHeight
 		}
@@ -43,20 +45,20 @@ func renderDirectoryViewport(
 				maxH = defaultVpH
 			}
 			container = ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(maxH).TrackScroll(scroll).
-				Padding(4, 6, 6, 6).Gap(entryRowGap).
+				Padding(topPadding, 6, bottomPadding, 6).Gap(entryRowGap).
 				Role(ui.RoleListBox).Label(sess.parts.Dir)
 		} else {
 			// surface.PopoverWith already owns the scrolling host container for small lists.
-			container = ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 6, 6).Gap(entryRowGap).
+			container = ui.Column(c).FillWidth().MinWidth(0).Padding(topPadding, 6, bottomPadding, 6).Gap(entryRowGap).
 				Role(ui.RoleListBox).Label(sess.parts.Dir)
 		}
 	} else {
 		container = ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).TrackScroll(scroll).
-			Padding(6, 8).Gap(entryRowGap).
+			Padding(topPadding, 8, bottomPadding, 8).Gap(entryRowGap).
 			Role(ui.RoleListBox).Label(sess.parts.Dir)
 	}
 
-	if bh := container.Bounds().H; bh > 0 {
+	if bh := container.LayoutBounds().H; bh > 0 {
 		*vpHeight = bh
 	}
 
@@ -69,8 +71,10 @@ func renderDirectoryViewport(
 	}
 	container.Children(func() {
 		// Inline folder creation row sits right at the top of the directory listing.
+		var createPitch float32
 		if !compact && state.creatingOpen && o.CreatePolicy != CreateForbidden {
-			renderInlineCreateRow(c, state, o, tok, sess.style, reduced, focusBack)
+			row := renderInlineCreateRow(c, state, o, tok, sess.style, reduced, focusBack)
+			createPitch = max(row.LayoutBounds().H, createInputHeight+2*createRowPadding) + entryRowGap
 		}
 
 		if renderDirectoryStatus(c, state, o, tok, sess, reduced, compact, focusBack, popupAvailable) {
@@ -85,9 +89,10 @@ func renderDirectoryViewport(
 			if visH <= 0 {
 				visH = defaultVpH
 			}
-			innerH := max(pitch, visH-12)
+			innerH := max(1, visH-topPadding-bottomPadding)
+			contentH := createPitch + float32(len(sess.items))*pitch - entryRowGap
 			if state.scrollToActive && sess.activeIdx >= 0 {
-				rowTop := float32(sess.activeIdx) * pitch
+				rowTop := createPitch + float32(sess.activeIdx)*pitch
 				rowBot := rowTop + rowH
 				if rowTop < scroll.Y {
 					scroll.Y = rowTop
@@ -95,7 +100,8 @@ func renderDirectoryViewport(
 					scroll.Y = max(0, rowBot-innerH)
 				}
 			}
-			firstVis := max(0, int(scroll.Y/pitch))
+			scroll.Y = min(max(0, scroll.Y), max(0, contentH-innerH))
+			firstVis := max(0, int((scroll.Y-createPitch)/pitch))
 			visCount := int(visH/pitch) + 2
 			startIdx = max(0, firstVis-virtualOverscan)
 			endIdx = min(len(sess.items), firstVis+visCount+virtualOverscan)

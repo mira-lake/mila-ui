@@ -12,6 +12,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	createInputHeight = 26
+	createRowPadding  = 6
+)
+
 func renderInlineCreateRow(
 	c *ui.Context,
 	state *State,
@@ -20,10 +25,7 @@ func renderInlineCreateRow(
 	style pathcore.Style,
 	reduced bool,
 	focusReturn func(),
-) {
-	if !state.creatingOpen {
-		return
-	}
+) ui.Element {
 	c.Key("inline-create-folder")
 	problem := state.validateCreateName(state.createDraft, style)
 	liveError := state.createError
@@ -59,7 +61,7 @@ func renderInlineCreateRow(
 		edge = tok.Status.Danger.Border
 	}
 	cardBg := neutralFace(tok, tok.Surface.Base)
-	ui.Column(c).FillWidth().MinWidth(0).Padding(6, 8).Gap(4).
+	return ui.Column(c).FillWidth().MinWidth(0).Padding(createRowPadding, 8).Gap(4).
 		Radius(tok.Radius.Control).Background(cardBg).Border(theme.BorderWidthBase, edge).
 		Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -73,7 +75,7 @@ func renderInlineCreateRow(
 				placeholder := i18n.Text(c, "pathPickerNewFolderPlaceholder", nil)
 				ed := ui.TextInputBase(c, &state.createDraft).
 					Bind(&state.createHandle).
-					Grow(1).MinWidth(0).Height(26).
+					Grow(1).MinWidth(0).Height(createInputHeight).
 					FontSize(tok.Typography.Label).TextColor(tok.Text.Primary).
 					Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).
 					SelectionColor(tok.Selection.TextSurface).

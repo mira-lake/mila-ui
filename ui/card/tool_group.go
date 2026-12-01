@@ -86,8 +86,18 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	}
 	arrival := false
 	if !slices.Equal(state.previousReveals, o.RevealIDs) {
+		var previous map[string]struct{}
+		if len(state.previousReveals) > 8 && len(o.RevealIDs) > 8 {
+			previous = make(map[string]struct{}, len(state.previousReveals))
+			for _, id := range state.previousReveals {
+				if id != "" {
+					previous[id] = struct{}{}
+				}
+			}
+		}
 		for _, id := range o.RevealIDs {
-			if id == "" || slices.Contains(state.previousReveals, id) {
+			_, alreadyRevealed := previous[id]
+			if id == "" || alreadyRevealed || previous == nil && slices.Contains(state.previousReveals, id) {
 				continue
 			}
 			arrival = true

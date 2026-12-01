@@ -3,6 +3,7 @@ package treetable
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"weak"
 
@@ -101,6 +102,7 @@ func NewTreeTableState(rows []TreeTableRow) (*State, error) {
 	if err := s.ReplaceRows(rows); err != nil {
 		return nil, err
 	}
+	s.outline = &ui.OutlineState[treeTableKey]{Generation: 1}
 	return s, nil
 }
 
@@ -313,7 +315,6 @@ func (s *State) adoptSnapshot(next map[string]*treeTableNode) {
 	}
 	s.nodes = next
 	s.retireOutline()
-	s.order, s.rootOrder = nil, nil
 	s.revision++
 	s.resetChecks()
 }
@@ -363,8 +364,9 @@ func (s *State) retireOutline() {
 	}
 	old.Open = open
 	s.outline = &ui.OutlineState[treeTableKey]{
-		Open: open,
-		List: ui.ListState{Columns: old.List.Columns},
+		Open:       open,
+		List:       ui.ListState{Columns: old.List.Columns},
+		Generation: old.Generation,
 	}
 }
 
@@ -432,7 +434,7 @@ func (s *State) SetExpanded(id string, open bool) {
 	// A batch of programmatic changes can leave the open count unchanged.
 	s.openCount = -1
 	if s.outline == nil {
-		s.outline = &ui.OutlineState[treeTableKey]{}
+		s.outline = &ui.OutlineState[treeTableKey]{Generation: 1}
 	}
 	outline := s.activeOutline()
 	if open {
@@ -588,7 +590,7 @@ func (s *State) Close() {
 
 func (s *State) prepareRows(compare func(column, a, b string) int) int {
 	if s.outline == nil {
-		s.outline = &ui.OutlineState[treeTableKey]{}
+		s.outline = &ui.OutlineState[treeTableKey]{Generation: 1}
 	}
 	orderChanged := s.order == nil || s.orderedRevision != s.revision || s.sorted != s.Sort
 	openCount := s.activeOutline().Open.Len()
@@ -686,8 +688,7 @@ func (s *State) prepareOrder(compare func(column, a, b string) int) {
 
 	for range maxPrepareOrderAttempts {
 		if ok, rootOrder, childOrder, sortOrder, rev := buildOrder(true); ok {
-			s.rootOrder, s.order = rootOrder, childOrder
-			s.sorted, s.orderedRevision = sortOrder, rev
+			s.publishOrder(rootOrder, childOrder, sortOrder, rev)
 			return
 		}
 	}
@@ -695,6 +696,14 @@ func (s *State) prepareOrder(compare func(column, a, b string) int) {
 	// order. Publish an unsorted order from the latest snapshot so keys and
 	// nodes remain consistent without risking unbounded reentrancy.
 	_, rootOrder, childOrder, sortOrder, rev := buildOrder(false)
+	s.publishOrder(rootOrder, childOrder, sortOrder, rev)
+}
+
+func (s *State) publishOrder(rootOrder []treeTableKey, childOrder treeTableOrder, sortOrder ui.SortOrder, rev uint64) {
+	if s.order != nil && (!slices.Equal(s.rootOrder, rootOrder) ||
+		!maps.EqualFunc(s.order, childOrder, slices.Equal[[]treeTableKey])) {
+		s.outline.Generation = max(1, s.outline.Generation+1)
+	}
 	s.rootOrder, s.order = rootOrder, childOrder
 	s.sorted, s.orderedRevision = sortOrder, rev
 }

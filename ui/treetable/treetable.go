@@ -152,7 +152,9 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	if previous := s.previousOutline.Value(); previous != nil {
 		// Reuse the live viewport at the same address. Its flattened rows
 		// belong to the previous hierarchy and can now be discarded.
-		*previous = ui.OutlineState[treeTableKey]{List: previous.List, Open: previous.Open}
+		*previous = ui.OutlineState[treeTableKey]{
+			List: previous.List, Open: previous.Open, Generation: s.outline.Generation,
+		}
 		s.outline = previous
 	}
 	s.previousOutline = weak.Pointer[ui.OutlineState[treeTableKey]]{}

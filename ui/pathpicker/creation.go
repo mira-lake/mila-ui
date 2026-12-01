@@ -168,7 +168,18 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		return true
 	}
 
-	if createdPath != "" && pathcore.EqualPath(parentPath, s.loadedDir, style) && s.status == LoadReady {
+	retainedParent := s.retainedListing &&
+		pathcore.EqualPath(parentPath, s.requestedDir, style)
+	if createdPath != "" && pathcore.EqualPath(parentPath, s.loadedDir, style) && (s.status == LoadReady || retainedParent) {
+		var refresh func(LoadRequest)
+		var includeHidden bool
+		if retainedParent {
+			// The pending read may have captured the parent before creation.
+			refresh = s.refreshLoader
+			includeHidden = s.requestedIncludeHidden || s.showHidden
+			s.invalidateLoad()
+			s.status = LoadReady
+		}
 		var entry Entry
 		if res.Entry != nil {
 			entry = *res.Entry
@@ -209,6 +220,10 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 			s.inputText = pathcore.WithTrailingSep(s.currentDir, style)
 			s.lastInputText = s.inputText
 			s.setCaretToEnd(s.inputText)
+		}
+		if refresh != nil {
+			// Refresh siblings from a newer read while the merged listing is visible.
+			s.startDirectoryRequest(parentPath, style, includeHidden, true, true, refresh)
 		}
 	}
 	return true

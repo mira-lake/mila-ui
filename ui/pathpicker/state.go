@@ -37,6 +37,8 @@ type State struct {
 	loadedIncludeHidden    bool
 	requestedDir           string
 	requestedIncludeHidden bool
+	retainedListing        bool
+	refreshLoader          func(LoadRequest)
 	entrySnapshot
 	siblingLookup    siblingLookup
 	createValidation nameValidation

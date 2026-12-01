@@ -362,24 +362,12 @@ func maskDockEdges(c *ui.Context, scroll ui.Element, pos ui.ScrollState, tok the
 	if width < 36 || pos.MaxX <= 2 {
 		return
 	}
-	opaque := tok.Text.Primary
-	stops := make([]ui.GradientStop, 0, 4)
 	fade := 12 / width
-	if pos.X > 2 {
-		stops = append(stops, ui.GradientStop{Color: ui.Transparent, At: 0}, ui.GradientStop{Color: opaque, At: fade})
-	} else {
-		stops = append(stops, ui.GradientStop{Color: opaque, At: 0})
-	}
-	if pos.X < pos.MaxX-2 {
-		stops = append(stops, ui.GradientStop{Color: opaque, At: 1 - fade}, ui.GradientStop{Color: ui.Transparent, At: 1})
-	} else {
-		stops = append(stops, ui.GradientStop{Color: opaque, At: 1})
-	}
 	angle := float32(90)
 	if c.Direction() == ui.RightToLeft {
 		angle = 270
 	}
-	scroll.MaskLinearGradient(ui.LinearGradient{Angle: angle, Stops: stops})
+	scroll.MaskLinearGradient(scrollEdgeGradient(tok.Text.Primary, pos.X > 2, pos.X < pos.MaxX-2, fade, 1-fade, angle))
 }
 
 type dockChip struct {

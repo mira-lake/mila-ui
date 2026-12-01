@@ -172,8 +172,8 @@ func renderExecutionProviderRail(
 			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced)
 			hasPrev := state.providerScroll.X > 2
 			hasNext := state.providerScroll.MaxX > 2 && state.providerScroll.X < state.providerScroll.MaxX-2
-			if grad, ok := executionProviderMask(tok.Text.Primary, hasPrev, hasNext, angle); ok {
-				sc.MaskLinearGradient(grad)
+			if hasPrev || hasNext {
+				sc.MaskLinearGradient(scrollEdgeGradient(tok.Text.Primary, hasPrev, hasNext, 0.14, 0.84, angle))
 			}
 			sc.Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(execProviderGap).Children(func() {
@@ -207,8 +207,8 @@ func renderExecutionProviderRail(
 			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced)
 			hasAbove := state.providerScroll.Y > 2
 			hasBelow := state.providerScroll.MaxY > 2 && state.providerScroll.Y < state.providerScroll.MaxY-2
-			if grad, ok := executionProviderMask(tok.Text.Primary, hasAbove, hasBelow, 180); ok {
-				sc.MaskLinearGradient(grad)
+			if hasAbove || hasBelow {
+				sc.MaskLinearGradient(scrollEdgeGradient(tok.Text.Primary, hasAbove, hasBelow, 0.14, 0.84, 180))
 			}
 			sc.Children(func() {
 				ui.Column(c).FillWidth().Padding(execProviderTopPadding, 0, 8, 0).AlignItems(ui.Center).Gap(execProviderGap).Children(func() {
@@ -327,28 +327,4 @@ func (s *ExecutionState) revealProvider(providers []ExecutionProvider, id string
 		break
 	}
 	s.lastScrolledProvider = id
-}
-
-func executionProviderMask(opaque ui.Color, hasStart, hasEnd bool, angle float32) (ui.LinearGradient, bool) {
-	if !hasStart && !hasEnd {
-		return ui.LinearGradient{}, false
-	}
-	stops := make([]ui.GradientStop, 0, 4)
-	if hasStart {
-		stops = append(stops,
-			ui.GradientStop{Color: ui.Transparent, At: 0},
-			ui.GradientStop{Color: opaque, At: 0.14},
-		)
-	} else {
-		stops = append(stops, ui.GradientStop{Color: opaque, At: 0})
-	}
-	if hasEnd {
-		stops = append(stops,
-			ui.GradientStop{Color: opaque, At: 0.84},
-			ui.GradientStop{Color: ui.Transparent, At: 1},
-		)
-	} else {
-		stops = append(stops, ui.GradientStop{Color: opaque, At: 1})
-	}
-	return ui.LinearGradient{Angle: angle, Stops: stops}, true
 }

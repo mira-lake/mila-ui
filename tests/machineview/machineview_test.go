@@ -180,6 +180,37 @@ func TestMachineViewCollapseRollupAndSharedLegend(t *testing.T) {
 	}
 }
 
+func TestCollapsedMachineUsesCurrentSummaryOverride(t *testing.T) {
+	machines := sampleMachines()[:1]
+	m := &machines[0]
+	m.SummarySegments = []status.BarSegment{
+		{ID: "t3", Label: "10:20", Status: status.BarMaintenance, Description: "Planned maintenance"},
+	}
+	var state machineview.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		machineview.View(c, &state, machineview.Options{
+			Machines: machines, DefaultCollapsed: true, HideHeader: true, HideLegend: true, ReduceMotion: true,
+		})
+	}, 760, 480)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	checkDetail := func(want string) {
+		t.Helper()
+		tt.Frame()
+		if !tt.HasText(want) || tt.HasText("Unrelated history") {
+			t.Fatalf("expected override detail %q, texts=%v", want, tt.Texts())
+		}
+	}
+	checkDetail("Planned maintenance")
+	m.Services[0].Segments[2].Description = "Unrelated history"
+	m.Services[0].Segments[2].Status = status.BarOutage
+	checkDetail("Planned maintenance")
+	m.SummarySegments[0].Description = "Service restored"
+	m.SummarySegments[0].Status = status.BarOperational
+	checkDetail("Service restored")
+}
+
 func TestMachineViewEmptyFlatAndOLEDAppearances(t *testing.T) {
 	machines := sampleMachines()
 	modes := []theme.AppearanceOptions{

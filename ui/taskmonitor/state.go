@@ -174,58 +174,122 @@ type taskRowKey struct {
 	occurrence int
 }
 
+type taskFingerprint struct {
+	id, title, summary string
+	kind               TaskKind
+	status             TaskStatus
+}
+
+func fingerprint(task Task) taskFingerprint {
+	return taskFingerprint{task.ID, task.Title, task.Summary, task.Kind, task.Status}
+}
+
+type taskActionTarget struct {
+	key         taskRowKey
+	fingerprint taskFingerprint
+	nonUnique   bool
+	ambiguous   bool
+}
+
 // visitTaskRows groups rows by priority, preserving host order within a group.
 // Row keys count IDs in display order. Action targets count them in host order
-// so that reordering duplicates by status cannot redirect a held action.
-func visitTaskRows(tasks []Task, visit func(task Task, rowKey, target taskRowKey)) {
-	occurrences := make(map[string]int, len(tasks))
-	nextOccurrence := func(id string) int {
-		n := occurrences[id]
-		occurrences[id] = n + 1
-		return n
-	}
+// and keep a fingerprint when a task lacks a unique ID.
+func visitTaskRows(tasks []Task, visit func(task Task, rowKey taskRowKey, target taskActionTarget)) {
+	type occurrences struct{ total, source, display int }
+	byID := make(map[string]occurrences, len(tasks))
 	ordered := true
-	for i := 1; i < len(tasks); i++ {
-		if tasks[i-1].Status.priority() > tasks[i].Status.priority() {
+	hasNonUniqueID := false
+	for i, task := range tasks {
+		n := byID[task.ID]
+		n.total++
+		byID[task.ID] = n
+		hasNonUniqueID = hasNonUniqueID || task.ID == "" || n.total > 1
+		if i > 0 && tasks[i-1].Status.priority() > task.Status.priority() {
 			ordered = false
-			break
 		}
+	}
+	var matches map[taskFingerprint]int
+	if hasNonUniqueID {
+		matches = make(map[taskFingerprint]int)
+		for _, task := range tasks {
+			if task.ID == "" || byID[task.ID].total > 1 {
+				matches[fingerprint(task)]++
+			}
+		}
+	}
+	targetFor := func(task Task, key taskRowKey) taskActionTarget {
+		if !hasNonUniqueID || task.ID != "" && byID[task.ID].total == 1 {
+			return taskActionTarget{key: key}
+		}
+		facts := fingerprint(task)
+		return taskActionTarget{key: key, fingerprint: facts, nonUnique: true, ambiguous: matches[facts] != 1}
+	}
+	nextOccurrence := func(id string) int {
+		n := byID[id]
+		if n.total == 1 {
+			return 0
+		}
+		index := n.display
+		n.display++
+		byID[id] = n
+		return index
 	}
 	if ordered {
 		for _, task := range tasks {
 			key := taskRowKey{id: task.ID, occurrence: nextOccurrence(task.ID)}
-			visit(task, key, key)
+			visit(task, key, targetFor(task, key))
 		}
 		return
 	}
 	sourceOccurrences := make([]int, len(tasks))
 	for i, task := range tasks {
-		sourceOccurrences[i] = nextOccurrence(task.ID)
+		n := byID[task.ID]
+		if n.total == 1 {
+			continue
+		}
+		sourceOccurrences[i] = n.source
+		n.source++
+		byID[task.ID] = n
 	}
-	clear(occurrences)
 	for prio := 0; prio <= 5; prio++ {
 		for i, task := range tasks {
 			if task.Status.priority() == prio {
 				rowKey := taskRowKey{id: task.ID, occurrence: nextOccurrence(task.ID)}
 				target := taskRowKey{id: task.ID, occurrence: sourceOccurrences[i]}
-				visit(task, rowKey, target)
+				visit(task, rowKey, targetFor(task, target))
 			}
 		}
 	}
 }
 
 // lookup resolves the action's target after in-place edits to the host's tasks.
-func (key taskRowKey) lookup(tasks []Task) (Task, bool) {
+func (target taskActionTarget) lookup(tasks []Task) (Task, bool) {
+	if target.ambiguous {
+		return Task{}, false
+	}
+	key := target.key
+	var found Task
+	matches := 0
 	for _, task := range tasks {
 		if task.ID != key.id {
 			continue
 		}
+		sameTask := target.nonUnique && fingerprint(task) == target.fingerprint
+		if sameTask {
+			matches++
+		}
 		if key.occurrence == 0 {
-			return task, true
+			if !target.nonUnique {
+				return task, true
+			}
+			if !sameTask {
+				return Task{}, false
+			}
+			found = task
 		}
 		key.occurrence--
 	}
-	return Task{}, false
+	return found, key.occurrence < 0 && matches == 1
 }
 
 func resolveTitle(c *ui.Context, o Options) string {
