@@ -197,7 +197,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		paint.syncCursor(c.Now(), selected, plotReduced)
 		if len(s.points) == 0 && !o.Inline && plotH >= 32 {
 			area.Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(11.5).TextColor(t.Text.Muted).SingleLine()
+				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(t.Typography.Caption - 0.5).TextColor(t.Text.Muted).SingleLine()
 			})
 		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {

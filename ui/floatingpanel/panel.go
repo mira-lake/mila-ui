@@ -498,7 +498,7 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			if o.Title != "" {
-				ui.Text(c, o.Title).FontSize(15).FontWeight(600).LineHeight(1.3).SingleLine().MinWidth(0)
+				ui.Text(c, o.Title).FontSize(tok.Typography.Subheading - 1).FontWeight(600).LineHeight(1.3).SingleLine().MinWidth(0)
 			}
 			if hasSubtitle {
 				ui.Text(c, o.Subtitle).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.35).SingleLine().MinWidth(0)

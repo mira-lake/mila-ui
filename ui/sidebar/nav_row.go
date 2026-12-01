@@ -117,7 +117,7 @@ func renderNavigationBadges(c *ui.Context, n *SidebarNode, tok *theme.Tokens, se
 		if rowDisabled {
 			badgeColor = tok.Disabled.Text
 		}
-		ui.Text(c, n.Badge).FontSize(11.5).FontFeatures("tnum").TextColor(badgeColor).Shrink(0).AccessHidden(true)
+		ui.Text(c, n.Badge).FontSize(styleTokens.Typography.Caption - 0.5).FontFeatures("tnum").TextColor(badgeColor).Shrink(0).AccessHidden(true)
 	}
 	if n.Status != "" {
 		tone := tok.TintTone(tok.Accent.Blue, theme.Tint{})

@@ -112,7 +112,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 							} else if o.Tone != ToneNeutral {
 								ink = tone.Text
 							}
-							ui.Text(c, o.Title).FontSize(15).FontWeight(600).LineHeight(theme.LineHeightHeading).
+							ui.Text(c, o.Title).FontSize(tok.Typography.Subheading - 1).FontWeight(600).LineHeight(theme.LineHeightHeading).
 								TextColor(ink).Grow(1).MinWidth(0)
 						} else {
 							ui.Box(c).Grow(1)
@@ -139,7 +139,7 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 					if o.Disabled {
 						ink = tok.Disabled.Text
 					}
-					ui.Text(c, o.Description).FontSize(12.5).TextColor(ink).LineHeight(1.48)
+					ui.Text(c, o.Description).FontSize(tok.Typography.Caption + 0.5).TextColor(ink).LineHeight(1.48)
 				}
 			})
 		}

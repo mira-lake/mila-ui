@@ -110,7 +110,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		c.Key("meta")
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
 			ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(600).LineHeight(1.2).TextColor(labelInk).SingleLine().MinWidth(0)
-			ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(valueInk).SingleLine().MinWidth(0)
+			ui.Text(c, hexCode).FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").LineHeight(1.2).TextColor(valueInk).SingleLine().MinWidth(0)
 		})
 	})
 
@@ -204,7 +204,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 				c.Key("hdr-meta")
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
 					ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(600).LineHeight(1.2).TextColor(tok.Text.Primary).SingleLine().MinWidth(0)
-					ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
+					ui.Text(c, hexCode).FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").LineHeight(1.2).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
 				})
 				ui.Icon(c, chevron).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
 			})
@@ -423,12 +423,12 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 		if state.invalid {
 			c.Key("draft-error")
 			errNode := ui.Text(c, i18n.Text(c, "colorPickerInvalid", nil)).
-				FontSize(11.5).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
+				FontSize(tok.Typography.Caption - 0.5).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
 			editor.ErrorMessage(errNode)
 		} else if state.gamutClamped {
 			c.Key("draft-clamped")
 			noteNode := ui.Text(c, i18n.Text(c, "colorPickerGamutClamped", nil)).
-				FontSize(11.5).LineHeight(1.35).TextColor(tok.Text.Muted)
+				FontSize(tok.Typography.Caption - 0.5).LineHeight(1.35).TextColor(tok.Text.Muted)
 			editor.DescribedBy(noteNode)
 		}
 	})

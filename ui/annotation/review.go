@@ -53,7 +53,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 	root.Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Icon(c, icons.MessageSquare()).Size(16, 16).TextColor(tok.Text.Muted)
-			ui.Text(c, title).FontSize(15).FontWeight(600).Grow(1)
+			ui.Text(c, title).FontSize(tok.Typography.Subheading - 1).FontWeight(600).Grow(1)
 			ui.Text(c, s.countLabel).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		})
 		if !valid && s.document != nil && !s.readerNoticeVisible {

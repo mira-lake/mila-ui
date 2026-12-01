@@ -73,7 +73,7 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 				if o.Context != "" {
 					ui.Row(c.Key("context")).Shrink(1).MinWidth(0).MaxWidthPercent(100).Padding(2, 8).Radius(theme.RadiusPill).AlignItems(ui.Center).
 						Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-						ui.Text(c, o.Context).FontSize(11.5).FontWeight(500).
+						ui.Text(c, o.Context).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).
 							TextColor(tok.Text.Secondary).LineHeight(1.3).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Context)
 					})
 				}
@@ -201,7 +201,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 								Shrink(0).SingleLine().AccessHidden(true)
 						}
 						if o.Status != "" {
-							ui.Text(c.Key("status"), o.Status).FontSize(11.5).FontWeight(500).FontFeatures("tnum").
+							ui.Text(c.Key("status"), o.Status).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).FontFeatures("tnum").
 								TextColor(tok.Text.Tertiary).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
 						}
 					})
@@ -355,6 +355,6 @@ func renderPinToggle(c *ui.Context, tok *theme.Tokens, handle *ui.Handle, wantsP
 	}
 	btn.OnClick(onToggle).Children(func() {
 		ui.Icon(c, icon).Size(12, 12).Shrink(0).TextColor(ink).AccessHidden(true)
-		ui.Text(c, shortLabel).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
+		ui.Text(c, shortLabel).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
 	})
 }

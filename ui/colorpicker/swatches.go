@@ -221,7 +221,7 @@ func swatchMenuItem(c *ui.Context, item ui.Element, label string, icon *ui.SVG, 
 	}
 	item.Children(func() {
 		ui.Icon(c, icon).Size(14, 14).TextColor(fg).AccessHidden(true)
-		ui.Text(c, label).FontSize(12.5).TextColor(fg).SingleLine().AccessHidden(true)
+		ui.Text(c, label).FontSize(tok.Typography.Caption + 0.5).TextColor(fg).SingleLine().AccessHidden(true)
 	})
 	item.OnClick(action)
 }

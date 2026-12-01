@@ -128,7 +128,7 @@ func renderReasoningLabels(
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).
 			Children(func() {
 				ui.Text(c, activeText).
-					Grow(1).MinWidth(0).FontSize(11.5).FontWeight(600).
+					Grow(1).MinWidth(0).FontSize(tok.Typography.Caption - 0.5).FontWeight(600).
 					TextColor(primaryColor).SingleLine().Ellipsis("…")
 				ui.Text(c, stepText).
 					Shrink(0).FontSize(tok.Typography.Micro).FontWeight(500).

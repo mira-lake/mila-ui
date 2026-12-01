@@ -504,7 +504,7 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 			badge.Padding(1, 5.5).Radius(theme.RadiusPill).Background(badgeBg)
 		}
 		badge.Children(func() {
-			ui.Text(c, item.Badge).FontSize(10.5).FontWeight(500).FontFeatures("tnum").
+			ui.Text(c, item.Badge).FontSize(max(float32(10), tok.Typography.Micro-0.5)).FontWeight(500).FontFeatures("tnum").
 				TextColor(badgeInk).SingleLine()
 		})
 	}

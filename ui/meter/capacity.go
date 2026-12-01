@@ -390,16 +390,16 @@ func renderCapacityHero(c *ui.Context, v ContextSnapshot, ratioText string, rati
 		switch {
 		case running:
 			ui.Box(c).Padding(1, 6).Radius(theme.RadiusPill).Background(tok.Status.Info.Surface).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "windowCompacting", nil)).FontSize(10.5).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine()
+				ui.Text(c, i18n.Text(c, "windowCompacting", nil)).FontSize(max(float32(10), tok.Typography.Micro-0.5)).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine()
 			})
 		case known && ratio > 1:
 			ui.Box(c).Padding(1, 6).Radius(theme.RadiusPill).Background(tok.Status.Danger.Surface).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(10.5).FontWeight(600).TextColor(tok.Status.Danger.Text).SingleLine()
+				ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(max(float32(10), tok.Typography.Micro-0.5)).FontWeight(600).TextColor(tok.Status.Danger.Text).SingleLine()
 			})
 		}
 		inspectionSlot = ui.Row(c).Width(0).Grow(1).MinWidth(0).Height(16).AlignItems(ui.Center).
 			Gap(4).Clip().IgnoreInput(true)
-		ui.Text(c, ratioText).MinWidth(0).FontSize(11.5).FontFeatures("tnum").
+		ui.Text(c, ratioText).MinWidth(0).FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").
 			TextColor(tok.Text.Tertiary).TextAlign(ui.End).SingleLine().Tooltip(ratioText).Selectable()
 	})
 
@@ -497,12 +497,12 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 					}
 					ui.Text(c, r.cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).AccessHidden(clickable)
 					amtEl := ui.Text(c, r.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
-						FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary).AccessHidden(clickable)
+						FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary).AccessHidden(clickable)
 					if r.cat.Value.Quality != "" && !strings.Contains(r.amount, r.cat.Value.Quality) {
 						amtEl.Tooltip(r.amount + " · " + r.cat.Value.Quality)
 					}
 					ui.Text(c, r.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
-						FontSize(11.5).FontWeight(500).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Primary).AccessHidden(clickable)
+						FontSize(tok.Typography.Caption - 0.5).FontWeight(500).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Primary).AccessHidden(clickable)
 				})
 			})
 		}
@@ -547,9 +547,9 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 						}
 						ui.Text(c, br.label).Grow(1).MinWidth(0).SingleLine().FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 						ui.Text(c, br.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
-							FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
+							FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 						ui.Text(c, br.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
-							FontSize(11.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
+							FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 					})
 				})
 			}

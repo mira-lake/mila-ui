@@ -339,7 +339,7 @@ func renderTitleLine(c *ui.Context, tok *theme.Tokens, title, badge string, badg
 		}
 		if modified {
 			if reserveResetOnly {
-				renderInlineResetSpacer(c.Key("reset-spacer"), onReset)
+				renderInlineResetSpacer(c.Key("reset-spacer"), tok, onReset)
 			} else {
 				renderInlineReset(c.Key("reset"), tok, title, resetLabel, onReset, disabled, rowActive)
 			}
@@ -378,7 +378,7 @@ func renderRowNotice(c *ui.Context, tok *theme.Tokens, notice string, tone Tone,
 	}
 	return ui.Row(c.Key("notice")).FillWidth().MinWidth(0).Gap(5).Padding(2, 0, 0).AlignItems(ui.Start).Children(func() {
 		ui.Icon(c, icon).Size(12, 12).Margin(2.5, 0, 0, 0).Shrink(0).TextColor(iconInk).AccessHidden(true)
-		ui.Text(c, notice).FontSize(11.5).FontWeight(500).TextColor(ink).LineHeight(1.45).Grow(1).MinWidth(0)
+		ui.Text(c, notice).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).TextColor(ink).LineHeight(1.45).Grow(1).MinWidth(0)
 	})
 }
 
@@ -394,7 +394,7 @@ func renderOverlayResetLine(c *ui.Context, tok *theme.Tokens, title, resetLabel 
 	})
 }
 
-func renderInlineResetSpacer(c *ui.Context, onReset func()) {
+func renderInlineResetSpacer(c *ui.Context, tok *theme.Tokens, onReset func()) {
 	if onReset == nil {
 		ui.Box(c).Size(6, 6).Shrink(0).Opacity(0).AccessHidden(true)
 		return
@@ -403,7 +403,7 @@ func renderInlineResetSpacer(c *ui.Context, onReset func()) {
 	ui.Row(c).MinHeight(20).Padding(0, 6).Gap(3.5).Shrink(0).AlignItems(ui.Center).
 		Opacity(0).AccessHidden(true).Children(func() {
 		ui.Box(c).Size(11, 11).Shrink(0)
-		ui.Text(c, shortText).FontSize(11.5).FontWeight(500).SingleLine()
+		ui.Text(c, shortText).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).SingleLine()
 	})
 }
 
@@ -475,6 +475,6 @@ func renderInlineReset(c *ui.Context, tok *theme.Tokens, title, resetLabel strin
 	}
 	btn.OnClick(onReset).Children(func() {
 		ui.Icon(c, icons.RotateCcw()).Size(11, 11).Shrink(0).TextColor(ink).AccessHidden(true)
-		ui.Text(c, shortText).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
+		ui.Text(c, shortText).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
 	})
 }

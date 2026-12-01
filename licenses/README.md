@@ -4,7 +4,7 @@
 
 | Upstream | Use in this repository | License |
 | --- | --- | --- |
-| [MyGo v0.10.0](https://github.com/egoist/mygo/tree/v0.10.0) | [go.mod](../go.mod) pins the native UI and Gallery toolchain. The optional [SDK patch](../enhancements/mygo-v0.10.0/sdk-enhancement.patch) applies to this version. | [MIT license and SDK notice](../enhancements/mygo-v0.10.0/licenses/NOTICE.md) |
+| [MyGo v0.10.0](https://github.com/egoist/mygo/tree/v0.10.0) | [go.mod](../go.mod) pins the native UI and Gallery toolchain. The optional [SDK patch](../enhancements/mygo-v0.10.0/sdk-enhancement.patch) applies to this version. `ReaderGoToLine` layout and localization adapt upstream go-to-line UI in [codechrome/line.go](../internal/uishared/codechrome/line.go) and [i18n/locales](../internal/uishared/i18n/locales). | [MIT license and SDK notice](../enhancements/mygo-v0.10.0/licenses/NOTICE.md) |
 | [go-text/typesetting v0.3.5](https://github.com/go-text/typesetting/tree/v0.3.5) | Grapheme segmentation in [text comparison](../internal/uikernel/textdiffcore/compare.go), [path display](../ui/descriptions/path.go) and [Gallery text selection](../internal/gallery/inlineedit.go). | [Unlicense OR BSD-3-Clause](https://github.com/go-text/typesetting/blob/v0.3.5/LICENSE) |
 | [sergi/go-diff v1.4.0](https://github.com/sergi/go-diff/tree/v1.4.0) | Unicode token comparison in the [prose diff kernel](../internal/uikernel/textdiffcore/compare.go). | [MIT](https://github.com/sergi/go-diff/blob/v1.4.0/LICENSE), [Diff Match Patch Apache-2.0](https://github.com/sergi/go-diff/blob/v1.4.0/APACHE-LICENSE-2.0) |
 
@@ -13,5 +13,5 @@
 | Upstream | Material in this repository | License |
 | --- | --- | --- |
 | [Geist v1.9.2](https://github.com/vercel/geist-font/releases/tag/v1.9.2) and [Noto Sans SC](https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc) | The Gallery distributes native TTFs and web WOFF2s. The [font manifest](../internal/galleryfont/manifest.json) identifies the files and checksums. | SIL OFL 1.1 for [Geist](interface-fonts/geist-OFL.txt) and [Noto](interface-fonts/noto-OFL.txt), with [versions and formats](interface-fonts/README.md) |
-| Lucide 1.66.0 | The [embedded interface SVGs](../ui/icons/svg) and [picker metadata](../ui/iconpicker/catalog.json) use Lucide glyphs, names and categories. | [ISC and applicable Feather MIT notices](../ui/icons/LICENSE), [metadata notice](../ui/iconpicker/LICENSE) |
+| Lucide 1.66.0 | The [embedded interface SVGs](../ui/icons/svg), [picker metadata](../ui/iconpicker/catalog.json), and pre-expanded bell Bezier path in [notificationcenter/bell.go](../ui/notificationcenter/bell.go) use Lucide glyphs, names and categories. | [ISC and applicable Feather MIT notices](../ui/icons/LICENSE), [metadata notice](../ui/iconpicker/LICENSE) |
 | LobeHub Icons | The [brand icon package](../ui/icons/brands/brands.go) embeds the [SVGs](../ui/icons/brands/svg) that identify model and provider names. | [MIT and trademark notice](../ui/icons/brands/LICENSE) |

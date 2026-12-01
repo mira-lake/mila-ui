@@ -404,7 +404,7 @@ func chartHeaderWithCallback(c *ui.Context, s *LineChartState, label, unit strin
 					ui.Text(c, label).FontSize(t.Typography.Body).FontWeight(600).TextColor(t.Text.Primary)
 				}
 				if unit != "" {
-					ui.Text(c, unit).FontSize(11.5).FontWeight(500).TextColor(t.Text.Tertiary)
+					ui.Text(c, unit).FontSize(t.Typography.Caption - 0.5).FontWeight(500).TextColor(t.Text.Tertiary)
 				}
 			})
 		}

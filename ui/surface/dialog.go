@@ -177,7 +177,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 				}
 				if free > 0 {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-						ui.Text(c, o.Title).FontSize(17).FontWeight(600).LineHeight(1.35)
+						ui.Text(c, o.Title).FontSize(tok.Typography.Section - 1).FontWeight(600).LineHeight(1.35)
 						if o.Description != "" {
 							ui.Text(c, o.Description).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).LineHeight(1.5)
 						}
