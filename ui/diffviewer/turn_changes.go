@@ -166,7 +166,8 @@ type turnChangesLocal struct {
 func cachedTurnChangesIdentities(local *turnChangesLocal, files []FileChange) []string {
 	if len(files) == 0 {
 		if local != nil {
-			local.identitySigs = local.identitySigs[:0]
+			clear(local.identitySigs)
+			local.identitySigs = nil
 			local.identityKeys = nil
 			local.identityValid = true
 		}
@@ -190,6 +191,10 @@ func cachedTurnChangesIdentities(local *turnChangesLocal, files []FileChange) []
 		if cap(local.identitySigs) < len(files) {
 			local.identitySigs = make([]turnChangesIdentitySig, len(files))
 		} else {
+			oldLen := len(local.identitySigs)
+			if len(files) < oldLen {
+				clear(local.identitySigs[len(files):oldLen])
+			}
 			local.identitySigs = local.identitySigs[:len(files)]
 		}
 		for i, f := range files {

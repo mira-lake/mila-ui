@@ -2,6 +2,7 @@ package composer
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -278,8 +279,9 @@ type completionVirtualSlot struct {
 	height   float32
 }
 
-func buildCompletionVirtualSlots(c *ui.Context, session completionSession) ([]completionVirtualSlot, float32) {
+func buildCompletionVirtualSlots(c *ui.Context, session completionSession) ([]completionVirtualSlot, []int, float32) {
 	slots := make([]completionVirtualSlot, 0, len(session.matches)+session.groupHeaders)
+	matchToSlot := make([]int, len(session.matches))
 	var cursorY float32
 	lastGroup := ""
 	for i := range session.matches {
@@ -305,6 +307,7 @@ func buildCompletionVirtualSlots(c *ui.Context, session completionSession) ([]co
 				}
 			}
 		}
+		matchToSlot[i] = len(slots)
 		slots = append(slots, completionVirtualSlot{
 			matchIdx: i,
 			y:        cursorY,
@@ -313,7 +316,25 @@ func buildCompletionVirtualSlots(c *ui.Context, session completionSession) ([]co
 		cursorY += completionRowMinHeight + completionRowGap
 	}
 	totalH := max(float32(0), cursorY-completionRowGap)
-	return slots, totalH
+	return slots, matchToSlot, totalH
+}
+
+func resolveCompletionVirtualSlots(c *ui.Context, state *State, session completionSession) ([]completionVirtualSlot, []int, float32) {
+	locale := c.Locale()
+	if session.fromRankCache && state.rankCache.valid {
+		cache := &state.rankCache
+		if cache.slotsValid && cache.slotsLocale == locale {
+			return cache.slots, cache.slotsMatchToIdx, cache.slotsTotalH
+		}
+		slots, matchToSlot, totalH := buildCompletionVirtualSlots(c, session)
+		cache.slots = slots
+		cache.slotsMatchToIdx = matchToSlot
+		cache.slotsTotalH = totalH
+		cache.slotsLocale = locale
+		cache.slotsValid = true
+		return slots, matchToSlot, totalH
+	}
+	return buildCompletionVirtualSlots(c, session)
 }
 
 func renderCompletionList(
@@ -326,10 +347,14 @@ func renderCompletionList(
 	listMaxH float32,
 	tok theme.Tokens,
 ) {
-	virtualize := len(session.matches) > completionVirtualThreshold
+	largeList := len(session.matches) > completionVirtualThreshold
+	// Only enable fixed-height spacer virtualization when all rows share uniform
+	// height; variable-height variant rows render in the full scroll column so
+	// native layout geometry and ScrollIntoView stay exact.
+	virtualize := largeList && !session.hasVariantRows
 	c.Key("completion-list")
 	var list ui.Element
-	if virtualize {
+	if largeList {
 		list = ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(listMaxH).TrackScroll(&state.completionScroll).
 			Padding(4, 6, 8, 6).Gap(completionRowGap)
 		if bh := list.Bounds().H; bh > 0 {
@@ -366,18 +391,15 @@ func renderCompletionList(
 		}
 		var hoveredKey composercore.ItemKey
 		if virtualize {
-			slots, totalH := buildCompletionVirtualSlots(c, session)
+			slots, matchToSlot, totalH := resolveCompletionVirtualSlots(c, state, session)
 			visH := state.completionViewportHeight
 			if visH <= 0 {
 				visH = listMaxH
 			}
 			innerH := max(float32(completionRowEstimateHeight), visH-12)
 			activeSlot := -1
-			for si := range slots {
-				if !slots[si].isHeader && slots[si].matchIdx == state.activeIndex {
-					activeSlot = si
-					break
-				}
+			if state.activeIndex >= 0 && state.activeIndex < len(matchToSlot) {
+				activeSlot = matchToSlot[state.activeIndex]
 			}
 			if state.scrollToActive && activeSlot >= 0 {
 				rowTop := slots[activeSlot].y
@@ -391,15 +413,18 @@ func renderCompletionList(
 			maxScroll := max(float32(0), totalH-innerH)
 			state.completionScroll.Y = min(max(0, state.completionScroll.Y), maxScroll)
 
-			firstVis := 0
-			for firstVis < len(slots) && slots[firstVis].y+slots[firstVis].height < state.completionScroll.Y {
-				firstVis++
+			scrollY := state.completionScroll.Y
+			firstVis := sort.Search(len(slots), func(k int) bool {
+				return slots[k].y+slots[k].height >= scrollY
+			})
+			if firstVis >= len(slots) {
+				firstVis = max(0, len(slots)-1)
 			}
-			lastVis := firstVis
-			viewEnd := state.completionScroll.Y + visH
-			for lastVis+1 < len(slots) && slots[lastVis+1].y <= viewEnd {
-				lastVis++
-			}
+			viewEnd := scrollY + visH
+			afterVis := sort.Search(len(slots), func(k int) bool {
+				return slots[k].y > viewEnd
+			})
+			lastVis := max(firstVis, afterVis-1)
 			startSlot := max(0, firstVis-completionVirtualOverscan)
 			endSlot := min(len(slots), lastVis+1+completionVirtualOverscan)
 			if state.scrollToActive && activeSlot >= 0 {

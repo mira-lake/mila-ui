@@ -21,18 +21,43 @@ type completionRankCacheKey struct {
 }
 
 type completionRankCache struct {
+	sourceValid          bool
+	sourceItems          []CompletionItem
 	valid                bool
 	key                  completionRankCacheKey
-	sourceItems          []CompletionItem
 	configuredCategories []CompletionCategory
 	lastVariants         map[composercore.ItemKey]string
 	categories           []CompletionCategory
 	matches              []completionMatch
 	groupHeaders         int
+	hasVariantRows       bool
+	slotsValid           bool
+	slotsLocale          string
+	slots                []completionVirtualSlot
+	slotsMatchToIdx      []int
+	slotsTotalH          float32
 }
 
 func (c *completionRankCache) clear() {
 	*c = completionRankCache{}
+}
+
+func (c *completionRankCache) invalidateSlots() {
+	c.slotsValid = false
+	c.slotsLocale = ""
+	c.slots = nil
+	c.slotsMatchToIdx = nil
+	c.slotsTotalH = 0
+}
+
+func matchesHaveVariantRows(kind composercore.TriggerKind, matches []completionMatch) bool {
+	for i := range matches {
+		item := &matches[i].item
+		if len(item.Variants) > 0 && !isFolderMention(kind, *item) {
+			return true
+		}
+	}
+	return false
 }
 
 func cloneCompletionItems(items []CompletionItem) []CompletionItem {
@@ -131,34 +156,46 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 			showHidden:        opts.ShowHidden,
 		}
 		cache := &state.rankCache
+		if !cache.sourceValid || !completionItemsEqual(cache.sourceItems, opts.Items) {
+			cache.sourceItems = cloneCompletionItems(opts.Items)
+			cache.sourceValid = true
+			cache.valid = false
+			cache.invalidateSlots()
+		}
 		if cache.valid &&
 			cache.key == key &&
 			slices.Equal(cache.configuredCategories, opts.Categories) &&
-			maps.Equal(cache.lastVariants, state.lastVariants) &&
-			completionItemsEqual(cache.sourceItems, opts.Items) {
+			maps.Equal(cache.lastVariants, state.lastVariants) {
 			s.categories = cache.categories
 			s.matches = cache.matches
 			s.groupHeaders = cache.groupHeaders
+			s.hasVariantRows = cache.hasVariantRows
+			s.fromRankCache = true
 			return
 		}
 
-		s.categories = completionCategories(kind, opts.Categories, opts.Items)
-		s.matches = evaluateCompletionMatches(state, opts.Items, false, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
+		// Rank from the owned deep snapshot so cached matches never alias
+		// caller-owned Variants slices or Meta maps across catalog swaps.
+		s.categories = completionCategories(kind, opts.Categories, cache.sourceItems)
+		s.matches = evaluateCompletionMatches(state, cache.sourceItems, false, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
 
 		// Only the unfiltered All view groups rows. Search keeps the matcher's order.
 		if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
 			strings.TrimSpace(s.trigger.Query) == "" && strings.TrimSpace(s.trigger.VariantHint) == "" && len(s.matches) > 1 {
 			s.matches, s.groupHeaders = groupMatchesByCategory(s.matches, s.categories)
 		}
+		s.hasVariantRows = matchesHaveVariantRows(s.trigger.Kind, s.matches)
+		s.fromRankCache = true
 
 		cache.valid = true
 		cache.key = key
-		cache.sourceItems = cloneCompletionItems(opts.Items)
 		cache.configuredCategories = slices.Clone(opts.Categories)
 		cache.lastVariants = maps.Clone(state.lastVariants)
 		cache.categories = s.categories
 		cache.matches = s.matches
 		cache.groupHeaders = s.groupHeaders
+		cache.hasVariantRows = s.hasVariantRows
+		cache.invalidateSlots()
 		return
 	}
 
@@ -172,6 +209,7 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 		strings.TrimSpace(s.trigger.Query) == "" && strings.TrimSpace(s.trigger.VariantHint) == "" && len(s.matches) > 1 {
 		s.matches, s.groupHeaders = groupMatchesByCategory(s.matches, s.categories)
 	}
+	s.hasVariantRows = matchesHaveVariantRows(s.trigger.Kind, s.matches)
 }
 
 func completionCategories(kind TriggerKind, configured []CompletionCategory, items []CompletionItem) []CompletionCategory {

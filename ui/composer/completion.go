@@ -161,6 +161,8 @@ type completionSession struct {
 	categories        []CompletionCategory
 	matches           []completionMatch
 	groupHeaders      int
+	hasVariantRows    bool
+	fromRankCache     bool
 }
 
 func toCoreTriggerKind(kind TriggerKind) composercore.TriggerKind {
