@@ -44,8 +44,8 @@ headings; empty groups disappear. There is no category dropdown or extra name-bu
 strip. Every icon has one browsing location: the first matching category in the
 catalog navigation order. Other memberships remain searchable. State.Category is
 an optional host-controlled filter intersecting search; empty means all categories.
-Tool labels are customizable through `Options`. Set `Options.Appearance` to
-style the floating surface. Category IDs remain separate from host-localized
+Tool labels are customizable through `Options`. The floating surface
+inherits the active appearance. Category IDs remain separate from host-localized
 heading labels.
 
 For a restricted set, construct an immutable snapshot once, outside rendering:

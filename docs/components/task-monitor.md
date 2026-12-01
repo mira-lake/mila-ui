@@ -36,11 +36,11 @@ type Model struct {
 }
 
 func (m *Model) View(c *ui.Context) {
+	theme.Adopt(c, m.Appearance)
 	opts := taskmonitor.Options{
 		Tasks:         m.Tasks,
 		HideWhenEmpty: false,
 		Flat:          true,
-		Appearance:    m.Appearance,
 		OnOpen:        func(id string) {},
 		OnStop:        func(id string) {},
 		OnDismiss:     func(id string) {},

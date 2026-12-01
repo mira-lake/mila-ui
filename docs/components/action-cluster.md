@@ -85,9 +85,8 @@ func (m *quickModel) View(c *ui.Context) {
   explicitly (clearing hover-open mode so outside clicks dismiss it), and
   closing explicitly suppresses immediate hover re-opening until the pointer
   leaves the trigger.
-- **Appearance**: Non-nil `Appearance` overrides theme tokens only when
-  `Appearance.Theme` matches the window theme `c.Theme()`; otherwise tokens
-  resolve from `c.Theme()`.
+- The cluster and its floating items inherit the appearance set by
+  `theme.Adopt` or `theme.WithAppearance`.
 - **Per-item state and shortcuts**: `Shortcut` accepts an unmodified single
   ASCII letter or digit after trimming whitespace, folding letters to uppercase
   for both key binding and badge text. Disabled items are skipped without

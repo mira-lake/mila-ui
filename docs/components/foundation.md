@@ -124,18 +124,17 @@ demo click, not a document write.
 
 ## Typography and control scale
 
-Shared constants live in [theme.go](../../ui/theme/theme.go) and
-[typography.go](../../ui/theme/typography.go). The compact interface scale is
-caption/body/section/title 12/14/18/28; `FontReading` adds a 16 DIP continuous-reading
-body. These are roles in one system, not a requirement to give every surface the
-same font size.
+The typography defaults are defined in [theme.go](../../ui/theme/theme.go) and
+[typography.go](../../ui/theme/typography.go). Caption, body, section and title default to 12, 14, 18 and 28 DIP.
+For continuous reading, use `tok.Typography.ReadingSize` (16 DIP by default).
+Set `TypographyOptions.ReadingSize` to customize it.
 
 | Text role | Size | Line-height multiplier | Purpose |
 | --- | --- | --- | --- |
 | UI title / section | 28 / 18, weight 600 | `LineHeightHeading` = 1.3 | Locate a task or a related content group |
 | UI body / help | 14 | `LineHeightBody` = 1.6 | Explain controls and support scanning |
 | Caption / metadata | 12 | `LineHeightCaption` = 1.5 | Source, version and supporting details |
-| Reading body | 16 in long-reading examples; compact default 14 | `LineHeightReading` = 1.7 | Continuous Markdown prose |
+| Reading body | 16 by default | `LineHeightReading` = 1.7 | Continuous Markdown prose |
 
 The interface specimen uses 8 DIP between a heading and its related body, 4 DIP
 between closely related body/help or metadata rows, and 16 DIP between groups.
@@ -210,8 +209,7 @@ assert platform installation or application-wide typography adoption.
 
 Dropdown menus and selection popups use the shared floating neutral surface:
 white in light mode and `#2a2a27` in dark mode, above the page/inset layers, with
-a restrained shadow. `NewAppearance` derives its default overlay face from that
-same role; explicit overlay opacity still applies to the supplied material.
+a restrained shadow.
 
 The control group is Basic Controls, distinct from the Design Foundations reference. Display names do not change group or module identity.
 
@@ -223,7 +221,7 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
 `ui.Color{...}` literals, or static `.Alpha` / `theme.ScaleAlpha` derivations:
 
 - **Zero-alloc live token resolution** (`ui/theme/tokens.go`): call
-  `appearance.Tokens()` or `theme.TokensFor(c.Theme())` to obtain
+  `theme.TokensOf(c)` to read the current scope, or `appearance.Tokens()` to obtain
   223 reflection-verified color fields across
   `Surface` (strictly monotonic elevation in Light/Dark, `#000000` in OLED), `Border`
   (including WCAG 1.4.11 >= 3:1 `Border.Control`), `Text` (`Primary`..`Muted` all
@@ -242,9 +240,9 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
 - **Semantic tint** uses `theme.TintPercent` for 0–100% or `theme.TintAmount`
   for a 0–1 ratio. Both clamp out-of-range inputs and treat NaN as explicit 0%.
   Explicit 0% gives neutral monochrome. The zero value of `theme.Tint` uses
-  the component's default. `Amount(defaultAmount)` clamps that default to
+  the adopted appearance’s default tint. `Amount(defaultAmount)` clamps its argument to
   [0, 1] and treats NaN as zero. `DefaultTintPercent` and
-  `DefaultTintAmount` express the shared tag default as 40% and 0.4.
+  `DefaultTintAmount` express the default concentration as 40% and 0.4.
   `Tokens.TintTone` blends from `Status.Neutral` toward the supplied semantic
   tone in Oklab. In OLED, the resting `Surface` stays at `Surface.Base` while
   the other tone roles still follow the tint. `Tokens.TintColor` uses the same

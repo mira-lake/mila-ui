@@ -534,7 +534,7 @@ func TestTokensForDoesNotGuessHighContrastFromFocusRingWidth(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true})
 	app.Theme.FocusRingWidth = 2
 	if tok := app.Tokens(); !tok.HighContrast {
-		t.Errorf("TokensForAppearance lost HighContrast=true when FocusRingWidth was customized")
+		t.Errorf("Appearance.Tokens lost HighContrast=true when FocusRingWidth was customized")
 	}
 
 	// HighContrast must visibly strengthen borders compared to standard.
@@ -559,7 +559,7 @@ func TestTokensForZeroAlloc(t *testing.T) {
 			if allocs := testing.AllocsPerRun(100, func() {
 				_ = app.Tokens()
 			}); allocs != 0 {
-				t.Errorf("TokensForAppearance allocated %.1f times per call, want 0", allocs)
+				t.Errorf("Appearance.Tokens allocated %.1f times per call, want 0", allocs)
 			}
 		})
 	}

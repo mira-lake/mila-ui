@@ -25,6 +25,7 @@ type Model struct {
 }
 
 func (m *Model) View(c *ui.Context) {
+	theme.Adopt(c, m.Appearance)
 	status.Bar(c.Key("api-history"), status.BarOptions{
 		Label:      "API Gateway",
 		Segments:   m.Segments,
@@ -33,7 +34,6 @@ func (m *Model) View(c *ui.Context) {
 		ShowLegend: true,
 		ShowCounts: true,
 		Inspection: &m.Inspection,
-		Appearance: m.Appearance,
 	})
 }
 ```
@@ -95,11 +95,9 @@ neutral `BarUnknown` entry (and `CountBarSegments` counts them under
   overrides the default visual height and clamps to `[8, 64]` DIP; `Compact`
   also tightens the minimum hit height (`22` vs `26` DIP) and vertical stack
   spacing.
-- **`Label`, `Appearance`, and empty `Segments`**: `BarOptions.Label` is used
-  solely for accessibility (group name and per-segment accessible description;
-  no visible heading is rendered). Non-nil `Appearance` styles the floating
-  period tooltip when compatible with `c.Theme()`; foreign themes fall back to
-  `c.Theme()`. Passing an empty `Segments` slice renders a localized empty-state
+- **Accessible labels and empty segments.** `BarOptions.Label` names the group
+  and supplies each segment’s accessible description. The floating period tooltip
+  inherits the active appearance. Passing an empty `Segments` slice renders a localized empty-state
   placeholder inset row (and still renders the legend if `ShowLegend: true`,
   with no counts).
 - **`BarLegendOptions` with `Counts == nil` or `Inspection == nil`**: Both

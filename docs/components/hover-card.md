@@ -50,29 +50,28 @@ import (
 )
 
 type WorkspaceNotes struct {
-	Appearance *theme.Appearance
-	Previews   hovercard.Scope
-	ActivePath string
+	WindowTheme *theme.Appearance
+	Previews    hovercard.Scope
+	ActivePath  string
 }
 
 func NewWorkspaceNotes() *WorkspaceNotes {
 	return &WorkspaceNotes{
-		Appearance: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}),
+		WindowTheme: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}),
 	}
 }
 
 func (w *WorkspaceNotes) View(c *ui.Context) {
-	c.SetTheme(w.Appearance.Theme)
+	theme.Adopt(c, w.WindowTheme)
 	ui.Column(c).Fill().Padding(24).Gap(12).Background(c.Theme().Background).Children(func() {
 		c.Key("router-ref")
 		chip := button.Button(c, "internal/http/router.go", button.Options{})
 		chip.OnClick(func() { w.ActivePath = "internal/http/router.go" })
 
 		hovercard.HoverCard(c, chip, hovercard.Options{
-			ID:         "router-ref",
-			Scope:      &w.Previews,
-			Placement:  hovercard.BottomStart,
-			Appearance: w.Appearance,
+			ID:        "router-ref",
+			Scope:     &w.Previews,
+			Placement: hovercard.BottomStart,
 		}, func() {
 			hovercard.Summary(c, hovercard.SummaryOptions{
 				Icon:       icons.Must("file-code"),

@@ -139,11 +139,11 @@ and the foundation gallery's composed toolbar.
 ## Menu and split action
 
 ```go
-// open is persistent; appearance is the host's shared appearance.
+// open is persistent.
 c.Key("actions")
 parts := button.MenuButton(c, &open, "Actions", button.Options{})
 parts.Popup(func(panel ui.Element) {
-    menu.StyleMenuPanel(c, panel, appearance)
+    menu.StyleMenuPanel(c, panel)
     menu.StyleMenuItem(c, parts.Item()).Label("Archive").
         Children(func() { ui.Text(c, "Archive") }).OnClick(archive)
 })
@@ -163,7 +163,7 @@ action, parts := button.SplitButton(c, &exportOpen, "Export", "Other export opti
     button.Options{Icon: icons.Download()})
 action.OnClick(exportDefault)
 parts.Popup(func(panel ui.Element) {
-    menu.StyleMenuPanel(c, panel, appearance).
+    menu.StyleMenuPanel(c, panel).
         AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
     menu.StyleMenuItem(c, parts.Item()).Label("Export JSON").
         Children(func() { ui.Text(c, "Export JSON") }).OnClick(exportJSON)

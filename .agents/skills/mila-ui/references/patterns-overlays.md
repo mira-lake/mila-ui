@@ -17,6 +17,15 @@ Package sources include [surface](../../../../ui/surface), [floatingpanel](../..
 
 ## 2. Key Composition Patterns
 
+Adopt the window appearance at the start of each build so its overlays share the same material. Use `theme.WithAppearance` for a subtree with its own appearance.
+
+```go
+func (w *Window) View(c *ui.Context) {
+    theme.Adopt(c, w.appearance)
+    w.buildContent(c)
+}
+```
+
 ### Anchored Interactive Popover (`ui/surface`)
 
 Key the anchor before calling `Popover` / `PopoverWith`, and retain `open` on the window model:
@@ -30,7 +39,6 @@ btn.OnClick(func() { w.filterOpen = !w.filterOpen })
 surface.PopoverWith(c, btn, &w.filterOpen, surface.PopoverOptions{
     Placement:  surface.PopoverBelowStart,
     Width:      280,
-    Appearance: w.appearance,
 }, func() {
     // Interactive controls build synchronously here
 })
@@ -48,7 +56,6 @@ floatingpanel.Panel(c, &w.renameState, floatingpanel.PanelOptions{
     Title:      "Rename Session",
     Width:      360,
     Backdrop:   floatingpanel.BackdropScrim,
-    Appearance: w.appearance,
     OnClose:    func() { w.draftErr = "" },
 }, func() {
     c.Key("name")
@@ -66,7 +73,7 @@ floatingpanel.Panel(c, &w.renameState, floatingpanel.PanelOptions{
 
 ### Toasts & Persistent Inbox (`ui/notification`, `ui/notificationcenter`)
 
-- Mount one `notification.NotificationViewportWithOptions(c, &w.toastState, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible, Appearance: w.appearance})` at the root window layer (`Notification-01`..`07`).
+- Mount one `notification.NotificationViewportWithOptions(c, &w.toastState, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})` at the root window layer (`Notification-01`..`07`).
 - Emit from the same window state with `id := w.toastState.Show(c, notification.Options{Title: "Saved"})`. Retain the returned ID for dismissal.
 - Use `notificationcenter.Center` (`NotificationCenter-01`) when users need a searchable/filterable inbox with host-handled `OnIntent` / `OnAction` IDs.
 

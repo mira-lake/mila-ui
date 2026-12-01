@@ -114,7 +114,7 @@ func (m *overflowMenu) row(c *ui.Context, parts ui.MenuParts, entry overflowEntr
 	if hasSubmenu {
 		parts.Submenu(row, func(panel ui.Element) {
 			winW, _ := c.Size()
-			width, prefix := childMenuDimensions(c, entry.Children, m.options)
+			width, prefix := childMenuDimensions(c, entry.Children, m.options, m.options.FontSize)
 			width = min(width, max(0, winW-24))
 			// Equal edge anchors let native layout shift the cascade when neither side fits.
 			panel.AttachTo(row, ui.AnchorTopEnd, ui.AnchorTopEnd)

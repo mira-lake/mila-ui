@@ -120,7 +120,7 @@ func TestComposerShapeAndTokenSourceContracts(t *testing.T) {
 							t.Errorf("%s:%d: non-theme radius argument in .Radius(...)", baseName, pos.Line)
 						}
 					}
-				case "TokensFor", "TokensForAppearance":
+				case "TokensFor":
 					// 3. Preserve resolved adopted Appearance tokens everywhere
 					// outside appearance.go:composerTokens.
 					if !(baseName == "appearance.go" && funcName == "composerTokens") {
@@ -355,9 +355,8 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 
 func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 	base := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	// Set a distinct blue window focus ring on the shared *ui.Theme so non-HC
-	// TokensFor(c.Theme()) resolves blue Focus.Ring while same-theme HC
-	// TokensForAppearance(&hc) overrides Focus.Ring to pure white (#ffffff).
+	// Give the shared window theme a blue focus ring so the high-contrast
+	// appearance’s white ring is distinguishable in the rendered control.
 	base.Theme.Focus = ui.Hex("#3875b8")
 	hc := *base
 	hc.Options.HighContrast = true

@@ -48,23 +48,23 @@ import (
 )
 
 type DiagramView struct {
-	Appearance *theme.Appearance
-	Viewer     imageviewer.State
-	Schematic  *ui.Bitmap
-	Pinned     int
+	WindowTheme *theme.Appearance
+	Viewer      imageviewer.State
+	Schematic   *ui.Bitmap
+	Pinned      int
 }
 
 func NewDiagramView() *DiagramView {
 	img := image.NewRGBA(image.Rect(0, 0, 1280, 800))
 	img.SetRGBA(0, 0, color.RGBA{R: 36, G: 52, B: 78, A: 255})
 	return &DiagramView{
-		Appearance: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
-		Schematic:  ui.NewBitmap(img),
+		WindowTheme: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
+		Schematic:   ui.NewBitmap(img),
 	}
 }
 
 func (v *DiagramView) View(c *ui.Context) {
-	c.SetTheme(v.Appearance.Theme)
+	theme.Adopt(c, v.WindowTheme)
 	item := imageviewer.Item{
 		Origin:   imageviewer.Origin{Window: "main", Source: "architecture-note", Item: "pipeline"},
 		Image:    v.Schematic,
@@ -81,7 +81,6 @@ func (v *DiagramView) View(c *ui.Context) {
 		})
 
 		imageviewer.Viewer(c, &v.Viewer, imageviewer.Options{
-			Appearance: v.Appearance,
 			Actions: func() {
 				req := v.Viewer.Request()
 				c.Key("pin")

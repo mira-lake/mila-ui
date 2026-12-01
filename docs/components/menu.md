@@ -224,7 +224,7 @@ menu.ContextMenu(c, target, &model.ContextOpen, groups, menu.ContextMenuOptions{
 })
 ```
 
-`ContextMenuOptions` supports `Title`, `Detail`, `HeaderIcon`, appearance, action and dimension options. `HeaderIdentity` and `Footer` belong to dropdowns. Disabling context input does not
+`ContextMenuOptions` supports `Title`, `Detail`, `HeaderIcon`, action and dimension options. `HeaderIdentity` and `Footer` belong to dropdowns. Disabling context input does not
 disable the target's left-click or focus behavior. Menu groups, row decoration,
 checkbox state and action IDs share the existing dropdown implementation.
 There is no hover or preferred-side option for context placement.
@@ -294,8 +294,7 @@ use the same native popup as ordinary actions. Menus use 6 DIP panel padding,
 a 6 DIP outer radius (`tok.Radius.Panel`) and the theme item radius (4 DIP by default); 2 DIP row gaps and quiet dividers
 separate groups without turning every row into a card. Primary labels use
 14 DIP semibold text (600), headings use 12 DIP muted text, and icons are muted at rest, reaching primary ink when their native row
-is highlighted. Existing theme and explicit overlay appearance remain owners
-of the surface material.
+is highlighted. The active appearance supplies the surface material.
 
 `TriggerIdentity` and `HeaderIdentity` independently accept `*MenuIdentity`.
 The former replaces the ordinary trigger face with a 32 DIP avatar, name,

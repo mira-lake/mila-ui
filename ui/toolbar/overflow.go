@@ -323,7 +323,7 @@ func (m *overflowMenu) groups(c *ui.Context, parts ui.MenuParts, groups []menu.M
 }
 
 // childMenuDimensions measures the panel and its aligned command prefixes.
-func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options) (width, prefixW float32) {
+func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options, fontSize float32) (width, prefixW float32) {
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	measure := func(text, font string, size float32) float32 {
@@ -346,12 +346,12 @@ func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options) (wid
 			width = max(width, 28+measure(g.Label, t.Font, tok.Typography.Caption))
 		}
 		for _, e := range g.Items {
-			textW := measure(e.Label, t.Font, o.FontSize) + 4
+			textW := measure(e.Label, t.Font, fontSize) + 4
 			if e.Prefix != "" {
 				textW += prefixW + theme.SpaceInline
 			}
 			if e.InlineDescription && e.Description != "" {
-				textW += measure("  "+e.Description, t.Font, o.FontSize)
+				textW += measure("  "+e.Description, t.Font, fontSize)
 			} else if e.Description != "" {
 				textW = max(textW, min(210, measure(e.Description, t.Font, tok.Typography.Caption)))
 			}

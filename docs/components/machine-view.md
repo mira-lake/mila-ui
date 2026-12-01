@@ -24,13 +24,13 @@ type Model struct {
 }
 
 func (m *Model) View(c *ui.Context) {
+	theme.Adopt(c, m.Appearance)
 	machineview.View(c.Key("fleet"), &m.Fleet, machineview.Options{
 		Title:      "Compute Fleet",
 		Subtitle:   "Last 90 days",
 		Machines:   m.Machines,
 		StartLabel: "90d ago",
 		EndLabel:   "Today",
-		Appearance: m.Appearance,
 	})
 }
 ```

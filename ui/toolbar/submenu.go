@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func buildInlinePopup(c *ui.Context, parts ui.MenuParts, item Item, o Options, available func() bool) {
@@ -21,7 +22,7 @@ func buildInlinePopup(c *ui.Context, parts ui.MenuParts, item Item, o Options, a
 	}
 	width := o.MenuWidth
 	if width <= 0 {
-		width, _ = childMenuDimensions(c, item.Children, o)
+		width, _ = childMenuDimensions(c, item.Children, o, theme.TokensOf(c).Typography.Body)
 	}
 	menu.BuildPopup(c, parts, groups, menu.Options{
 		Label: item.Label, Width: width, MaxHeight: o.MenuMaxHeight,

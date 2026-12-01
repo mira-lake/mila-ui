@@ -16,7 +16,7 @@ DIP, is constrained to the viewport, and fills windows below 720 DIP. The title
 and close control stay above the independently scrolling body; optional wrapping
 actions stay below it. A quiet theme border separates the stationary header from scrolling text.
 Content aligns to a shared 20 DIP gutter. The panel uses
-the current theme and optional `Appearance` overlay material. In OLED mode, a
+the active theme's overlay material. In OLED mode, a
 docked panel draws one line against the exposed page. A full-width panel reaches
 the window edges without an outer frame.
 

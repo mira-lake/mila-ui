@@ -92,7 +92,7 @@ button.ModeButton(c, &buildMode,
     Style: button.Style{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
 })`, galleryText(language, "buttonSections38"))
 		}
-		return `// menuOpen is persistent; appearance is the host's shared appearance.
+		return `// menuOpen is persistent.
 c.Key("object-actions")
 ` + start + fmt.Sprintf(`
 parts.Popup(func(panel ui.Element) {

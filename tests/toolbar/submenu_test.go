@@ -11,8 +11,40 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
+
+func TestInlineSubmenuWidthUsesBodySize(t *testing.T) {
+	const label = "Workspace changes"
+	groups := []toolbar.Group{{Items: []toolbar.Item{{
+		ID: "review", Label: "Review",
+		Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "changes", Label: label}}}},
+	}}}}
+	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 15}})
+	body := app.Tokens().Typography.Body
+	var toolbarSize, labelWidth float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		labelWidth, _ = c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: body, Weight: 600})
+		toolbar.Toolbar(c, nil, groups, toolbar.Options{Width: 480, FontSize: toolbarSize, ReduceMotion: true})
+	}, 800, 260)
+	mustClick(t, tt, "Review")
+	reference := mustAccess(t, tt, ui.RoleMenu, "Review").Bounds.W
+	for _, size := range []float32{app.Tokens().Typography.Caption, body + 8} {
+		toolbarSize = size
+		tt.Frame()
+		panel := mustAccess(t, tt, ui.RoleMenu, "Review").Bounds
+		if panel.W != reference {
+			t.Errorf("toolbar size %.1f changed submenu width to %.1f, want %.1f", size, panel.W, reference)
+		}
+		row := mustAccess(t, tt, ui.RoleMenuItem, label).Bounds
+		// Standard menu rows have 10 DIP of horizontal padding on each side.
+		if row.W-20+1 < labelWidth {
+			t.Errorf("toolbar size %.1f: row content width %.1f clips %.1f DIP label", size, row.W-20, labelWidth)
+		}
+	}
+}
 
 func TestInlineMenuRetiresWhenScrolledOutOfView(t *testing.T) {
 	var scroll ui.ScrollState
