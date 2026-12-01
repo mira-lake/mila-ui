@@ -52,8 +52,8 @@ func TestSwitchLeadingIconExample(t *testing.T) {
 	s := New()
 	defer s.Close()
 	hasSection := func(index int, id string) bool {
-		for _, section := range s.switchSections(index) {
-			if section.ID == id {
+		for _, stage := range s.switchDetail(index).Stages {
+			if stage.ID == id {
 				return true
 			}
 		}

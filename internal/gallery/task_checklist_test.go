@@ -148,9 +148,9 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	s.RestoreBrowserLocation("#components/TaskChecklist-01")
 	tt := ui.NewTester(s.View, 1440, 844)
 	clickChecklistSetting(t, tt, s, "反转顺序：标准任务清单")
-	clickChecklistSetting(t, tt, s, "复制代码：标准任务清单")
+	clickChecklistSetting(t, tt, s, "复制代码：TaskChecklist-01 · Go")
 	standard := tt.Clipboard()
-	if standard == "" || standard != checklistDemoCode(&s.TaskChecklist.Standard, "zh-Hans", false) {
+	if standard == "" || !strings.Contains(standard, checklistDemoCode(&s.TaskChecklist.Standard, "zh-Hans", false)) {
 		t.Fatal("copy missed the current reordered checklist")
 	}
 	tt.SetClipboard("")
@@ -169,7 +169,7 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	if d.InspectedID != d.Model.Items[0].ID {
 		t.Fatal("actual live checklist inspected a different row")
 	}
-	clickChecklistSetting(t, tt, s, "Copy code: Usage and interaction")
+	clickChecklistSetting(t, tt, s, "Copy code: TaskChecklist-02 · Go")
 	live := tt.Clipboard()
 	if live == "" || live != stepperCode(7, d, "en") {
 		t.Fatal("copy missed the current live checklist")

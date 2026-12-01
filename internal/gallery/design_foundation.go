@@ -72,8 +72,8 @@ func foundationSwatchCard(c *ui.Context, item foundationTokenSwatch, copied *str
 	})
 }
 
-func (s *State) designFoundationSections() []documentSection {
-	return []documentSection{
+func (s *State) designFoundationSections() []documentReadingSection {
+	return []documentReadingSection{
 		{ID: "surfaces", Title: foundationCopy(s.locale, "Surfaces"), Body: func(c *ui.Context, width float32) {
 			t := c.Theme()
 			p := uitheme.TokensOf(c)

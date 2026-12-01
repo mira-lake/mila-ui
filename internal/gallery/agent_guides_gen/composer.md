@@ -1,0 +1,49 @@
+---
+packages: ["ui/composer"]
+extended: true
+---
+
+# Composer (`ui/composer`)
+
+Native AI message composer shell with multiline editing, four-symbol trigger completion (`@`, `#`, `$`, `/`), inline variant cycling, attachments and pasted snippet cards, execution/model toolbar, docked top utility rail, and input orchestration queue.
+
+## Use / Do Not Use
+
+- Use `composer.Composer` for interactive AI conversation input needing structured references, attachments, slash commands, model/execution controls, or queued turn orchestration.
+- Use `composer.ExecutionPicker`, `composer.ExecutionPanel`, and `composer.GoalPopover` when mounting the session execution selector or `/goal` status popover in host toolbars or top trays.
+- Do not use `composer.Composer` for plain single-line or multiline form fields; use `ui/input` or `ui/textarea`.
+- Do not expect `ui/composer` to run LLM requests, upload files, persist history, or record audio; those belong to the host.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/composer`.
+- Primary calls: `composer.Composer(c, state, o)`, `composer.ExecutionPicker(c, state, o)`, `composer.ExecutionPanel(c, state, o, width)`, `composer.GoalPopover(c, state, o)`.
+- Helpers: `composer.NewState`, `composer.ShortcutGuide`, `composer.DraftBoxShortcutRows`, `composer.DefaultDraftPrevShortcut`, `composer.DefaultDraftNextShortcut`, `composer.CodexLevelRenderer`, `composer.UltrafastIcon`.
+- Key option structs: `composer.Options`, `composer.CompletionOptions`, `composer.AttachmentOptions`, `composer.ToolbarOptions`, `composer.ExecutionOptions`, `composer.ContextOptions`, `composer.OrchestrationOptions`, `composer.DraftBoxOptions`, `composer.DockOptions`, `composer.VoiceOptions`, `composer.GoalOptions`.
+- Forms: `Composer-01..08` (composer shell, completion, attachments/anchors, toolbar/model selector, top utility rail, input orchestration, complete conversation composer, composer settings).
+
+## State, Identity & Host Ownership
+
+- Key every `composer.Composer`, `composer.ExecutionPicker`, and `composer.GoalPopover` call with `c.Key(...)`.
+- Retain one `*composer.State` per composer instance and window; never share a state across views or allocate it inside a render closure.
+- Call `State.Close` when retiring a composer instance to cancel background attachment preparation, release internal thumbnails/viewer resources, and clear draft/checkout stashes. Caller-owned external `dropzone.State` / `imageviewer.State` must still be closed by the caller.
+- Call `ExecutionState.Close` when retiring an `ExecutionPicker` or `ExecutionPanel` to reset popover open state, search query, and highlights.
+- Call `GoalState.Close` when retiring a `GoalPopover` to dismiss its control popover.
+- The host owns completion candidate loading, message delivery (`OnSubmit`), streaming cancellation (`OnStop`), upload networking, draft persistence, voice capture, and external context snapshots.
+
+## Key Contracts & Pitfalls
+
+- `SubmitShortcut` defaults to `composer.SubmitModEnter`; choose `composer.SubmitEnter` for chat-style Enter-to-send while keeping IME composition safe.
+- `Completion.Items` supports four trigger kinds: `composer.TriggerMention` (`@`), `composer.TriggerEntity` (`#`), `composer.TriggerSkill` (`$`), and `composer.TriggerCommand` (`/`). Commands with `ExecuteOnSelect: true` fire `OnCommand` immediately.
+- When `Orchestration.Enabled` is true, handle `ev.Mode == composer.SendModeSteer` in `OnSubmit` for immediate steering and enqueue normal turns via `State.EnqueueSubmissionWithPolicy` or `State.EnqueueBlock*`.
+- `TopTray` renders synchronously above the card (e.g. a docked `working.WorkingBar` with trailing `GoalPopover`, todo, and task monitor popovers); keep tray closures lightweight.
+- Call `State.ClearDraft()` inside `OnSubmit` only after accepting the submission so rejected inputs stay editable.
+
+## Layout & Sizing
+
+- Bound the composer inside a centered conversation column (e.g. `MaxWidth(720)`) with `MinLines` and `MaxLines` controlling editor growth; set `DisableExpand: true` in compact previews.
+
+## Related & Next Hop
+
+- AI composer, streaming, and tool patterns: [patterns-code-and-ai.md](../patterns-code-and-ai.md)
+- Semantic tokens and OLED surface behavior: [theme-and-tokens.md](../theme-and-tokens.md)

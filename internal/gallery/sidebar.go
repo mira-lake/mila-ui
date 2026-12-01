@@ -559,68 +559,44 @@ func writeCompactSidebarOptionsCode(b *strings.Builder) {
 		p[0], p[1], p[2], p[3], o.GuideRowHeight)
 }
 
-func (s *State) sidebarSections(index int) []documentSection {
+func (s *State) sidebarDetail(index int) documentDetail {
 	if index == projectNavigationFormIndex {
-		return s.projectNavigationSections()
+		return s.projectNavigationDetail()
 	}
 	d := &s.sidebarExamples().Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.sidebarExamples().Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: navCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			var feedback func()
-			if index >= 2 && index != sidebarIconTreeFormIndex && d.Last != "" {
-				feedback = func() {
-					label := navCopy(c.Locale(), "Intent") + " · " + d.Last
-					ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption)
-				}
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:      "usage",
-				Label:   navCopy(c.Locale(), "Usage"),
-				Code:    sidebarFormCode(index, d, c.Locale()),
-				Preview: func() { renderSidebarForm(c, index, d, false) },
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						if index == 1 {
-							c.Key("with-icons")
-							checkbox.Checkbox(c, &d.WithIcons, checkbox.Options{Label: galleryText(c.Locale(), "sidebarSections06")})
-						}
-						c.Key("disabled")
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: navCopy(c.Locale(), "Disabled")})
-					})
-				},
-				Feedback: feedback,
-			})
-		}},
-		s.sidebarAPISection(),
+	var feedback func(*ui.Context)
+	if index >= 2 && index != sidebarIconTreeFormIndex && d.Last != "" {
+		feedback = func(c *ui.Context) {
+			label := navCopy(c.Locale(), "Intent") + " · " + d.Last
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption)
+		}
 	}
-}
-
-func (s *State) sidebarAPISection() documentSection {
-	return documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-		ui.Text(c, navCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		sig := "Sidebar(c, nodes, options) ui.Element"
-		rows := [][2]string{
-			{"nodes · []SidebarNode", galleryText(c.Locale(), "sidebarSections16")},
-			{"sidebar.Options", galleryText(c.Locale(), "sidebarSections18")},
-			{"SelectOnFocus · bool", galleryText(c.Locale(), "sidebarSections15")},
-			{"StyleNavigationRow", galleryText(c.Locale(), "sidebarSections17")},
-		}
-
-		ui.Text(c, sig).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
-		for i, row := range rows {
-			item := ui.Column(c).FillWidth().Gap(6).Padding(12, 0)
-			if i < len(rows)-1 {
-				item.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4))
-			}
-			item.Children(func() {
-				ui.Text(c, row[0]).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13)
-				ui.Text(c, row[1]).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).TextColor(theme.TokensOf(c).Text.Secondary)
-			})
-		}
-	}}
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = sidebarFormCode(index, d, s.locale)
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   navCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) { renderSidebarForm(c, index, d, false) },
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					if index == 1 {
+						c.Key("with-icons")
+						checkbox.Checkbox(c, &d.WithIcons, checkbox.Options{Label: galleryText(c.Locale(), "sidebarSections06")})
+					}
+					c.Key("disabled")
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: navCopy(c.Locale(), "Disabled")})
+				})
+			},
+			Feedback: feedback,
+		}},
+		Code: code,
+	}
 }
 
 func sidebarCatalogEntry(index int) CatalogEntry {
@@ -636,24 +612,21 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 	}
 	name := galleryText("zh-Hans", key+"_name")
 	topic := "sidebar"
+	guide := "sidebar"
 	if index == projectNavigationFormIndex {
 		topic = "project-navigation"
+		guide = "project-navigation"
 	}
 	return CatalogEntry{
 		Index: sidebarFormIndices[index], ID: id,
 		Name: name, ShortName: name, Purpose: purpose,
 		NavigationGroup: group, NavigationModule: module, Category: "导航与组织",
 		Topic:      topic,
+		Guide:      guide,
 		sourceFile: "sidebar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.sidebarSections(index) },
+		sections: func(s *State) documentDetail { return s.sidebarDetail(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.sidebarSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.sidebarDetail(index), d.ContentWidth)
 		},
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var areaChartIDs = []string{"area-basic", "area-gradient", "area-overlay", "area-stacked", "area-normalized"}
@@ -155,16 +154,19 @@ func (d *areaChartDemo) source(index int, language string) string {
 		return b.String()
 	})
 }
-func (s *State) areaChartSections(index int) []documentSection {
+func (s *State) areaChartSections(index int) documentDetail {
 	d := &s.AreaCharts.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.AreaCharts.Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: areaCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{ID: areaChartIDs[index], Label: areaCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: areaCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(860).MinWidth(0).Children(func() { renderAreaChart(c, index, d, false) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
 						checkbox.Checkbox(c, &d.Points, checkbox.Options{Label: lineCopy(c.Locale(), "Points")})
@@ -187,17 +189,13 @@ func (s *State) areaChartSections(index int) []documentSection {
 						button.Button(c, lineCopy(c.Locale(), "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Update++ })
 					})
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, areaCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(index, s.locale),
 	}
 }
 func areaChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 291 + index, ID: areaChartIDs[index], Name: areaCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: areaCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: areaCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "面积图", Topic: "area-chart", sourceFile: "area_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.areaChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.areaChartSections(index) {
-			section.Body(c, size.ContentWidth)
-		}
+	return CatalogEntry{Index: 291 + index, ID: areaChartIDs[index], Name: areaCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: areaCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: areaCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "面积图", Topic: "area-chart", Guide: "area-chart", sourceFile: "area_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.areaChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.areaChartSections(index), size.ContentWidth)
 	}}
 }

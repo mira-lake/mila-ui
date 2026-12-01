@@ -38,8 +38,8 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 						t.Fatalf("first specimen is not visible: %+v", action.Bounds)
 					}
 
-					sections := s.documentSections()
-					for _, section := range sections {
+					detail, reading, isReading := s.activeDocumentContent()
+					for _, section := range documentOutline(detail, reading, isReading) {
 						if width < 1200 {
 							mustClick(t, tt, "本页目录")
 						}
@@ -169,23 +169,25 @@ func TestButton01EnglishPath(t *testing.T) {
 		"Action hierarchy",
 		"Sizes",
 		"Disabled",
-		"Interaction contract",
 		"Save",
 		"Cancel",
 		"Later",
 		"Remove",
 		"Disable buttons",
 		"Reduce motion",
+		"Agent Guide",
+		"Go",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing English Button-01 text %q", want)
 		}
 	}
-	for _, key := range []string{"catalog_button_purpose", "buttonSections02"} {
-		en := galleryText("en", key)
-		if en == galleryText("zh-Hans", key) || !tt.HasText(en) {
-			t.Fatalf("missing translated Button-01 copy for %s", key)
-		}
+	enPurpose := galleryText("en", "catalog_button_purpose")
+	if enPurpose == galleryText("zh-Hans", "catalog_button_purpose") {
+		t.Fatal("missing translated Button-01 catalog purpose metadata")
+	}
+	if tt.HasText(enPurpose) || tt.HasText("Interaction contract") {
+		t.Fatal("Button-01 detail page should omit purpose subtitle and interaction contract prose")
 	}
 
 	// Click an action and verify English feedback.

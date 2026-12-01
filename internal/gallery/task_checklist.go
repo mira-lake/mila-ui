@@ -91,23 +91,24 @@ func checklistCode(o checklist.TaskChecklistOptions) string {
 	return b.String()
 }
 
-func (s *State) taskChecklistSections() []documentSection {
-	var sections []documentSection
+func (s *State) taskChecklistDetail() documentDetail {
+	stages := make([]documentStage, 0, 2)
 	for _, narrow := range []bool{false, true} {
-		id, titleKey, descriptionKey, limit, d := "standard", "checklistStandardTitle", "checklistStandardDescription", float32(640), &s.TaskChecklist.Standard
+		narrow := narrow
+		id, titleKey, limit, d := "standard", "checklistStandardTitle", float32(640), &s.TaskChecklist.Standard
 		if narrow {
-			id, titleKey, descriptionKey, limit, d = "narrow", "checklistNarrowExample", "checklistNarrowDescription", 300, &s.TaskChecklist.Narrow
+			id, titleKey, limit, d = "narrow", "checklistNarrowExample", 300, &s.TaskChecklist.Narrow
 		}
-		sections = append(sections, documentSection{ID: id, Title: galleryText(s.locale, titleKey), Body: func(c *ui.Context, width float32) {
-			title := galleryText(c.Locale(), titleKey)
-			o := checklistOptions(d, c.Locale(), narrow)
-			o.Action = func(id string) { d.LastID = id }
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), descriptionKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-			example := documentExampleOptions{ID: id, Label: title, Code: checklistDemoCode(d, c.Locale(), narrow), Preview: func() {
+		stage := documentStage{
+			ID:    id,
+			Title: galleryText(s.locale, titleKey),
+			Preview: func(c *ui.Context, _ float32) {
+				o := checklistOptions(d, c.Locale(), narrow)
+				o.Action = func(itemID string) { d.LastID = itemID }
 				ui.Column(c).FillWidth().MaxWidth(limit).MinWidth(0).Children(func() { checklist.TaskChecklist(c, o) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
+				title := galleryText(c.Locale(), titleKey)
 				controlLabel := func(control string) string {
 					return galleryText(c.Locale(), "checklistControl", map[string]any{"control": control, "example": title})
 				}
@@ -129,34 +130,34 @@ func (s *State) taskChecklistSections() []documentSection {
 						button.Button(c, text, button.Options{Style: button.Style{Size: button.Small, ReduceMotion: true}}).Label(controlLabel(text)).OnClick(change.Do)
 					}
 				})
-			}}
-			for _, item := range o.Items {
-				if item.ID == d.LastID {
-					example.Feedback = func() {
+			},
+		}
+		if d.LastID != "" {
+			stage.Feedback = func(c *ui.Context) {
+				o := checklistOptions(d, c.Locale(), narrow)
+				for _, item := range o.Items {
+					if item.ID == d.LastID {
 						ui.Text(c, galleryText(c.Locale(), "checklistFeedback", map[string]any{"task": item.Title})).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 					}
 				}
 			}
-			s.documentExample(c, example)
-		}})
+		}
+		stages = append(stages, stage)
 	}
-	return append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "indicatorContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, galleryText(c.Locale(), "checklistContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}})
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		narrowSnippet := strings.Replace(checklistDemoCode(&s.TaskChecklist.Narrow, s.locale, true), `c.Key(taskGroupWindowKey)`, `c.Key(taskGroupWindowKey + "-narrow")`, 1)
+		code = "// Standard checklist\n" + checklistDemoCode(&s.TaskChecklist.Standard, s.locale, false) + "\n\n// Narrow checklist\n" + narrowSnippet
+	}
+	return documentDetail{Stages: stages, Code: code}
 }
 
 func checklistCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 114, ID: "task-checklist", Name: galleryText("zh-Hans", "catalog_task_checklist_name"), ShortName: galleryText("zh-Hans", "catalog_task_checklist_name"), Purpose: galleryText("zh-Hans", "catalog_task_checklist_purpose"),
-		NavigationGroup: "AI 组件", NavigationModule: "任务与计划", Category: "Mila 专用组合", Topic: "task-checklist", sourceFile: "task_checklist.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.taskChecklistSections() },
+		NavigationGroup: "AI 组件", NavigationModule: "任务与计划", Category: "Mila 专用组合", Topic: "task-checklist", Guide: "checklist", sourceFile: "task_checklist.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.taskChecklistDetail() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.taskChecklistSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.taskChecklistDetail(), d.ContentWidth)
 		},
 	}
 }

@@ -32,8 +32,11 @@ func TestIconButtonToolbarUsage(t *testing.T) {
 		t.Fatal("the status should report the press and leave the clipboard alone")
 	}
 	tt.SetLocale("en")
-	if !tt.HasText("Icon actions") || !tt.HasText("Square icon buttons with accessible names and tooltips.") || !tt.HasText("Pressed “Copy”.") {
-		t.Fatal("English Button-03 did not translate its heading, summary and previous action")
+	if !tt.HasText("Icon actions") || !tt.HasText("Pressed “Copy”.") {
+		t.Fatal("English Button-03 did not translate its heading and previous action")
+	}
+	if tt.HasText("Square icon buttons with accessible names and tooltips.") {
+		t.Fatal("minimal detail page should not render Purpose subtitle under the big title")
 	}
 	mustClick(t, tt, "Refresh")
 	if !tt.HasText("Pressed “Refresh”.") {
@@ -65,7 +68,7 @@ func TestIconButtonToolbarUsage(t *testing.T) {
 			labels = append(labels, label)
 		}
 		copyLabel := galleryText(setting.language, "codeAction", map[string]any{
-			"action": galleryText(setting.language, "documentCodeCopy"), "example": galleryText(setting.language, "buttonSections16"),
+			"action": galleryText(setting.language, "documentCodeCopy"), "example": entry.Code + " · Go",
 		})
 		s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
 		tt.Frame()

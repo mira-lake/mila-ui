@@ -610,35 +610,29 @@ menu.DropdownMenu(c, &model.Open, groups, menu.Options{
 	})
 }
 
-func (s *State) controlMenuSections() []documentSection {
+func (s *State) controlMenuSections() documentDetail {
 	d := &s.ControlMenus.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.ControlMenus.Module
 	}
-	return []documentSection{
-		{ID: "usage", Title: controlMenuCopy(s.locale, "UsageTitle"), Body: func(c *ui.Context, _ float32) {
-			locale := c.Locale()
-			d.init()
-			var feedback func()
-			if d.LastEvent != "" {
-				feedback = func() {
-					ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).
-						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
-				}
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    controlMenuID,
-				Label: controlMenuCopy(locale, "UsageTitle"),
-				Code:  d.source(),
-				Preview: func() {
-					renderControlMenu(c, d, false)
-				},
-				Feedback: feedback,
-			})
+	d.init()
+	var feedback func(*ui.Context)
+	if d.LastEvent != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).
+				TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: controlMenuCopy(s.locale, "UsageTitle"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderControlMenu(c, d, false)
+			},
+			Feedback: feedback,
 		}},
-		{ID: "contract", Title: controlMenuCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, controlMenuCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(),
 	}
 }
 
@@ -652,20 +646,14 @@ func controlMenuCatalogEntry() CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "菜单",
 		Category:         "基础与动作",
-		Topic:            "menu",
-		sourceFile:       "menu_control.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "menu", Guide: "menu",
+		sourceFile:  "menu_control.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.controlMenuSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.controlMenuSections(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.controlMenuSections() },
+		sections: func(s *State) documentDetail { return s.controlMenuSections() },
 	}
 }

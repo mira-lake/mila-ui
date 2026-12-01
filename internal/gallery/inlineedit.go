@@ -382,44 +382,46 @@ inlineedit.View(c.Key("edit"), &edit, inlineedit.Options{
 	})
 }
 
-func (s *State) inlineEditSections(i int) []documentSection {
+func (s *State) inlineEditSections(i int) documentDetail {
 	d := s.InlineEdits.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
-	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "inlineEditUsage"), Body: func(c *ui.Context, width float32) {
-		// Publish before building the example so its controls and source use
-		// the same phase, including on the last scheduled stream frame.
-		d.advance(c, s.documentStageActive())
-		inset := float32(0)
-		if width < 600 {
-			inset = 12
+	var feedback func(*ui.Context)
+	if d.Feedback != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.Feedback).Role(ui.RoleStatus)
 		}
-		s.documentExample(c, documentExampleOptions{ID: "usage", Inset: inset, Label: galleryText(c.Locale(), "inlineEditUsage"), Code: inlineEditUsage(d), Preview: func() { renderInlineEdit(c, d, false) }, Settings: func() {
-			if !d.Embedded {
-				ui.Column(c.Key("placement-setting")).Gap(6).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "inlineEditPlacement")).FontSize(12).TextColor(c.Theme().TextMuted)
-					segmented.Segmented(c.Key("placement"), &d.PlacementChoice, []segmented.SegmentOption{
-						{ID: "below", Label: galleryText(c.Locale(), "inlineEditPlacementBelow")},
-						{ID: "above", Label: galleryText(c.Locale(), "inlineEditPlacementAbove")},
-						{ID: "auto", Label: galleryText(c.Locale(), "inlineEditPlacementAuto")},
-					}, segmented.Options{Label: galleryText(c.Locale(), "inlineEditPlacement"), Size: button.Small})
-				})
-			}
-			textarea.TextArea(c.Key("document"), &d.Text, textarea.Options{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 8})
-			button.Button(c.Key("reset"), galleryText(c.Locale(), "inlineEditReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
-		}, Feedback: func() {
-			ui.Text(c, galleryText(c.Locale(), "inlineEditContract")).FontSize(12).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			if d.Feedback != "" {
-				ui.Text(c, d.Feedback).Role(ui.RoleStatus)
-			}
-		}})
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: galleryText(s.locale, "inlineEditUsage"),
+			Preview: func(c *ui.Context, _ float32) {
+				d.advance(c, s.documentStageActive())
+				renderInlineEdit(c, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				if !d.Embedded {
+					ui.Column(c.Key("placement-setting")).Gap(6).Children(func() {
+						ui.Text(c, galleryText(c.Locale(), "inlineEditPlacement")).FontSize(12).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c.Key("placement"), &d.PlacementChoice, []segmented.SegmentOption{
+							{ID: "below", Label: galleryText(c.Locale(), "inlineEditPlacementBelow")},
+							{ID: "above", Label: galleryText(c.Locale(), "inlineEditPlacementAbove")},
+							{ID: "auto", Label: galleryText(c.Locale(), "inlineEditPlacementAuto")},
+						}, segmented.Options{Label: galleryText(c.Locale(), "inlineEditPlacement"), Size: button.Small})
+					})
+				}
+				textarea.TextArea(c.Key("document"), &d.Text, textarea.Options{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 8})
+				button.Button(c.Key("reset"), galleryText(c.Locale(), "inlineEditReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
+			},
+			Feedback: feedback,
+		}},
+		Code: inlineEditUsage(d),
+	}
 }
 
 func inlineEditCatalogEntry(i int) CatalogEntry {
 	id := inlineEditIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 442 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "AI 行内编辑", Category: "阅读与媒体", Topic: "inline-edit", sourceFile: "inlineedit.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.inlineEditSections(i) {
-			section.Body(c, size.ContentWidth)
-		}
-	}, sections: func(s *State) []documentSection { return s.inlineEditSections(i) }}
+	return CatalogEntry{Index: 442 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "AI 行内编辑", Category: "阅读与媒体", Topic: "inline-edit", Guide: "inline-edit", sourceFile: "inlineedit.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.inlineEditSections(i), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.inlineEditSections(i) }}
 }

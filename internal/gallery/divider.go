@@ -159,28 +159,27 @@ divider.Divider(c.Key("unread"), divider.Options{
 	})
 }
 
-func (s *State) dividerSections(index int) []documentSection {
+func (s *State) dividerSections(index int) documentDetail {
 	d := s.Dividers.demo(index, false, s.Browser.ModuleStageOnly)
-	return []documentSection{
-		{ID: "usage", Title: dividerCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID: "usage", Label: dividerCopy(c.Locale(), "Usage"), Code: dividerUsage(index, d, c.Locale()),
-				Preview: func() { renderDivider(c, index, d, false) },
-				Settings: func() {
-					if d.Align == "" {
-						d.Align = "center"
-					}
-					segmented.Segmented(c, &d.Align, []segmented.SegmentOption{
-						{ID: "start", Label: dividerCopy(c.Locale(), "Start")},
-						{ID: "center", Label: dividerCopy(c.Locale(), "Center")},
-						{ID: "end", Label: dividerCopy(c.Locale(), "End")},
-					}, segmented.Options{Label: dividerCopy(c.Locale(), "Alignment"), Size: button.Small}).AlignSelf(ui.Start)
-				},
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: dividerCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderDivider(c, index, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				if d.Align == "" {
+					d.Align = "center"
+				}
+				segmented.Segmented(c, &d.Align, []segmented.SegmentOption{
+					{ID: "start", Label: dividerCopy(c.Locale(), "Start")},
+					{ID: "center", Label: dividerCopy(c.Locale(), "Center")},
+					{ID: "end", Label: dividerCopy(c.Locale(), "End")},
+				}, segmented.Options{Label: dividerCopy(c.Locale(), "Alignment"), Size: button.Small}).AlignSelf(ui.Start)
+			},
 		}},
-		{ID: "contract", Title: dividerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, dividerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: dividerUsage(index, d, s.locale),
 	}
 }
 
@@ -191,17 +190,11 @@ func dividerCatalogEntry(index int) CatalogEntry {
 		Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"),
 		Purpose:         galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "分隔线", Category: "布局与容器",
-		Topic:      "divider",
+		Topic: "divider", Guide: "divider",
 		sourceFile: "divider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.dividerSections(index) },
+		sections: func(s *State) documentDetail { return s.dividerSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.dividerSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.dividerSections(index), d.ContentWidth)
 		},
 	}
 }

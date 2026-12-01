@@ -99,36 +99,31 @@ func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
 		return b.String()
 	})
 }
-func (s *State) checkboxCardSections(index int) []documentSection {
+func (s *State) checkboxCardSections(index int) documentDetail {
 	d := &s.CheckboxCards.Forms[index]
-	return []documentSection{
-		{ID: "usage", Title: checkboxCardCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "usage", Label: checkboxCardCopy(c.Locale(), "Usage"), Code: checkboxCardCode(index, d, c.Locale()), Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: checkboxCardCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Children(func() { renderCheckboxCards(c, index, d) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Disable")})
 					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Reduced")})
 					checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Reverse")})
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: checkboxCardCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, checkboxCardCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: checkboxCardCode(index, d, s.locale),
 	}
 }
 func checkboxCardCatalogEntry(index int) CatalogEntry {
 	title := checkboxCardCopy("zh-Hans", fmt.Sprintf("Title%d", index))
 	return CatalogEntry{Index: 704 + index, ID: checkboxCardIDs[index], Name: title, ShortName: title,
-		Purpose: checkboxCardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "多选卡片", Category: "输入与选择", Topic: "checkbox-cards", sourceFile: "checkbox_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Purpose: checkboxCardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "多选卡片", Category: "输入与选择", Topic: "checkbox-cards", Guide: "checkbox-cards", sourceFile: "checkbox_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.checkboxCardSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.checkboxCardSections(index) }}
+			s.renderDocumentDetail(c, s.checkboxCardSections(index), d.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.checkboxCardSections(index) }}
 }

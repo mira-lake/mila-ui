@@ -233,107 +233,104 @@ func (d *taskMonitorDemo) snippet(language string) string {
 	})
 }
 
-func (s *State) taskMonitorSections() []documentSection {
+func (s *State) taskMonitorSections() documentDetail {
 	d := &s.TaskMonitor
 	if s.Browser.ModuleStageOnly {
 		d = &s.TaskMonitorModule
 	}
-	return []documentSection{{
-		ID:    "monitor",
-		Title: galleryText(s.locale, "taskMonitorExample"),
-		Body: func(c *ui.Context, width float32) {
-			d.init(c.Locale())
-			opts := d.options(c.Locale())
-			narrow := width > 0 && width < 680
-			s.documentExample(c, documentExampleOptions{
-				ID:    "task-monitor-dual",
-				Label: galleryText(c.Locale(), "taskMonitorExample"),
-				Code:  d.snippet(c.Locale()),
-				Preview: func() {
-					render := func() {
-						// Left: Composer top bar ghost trigger + upward popover
-						ui.Column(c).Grow(1).MinWidth(0).MinHeight(260).Padding(16).Gap(8).
-							Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Text.Alpha(.025)).
-							Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
-							ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
-							ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageBody")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-							ui.Box(c).Grow(1).MinHeight(120)
-							ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
-								Padding(6, 10).Radius(c.Theme().Radius).
-								Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.5)).Children(func() {
-								ui.Text(c, galleryText(c.Locale(), "taskMonitorBarLabel")).FontSize(theme.TokensOf(c).Typography.Caption).
-									TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-								c.Key("tm-popover")
-								taskmonitor.Popover(c, &d.popover, opts)
-							})
+	d.init(s.locale)
+	opts := d.options(s.locale)
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "monitor",
+			Title: galleryText(s.locale, "taskMonitorExample"),
+			Preview: func(c *ui.Context, width float32) {
+				d.init(c.Locale())
+				narrow := width > 0 && width < 680
+				render := func() {
+					// Left: Composer top bar ghost trigger + upward popover
+					ui.Column(c).Grow(1).MinWidth(0).MinHeight(260).Padding(16).Gap(8).
+						Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Text.Alpha(.025)).
+						Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
+						ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+						ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageBody")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+						ui.Box(c).Grow(1).MinHeight(120)
+						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
+							Padding(6, 10).Radius(c.Theme().Radius).
+							Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.5)).Children(func() {
+							ui.Text(c, galleryText(c.Locale(), "taskMonitorBarLabel")).FontSize(theme.TokensOf(c).Typography.Caption).
+								TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+							c.Key("tm-popover")
+							taskmonitor.Popover(c, &d.popover, opts)
 						})
-						// Right: Fixed-height inspector sidebar stage demonstrating 3-stage height
-						// (collapsed -> compact bounded scroll -> natural full expansion with overflow scroll).
-						tok := theme.TokensFor(c.Theme())
-						sidebar := ui.Column(c).MinWidth(0).Height(560).Padding(10).Gap(8).
-							Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Canvas).
-							Border(1, tok.Border.Subtle).Clip()
-						if narrow {
-							sidebar.FillWidth()
-						} else {
-							sidebar.Width(316).Shrink(0)
-						}
-						sidebar.Children(func() {
-							ui.Text(c, galleryText(c.Locale(), "taskMonitorSidebarStageTitle")).
-								FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).
-								Padding(0, 4).Shrink(0)
-							c.Key("tm-panel")
-							taskmonitor.Panel(c, &d.panel, opts)
-							ui.Box(c).Grow(1).MinHeight(0)
-							ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 10).
-								Radius(theme.TokensOf(c).Radius.Control).Background(tok.Surface.Subtle).
-								Border(1, tok.Border.Hairline).Children(func() {
-								ui.Text(c, galleryText(c.Locale(), "taskMonitorSidebarFooter")).
-									FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).
-									MinWidth(0).Grow(1)
-							})
-						})
-					}
+					})
+					// Right: Fixed-height inspector sidebar stage demonstrating 3-stage height
+					// (collapsed -> compact bounded scroll -> natural full expansion with overflow scroll).
+					tok := theme.TokensFor(c.Theme())
+					sidebar := ui.Column(c).MinWidth(0).Height(560).Padding(10).Gap(8).
+						Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Canvas).
+						Border(1, tok.Border.Subtle).Clip()
 					if narrow {
-						ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(render)
+						sidebar.FillWidth()
 					} else {
-						ui.Row(c).FillWidth().MaxWidth(760).MinWidth(0).Gap(16).AlignItems(ui.Start).Children(render)
+						sidebar.Width(316).Shrink(0)
 					}
-				},
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.flat, checkbox.Options{Label: galleryText(c.Locale(), "taskMonitorSettingFlat")})
-						checkbox.Checkbox(c, &d.hideWhenEmpty, checkbox.Options{Label: galleryText(c.Locale(), "taskMonitorSettingHideEmpty")})
+					sidebar.Children(func() {
+						ui.Text(c, galleryText(c.Locale(), "taskMonitorSidebarStageTitle")).
+							FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).
+							Padding(0, 4).Shrink(0)
+						c.Key("tm-panel")
+						taskmonitor.Panel(c, &d.panel, opts)
+						ui.Box(c).Grow(1).MinHeight(0)
+						ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 10).
+							Radius(theme.TokensOf(c).Radius.Control).Background(tok.Surface.Subtle).
+							Border(1, tok.Border.Hairline).Children(func() {
+							ui.Text(c, galleryText(c.Locale(), "taskMonitorSidebarFooter")).
+								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).
+								MinWidth(0).Grow(1)
+						})
 					})
-					button.ActionGroup(c).Children(func() {
-						for _, action := range []struct {
-							key string
-							run func()
-						}{
-							{"taskMonitorActionAdd", func() { d.addRunning(c.Locale()) }},
-							{"taskMonitorActionComplete", func() { d.completeOne(c.Locale()) }},
-							{"taskMonitorActionClear", func() { opts.OnClearFinished() }},
-							{"taskMonitorActionReset", func() {
-								d.tasks = defaultMonitorTasks(c.Locale())
-								d.lastAction = ""
-							}},
-						} {
-							button.Button(c, galleryText(c.Locale(), action.key), button.Options{
-								Style: button.Style{Size: button.Small},
-							}).OnClick(action.run)
-						}
-					})
-				},
-				Feedback: func() {
-					msg := d.lastAction
-					if msg == "" {
-						msg = galleryText(c.Locale(), "taskMonitorFeedbackIdle")
+				}
+				if narrow {
+					ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(render)
+				} else {
+					ui.Row(c).FillWidth().MaxWidth(760).MinWidth(0).Gap(16).AlignItems(ui.Start).Children(render)
+				}
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(12).Children(func() {
+					checkbox.Checkbox(c, &d.flat, checkbox.Options{Label: galleryText(c.Locale(), "taskMonitorSettingFlat")})
+					checkbox.Checkbox(c, &d.hideWhenEmpty, checkbox.Options{Label: galleryText(c.Locale(), "taskMonitorSettingHideEmpty")})
+				})
+				button.ActionGroup(c).Children(func() {
+					for _, action := range []struct {
+						key string
+						run func()
+					}{
+						{"taskMonitorActionAdd", func() { d.addRunning(c.Locale()) }},
+						{"taskMonitorActionComplete", func() { d.completeOne(c.Locale()) }},
+						{"taskMonitorActionClear", func() { opts.OnClearFinished() }},
+						{"taskMonitorActionReset", func() {
+							d.tasks = defaultMonitorTasks(c.Locale())
+							d.lastAction = ""
+						}},
+					} {
+						button.Button(c, galleryText(c.Locale(), action.key), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(action.run)
 					}
-					ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				},
-			})
-		},
-	}}
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				msg := d.lastAction
+				if msg == "" {
+					msg = galleryText(c.Locale(), "taskMonitorFeedbackIdle")
+				}
+				ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			},
+		}},
+		Code: d.snippet(s.locale),
+	}
 }
 
 func taskmonitorCatalogEntry() CatalogEntry {
@@ -345,16 +342,14 @@ func taskmonitorCatalogEntry() CatalogEntry {
 		Purpose:          galleryText("zh-Hans", "catalog_task_monitor_purpose"),
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "后台任务",
-		Topic:            "task-monitor",
-		sourceFile:       "taskmonitor.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.taskMonitorSections() },
+		Topic:            "task-monitor", Guide: "task-monitor",
+		sourceFile:  "taskmonitor.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.taskMonitorSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.taskMonitorSections() {
-				section.Body(c, d.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.taskMonitorSections(), d.ContentWidth)
 		},
 	}
 }

@@ -107,7 +107,7 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 			s.ComponentsOnly = true
 			origin := "#components/Context-02?group=" + url.QueryEscape("AI 组件") + "&q=Context-02"
 			s.RestoreBrowserLocation(origin)
-			tt := ui.NewTesterWith(s.View, tc.width, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := ui.NewTesterWith(s.View, tc.width, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, tc.disclosure)
 			if !ok {
@@ -119,43 +119,36 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 				t.Fatal("expected the original context preview to fold")
 			}
 			document := s.documentState()
-			tt.Scroll(float32(tc.width)/2, 680, 0, 210)
+			tt.Scroll(float32(tc.width)/2, 420, 0, 210)
 			setting, hasSetting := tt.AccessByRole(ui.RoleCheckBox, tc.setting)
-			heading, hasHeading := tt.AccessByRole(ui.RoleHeading, tc.heading)
-			link, hasLink := tt.AccessByRole(ui.RoleLink, tc.link)
 			code, hasCode := tt.Find(tc.copy)
-			if !hasSetting || !hasHeading || !hasLink || !hasCode || !link.Focusable || link.Offscreen ||
-				setting.Bounds.Y >= heading.Bounds.Y || heading.Bounds.Y >= link.Bounds.Y || link.Bounds.Y >= code.Y ||
-				link.Bounds.X < 0 || link.Bounds.X+link.Bounds.W > float32(tc.width) {
-				t.Fatalf("reuse entry must be visible between settings and code: setting=%+v heading=%+v link=%+v code=%+v", setting, heading, link, code)
+			if !hasSetting || !hasCode || setting.Bounds.Y >= code.Y {
+				t.Fatalf("settings must remain above footer code row: setting=%+v code=%+v", setting, code)
 			}
-			if tc.keyboard {
-				mustClick(t, tt, tc.setting)
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused(tc.link) {
-					t.Fatal("Tab from the settings did not reach the reuse link")
-				}
+			if _, hasHeading := tt.AccessByRole(ui.RoleHeading, tc.heading); hasHeading {
+				t.Fatalf("minimal detail page should not render removed reuse section %q", tc.heading)
+			}
+			if _, hasLink := tt.AccessByRole(ui.RoleLink, tc.link); hasLink {
+				t.Fatalf("minimal detail page should not render removed reuse link %q", tc.link)
 			}
 			offset := document.Scroll.Y
 			if offset <= 0 {
 				t.Fatal("test did not establish a scroll position to restore")
 			}
-			if tc.keyboard {
-				tt.Key(0, ui.KeyEnter)
-			} else {
-				tt.ClickAt(link.Bounds.X+link.Bounds.W/2, link.Bounds.Y+link.Bounds.H/2)
-			}
-			if got := s.BrowserLocation(); got != "#components/ExpandableCard-08" {
-				t.Fatalf("reuse link opened %q", got)
+			targetEntry, _ := LookupCatalogCode("ExpandableCard-08")
+			s.browserNavigate(targetEntry.Index, "")
+			tt.Frame()
+			if got := s.BrowserLocation(); !strings.HasPrefix(got, "#components/ExpandableCard-08") {
+				t.Fatalf("navigation opened %q", got)
 			}
 			s.BrowserBack()
 			tt.Frame()
-			if s.BrowserLocation() != origin || s.documentState() != document || document.Scroll.Y != offset || preview.Expanded || preview.Unknown != tc.keyboard {
+			if s.BrowserLocation() != origin || s.documentState() != document || document.Scroll.Y != offset || preview.Expanded {
 				t.Fatalf("back did not restore the original filter, scroll or preview: route %q, scroll %g (want %g), options %+v", s.BrowserLocation(), document.Scroll.Y, offset, preview)
 			}
 			s.BrowserForward()
 			tt.Frame()
-			if s.BrowserLocation() != "#components/ExpandableCard-08" {
+			if !strings.HasPrefix(s.BrowserLocation(), "#components/ExpandableCard-08") {
 				t.Fatal("forward lost the linked destination")
 			}
 			s.RestoreBrowserLocation("#components/module/context")

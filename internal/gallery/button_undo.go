@@ -127,54 +127,47 @@ func undoRowFace(tok theme.Tokens) (bg, border ui.Color) {
 	return bg, border
 }
 
-func (s *State) undoButtonSections(id string) []documentSection {
+func (s *State) undoButtonDetail(id string) documentDetail {
 	kind := undoButtonKind(id)
-	return []documentSection{
-		{ID: "undo", Title: galleryText(s.locale, "undo"+kind+"Title"), Body: func(c *ui.Context, width float32) {
-			d := buttonExampleState(&s.ButtonFamily.Examples, id)
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "undoDescription")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				code = d.undoCode(id, c.Locale())
-			}
-			s.documentExample(c, documentExampleOptions{ID: id, Label: galleryText(c.Locale(), "undo"+kind+"Title"), Code: code,
-				Preview: func() { renderUndoButton(c, id, d, s.stageActive(c)) },
-				Settings: func() {
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
-						checkbox.Checkbox(c, &d.UndoFast, checkbox.Options{Label: galleryText(c.Locale(), "undoFast")})
-						checkbox.Checkbox(c, &d.UndoFail, checkbox.Options{Label: galleryText(c.Locale(), "undoSimulateFailure")})
-						button.Button(c, galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() {
-							d.Undo.Reset()
-							d.UndoTicket = 0
-							d.UndoAt = time.Time{}
-						})
+	d := buttonExampleState(&s.ButtonFamily.Examples, id)
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = d.undoCode(id, s.locale)
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "undo",
+			Title:   galleryText(s.locale, "undo"+kind+"Title"),
+			Preview: func(c *ui.Context, _ float32) { renderUndoButton(c, id, d, s.stageActive(c)) },
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+					checkbox.Checkbox(c, &d.UndoFast, checkbox.Options{Label: galleryText(c.Locale(), "undoFast")})
+					checkbox.Checkbox(c, &d.UndoFail, checkbox.Options{Label: galleryText(c.Locale(), "undoSimulateFailure")})
+					button.Button(c, galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() {
+						d.Undo.Reset()
+						d.UndoTicket = 0
+						d.UndoAt = time.Time{}
 					})
-				},
-				Feedback: func() {
-					message := "undoReady"
-					switch d.Undo.Phase() {
-					case button.UndoPending:
-						message = "undoWaiting"
-					case button.UndoCommitting:
-						message = "undoWorking"
-					case button.UndoSucceeded:
-						message = "undoArchived"
-					case button.UndoFailed:
-						message = "undoFailed"
-					}
-					ui.Text(c, galleryText(c.Locale(), message)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				},
-			})
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				message := "undoReady"
+				switch d.Undo.Phase() {
+				case button.UndoPending:
+					message = "undoWaiting"
+				case button.UndoCommitting:
+					message = "undoWorking"
+				case button.UndoSucceeded:
+					message = "undoArchived"
+				case button.UndoFailed:
+					message = "undoFailed"
+				}
+				ui.Text(c, galleryText(c.Locale(), message)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			},
 		}},
-		{ID: "contract", Title: galleryText(s.locale, "buttonSections60"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, galleryText(c.Locale(), "undoContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
-		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, "UndoButton(c, state, label, UndoButtonOptions) → ui.Element").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
-			ui.Text(c, galleryText(c.Locale(), "undoAPI")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 

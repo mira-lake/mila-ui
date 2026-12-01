@@ -372,28 +372,25 @@ func toggleGroupCode(index int, d *toggleGroupDemo, locale string) string {
 	})
 }
 
-func (s *State) toggleGroupSections(index int) []documentSection {
+func (s *State) toggleGroupSections(index int) documentDetail {
 	d := &s.ToggleGroup.Forms[index]
-	return []documentSection{
-		{ID: "usage", Title: toggleGroupCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID:      "usage",
-				Label:   toggleGroupCopy(c.Locale(), "Usage"),
-				Code:    toggleGroupCode(index, d, c.Locale()),
-				Preview: func() { renderToggleGroup(c, index, d) },
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Disable")})
-						checkbox.Checkbox(c, &d.BlockLast, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "BlockLast")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Reverse")})
-					})
-				},
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: toggleGroupCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderToggleGroup(c, index, d)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Disable")})
+					checkbox.Checkbox(c, &d.BlockLast, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "BlockLast")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: toggleGroupCopy(c.Locale(), "Reverse")})
+				})
+			},
 		}},
-		{ID: "contract", Title: toggleGroupCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, toggleGroupCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: toggleGroupCode(index, d, s.locale),
 	}
 }
 
@@ -408,20 +405,14 @@ func toggleGroupCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "切换按钮组",
 		Category:         "输入与选择",
-		Topic:            "toggle-group",
-		sourceFile:       "toggle_group.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.toggleGroupSections(index) },
+		Topic:            "toggle-group", Guide: "toggle-group",
+		sourceFile:  "toggle_group.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.toggleGroupSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.toggleGroupSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.toggleGroupSections(index), d.ContentWidth)
 		},
 	}
 }

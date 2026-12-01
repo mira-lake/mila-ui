@@ -147,14 +147,14 @@ func TestCalendarQuarterAndYearContractCopy(t *testing.T) {
 		wantSub   string
 		forbidSub string
 	}{
-		{"DatePicker-07", "zh-Hans", "Q1–Q4", "按日/周"},
-		{"DatePicker-07", "zh-Hans", "PageUp/Down 切换年份", "点月份标题跳月"},
-		{"DatePicker-07", "en", "Q1–Q4 grid", "by day or week"},
-		{"DatePicker-07", "en", "change years", "month heading"},
-		{"DatePicker-08", "zh-Hans", "12 年网格", "按日/周"},
-		{"DatePicker-08", "zh-Hans", "按 12 年翻页", "窄屏收为单月"},
-		{"DatePicker-08", "en", "12-year grid", "by day or week"},
-		{"DatePicker-08", "en", "12-year ranges", "Narrow layouts show one month"},
+		{"DatePicker-07", "zh-Hans", "季度", "按日/周"},
+		{"DatePicker-07", "zh-Hans", "Q4", "点月份标题跳月"},
+		{"DatePicker-07", "en", "Quarter", "by day or week"},
+		{"DatePicker-07", "en", "Q4", "month heading"},
+		{"DatePicker-08", "zh-Hans", "按年选择", "按日/周"},
+		{"DatePicker-08", "zh-Hans", "2026", "窄屏收为单月"},
+		{"DatePicker-08", "en", "Year", "by day or week"},
+		{"DatePicker-08", "en", "2026", "Narrow layouts show one month"},
 	} {
 		t.Run(tc.code+"/"+tc.locale+"/"+tc.wantSub, func(t *testing.T) {
 			s := New()

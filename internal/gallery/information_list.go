@@ -147,77 +147,78 @@ func (d *listDemo) feedback(language, id string) string {
 	return id
 }
 
-func (s *State) listSections(index int) []documentSection {
+func (s *State) listSections(index int) documentDetail {
 	d := &s.Lists.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Lists.Modules[index]
 	}
 	d.ensure()
-	return []documentSection{{ID: "usage", Title: listCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
-		example := documentExampleOptions{ID: listIDs[index], Label: listCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: listSource(index, c.Locale(), d), Preview: func() { renderInformationList(c, index, d, false) }, Settings: func() {
-			ui.Column(c).Gap(8).Children(func() {
-				ui.Row(c).Wrap().Gap(12).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: listCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(c, &d.Wide, checkbox.Options{Label: listCopy(c.Locale(), "Wide")})
-				})
-				button.ActionGroup(c).Children(func() {
-					for _, key := range []string{"Reverse", "Rename", "Remove", "Clear", "Reset"} {
-						c.Key(key)
-						button.Button(c, listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
-							switch key {
-							case "Reverse":
-								slices.Reverse(d.Order)
-							case "Rename":
-								d.Renamed = !d.Renamed
-							case "Remove":
-								d.Order = slices.DeleteFunc(d.Order, func(n int) bool { return d.Selected == fmt.Sprintf("item-%d", n) })
-							case "Clear":
-								d.Order = []int{}
-							case "Reset":
-								d.Order = nil
-								d.Selected = ""
-								d.ensure()
-							}
-						})
-					}
-					if index == 2 {
-						button.Button(c, listCopy(c.Locale(), "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
-							if len(d.Order) > 0 {
-								d.Expanded = true
-								d.State.Reveal(fmt.Sprintf("item-%d", d.Order[len(d.Order)-1]))
-							}
-						})
-					}
-				})
-			})
-		}}
-		if d.Selected != "" || d.Activated != "" || d.Pinned != "" {
-			example.Feedback = func() {
-				for _, v := range []struct{ key, id string }{{"Selected", d.Selected}, {"Activated", d.Activated}, {"Pinned", d.Pinned}} {
-					if v.id != "" {
-						ui.Text(c, listCopy(c.Locale(), v.key)+": "+d.feedback(c.Locale(), v.id)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					}
+	var feedback func(*ui.Context)
+	if d.Selected != "" || d.Activated != "" || d.Pinned != "" {
+		feedback = func(c *ui.Context) {
+			for _, v := range []struct{ key, id string }{{"Selected", d.Selected}, {"Activated", d.Activated}, {"Pinned", d.Pinned}} {
+				if v.id != "" {
+					ui.Text(c, listCopy(c.Locale(), v.key)+": "+d.feedback(c.Locale(), v.id)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 			}
 		}
-		s.documentExample(c, example)
-	}}, {ID: "contract", Title: listCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, listCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: listCopy(s.locale, fmt.Sprintf("Title%d", index)),
+			Preview: func(c *ui.Context, _ float32) {
+				renderInformationList(c, index, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Column(c).Gap(8).Children(func() {
+					ui.Row(c).Wrap().Gap(12).Children(func() {
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: listCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Wide, checkbox.Options{Label: listCopy(c.Locale(), "Wide")})
+					})
+					button.ActionGroup(c).Children(func() {
+						for _, key := range []string{"Reverse", "Rename", "Remove", "Clear", "Reset"} {
+							c.Key(key)
+							button.Button(c, listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+								switch key {
+								case "Reverse":
+									slices.Reverse(d.Order)
+								case "Rename":
+									d.Renamed = !d.Renamed
+								case "Remove":
+									d.Order = slices.DeleteFunc(d.Order, func(n int) bool { return d.Selected == fmt.Sprintf("item-%d", n) })
+								case "Clear":
+									d.Order = []int{}
+								case "Reset":
+									d.Order = nil
+									d.Selected = ""
+									d.ensure()
+								}
+							})
+						}
+						if index == 2 {
+							button.Button(c, listCopy(c.Locale(), "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+								if len(d.Order) > 0 {
+									d.Expanded = true
+									d.State.Reveal(fmt.Sprintf("item-%d", d.Order[len(d.Order)-1]))
+								}
+							})
+						}
+					})
+				})
+			},
+			Feedback: feedback,
+		}},
+		Code: listSource(index, s.locale, d),
+	}
 }
 
 func listCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 500 + index, ID: listIDs[index], Name: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: listCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息列表", Category: "数据展示", Topic: "list", sourceFile: "information_list.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 500 + index, ID: listIDs[index], Name: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: listCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息列表", Category: "数据展示", Topic: "list", Guide: "list", sourceFile: "information_list.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.listSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.listSections(index), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.listSections(index) }}
+		sections: func(s *State) documentDetail { return s.listSections(index) }}
 }
 
 func listSource(index int, language string, d *listDemo) string {

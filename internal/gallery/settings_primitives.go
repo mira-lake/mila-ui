@@ -896,17 +896,21 @@ func settingsPrimitivesCatalogEntry(index int) CatalogEntry {
 		NavigationModule: "设置原语",
 		Category:         "容器与布局",
 		Topic:            "settings",
+		Guide:            "settings",
 		sourceFile:       "settings_primitives.go",
 		Measure:          measure,
 		LivePreview:      true,
 		customPhoneFrame: true,
 		frame:            scrollFrame,
-		sections: func(s *State) []documentSection {
-			return []documentSection{{
-				ID:    "usage",
-				Title: galleryText(s.locale, nameKey),
-				Body:  func(c *ui.Context, _ float32) { renderBody(s, c) },
-			}}
+		sections: func(s *State) documentDetail {
+			return documentDetail{
+				Stages: []documentStage{{
+					ID:          "usage",
+					Title:       galleryText(s.locale, nameKey),
+					DirectStage: true,
+					Preview:     func(c *ui.Context, _ float32) { renderBody(s, c) },
+				}},
+			}
 		},
 		render: func(s *State, c *ui.Context, _ demoSize) { renderBody(s, c) },
 	}

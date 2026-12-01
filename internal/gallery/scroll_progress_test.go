@@ -26,7 +26,7 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ScrollProgress-01")
-	*s.documentState().collapsed(scrollProgressID) = false
+	*s.documentState().collapsed("go-code") = false
 	tt := ui.NewTester(s.View, 1280, 960)
 
 	if !tt.HasText("scrollprogress.Scroll") || !tt.HasText("HideScrollbar: true") || !tt.HasText("Scrub: true") {

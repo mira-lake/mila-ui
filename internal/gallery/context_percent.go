@@ -285,62 +285,58 @@ _ = tone
 	})
 }
 
-func (s *State) contextPercentSections() []documentSection {
+func (s *State) contextPercentSections() documentDetail {
 	d := &s.ContextPercents.Form
 	window := "percent-form"
 	if s.Browser.ModuleStageOnly {
 		d, window = &s.ContextPercents.Module, "percent-module"
 	}
-	return []documentSection{{ID: "usage", Title: percentCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
-		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, percentCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
+	var feedback func(*ui.Context)
+	if d.lastFeedback != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.lastFeedback).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}
-		var feedback func()
-		if d.lastFeedback != "" {
-			feedback = func() {
-				ui.Text(c, d.lastFeedback).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-			}
-		}
-		s.documentExample(c, documentExampleOptions{ID: contextPercentID, Label: percentCopy(c.Locale(), "Name"), Code: contextPercentSource(d, c.Locale()), Preview: func() {
-			renderContextPercent(c, d, window)
-		}, Settings: func() {
-			ui.Row(c).Wrap().Gap(theme.SpaceInline).Children(func() {
-				for _, item := range []struct {
-					name string
-					used float64
-				}{{"Normal", 67}, {"Elevated", 82}, {"High", 95}, {"Zero", 0}, {"Overflow", 110}} {
-					button.Button(c, percentCopy(c.Locale(), item.name), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
-						d.Compaction, d.compactDue = meter.ContextCompaction{}, time.Time{}
-						d.summaryTokens = 0
-						d.Used, d.Unknown, d.lastFeedback = item.used, false, ""
-					})
-				}
-				button.Button(c, windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
-					Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).
-					OnClick(func() {
-						d.Compaction.Phase = meter.ContextCompactionCancelled
-						d.compactDue = time.Time{}
-						d.lastFeedback = ""
-					})
-			})
-			checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: percentCopy(c.Locale(), "Unknown")})
-			checkbox.Checkbox(c, &d.Categories, checkbox.Options{Label: percentCopy(c.Locale(), "Categories")})
-			checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
-			ui.Text(c, percentCopy(c.Locale(), "Bands")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		}, Feedback: feedback})
-	}}, {ID: "contract", Title: percentCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, percentCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: percentCopy(s.locale, "Example"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderContextPercent(c, d, window)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(theme.SpaceInline).Children(func() {
+					for _, item := range []struct {
+						name string
+						used float64
+					}{{"Normal", 67}, {"Elevated", 82}, {"High", 95}, {"Zero", 0}, {"Overflow", 110}} {
+						button.Button(c, percentCopy(c.Locale(), item.name), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+							d.Compaction, d.compactDue = meter.ContextCompaction{}, time.Time{}
+							d.summaryTokens = 0
+							d.Used, d.Unknown, d.lastFeedback = item.used, false, ""
+						})
+					}
+					button.Button(c, windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
+						Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).
+						OnClick(func() {
+							d.Compaction.Phase = meter.ContextCompactionCancelled
+							d.compactDue = time.Time{}
+							d.lastFeedback = ""
+						})
+				})
+				checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: percentCopy(c.Locale(), "Unknown")})
+				checkbox.Checkbox(c, &d.Categories, checkbox.Options{Label: percentCopy(c.Locale(), "Categories")})
+				checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
+				ui.Text(c, percentCopy(c.Locale(), "Bands")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			},
+			Feedback: feedback,
+		}},
+		Code: contextPercentSource(d, s.locale),
+	}
 }
 
 func contextPercentCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 230, ID: contextPercentID, Name: percentCopy("zh-Hans", "Name"), ShortName: percentCopy("zh-Hans", "Name"), Purpose: percentCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "读数标准", Category: "数据展示", Topic: "context-percent", sourceFile: "context_percent.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.contextPercentSections() {
-			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-				section.Body(c, size.ContentWidth)
-			})
-		}
-	}, sections: func(s *State) []documentSection { return s.contextPercentSections() }}
+	return CatalogEntry{Index: 230, ID: contextPercentID, Name: percentCopy("zh-Hans", "Name"), ShortName: percentCopy("zh-Hans", "Name"), Purpose: percentCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "读数标准", Category: "数据展示", Topic: "context-percent", Guide: "context-meter", sourceFile: "context_percent.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.contextPercentSections(), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.contextPercentSections() }}
 }

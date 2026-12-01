@@ -192,7 +192,7 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 	return b.String()
 }
 
-func (s *State) sliderSections(index int) []documentSection {
+func (s *State) sliderSections(index int) documentDetail {
 	d := &s.Sliders.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Sliders.Modules[index]
@@ -202,43 +202,38 @@ func (s *State) sliderSections(index int) []documentSection {
 		}
 		d = *slot
 	}
-	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "sliderUsage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "sliderUsage"), Code: sliderCode(index, d, c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSlider(c, index, d) })
-		}, Settings: func() {
-			checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "sliderDisabled")})
-			if index >= 6 {
-				checkbox.Checkbox(c, &d.Accent, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticAccent")})
-				checkbox.Checkbox(c, &d.Stepped, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticStep")})
-				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
-					segLabel := galleryText(c.Locale(), "sliderElasticSegments")
-					ui.Text(c, segLabel).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
-					c.Key("elastic-segments")
-					segmented.Segmented(c, &d.Segments, []segmented.SegmentOption{
-						{ID: "0", Label: galleryText(c.Locale(), "sliderElasticSegmentsAuto")},
-						{ID: "24", Label: "24"},
-						{ID: "36", Label: "36"},
-						{ID: "64", Label: "64"},
-					}, segmented.Options{Label: segLabel, Size: button.Small, ReduceMotion: d.ReduceMotion})
-				})
-			} else {
-				checkbox.Checkbox(c, &d.HideBubble, checkbox.Options{Label: galleryText(c.Locale(), "sliderHideBubble")})
-				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
-			}
-		}})
-	}}, {ID: "contract", Title: galleryText(s.locale, "sliderContractTitle"), Body: func(c *ui.Context, width float32) {
-		key := "sliderContract"
-		if index >= 6 {
-			key = "sliderElasticContract"
-		}
-		if index == 4 {
-			key = "sliderRangeContract"
-		} else if index == 5 {
-			key = "sliderInputContract"
-		}
-		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: galleryText(s.locale, "sliderUsage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSlider(c, index, d) })
+			},
+			Settings: func(c *ui.Context) {
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "sliderDisabled")})
+				if index >= 6 {
+					checkbox.Checkbox(c, &d.Accent, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticAccent")})
+					checkbox.Checkbox(c, &d.Stepped, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticStep")})
+					checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
+					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
+						segLabel := galleryText(c.Locale(), "sliderElasticSegments")
+						ui.Text(c, segLabel).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+						c.Key("elastic-segments")
+						segmented.Segmented(c, &d.Segments, []segmented.SegmentOption{
+							{ID: "0", Label: galleryText(c.Locale(), "sliderElasticSegmentsAuto")},
+							{ID: "24", Label: "24"},
+							{ID: "36", Label: "36"},
+							{ID: "64", Label: "64"},
+						}, segmented.Options{Label: segLabel, Size: button.Small, ReduceMotion: d.ReduceMotion})
+					})
+				} else {
+					checkbox.Checkbox(c, &d.HideBubble, checkbox.Options{Label: galleryText(c.Locale(), "sliderHideBubble")})
+					checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
+				}
+			},
+		}},
+		Code: sliderCode(index, d, s.locale),
+	}
 }
 
 func sliderCatalogEntry(index int, id string) CatalogEntry {
@@ -247,14 +242,8 @@ func sliderCatalogEntry(index int, id string) CatalogEntry {
 	if index >= 6 {
 		alias = 255 + index - 6
 	}
-	return CatalogEntry{Index: alias, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "滑块", Category: "输入与选择", Topic: "slider", sourceFile: "slider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: alias, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "滑块", Category: "输入与选择", Topic: "slider", Guide: "slider", sourceFile: "slider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.sliderSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.sliderSections(index) }}
+			s.renderDocumentDetail(c, s.sliderSections(index), d.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.sliderSections(index) }}
 }

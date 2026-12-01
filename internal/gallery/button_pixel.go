@@ -165,26 +165,32 @@ func pixelButtonSizeWord(locale string, size button.Size) string {
 	}
 }
 
-func (s *State) pixelButtonSections() []documentSection {
+func (s *State) pixelButtonDetail() documentDetail {
 	d := &s.PixelButtons.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.PixelButtons.Module
 	}
-	return []documentSection{
-		{ID: "pixel-button-example", Title: pixelButtonCopy(s.locale, "ExampleTitle"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, pixelButtonCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID: pixelButtonID, Label: pixelButtonCopy(c.Locale(), "Name"),
-				Code: d.source(c.Locale()),
-				Preview: func() {
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = "// Primary pixel field action\n" + d.source(s.locale) + "\n\n// Motion and size variants\n" + `c.Key("pixel-variant")
+button.PixelButton(c, label, button.PixelButtonOptions{
+    Motion: button.PixelThread, // PixelDiamond or PixelStars
+    Icon:   icon,
+    Style:  button.Style{Size: button.Large}, // Small, Medium or Large
+})`
+	}
+	return documentDetail{
+		Stages: []documentStage{
+			{
+				ID:    "pixel-button-example",
+				Title: pixelButtonCopy(s.locale, "ExampleTitle"),
+				Preview: func(c *ui.Context, _ float32) {
 					// The detail tree stays mounted when the gallery shows the
 					// directory. Reconcile its deadline without waking it there.
 					d.advance(c, s.stageActive(c))
 					renderPixelButtonState(c, d)
 				},
-				Settings: func() {
+				Settings: func(c *ui.Context) {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
 						checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "LongRun")})
 						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "ReduceMotion")})
@@ -197,25 +203,14 @@ func (s *State) pixelButtonSections() []documentSection {
 						ui.Text(c, pixelButtonCopy(c.Locale(), "SettingsNote")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					})
 				},
-			})
-		}},
-		{ID: "pixel-button-variants", Title: pixelButtonCopy(s.locale, "VariantsTitle"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, pixelButtonCopy(c.Locale(), "VariantsDescription")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID: "pixel-button-sizes", Label: pixelButtonCopy(c.Locale(), "VariantsTitle"),
-				Code: `button.PixelButton(c, label, button.PixelButtonOptions{
-    Motion: button.PixelThread, // PixelDiamond or PixelStars
-    Icon:  icon,
-    Style: button.Style{Size: button.Large}, // Small, Medium or Large
-})`,
-				Preview: func() { renderPixelButtonVariants(c, d) },
-			})
-		}},
-		{ID: "pixel-button-contract", Title: pixelButtonCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, pixelButtonCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+			},
+			{
+				ID:      "pixel-button-variants",
+				Title:   pixelButtonCopy(s.locale, "VariantsTitle"),
+				Preview: func(c *ui.Context, _ float32) { renderPixelButtonVariants(c, d) },
+			},
+		},
+		Code: code,
 	}
 }
 
@@ -228,13 +223,7 @@ func renderPixelButtonPreview(c *ui.Context) {
 }
 
 func pixelButtonCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 741, ID: pixelButtonID, Name: pixelButtonCopy("zh-Hans", "Name"), ShortName: pixelButtonCopy("zh-Hans", "Name"), Purpose: pixelButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "button", sourceFile: "button_pixel.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.pixelButtonSections() {
-			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-				section.Body(c, size.ContentWidth)
-			})
-		}
-	}, sections: func(s *State) []documentSection { return s.pixelButtonSections() }}
+	return CatalogEntry{Index: 741, ID: pixelButtonID, Name: pixelButtonCopy("zh-Hans", "Name"), ShortName: pixelButtonCopy("zh-Hans", "Name"), Purpose: pixelButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "button", Guide: "button", sourceFile: "button_pixel.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.pixelButtonDetail(), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.pixelButtonDetail() }}
 }

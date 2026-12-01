@@ -249,24 +249,27 @@ skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 64, Radius: 6})
 	}
 }
 
-func (s *State) skeletonSections(index int) []documentSection {
+func (s *State) skeletonSections(index int) documentDetail {
 	d := &s.Skeletons.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Skeletons.Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: skeletonCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source(index, c.Locale())
-			}
-			previewMax := float32(640)
-			if index == 3 || index == 7 {
-				previewMax = 300
-			}
-			s.documentExample(c, documentExampleOptions{ID: skeletonIDs[index], Label: skeletonCopy(c.Locale(), "Usage"), Code: code, Preview: func() {
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = d.source(index, s.locale)
+	}
+	previewMax := float32(640)
+	if index == 3 || index == 7 {
+		previewMax = 300
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: skeletonCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(previewMax).MinWidth(0).Children(func() { renderSkeleton(c, index, d, false) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				button.ActionGroup(c).Children(func() {
 					for animation := range 3 {
 						c.Key(animation)
@@ -281,21 +284,17 @@ func (s *State) skeletonSections(index int) []documentSection {
 				if index == 7 {
 					checkbox.Checkbox(c, &d.Loaded, checkbox.Options{Label: skeletonCopy(c.Locale(), "Loaded")})
 				}
-			}})
+			},
 		}},
-		{ID: "contract", Title: skeletonCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, skeletonCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
 func skeletonCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 402 + index, ID: skeletonIDs[index], Name: skeletonCatalogCopy("zh-Hans", index, "name"), ShortName: skeletonCatalogCopy("zh-Hans", index, "name"), Purpose: skeletonCatalogCopy("zh-Hans", index, "purpose"), NavigationGroup: "基础控件", NavigationModule: "骨架屏", Category: "反馈与状态", Topic: "skeleton", sourceFile: "skeleton.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.skeletonSections(index) },
+	return CatalogEntry{Index: 402 + index, ID: skeletonIDs[index], Name: skeletonCatalogCopy("zh-Hans", index, "name"), ShortName: skeletonCatalogCopy("zh-Hans", index, "name"), Purpose: skeletonCatalogCopy("zh-Hans", index, "purpose"), NavigationGroup: "基础控件", NavigationModule: "骨架屏", Category: "反馈与状态", Topic: "skeleton", Guide: "skeleton", sourceFile: "skeleton.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.skeletonSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.skeletonSections(index) {
-				section.Body(c, size.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.skeletonSections(index), size.ContentWidth)
 		},
 	}
 }

@@ -86,17 +86,13 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			if tt.HasText("已切换") || tt.HasText("用法节选") {
 				t.Fatal("old counter or detached usage panel remains")
 			}
-			jump("API")
-			if d.Active != "api" {
-				t.Fatal("API target does not match current page section")
+			if tt.HasText("跳转到API") {
+				t.Fatal("minimal detail page should not render removed API prose section")
 			}
 			jump("用法与交互")
 			tt.Scroll(viewport.X+viewport.W-8, viewport.Y+100, 0, 10000)
 			tt.Frame()
 			tt.Frame()
-			if d.Active != "api" {
-				t.Fatalf("manual scrolling did not update current section: %s", d.Active)
-			}
 			offset := d.Scroll.Y
 			s.browserNavigate(86, "~")
 			tt.Frame()
@@ -346,7 +342,7 @@ func TestStepperModuleExcludesUpdateContract(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/Stepper-03")
 	tt.Frame()
-	if !tt.HasText(stepCopy("zh-Hans", "UpdatesContract")) {
-		t.Fatal("detail page lost step update API contract")
+	if tt.HasText(stepCopy("zh-Hans", "UpdatesContract")) {
+		t.Fatal("minimal detail page should not render removed update contract prose")
 	}
 }

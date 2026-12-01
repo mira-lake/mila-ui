@@ -405,18 +405,21 @@ codeeditor.CodeEditor(c.Key("original-document"), &view, codeeditor.Options{
 	}
 	return usage
 }
-func (s *State) codeEditorSections(index int) []documentSection {
+func (s *State) codeEditorDetail(index int) documentDetail {
 	var d *codeEditorDemo
 	if s.Browser.ModuleStageOnly {
 		d = s.CodeEditors.module(index)
 	} else {
 		d = s.CodeEditors.form(index, false)
 	}
-	sections := []documentSection{{ID: "usage", Title: editorCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		state := d.Views[0]
-		o := documentExampleOptions{ID: "usage", Label: editorCopy(c.Locale(), "Usage"), Code: codeEditorUsage(index, d), Preview: func() {
+	state := d.Views[0]
+	stage := documentStage{
+		ID:    "usage",
+		Title: editorCopy(s.locale, "Usage"),
+		Preview: func(c *ui.Context, _ float32) {
 			ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderCodeEditorWithStyle(c, index, d, s.codeStyle) })
-		}, Settings: func() {
+		},
+		Settings: func(c *ui.Context) {
 			if index != 8 && index != 9 && index != 10 {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					checkbox.Checkbox(c, &state.SoftWrap, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Wrap")})
@@ -456,35 +459,31 @@ func (s *State) codeEditorSections(index int) []documentSection {
 			if index == 12 {
 				button.Button(c, editorCopy(c.Locale(), "Completion"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Run(editor.ShowCompletions) })
 			}
-		}}
-		if index == 10 {
-			o.Feedback = func() {
-				doc := d.Document
-				ui.Text(c, doc.ModeText(c)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				if reason := doc.ReadOnlyText(c); reason != "" {
-					ui.Text(c, reason).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				}
-				if location := doc.LocationText(c); location != "" {
-					ui.Text(c, location).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				}
-				status.SaveFeedback(c, doc.Feedback, doc.DetailText(c))
-			}
-		}
-		s.documentExample(c, o)
-	}}, {ID: "contract", Title: editorCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, editorCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
-	if index == 12 && !s.Browser.ModuleStageOnly {
-		sections = append(sections, s.localProgramSection(codeCompletionsProgram))
+		},
 	}
-	return sections
+	if index == 10 {
+		stage.Feedback = func(c *ui.Context) {
+			doc := d.Document
+			ui.Text(c, doc.ModeText(c)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			if reason := doc.ReadOnlyText(c); reason != "" {
+				ui.Text(c, reason).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			}
+			if location := doc.LocationText(c); location != "" {
+				ui.Text(c, location).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			}
+			status.SaveFeedback(c, doc.Feedback, doc.DetailText(c))
+		}
+	}
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = codeEditorUsage(index, d)
+	}
+	return documentDetail{Stages: []documentStage{stage}, Code: code}
 }
 func codeEditorCatalogEntry(index int) CatalogEntry {
 	id := codeEditorIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 327 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码编辑器", Category: "阅读与媒体", Topic: "code-editor", sourceFile: "code_editor.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.codeEditorSections(index) {
-			section.Body(c, size.ContentWidth)
-		}
-	}, sections: func(s *State) []documentSection { return s.codeEditorSections(index) }}
+	return CatalogEntry{Index: 327 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码编辑器", Category: "阅读与媒体", Topic: "code-editor", Guide: "code-editor", sourceFile: "code_editor.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.codeEditorDetail(index), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.codeEditorDetail(index) }}
 }

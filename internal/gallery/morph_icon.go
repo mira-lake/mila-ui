@@ -365,41 +365,35 @@ button.StyleButton(c, ui.ButtonBase(c.Key("play-toggle")).Row().Center().
 	})
 }
 
-func (s *State) morphIconSections() []documentSection {
+func (s *State) morphIconSections() documentDetail {
 	d := &s.MorphIcons.Forms[0]
 	if s.Browser.ModuleStageOnly {
 		d = &s.MorphIcons.Modules[0]
 	}
-	return []documentSection{
-		{ID: "usage", Title: morphIconCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-				ui.Text(c, morphIconCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:      morphIconID,
-				Label:   morphIconCopy(c.Locale(), "Usage"),
-				Code:    code,
-				Preview: func() { renderMorphIcon(c, d, width) },
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						c.Key("morph-size")
-						segmented.Segmented(c, &d.Size, []segmented.SegmentOption{
-							{ID: "14", Label: "14 DIP"},
-							{ID: "16", Label: "16 DIP"},
-							{ID: "20", Label: "20 DIP"},
-							{ID: "24", Label: "24 DIP"},
-						}, segmented.Options{Label: morphIconCopy(c.Locale(), "SizeLabel"), Size: button.Small, ReduceMotion: d.Reduced})
-						c.Key("morph-reduce")
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: morphIconCopy(c.Locale(), "ReduceMotion")})
-					})
-				},
-			})
+	code := ""
+	code = d.source()
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: morphIconCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, width float32) {
+				renderMorphIcon(c, d, width)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					c.Key("morph-size")
+					segmented.Segmented(c, &d.Size, []segmented.SegmentOption{
+						{ID: "14", Label: "14 DIP"},
+						{ID: "16", Label: "16 DIP"},
+						{ID: "20", Label: "20 DIP"},
+						{ID: "24", Label: "24 DIP"},
+					}, segmented.Options{Label: morphIconCopy(c.Locale(), "SizeLabel"), Size: button.Small, ReduceMotion: d.Reduced})
+					c.Key("morph-reduce")
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: morphIconCopy(c.Locale(), "ReduceMotion")})
+				})
+			},
 		}},
-		{ID: "contract", Title: morphIconCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, morphIconCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
@@ -414,20 +408,14 @@ func morphIconCatalogEntry() CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "双态变形图标",
 		Category:         "基础与动作",
-		Topic:            "morph-icon",
-		sourceFile:       "morph_icon.go",
-		Measure:          MeasureWide,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.morphIconSections() },
+		Topic:            "morph-icon", Guide: "icons",
+		sourceFile:  "morph_icon.go",
+		Measure:     MeasureWide,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.morphIconSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.morphIconSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.morphIconSections(), d.ContentWidth)
 		},
 	}
 }

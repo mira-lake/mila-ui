@@ -113,7 +113,6 @@ func (s *State) renderNotification(c *ui.Context, index int) {
 					show(notification.Options{ID: fmt.Sprintf("demo-stack-%d", i), Title: fmt.Sprintf("%s %d", noticeCopy(language, "StackTitle"), i), Description: noticeCopy(language, "StackBody"), Tone: notification.NotificationInfo, Duration: 8 * time.Second})
 				}
 			})
-			neutral("clear", "Clear", func() { s.NoticeFamily.Stack.DismissAll(c) })
 		case 5:
 			neutral("pause", "Pause", func() {
 				show(notification.Options{ID: "demo-countdown-pause", Title: noticeCopy(language, "Pause"), Description: noticeCopy(language, "PauseBody"), Tone: notification.NotificationInfo, Duration: 8 * time.Second, ShowProgress: true})
@@ -297,31 +296,37 @@ notices.Show(c, notification.Options{
 	})
 }
 
-func (s *State) notificationSections(index int) []documentSection {
+func (s *State) notificationSections(index int) documentDetail {
 	d := &s.NoticeFamily.Forms[index]
 	kind := []string{"Basic", "Status", "Action", "Update", "Stack", "Progress", "Folded"}[index]
-	return []documentSection{
-		{ID: "usage", Title: noticeCopy(s.locale, kind+"Heading"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, noticeCopy(c.Locale(), kind+"Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
+	var settings func(*ui.Context)
+	if index == 4 {
+		settings = func(c *ui.Context) {
+			c.Key("clear")
+			uibutton.Button(c, noticeCopy(c.Locale(), "Clear"), uibutton.Options{Style: uibutton.Style{Variant: uibutton.Neutral, Size: uibutton.Small}}).OnClick(func() {
+				s.NoticeFamily.Stack.DismissAll(c)
+			})
+		}
+	}
+	var feedback func(*ui.Context)
+	if index == 2 || index == 6 {
+		feedback = func(c *ui.Context) {
+			if d.feedback != "" {
+				ui.Text(c, d.feedback).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 			}
-			o := documentExampleOptions{ID: notificationIDs[index], Label: noticeCopy(c.Locale(), kind+"Heading"), Code: d.source(index, c.Locale(), s.NoticeFamily.TopEnd), Preview: func() { s.renderNotification(c, index) }}
-			if index == 2 || index == 6 {
-				o.Feedback = func() {
-					if d.feedback != "" {
-						ui.Text(c, d.feedback).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
-					}
-				}
-			}
-			s.documentExample(c, o)
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: noticeCopy(s.locale, kind+"Heading"),
+			Preview: func(c *ui.Context, _ float32) {
+				s.renderNotification(c, index)
+			},
+			Settings: settings,
+			Feedback: feedback,
 		}},
-		{ID: "contract", Title: noticeCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			contractKey := "Contract"
-			if index == 6 {
-				contractKey = "FoldedContract"
-			}
-			ui.Text(c, noticeCopy(c.Locale(), contractKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(index, s.locale, s.NoticeFamily.TopEnd),
 	}
 }
 
@@ -330,15 +335,9 @@ func notificationCatalogEntry(index int) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: notificationCatalogIndex(index), ID: id,
 		Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
-		NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Topic: "notification", sourceFile: "notification.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Topic: "notification", Guide: "notification", sourceFile: "notification.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.notificationSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.notificationSections(index) },
+			s.renderDocumentDetail(c, s.notificationSections(index), size.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.notificationSections(index) },
 	}
 }

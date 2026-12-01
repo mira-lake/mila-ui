@@ -14,8 +14,8 @@ import (
 
 // --- DesignFoundation-03: Typography, Geometry & Control Alignment ---
 
-func (s *State) foundationScalesSections() []documentSection {
-	return []documentSection{
+func (s *State) foundationScalesSections() []documentReadingSection {
+	return []documentReadingSection{
 		{ID: "type-ramp", Title: foundationCopy(s.locale, "TypeRampTitle"), Body: func(c *ui.Context, width float32) {
 			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "TypeRampMeaning")), uitheme.TextBody)
 			s.documentExample(c, documentExampleOptions{

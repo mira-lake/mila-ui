@@ -246,15 +246,17 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 	})
 }
 
-func (s *State) expandableCardSections(index int) []documentSection {
+func (s *State) expandableCardSections(index int) documentDetail {
 	d := &s.ExpandableCards.Forms[index]
 	d.init(index)
-	return []documentSection{
-		{ID: "usage", Title: cardCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, cardCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-			s.documentExample(c, documentExampleOptions{ID: expandableCardIDs[index], Label: cardCopy(c.Locale(), fmt.Sprintf("Name%d", index)), Code: expandableCardSource(index, d, c.Locale()), Preview: func() { renderExpandableCard(c, index, d) }, Settings: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: cardCopy(s.locale, "Example"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderExpandableCard(c, index, d)
+			},
+			Settings: func(c *ui.Context) {
 				if index == 2 {
 					button.ToggleButton(c, &d.More, cardCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 				}
@@ -267,15 +269,9 @@ func (s *State) expandableCardSections(index int) []documentSection {
 				if (index == 5 || index == 6) && d.Version > 1 {
 					ui.Text(c, fmt.Sprintf(flatCardCopy(c.Locale(), "Revision"), d.Version-1)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
-			}})
+			},
 		}},
-		{ID: "contract", Title: cardCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			key := "Contract"
-			if index == 7 {
-				key = "StripContract"
-			}
-			ui.Text(c, cardCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: expandableCardSource(index, d, s.locale),
 	}
 }
 
@@ -287,14 +283,8 @@ func expandableCardCatalogEntry(index int) CatalogEntry {
 	if index == 7 {
 		page = 740
 	}
-	return CatalogEntry{Index: page, ID: expandableCardIDs[index], Name: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), ShortName: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), Purpose: cardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息面板", Category: "布局与容器", Topic: "expandable-card", sourceFile: "expandable_card.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: page, ID: expandableCardIDs[index], Name: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), ShortName: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), Purpose: cardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息面板", Category: "布局与容器", Topic: "expandable-card", Guide: "expandable-card", sourceFile: "expandable_card.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.expandableCardSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.expandableCardSections(index) }}
+			s.renderDocumentDetail(c, s.expandableCardSections(index), d.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.expandableCardSections(index) }}
 }

@@ -603,29 +603,22 @@ func appearanceSettingsCatalogEntry() CatalogEntry {
 		NavigationModule: "设置原语",
 		Category:         "容器与布局",
 		Topic:            "settings",
+		Guide:            "settings",
 		sourceFile:       "appearance_settings.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections: func(s *State) []documentSection {
-			return []documentSection{{
-				ID:    "usage",
-				Title: galleryText(s.locale, "appearancePageTitle"),
-				Body: func(c *ui.Context, width float32) {
-					code := ""
-					if !s.Browser.ModuleStageOnly {
-						code = appearanceSettingsExampleCode
-					}
-					s.documentExample(c, documentExampleOptions{
-						ID:    appearanceSettingsID,
-						Label: galleryText(c.Locale(), "appearancePageTitle"),
-						Code:  code,
-						Preview: func() {
-							s.renderAppearanceSettingsPage(c, width)
-						},
-					})
-				},
-			}}
+		sections: func(s *State) documentDetail {
+			return documentDetail{
+				Stages: []documentStage{{
+					ID:    "usage",
+					Title: galleryText(s.locale, "appearancePageTitle"),
+					Preview: func(c *ui.Context, width float32) {
+						s.renderAppearanceSettingsPage(c, width)
+					},
+				}},
+				Code: appearanceSettingsExampleCode,
+			}
 		},
 		render: func(s *State, c *ui.Context, size demoSize) {
 			s.renderAppearanceSettingsPage(c, size.ContentWidth)

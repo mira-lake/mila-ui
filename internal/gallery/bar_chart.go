@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var barChartIDs = []string{"bar-basic", "bar-ranking", "bar-grouped", "bar-stacked", "bar-normalized", "bar-diverging", "bar-target"}
@@ -203,16 +202,19 @@ func (d *barChartDemo) source(index int, language string) string {
 		return b.String()
 	})
 }
-func (s *State) barChartSections(index int) []documentSection {
+func (s *State) barChartSections(index int) documentDetail {
 	d := &s.BarCharts.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.BarCharts.Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: barCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{ID: barChartIDs[index], Label: barCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: barCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(860).MinWidth(0).Children(func() { renderBarChart(c, index, d, false) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
 						checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: lineCopy(c.Locale(), "Missing")})
@@ -234,17 +236,13 @@ func (s *State) barChartSections(index int) []documentSection {
 						button.Button(c, lineCopy(c.Locale(), "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Update++ })
 					})
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, barCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(index, s.locale),
 	}
 }
 func barChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 296 + index, ID: barChartIDs[index], Name: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: barCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "柱状图", Category: "数据展示", Topic: "bar-chart", sourceFile: "bar_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.barChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.barChartSections(index) {
-			section.Body(c, size.ContentWidth)
-		}
+	return CatalogEntry{Index: 296 + index, ID: barChartIDs[index], Name: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: barCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "柱状图", Category: "数据展示", Topic: "bar-chart", Guide: "bar-chart", sourceFile: "bar_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.barChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.barChartSections(index), size.ContentWidth)
 	}}
 }

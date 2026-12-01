@@ -138,11 +138,16 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
 		return b.String()
 	})
 }
-func (s *State) segmentedSections(index int) []documentSection {
+func (s *State) segmentedSections(index int) documentDetail {
 	d := &s.Segmented.Forms[index]
-	return []documentSection{
-		{ID: "usage", Title: segmentedCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "usage", Label: segmentedCopy(c.Locale(), "Usage"), Code: segmentedCode(index, d, c.Locale()), Preview: func() { renderSegmented(c, index, d) }, Settings: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: segmentedCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderSegmented(c, index, d)
+			},
+			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: segmentedCopy(c.Locale(), "Disable")})
 					checkbox.Checkbox(c, &d.BlockLast, checkbox.Options{Label: segmentedCopy(c.Locale(), "BlockLast")})
@@ -152,25 +157,17 @@ func (s *State) segmentedSections(index int) []documentSection {
 						checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: segmentedCopy(c.Locale(), "LongSetting")})
 					}
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: segmentedCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, segmentedCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: segmentedCode(index, d, s.locale),
 	}
 }
 func segmentedCatalogEntry(index int) CatalogEntry {
 	name := segmentedCopy("zh-Hans", fmt.Sprintf("Title%d", index))
-	return CatalogEntry{Index: 257 + index, ID: segmentedIDs[index], Name: name, ShortName: name, Purpose: segmentedCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "分段选择器", Category: "输入与选择", Topic: "segmented", sourceFile: "segmented.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.segmentedSections(index) },
+	return CatalogEntry{Index: 257 + index, ID: segmentedIDs[index], Name: name, ShortName: name, Purpose: segmentedCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "分段选择器", Category: "输入与选择", Topic: "segmented", Guide: "segmented", sourceFile: "segmented.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.segmentedSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.segmentedSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.segmentedSections(index), d.ContentWidth)
 		},
 	}
 }

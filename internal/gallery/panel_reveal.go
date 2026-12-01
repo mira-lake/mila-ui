@@ -488,23 +488,20 @@ func panelRevealCode(d *panelRevealDemo) string {
 	})
 }
 
-func (s *State) panelRevealSections() []documentSection {
+func (s *State) panelRevealSections() documentDetail {
 	d := &s.PanelReveals.Forms[0]
 	if s.Browser.ModuleStageOnly {
 		d = &s.PanelReveals.Modules[0]
 	}
-	return []documentSection{
-		{ID: "usage", Title: panelRevealCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID:      "usage",
-				Label:   panelRevealCopy(c.Locale(), "Usage"),
-				Code:    panelRevealCode(d),
-				Preview: func() { renderPanelReveal(c, d) },
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: panelRevealCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderPanelReveal(c, d)
+			},
 		}},
-		{ID: "contract", Title: panelRevealCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, panelRevealCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: panelRevealCode(d),
 	}
 }
 
@@ -519,20 +516,14 @@ func panelRevealCatalogEntry() CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "面板滑出揭示",
 		Category:         "布局与容器",
-		Topic:            "panel-reveal",
-		sourceFile:       "panel_reveal.go",
-		Measure:          MeasureWide,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.panelRevealSections() },
+		Topic:            "panel-reveal", Guide: "panel-reveal",
+		sourceFile:  "panel_reveal.go",
+		Measure:     MeasureWide,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.panelRevealSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.panelRevealSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.panelRevealSections(), d.ContentWidth)
 		},
 	}
 }

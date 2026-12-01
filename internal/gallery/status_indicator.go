@@ -2,12 +2,12 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type statusIndicatorCodeKey struct {
@@ -45,28 +45,19 @@ status.StatusIndicator(c, status.StatusIndicatorOptions{
 })`, symbol, label, reduced)
 }
 
-func (s *State) statusIndicatorSections() []documentSection {
+func (s *State) statusIndicatorDetail() documentDetail {
 	d := &s.StatusIndicator
-	sections := []documentSection{{ID: "changes", Title: galleryText(s.locale, "indicatorChangesTitle"), Body: func(c *ui.Context, width float32) {
-		label := galleryText(c.Locale(), "indicatorSample")
-		symbol := "status.StatusUnknown"
-		for _, spec := range indicatorSpecs {
-			if spec.State == d.State {
-				symbol = spec.Symbol
-			}
-		}
-		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, galleryText(c.Locale(), "indicatorChangesDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-		}
-		currentCode := d.code.get(statusIndicatorCodeKey{language: c.Locale(), state: d.State, reduceMotion: d.ReduceMotion}, func() string {
-			return indicatorCode(symbol, label, d.ReduceMotion)
-		})
-		s.documentExample(c, documentExampleOptions{ID: "changes", Label: galleryText(c.Locale(), "indicatorChangesTitle"), Code: currentCode, Preview: func() {
+	stages := []documentStage{{
+		ID:    "changes",
+		Title: galleryText(s.locale, "indicatorChangesTitle"),
+		Preview: func(c *ui.Context, _ float32) {
 			c.Key("current")
-			status.StatusIndicator(c, status.StatusIndicatorOptions{State: d.State, Label: label, ReduceMotion: d.ReduceMotion})
-		}, Settings: func() {
+			status.StatusIndicator(c, status.StatusIndicatorOptions{State: d.State, Label: galleryText(c.Locale(), "indicatorSample"), ReduceMotion: d.ReduceMotion})
+		},
+		Settings: func(c *ui.Context) {
 			button.ActionGroup(c).Children(func() {
 				for _, spec := range indicatorSpecs {
+					spec := spec
 					variant := button.Quiet
 					if d.State == spec.State {
 						variant = button.Neutral
@@ -77,40 +68,50 @@ func (s *State) statusIndicatorSections() []documentSection {
 				}
 			})
 			checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "indicatorReduceMotion")})
-		}})
-	}}}
-	for i, spec := range indicatorSpecs {
-		sections = append(sections, documentSection{ID: spec.ID, Title: galleryText(s.locale, spec.TitleKey), Body: func(c *ui.Context, width float32) {
-			if d.phaseCode[i] == "" {
-				d.phaseCode[i] = indicatorCode(spec.Symbol, "", false)
-			}
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), spec.DescriptionKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-			s.documentExample(c, documentExampleOptions{ID: spec.ID, Label: galleryText(c.Locale(), spec.TitleKey), Code: d.phaseCode[i], Preview: func() {
+		},
+	}}
+	for _, spec := range indicatorSpecs {
+		spec := spec
+		stages = append(stages, documentStage{
+			ID:    spec.ID,
+			Title: galleryText(s.locale, spec.TitleKey),
+			Preview: func(c *ui.Context, _ float32) {
 				status.StatusIndicator(c, status.StatusIndicatorOptions{State: spec.State})
-			}})
-		}})
+			},
+		})
 	}
-	return append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "indicatorContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, galleryText(c.Locale(), "indicatorContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}})
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		symbol := "status.StatusUnknown"
+		for _, spec := range indicatorSpecs {
+			if spec.State == d.State {
+				symbol = spec.Symbol
+			}
+		}
+		currentCode := d.code.get(statusIndicatorCodeKey{language: s.locale, state: d.State, reduceMotion: d.ReduceMotion}, func() string {
+			return indicatorCode(symbol, galleryText(s.locale, "indicatorSample"), d.ReduceMotion)
+		})
+		var b strings.Builder
+		b.WriteString("// Current task status\n")
+		b.WriteString(currentCode)
+		b.WriteString("\n\n// All task status phases")
+		for _, spec := range indicatorSpecs {
+			fmt.Fprintf(&b, "\nc.Key(%q)\nstatus.StatusIndicator(c, status.StatusIndicatorOptions{State: %s})", "task-"+spec.ID, spec.Symbol)
+		}
+		code = b.String()
+	}
+	return documentDetail{Stages: stages, Code: code}
 }
 
 func statusIndicatorCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 113, ID: "status-indicator", Name: galleryText("zh-Hans", "catalog_status_indicator_name"), ShortName: galleryText("zh-Hans", "catalog_status_indicator_name"),
 		Purpose: galleryText("zh-Hans", "catalog_status_indicator_purpose"), NavigationGroup: "基础控件", NavigationModule: "状态与反馈", Category: "反馈与状态",
 		Topic:      "status-indicator",
+		Guide:      "status-indicator",
 		sourceFile: "status_indicator.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.statusIndicatorSections() },
+		sections: func(s *State) documentDetail { return s.statusIndicatorDetail() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.statusIndicatorSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.statusIndicatorDetail(), d.ContentWidth)
 		},
 	}
 }

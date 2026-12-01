@@ -420,54 +420,51 @@ func formatShortcutChange(language string, ch shortcut.ChangeDetail, plat shortc
 	}
 }
 
-func (s *State) shortcutSections(index int) []documentSection {
-	return []documentSection{
-		{ID: "usage", Title: shortcutCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			d := s.Shortcuts.owner(index, false, s.Browser.ModuleStageOnly)
-			var feedback func()
-			if index > 0 && d.LastChange != "" {
-				feedback = func() {
-					ui.Text(c, d.LastChange).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				}
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:      shortcutIDs[index],
-				Label:   shortcutCopy(c.Locale(), fmt.Sprintf("Title%d", index)),
-				Code:    shortcutCode(index, d, c.Locale()),
-				Preview: func() { renderShortcutExample(c, index, d, false) },
-				Settings: func() {
-					t := func(key string) string { return shortcutCopy(c.Locale(), key) }
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Mac, checkbox.Options{Label: t("MacSymbols")})
-						checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: t("NarrowWidth")})
-						switch index {
-						case 0:
-							checkbox.Checkbox(c, &d.SmallCaps, checkbox.Options{Label: t("SmallCaps")})
-							checkbox.Checkbox(c, &d.LivePressed, checkbox.Options{Label: t("LivePressed")})
-							checkbox.Checkbox(c, &d.Muted, checkbox.Options{Label: t("MutedCaps")})
-						case 1:
-							checkbox.Checkbox(c, &d.AllowSingleKey, checkbox.Options{Label: t("AllowSingleKey")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: t("Disabled")})
-						case 2, 3:
-							checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.Options{Label: t("ReplaceConflict")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: t("Disabled")})
-							c.Key("reset-all-rows")
-							button.Button(c, t("ResetAllRows"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
-								for i := range d.Rows {
-									d.Rows[i].Chord = d.Rows[i].Default
-									d.Rows[i].State.Cancel()
-								}
-								d.LastChange = ""
-							})
-						}
-					})
-				},
-				Feedback: feedback,
-			})
+func (s *State) shortcutSections(index int) documentDetail {
+	d := s.Shortcuts.owner(index, false, s.Browser.ModuleStageOnly)
+	var feedback func(*ui.Context)
+	if index > 0 && d.LastChange != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.LastChange).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: shortcutCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderShortcutExample(c, index, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				t := func(key string) string { return shortcutCopy(c.Locale(), key) }
+				ui.Row(c).Wrap().Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.Mac, checkbox.Options{Label: t("MacSymbols")})
+					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: t("NarrowWidth")})
+					switch index {
+					case 0:
+						checkbox.Checkbox(c, &d.SmallCaps, checkbox.Options{Label: t("SmallCaps")})
+						checkbox.Checkbox(c, &d.LivePressed, checkbox.Options{Label: t("LivePressed")})
+						checkbox.Checkbox(c, &d.Muted, checkbox.Options{Label: t("MutedCaps")})
+					case 1:
+						checkbox.Checkbox(c, &d.AllowSingleKey, checkbox.Options{Label: t("AllowSingleKey")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: t("Disabled")})
+					case 2, 3:
+						checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.Options{Label: t("ReplaceConflict")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: t("Disabled")})
+						c.Key("reset-all-rows")
+						button.Button(c, t("ResetAllRows"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+							for i := range d.Rows {
+								d.Rows[i].Chord = d.Rows[i].Default
+								d.Rows[i].State.Cancel()
+							}
+							d.LastChange = ""
+						})
+					}
+				})
+			},
+			Feedback: feedback,
 		}},
-		{ID: "contract", Title: shortcutCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, shortcutCopy(c.Locale(), fmt.Sprintf("Contract%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: shortcutCode(index, d, s.locale),
 	}
 }
 
@@ -481,20 +478,14 @@ func shortcutCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "输入框",
 		Category:         "输入与选择",
-		Topic:            "shortcut-recorder",
-		sourceFile:       "shortcut.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.shortcutSections(index) },
+		Topic:            "shortcut-recorder", Guide: "shortcut",
+		sourceFile:  "shortcut.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.shortcutSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.shortcutSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.shortcutSections(index), size.ContentWidth)
 		},
 	}
 }

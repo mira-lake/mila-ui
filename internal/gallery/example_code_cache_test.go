@@ -50,7 +50,7 @@ func TestMenuCodeCacheTracksConfiguration(t *testing.T) {
 	d := newMenuFamily().Forms[0]
 	index := 0
 	check := func(c *ui.Context) {
-		if got, want := menuCode(c, index, &d), buildMenuCode(c, index, &d); got != want {
+		if got, want := menuCode(c, index, &d), buildMenuCode(c.Locale(), index, &d); got != want {
 			t.Fatalf("stale menu source: index=%d locale=%s", index, c.Locale())
 		}
 	}

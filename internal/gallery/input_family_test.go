@@ -43,7 +43,8 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 					if !ok || control.Bounds.H < 20 || control.Bounds.W <= 0 || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > float32(width)+1 || control.Bounds.Y+control.Bounds.H > 844 {
 						t.Fatalf("first field not visible: %s %+v", item.label, control.Bounds)
 					}
-					for _, section := range s.documentSections() {
+					detail, reading, isReading := s.activeDocumentContent()
+					for _, section := range documentOutline(detail, reading, isReading) {
 						if width < 1200 {
 							mustClick(t, tt, "本页目录")
 						}
@@ -234,9 +235,8 @@ func TestInputNumberGalleryCompactKeyboardAndNativeFeedback(t *testing.T) {
 	if editor.Invalid || editor.Value != "4" || d.Value != "4" {
 		t.Fatalf("keyboard step did not replace the invalid draft: editor=%+v value=%q", editor, d.Value)
 	}
-	title := inputSpecs("input-number", "en")[0].Title
 	copyLabel := galleryText("en", "codeAction", map[string]any{
-		"action": galleryText("en", "documentCodeCopy"), "example": title,
+		"action": galleryText("en", "documentCodeCopy"), "example": "NumberInput-01 · Go",
 	})
 	s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
 	tt.Frame()
@@ -314,10 +314,10 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 
 func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 	for _, tc := range []struct {
-		id, title, bounds string
+		id, code, bounds string
 	}{
-		{"textarea-fixed", "固定高度", "MinLines: 4, MaxLines: 4"},
-		{"textarea-auto", "随内容增高", "MinLines: 3, MaxLines: 8"},
+		{"textarea-fixed", "TextArea-01", "MinLines: 4, MaxLines: 4"},
+		{"textarea-auto", "TextArea-02", "MinLines: 3, MaxLines: 8"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			s := New()
@@ -335,7 +335,7 @@ func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 				t.Fatalf("validation mark changed the draft or editor semantics: %+v", editor)
 			}
 			copyLabel := galleryText("zh-Hans", "codeAction", map[string]any{
-				"action": galleryText("zh-Hans", "documentCodeCopy"), "example": tc.title,
+				"action": galleryText("zh-Hans", "documentCodeCopy"), "example": tc.code + " · Go",
 			})
 			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
 			tt.Frame()

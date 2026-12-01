@@ -717,60 +717,47 @@ func badgeCode(index int, d *badgeDemo, language string) string {
 	})
 }
 
-func (s *State) badgeSections(index int) []documentSection {
+func (s *State) badgeSections(index int) documentDetail {
 	d := &s.Badges.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Badges.Modules[index]
 	}
-	return []documentSection{
-		{
+	return documentDetail{
+		Stages: []documentStage{{
 			ID:    "usage",
 			Title: badgeCopy(s.locale, "Usage"),
-			Body: func(c *ui.Context, width float32) {
-				s.documentExample(c, documentExampleOptions{
-					ID:    "usage",
-					Label: badgeCopy(c.Locale(), "Usage"),
-					Code:  badgeCode(index, d, c.Locale()),
-					Preview: func() {
-						maxWidth := float32(580)
-						if index == 3 {
-							maxWidth = 620
-						}
-						col := ui.Column(c).MaxWidth(maxWidth).MinWidth(0)
-						if index >= 4 {
-							col.FillWidth()
-						}
-						col.Children(func() {
-							renderBadge(c, index, d, false)
-						})
-					},
-					Settings: func() {
-						locale := c.Locale()
-						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: badgeCopy(locale, "OptDisabled")})
-							if index <= 3 {
-								checkbox.Checkbox(c, &d.Small, checkbox.Options{Label: badgeCopy(locale, "OptSmall")})
-								checkbox.Checkbox(c, &d.NoCutout, checkbox.Options{Label: badgeCopy(locale, "OptNoCutout")})
-							}
-							if index != 3 {
-								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: badgeCopy(locale, "OptReduceMotion")})
-							}
-							if index == 5 {
-								checkbox.Checkbox(c, &d.UseTrailing, checkbox.Options{Label: badgeCopy(locale, "OptTrailing")})
-								checkbox.Checkbox(c, &d.NoCutout, checkbox.Options{Label: badgeCopy(locale, "OptNoCutout")})
-							}
-						})
-					},
+			Preview: func(c *ui.Context, _ float32) {
+				maxWidth := float32(580)
+				if index == 3 {
+					maxWidth = 620
+				}
+				col := ui.Column(c).MaxWidth(maxWidth).MinWidth(0)
+				if index >= 4 {
+					col.FillWidth()
+				}
+				col.Children(func() {
+					renderBadge(c, index, d, false)
 				})
 			},
-		},
-		{
-			ID:    "contract",
-			Title: badgeCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, badgeCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: badgeCopy(locale, "OptDisabled")})
+					if index <= 3 {
+						checkbox.Checkbox(c, &d.Small, checkbox.Options{Label: badgeCopy(locale, "OptSmall")})
+						checkbox.Checkbox(c, &d.NoCutout, checkbox.Options{Label: badgeCopy(locale, "OptNoCutout")})
+					}
+					if index != 3 {
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: badgeCopy(locale, "OptReduceMotion")})
+					}
+					if index == 5 {
+						checkbox.Checkbox(c, &d.UseTrailing, checkbox.Options{Label: badgeCopy(locale, "OptTrailing")})
+						checkbox.Checkbox(c, &d.NoCutout, checkbox.Options{Label: badgeCopy(locale, "OptNoCutout")})
+					}
+				})
 			},
-		},
+		}},
+		Code: badgeCode(index, d, s.locale),
 	}
 }
 
@@ -785,20 +772,14 @@ func badgeCatalogEntry(index int, id string) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "徽标",
 		Category:         "数据展示",
-		Topic:            "badge",
-		sourceFile:       "badge.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "badge", Guide: "badge",
+		sourceFile:  "badge.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.badgeSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.badgeSections(index), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.badgeSections(index) },
+		sections: func(s *State) documentDetail { return s.badgeSections(index) },
 	}
 }

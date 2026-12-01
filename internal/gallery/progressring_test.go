@@ -12,7 +12,7 @@ func TestProgressRingGallerySettingsAndMetadata(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProgressRing-01")
-	*s.documentState().collapsed("progress-ring") = false
+	*s.documentState().collapsed("go-code") = false
 	tt := ui.NewTester(s.View, 1200, 900)
 	if !tt.HasText("Total: 5, Completed: 3, InProgress: 1") {
 		t.Fatal("initial ProgressRing-01 usage snippet mismatch")

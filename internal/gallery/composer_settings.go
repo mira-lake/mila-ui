@@ -933,30 +933,21 @@ composer.Composer(c, &m.Composer, composer.Options{
 })`
 }
 
-func (s *State) composerSettingsSections() []documentSection {
+func (s *State) composerSettingsSections() documentDetail {
 	d := &s.Composers.SettingsForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.SettingsModule
 	}
 	d.seedDemo(s.locale)
-	return []documentSection{
-		{ID: "usage", Title: composerSettingsCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    composerSettingsID,
-				Label: composerSettingsCopy(c.Locale(), "Title"),
-				Code:  code,
-				Preview: func() {
-					renderComposerSettings(c, d, false)
-				},
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: composerSettingsCopy(s.locale, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderComposerSettings(c, d, false)
+			},
 		}},
-		{ID: "contract", Title: composerSettingsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerSettingsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(),
 	}
 }
 
@@ -971,19 +962,14 @@ func composerSettingsCatalogEntry() CatalogEntry {
 		NavigationModule: "AI 输入框",
 		Category:         "AI 输入",
 		Topic:            "composer",
+		Guide:            "composer",
 		sourceFile:       "composer_settings.go",
 		Measure:          MeasureWide,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.composerSettingsSections() },
+		sections:         func(s *State) documentDetail { return s.composerSettingsSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.composerSettingsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.composerSettingsSections(), d.ContentWidth)
 		},
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var breadcrumbIDs = []string{"breadcrumb-basic", "breadcrumb-separator", "breadcrumb-icons", "breadcrumb-dropdown", "breadcrumb-collapsed"}
@@ -103,28 +102,26 @@ func writeBreadcrumbItems(b *strings.Builder, items []breadcrumb.Item, indent st
 	}
 }
 
-func (s *State) breadcrumbSections(index int) []documentSection {
+func (s *State) breadcrumbSections(index int) documentDetail {
 	d := &s.Breadcrumbs.Forms[index]
-	return []documentSection{{ID: "usage", Title: breadcrumbCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: breadcrumbCopy(c.Locale(), "Usage"), Code: breadcrumbCode(index, d, c.Locale(), s.sourceRef()), Preview: func() {
-			ui.Column(c).MaxWidth(640).MinWidth(0).Children(func() { renderBreadcrumb(c, index, d, s.sourceRef()) })
-		}, Settings: func() {
-			checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: breadcrumbCopy(c.Locale(), "Disabled")})
-		}})
-	}}, {ID: "contract", Title: breadcrumbCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, breadcrumbCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: breadcrumbCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).MaxWidth(640).MinWidth(0).Children(func() { renderBreadcrumb(c, index, d, s.sourceRef()) })
+			},
+			Settings: func(c *ui.Context) {
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: breadcrumbCopy(c.Locale(), "Disabled")})
+			},
+		}},
+		Code: breadcrumbCode(index, d, s.locale, s.sourceRef()),
+	}
 }
 func breadcrumbCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 163 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "面包屑", Category: "导航与组织", Topic: "breadcrumb", sourceFile: "breadcrumb.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 163 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "面包屑", Category: "导航与组织", Topic: "breadcrumb", Guide: "breadcrumb", sourceFile: "breadcrumb.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.breadcrumbSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.breadcrumbSections(index) }}
+			s.renderDocumentDetail(c, s.breadcrumbSections(index), d.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.breadcrumbSections(index) }}
 }

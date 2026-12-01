@@ -110,42 +110,39 @@ func (d *gaugeDemo) source(index int, language string) string {
 		return b.String()
 	})
 }
-func (s *State) gaugeSections(index int) []documentSection {
+func (s *State) gaugeSections(index int) documentDetail {
 	d := &s.Gauges.Forms[index]
 	d.ensure(index)
-	return []documentSection{{ID: "usage", Title: gaugeCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
-		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, gaugeCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-		}
-		s.documentExample(c, documentExampleOptions{ID: gaugeIDs[index], Label: gaugeCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderGauge(c, index, d) }, Settings: func() {
-			ui.Column(c).FillWidth().MaxWidth(420).Gap(theme.SpaceControl).Children(func() {
-				slider.Slider(c, &d.Value, 0, 100, slider.Options{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
-				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-					for _, v := range []float64{0, 67, 85, 100} {
-						c.Key(int(v))
-						button.Button(c, fmt.Sprintf("%.0f%%", v), button.Options{}).OnClick(func() { d.Value = v })
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: gaugeCopy(s.locale, fmt.Sprintf("Title%d", index)),
+			Preview: func(c *ui.Context, _ float32) {
+				renderGauge(c, index, d)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Column(c).FillWidth().MaxWidth(420).Gap(theme.SpaceControl).Children(func() {
+					slider.Slider(c, &d.Value, 0, 100, slider.Options{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
+					ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+						for _, v := range []float64{0, 67, 85, 100} {
+							c.Key(int(v))
+							button.Button(c, fmt.Sprintf("%.0f%%", v), button.Options{}).OnClick(func() { d.Value = v })
+						}
+						button.Button(c, gaugeCopy(c.Locale(), "Replay"), button.Options{}).OnClick(func() { d.Replay++ })
+					})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: gaugeCopy(c.Locale(), "Reduced")})
+					if index == 4 {
+						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: gaugeCopy(c.Locale(), "Unknown")})
 					}
-					button.Button(c, gaugeCopy(c.Locale(), "Replay"), button.Options{}).OnClick(func() { d.Replay++ })
 				})
-				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: gaugeCopy(c.Locale(), "Reduced")})
-				if index == 4 {
-					checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: gaugeCopy(c.Locale(), "Unknown")})
-				}
-			})
-		}})
-	}}, {ID: "contract", Title: gaugeCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, gaugeCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+			},
+		}},
+		Code: d.source(index, s.locale),
+	}
 }
 func gaugeCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 372 + index, ID: gaugeIDs[index], Name: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: gaugeCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "环形仪表", Category: "数据展示", Topic: "gauge", sourceFile: "gauge.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 372 + index, ID: gaugeIDs[index], Name: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: gaugeCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "环形仪表", Category: "数据展示", Topic: "gauge", Guide: "gauge", sourceFile: "gauge.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.gaugeSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.gaugeSections(index) }}
+			s.renderDocumentDetail(c, s.gaugeSections(index), size.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.gaugeSections(index) }}
 }

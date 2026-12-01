@@ -237,7 +237,7 @@ func TestCatalogNavigationHasFixedNamesIconsAndSlugsForEveryDeclaredModule(t *te
 		if navigationGroup(entry) == pendingGroup {
 			t.Fatalf("non-legacy entry %s (%s) is missing valid NavigationGroup/NavigationModule", entry.Code, entry.ID)
 		}
-		if entry.sections == nil {
+		if entry.sections == nil && entry.readingSections == nil {
 			t.Fatalf("non-legacy entry %s (%s) must declare structured sections for Level-2 showcase and Level-3 usage", entry.Code, entry.ID)
 		}
 	}
@@ -262,8 +262,8 @@ func TestCatalogSummaryPreservesDetailPurpose(t *testing.T) {
 		}
 		s.browserNavigate(entry.Index, "~")
 		tt.Frame()
-		if _, ok := tt.Find(purpose); !ok {
-			t.Errorf("%s detail lost its full purpose", language)
+		if _, ok := tt.Find(purpose); ok {
+			t.Errorf("%s detail unexpectedly rendered hidden purpose subtitle", language)
 		}
 		s.Close()
 		fallback, _ := LookupCatalogCode("Input-01")

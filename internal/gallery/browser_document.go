@@ -16,11 +16,36 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type documentSection struct {
+type documentStage struct {
+	ID              string
+	Title           string
+	Preview         func(*ui.Context, float32) // mandatory visual stage; receives available content width
+	Settings        func(*ui.Context)          // optional interactive controls below stage
+	Feedback        func(*ui.Context)          // optional live status/receipt below settings
+	Inset           float32                    // optional custom inset matching existing documentExampleOptions.Inset
+	OriginalSizeKey string                     // optional full-window preview launcher key
+	HeadingInBody   bool
+	DirectStage     bool
+}
+
+type documentDetail struct {
+	Stages []documentStage
+	Code   string // single page-level Go usage example; empty string for zero-code pages
+}
+
+type documentReadingSection struct {
 	ID, Title     string
 	HeadingInBody bool
 	Body          func(*ui.Context, float32)
-	Reuse         []documentReuse
+}
+
+type documentOutlineItem struct {
+	ID, Title string
+}
+
+type moduleOverviewSection struct {
+	ID, Title string
+	Body      func(*ui.Context, float32)
 }
 
 type documentState struct {
@@ -28,9 +53,13 @@ type documentState struct {
 	Headings                 map[string]*ui.Handle
 	CodeCollapsed            map[string]*bool
 	copyID                   string
-	copyCode                 string
+	copyTarget               string
 	copyResultKey            string
 	copyAttempt              uint64
+	agentGuideReader         *uimarkdown.State
+	agentGuideCode           string
+	agentGuideSlug           string
+	agentGuideMarkdown       string
 	Pending                  string
 	Active                   string
 	LastY, Width             float32
@@ -53,7 +82,7 @@ type deferredCodeEntry struct {
 // documentStageProbe is a test-only hook for automated preview centering verification.
 var documentStageProbe func(id string, r ui.Rect)
 
-// documentCatalogEntry breaks the static init cycle between catalogEntries and documentExample.
+// documentCatalogEntry breaks the static init cycle between catalogEntries and document stages.
 var documentCatalogEntry func(int) CatalogEntry
 
 func init() { documentCatalogEntry = catalogEntry }
@@ -62,10 +91,6 @@ type documentExampleOptions struct {
 	ID, Label, Code             string
 	Preview, Settings, Feedback func()
 	Inset                       float32
-}
-
-type documentReuse struct {
-	Code, DescriptionKey string
 }
 
 const (
@@ -214,46 +239,78 @@ func (d *documentState) collapsed(id string) *bool {
 	return d.CodeCollapsed[id]
 }
 
-func (s *State) entrySections(entry CatalogEntry) []documentSection {
+func (s *State) entryContent(entry CatalogEntry) (detail documentDetail, reading []documentReadingSection, isReading bool) {
+	if entry.readingSections != nil {
+		return documentDetail{}, entry.readingSections(s), true
+	}
 	if entry.sections != nil {
-		return entry.sections(s)
+		return entry.sections(s), nil, false
 	}
 	page := entry.Index
-	// Retained examples keep their original body and its local scrolling.
-	// Only the surrounding document and usage placement change here.
-	return []documentSection{
-		{ID: "example", Title: galleryText(s.locale, "documentSections01"), Body: func(c *ui.Context, width float32) {
-			_, height := c.Size()
-			prev := s.Page
-			s.Page = page
-			defer func() { s.Page = prev }()
-			ui.Column(c).FillWidth().Height(max(float32(360), min(float32(680), height-160))).Children(func() {
-				s.componentBody(c, componentViewportWidth(page, width, 16), 16, width < 720)
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:          "example",
+			Title:       galleryText(s.locale, "documentSections01"),
+			DirectStage: true,
+			Preview: func(c *ui.Context, width float32) {
+				_, height := c.Size()
+				prev := s.Page
+				s.Page = page
+				defer func() { s.Page = prev }()
+				ui.Column(c).FillWidth().Height(max(float32(360), min(float32(680), height-160))).Children(func() {
+					s.componentBody(c, componentViewportWidth(page, width, 16), 16, width < 720)
+				})
+			},
 		}},
-		{ID: "usage", Title: galleryText(s.locale, "documentSections02"), Body: func(c *ui.Context, width float32) {
-			s.documentCode(c, "usage", galleryText(c.Locale(), "documentSections03"), browserUsage[entry.Topic])
-		}},
+		Code: browserUsage[entry.Topic],
+	}, nil, false
+}
+
+func (s *State) activeDocumentContent() (documentDetail, []documentReadingSection, bool) {
+	return s.entryContent(catalogEntry(s.Page))
+}
+
+func (s *State) documentDetail() documentDetail {
+	detail, _, _ := s.activeDocumentContent()
+	return detail
+}
+
+func documentOutline(detail documentDetail, reading []documentReadingSection, isReading bool) []documentOutlineItem {
+	if isReading {
+		items := make([]documentOutlineItem, len(reading))
+		for i, sec := range reading {
+			items[i] = documentOutlineItem{ID: sec.ID, Title: sec.Title}
+		}
+		return items
 	}
+	items := make([]documentOutlineItem, len(detail.Stages))
+	for i, stage := range detail.Stages {
+		items[i] = documentOutlineItem{ID: stage.ID, Title: stage.Title}
+	}
+	return items
 }
 
-func (s *State) documentSections() []documentSection {
-	return s.entrySections(catalogEntry(s.Page))
+func moduleOutline(sections []moduleOverviewSection) []documentOutlineItem {
+	items := make([]documentOutlineItem, len(sections))
+	for i, sec := range sections {
+		items[i] = documentOutlineItem{ID: sec.ID, Title: sec.Title}
+	}
+	return items
 }
 
-func (s *State) moduleSections(modKey string) []documentSection {
+func (s *State) moduleSections(modKey string) []moduleOverviewSection {
 	entries := browserModuleEntries(modKey)
 	if len(entries) == 0 {
 		return nil
 	}
-	sections := make([]documentSection, 0, len(entries))
+	sections := make([]moduleOverviewSection, 0, len(entries))
 	for _, entry := range entries {
 		e := entry
 		tocTitle := sidebarLabel(s.locale, e)
 		if badge := sidebarBadge(e); badge != "" {
 			tocTitle = badge + " · " + tocTitle
 		}
-		sections = append(sections, documentSection{
+		sections = append(sections, moduleOverviewSection{
 			ID:    e.ID,
 			Title: tocTitle,
 			Body: func(c *ui.Context, width float32) {
@@ -271,12 +328,24 @@ func (s *State) moduleSections(modKey string) []documentSection {
 							s.browserPreview(c, e)
 							return
 						}
-						for _, sec := range s.entrySections(e) {
-							if sec.ID == "contract" || sec.ID == "api" || (stepperIndex(e.ID) >= 0 && sec.ID == "updates") {
-								continue
+						innerWidth := max(float32(0), width-2*stageInset)
+						detail, reading, isReading := s.entryContent(e)
+						if isReading {
+							for _, sec := range reading {
+								c.Key(sec.ID)
+								sec.Body(c, innerWidth)
 							}
-							c.Key(sec.ID)
-							sec.Body(c, max(float32(0), width-2*stageInset))
+							return
+						}
+						for _, st := range detail.Stages {
+							c.Key(st.ID)
+							if st.DirectStage {
+								st.Preview(c, innerWidth)
+							} else {
+								ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
+									st.Preview(c, innerWidth)
+								})
+							}
 						}
 					})
 				})
@@ -286,22 +355,22 @@ func (s *State) moduleSections(modKey string) []documentSection {
 	return sections
 }
 
-func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float32, phoneFramed bool, sections []documentSection) {
-	if len(sections) == 0 {
+func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float32, phoneFramed bool, outline []documentOutlineItem) {
+	if len(outline) == 0 {
 		return
 	}
 	// Read committed geometry, then schedule one settling frame after scrolling,
 	// resizing, or toggling phone framing. No paint callback mutates state.
 	viewport := d.Scroll.Bounds(c)
-	active := sections[0].ID
-	for _, section := range sections {
-		r := d.heading(section.ID).Bounds(c)
+	active := outline[0].ID
+	for _, item := range outline {
+		r := d.heading(item.ID).Bounds(c)
 		if r.H > 0 && r.Y <= viewport.Y+40 {
-			active = section.ID
+			active = item.ID
 		}
 	}
 	if d.Scroll.MaxY > 0 && d.Scroll.Y >= d.Scroll.MaxY-1 {
-		active = sections[len(sections)-1].ID
+		active = outline[len(outline)-1].ID
 	}
 	d.Active = active
 	if d.LastY != d.Scroll.Y || d.Width != width || d.lastPhoneFramed != phoneFramed {
@@ -359,7 +428,7 @@ func (s *State) documentBreadcrumb(c *ui.Context, entry CatalogEntry) {
 	})
 }
 
-func (s *State) browserDocument(c *ui.Context, width float32, sections []documentSection) {
+func (s *State) browserDocument(c *ui.Context, width float32, detail documentDetail, reading []documentReadingSection, isReading bool, outline []documentOutlineItem) {
 	d := s.documentState()
 	tok := theme.TokensOf(c)
 	entry := catalogEntry(s.Page)
@@ -368,14 +437,16 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 	frameSections := phone && entry.customPhoneFrame
 	c.Key("document-scroll")
 	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&d.Scroll).Children(func() {
-		s.Browser.deferringCode = true
-		s.Browser.deferredCode = s.Browser.deferredCode[:0]
-		defer func() {
-			s.Browser.deferringCode = false
-			clear(s.Browser.deferredCode)
+		if isReading {
+			s.Browser.deferringCode = true
 			s.Browser.deferredCode = s.Browser.deferredCode[:0]
-		}()
-		docCol := ui.Column(c).Bind(&s.Browser.detailBody).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36)
+			defer func() {
+				s.Browser.deferringCode = false
+				clear(s.Browser.deferredCode)
+				s.Browser.deferredCode = s.Browser.deferredCode[:0]
+			}()
+		}
+		docCol := ui.Column(c.Key("entry:"+entry.ID)).Bind(&s.Browser.detailBody).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36)
 		docCol.Children(func() {
 			if !entry.Legacy {
 				titleSize := float32(32)
@@ -385,7 +456,6 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 				ui.Column(c).FillWidth().Gap(10).Children(func() {
 					s.documentBreadcrumb(c, entry)
 					ui.Text(c, displayName(c.Locale(), entry)).FontSize(titleSize).FontWeight(600)
-					ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(15).LineHeight(1.6).TextColor(tok.Text.Secondary).MaxWidth(680)
 				})
 			}
 			// Keep identical keyed ancestry above sections so ui.Local state survives toggling 390px phone preview.
@@ -406,65 +476,93 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 						body.Padding(browserPhonePreviewBodyPad)
 					}
 					body.Children(func() {
-						for _, section := range sections {
-							c.Key(section.ID)
+						sectionWidth := contentWidth
+						if frameSections {
+							sectionWidth = min(sectionWidth, browserPhonePreviewInnerWidth)
+						} else if phone {
+							sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
+						}
+						if isReading {
+							for _, section := range reading {
+								c.Key(section.ID)
+								container := ui.Column(c).FillWidth().Gap(16)
+								container.Children(func() {
+									heading := container
+									if !section.HeadingInBody {
+										heading = ui.Text(c.Key("heading"), section.Title).FontSize(16).FontWeight(600).TextColor(tok.Text.Secondary).Role(ui.RoleHeading)
+									}
+									heading.Bind(d.heading(section.ID))
+									if d.Pending == section.ID {
+										heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+										d.Pending = ""
+									}
+									if documentStageProbe != nil {
+										secBox := ui.Column(c.Key("sec-probe")).FillWidth()
+										h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
+										secBox.Bind(h)
+										secBox.Children(func() { section.Body(c, sectionWidth) })
+										if r := h.Bounds(c); r.W > 0 && r.H > 0 {
+											documentStageProbe("section:"+section.ID, r)
+										}
+									} else {
+										section.Body(c, sectionWidth)
+									}
+								})
+							}
+							return
+						}
+						for _, st := range detail.Stages {
+							c.Key(st.ID)
 							container := ui.Column(c).FillWidth().Gap(16)
 							container.Children(func() {
 								heading := container
-								if !section.HeadingInBody {
-									heading = ui.Text(c.Key("heading"), section.Title).FontSize(16).FontWeight(600).TextColor(tok.Text.Secondary).Role(ui.RoleHeading)
+								if !st.HeadingInBody {
+									heading = ui.Text(c.Key("heading"), st.Title).FontSize(16).FontWeight(600).TextColor(tok.Text.Secondary).Role(ui.RoleHeading)
 								}
-								heading.Bind(d.heading(section.ID))
-								if d.Pending == section.ID {
+								heading.Bind(d.heading(st.ID))
+								if d.Pending == st.ID {
 									heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
 									d.Pending = ""
-								}
-								sectionWidth := contentWidth
-								if frameSections {
-									sectionWidth = min(sectionWidth, browserPhonePreviewInnerWidth)
-								} else if phone {
-									sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
 								}
 								if documentStageProbe != nil {
 									secBox := ui.Column(c.Key("sec-probe")).FillWidth()
 									h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
 									secBox.Bind(h)
-									secBox.Children(func() { section.Body(c, sectionWidth) })
+									secBox.Children(func() { s.renderDocumentStage(c, st, sectionWidth) })
 									if r := h.Bounds(c); r.W > 0 && r.H > 0 {
-										documentStageProbe("section:"+section.ID, r)
+										documentStageProbe("section:"+st.ID, r)
 									}
 								} else {
-									section.Body(c, sectionWidth)
-								}
-								if len(section.Reuse) > 0 {
-									s.documentReuse(c, section.Reuse)
+									s.renderDocumentStage(c, st, sectionWidth)
 								}
 							})
 						}
 					})
 				})
 			})
-			if len(s.Browser.deferredCode) > 0 {
-				c.Key("document-code-footer")
-				ui.Column(c).FillWidth().Padding(24, 0, 0, 0).Gap(14).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-					multi := len(s.Browser.deferredCode) > 1
-					for _, item := range s.Browser.deferredCode {
-						subtitle := ""
-						if multi {
-							subtitle = item.Label
-						}
-						s.renderDocumentCode(c, item.ID, item.Label, subtitle, item.Code)
-					}
-				})
+			if isReading {
+				s.renderReadingFooter(c, entry)
+			} else {
+				s.renderDocumentFooter(c, entry, detail.Code)
 			}
-			s.relatedControls(c, entry)
-			s.documentLink(c, entry)
 		})
 	})
-	s.trackDocumentScroll(c, d, width, frameSections, sections)
+	s.trackDocumentScroll(c, d, width, frameSections, outline)
 }
 
-func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float32, sections []documentSection) {
+func (s *State) renderDocumentDetail(c *ui.Context, detail documentDetail, width float32) {
+	for _, st := range detail.Stages {
+		c.Key(st.ID)
+		ui.Column(c).FillWidth().Gap(14).Children(func() {
+			if !st.HeadingInBody {
+				ui.Text(c, st.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
+			}
+			s.renderDocumentStage(c, st, width)
+		})
+	}
+}
+
+func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float32, sections []moduleOverviewSection) {
 	entries := browserModuleEntries(modKey)
 	if len(entries) == 0 {
 		return
@@ -779,11 +877,11 @@ func (s *State) activeContentsState() *documentState {
 	return s.documentState()
 }
 
-func (s *State) browserContents(c *ui.Context, sections []documentSection) {
+func (s *State) browserContents(c *ui.Context, outline []documentOutlineItem) {
 	d := s.activeContentsState()
 	tok := theme.TokensOf(c)
 	black := tok.Mode == theme.AppearanceBlack
-	for _, section := range sections {
+	for _, section := range outline {
 		c.Key(section.ID)
 		current := section.ID == d.Active
 		button := uibutton.StyleButton(c, ui.Button(c, section.Title), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
@@ -847,6 +945,210 @@ func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool
 	return b
 }
 
+type documentFooterRowSpec struct {
+	ID             string
+	Title          string
+	Subtitle       string
+	ExampleLabel   string
+	CopyLabelKey   string
+	ExpandLabelKey string
+	CollapseKey    string
+	CopyTarget     string
+	CopyPayload    func() string
+	ExpandedBody   func(*ui.Context)
+	Trailing       func(*ui.Context)
+}
+
+func (s *State) renderDocumentFooterRow(c *ui.Context, spec documentFooterRowSpec) {
+	d := s.documentState()
+	tok := theme.TokensOf(c)
+	collapsed := d.collapsed(spec.ID)
+	copyKey := spec.CopyLabelKey
+	if spec.CopyPayload != nil && d.copyID == spec.ID && d.copyTarget == spec.CopyTarget && d.copyResultKey != "" {
+		copyKey = d.copyResultKey
+	}
+	ui.Column(c.Key("footer-row:" + spec.ID)).FillWidth().MinWidth(0).Gap(12).Children(func() {
+		ui.Row(c.Key("header:" + spec.ID)).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, spec.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Tertiary)
+			if spec.Subtitle != "" {
+				ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+				ui.Text(c, spec.Subtitle).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+			}
+			ui.Box(c).Grow(1)
+			if spec.Trailing != nil {
+				spec.Trailing(c)
+				return
+			}
+			if spec.CopyPayload != nil {
+				copyIcon := icons.Copy()
+				switch copyKey {
+				case "documentCodeCopied":
+					copyIcon = icons.Check()
+				case "documentCodeCopyFailed":
+					copyIcon = icons.TriangleAlert()
+				}
+				copyText := galleryText(c.Locale(), copyKey)
+				c.Key("copy")
+				documentCodeButton(c, copyIcon, copyText, copyKey == "documentCodeCopied").
+					Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": copyText, "example": spec.ExampleLabel})).
+					OnClick(func() {
+						payload := spec.CopyPayload()
+						d.copyAttempt++
+						s.Browser.copyEpoch++
+						attempt, epoch := d.copyAttempt, s.Browser.copyEpoch
+						d.copyID, d.copyTarget, d.copyResultKey = spec.ID, spec.CopyTarget, ""
+						c.WriteClipboardThen(payload, func(err error) {
+							if d.copyAttempt != attempt || s.Browser.copyEpoch != epoch {
+								return
+							}
+							if err != nil {
+								d.copyResultKey = "documentCodeCopyFailed"
+							} else {
+								d.copyResultKey = "documentCodeCopied"
+							}
+						})
+					})
+			}
+			if spec.ExpandedBody != nil {
+				toggleKey := spec.CollapseKey
+				toggleIcon := icons.ChevronUp()
+				if *collapsed {
+					toggleKey = spec.ExpandLabelKey
+					toggleIcon = icons.ChevronDown()
+				}
+				toggleText := galleryText(c.Locale(), toggleKey)
+				c.Key("toggle")
+				documentCodeButton(c, toggleIcon, toggleText, false).
+					Expanded(!*collapsed).
+					Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": toggleText, "example": spec.ExampleLabel})).
+					OnClick(func() { *collapsed = !*collapsed })
+			}
+		})
+		if spec.ExpandedBody != nil && !*collapsed {
+			spec.ExpandedBody(c)
+		}
+	})
+}
+
+func (s *State) renderAgentGuideRow(c *ui.Context, entry CatalogEntry) {
+	// While collapsed, perform only an O(1) embedded-guide lookup with zero
+	// Markdown parsing and zero header string construction.
+	_, _ = lookupAgentGuide(entry.Guide)
+	d := s.documentState()
+	tok := theme.TokensOf(c)
+	title := galleryText(c.Locale(), "documentAgentGuideTitle")
+	exampleLabel := entry.Code + " · " + title
+	targetKey := entry.Code + "\x00" + entry.Guide
+	s.renderDocumentFooterRow(c, documentFooterRowSpec{
+		ID:             "agent-guide",
+		Title:          title,
+		ExampleLabel:   exampleLabel,
+		CopyLabelKey:   "documentAgentGuideCopy",
+		ExpandLabelKey: "documentAgentGuideExpand",
+		CollapseKey:    "documentAgentGuideCollapse",
+		CopyTarget:     targetKey,
+		CopyPayload: func() string {
+			return formatAgentGuidePayload(entry)
+		},
+		ExpandedBody: func(c *ui.Context) {
+			if d.agentGuideReader == nil {
+				d.agentGuideReader = &uimarkdown.State{}
+			}
+			if d.agentGuideCode != entry.Code || d.agentGuideSlug != entry.Guide || d.agentGuideMarkdown == "" {
+				d.agentGuideCode = entry.Code
+				d.agentGuideSlug = entry.Guide
+				d.agentGuideMarkdown = formatAgentGuidePayload(entry)
+			}
+			box := ui.Column(c.Key("agent-guide-body")).FillWidth().MinWidth(0).
+				Padding(16, 18).Background(tok.Surface.Inset).Radius(tok.Radius.Control).Clip()
+			box.Children(func() {
+				uimarkdown.MarkdownReader(c, d.agentGuideReader, d.agentGuideMarkdown, uimarkdown.MarkdownReaderOptions{
+					Style:      s.codeStyle,
+					HideHeader: true,
+				})
+			})
+		},
+	})
+}
+
+func (s *State) renderDocumentFooter(c *ui.Context, entry CatalogEntry, code string) {
+	if s.Browser.captureExampleCode != nil {
+		if code != "" {
+			s.Browser.captureExampleCode(code)
+		}
+		return
+	}
+	tok := theme.TokensOf(c)
+	ui.Column(c.Key("document-footer")).FillWidth().Padding(20, 0, 0, 0).Gap(14).
+		BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
+		s.renderAgentGuideRow(c, entry)
+		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
+		exampleLabel := entry.Code + " · Go"
+		if code != "" {
+			s.renderDocumentFooterRow(c, documentFooterRowSpec{
+				ID:             "go-code",
+				Title:          "Go",
+				ExampleLabel:   exampleLabel,
+				CopyLabelKey:   "documentCodeCopy",
+				ExpandLabelKey: "documentCode01",
+				CollapseKey:    "documentCode02",
+				CopyTarget:     code,
+				CopyPayload:    func() string { return code },
+				ExpandedBody: func(c *ui.Context) {
+					ui.Column(c.Key("go-code-body")).FillWidth().MinWidth(0).Gap(12).Children(func() {
+						s.renderSyntaxSnippet(c, "go-code", code)
+						s.documentLink(c, entry)
+					})
+				},
+			})
+		} else {
+			s.renderDocumentFooterRow(c, documentFooterRowSpec{
+				ID:           "go-code",
+				Title:        "Go",
+				ExampleLabel: exampleLabel,
+				Trailing: func(c *ui.Context) {
+					s.documentLink(c, entry)
+				},
+			})
+		}
+	})
+}
+
+func (s *State) renderReadingFooter(c *ui.Context, entry CatalogEntry) {
+	tok := theme.TokensOf(c)
+	ui.Column(c.Key("document-footer")).FillWidth().Padding(20, 0, 0, 0).Gap(14).
+		BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
+		s.renderAgentGuideRow(c, entry)
+		if len(s.Browser.deferredCode) > 0 {
+			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
+			multi := len(s.Browser.deferredCode) > 1
+			for _, item := range s.Browser.deferredCode {
+				subtitle := ""
+				if multi {
+					subtitle = item.Label
+				}
+				s.renderDocumentCode(c, item.ID, item.Label, subtitle, item.Code)
+			}
+		}
+		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
+		s.documentLink(c, entry)
+	})
+}
+
+func (s *State) renderSyntaxSnippet(c *ui.Context, id, snippet string) {
+	tok := theme.TokensOf(c)
+	box := ui.Column(c.Key("syntax:" + id)).FillWidth().MinWidth(0).Background(tok.Surface.Inset).Radius(tok.Radius.Control).Clip()
+	syntax := *ui.Local(box, "usage-syntax", func() *usageSyntax {
+		x := &usageSyntax{}
+		x.Reader.Native.CodeBlock = func(c *ui.Context, b *markdown.CodeBlockView) { b.Body(c) }
+		return x
+	})
+	syntax.set(snippet)
+	box.Children(func() {
+		uimarkdown.MarkdownReader(c, &syntax.Reader, syntax.Markdown, uimarkdown.MarkdownReaderOptions{Style: s.codeStyle, HideHeader: true})
+	})
+}
+
 func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 	s.renderDocumentCode(c, id, label, "", snippet)
 }
@@ -859,70 +1161,20 @@ func (s *State) renderDocumentCode(c *ui.Context, id, label, subtitle, snippet s
 		s.Browser.captureExampleCode(snippet)
 		return
 	}
-	d := s.documentState()
-	tok := theme.TokensOf(c)
-	collapsed := d.collapsed(id)
-	copyKey := "documentCodeCopy"
-	if d.copyID == id && d.copyCode == snippet && d.copyResultKey != "" {
-		copyKey = d.copyResultKey
-	}
-	ui.Row(c.Key("code:" + id)).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, "Go").FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Tertiary)
-		if subtitle != "" {
-			ui.Text(c, "·").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-			ui.Text(c, subtitle).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-		}
-		ui.Box(c).Grow(1)
-		copyIcon := icons.Copy()
-		switch copyKey {
-		case "documentCodeCopied":
-			copyIcon = icons.Check()
-		case "documentCodeCopyFailed":
-			copyIcon = icons.TriangleAlert()
-		}
-		copyText := galleryText(c.Locale(), copyKey)
-		c.Key("copy")
-		documentCodeButton(c, copyIcon, copyText, copyKey == "documentCodeCopied").
-			Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": copyText, "example": label})).
-			OnClick(func() {
-				d.copyAttempt++
-				attempt := d.copyAttempt
-				d.copyID, d.copyCode, d.copyResultKey = id, snippet, ""
-				c.WriteClipboardThen(snippet, func(err error) {
-					if d.copyAttempt != attempt {
-						return
-					}
-					if err != nil {
-						d.copyResultKey = "documentCodeCopyFailed"
-					} else {
-						d.copyResultKey = "documentCodeCopied"
-					}
-				})
-			})
-		toggleKey := "documentCode02"
-		toggleIcon := icons.ChevronUp()
-		if *collapsed {
-			toggleKey = "documentCode01"
-			toggleIcon = icons.ChevronDown()
-		}
-		toggleText := galleryText(c.Locale(), toggleKey)
-		c.Key("toggle")
-		documentCodeButton(c, toggleIcon, toggleText, false).
-			Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": toggleText, "example": label})).
-			OnClick(func() { *collapsed = !*collapsed })
+	s.renderDocumentFooterRow(c, documentFooterRowSpec{
+		ID:             id,
+		Title:          "Go",
+		Subtitle:       subtitle,
+		ExampleLabel:   label,
+		CopyLabelKey:   "documentCodeCopy",
+		ExpandLabelKey: "documentCode01",
+		CollapseKey:    "documentCode02",
+		CopyTarget:     snippet,
+		CopyPayload:    func() string { return snippet },
+		ExpandedBody: func(c *ui.Context) {
+			s.renderSyntaxSnippet(c, id, snippet)
+		},
 	})
-	if !*collapsed {
-		box := ui.Column(c.Key("syntax:" + id)).FillWidth().MinWidth(0).Background(tok.Surface.Inset).Radius(tok.Radius.Control).Clip()
-		syntax := *ui.Local(box, "usage-syntax", func() *usageSyntax {
-			x := &usageSyntax{}
-			x.Reader.Native.CodeBlock = func(c *ui.Context, b *markdown.CodeBlockView) { b.Body(c) }
-			return x
-		})
-		syntax.set(snippet)
-		box.Children(func() {
-			uimarkdown.MarkdownReader(c, &syntax.Reader, syntax.Markdown, uimarkdown.MarkdownReaderOptions{Style: s.codeStyle, HideHeader: true})
-		})
-	}
 }
 
 // documentExampleInset is the shared content edge of related example regions.
@@ -937,21 +1189,36 @@ func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element 
 		Padding(0).BorderWidth(0).MinWidth(uibutton.Large.Height()).AlignSelf(ui.Start).Justify(align)
 }
 
-// The same frame owns preview, optional settings and usage for new examples.
-// Detail previews render frameless and centered directly on the open canvas;
-// code snippets defer to the bottom of the document so the component leads.
-func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
+func (s *State) renderDocumentStage(c *ui.Context, st documentStage, width float32) {
 	if s.Browser.ModuleStageOnly {
-		c.Key(o.ID)
-		ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(o.Preview)
+		c.Key(st.ID)
+		if st.DirectStage {
+			st.Preview(c, width)
+		} else {
+			ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { st.Preview(c, width) })
+		}
 		return
 	}
-	inset := o.Inset
+	if st.DirectStage {
+		c.Key(st.ID)
+		ui.Column(c).FillWidth().Gap(20).Children(func() {
+			if st.OriginalSizeKey != "" && s.ComponentsOnly && s.Mode == "" {
+				s.originalSizeAction(c, st.OriginalSizeKey)
+			}
+			st.Preview(c, width)
+			s.renderStageControls(c, st.Settings, st.Feedback)
+		})
+		return
+	}
+	inset := st.Inset
 	if inset <= 0 {
 		inset = documentExampleInset
 	}
-	c.Key(o.ID)
+	c.Key(st.ID)
 	ui.Column(c).FillWidth().Gap(20).Children(func() {
+		if st.OriginalSizeKey != "" && s.ComponentsOnly && s.Mode == "" {
+			s.originalSizeAction(c, st.OriginalSizeKey)
+		}
 		c.Key("preview")
 		w, _ := c.Size()
 		phone := s.phonePreviewActive(w) && !documentCatalogEntry(s.activeDocPage()).customPhoneFrame
@@ -960,7 +1227,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 			h := ui.Local(stageBox, "stage-probe", func() ui.Handle { return ui.Handle{} })
 			stageBox.Bind(h)
 			if r := h.Bounds(c); r.W > 0 && r.H > 0 {
-				documentStageProbe(o.ID, r)
+				documentStageProbe(st.ID, r)
 			}
 		}
 		if phone {
@@ -971,7 +1238,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 			stageBox.Padding(20, inset)
 		}
 		stageBox.Children(func() {
-			// Keep identical keyed ancestry above o.Preview in both modes so ui.Local specimen state survives toggling.
+			// Keep identical keyed ancestry above st.Preview in both modes so ui.Local specimen state survives toggling.
 			frame := ui.Column(c.Key("preview-frame")).MinWidth(0)
 			if phone {
 				stylePhonePreviewFrame(c, frame)
@@ -988,63 +1255,64 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 				} else {
 					body.AlignItems(ui.Center)
 				}
-				body.Children(o.Preview)
+				body.Children(func() { st.Preview(c, width) })
 			})
 		})
-		tok := theme.TokensOf(c)
-		if o.Settings != nil {
-			c.Key("settings")
-			ui.Column(c).FillWidth().Padding(16, 0, 0, 0).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-				o.Settings()
-			})
-		}
-		if o.Feedback != nil {
-			c.Key("feedback")
-			ui.Column(c).FillWidth().Padding(12, 0, 0, 0).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-				o.Feedback()
-			})
-		}
-		if o.Code == "" {
-			return
-		}
-		if s.Browser.deferringCode {
-			s.Browser.deferredCode = append(s.Browser.deferredCode, deferredCodeEntry{ID: o.ID, Label: o.Label, Code: o.Code})
-			return
-		}
-		bottomPad := float32(16)
-		if *s.documentState().collapsed(o.ID) {
-			bottomPad = 12
-		}
-		c.Key("code")
-		ui.Column(c).FillWidth().Padding(12, 0, bottomPad, 0).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			s.documentCode(c, o.ID, o.Label, o.Code)
-		})
+		s.renderStageControls(c, st.Settings, st.Feedback)
 	})
 }
 
-func (s *State) documentReuse(c *ui.Context, references []documentReuse) {
+func (s *State) renderStageControls(c *ui.Context, settingsFn, feedbackFn func(*ui.Context)) {
 	tok := theme.TokensOf(c)
-	c.Key("reuse")
-	ui.Column(c).FillWidth().MinWidth(0).Padding(12, 0, 0, 0).Gap(6).
-		BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-		ui.Text(c, galleryText(c.Locale(), "documentReuseTitle")).FontSize(theme.TokensOf(c).Typography.Caption).
-			TextColor(tok.Text.Tertiary).Role(ui.RoleHeading)
-		for _, reference := range references {
-			target, ok := LookupCatalogCode(reference.Code)
-			if !ok {
-				continue
-			}
-			ui.Column(c.Key(target.Code)).FillWidth().MinWidth(0).Children(func() {
-				label := sidebarLabel(c.Locale(), target) + " · " + target.Code
-				documentTextButton(c.Key("open"), label, ui.Start).Role(ui.RoleLink).
-					TextColor(tok.Action.InlineText).OnClick(func() { s.browserNavigateReference(target) })
-				if reference.DescriptionKey != "" {
-					ui.Text(c, galleryText(c.Locale(), reference.DescriptionKey)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-				}
-			})
-		}
+	if settingsFn != nil {
+		c.Key("settings")
+		ui.Column(c).FillWidth().Padding(16, 0, 0, 0).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
+			ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+			settingsFn(c)
+		})
+	}
+	if feedbackFn != nil {
+		c.Key("feedback")
+		ui.Column(c).FillWidth().Padding(12, 0, 0, 0).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
+			ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+			feedbackFn(c)
+		})
+	}
+}
+
+// documentExample renders an interactive specimen inside reading-page sections
+// (DesignFoundation-01..04). Ordinary component pages use typed documentStage.
+func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
+	var settingsFn, feedbackFn func(*ui.Context)
+	if o.Settings != nil {
+		settingsFn = func(*ui.Context) { o.Settings() }
+	}
+	if o.Feedback != nil {
+		feedbackFn = func(*ui.Context) { o.Feedback() }
+	}
+	s.renderDocumentStage(c, documentStage{
+		ID:       o.ID,
+		Title:    o.Label,
+		Inset:    o.Inset,
+		Preview:  func(*ui.Context, float32) { o.Preview() },
+		Settings: settingsFn,
+		Feedback: feedbackFn,
+	}, 0)
+	if s.Browser.ModuleStageOnly || o.Code == "" {
+		return
+	}
+	if s.Browser.deferringCode {
+		s.Browser.deferredCode = append(s.Browser.deferredCode, deferredCodeEntry{ID: o.ID, Label: o.Label, Code: o.Code})
+		return
+	}
+	tok := theme.TokensOf(c)
+	bottomPad := float32(16)
+	if *s.documentState().collapsed(o.ID) {
+		bottomPad = 12
+	}
+	c.Key("code")
+	ui.Column(c).FillWidth().Padding(12, 0, bottomPad, 0).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
+		s.documentCode(c, o.ID, o.Label, o.Code)
 	})
 }
 
@@ -1112,36 +1380,4 @@ func (s *usageSyntax) set(source string) {
 		newline = "\n"
 	}
 	s.Source, s.Markdown, s.Ready = source, fence+"go\n"+source+newline+fence+"\n", true
-}
-
-// A few contextual links reuse canonical registrations and ordinary navigation;
-// they belong to the detail explanation, never the module's variant stage.
-func (s *State) relatedControls(c *ui.Context, entry CatalogEntry) {
-	var codes []string
-	switch {
-	case entry.Code == "Button-16" || entry.Code == "Button-17":
-		codes = []string{"ReversibleAction-01"}
-	case strings.HasPrefix(entry.Code, "Toolbar-"):
-		codes = []string{"SelectionToolbar-01"}
-	case entry.Code == "SelectionToolbar-01":
-		codes = []string{"Toolbar-01"}
-	case strings.HasPrefix(entry.Code, "StatusIndicator-") || strings.HasPrefix(entry.Code, "ActivityIndicator-") || strings.HasPrefix(entry.Code, "SessionStatus-") || strings.HasPrefix(entry.Code, "Working-"):
-		codes = []string{"StatusIndicator-01", "ActivityIndicator-01", "SessionStatus-01", "Working-02"}
-	}
-	tok := theme.TokensOf(c)
-	for _, code := range codes {
-		if code == entry.Code {
-			continue
-		}
-		target, ok := LookupCatalogCode(code)
-		if !ok {
-			continue
-		}
-		key := "related" + strings.Split(code, "-")[0]
-		c.Key("related:" + code)
-		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			uibutton.StyleButton(c, ui.Button(c, code+" · "+sidebarLabel(c.Locale(), target)), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}).TextColor(tok.Action.InlineText).OnClick(func() { s.browserNavigateReference(target) })
-			ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-		})
-	}
 }

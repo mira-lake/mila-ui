@@ -771,17 +771,14 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	var previousBottom float32
-	for _, title := range []string{"Interactive example", "State controls", "WorkingBar settings", "Usage"} {
-		heading, ok := tt.AccessByRole(ui.RoleHeading, title)
-		if !ok || heading.Bounds.Y < previousBottom {
-			t.Fatalf("Composer-05 section %q is missing or out of order: %v", title, heading.Bounds)
-		}
-		previousBottom = heading.Bounds.Y + heading.Bounds.H
+	heading, ok := tt.AccessByRole(ui.RoleHeading, "Interactive example")
+	if !ok {
+		t.Fatalf("Composer-05 stage heading is missing: %v", heading.Bounds)
 	}
-	code, ok := tt.AccessByRole(ui.RoleButton, "Copy code: Top Utility Rail & Quick Controls")
+	previousBottom := heading.Bounds.Y + heading.Bounds.H
+	code, ok := tt.AccessByRole(ui.RoleButton, "Copy code: Composer-05 · Go")
 	if !ok || code.Bounds.Y < previousBottom {
-		t.Fatal("Composer-05 usage code must follow the WorkingBar settings")
+		t.Fatal("Composer-05 usage code must follow the interactive stage and settings")
 	}
 
 	clickOriginalSize(t, tt, "Details")
@@ -789,17 +786,18 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 		t.Fatal("the narrow WorkingBar lost its full round details")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !tt.HasText("WorkingBar settings") {
-		t.Fatal("WorkingBar settings should be present directly on Composer-05")
-	}
 	clickOriginalSize(t, tt, "Paused")
 	d := &s.Composers.UtilityRailForm
 	if d.WorkingExecKey != "paused" || d.GoalStatusKey != "active" {
 		t.Fatal("execution controls should pause WorkingBar independently of Goal")
 	}
 	clickOriginalSize(t, tt, "Working")
-	s.documentState().Pending = "working-settings"
-	tt.Frame()
+	scrollTo := func(label string) {
+		box := originalSizeBounds(t, tt, label)
+		tt.Scroll(373, 645, 0, box.Y-330)
+		tt.Frame()
+	}
+	scrollTo("Elapsed, item 1 of 12")
 	clickOriginalSize(t, tt, "Elapsed, item 1 of 12")
 	tt.Key(0, ui.KeyDown)
 	clickOriginalSize(t, tt, "On the bar · Output speed")
@@ -812,11 +810,6 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 		t.Fatal("inline reading choices removed data from Details")
 	}
 
-	scrollTo := func(label string) {
-		box := originalSizeBounds(t, tt, label)
-		tt.Scroll(373, 645, 0, box.Y-330)
-		tt.Frame()
-	}
 	const groupGrip = "Model settings, item 1 of 4"
 	scrollTo(groupGrip)
 	clickOriginalSize(t, tt, groupGrip)
@@ -899,10 +892,10 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	if tt.HasText("WorkingBar settings") {
 		t.Fatal("Composer-06 should use the WorkingBar without duplicating the Composer-05 settings section")
 	}
-	controls, ok := tt.AccessByRole(ui.RoleHeading, "Orchestration controls")
-	usage, hasUsage := tt.AccessByRole(ui.RoleHeading, "Usage")
-	if !ok || !hasUsage || controls.Bounds.Y >= usage.Bounds.Y {
-		t.Fatal("Composer-06 controls must be a section before the usage code")
+	controls, ok := tt.Find("Inside Card")
+	usage, hasUsage := tt.Find(galleryText("en", "documentCodeCopy"))
+	if !ok || !hasUsage || controls.Y >= usage.Y {
+		t.Fatal("Composer-06 controls must appear before the Go code footer")
 	}
 	clickOriginalSize(t, tt, "Details")
 	if !tt.HasText("Token breakdown") {
@@ -974,12 +967,10 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		sections := entry.sections(s)
+		detail := entry.sections(s)
 		ui.Scroll(c).Fill().Children(func() {
 			ui.Column(c).FillWidth().Padding(16).Gap(12).Children(func() {
-				for _, sec := range sections {
-					sec.Body(c, 720)
-				}
+				s.renderDocumentDetail(c, detail, 720)
 			})
 		})
 	}, 780, 960)

@@ -54,18 +54,15 @@ func renderColumnMenu(c *ui.Context, d *tableDemo, catalog []ui.TableColumn) {
 	})
 }
 
-func (s *State) tableColumnsSections() []documentSection {
+func (s *State) tableColumnsSections() documentDetail {
 	return s.tableSectionsFor(s.Tables.columnsDemo(false, s.Browser.ModuleStageOnly))
 }
 
 func tableColumnsCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 460, ID: "table-columns", Name: galleryText("zh-Hans", "catalog_table_columns_name"), ShortName: galleryText("zh-Hans", "catalog_table_columns_name"), Purpose: galleryText("zh-Hans", "catalog_table_columns_purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", sourceFile: "table_columns.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 460, ID: "table-columns", Name: galleryText("zh-Hans", "catalog_table_columns_name"), ShortName: galleryText("zh-Hans", "catalog_table_columns_name"), Purpose: galleryText("zh-Hans", "catalog_table_columns_purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table", sourceFile: "table_columns.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.tableColumnsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() { section.Body(c, size.ContentWidth) })
-			}
-		}, sections: func(s *State) []documentSection { return s.tableColumnsSections() }}
+			s.renderDocumentDetail(c, s.tableColumnsSections(), size.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.tableColumnsSections() }}
 }
 
 // columnSettingsUsage is inserted before the common ID-based native callbacks.

@@ -31,7 +31,7 @@ func (action iconAction) button(c *ui.Context, style button.Style) ui.Element {
 	return button.IconButton(c, galleryText(c.Locale(), action.labelKey), icons.Must(action.glyph), style)
 }
 
-func (s *State) iconButtonSection() documentSection {
+func (s *State) iconButtonDetail() documentDetail {
 	const id = "button-icon-actions"
 	var code string
 	if !s.Browser.ModuleStageOnly {
@@ -39,14 +39,19 @@ func (s *State) iconButtonSection() documentSection {
 		key := actionCodeKey{id, s.locale, d.Disabled, d.Reduced}
 		code = d.actionSource.get(key, func() string { return iconButtonCode(d, s.locale) })
 	}
-	return s.buttonSpecimen(id, galleryText(s.locale, "buttonSections16"), galleryText(s.locale, "buttonSections17"), code,
-		func(c *ui.Context, d *buttonExample) {
-			for _, action := range iconActions {
-				action.button(c, buttonStyle(d)).OnClick(func() {
-					d.Last, d.LastActionKey = "buttonSections24", action.labelKey
-				})
-			}
-		}, true)
+	return documentDetail{
+		Stages: []documentStage{
+			s.buttonSpecimenStage(id, galleryText(s.locale, "buttonSections16"),
+				func(c *ui.Context, d *buttonExample) {
+					for _, action := range iconActions {
+						action.button(c, buttonStyle(d)).OnClick(func() {
+							d.Last, d.LastActionKey = "buttonSections24", action.labelKey
+						})
+					}
+				}, true),
+		},
+		Code: code,
+	}
 }
 
 func iconButtonCode(d *buttonExample, language string) string {

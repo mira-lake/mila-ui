@@ -277,282 +277,228 @@ func renderFloatInputPreview(c *ui.Context, d *floatInputDemo) {
 	})
 }
 
-func (s *State) floatInputSections() []documentSection {
+func (s *State) floatInputDetail() documentDetail {
 	d := &s.FloatInputs.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.FloatInputs.Module
 	}
-	return []documentSection{
-		{
-			ID:    "float-input-basic",
-			Title: floatInputCopy(s.locale, "BasicTitle"),
-			Body: func(c *ui.Context, width float32) {
-				locale := c.Locale()
-				if !s.Browser.ModuleStageOnly {
-					ui.Text(c, floatInputCopy(locale, "BasicDescription")).
-						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				}
-				previewWidth := min(float32(420), max(float32(0), width-48))
-				s.documentExample(c, documentExampleOptions{
-					ID:    floatInputID,
-					Label: floatInputCopy(locale, "BasicTitle"),
-					Code:  d.basicSource(locale),
-					Preview: func() {
-						ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Children(func() {
-							errText := ""
-							if d.Invalid {
-								errText = floatInputCopy(locale, "BasicError")
-							}
-							c.Key("basic")
-							input.FloatInput(c, &d.Basic, input.FloatOptions{
-								Label:        floatInputCopy(locale, "BasicLabel"),
-								Placeholder:  floatInputCopy(locale, "BasicPlaceholder"),
-								Help:         floatInputCopy(locale, "BasicHelp"),
-								Error:        errText,
-								Style:        d.resolvedStyle(),
-								Appearance:   d.resolvedAppearance(),
-								Disabled:     d.Disabled,
-								ReadOnly:     d.ReadOnly,
-								Invalid:      d.Invalid,
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		locale := s.locale
+		code = strings.Join([]string{
+			"// " + floatInputCopy(locale, "BasicTitle") + "\n" + d.basicSource(locale),
+			"// " + floatInputCopy(locale, "StylesTitle") + "\n" + floatInputStylesSource(locale),
+			"// " + floatInputCopy(locale, "IconPresetTitle") + "\n" + floatInputIconPresetSource(locale),
+			"// " + floatInputCopy(locale, "PasswordTitle") + "\n" + d.passwordSource(locale),
+			"// " + floatInputCopy(locale, "StatesTitle") + "\n" + floatInputStatesSource(locale),
+		}, "\n\n")
+	}
+	return documentDetail{
+		Stages: []documentStage{
+			{
+				ID:    "float-input-basic",
+				Title: floatInputCopy(s.locale, "BasicTitle"),
+				Preview: func(c *ui.Context, width float32) {
+					locale := c.Locale()
+					previewWidth := min(float32(420), max(float32(0), width-48))
+					ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Children(func() {
+						errText := ""
+						if d.Invalid {
+							errText = floatInputCopy(locale, "BasicError")
+						}
+						c.Key("basic")
+						input.FloatInput(c, &d.Basic, input.FloatOptions{
+							Label:        floatInputCopy(locale, "BasicLabel"),
+							Placeholder:  floatInputCopy(locale, "BasicPlaceholder"),
+							Help:         floatInputCopy(locale, "BasicHelp"),
+							Error:        errText,
+							Style:        d.resolvedStyle(),
+							Appearance:   d.resolvedAppearance(),
+							Disabled:     d.Disabled,
+							ReadOnly:     d.ReadOnly,
+							Invalid:      d.Invalid,
+							ReduceMotion: d.ReduceMotion,
+						})
+					})
+				},
+				Settings: func(c *ui.Context) {
+					locale := c.Locale()
+					ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
+							c.Key("style")
+							segmented.Segmented(c, &d.Style, []segmented.SegmentOption{
+								{ID: "notch", Label: floatInputCopy(locale, "StyleNotch")},
+								{ID: "inside", Label: floatInputCopy(locale, "StyleInside")},
+							}, segmented.Options{
+								Label:        floatInputCopy(locale, "StyleLabel"),
+								Size:         button.Small,
+								ReduceMotion: d.ReduceMotion,
+							})
+							c.Key("appearance")
+							segmented.Segmented(c, &d.Appearance, []segmented.SegmentOption{
+								{ID: "outlined", Label: floatInputCopy(locale, "AppearanceOutlined")},
+								{ID: "filled", Label: floatInputCopy(locale, "AppearanceFilled")},
+								{ID: "underlined", Label: floatInputCopy(locale, "AppearanceUnderlined")},
+							}, segmented.Options{
+								Label:        floatInputCopy(locale, "AppearanceLabel"),
+								Size:         button.Small,
 								ReduceMotion: d.ReduceMotion,
 							})
 						})
-					},
-					Settings: func() {
-						ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-								c.Key("style")
-								segmented.Segmented(c, &d.Style, []segmented.SegmentOption{
-									{ID: "notch", Label: floatInputCopy(locale, "StyleNotch")},
-									{ID: "inside", Label: floatInputCopy(locale, "StyleInside")},
-								}, segmented.Options{
-									Label:        floatInputCopy(locale, "StyleLabel"),
-									Size:         button.Small,
-									ReduceMotion: d.ReduceMotion,
-								})
-								c.Key("appearance")
-								segmented.Segmented(c, &d.Appearance, []segmented.SegmentOption{
-									{ID: "outlined", Label: floatInputCopy(locale, "AppearanceOutlined")},
-									{ID: "filled", Label: floatInputCopy(locale, "AppearanceFilled")},
-									{ID: "underlined", Label: floatInputCopy(locale, "AppearanceUnderlined")},
-								}, segmented.Options{
-									Label:        floatInputCopy(locale, "AppearanceLabel"),
-									Size:         button.Small,
-									ReduceMotion: d.ReduceMotion,
-								})
-							})
-							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-								checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: floatInputCopy(locale, "OptDisabled")})
-								checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: floatInputCopy(locale, "OptReadOnly")})
-								checkbox.Checkbox(c, &d.Invalid, checkbox.Options{Label: floatInputCopy(locale, "OptInvalid")})
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: floatInputCopy(locale, "OptReduced")})
-								button.Button(c, floatInputCopy(locale, "Prefill"), button.Options{
-									Style: button.Style{Size: button.Small, Disabled: d.Disabled},
-								}).OnClick(func() { d.Basic = "team@example.com" })
-								button.Button(c, floatInputCopy(locale, "Clear"), button.Options{
-									Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.Basic == ""},
-								}).OnClick(func() { d.Basic = "" })
-							})
-						})
-					},
-					Feedback: func() {
-						msg := floatInputCopy(locale, "FeedbackEmpty")
-						if d.Basic != "" {
-							msg = floatInputCopy(locale, "FeedbackPopulated", map[string]any{"value": d.Basic})
-						}
-						ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).
-							LineHeight(1.6).Role(ui.RoleStatus)
-					},
-				})
-			},
-		},
-		{
-			ID:    "float-input-styles",
-			Title: floatInputCopy(s.locale, "StylesTitle"),
-			Body: func(c *ui.Context, width float32) {
-				locale := c.Locale()
-				if !s.Browser.ModuleStageOnly {
-					ui.Text(c, floatInputCopy(locale, "StylesDescription")).
-						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				}
-				previewWidth := min(float32(520), max(float32(0), width-48))
-				s.documentExample(c, documentExampleOptions{
-					ID:    "float-input-styles",
-					Label: floatInputCopy(locale, "StylesTitle"),
-					Code:  floatInputStylesSource(locale),
-					Preview: func() {
-						ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Gap(16).Children(func() {
-							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-								c.Key("row-alias")
-								ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-									input.FloatInput(c, &d.RowAlias, input.FloatOptions{
-										Label:       floatInputCopy(locale, "RowAliasLabel"),
-										Placeholder: "api-gateway",
-									})
-								})
-								if previewWidth >= 360 {
-									c.Key("row-host")
-									ui.Box(c).Width(132).Children(func() {
-										input.Input(c, &d.RowHost, input.Options{
-											Label:       floatInputCopy(locale, "RowPeerLabel"),
-											Placeholder: "127.0.0.1",
-										})
-									})
-								}
-								c.Key("row-action")
-								button.Button(c, floatInputCopy(locale, "RowAction"), button.Options{}).
-									OnClick(func() {
-										if d.RowAlias == "" {
-											d.RowAlias = "api-gateway"
-										} else {
-											d.RowAlias = ""
-										}
-									})
-							})
-							c.Key("style-inside")
-							input.FloatInput(c, &d.InsideNote, input.FloatOptions{
-								Label:       floatInputCopy(locale, "InsideNoteLabel"),
-								Placeholder: "mobile-checkout",
-								Help:        floatInputCopy(locale, "InsideNoteHelp"),
-								Style:       input.FloatInside,
-							})
-						})
-					},
-				})
-			},
-		},
-		{
-			ID:    "float-input-icon-preset",
-			Title: floatInputCopy(s.locale, "IconPresetTitle"),
-			Body: func(c *ui.Context, width float32) {
-				locale := c.Locale()
-				if !s.Browser.ModuleStageOnly {
-					ui.Text(c, floatInputCopy(locale, "IconPresetDescription")).
-						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				}
-				previewWidth := min(float32(420), max(float32(0), width-48))
-				s.documentExample(c, documentExampleOptions{
-					ID:    "float-input-icon-preset",
-					Label: floatInputCopy(locale, "IconPresetTitle"),
-					Code:  floatInputIconPresetSource(locale),
-					Preview: func() {
-						ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Gap(16).Children(func() {
-							c.Key("icon-search")
-							input.FloatInput(c, &d.Search, input.FloatOptions{
-								Label:       floatInputCopy(locale, "SearchLabel"),
-								Placeholder: floatInputCopy(locale, "SearchPlaceholder"),
-								Icon:        icons.Search(),
-							})
-							c.Key("icon-recipient")
-							input.FloatInput(c, &d.Recipient, input.FloatOptions{
-								Label:       floatInputCopy(locale, "RecipientLabel"),
-								Placeholder: floatInputCopy(locale, "RecipientPlaceholder"),
-								Icon:        icons.Mail(),
-							})
-						})
-					},
-				})
-			},
-		},
-		{
-			ID:    "float-input-password",
-			Title: floatInputCopy(s.locale, "PasswordTitle"),
-			Body: func(c *ui.Context, width float32) {
-				locale := c.Locale()
-				if !s.Browser.ModuleStageOnly {
-					ui.Text(c, floatInputCopy(locale, "PasswordDescription")).
-						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				}
-				previewWidth := min(float32(420), max(float32(0), width-48))
-				s.documentExample(c, documentExampleOptions{
-					ID:    "float-input-password",
-					Label: floatInputCopy(locale, "PasswordTitle"),
-					Code:  d.passwordSource(locale),
-					Preview: func() {
-						ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Children(func() {
-							c.Key("password")
-							input.FloatInput(c, &d.Password, input.FloatOptions{
-								Label:       floatInputCopy(locale, "PasswordLabel"),
-								Placeholder: floatInputCopy(locale, "PasswordPlaceholder"),
-								Help:        floatInputCopy(locale, "PasswordHelp"),
-								Icon:        icons.Lock(),
-								Password:    true,
-								Reveal:      &d.PasswordReveal,
-								Disabled:    d.PasswordDis,
-								ReadOnly:    d.PasswordRO,
-								Invalid:     d.PasswordInv,
-							})
-						})
-					},
-					Settings: func() {
 						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-							checkbox.Checkbox(c, &d.PasswordDis, checkbox.Options{Label: floatInputCopy(locale, "OptDisabled")})
-							checkbox.Checkbox(c, &d.PasswordRO, checkbox.Options{Label: floatInputCopy(locale, "OptReadOnly")})
-							checkbox.Checkbox(c, &d.PasswordInv, checkbox.Options{Label: floatInputCopy(locale, "OptInvalid")})
+							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: floatInputCopy(locale, "OptDisabled")})
+							checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: floatInputCopy(locale, "OptReadOnly")})
+							checkbox.Checkbox(c, &d.Invalid, checkbox.Options{Label: floatInputCopy(locale, "OptInvalid")})
+							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: floatInputCopy(locale, "OptReduced")})
+							button.Button(c, floatInputCopy(locale, "Prefill"), button.Options{
+								Style: button.Style{Size: button.Small, Disabled: d.Disabled},
+							}).OnClick(func() { d.Basic = "team@example.com" })
+							button.Button(c, floatInputCopy(locale, "Clear"), button.Options{
+								Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.Basic == ""},
+							}).OnClick(func() { d.Basic = "" })
 						})
-					},
-				})
+					})
+				},
+				Feedback: func(c *ui.Context) {
+					locale := c.Locale()
+					msg := floatInputCopy(locale, "FeedbackEmpty")
+					if d.Basic != "" {
+						msg = floatInputCopy(locale, "FeedbackPopulated", map[string]any{"value": d.Basic})
+					}
+					ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).
+						LineHeight(1.6).Role(ui.RoleStatus)
+				},
 			},
-		},
-		{
-			ID:    "float-input-states",
-			Title: floatInputCopy(s.locale, "StatesTitle"),
-			Body: func(c *ui.Context, width float32) {
-				locale := c.Locale()
-				if !s.Browser.ModuleStageOnly {
-					ui.Text(c, floatInputCopy(locale, "StatesDescription")).
-						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				}
-				previewWidth := min(float32(420), max(float32(0), width-48))
-				s.documentExample(c, documentExampleOptions{
-					ID:    "float-input-states",
-					Label: floatInputCopy(locale, "StatesTitle"),
-					Code:  floatInputStatesSource(locale),
-					Preview: func() {
-						ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Gap(16).Children(func() {
-							c.Key("state-error")
-							input.FloatInput(c, &d.Webhook, input.FloatOptions{
-								Label: floatInputCopy(locale, "WebhookLabel"),
-								Error: floatInputCopy(locale, "WebhookError"),
+			{
+				ID:    "float-input-styles",
+				Title: floatInputCopy(s.locale, "StylesTitle"),
+				Preview: func(c *ui.Context, width float32) {
+					locale := c.Locale()
+					previewWidth := min(float32(520), max(float32(0), width-48))
+					ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Gap(16).Children(func() {
+						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+							c.Key("row-alias")
+							ui.Box(c).Grow(1).MinWidth(0).Children(func() {
+								input.FloatInput(c, &d.RowAlias, input.FloatOptions{
+									Label:       floatInputCopy(locale, "RowAliasLabel"),
+									Placeholder: "api-gateway",
+								})
 							})
-							c.Key("state-readonly")
-							input.FloatInput(c, &d.Region, input.FloatOptions{
-								Label:    floatInputCopy(locale, "RegionLabel"),
-								Help:     floatInputCopy(locale, "RegionHelp"),
-								ReadOnly: true,
-							})
-							c.Key("state-disabled")
-							input.FloatInput(c, &d.Archive, input.FloatOptions{
-								Label:    floatInputCopy(locale, "ArchiveLabel"),
-								Disabled: true,
-							})
-							c.Key("state-long")
-							input.FloatInput(c, &d.LongValue, input.FloatOptions{
-								Label:       floatInputCopy(locale, "LongLabel"),
-								Placeholder: floatInputCopy(locale, "LongPlaceholder"),
-								Icon:        icons.Globe(),
-							})
+							if previewWidth >= 360 {
+								c.Key("row-host")
+								ui.Box(c).Width(132).Children(func() {
+									input.Input(c, &d.RowHost, input.Options{
+										Label:       floatInputCopy(locale, "RowPeerLabel"),
+										Placeholder: "127.0.0.1",
+									})
+								})
+							}
+							c.Key("row-action")
+							button.Button(c, floatInputCopy(locale, "RowAction"), button.Options{}).
+								OnClick(func() {
+									if d.RowAlias == "" {
+										d.RowAlias = "api-gateway"
+									} else {
+										d.RowAlias = ""
+									}
+								})
 						})
-					},
-				})
+						c.Key("style-inside")
+						input.FloatInput(c, &d.InsideNote, input.FloatOptions{
+							Label:       floatInputCopy(locale, "InsideNoteLabel"),
+							Placeholder: "mobile-checkout",
+							Help:        floatInputCopy(locale, "InsideNoteHelp"),
+							Style:       input.FloatInside,
+						})
+					})
+				},
+			},
+			{
+				ID:    "float-input-icon-preset",
+				Title: floatInputCopy(s.locale, "IconPresetTitle"),
+				Preview: func(c *ui.Context, width float32) {
+					locale := c.Locale()
+					previewWidth := min(float32(420), max(float32(0), width-48))
+					ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Gap(16).Children(func() {
+						c.Key("icon-search")
+						input.FloatInput(c, &d.Search, input.FloatOptions{
+							Label:       floatInputCopy(locale, "SearchLabel"),
+							Placeholder: floatInputCopy(locale, "SearchPlaceholder"),
+							Icon:        icons.Search(),
+						})
+						c.Key("icon-recipient")
+						input.FloatInput(c, &d.Recipient, input.FloatOptions{
+							Label:       floatInputCopy(locale, "RecipientLabel"),
+							Placeholder: floatInputCopy(locale, "RecipientPlaceholder"),
+							Icon:        icons.Mail(),
+						})
+					})
+				},
+			},
+			{
+				ID:    "float-input-password",
+				Title: floatInputCopy(s.locale, "PasswordTitle"),
+				Preview: func(c *ui.Context, width float32) {
+					locale := c.Locale()
+					previewWidth := min(float32(420), max(float32(0), width-48))
+					ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Children(func() {
+						c.Key("password")
+						input.FloatInput(c, &d.Password, input.FloatOptions{
+							Label:       floatInputCopy(locale, "PasswordLabel"),
+							Placeholder: floatInputCopy(locale, "PasswordPlaceholder"),
+							Help:        floatInputCopy(locale, "PasswordHelp"),
+							Icon:        icons.Lock(),
+							Password:    true,
+							Reveal:      &d.PasswordReveal,
+							Disabled:    d.PasswordDis,
+							ReadOnly:    d.PasswordRO,
+							Invalid:     d.PasswordInv,
+						})
+					})
+				},
+				Settings: func(c *ui.Context) {
+					locale := c.Locale()
+					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
+						checkbox.Checkbox(c, &d.PasswordDis, checkbox.Options{Label: floatInputCopy(locale, "OptDisabled")})
+						checkbox.Checkbox(c, &d.PasswordRO, checkbox.Options{Label: floatInputCopy(locale, "OptReadOnly")})
+						checkbox.Checkbox(c, &d.PasswordInv, checkbox.Options{Label: floatInputCopy(locale, "OptInvalid")})
+					})
+				},
+			},
+			{
+				ID:    "float-input-states",
+				Title: floatInputCopy(s.locale, "StatesTitle"),
+				Preview: func(c *ui.Context, width float32) {
+					locale := c.Locale()
+					previewWidth := min(float32(420), max(float32(0), width-48))
+					ui.Column(c).Width(previewWidth).MinWidth(0).Padding(theme.SpaceTight, 0, 0, 0).Gap(16).Children(func() {
+						c.Key("state-error")
+						input.FloatInput(c, &d.Webhook, input.FloatOptions{
+							Label: floatInputCopy(locale, "WebhookLabel"),
+							Error: floatInputCopy(locale, "WebhookError"),
+						})
+						c.Key("state-readonly")
+						input.FloatInput(c, &d.Region, input.FloatOptions{
+							Label:    floatInputCopy(locale, "RegionLabel"),
+							Help:     floatInputCopy(locale, "RegionHelp"),
+							ReadOnly: true,
+						})
+						c.Key("state-disabled")
+						input.FloatInput(c, &d.Archive, input.FloatOptions{
+							Label:    floatInputCopy(locale, "ArchiveLabel"),
+							Disabled: true,
+						})
+						c.Key("state-long")
+						input.FloatInput(c, &d.LongValue, input.FloatOptions{
+							Label:       floatInputCopy(locale, "LongLabel"),
+							Placeholder: floatInputCopy(locale, "LongPlaceholder"),
+							Icon:        icons.Globe(),
+						})
+					})
+				},
 			},
 		},
-		{
-			ID:    "float-input-contract",
-			Title: floatInputCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, floatInputCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
-		{
-			ID:    "float-input-api",
-			Title: "API",
-			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, "FloatInput(c, value *string, FloatOptions) → ui.Element").
-					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Label).Selectable()
-				ui.Text(c, floatInputCopy(c.Locale(), "API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		Code: code,
 	}
 }
 
@@ -568,19 +514,14 @@ func floatInputCatalogEntry() CatalogEntry {
 		NavigationModule: "输入框",
 		Category:         "输入与选择",
 		Topic:            "input",
+		Guide:            "input",
 		sourceFile:       "input_float.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.floatInputSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.floatInputDetail(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.floatInputSections() },
+		sections: func(s *State) documentDetail { return s.floatInputDetail() },
 	}
 }

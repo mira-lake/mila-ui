@@ -295,112 +295,101 @@ composer.Composer(c, &m.Composer, composer.Options{
 })`, statusName, shortcutName, !d.DraftBoxEnabled, d.draftSlots(), !d.DraftPreview)
 }
 
-func (s *State) composerSections() []documentSection {
+func (s *State) composerSections() documentDetail {
 	d := &s.Composers.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.Module
 	}
 	d.seed(s.locale)
-	return []documentSection{
-		{ID: "usage", Title: composerCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-				ui.Text(c, composerCopy(c.Locale(), "Description")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    composerShellID,
-				Label: composerCopy(c.Locale(), "Title"),
-				Code:  code,
-				Preview: func() {
-					renderComposer(c, d, false)
-				},
-				Settings: func() {
-					locale := c.Locale()
-					settings := []struct {
-						key     string
-						value   *string
-						choices []segmented.SegmentOption
-					}{
-						{
-							"StatusLabel",
-							&d.StatusKey,
-							[]segmented.SegmentOption{
-								{ID: "idle", Label: composerCopy(locale, "StatusIdle")},
-								{ID: "streaming", Label: composerCopy(locale, "StatusStreaming")},
-								{ID: "submitting", Label: composerCopy(locale, "StatusSubmitting")},
-							},
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: composerCopy(s.locale, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderComposer(c, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				settings := []struct {
+					key     string
+					value   *string
+					choices []segmented.SegmentOption
+				}{
+					{
+						"StatusLabel",
+						&d.StatusKey,
+						[]segmented.SegmentOption{
+							{ID: "idle", Label: composerCopy(locale, "StatusIdle")},
+							{ID: "streaming", Label: composerCopy(locale, "StatusStreaming")},
+							{ID: "submitting", Label: composerCopy(locale, "StatusSubmitting")},
 						},
-						{
-							"ShortcutLabel",
-							&d.ShortcutKey,
-							[]segmented.SegmentOption{
-								{ID: "mod-enter", Label: composerCopy(locale, "ShortcutModEnter")},
-								{ID: "enter", Label: composerCopy(locale, "ShortcutEnter")},
-							},
+					},
+					{
+						"ShortcutLabel",
+						&d.ShortcutKey,
+						[]segmented.SegmentOption{
+							{ID: "mod-enter", Label: composerCopy(locale, "ShortcutModEnter")},
+							{ID: "enter", Label: composerCopy(locale, "ShortcutEnter")},
 						},
-						{
-							"DraftSlotsLabel",
-							&d.DraftSlotsKey,
-							[]segmented.SegmentOption{
-								{ID: "2", Label: "2"},
-								{ID: "3", Label: "3"},
-								{ID: "4", Label: "4"},
-								{ID: "6", Label: "6"},
-							},
+					},
+					{
+						"DraftSlotsLabel",
+						&d.DraftSlotsKey,
+						[]segmented.SegmentOption{
+							{ID: "2", Label: "2"},
+							{ID: "3", Label: "3"},
+							{ID: "4", Label: "4"},
+							{ID: "6", Label: "6"},
 						},
-						{
-							"WidthLabel",
-							&d.WidthKey,
-							[]segmented.SegmentOption{
-								{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
-								{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
-							},
+					},
+					{
+						"WidthLabel",
+						&d.WidthKey,
+						[]segmented.SegmentOption{
+							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
+							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
 						},
-					}
-					for _, setting := range settings {
-						c.Key(setting.key)
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Text(c, composerCopy(locale, setting.key)).
-								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-							segmented.Segmented(c, setting.value, setting.choices, segmented.Options{
-								Label:    composerCopy(locale, setting.key),
-								Size:     button.Small,
-								Disabled: setting.key == "DraftSlotsLabel" && !d.DraftBoxEnabled,
-								OnChange: func(string) { c.After(0) },
-							})
-						})
-					}
-
-					c.Key("draft-box-toggles")
-					ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(14).Children(func() {
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-							toggle.Switch(c, &d.DraftBoxEnabled, toggle.SwitchOptions{
-								Label: composerCopy(locale, "DraftBoxToggle"),
-							})
-							ui.Text(c, composerCopy(locale, "DraftBoxToggle")).
-								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						})
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-							toggle.Switch(c, &d.DraftPreview, toggle.SwitchOptions{
-								Label:    composerCopy(locale, "DraftPreviewToggle"),
-								Disabled: !d.DraftBoxEnabled,
-							})
-							ui.Text(c, composerCopy(locale, "DraftPreviewToggle")).
-								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					},
+				}
+				for _, setting := range settings {
+					c.Key(setting.key)
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, composerCopy(locale, setting.key)).
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c, setting.value, setting.choices, segmented.Options{
+							Label:    composerCopy(locale, setting.key),
+							Size:     button.Small,
+							Disabled: setting.key == "DraftSlotsLabel" && !d.DraftBoxEnabled,
+							OnChange: func(string) { c.After(0) },
 						})
 					})
-				},
-				Feedback: func() {
-					ui.Text(c, d.feedback(c.Locale())).
-						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				},
-			})
+				}
+
+				c.Key("draft-box-toggles")
+				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(14).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						toggle.Switch(c, &d.DraftBoxEnabled, toggle.SwitchOptions{
+							Label: composerCopy(locale, "DraftBoxToggle"),
+						})
+						ui.Text(c, composerCopy(locale, "DraftBoxToggle")).
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					})
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						toggle.Switch(c, &d.DraftPreview, toggle.SwitchOptions{
+							Label:    composerCopy(locale, "DraftPreviewToggle"),
+							Disabled: !d.DraftBoxEnabled,
+						})
+						ui.Text(c, composerCopy(locale, "DraftPreviewToggle")).
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					})
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				ui.Text(c, d.feedback(c.Locale())).
+					Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			},
 		}},
-		{ID: "contract", Title: composerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(),
 	}
 }
 
@@ -415,19 +404,14 @@ func composerCatalogEntry() CatalogEntry {
 		NavigationModule: "AI 输入框",
 		Category:         "AI 输入",
 		Topic:            "composer",
+		Guide:            "composer",
 		sourceFile:       "composer.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.composerSections() },
+		sections:         func(s *State) documentDetail { return s.composerSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.composerSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.composerSections(), d.ContentWidth)
 		},
 	}
 }

@@ -587,7 +587,7 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 				t.Fatal("missing state reference")
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				entry.sections(s)[0].Body(c, float32(width))
+				s.renderDocumentStage(c, entry.sections(s).Stages[0], float32(width))
 			}, width, 1600)
 			tt.SetLocale(locale)
 			for _, group := range toolCallStateGroups {
@@ -605,7 +605,7 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 		if !ok {
 			t.Fatal("missing narrative definition")
 		}
-		tt := ui.NewTester(func(c *ui.Context) { entry.sections(s)[0].Body(c, 450) }, 450, 1250)
+		tt := ui.NewTester(func(c *ui.Context) { s.renderDocumentStage(c, entry.sections(s).Stages[0], 450) }, 450, 1250)
 		tt.SetLocale(locale)
 		if !tt.HasText(galleryText(locale, "callStorySpeed")) || !tt.HasText(narrativePlayback().events[0].Text) {
 			t.Fatalf("narrative missing live playback controls or opening turn in %s", locale)
@@ -1073,12 +1073,12 @@ func TestToolCallOverviewContentsFollowTheVisibleFamily(t *testing.T) {
 		{"index", []string{"invocation", "index", "cases"}},
 	} {
 		s.toolCall.page = tc.page
-		sections := e.sections(s)
-		if len(sections) != len(tc.ids) {
-			t.Fatal("unexpected contents for", tc.page, len(sections))
+		detail := e.sections(s)
+		if len(detail.Stages) != len(tc.ids) {
+			t.Fatal("unexpected contents for", tc.page, len(detail.Stages))
 		}
 		for i, id := range tc.ids {
-			if sections[i].ID != id || sections[i].Title == "" {
+			if detail.Stages[i].ID != id || detail.Stages[i].Title == "" {
 				t.Fatal("missing section", tc.page, id)
 			}
 		}

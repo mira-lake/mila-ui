@@ -93,18 +93,21 @@ func renderCommandPalette(c *ui.Context, d *commandPaletteDemo, compact bool) {
 	c.Key(d)
 	commandpalette.Palette(c, &d.Palette, items, o)
 }
-func (s *State) commandPaletteSections() []documentSection {
+func (s *State) commandPaletteSections() documentDetail {
 	d := &s.CommandPalettes.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.CommandPalettes.Module
 	}
-	return []documentSection{
-		{ID: "usage", Title: paletteCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source(c.Locale())
-			}
-			s.documentExample(c, documentExampleOptions{ID: "command-palette", Label: paletteCopy(c.Locale(), "Title"), Code: code, Preview: func() { renderCommandPalette(c, d, false) }, Settings: func() {
+	code := ""
+	code = d.source(s.locale)
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: paletteCopy(s.locale, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderCommandPalette(c, d, false)
+			},
+			Settings: func(c *ui.Context) {
 				ui.Column(c).Gap(12).Children(func() {
 					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: paletteCopy(c.Locale(), "Loading")})
 					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: paletteCopy(c.Locale(), "Failed")})
@@ -122,24 +125,16 @@ func (s *State) commandPaletteSections() []documentSection {
 						}
 					})
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: paletteCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, paletteCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 func commandPaletteCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 450, ID: "command-palette", Name: paletteCopy("zh-Hans", "Title"), ShortName: paletteCopy("zh-Hans", "Title"), Purpose: paletteCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "命令面板", Category: "布局与容器", Topic: "command-palette", sourceFile: "command_palette.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.commandPaletteSections() },
+	return CatalogEntry{Index: 450, ID: "command-palette", Name: paletteCopy("zh-Hans", "Title"), ShortName: paletteCopy("zh-Hans", "Title"), Purpose: paletteCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "命令面板", Category: "布局与容器", Topic: "command-palette", Guide: "command-palette", sourceFile: "command_palette.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.commandPaletteSections() },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.commandPaletteSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.commandPaletteSections(), size.ContentWidth)
 		},
 	}
 }

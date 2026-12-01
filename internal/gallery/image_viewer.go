@@ -591,7 +591,7 @@ imageviewer.Viewer(c, &viewerState, imageviewer.Options{
 		specimen.metadata, specimen.width, specimen.height, key.Reduced, key.Reduced, !key.ShowCaption, actions)
 }
 
-func (s *State) imageViewerSections(index int) []documentSection {
+func (s *State) imageViewerSections(index int) documentDetail {
 	d := &s.ImageViewers.Forms[index]
 	windowKey := fmt.Sprintf("form-%d", index)
 	if s.Browser.ModuleStageOnly {
@@ -599,79 +599,68 @@ func (s *State) imageViewerSections(index int) []documentSection {
 		windowKey = fmt.Sprintf("module-%d", index)
 	}
 	d.ensureSeeded()
-	id := imageViewerIDs[index]
-
-	return []documentSection{
-		{ID: "usage", Title: imageViewerCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			locale := c.Locale()
-			key := imageViewerCodeKey{
-				Locale:      locale,
-				Specimen:    d.Specimen,
-				ShowCaption: d.ShowCaption,
-				Reduced:     d.Reduced,
-			}
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.code.get(key, func() string {
-					return imageViewerSource(index, locale, key)
-				})
-				ui.Text(c, imageViewerCopy(locale, fmt.Sprintf("Desc%d", index))).
-					FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-
-			opts := documentExampleOptions{
-				ID:    id,
-				Label: imageViewerCopy(locale, "Usage"),
-				Code:  code,
-				Preview: func() {
-					renderImageViewerStage(c, index, d, windowKey)
-				},
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						if index == 1 {
-							prevOrigin, _, _ := d.specimenItem(1, locale, windowKey)
-							c.Key("specimen-switcher")
-							segmented.Segmented(c, &d.Specimen, []segmented.SegmentOption{
-								{ID: "tall", Label: imageViewerCopy(locale, "SpecTall")},
-								{ID: "wide", Label: imageViewerCopy(locale, "SpecWide")},
-								{ID: "compact", Label: imageViewerCopy(locale, "SpecCompact")},
-							}, segmented.Options{
-								Label:        imageViewerCopy(locale, "SpecLabel"),
-								Size:         button.Small,
-								ReduceMotion: d.Reduced,
-								OnChange: func(_ string) {
-									d.Viewer.Invalidate(prevOrigin.Origin)
-								},
-							})
-						}
-						checkbox.Checkbox(c, &d.ShowCaption, checkbox.Options{Label: imageViewerCopy(locale, "ShowCaption")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: imageViewerCopy(locale, "Reduced")})
-					})
-				},
-				Feedback: func() {
-					t := c.Theme()
-					pal := theme.TokensOf(c)
-					msg := imageViewerCopy(locale, "FeedbackIdle")
-					active := d.OpenCount > 0 || d.ActionCount > 0
-					if active {
-						msg = imageViewerCopy(locale, "FeedbackStats", map[string]any{
-							"target":  d.LastOpened,
-							"opens":   d.OpenCount,
-							"actions": d.ActionCount,
+	locale := s.locale
+	key := imageViewerCodeKey{
+		Locale:      locale,
+		Specimen:    d.Specimen,
+		ShowCaption: d.ShowCaption,
+		Reduced:     d.Reduced,
+	}
+	code := ""
+	code = d.code.get(key, func() string {
+		return imageViewerSource(index, locale, key)
+	})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: imageViewerCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderImageViewerStage(c, index, d, windowKey)
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					if index == 1 {
+						prevOrigin, _, _ := d.specimenItem(1, locale, windowKey)
+						c.Key("specimen-switcher")
+						segmented.Segmented(c, &d.Specimen, []segmented.SegmentOption{
+							{ID: "tall", Label: imageViewerCopy(locale, "SpecTall")},
+							{ID: "wide", Label: imageViewerCopy(locale, "SpecWide")},
+							{ID: "compact", Label: imageViewerCopy(locale, "SpecCompact")},
+						}, segmented.Options{
+							Label:        imageViewerCopy(locale, "SpecLabel"),
+							Size:         button.Small,
+							ReduceMotion: d.Reduced,
+							OnChange: func(_ string) {
+								d.Viewer.Invalidate(prevOrigin.Origin)
+							},
 						})
 					}
-					col := t.TextMuted
-					if active {
-						col = pal.Text.Secondary
-					}
-					ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(col)
-				},
-			}
-			s.documentExample(c, opts)
+					checkbox.Checkbox(c, &d.ShowCaption, checkbox.Options{Label: imageViewerCopy(locale, "ShowCaption")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: imageViewerCopy(locale, "Reduced")})
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				locale := c.Locale()
+				t := c.Theme()
+				pal := theme.TokensOf(c)
+				msg := imageViewerCopy(locale, "FeedbackIdle")
+				active := d.OpenCount > 0 || d.ActionCount > 0
+				if active {
+					msg = imageViewerCopy(locale, "FeedbackStats", map[string]any{
+						"target":  d.LastOpened,
+						"opens":   d.OpenCount,
+						"actions": d.ActionCount,
+					})
+				}
+				col := t.TextMuted
+				if active {
+					col = pal.Text.Secondary
+				}
+				ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(col)
+			},
 		}},
-		{ID: "contract", Title: imageViewerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, imageViewerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
@@ -687,20 +676,14 @@ func imageViewerCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "图片查看器",
 		Category:         "数据展示",
-		Topic:            "image-viewer",
-		sourceFile:       "image_viewer.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.imageViewerSections(index) },
+		Topic:            "image-viewer", Guide: "image-viewer",
+		sourceFile:  "image_viewer.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.imageViewerSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.imageViewerSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.imageViewerSections(index), d.ContentWidth)
 		},
 	}
 }

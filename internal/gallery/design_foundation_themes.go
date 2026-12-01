@@ -166,8 +166,8 @@ func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions
 	st.oledApp = makeApp(uitheme.AppearanceBlack, uitheme.PresetMoon)
 }
 
-func (s *State) foundationThemeTryOnSection() documentSection {
-	return documentSection{
+func (s *State) foundationThemeTryOnSection() documentReadingSection {
+	return documentReadingSection{
 		ID:    "theme-try-on",
 		Title: foundationCopy(s.locale, "ThemeTryOnTitle"),
 		Body: func(c *ui.Context, width float32) {

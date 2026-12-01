@@ -178,6 +178,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	assertPixel(fieldX, fieldY-1-int(tok.Focus.Offset+tok.Focus.Width), pixel(tok.Focus.Ring))
 
 	s.RestoreBrowserLocation("#components/Dialog-01")
+	tt.Move(0, 0)
 	tt.Frame()
 	open := dialogCopy("en", "Open")
 	trigger, ok := tt.AccessByRole(ui.RoleButton, open)

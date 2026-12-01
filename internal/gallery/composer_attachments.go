@@ -460,134 +460,121 @@ composer.Composer(c, &m.Composer, composer.Options{
 })`
 }
 
-func (s *State) composerAttachmentsSections() []documentSection {
+func (s *State) composerAttachmentsSections() documentDetail {
 	d := &s.Composers.AttachmentsForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.AttachmentsModule
 	}
 	d.seed(s.locale)
-	return []documentSection{
-		{ID: "usage", Title: composerAttachmentsCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-				ui.Text(c, composerAttachmentsCopy(c.Locale(), "Description")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				if s.ComponentsOnly && s.Mode == "" {
-					s.originalSizeAction(c, "composer-original-size")
-				}
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    composerAttachmentsID,
-				Label: composerAttachmentsCopy(c.Locale(), "Title"),
-				Code:  code,
-				Preview: func() {
-					winW, _ := c.Size()
-					if winW >= 960 {
-						ui.Row(c).FillWidth().MinWidth(0).MaxWidth(940).AlignItems(ui.Start).Gap(14).Children(func() {
-							ui.Box(c).Width(236).Shrink(0).Children(func() {
-								renderComposerAttachmentsFileTree(c, d, 200)
-							})
-							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-								renderComposerAttachments(c, d, false, nil)
-							})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:              "usage",
+			Title:           composerAttachmentsCopy(s.locale, "Title"),
+			OriginalSizeKey: "composer-original-size",
+			Preview: func(c *ui.Context, _ float32) {
+				winW, _ := c.Size()
+				if winW >= 960 {
+					ui.Row(c).FillWidth().MinWidth(0).MaxWidth(940).AlignItems(ui.Start).Gap(14).Children(func() {
+						ui.Box(c).Width(236).Shrink(0).Children(func() {
+							renderComposerAttachmentsFileTree(c, d, 200)
 						})
-					} else {
-						ui.Column(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth).Gap(10).Children(func() {
-							renderComposerAttachmentsFileTree(c, d, 148)
+						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 							renderComposerAttachments(c, d, false, nil)
 						})
-					}
-				},
-				Settings: func() {
-					locale := c.Locale()
-					c.Key("attachment-actions")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerAttachmentsCopy(locale, "ActionsLabel")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-							c.Key("insert-image")
-							button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.Options{
-								Style: button.Style{Size: button.Small},
-							}).OnClick(func() {
-								d.CaptureCount++
-								name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
-								if item, ok := d.Files.AddPNGBytes(name, composerAttachmentsChartPNG()); ok && d.InlineAnchors {
-									d.Composer.QueueAttachmentAnchor(item.ID, "image", item.Name)
-								}
-							})
+					})
+				} else {
+					ui.Column(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth).Gap(10).Children(func() {
+						renderComposerAttachmentsFileTree(c, d, 148)
+						renderComposerAttachments(c, d, false, nil)
+					})
+				}
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				c.Key("attachment-actions")
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					ui.Text(c, composerAttachmentsCopy(locale, "ActionsLabel")).
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+						c.Key("insert-image")
+						button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							d.CaptureCount++
+							name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
+							if item, ok := d.Files.AddPNGBytes(name, composerAttachmentsChartPNG()); ok && d.InlineAnchors {
+								d.Composer.QueueAttachmentAnchor(item.ID, "image", item.Name)
+							}
+						})
 
-							c.Key("insert-log")
-							button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.Options{
-								Style: button.Style{Size: button.Small},
-							}).OnClick(func() {
-								sn := d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
-								if d.InlineAnchors {
-									d.Composer.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
-								}
-							})
+						c.Key("insert-log")
+						button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							sn := d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
+							if d.InlineAnchors {
+								d.Composer.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
+							}
+						})
 
-							c.Key("reset-attachments")
-							button.Button(c, composerAttachmentsCopy(locale, "Reset"), button.Options{
-								Style: button.Style{Size: button.Small},
-							}).OnClick(func() {
-								d.LastAction = ""
-								d.resetAttachments(locale)
-							})
+						c.Key("reset-attachments")
+						button.Button(c, composerAttachmentsCopy(locale, "Reset"), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							d.LastAction = ""
+							d.resetAttachments(locale)
+						})
 
-							c.Key("clear-attachments")
-							button.Button(c, composerAttachmentsCopy(locale, "Clear"), button.Options{
-								Style: button.Style{Size: button.Small},
-							}).OnClick(func() {
-								d.Composer.ClearAttachments(d.Files)
-								d.CaptureCount = 0
-							})
+						c.Key("clear-attachments")
+						button.Button(c, composerAttachmentsCopy(locale, "Clear"), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							d.Composer.ClearAttachments(d.Files)
+							d.CaptureCount = 0
+						})
 
-							c.Key("clear-all")
-							button.Button(c, composerAttachmentsCopy(locale, "ClearAll"), button.Options{
-								Style: button.Style{Size: button.Small},
-							}).OnClick(func() {
-								d.LastAction = ""
-								d.Composer.ClearDraft()
-								d.Files.Clear()
-								d.CaptureCount = 0
-							})
+						c.Key("clear-all")
+						button.Button(c, composerAttachmentsCopy(locale, "ClearAll"), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							d.LastAction = ""
+							d.Composer.ClearDraft()
+							d.Files.Clear()
+							d.CaptureCount = 0
 						})
 					})
+				})
 
-					c.Key("inline-anchors-toggle")
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-						toggle.Switch(c, &d.InlineAnchors, toggle.SwitchOptions{
-							Label: composerAttachmentsCopy(locale, "AnchorToggle"),
-						})
-						ui.Text(c, composerAttachmentsCopy(locale, "AnchorToggle")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				c.Key("inline-anchors-toggle")
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+					toggle.Switch(c, &d.InlineAnchors, toggle.SwitchOptions{
+						Label: composerAttachmentsCopy(locale, "AnchorToggle"),
 					})
+					ui.Text(c, composerAttachmentsCopy(locale, "AnchorToggle")).
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				})
 
-					c.Key("threshold-mode")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerAttachmentsCopy(locale, "ThresholdLabel")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.ThresholdKey, []segmented.SegmentOption{
-							{ID: "default", Label: composerAttachmentsCopy(locale, "ThresholdDefault")},
-							{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
-							{ID: "off", Label: composerAttachmentsCopy(locale, "ThresholdOff")},
-						}, segmented.Options{
-							Label:    composerAttachmentsCopy(locale, "ThresholdLabel"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
-						})
+				c.Key("threshold-mode")
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					ui.Text(c, composerAttachmentsCopy(locale, "ThresholdLabel")).
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					segmented.Segmented(c, &d.ThresholdKey, []segmented.SegmentOption{
+						{ID: "default", Label: composerAttachmentsCopy(locale, "ThresholdDefault")},
+						{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
+						{ID: "off", Label: composerAttachmentsCopy(locale, "ThresholdOff")},
+					}, segmented.Options{
+						Label:    composerAttachmentsCopy(locale, "ThresholdLabel"),
+						Size:     button.Small,
+						OnChange: func(string) { c.After(0) },
 					})
-				},
-				Feedback: func() {
-					ui.Text(c, d.feedback(c.Locale())).
-						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				},
-			})
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				ui.Text(c, d.feedback(c.Locale())).
+					Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			},
 		}},
-		{ID: "contract", Title: composerAttachmentsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerAttachmentsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(),
 	}
 }
 
@@ -602,19 +589,14 @@ func composerAttachmentsCatalogEntry() CatalogEntry {
 		NavigationModule: "AI 输入框",
 		Category:         "AI 输入",
 		Topic:            "composer",
+		Guide:            "composer",
 		sourceFile:       "composer_attachments.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.composerAttachmentsSections() },
+		sections:         func(s *State) documentDetail { return s.composerAttachmentsSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.composerAttachmentsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.composerAttachmentsSections(), d.ContentWidth)
 		},
 	}
 }

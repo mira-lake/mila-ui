@@ -319,32 +319,36 @@ sidebar.WorktreeHoverCard(c, worktreeTrigger, sidebar.WorktreeHoverCardOptions{
 	})
 }
 
-func (s *State) projectNavigationHoverSections() []documentSection {
+func (s *State) projectNavigationHoverDetail() documentDetail {
 	d := &s.SessionHoverCards.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.SessionHoverCards.Module
 	}
 	d.init()
-	return []documentSection{
-		{ID: "usage", Title: navHoverCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
-			locale := c.Locale()
-			var feedback func()
-			if d.LastEvent != "" {
-				feedback = func() {
-					ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
-				}
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    projectNavigationHoverID,
-				Label: navHoverCopy(locale, "Example"),
-				Code:  sessionHoverSource(d),
-				Preview: func() {
+	var feedback func(*ui.Context)
+	if d.LastEvent != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
+		}
+	}
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = sessionHoverSource(d) + "\n\n// Inline card content rendering\nsidebar.SessionHoverCardContent(c, sessionCardOpts)\nsidebar.WorktreeHoverCardContent(c, worktreeCardOpts)"
+	}
+	return documentDetail{
+		Stages: []documentStage{
+			{
+				ID:    "usage",
+				Title: navHoverCopy(s.locale, "Example"),
+				Preview: func(c *ui.Context, _ float32) {
+					locale := c.Locale()
 					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						renderSessionHoverTriggers(c, d, false)
 						ui.Text(c, navHoverCopy(locale, "HoverHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
-				Settings: func() {
+				Settings: func(c *ui.Context) {
+					locale := c.Locale()
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 							label := navHoverCopy(locale, "EnableSlowHover")
@@ -402,21 +406,18 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 					})
 				},
 				Feedback: feedback,
-			})
-		}},
-		{ID: "anatomy", Title: navHoverCopy(s.locale, "AnatomyTitle"), Body: func(c *ui.Context, width float32) {
-			locale := c.Locale()
-			tok := theme.TokensFor(c.Theme())
-			border := tok.Border.Floating
-			if tok.HighContrast {
-				border = tok.Border.Base
-			}
-			d.ensureSample(locale)
-			s.documentExample(c, documentExampleOptions{
-				ID:    "session-hover-anatomy",
-				Label: navHoverCopy(locale, "AnatomyTitle"),
-				Code:  "sidebar.SessionHoverCardContent(c, sessionCardOpts)\nsidebar.WorktreeHoverCardContent(c, worktreeCardOpts)",
-				Preview: func() {
+			},
+			{
+				ID:    "anatomy",
+				Title: navHoverCopy(s.locale, "AnatomyTitle"),
+				Preview: func(c *ui.Context, _ float32) {
+					locale := c.Locale()
+					tok := theme.TokensFor(c.Theme())
+					border := tok.Border.Floating
+					if tok.HighContrast {
+						border = tok.Border.Base
+					}
+					d.ensureSample(locale)
 					ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceGroup).AlignItems(ui.Start).Children(func() {
 						c.Key("session-card-frame")
 						sFrame := ui.Box(c).Width(352).MaxWidthPercent(100).Padding(16).
@@ -433,11 +434,9 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 						})
 					})
 				},
-			})
-		}},
-		{ID: "contract", Title: navHoverCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, navHoverCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+			},
+		},
+		Code: code,
 	}
 }
 
@@ -452,19 +451,14 @@ func projectNavigationHoverCatalogEntry() CatalogEntry {
 		NavigationModule: "项目与会话导航",
 		Category:         "导航与菜单",
 		Topic:            "project-navigation-hover-cards",
+		Guide:            "project-navigation",
 		sourceFile:       "project_navigation_hover.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.projectNavigationHoverSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.projectNavigationHoverDetail(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.projectNavigationHoverSections() },
+		sections: func(s *State) documentDetail { return s.projectNavigationHoverDetail() },
 	}
 }

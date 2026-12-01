@@ -35,8 +35,8 @@ func (cache *foundationThreeModesCache) ensure(baseOpts uitheme.AppearanceOption
 	return cache.tokens
 }
 
-func (s *State) foundationColorSystemSections() []documentSection {
-	return []documentSection{
+func (s *State) foundationColorSystemSections() []documentReadingSection {
+	return []documentReadingSection{
 		s.foundationThemeTryOnSection(),
 		{ID: "three-modes", Title: foundationCopy(s.locale, "ThreeModesTitle"), Body: func(c *ui.Context, width float32) {
 			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ThreeModesMeaning")), uitheme.TextBody)

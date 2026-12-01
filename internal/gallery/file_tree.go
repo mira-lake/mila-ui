@@ -370,73 +370,76 @@ func fileTreeCode(index int, d *fileTreeDemo) string {
 	})
 }
 
-func (s *State) fileTreeSections(index int) []documentSection {
+func (s *State) fileTreeSections(index int) documentDetail {
 	var d *fileTreeDemo
 	if s.Browser.ModuleStageOnly {
 		d = s.FileTrees.module(index)
 	} else {
 		d = s.FileTrees.form(index, false)
 	}
-	return []documentSection{{ID: "usage", Title: fileTreeCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		o := documentExampleOptions{
-			ID: "usage", Label: fileTreeCopy(c.Locale(), "Usage"), Code: fileTreeCode(index, d),
-			Preview: func() { ui.Column(c).FillWidth().MaxWidth(620).Children(func() { renderFileTree(c, index, d) }) },
-		}
-		if index == 0 || index == 3 || index == 4 || index == 5 || index == 8 {
-			o.Settings = func() {
-				if index == 0 || index == 8 {
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.ClickToggle, checkbox.Options{Label: fileTreeCopy(c.Locale(), "ClickToggle")})
-						checkbox.Checkbox(c, &d.Comfortable, checkbox.Options{Label: fileTreeCopy(c.Locale(), "Comfortable")})
-						checkbox.Checkbox(c, &d.NoGuides, checkbox.Options{Label: fileTreeCopy(c.Locale(), "NoGuides")})
-						checkbox.Checkbox(c, &d.FollowActive, checkbox.Options{Label: fileTreeCopy(c.Locale(), "FollowActive")})
-					})
-				}
-				if index == 3 || index == 4 || index == 8 {
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.SortNames, checkbox.Options{Label: fileTreeCopy(c.Locale(), "SortNames")})
-						checkbox.Checkbox(c, &d.HideIgnored, checkbox.Options{Label: fileTreeCopy(c.Locale(), "HideIgnored")})
-						checkbox.Checkbox(c, &d.HideDotFiles, checkbox.Options{Label: fileTreeCopy(c.Locale(), "HideDotFiles")})
-					})
-				}
-				if index == 3 {
-					button.Button(c, fileTreeCopy(c.Locale(), "Locate"), button.Options{}).AlignSelf(ui.Start).OnClick(func() {
-						ref := d.Tree.Ref
-						ref.Path = path.Join(ref.Root, "docs", "accessibility.md")
-						d.Tree.Reveal(filetree.Item{Ref: ref, ID: "accessibility.md"})
-					})
-				}
-				if index == 5 || index == 8 {
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: fileTreeCopy(c.Locale(), "ReadOnly")})
-						checkbox.Checkbox(c, &d.FailAction, checkbox.Options{Label: fileTreeCopy(c.Locale(), "FailNext")})
-					})
-				}
-				if index == 0 || index == 4 || index == 8 {
-					renderIconTintSection(c, "file-tree-tint-section", &d.TintEdit, &d.IconTint)
-				}
+	var settings func(*ui.Context)
+	if index == 0 || index == 3 || index == 4 || index == 5 || index == 8 {
+		settings = func(c *ui.Context) {
+			if index == 0 || index == 8 {
+				ui.Row(c).Wrap().Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.ClickToggle, checkbox.Options{Label: fileTreeCopy(c.Locale(), "ClickToggle")})
+					checkbox.Checkbox(c, &d.Comfortable, checkbox.Options{Label: fileTreeCopy(c.Locale(), "Comfortable")})
+					checkbox.Checkbox(c, &d.NoGuides, checkbox.Options{Label: fileTreeCopy(c.Locale(), "NoGuides")})
+					checkbox.Checkbox(c, &d.FollowActive, checkbox.Options{Label: fileTreeCopy(c.Locale(), "FollowActive")})
+				})
+			}
+			if index == 3 || index == 4 || index == 8 {
+				ui.Row(c).Wrap().Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.SortNames, checkbox.Options{Label: fileTreeCopy(c.Locale(), "SortNames")})
+					checkbox.Checkbox(c, &d.HideIgnored, checkbox.Options{Label: fileTreeCopy(c.Locale(), "HideIgnored")})
+					checkbox.Checkbox(c, &d.HideDotFiles, checkbox.Options{Label: fileTreeCopy(c.Locale(), "HideDotFiles")})
+				})
+			}
+			if index == 3 {
+				button.Button(c, fileTreeCopy(c.Locale(), "Locate"), button.Options{}).AlignSelf(ui.Start).OnClick(func() {
+					ref := d.Tree.Ref
+					ref.Path = path.Join(ref.Root, "docs", "accessibility.md")
+					d.Tree.Reveal(filetree.Item{Ref: ref, ID: "accessibility.md"})
+				})
+			}
+			if index == 5 || index == 8 {
+				ui.Row(c).Wrap().Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: fileTreeCopy(c.Locale(), "ReadOnly")})
+					checkbox.Checkbox(c, &d.FailAction, checkbox.Options{Label: fileTreeCopy(c.Locale(), "FailNext")})
+				})
+			}
+			if index == 0 || index == 4 || index == 8 {
+				renderIconTintSection(c, "file-tree-tint-section", &d.TintEdit, &d.IconTint)
 			}
 		}
-		if d.Last != "" {
-			o.Feedback = func() {
-				ui.Text(c, d.Last).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-			}
+	}
+	var feedback func(*ui.Context)
+	if d.Last != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.Last).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}
-		s.documentExample(c, o)
-	}}, {ID: "contract", Title: fileTreeCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, fileTreeCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: fileTreeCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MaxWidth(620).Children(func() { renderFileTree(c, index, d) })
+			},
+			Settings: settings,
+			Feedback: feedback,
+		}},
+		Code: fileTreeCode(index, d),
+	}
 }
 
 func fileTreeCatalogEntry(index int) CatalogEntry {
 	id := fileTreeIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 307 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织", Topic: "file-tree", sourceFile: "file_tree.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 307 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织", Topic: "file-tree", Guide: "file-tree", sourceFile: "file_tree.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.fileTreeSections(index) {
-				section.Body(c, d.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.fileTreeSections(index), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.fileTreeSections(index) },
+		sections: func(s *State) documentDetail { return s.fileTreeSections(index) },
 	}
 }

@@ -174,19 +174,25 @@ func notificationCenterCatalogEntry() CatalogEntry {
 		Purpose:         galleryText("zh-Hans", "ncPurpose"),
 		NavigationGroup: "基础控件", NavigationModule: "通知中心", Category: "反馈与状态",
 		Topic:      "notification-center",
+		Guide:      "notification-center",
 		sourceFile: "notificationcenter.go", Measure: MeasureReading,
 		LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) { s.NotificationCenter[1].render(c) },
-		sections: func(s *State) []documentSection {
-			return []documentSection{{ID: "usage", Title: galleryText(s.locale, "ncTitle"), Body: func(c *ui.Context, width float32) {
-				s.documentExample(c, documentExampleOptions{ID: "notification-center", Label: ncText(c, "Title"), Code: notificationCenterSource, Preview: func() {
-					// The browser retains hidden detail content. Unmount this
-					// overlay trigger when leaving it, retaining the host model.
-					if s.documentStageActive() {
-						s.notificationCenterOwner().render(c)
-					}
-				}})
-			}}}
+		sections: func(s *State) documentDetail {
+			return documentDetail{
+				Stages: []documentStage{{
+					ID:    "usage",
+					Title: galleryText(s.locale, "ncTitle"),
+					Preview: func(c *ui.Context, _ float32) {
+						// The browser retains hidden detail content. Unmount this
+						// overlay trigger when leaving it, retaining the host model.
+						if s.documentStageActive() {
+							s.notificationCenterOwner().render(c)
+						}
+					},
+				}},
+				Code: notificationCenterSource,
+			}
 		},
 	}
 }

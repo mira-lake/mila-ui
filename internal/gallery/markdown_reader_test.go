@@ -98,11 +98,15 @@ func TestMarkdownReaderSectionJump(t *testing.T) {
 		outerY float32
 	}{
 		{"link", 900, 0}, {"settings", 900, 0},
-		{"link", 900, 350}, {"settings", 900, 350},
-		{"settings", 720, 500}, {"settings", 720, 540}, {"settings", 720, 565},
+		{"link", 900, 240}, {"settings", 900, 240},
+		{"settings", 720, 460}, {"settings", 720, 500}, {"settings", 720, 535},
 	} {
 		t.Run(fmt.Sprintf("%s/%d/outer-%g", tc.action, tc.height, tc.outerY), func(t *testing.T) {
 			s, tt := longMarkdownPage(t, tc.height)
+			if tc.outerY != 0 {
+				*s.documentState().collapsed("go-code") = false
+				tt.Frame()
+			}
 			doc := s.documentStateFor(s.Page)
 			firstHeading, headingOK := tt.Find("Section 1")
 			firstBody, bodyOK := tt.Find(strings.Replace(section24Paragraph, "第24节", "第1节", 1))

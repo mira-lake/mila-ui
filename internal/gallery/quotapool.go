@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -229,113 +228,76 @@ quotapool.Rail(c, &model.Rail, activePools, quotapool.RailOptions{
     },
 })`
 
-func (s *State) quotaPoolIndicatorSections(variant quotapool.Variant) []documentSection {
+func (s *State) quotaPoolIndicatorSections(variant quotapool.Variant) documentDetail {
 	isSubmerged := variant == quotapool.VariantSubmergedLogo
 	code := quotaPoolBadgeUsage
-	id := quotaPoolBadgeID
 	if isSubmerged {
 		code = quotaPoolSubmergedUsage
-		id = quotaPoolSubmergedID
 	}
-	return []documentSection{
-		{
-			ID: "usage", Title: quotaPoolCopy(s.locale, "SecOverview"),
-			Body: func(c *ui.Context, _ float32) {
-				d := &s.QuotaPools.BadgeForm
-				if isSubmerged {
-					d = &s.QuotaPools.SubmergedForm
-				}
-				if s.Browser.ModuleStageOnly {
-					if isSubmerged {
-						d = &s.QuotaPools.SubmergedModule
-					} else {
-						d = &s.QuotaPools.BadgeModule
-					}
-				}
-				s.documentExample(c, documentExampleOptions{
-					ID:    id,
-					Label: quotaPoolCopy(c.Locale(), "SecOverview"),
-					Code:  code,
-					Preview: func() {
-						renderQuotaPoolIndicatorShowcase(c, d, variant, false)
-					},
-				})
+	d := &s.QuotaPools.BadgeForm
+	if isSubmerged {
+		d = &s.QuotaPools.SubmergedForm
+	}
+	if s.Browser.ModuleStageOnly {
+		if isSubmerged {
+			d = &s.QuotaPools.SubmergedModule
+		} else {
+			d = &s.QuotaPools.BadgeModule
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: quotaPoolCopy(s.locale, "SecOverview"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderQuotaPoolIndicatorShowcase(c, d, variant, false)
 			},
-		},
-		{
-			ID: "contract", Title: quotaPoolCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, quotaPoolCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		}},
+		Code: code,
 	}
 }
 
-func (s *State) quotaPoolRailSections() []documentSection {
-	return []documentSection{
-		{
-			ID: "usage", Title: quotaPoolCopy(s.locale, "SecOverview"),
-			Body: func(c *ui.Context, _ float32) {
-				d := &s.QuotaPools.RailForm
-				if s.Browser.ModuleStageOnly {
-					d = &s.QuotaPools.RailModule
-				}
-				s.documentExample(c, documentExampleOptions{
-					ID:    quotaPoolRailID,
-					Label: quotaPoolCopy(c.Locale(), "SecOverview"),
-					Code:  quotaPoolRailUsage,
-					Preview: func() {
-						renderQuotaPoolRailDemo(c, d, false)
-					},
-				})
+func (s *State) quotaPoolRailSections() documentDetail {
+	d := &s.QuotaPools.RailForm
+	if s.Browser.ModuleStageOnly {
+		d = &s.QuotaPools.RailModule
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: quotaPoolCopy(s.locale, "SecOverview"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderQuotaPoolRailDemo(c, d, false)
 			},
-		},
-		{
-			ID: "contract", Title: quotaPoolCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, quotaPoolCopy(c.Locale(), "RailContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		}},
+		Code: quotaPoolRailUsage,
 	}
 }
 
-func (s *State) quotaPoolWorkbenchSections() []documentSection {
-	return []documentSection{
-		{
-			ID: "usage", Title: quotaPoolCopy(s.locale, "SecOverview"),
-			Body: func(c *ui.Context, width float32) {
-				d := &s.QuotaPools.WorkbenchForm
-				if s.Browser.ModuleStageOnly {
-					d = &s.QuotaPools.WorkbenchModule
+func (s *State) quotaPoolWorkbenchSections() documentDetail {
+	d := &s.QuotaPools.WorkbenchForm
+	if s.Browser.ModuleStageOnly {
+		d = &s.QuotaPools.WorkbenchModule
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:              "usage",
+			Title:           quotaPoolCopy(s.locale, "SecOverview"),
+			OriginalSizeKey: "quotapool-workbench-original-size",
+			Preview: func(c *ui.Context, width float32) {
+				stageW := width
+				if !s.Browser.ModuleStageOnly {
+					stageW -= 2*documentExampleInset + 2
 				}
-				if s.ComponentsOnly && s.Mode == "" && !s.Browser.ModuleStageOnly {
-					s.originalSizeAction(c, "quotapool-workbench-original-size")
-				}
-				s.documentExample(c, documentExampleOptions{
-					ID:    quotaPoolWorkbenchID,
-					Label: quotaPoolCopy(c.Locale(), "SecOverview"),
-					Code:  quotaPoolWorkbenchUsage,
-					Preview: func() {
-						stageW := width
-						if !s.Browser.ModuleStageOnly {
-							stageW -= 2*documentExampleInset + 2
-						}
-						stageW = max(float32(340), stageW)
-						ui.Box(c).Width(stageW).Height(560).MinWidth(0).Clip().Radius(10).
-							Border(1, c.Theme().Border.Alpha(0.65)).
-							Children(func() {
-								renderQuotaPoolWorkbench(c, d, stageW-2, 558, false)
-							})
-					},
-				})
+				stageW = max(float32(340), stageW)
+				ui.Box(c).Width(stageW).Height(560).MinWidth(0).Clip().Radius(10).
+					Border(1, c.Theme().Border.Alpha(0.65)).
+					Children(func() {
+						renderQuotaPoolWorkbench(c, d, stageW-2, 558, false)
+					})
 			},
-		},
-		{
-			ID: "contract", Title: quotaPoolCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, quotaPoolCopy(c.Locale(), "WorkbenchContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		}},
+		Code: quotaPoolWorkbenchUsage,
 	}
 }
 
@@ -347,14 +309,11 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Name: quotaPoolCopy("zh-Hans", "BadgeTitle"), ShortName: quotaPoolCopy("zh-Hans", "BadgeTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "BadgePurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "订阅水池", Category: "反馈与状态",
-			Topic:      "quota-pool",
+			Topic: "quota-pool", Guide: "quota-pool",
 			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-			sections: func(s *State) []documentSection { return s.quotaPoolIndicatorSections(quotapool.VariantCornerBadge) },
+			sections: func(s *State) documentDetail { return s.quotaPoolIndicatorSections(quotapool.VariantCornerBadge) },
 			render: func(s *State, c *ui.Context, d demoSize) {
-				for _, sec := range s.quotaPoolIndicatorSections(quotapool.VariantCornerBadge) {
-					c.Key(sec.ID)
-					sec.Body(c, d.ContentWidth)
-				}
+				s.renderDocumentDetail(c, s.quotaPoolIndicatorSections(quotapool.VariantCornerBadge), d.ContentWidth)
 			},
 		}
 	case 1:
@@ -363,14 +322,11 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Name: quotaPoolCopy("zh-Hans", "SubmergedTitle"), ShortName: quotaPoolCopy("zh-Hans", "SubmergedTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "SubmergedPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "订阅水池", Category: "反馈与状态",
-			Topic:      "quota-pool",
+			Topic: "quota-pool", Guide: "quota-pool",
 			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-			sections: func(s *State) []documentSection { return s.quotaPoolIndicatorSections(quotapool.VariantSubmergedLogo) },
+			sections: func(s *State) documentDetail { return s.quotaPoolIndicatorSections(quotapool.VariantSubmergedLogo) },
 			render: func(s *State, c *ui.Context, d demoSize) {
-				for _, sec := range s.quotaPoolIndicatorSections(quotapool.VariantSubmergedLogo) {
-					c.Key(sec.ID)
-					sec.Body(c, d.ContentWidth)
-				}
+				s.renderDocumentDetail(c, s.quotaPoolIndicatorSections(quotapool.VariantSubmergedLogo), d.ContentWidth)
 			},
 		}
 	case 2:
@@ -379,14 +335,11 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Name: quotaPoolCopy("zh-Hans", "RailTitle"), ShortName: quotaPoolCopy("zh-Hans", "RailTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "RailPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "订阅水池", Category: "反馈与状态",
-			Topic:      "quota-pool",
+			Topic: "quota-pool", Guide: "quota-pool",
 			sourceFile: "quotapool.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-			sections: func(s *State) []documentSection { return s.quotaPoolRailSections() },
+			sections: func(s *State) documentDetail { return s.quotaPoolRailSections() },
 			render: func(s *State, c *ui.Context, d demoSize) {
-				for _, sec := range s.quotaPoolRailSections() {
-					c.Key(sec.ID)
-					sec.Body(c, d.ContentWidth)
-				}
+				s.renderDocumentDetail(c, s.quotaPoolRailSections(), d.ContentWidth)
 			},
 		}
 	default:
@@ -395,14 +348,11 @@ func quotaPoolCatalogEntry(index int) CatalogEntry {
 			Name: quotaPoolCopy("zh-Hans", "WorkbenchTitle"), ShortName: quotaPoolCopy("zh-Hans", "WorkbenchTitle"),
 			Purpose:         quotaPoolCopy("zh-Hans", "WorkbenchPurpose"),
 			NavigationGroup: "AI 组件", NavigationModule: "订阅水池", Category: "布局与容器",
-			Topic:      "quota-pool",
+			Topic: "quota-pool", Guide: "quota-pool",
 			sourceFile: "quotapool.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
-			sections: func(s *State) []documentSection { return s.quotaPoolWorkbenchSections() },
+			sections: func(s *State) documentDetail { return s.quotaPoolWorkbenchSections() },
 			render: func(s *State, c *ui.Context, d demoSize) {
-				for _, sec := range s.quotaPoolWorkbenchSections() {
-					c.Key(sec.ID)
-					sec.Body(c, d.ContentWidth)
-				}
+				s.renderDocumentDetail(c, s.quotaPoolWorkbenchSections(), d.ContentWidth)
 			},
 		}
 	}

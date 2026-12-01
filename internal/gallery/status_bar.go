@@ -318,74 +318,68 @@ func renderStatusBarCustomAndModes(c *ui.Context, d *statusBarDemo) {
 	})
 }
 
-func (s *State) statusBarSections() []documentSection {
+func (s *State) statusBarSections() documentDetail {
 	d := &s.StatusBars.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.StatusBars.Module
 	}
-	return []documentSection{
-		{
-			ID:    "usage",
-			Title: statusBarCopy(s.locale, "SectionExample"),
-			Body: func(c *ui.Context, _ float32) {
-				locale := c.Locale()
-				d.init(locale)
-				s.documentExample(c, documentExampleOptions{
-					ID:      statusBarID,
-					Label:   statusBarCopy(locale, "SectionExample"),
-					Code:    statusBarUsageCode(d),
-					Preview: func() { renderStatusBarShowcase(c, d) },
-					Settings: func() {
-						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-							ui.Row(c).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-								button.Button(c.Key("sim-incident"), statusBarCopy(locale, "BtnIncident"), button.Options{
-									Style: button.Style{Variant: button.Neutral, Size: button.Small},
-								}).OnClick(func() {
-									d.incidentStep = 1
-									d.segments = buildStatusBarFixture(locale, d.incidentStep)
-								})
-								button.Button(c.Key("sim-recover"), statusBarCopy(locale, "BtnRecover"), button.Options{
-									Style: button.Style{Variant: button.Neutral, Size: button.Small},
-								}).OnClick(func() {
-									d.incidentStep = 2
-									d.segments = buildStatusBarFixture(locale, d.incidentStep)
-								})
-								button.Button(c.Key("sim-reset"), statusBarCopy(locale, "BtnReset"), button.Options{
-									Style: button.Style{Variant: button.Quiet, Size: button.Small},
-								}).OnClick(func() {
-									d.incidentStep = 0
-									d.inspection.Clear()
-									d.segments = buildStatusBarFixture(locale, d.incidentStep)
-								})
-							})
-							ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-								checkbox.Checkbox(c, &d.BlockStyle, checkbox.Options{Label: statusBarCopy(locale, "OptBlockStyle")})
-								checkbox.Checkbox(c, &d.ShowLegend, checkbox.Options{Label: statusBarCopy(locale, "OptLegend")})
-								checkbox.Checkbox(c, &d.ShowCounts, checkbox.Options{Label: statusBarCopy(locale, "OptCounts")})
-								checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: statusBarCopy(locale, "OptCompact")})
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: statusBarCopy(locale, "OptReduceMotion")})
-								checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: statusBarCopy(locale, "OptDisabled")})
-							})
-						})
-					},
-				})
-			},
+	d.init(s.locale)
+	stages := []documentStage{{
+		ID:    "usage",
+		Title: statusBarCopy(s.locale, "SectionExample"),
+		Preview: func(c *ui.Context, _ float32) {
+			d.init(c.Locale())
+			renderStatusBarShowcase(c, d)
 		},
-		{
-			ID:    "custom",
-			Title: statusBarCopy(s.locale, "SectionCustom"),
-			Body: func(c *ui.Context, _ float32) {
+		Settings: func(c *ui.Context) {
+			locale := c.Locale()
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+				ui.Row(c).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
+					button.Button(c.Key("sim-incident"), statusBarCopy(locale, "BtnIncident"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).OnClick(func() {
+						d.incidentStep = 1
+						d.segments = buildStatusBarFixture(locale, d.incidentStep)
+					})
+					button.Button(c.Key("sim-recover"), statusBarCopy(locale, "BtnRecover"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).OnClick(func() {
+						d.incidentStep = 2
+						d.segments = buildStatusBarFixture(locale, d.incidentStep)
+					})
+					button.Button(c.Key("sim-reset"), statusBarCopy(locale, "BtnReset"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).OnClick(func() {
+						d.incidentStep = 0
+						d.inspection.Clear()
+						d.segments = buildStatusBarFixture(locale, d.incidentStep)
+					})
+				})
+				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+					checkbox.Checkbox(c, &d.BlockStyle, checkbox.Options{Label: statusBarCopy(locale, "OptBlockStyle")})
+					checkbox.Checkbox(c, &d.ShowLegend, checkbox.Options{Label: statusBarCopy(locale, "OptLegend")})
+					checkbox.Checkbox(c, &d.ShowCounts, checkbox.Options{Label: statusBarCopy(locale, "OptCounts")})
+					checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: statusBarCopy(locale, "OptCompact")})
+					checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: statusBarCopy(locale, "OptReduceMotion")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: statusBarCopy(locale, "OptDisabled")})
+				})
+			})
+		},
+	}}
+	if !s.Browser.ModuleStageOnly {
+		stages = append(stages, documentStage{
+			ID:          "custom",
+			Title:       statusBarCopy(s.locale, "SectionCustom"),
+			DirectStage: true,
+			Preview: func(c *ui.Context, _ float32) {
 				d.init(c.Locale())
 				renderStatusBarCustomAndModes(c, d)
 			},
-		},
-		{
-			ID:    "contract",
-			Title: statusBarCopy(s.locale, "SectionContract"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, statusBarCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		})
+	}
+	return documentDetail{
+		Stages: stages,
+		Code:   statusBarUsageCode(d),
 	}
 }
 
@@ -400,19 +394,14 @@ func statusBarCatalogEntry() CatalogEntry {
 		NavigationModule: "服务状态条",
 		Category:         "数据展示",
 		Topic:            "status-bar",
+		Guide:            "status-bar",
 		sourceFile:       "status_bar.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.statusBarSections() },
+		sections:         func(s *State) documentDetail { return s.statusBarSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.statusBarSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.statusBarSections(), d.ContentWidth)
 		},
 	}
 }

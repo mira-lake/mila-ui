@@ -404,137 +404,123 @@ toolbar.Children(func() {
 	})
 }
 
-func (s *State) recorderSections(index int) []documentSection {
+func (s *State) recorderSections(index int) documentDetail {
 	examples := &s.Recorders.Forms
 	if s.Browser.ModuleStageOnly {
 		examples = &s.Recorders.Modules
 	}
 	d := recorderExample(examples, index)
 	s.bindRecorderInput(d)
-	contractKey := "Contract"
-	if index == 2 {
-		contractKey = "InPlaceContract"
-	}
-	return []documentSection{
-		{ID: "usage", Title: recorderFormCopy(s.locale, index, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-				ui.Text(c, recorderFormCopy(c.Locale(), index, "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{ID: recorderIDs[index], Label: recorderFormCopy(c.Locale(), index, "Title"), Code: code,
-				Preview: func() { renderRecorder(c, d) },
-				Settings: func() {
-					if index == 1 {
-						for _, setting := range []struct {
-							key     string
-							value   *string
-							choices []segmented.SegmentOption
-						}{
-							{"Placement", &d.Placement, []segmented.SegmentOption{{ID: "left", Label: recorderCopy(c.Locale(), "PlaceLeft")}, {ID: "center", Label: recorderCopy(c.Locale(), "PlaceCenter")}, {ID: "right", Label: recorderCopy(c.Locale(), "PlaceRight")}}},
-							{"Direction", &d.Direction, []segmented.SegmentOption{{ID: "auto", Label: recorderCopy(c.Locale(), "Auto")}, {ID: "left", Label: recorderCopy(c.Locale(), "ToLeft")}, {ID: "right", Label: recorderCopy(c.Locale(), "ToRight")}}},
-						} {
-							c.Key(setting.key)
-							ui.Column(c).FillWidth().Gap(6).Children(func() {
-								ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-								segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
-							})
-						}
-					} else if index == 2 {
-						for _, setting := range []struct {
-							key     string
-							value   *string
-							choices []segmented.SegmentOption
-						}{
-							{"Appearance", &d.AppearanceKey, []segmented.SegmentOption{
-								{ID: "quiet", Label: recorderCopy(c.Locale(), "AppearanceQuiet")},
-								{ID: "outline", Label: recorderCopy(c.Locale(), "AppearanceOutline")},
-								{ID: "soft", Label: recorderCopy(c.Locale(), "AppearanceSoft")},
-							}},
-							{"Size", &d.SizeKey, []segmented.SegmentOption{
-								{ID: "small", Label: recorderCopy(c.Locale(), "SizeSmall")},
-								{ID: "medium", Label: recorderCopy(c.Locale(), "SizeMedium")},
-								{ID: "default", Label: recorderCopy(c.Locale(), "SizeDefault")},
-							}},
-						} {
-							c.Key(setting.key)
-							ui.Column(c).FillWidth().Gap(6).Children(func() {
-								ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-								segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
-							})
-						}
-					}
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						if d.input != nil {
-							checkbox.Checkbox(c, &d.Microphone, checkbox.Options{Label: recorderCopy(c.Locale(), "Microphone")}).OnChange(func() {
-								d.stopMicrophone()
-								d.Phase, d.Last = recorder.Idle, ""
-							})
-						}
-						if !d.InPlace {
-							checkbox.Checkbox(c, &d.Soft, checkbox.Options{Label: recorderCopy(c.Locale(), "Soft")})
-							checkbox.Checkbox(c, &d.Muted, checkbox.Options{Label: recorderCopy(c.Locale(), "Muted"), Disabled: d.Microphone})
-						}
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: recorderCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: recorderCopy(c.Locale(), "Disabled")}).OnChange(func() {
-							if d.Disabled {
-								d.stopMicrophone()
-							}
+	code := d.source()
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: recorderFormCopy(s.locale, index, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderRecorder(c, d)
+			},
+			Settings: func(c *ui.Context) {
+				if index == 1 {
+					for _, setting := range []struct {
+						key     string
+						value   *string
+						choices []segmented.SegmentOption
+					}{
+						{"Placement", &d.Placement, []segmented.SegmentOption{{ID: "left", Label: recorderCopy(c.Locale(), "PlaceLeft")}, {ID: "center", Label: recorderCopy(c.Locale(), "PlaceCenter")}, {ID: "right", Label: recorderCopy(c.Locale(), "PlaceRight")}}},
+						{"Direction", &d.Direction, []segmented.SegmentOption{{ID: "auto", Label: recorderCopy(c.Locale(), "Auto")}, {ID: "left", Label: recorderCopy(c.Locale(), "ToLeft")}, {ID: "right", Label: recorderCopy(c.Locale(), "ToRight")}}},
+					} {
+						c.Key(setting.key)
+						ui.Column(c).FillWidth().Gap(6).Children(func() {
+							ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+							segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
 						})
+					}
+				} else if index == 2 {
+					for _, setting := range []struct {
+						key     string
+						value   *string
+						choices []segmented.SegmentOption
+					}{
+						{"Appearance", &d.AppearanceKey, []segmented.SegmentOption{
+							{ID: "quiet", Label: recorderCopy(c.Locale(), "AppearanceQuiet")},
+							{ID: "outline", Label: recorderCopy(c.Locale(), "AppearanceOutline")},
+							{ID: "soft", Label: recorderCopy(c.Locale(), "AppearanceSoft")},
+						}},
+						{"Size", &d.SizeKey, []segmented.SegmentOption{
+							{ID: "small", Label: recorderCopy(c.Locale(), "SizeSmall")},
+							{ID: "medium", Label: recorderCopy(c.Locale(), "SizeMedium")},
+							{ID: "default", Label: recorderCopy(c.Locale(), "SizeDefault")},
+						}},
+					} {
+						c.Key(setting.key)
+						ui.Column(c).FillWidth().Gap(6).Children(func() {
+							ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+							segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
+						})
+					}
+				}
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					if d.input != nil {
+						checkbox.Checkbox(c, &d.Microphone, checkbox.Options{Label: recorderCopy(c.Locale(), "Microphone")}).OnChange(func() {
+							d.stopMicrophone()
+							d.Phase, d.Last = recorder.Idle, ""
+						})
+					}
+					if !d.InPlace {
+						checkbox.Checkbox(c, &d.Soft, checkbox.Options{Label: recorderCopy(c.Locale(), "Soft")})
+						checkbox.Checkbox(c, &d.Muted, checkbox.Options{Label: recorderCopy(c.Locale(), "Muted"), Disabled: d.Microphone})
+					}
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: recorderCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: recorderCopy(c.Locale(), "Disabled")}).OnChange(func() {
+						if d.Disabled {
+							d.stopMicrophone()
+						}
 					})
-				},
-				Feedback: func() {
-					var statusText string
-					if d.InPlace && d.Phase == recorder.Recording && !d.Microphone {
-						seconds := int64(max(0, d.Elapsed) / time.Second)
-						reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
-						statusText = galleryText(c.Locale(), "recorderInPlaceListening", map[string]any{"elapsed": reading})
-					} else {
-						key := d.Last
-						if key == "" {
-							key = "Ready"
-							if d.Microphone {
-								key = "MicReady"
-							}
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				var statusText string
+				if d.InPlace && d.Phase == recorder.Recording && !d.Microphone {
+					seconds := int64(max(0, d.Elapsed) / time.Second)
+					reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+					statusText = galleryText(c.Locale(), "recorderInPlaceListening", map[string]any{"elapsed": reading})
+				} else {
+					key := d.Last
+					if key == "" {
+						key = "Ready"
+						if d.Microphone {
+							key = "MicReady"
 						}
-						statusText = recorderCopy(c.Locale(), key)
 					}
-					ui.Text(c, statusText).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					if d.input != nil && d.input.pending {
-						button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
-					} else if d.InPlace && d.Phase != recorder.Idle {
-						c.Key("inplace-demo-cancel")
-						button.Button(c, recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
-						}).OnClick(func() {
-							if d.Microphone {
-								d.stopMicrophone()
-							} else {
-								d.Phase, d.Last = recorder.Idle, "Canceled"
-							}
-						})
-					}
-				},
-			})
+					statusText = recorderCopy(c.Locale(), key)
+				}
+				ui.Text(c, statusText).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				if d.input != nil && d.input.pending {
+					button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
+				} else if d.InPlace && d.Phase != recorder.Idle {
+					c.Key("inplace-demo-cancel")
+					button.Button(c, recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
+					}).OnClick(func() {
+						if d.Microphone {
+							d.stopMicrophone()
+						} else {
+							d.Phase, d.Last = recorder.Idle, "Canceled"
+						}
+					})
+				}
+			},
 		}},
-		{ID: "contract", Title: recorderCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, recorderCopy(c.Locale(), contractKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
 func recorderCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: recorderPages[index], ID: recorderIDs[index], Name: recorderFormCopy("zh-Hans", index, "Title"), ShortName: recorderFormCopy("zh-Hans", index, "Title"), Purpose: recorderFormCopy("zh-Hans", index, "Description"),
-		NavigationGroup: "基础控件", NavigationModule: "录音", Category: "基础与动作", Topic: "recorder", sourceFile: "recorder.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.recorderSections(index) },
+		NavigationGroup: "基础控件", NavigationModule: "录音", Category: "基础与动作", Topic: "recorder", Guide: "recorder", sourceFile: "recorder.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.recorderSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.recorderSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.recorderSections(index), d.ContentWidth)
 		},
 	}
 }

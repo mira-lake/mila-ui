@@ -1,0 +1,337 @@
+package gallery
+
+import (
+	"go/parser"
+	"go/token"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
+	catalog := Catalog()
+	if len(catalog) != 534 {
+		t.Fatalf("Catalog() len = %d, want 534", len(catalog))
+	}
+
+	wantZeroCode := map[string]bool{
+		"FileTree-01":   true,
+		"Settings-01":   true,
+		"Settings-02":   true,
+		"ThreadInfo-01": true,
+		"ToolCall-01":   true,
+		"ToolCall-02":   true,
+		"ToolCall-03":   true,
+		"ToolCall-04":   true,
+		"ToolCall-05":   true,
+		"ToolCall-06":   true,
+		"ToolCall-07":   true,
+	}
+
+	usedGuides := map[string]bool{}
+	s := New()
+	defer s.Close()
+	s.locale = "en"
+
+	for _, entry := range catalog {
+		if entry.Guide == "" {
+			t.Fatalf("%s (%s) missing Guide slug", entry.Code, entry.ID)
+		}
+		if _, ok := agentGuideFallbackPackages[entry.Guide]; !ok {
+			t.Fatalf("%s (%s) Guide %q not in canonical 107-slug table", entry.Code, entry.ID, entry.Guide)
+		}
+		usedGuides[entry.Guide] = true
+
+		if strings.HasPrefix(entry.Code, "DesignFoundation-") {
+			if entry.readingSections == nil || entry.sections != nil {
+				t.Fatalf("%s must use readingSections exclusively", entry.Code)
+			}
+			continue
+		}
+		if entry.readingSections != nil || entry.sections == nil {
+			t.Fatalf("%s must use typed sections exclusively", entry.Code)
+		}
+		detail := entry.sections(s)
+		if wantZeroCode[entry.Code] {
+			if strings.TrimSpace(detail.Code) != "" {
+				t.Fatalf("zero-code form %s unexpectedly returned Go code", entry.Code)
+			}
+		} else {
+			if strings.TrimSpace(detail.Code) == "" {
+				t.Fatalf("ordinary form %s missing page-level Go code", entry.Code)
+			}
+		}
+	}
+
+	// 106 direct-form slugs + 1 package-only slug ("surface") = 107 canonical slugs.
+	if len(agentGuideFallbackPackages) != 107 {
+		t.Fatalf("canonical slug table size = %d, want 107", len(agentGuideFallbackPackages))
+	}
+	if len(usedGuides) != 106 || usedGuides["surface"] {
+		t.Fatalf("used direct-form slugs = %d (surface=%v), want 106", len(usedGuides), usedGuides["surface"])
+	}
+}
+
+func TestMergedMultiFragmentGoSnippetsParseCleanly(t *testing.T) {
+	mergedCodes := []string{
+		"Button-01", "Button-02", "Button-04", "Button-06", "Button-08",
+		"Button-09", "Button-18", "Button-19", "Checkbox-01", "CodeInput-01",
+		"Input-02", "Input-08", "Input-09", "Input-10", "InputGroup-02",
+		"InputGroup-04", "NumberInput-01", "ProjectNavigation-02",
+		"ProjectNavigation-03", "SelectionToolbar-01", "SendButton-01",
+		"SessionStatus-01", "SessionStatus-02", "StatusIndicator-01",
+		"Switch-04", "TaskChecklist-01",
+	}
+	s := New()
+	defer s.Close()
+	s.locale = "en"
+
+	for _, code := range mergedCodes {
+		entry, ok := LookupCatalogCode(code)
+		if !ok {
+			t.Fatalf("missing catalog form %s", code)
+		}
+		snippet := strings.TrimSpace(entry.sections(s).Code)
+		if snippet == "" {
+			t.Fatalf("%s has empty merged Go snippet", code)
+		}
+		wrapped := "package example\nfunc view(c *ui.Context) {\n" + snippet + "\n}\n"
+		if _, err := parser.ParseFile(token.NewFileSet(), code+".go", wrapped, 0); err != nil {
+			t.Errorf("%s merged Go snippet failed syntax check: %v\n%s", code, err, snippet)
+		}
+	}
+
+	// Select-02 and CodeEditor-08 must have clean single usage snippets without package main.
+	for _, code := range []string{"Select-02", "CodeEditor-08"} {
+		entry, ok := LookupCatalogCode(code)
+		if !ok {
+			t.Fatalf("missing catalog form %s", code)
+		}
+		snippet := entry.sections(s).Code
+		if strings.TrimSpace(snippet) == "" || strings.Contains(snippet, "package main") {
+			t.Fatalf("%s snippet should be a single usage example without package main:\n%s", code, snippet)
+		}
+	}
+}
+
+func TestMinimalDetailShellLazyAgentGuideAndAccessibility(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/HelpTip-01")
+	tt := ui.NewTester(s.View, 1280, 960)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	entry, _ := LookupCatalogCode("HelpTip-01")
+	d := s.documentState()
+
+	// Purpose subtitle must not be rendered under the Big Title.
+	if tt.HasText(catalogText("en", entry, "purpose")) {
+		t.Fatal("Purpose subtitle leaked under the Big Title")
+	}
+	// Agent Guide must be lazily initialized: reader stays nil and body stays unrendered while collapsed.
+	if d.agentGuideReader != nil {
+		t.Fatal("collapsed Agent Guide eagerly allocated Markdown reader state")
+	}
+	if tt.HasText("Key Contracts & Pitfalls") {
+		t.Fatal("collapsed Agent Guide rendered Markdown body prematurely")
+	}
+
+	// Both disclosure toggle buttons must expose Expanded == false while collapsed.
+	agentExpandLabel := galleryText("en", "codeAction", map[string]any{
+		"action":  galleryText("en", "documentAgentGuideExpand"),
+		"example": entry.Code + " · " + galleryText("en", "documentAgentGuideTitle"),
+	})
+	goExpandLabel := galleryText("en", "codeAction", map[string]any{
+		"action":  galleryText("en", "documentCode01"),
+		"example": entry.Code + " · Go",
+	})
+	agentToggle, ok := tt.AccessByRole(ui.RoleButton, agentExpandLabel)
+	if !ok || agentToggle.Expanded {
+		t.Fatalf("Agent Guide expand button missing or wrong Expanded state: ok=%v expanded=%v", ok, agentToggle.Expanded)
+	}
+	goToggle, ok := tt.AccessByRole(ui.RoleButton, goExpandLabel)
+	if !ok || goToggle.Expanded {
+		t.Fatalf("Go expand button missing or wrong Expanded state: ok=%v expanded=%v", ok, goToggle.Expanded)
+	}
+
+	// Copy while collapsed must write the exact English header + body (without frontmatter).
+	agentCopyLabel := galleryText("en", "codeAction", map[string]any{
+		"action":  galleryText("en", "documentAgentGuideCopy"),
+		"example": entry.Code + " · " + galleryText("en", "documentAgentGuideTitle"),
+	})
+	mustClick(t, tt, agentCopyLabel)
+	tt.Frame()
+	wantPayload := formatAgentGuidePayload(entry)
+	if got := tt.Clipboard(); got != wantPayload {
+		t.Fatalf("copied Agent Guide payload mismatch:\ngot:\n%s\nwant:\n%s", got, wantPayload)
+	}
+	if !strings.HasPrefix(wantPayload, "**Form:** `HelpTip-01` · **Package:** `ui/helptip` · **Route:** `#components/HelpTip-01`\n\n") {
+		t.Fatalf("unexpected Agent Guide header:\n%s", wantPayload)
+	}
+	if strings.Contains(wantPayload, "\n---\n") || strings.HasPrefix(wantPayload, "---") {
+		t.Fatalf("Agent Guide payload leaked YAML frontmatter:\n%s", wantPayload)
+	}
+
+	// Expanding Agent Guide allocates the retained Markdown reader and sets Expanded == true.
+	mustClick(t, tt, agentExpandLabel)
+	tt.Frame()
+	if d.agentGuideReader == nil {
+		t.Fatal("expanded Agent Guide did not allocate Markdown reader state")
+	}
+	agentCollapseLabel := galleryText("en", "codeAction", map[string]any{
+		"action":  galleryText("en", "documentAgentGuideCollapse"),
+		"example": entry.Code + " · " + galleryText("en", "documentAgentGuideTitle"),
+	})
+	agentToggle, ok = tt.AccessByRole(ui.RoleButton, agentCollapseLabel)
+	if !ok || !agentToggle.Expanded {
+		t.Fatalf("expanded Agent Guide toggle missing or Expanded=false: ok=%v expanded=%v", ok, agentToggle.Expanded)
+	}
+	if !tt.HasText("Key Contracts & Pitfalls") {
+		t.Fatal("expanded Agent Guide did not render Markdown content")
+	}
+
+	// Expanding Go row shows the Go snippet and source link inside the disclosure, with Expanded == true.
+	s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+	tt.Frame()
+	mustClick(t, tt, goExpandLabel)
+	tt.Frame()
+	goCollapseLabel := galleryText("en", "codeAction", map[string]any{
+		"action":  galleryText("en", "documentCode02"),
+		"example": entry.Code + " · Go",
+	})
+	goToggle, ok = tt.AccessByRole(ui.RoleButton, goCollapseLabel)
+	if !ok || !goToggle.Expanded {
+		t.Fatalf("expanded Go toggle missing or Expanded=false: ok=%v expanded=%v", ok, goToggle.Expanded)
+	}
+	if !tt.HasText("helptip.HelpTip") || !tt.HasText(galleryText("en", "documentLink01")) {
+		t.Fatal("expanded Go disclosure missing snippet or source link")
+	}
+}
+
+func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
+	// Verify zero-code pages render Agent Guide + direct source-only Go row without dead Copy/Expand.
+	for _, code := range []string{"ThreadInfo-01", "Settings-01", "ToolCall-02"} {
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := ui.NewTester(s.View, 1280, 960)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			goCopyLabel := galleryText("en", "codeAction", map[string]any{
+				"action":  galleryText("en", "documentCodeCopy"),
+				"example": code + " · Go",
+			})
+			goExpandLabel := galleryText("en", "codeAction", map[string]any{
+				"action":  galleryText("en", "documentCode01"),
+				"example": code + " · Go",
+			})
+			if _, ok := tt.AccessByRole(ui.RoleButton, goCopyLabel); ok {
+				t.Fatalf("zero-code form %s rendered dead Copy button on Go row", code)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, goExpandLabel); ok {
+				t.Fatalf("zero-code form %s rendered dead Expand button on Go row", code)
+			}
+			agentExpandLabel := galleryText("en", "codeAction", map[string]any{
+				"action":  galleryText("en", "documentAgentGuideExpand"),
+				"example": code + " · " + galleryText("en", "documentAgentGuideTitle"),
+			})
+			if _, ok := tt.AccessByRole(ui.RoleButton, agentExpandLabel); !ok {
+				t.Fatalf("zero-code form %s missing Agent Guide row", code)
+			}
+			if !tt.HasText(galleryText("en", "documentLink01")) {
+				t.Fatalf("zero-code form %s missing direct source link on Go row", code)
+			}
+		})
+	}
+
+	// Verify starter guides (helptip, button, composer) load real embedded Markdown and unauthored slugs use terse fallback.
+	for _, tc := range []struct {
+		code       string
+		wantSubstr string
+		authored   bool
+	}{
+		{"HelpTip-01", "helptip.HelpTip", true},
+		{"Button-01", "UndoButtonState.Close", true},
+		{"Composer-01", "ExecutionState.Close", true},
+		{"Badge-01", "Guide not yet generated for `badge`", false},
+	} {
+		entry, ok := LookupCatalogCode(tc.code)
+		if !ok {
+			t.Fatalf("missing %s", tc.code)
+		}
+		_, found := lookupAgentGuide(entry.Guide)
+		if found != tc.authored {
+			t.Fatalf("%s authored=%v, want %v", tc.code, found, tc.authored)
+		}
+		payload := formatAgentGuidePayload(entry)
+		if !strings.Contains(payload, tc.wantSubstr) {
+			t.Fatalf("%s Agent Guide payload missing %q:\n%s", tc.code, tc.wantSubstr, payload)
+		}
+	}
+}
+
+func TestClipboardReceiptStalenessGuardAcrossRoutes(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/HelpTip-01")
+	d1 := s.documentState()
+
+	// Simulate an in-flight copy on HelpTip-01 followed by a route transition before callback fires.
+	d1.copyAttempt++
+	s.Browser.copyEpoch++
+	attempt, epoch := d1.copyAttempt, s.Browser.copyEpoch
+	d1.copyID, d1.copyTarget, d1.copyResultKey = "agent-guide", "HelpTip-01", ""
+
+	entry2, _ := LookupCatalogCode("Button-01")
+	s.browserNavigate(entry2.Index, "")
+	if s.Browser.copyEpoch == epoch {
+		t.Fatal("route change did not bump Browser.copyEpoch")
+	}
+
+	// Late callback checks the same guard condition used by renderDocumentFooterRow.
+	if d1.copyAttempt == attempt && s.Browser.copyEpoch == epoch {
+		d1.copyResultKey = "documentCodeCopied"
+	}
+	if d1.copyResultKey != "" {
+		t.Fatalf("stale clipboard callback mutated copyResultKey after route change: %q", d1.copyResultKey)
+	}
+}
+
+func TestModuleOverviewExcludesFootersAndExtraSettings(t *testing.T) {
+	for _, tc := range []struct {
+		code         string
+		forbiddenTxt string
+	}{
+		{"Settings-01", galleryText("en", "documentAgentGuideTitle")},
+		{"Composer-05", galleryText("en", "documentAgentGuideTitle")},
+		{"Composer-05", galleryText("en", "documentCodeCopy")},
+		{"Button-01", galleryText("en", "documentAgentGuideTitle")},
+	} {
+		t.Run(tc.code+"/"+tc.forbiddenTxt, func(t *testing.T) {
+			entry, ok := LookupCatalogCode(tc.code)
+			if !ok {
+				t.Fatalf("missing %s", tc.code)
+			}
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.browserNavigateModule(browserModuleKey(navigationGroup(entry), entry.NavigationModule))
+			if s.Mode != "module" {
+				t.Fatalf("module navigation for %s did not enter module mode (got %q)", tc.code, s.Mode)
+			}
+			tt := ui.NewTester(s.View, 1280, 900)
+			tt.SetLocale("en")
+			tt.Frame()
+			if tt.HasText(tc.forbiddenTxt) {
+				t.Fatalf("module overview for %s leaked footer text %q", tc.code, tc.forbiddenTxt)
+			}
+		})
+	}
+}

@@ -20,6 +20,7 @@ type CatalogEntry struct {
 	Name, ShortName, Category, Purpose string
 	PurposeKey                         string // Optional locale key when Purpose does not use catalog_<id>_purpose.
 	Topic                              string // Stable subject shared by related forms and their usage snippets.
+	Guide                              string // Explicit canonical Agent Guide slug for this form.
 	sourceFile                         string // Gallery source for this form, within this package.
 	NavigationGroup, NavigationModule  string
 	NavigationOrder                    int // Explicit one-based position within the current module.
@@ -29,7 +30,8 @@ type CatalogEntry struct {
 	customPhoneFrame                   bool
 	frame                              exampleFrame
 	render                             func(*State, *ui.Context, demoSize)
-	sections                           func(*State) []documentSection
+	sections                           func(*State) documentDetail
+	readingSections                    func(*State) []documentReadingSection
 }
 
 type exampleFrame uint8

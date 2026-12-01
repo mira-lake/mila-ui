@@ -286,39 +286,34 @@ treetable.TreeTable(c, model, columns, renderResourceCell, treetable.Options{
 // Close the original model on permanent disposal: model.Close().`, empty, d.Reduced, selection, lazy)
 	})
 }
-func (s *State) treeTableSections(index int) []documentSection {
+func (s *State) treeTableSections(index int) documentDetail {
 	d := s.TreeTables.demo(index, false, s.Browser.ModuleStageOnly)
-	return []documentSection{
-		{ID: "usage", Title: treeTableCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID: "usage", Label: treeTableCopy(c.Locale(), "Usage"), Code: treeTableCode(index, d), Preview: func() { renderTreeTable(c, index, d, false) }, Settings: func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: treeTableCopy(c.Locale(), "Empty")}).OnClick(func() { d.setEmpty(index) })
-						if index == 2 {
-							checkbox.Checkbox(c, &d.FailFirst, checkbox.Options{Label: treeTableCopy(c.Locale(), "FailFirst")})
-						}
-					})
-				},
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: treeTableCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderTreeTable(c, index, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
+					checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: treeTableCopy(c.Locale(), "Empty")}).OnClick(func() { d.setEmpty(index) })
+					if index == 2 {
+						checkbox.Checkbox(c, &d.FailFirst, checkbox.Options{Label: treeTableCopy(c.Locale(), "FailFirst")})
+					}
+				})
+			},
 		}},
-		{ID: "contract", Title: treeTableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, treeTableCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: treeTableCode(index, d),
 	}
 }
 func treeTableCatalogEntry(index int) CatalogEntry {
 	names := []string{"Basic", "Selection", "Lazy"}
-	return CatalogEntry{Index: 389 + index, ID: treeTableIDs[index], Name: treeTableCopy("zh-Hans", names[index]+"Name"), ShortName: treeTableCopy("zh-Hans", names[index]+"Name"), Purpose: treeTableCopy("zh-Hans", names[index]+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "tree-table", sourceFile: "tree_table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 389 + index, ID: treeTableIDs[index], Name: treeTableCopy("zh-Hans", names[index]+"Name"), ShortName: treeTableCopy("zh-Hans", names[index]+"Name"), Purpose: treeTableCopy("zh-Hans", names[index]+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "tree-table", Guide: "tree-table", sourceFile: "tree_table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.treeTableSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.treeTableSections(index), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.treeTableSections(index) },
+		sections: func(s *State) documentDetail { return s.treeTableSections(index) },
 	}
 }

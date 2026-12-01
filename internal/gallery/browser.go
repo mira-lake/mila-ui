@@ -54,6 +54,7 @@ type browserState struct {
 	CatalogPreviewHidden                                     bool
 	deferringCode                                            bool
 	deferredCode                                             []deferredCodeEntry
+	copyEpoch                                                uint64
 	captureExampleCode                                       func(string)
 	navNodes                                                 []sidebar.SidebarNode
 	navLocale, navQuery, navPinnedTarget                     string
@@ -138,6 +139,7 @@ func browserModuleKey(group, module string) string {
 func (s *State) leaveCurrentView() {
 	s.Recorders.stopMicrophones()
 	s.closeImageViewers()
+	s.Browser.copyEpoch++
 	s.Browser.OriginalSizeOpen = false
 	s.Browser.RestoreOriginalSizeFocus = false
 }
@@ -437,14 +439,20 @@ func (s *State) browserView(c *ui.Context) {
 		b.lastRenderedModule = b.Module
 	}
 	hasContents := s.Mode == "" || s.Mode == "module"
-	var docSections, sections []documentSection
+	var docDetail documentDetail
+	var docReading []documentReadingSection
+	var docIsReading bool
+	var docOutline, outline []documentOutlineItem
+	var modSections []moduleOverviewSection
 	if s.Mode == "" || b.DetailBuilt {
-		docSections = s.documentSections()
+		docDetail, docReading, docIsReading = s.activeDocumentContent()
+		docOutline = documentOutline(docDetail, docReading, docIsReading)
 	}
 	if s.Mode == "module" {
-		sections = s.moduleSections(b.Module)
+		modSections = s.moduleSections(b.Module)
+		outline = moduleOutline(modSections)
 	} else {
-		sections = docSections
+		outline = docOutline
 	}
 	if s.Category == "全部分类" {
 		s.Category = ""
@@ -598,7 +606,7 @@ func (s *State) browserView(c *ui.Context) {
 							action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.Style{Size: button.Small}, func() { b.InfoOpen = true })
 						}
 					})
-					s.browserDocument(c, available, docSections)
+					s.browserDocument(c, available, docDetail, docReading, docIsReading, docOutline)
 				})
 				if s.Mode == "module" {
 					c.Key("browser-module")
@@ -612,7 +620,7 @@ func (s *State) browserView(c *ui.Context) {
 								action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.Style{Size: button.Small}, func() { b.InfoOpen = true })
 							}
 						})
-						s.browserModuleDocument(c, b.Module, available, sections)
+						s.browserModuleDocument(c, b.Module, available, modSections)
 					})
 				}
 			})
@@ -620,7 +628,7 @@ func (s *State) browserView(c *ui.Context) {
 				c.Key("browser-info")
 				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(32, 16).Gap(2).TrackScroll(&b.InfoScroll).Children(func() {
 					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Tertiary).Margin(0, 0, 10, 12)
-					s.browserContents(c, sections)
+					s.browserContents(c, outline)
 				})
 			}
 		})
@@ -639,7 +647,7 @@ func (s *State) browserView(c *ui.Context) {
 			c.Key("browser-info-surface")
 			surface.Surface(c, &b.InfoOpen, surface.Options{Label: galleryText(c.Locale(), "shellContents"), Drawer: true}, func() {
 				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, Close: func() { b.InfoOpen = false }})
-			}, func() { s.browserContents(c, sections) }, nil, &b.InfoScroll)
+			}, func() { s.browserContents(c, outline) }, nil, &b.InfoScroll)
 		}
 		s.browserPalette(c)
 	})

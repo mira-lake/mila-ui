@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -396,34 +397,36 @@ func selectionToolbarFeedback(c *ui.Context, d *selectionToolbarDemo) {
 		Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
 }
 
-func (s *State) selectionToolbarSections() []documentSection {
+func (s *State) selectionToolbarDetail() documentDetail {
 	f := &s.SelectionToolbars
 	module := s.Browser.ModuleStageOnly
 	embedded := f.demo(0, false, module)
 	floating := f.demo(1, false, module)
-	usage := func(c *ui.Context, id, label string, floating bool, d *selectionToolbarDemo) {
-		s.documentExample(c, documentExampleOptions{
-			ID: id, Label: label, Code: d.usage(floating, c.Locale()),
-			Preview: func() { renderSelectionToolbar(c, d, floating, d.Reduced) },
-			Settings: func() {
+	stageFor := func(id, title string, isFloating bool, d *selectionToolbarDemo) documentStage {
+		return documentStage{
+			ID:      id,
+			Title:   title,
+			Preview: func(c *ui.Context, _ float32) { renderSelectionToolbar(c, d, isFloating, d.Reduced) },
+			Settings: func(c *ui.Context) {
 				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: selectionToolbarCopy(c.Locale(), "ReduceMotion")})
 				button.Button(c, selectionToolbarCopy(c.Locale(), "Restore"), button.Options{
 					Style: button.Style{Size: button.Small, Variant: button.Quiet},
 				}).AlignSelf(ui.Start).OnClick(d.reset)
 			},
-			Feedback: func() { selectionToolbarFeedback(c, d) },
-		})
+			Feedback: func(c *ui.Context) { selectionToolbarFeedback(c, d) },
+		}
 	}
-	return []documentSection{
-		{ID: "embedded", Title: selectionToolbarCopy(s.locale, "Embedded"), Body: func(c *ui.Context, _ float32) {
-			usage(c, "embedded", selectionToolbarCopy(c.Locale(), "Embedded"), false, embedded)
-		}},
-		{ID: "floating", Title: selectionToolbarCopy(s.locale, "Floating"), Body: func(c *ui.Context, _ float32) {
-			usage(c, "floating", selectionToolbarCopy(c.Locale(), "Floating"), true, floating)
-		}},
-		{ID: "contract", Title: selectionToolbarCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, selectionToolbarCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+	var code string
+	if !module {
+		floatingTail := strings.ReplaceAll(strings.TrimPrefix(floating.usage(true, s.locale), selectionToolbarOptionsCode(floating.Reduced, s.locale)), "options", "floatingOpts")
+		code = "// Embedded selection bar\n" + embedded.usage(false, s.locale) + "\n\n// Floating selection bar inside a bounded container\nfloatingOpts := options" + floatingTail
+	}
+	return documentDetail{
+		Stages: []documentStage{
+			stageFor("embedded", selectionToolbarCopy(s.locale, "Embedded"), false, embedded),
+			stageFor("floating", selectionToolbarCopy(s.locale, "Floating"), true, floating),
+		},
+		Code: code,
 	}
 }
 
@@ -433,8 +436,8 @@ func (d *selectionToolbarDemo) usage(floating bool, language string) string {
 	})
 }
 
-func selectionToolbarCode(floating, reduced bool, language string) string {
-	options := fmt.Sprintf(`options := selectionbar.Options{
+func selectionToolbarOptionsCode(reduced bool, language string) string {
+	return fmt.Sprintf(`options := selectionbar.Options{
     Count: selection.Len(), Total: len(rows),
     Noun: %q, NounPlural: %q,
     Actions: []selectionbar.Action{
@@ -448,6 +451,10 @@ func selectionToolbarCode(floating, reduced bool, language string) string {
 }`, selectionToolbarCopy(language, "Project"), selectionToolbarCopy(language, "Projects"),
 		selectionToolbarCopy(language, "Archive"), selectionToolbarCopy(language, "MarkReviewed"),
 		selectionToolbarCopy(language, "Delete"), reduced)
+}
+
+func selectionToolbarCode(floating, reduced bool, language string) string {
+	options := selectionToolbarOptionsCode(reduced, language)
 	if !floating {
 		return options + `
 
@@ -492,16 +499,11 @@ func selectionToolbarCatalogEntry() CatalogEntry {
 		Purpose:         galleryText("zh-Hans", "catalog_selection_toolbar_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "多选操作条", Category: "数据展示",
 		Topic:      "selection-toolbar",
+		Guide:      "selection-bar",
 		sourceFile: "selection_toolbar.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.selectionToolbarSections() },
+		sections: func(s *State) documentDetail { return s.selectionToolbarDetail() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.selectionToolbarSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.selectionToolbarDetail(), d.ContentWidth)
 		},
 	}
 }

@@ -255,19 +255,27 @@ func renderMessageThumbnail(c *ui.Context, d *messageImagesDemo, m *imageMessage
 		card.Label(messageCopy(c.Locale(), "RetryNamed", map[string]any{"name": im.Name}))
 	}
 }
-func (s *State) messageImagesSections() []documentSection {
+func (s *State) messageImagesSections() documentDetail {
 	d := &s.MessageImages.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.MessageImages.Module
 	}
 	d.seed()
-	return []documentSection{{ID: "usage", Title: messageCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-		s.documentExample(c, documentExampleOptions{ID: messageAttachmentsID, Label: messageCopy(c.Locale(), "Usage"), Code: messageImagesSource(d, c.Locale()), Preview: func() { renderMessageImagesWithStyle(c, d, s.codeStyle) }, Settings: func() {
-			ui.Text(c, messageCopy(c.Locale(), "ImageCount"))
-			slider.Slider(c, &d.ImageCount, 1, 8, slider.Options{Label: messageCopy(c.Locale(), "ImageCount"), Step: 1})
-			checkbox.Checkbox(c, &d.IncludeFiles, checkbox.Options{Label: messageCopy(c.Locale(), "IncludeFiles")})
-		}})
-	}}}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: messageCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderMessageImagesWithStyle(c, d, s.codeStyle)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Text(c, messageCopy(c.Locale(), "ImageCount"))
+				slider.Slider(c, &d.ImageCount, 1, 8, slider.Options{Label: messageCopy(c.Locale(), "ImageCount"), Step: 1})
+				checkbox.Checkbox(c, &d.IncludeFiles, checkbox.Options{Label: messageCopy(c.Locale(), "IncludeFiles")})
+			},
+		}},
+		Code: messageImagesSource(d, s.locale),
+	}
 }
 
 func messageImagesSource(d *messageImagesDemo, locale string) string {
@@ -326,10 +334,8 @@ imageviewer.Viewer(c, &viewer, imageviewer.Options{})`, int(d.ImageCount), count
 func messageImagesCatalogEntry() CatalogEntry {
 	id := messageAttachmentsID
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 632, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "消息气泡", Category: "阅读与媒体", Topic: "speech-bubble", sourceFile: "message_images.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.messageImagesSections() }, render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.messageImagesSections() {
-				section.Body(c, d.ContentWidth)
-			}
+	return CatalogEntry{Index: 632, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "消息气泡", Category: "阅读与媒体", Topic: "speech-bubble", Guide: "speech-bubble", sourceFile: "message_images.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.messageImagesSections() }, render: func(s *State, c *ui.Context, d demoSize) {
+			s.renderDocumentDetail(c, s.messageImagesSections(), d.ContentWidth)
 		}}
 }

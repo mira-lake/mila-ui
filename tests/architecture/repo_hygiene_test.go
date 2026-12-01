@@ -393,6 +393,11 @@ func TestPublicMarkdownLinks(t *testing.T) {
 		if filepath.Ext(rel) != ".md" {
 			continue
 		}
+		// Skip verbatim generated embed copies; canonical sources under
+		// .agents/skills/mila-ui/references/components/ are checked directly.
+		if strings.HasPrefix(rel, "internal/gallery/agent_guides_gen/") {
+			continue
+		}
 		path := filepath.Join(root, filepath.FromSlash(rel))
 		data, err := os.ReadFile(path)
 		if os.IsNotExist(err) {

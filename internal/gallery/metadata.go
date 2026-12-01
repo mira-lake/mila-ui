@@ -151,31 +151,36 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 	})
 }
 
-func (s *State) metadataSections(index int) []documentSection {
+func (s *State) metadataSections(index int) documentDetail {
 	d := &s.Metadata.Forms[index]
-	return []documentSection{{ID: "usage", Title: metadataText(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-		var feedback func()
-		if index > 0 && d.Changes > 0 {
-			feedback = func() {
-				ui.Text(c, metadataText(c.Locale(), "Changed")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-			}
+	var feedback func(*ui.Context)
+	if index > 0 && d.Changes > 0 {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, metadataText(c.Locale(), "Changed")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}
-		s.documentExample(c, documentExampleOptions{ID: metadataIDs[index], Label: metadataText(c.Locale(), "Usage"), Code: metadataCode(index, d, c.Locale()), Preview: func() { renderMetadata(c, index, d) }, Settings: func() {
-			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: metadataText(c.Locale(), "Narrow")})
-				if index < 2 {
-					checkbox.Checkbox(c, &d.LongText, checkbox.Options{Label: metadataText(c.Locale(), "LongText")})
-				}
-				if index >= 2 {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
-					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
-					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
-				}
-			})
-		}, Feedback: feedback})
-	}}, {ID: "contract", Title: metadataText(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-		ui.Text(c, metadataText(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   metadataText(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) { renderMetadata(c, index, d) },
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: metadataText(c.Locale(), "Narrow")})
+					if index < 2 {
+						checkbox.Checkbox(c, &d.LongText, checkbox.Options{Label: metadataText(c.Locale(), "LongText")})
+					}
+					if index >= 2 {
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
+						checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
+						checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
+					}
+				})
+			},
+			Feedback: feedback,
+		}},
+		Code: metadataCode(index, d, s.locale),
+	}
 }
 
 func metadataCatalogEntry(index int) CatalogEntry {
@@ -183,13 +188,10 @@ func metadataCatalogEntry(index int) CatalogEntry {
 	if index >= 2 {
 		module, topic, category = "选择器", "picker", "输入与选择"
 	}
-	return CatalogEntry{Index: 540 + index, ID: metadataIDs[index], Name: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: metadataText("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: module, Category: category, Topic: topic, sourceFile: "metadata.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.metadataSections(index) },
+	return CatalogEntry{Index: 540 + index, ID: metadataIDs[index], Name: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: metadataText("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: module, Category: category, Topic: topic, Guide: topic, sourceFile: "metadata.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.metadataSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.metadataSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() { ui.Text(c, section.Title).FontWeight(600); section.Body(c, size.ContentWidth) })
-			}
+			s.renderDocumentDetail(c, s.metadataSections(index), size.ContentWidth)
 		},
 	}
 }

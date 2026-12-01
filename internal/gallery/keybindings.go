@@ -838,42 +838,39 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 	})
 }
 
-func (s *State) keybindingsSections() []documentSection {
-	return []documentSection{
-		{ID: "usage", Title: shortcutCopy(s.locale, "Usage"), Body: func(c *ui.Context, avail float32) {
-			d := s.Keybindings.owner(false, s.Browser.ModuleStageOnly)
-			var feedback func()
-			if d.LastChange != "" {
-				msg := d.LastChange
-				feedback = func() {
-					ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				}
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:      keybindingsSettingsID,
-				Label:   keybindingsCopy(c.Locale(), "CatalogName"),
-				Code:    keybindingsCode(d, c.Locale()),
-				Preview: func() { renderKeybindingsSettings(c, d, avail) },
-				Settings: func() {
-					txt := func(k string) string { return keybindingsCopy(c.Locale(), k) }
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Mac, checkbox.Options{Label: txt("SettingMac")})
-						checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: txt("SettingNarrow")})
-						checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.Options{Label: txt("SettingReplaceConflict")})
-						c.Key("reset-all-btn")
-						button.Button(c, txt("ResetAll"), button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						}).OnClick(func() {
-							d.resetAll()
-						})
+func (s *State) keybindingsSections() documentDetail {
+	d := s.Keybindings.owner(false, s.Browser.ModuleStageOnly)
+	var feedback func(*ui.Context)
+	if d.LastChange != "" {
+		msg := d.LastChange
+		feedback = func(c *ui.Context) {
+			ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: shortcutCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, avail float32) {
+				renderKeybindingsSettings(c, d, avail)
+			},
+			Settings: func(c *ui.Context) {
+				txt := func(k string) string { return keybindingsCopy(c.Locale(), k) }
+				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.Mac, checkbox.Options{Label: txt("SettingMac")})
+					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: txt("SettingNarrow")})
+					checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.Options{Label: txt("SettingReplaceConflict")})
+					c.Key("reset-all-btn")
+					button.Button(c, txt("ResetAll"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).OnClick(func() {
+						d.resetAll()
 					})
-				},
-				Feedback: feedback,
-			})
+				})
+			},
+			Feedback: feedback,
 		}},
-		{ID: "contract", Title: keybindingsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, keybindingsCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: keybindingsCode(d, s.locale),
 	}
 }
 
@@ -887,20 +884,14 @@ func keybindingsCatalogEntry() CatalogEntry {
 		NavigationGroup:  "工作台与场景",
 		NavigationModule: "快捷键设置",
 		Category:         "Mila 专用组合",
-		Topic:            "keybindings-settings",
-		sourceFile:       "keybindings.go",
-		Measure:          MeasureWide,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.keybindingsSections() },
+		Topic:            "keybindings-settings", Guide: "keybindings-settings",
+		sourceFile:  "keybindings.go",
+		Measure:     MeasureWide,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.keybindingsSections() },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.keybindingsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.keybindingsSections(), size.ContentWidth)
 		},
 	}
 }

@@ -609,7 +609,7 @@ _ = view // Current-build native element, not persistent app state.`, source, ti
 		return out
 	})
 }
-func (s *State) markdownReaderSections(i int) []documentSection {
+func (s *State) markdownReaderSections(i int) documentDetail {
 	module := s.Browser.ModuleStageOnly
 	var d *markdownReaderDemo
 	if module {
@@ -621,131 +621,137 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 		d.outerViewport = &s.activeContentsState().Scroll.Handle
 	}
 	active := s.documentStageActive()
-	return []documentSection{{ID: "usage", Title: markdownCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		available := width - 2
-		if !module {
-			available -= 2 * documentExampleInset
-		}
-		maxLane := float32(760)
-		if i == 15 {
-			maxLane = 380
-		}
-		o := documentExampleOptions{ID: "usage", Label: markdownCopy(c.Locale(), "Usage"), Code: markdownReaderUsage(i, d), Preview: func() {
-			ui.Column(c).Width(min(maxLane, max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).Children(func() { renderMarkdownReaderWithStyle(c, i, d, active, s.codeStyle) })
-		}}
-		if i == 8 || i == 11 || i >= 12 {
-			o.Settings = func() {
-				switch i {
-				case 8, 16:
-					locale := c.Locale()
-					picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: markdownCopy(locale, "CodeTheme")}).Width(220)
-					modes := []picker.SelectOption{
-						{ID: "auto", Label: markdownCopy(locale, "ModeAuto")},
-						{ID: "light", Label: markdownCopy(locale, "ModeLight")},
-						{ID: "dark", Label: markdownCopy(locale, "ModeDark")},
-					}
-					picker.Select(c, &d.Mode, modes, picker.SelectOptions{Label: markdownCopy(locale, "CodeAppearance")}).Width(220)
-					picker.Select(c, &d.Body, []picker.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, picker.SelectOptions{Label: markdownCopy(locale, "BodySize")}).Width(220)
-				case 11:
-					button.Button(c, markdownCopy(c.Locale(), "LastSection"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.section24Requested = true })
-				case 13:
-					choices := []picker.SelectOption{}
+	maxLane := float32(760)
+	if i == 15 {
+		maxLane = 380
+	}
+	var settings func(*ui.Context)
+	if i == 8 || i == 11 || i >= 12 {
+		settings = func(c *ui.Context) {
+			switch i {
+			case 8, 16:
+				locale := c.Locale()
+				picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: markdownCopy(locale, "CodeTheme")}).Width(220)
+				modes := []picker.SelectOption{
+					{ID: "auto", Label: markdownCopy(locale, "ModeAuto")},
+					{ID: "light", Label: markdownCopy(locale, "ModeLight")},
+					{ID: "dark", Label: markdownCopy(locale, "ModeDark")},
+				}
+				picker.Select(c, &d.Mode, modes, picker.SelectOptions{Label: markdownCopy(locale, "CodeAppearance")}).Width(220)
+				picker.Select(c, &d.Body, []picker.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, picker.SelectOptions{Label: markdownCopy(locale, "BodySize")}).Width(220)
+			case 11:
+				button.Button(c, markdownCopy(c.Locale(), "LastSection"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.section24Requested = true })
+			case 13:
+				choices := []picker.SelectOption{}
+				for _, p := range markdownPartial {
+					choices = append(choices, picker.SelectOption{ID: p.ID, Label: markdownCopy(c.Locale(), "Partial"+p.ID)})
+				}
+				picker.Select(c, &d.Choice, choices, picker.SelectOptions{Label: markdownCopy(c.Locale(), "PartialInput")}).Width(220).OnChange(func() {
 					for _, p := range markdownPartial {
-						choices = append(choices, picker.SelectOption{ID: p.ID, Label: markdownCopy(c.Locale(), "Partial"+p.ID)})
-					}
-					picker.Select(c, &d.Choice, choices, picker.SelectOptions{Label: markdownCopy(c.Locale(), "PartialInput")}).Width(220).OnChange(func() {
-						for _, p := range markdownPartial {
-							if p.ID == d.Choice {
-								d.Source, d.Done = p.Open, false
-							}
+						if p.ID == d.Choice {
+							d.Source, d.Done = p.Open, false
 						}
-					})
-					button.Button(c, markdownCopy(c.Locale(), "CompleteSyntax"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() {
-						for _, p := range markdownPartial {
-							if p.ID == d.Choice {
-								d.Source, d.Done = p.Closed, true
-							}
+					}
+				})
+				button.Button(c, markdownCopy(c.Locale(), "CompleteSyntax"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() {
+					for _, p := range markdownPartial {
+						if p.ID == d.Choice {
+							d.Source, d.Done = p.Closed, true
 						}
-					})
-				case 17:
-					locale := c.Locale()
-					modes := []picker.SelectOption{
-						{ID: "conversation", Label: markdownCopy(locale, "FocusModeConversation")},
-						{ID: "document", Label: markdownCopy(locale, "FocusModeDocument")},
 					}
-					picker.Select(c.Key("focus-mode"), &d.FocusMode, modes, picker.SelectOptions{Label: markdownCopy(locale, "FocusMode")}).Width(220)
-					toggle.Switch(c.Key("focus-rail"), &d.FocusRail, toggle.SwitchOptions{Label: markdownCopy(locale, "FocusRail"), ReduceMotion: d.ReduceMotion})
-					toggle.Switch(c.Key("reduce-motion"), &d.ReduceMotion, toggle.SwitchOptions{Label: markdownCopy(locale, "ReduceMotion"), ReduceMotion: d.ReduceMotion})
-					if d.FocusMode == "document" {
-						ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
-							tableHeading := markdownFocusRailHeading(locale, "table")
-							codeHeading := markdownFocusRailHeading(locale, "code")
-							button.Button(c.Key("jump-table"), markdownCopy(locale, "JumpTable"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading = tableHeading })
-							button.Button(c.Key("jump-code"), markdownCopy(locale, "JumpCode"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading = codeHeading })
-							button.Button(c.Key("jump-end"), markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpEndRequested = true })
-						})
-					} else {
-						ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
-							button.Button(c.Key("jump-top"), markdownCopy(locale, "JumpTop"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
-								if d.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() {
-									jumpScrollInstant(&d.ThreadRail.Scroll, 0)
-								} else {
-									d.ThreadRail.Scroll.ScrollTo(0, 0, ui.Smooth)
-								}
-							})
-							button.Button(c.Key("jump-end"), markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpEndRequested = true })
-						})
-					}
-				default:
-					if i == 12 {
-						opts := []picker.SelectOption{{ID: "word", Label: markdownCopy(c.Locale(), "ByWord")}, {ID: "character", Label: markdownCopy(c.Locale(), "ByCharacter")}, {ID: "line", Label: markdownCopy(c.Locale(), "ByLine")}, {ID: "once", Label: markdownCopy(c.Locale(), "AtOnce")}}
-						picker.Select(c, &d.Reveal, opts, picker.SelectOptions{Label: markdownCopy(c.Locale(), "Reveal")}).Width(220)
-					}
-					now := c.Now()
-					button.Button(c, markdownCopy(c.Locale(), "Start"), button.Options{Style: button.Style{Variant: button.Neutral}}).AlignSelf(ui.Start).KeepFocus().Disabled(d.Running).OnClick(func() { d.start(now) })
+				})
+			case 17:
+				locale := c.Locale()
+				modes := []picker.SelectOption{
+					{ID: "conversation", Label: markdownCopy(locale, "FocusModeConversation")},
+					{ID: "document", Label: markdownCopy(locale, "FocusModeDocument")},
 				}
+				picker.Select(c.Key("focus-mode"), &d.FocusMode, modes, picker.SelectOptions{Label: markdownCopy(locale, "FocusMode")}).Width(220)
+				toggle.Switch(c.Key("focus-rail"), &d.FocusRail, toggle.SwitchOptions{Label: markdownCopy(locale, "FocusRail"), ReduceMotion: d.ReduceMotion})
+				toggle.Switch(c.Key("reduce-motion"), &d.ReduceMotion, toggle.SwitchOptions{Label: markdownCopy(locale, "ReduceMotion"), ReduceMotion: d.ReduceMotion})
+				if d.FocusMode == "document" {
+					ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
+						tableHeading := markdownFocusRailHeading(locale, "table")
+						codeHeading := markdownFocusRailHeading(locale, "code")
+						button.Button(c.Key("jump-table"), markdownCopy(locale, "JumpTable"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading = tableHeading })
+						button.Button(c.Key("jump-code"), markdownCopy(locale, "JumpCode"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading = codeHeading })
+						button.Button(c.Key("jump-end"), markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpEndRequested = true })
+					})
+				} else {
+					ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
+						button.Button(c.Key("jump-top"), markdownCopy(locale, "JumpTop"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
+							if d.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() {
+								jumpScrollInstant(&d.ThreadRail.Scroll, 0)
+							} else {
+								d.ThreadRail.Scroll.ScrollTo(0, 0, ui.Smooth)
+							}
+						})
+						button.Button(c.Key("jump-end"), markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpEndRequested = true })
+					})
+				}
+			default:
+				if i == 12 {
+					opts := []picker.SelectOption{{ID: "word", Label: markdownCopy(c.Locale(), "ByWord")}, {ID: "character", Label: markdownCopy(c.Locale(), "ByCharacter")}, {ID: "line", Label: markdownCopy(c.Locale(), "ByLine")}, {ID: "once", Label: markdownCopy(c.Locale(), "AtOnce")}}
+					picker.Select(c, &d.Reveal, opts, picker.SelectOptions{Label: markdownCopy(c.Locale(), "Reveal")}).Width(220)
+				}
+				now := c.Now()
+				button.Button(c, markdownCopy(c.Locale(), "Start"), button.Options{Style: button.Style{Variant: button.Neutral}}).AlignSelf(ui.Start).KeepFocus().Disabled(d.Running).OnClick(func() { d.start(now) })
 			}
 		}
-		if i == 5 || i == 9 || i == 10 || i == 11 || (i >= 12 && i <= 15) || i == 17 {
-			o.Feedback = func() {
-				key := "SourceHint"
-				switch i {
-				case 5:
-					key = "LinkHint"
-				case 10:
-					key = "FallbackHint"
-				case 11:
-					key = "LongHint"
-				case 17:
-					key = "FocusRailHint"
-				default:
-					if i >= 12 && i <= 15 {
-						key = "StreamHint"
-					}
-				}
-				ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				if i == 5 && d.Feedback != "" {
-					ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).Selectable()
-				}
+	}
+	var feedback func(*ui.Context)
+	if i == 5 || i == 9 || i == 10 || i == 11 || (i >= 12 && i <= 15) || i == 17 {
+		feedback = func(c *ui.Context) {
+			key := "SourceHint"
+			switch i {
+			case 5:
+				key = "LinkHint"
+			case 10:
+				key = "FallbackHint"
+			case 11:
+				key = "LongHint"
+			case 17:
+				key = "FocusRailHint"
+			default:
 				if i >= 12 && i <= 15 {
-					key := "Waiting"
-					if d.Running {
-						key = "Receiving"
-					}
-					if d.Done {
-						key = "BytesDone"
-						if d.Revealed {
-							key = "VisibleDone"
-						}
-					}
-					ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
+					key = "StreamHint"
 				}
 			}
+			ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			if i == 5 && d.Feedback != "" {
+				ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).Selectable()
+			}
+			if i >= 12 && i <= 15 {
+				key := "Waiting"
+				if d.Running {
+					key = "Receiving"
+				}
+				if d.Done {
+					key = "BytesDone"
+					if d.Revealed {
+						key = "VisibleDone"
+					}
+				}
+				ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
+			}
 		}
-		s.documentExample(c, o)
-	}}, {ID: "contract", Title: markdownCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, markdownCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: markdownCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, width float32) {
+				available := width - 2
+				if !module {
+					available -= 2 * documentExampleInset
+				}
+				ui.Column(c).Width(min(maxLane, max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).Children(func() { renderMarkdownReaderWithStyle(c, i, d, active, s.codeStyle) })
+			},
+			Settings: settings,
+			Feedback: feedback,
+		}},
+		Code: markdownReaderUsage(i, d),
+	}
 }
 func markdownReaderPage(i int) int {
 	if i == 16 {
@@ -761,11 +767,9 @@ func markdownReaderCatalogEntry(i int) CatalogEntry {
 	id := markdownReaderIDs[i]
 	page := markdownReaderPage(i)
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Topic: "markdown-reader", sourceFile: "markdown_reader.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.markdownReaderSections(i) {
-			section.Body(c, size.ContentWidth)
-		}
-	}, sections: func(s *State) []documentSection { return s.markdownReaderSections(i) }}
+	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Topic: "markdown-reader", Guide: "markdown", sourceFile: "markdown_reader.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.markdownReaderSections(i), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.markdownReaderSections(i) }}
 }
 
 func jumpScrollInstant(scroll *ui.ScrollState, y float32) {

@@ -38,49 +38,44 @@ func renderHoldButton(c *ui.Context, id string, d *buttonExample) {
 	button.HoldButton(c, &d.Confirmed, label, options).AlignSelf(ui.Center)
 }
 
-func (s *State) holdButtonSections(id string) []documentSection {
+func (s *State) holdButtonDetail(id string) documentDetail {
 	index := slices.Index(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
-	return []documentSection{
-		{ID: "hold", Title: holdCopy(s.locale, kind+"Title"), Body: func(c *ui.Context, width float32) {
-			d := buttonExampleState(&s.ButtonFamily.Examples, id)
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, holdCopy(c.Locale(), kind+"Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			}
-			s.documentExample(c, documentExampleOptions{ID: id, Label: holdCopy(c.Locale(), kind+"Title"), Code: d.holdCode(id, c.Locale()),
-				Preview: func() { renderHoldButton(c, id, d) },
-				Settings: func() {
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: holdCopy(c.Locale(), "Disabled")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: holdCopy(c.Locale(), "Reduced")})
-						if index == 2 {
-							checkbox.Checkbox(c, &d.HoldLong, checkbox.Options{Label: holdCopy(c.Locale(), "Long")})
-						}
-						button.Button(c, holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small, Disabled: !d.Confirmed}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed = false })
-					})
-				},
-				Feedback: func() {
-					message := "Hint"
+	d := buttonExampleState(&s.ButtonFamily.Examples, id)
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = d.holdCode(id, s.locale)
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "hold",
+			Title:   holdCopy(s.locale, kind+"Title"),
+			Preview: func(c *ui.Context, _ float32) { renderHoldButton(c, id, d) },
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: holdCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: holdCopy(c.Locale(), "Reduced")})
 					if index == 2 {
-						message = "DurationHint"
-						if d.HoldLong {
-							message = "LongHint"
-						}
+						checkbox.Checkbox(c, &d.HoldLong, checkbox.Options{Label: holdCopy(c.Locale(), "Long")})
 					}
-					if d.Confirmed {
-						message = "Feedback"
+					button.Button(c, holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small, Disabled: !d.Confirmed}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed = false })
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				message := "Hint"
+				if index == 2 {
+					message = "DurationHint"
+					if d.HoldLong {
+						message = "LongHint"
 					}
-					ui.Text(c, holdCopy(c.Locale(), message)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
-				},
-			})
+				}
+				if d.Confirmed {
+					message = "Feedback"
+				}
+				ui.Text(c, holdCopy(c.Locale(), message)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
+			},
 		}},
-		{ID: "contract", Title: holdCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, holdCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
-		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, "HoldButton(c, confirmed *bool, label string, HoldButtonOptions) → ui.Element").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
-			ui.Text(c, holdCopy(c.Locale(), "API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 

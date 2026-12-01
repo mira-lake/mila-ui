@@ -327,7 +327,8 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly, s.Browser.ModuleStageOnly = true, true
 			tt := ui.NewTester(func(c *ui.Context) {
-				s.undoButtonSections(id)[0].Body(c, 390)
+				s.locale = c.Locale()
+				s.renderDocumentDetail(c, s.undoButtonDetail(id), 390)
 			}, 390, 320)
 			tt.SetLocale("en")
 			d := buttonExampleState(&s.ButtonFamily.Examples, id)

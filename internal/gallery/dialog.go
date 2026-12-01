@@ -234,19 +234,22 @@ func (d *dialogDemo) submit(index int) {
 	d.Confirmed, d.Open = true, false
 }
 
-func (s *State) dialogSections(index int) []documentSection {
+func (s *State) dialogSections(index int) documentDetail {
 	d := &s.Dialogs.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Dialogs.Modules[index]
 	}
 	title := rawCatalogText(s.locale, CatalogEntry{ID: dialogIDs[index]}, "name")
-	return []documentSection{
-		{ID: "usage", Title: title, Body: func(c *ui.Context, width float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source(index, c.Locale())
-			}
-			s.documentExample(c, documentExampleOptions{ID: dialogIDs[index], Label: title, Code: code, Preview: func() { renderDialog(c, index, d, false) }, Settings: func() {
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = d.source(index, s.locale)
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   title,
+			Preview: func(c *ui.Context, _ float32) { renderDialog(c, index, d, false) },
+			Settings: func(c *ui.Context) {
 				widthKey := "440"
 				switch d.Width {
 				case 360:
@@ -283,11 +286,9 @@ func (s *State) dialogSections(index int) []documentSection {
 						checkbox.Checkbox(c, &d.Busy, checkbox.Options{Label: dialogCopy(c.Locale(), "Busy")})
 					}
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: dialogCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, dialogCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
@@ -295,16 +296,10 @@ func dialogCatalogEntry(index int) CatalogEntry {
 	id := dialogIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", key+"_name")
-	return CatalogEntry{Index: 415 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Topic: "dialog", sourceFile: "dialog.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.dialogSections(index) },
+	return CatalogEntry{Index: 415 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Topic: "dialog", Guide: "dialog", sourceFile: "dialog.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.dialogSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.dialogSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.dialogSections(index), size.ContentWidth)
 		},
 	}
 }

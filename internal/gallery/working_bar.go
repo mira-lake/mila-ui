@@ -251,31 +251,23 @@ func (d *workingBarDemo) source(index int, language string) string {
 	})
 }
 
-func (s *State) workingBarSections(index int) []documentSection {
+func (s *State) workingBarSections(index int) documentDetail {
 	d := &s.WorkingBars.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.WorkingBars.Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: workCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, workCopy(c.Locale(), "Description"+fmt.Sprint(index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID: workingIDs[index], Label: workCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()),
-				Preview: func() {
-					ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Children(func() { renderWorkingBar(c, index, d) })
-				},
-				Settings: func() { d.settings(c, index) },
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: workCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Children(func() { renderWorkingBar(c, index, d) })
+			},
+			Settings: func(c *ui.Context) {
+				d.settings(c, index)
+			},
 		}},
-		{ID: "contract", Title: workCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			key := "Contract"
-			if index == 10 || index == 12 {
-				key = "ParticleContract"
-			}
-			ui.Text(c, workCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(index, s.locale),
 	}
 }
 
@@ -296,15 +288,9 @@ func workingBarCatalogEntry(index int) CatalogEntry {
 		group, module = "专业组件", "活动指示器"
 	}
 	order := []int{3, 4, 5, 6, 2, 1, 7, 8, 0, 9, 1, 10, 2}[index]
-	return CatalogEntry{Index: page, NavigationOrder: order, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: group, NavigationModule: module, Category: "Mila 专用组合", Topic: topic, sourceFile: "working_bar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: page, NavigationOrder: order, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: group, NavigationModule: module, Category: "Mila 专用组合", Topic: topic, Guide: "working", sourceFile: "working_bar.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.workingBarSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.workingBarSections(index) },
+			s.renderDocumentDetail(c, s.workingBarSections(index), size.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.workingBarSections(index) },
 	}
 }

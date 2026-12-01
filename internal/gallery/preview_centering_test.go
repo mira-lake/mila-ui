@@ -26,7 +26,7 @@ func previewInkGaps(im *image.RGBA, r ui.Rect, bg color.RGBA) (left, right float
 	x1 := min(im.Bounds().Dx()-1, int(math.Floor(float64(r.X+r.W)))-1)
 	y0 := max(58, int(math.Ceil(float64(r.Y)))+1)
 	y1 := min(im.Bounds().Dy()-1, int(math.Floor(float64(r.Y+r.H)))-1)
-	if x1-x0 < 80 || y1-y0 < 20 {
+	if x1-x0 < 80 || y1-y0 < 20 || r.Y+r.H/2 > float32(im.Bounds().Dy()) {
 		return 0, 0, false
 	}
 	minX, maxX := x1+1, x0-1

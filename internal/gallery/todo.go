@@ -61,56 +61,60 @@ func (d *todoDemo) snippet(language string) string {
 	})
 }
 
-func (s *State) todoSections() []documentSection {
+func (s *State) todoSections() documentDetail {
 	d := &s.AITodo
 	if s.Browser.ModuleStageOnly {
 		d = &s.AITodoModule
 	}
-	return []documentSection{{ID: "popover", Title: galleryText(s.locale, "aiTodoExample"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: "todo-popover", Label: galleryText(c.Locale(), "aiTodoExample"), Code: d.snippet(c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(560).MinWidth(0).MinHeight(270).Padding(20).Gap(8).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Text.Alpha(.025)).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspace")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
-				ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspaceBody")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				ui.Box(c).Grow(1).MinHeight(140)
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1)
-					c.Key("todo")
-					checklist.TodoPopover(c, &d.popup, d.options(c.Locale()))
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "popover",
+			Title: galleryText(s.locale, "aiTodoExample"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MaxWidth(560).MinWidth(0).MinHeight(270).Padding(20).Gap(8).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Text.Alpha(.025)).Children(func() {
+					ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspace")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+					ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspaceBody")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					ui.Box(c).Grow(1).MinHeight(140)
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+						ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1)
+						c.Key("todo")
+						checklist.TodoPopover(c, &d.popup, d.options(c.Locale()))
+					})
 				})
-			})
-		}, Settings: func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				for _, setting := range []struct {
-					key   string
-					value *bool
-				}{{"aiTodoLoading", &d.loading}, {"aiTodoEmpty", &d.empty}, {"aiTodoLong", &d.long}} {
-					checkbox.Checkbox(c, setting.value, checkbox.Options{Label: galleryText(c.Locale(), setting.key)})
-				}
-			})
-			button.ActionGroup(c).Children(func() {
-				for _, action := range []struct {
-					key string
-					run func()
-				}{
-					{"aiTodoAdvance", func() { d.completed = min(5, d.completed+1) }},
-					{"aiTodoComplete", func() { d.completed = 5 }},
-					{"aiTodoReset", func() { d.completed = 1; d.loading, d.empty, d.long = false, false, false }},
-				} {
-					button.Button(c, galleryText(c.Locale(), action.key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(action.run)
-				}
-			})
-		}})
-	}}}
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(8).Children(func() {
+					for _, setting := range []struct {
+						key   string
+						value *bool
+					}{{"aiTodoLoading", &d.loading}, {"aiTodoEmpty", &d.empty}, {"aiTodoLong", &d.long}} {
+						checkbox.Checkbox(c, setting.value, checkbox.Options{Label: galleryText(c.Locale(), setting.key)})
+					}
+				})
+				button.ActionGroup(c).Children(func() {
+					for _, action := range []struct {
+						key string
+						run func()
+					}{
+						{"aiTodoAdvance", func() { d.completed = min(5, d.completed+1) }},
+						{"aiTodoComplete", func() { d.completed = 5 }},
+						{"aiTodoReset", func() { d.completed = 1; d.loading, d.empty, d.long = false, false, false }},
+					} {
+						button.Button(c, galleryText(c.Locale(), action.key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(action.run)
+					}
+				})
+			},
+		}},
+		Code: d.snippet(s.locale),
+	}
 }
 
 func todoCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 730, ID: "ai-todo-popover", Name: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), ShortName: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), Purpose: galleryText("zh-Hans", "catalog_ai_todo_popover_purpose"),
-		NavigationGroup: "AI 组件", NavigationModule: "AI 任务清单", Topic: "task-checklist", sourceFile: "todo.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.todoSections() },
+		NavigationGroup: "AI 组件", NavigationModule: "AI 任务清单", Topic: "task-checklist", Guide: "checklist", sourceFile: "todo.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.todoSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.todoSections() {
-				section.Body(c, d.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.todoSections(), d.ContentWidth)
 		},
 	}
 }

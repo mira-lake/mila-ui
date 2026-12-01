@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var speechBubbleIDs = []string{"speech-bubble-user", "speech-bubble-placement", "speech-bubble-long"}
@@ -163,31 +162,23 @@ func (s *State) speechBubblePreviewLines(index int) *float64 {
 	return lines
 }
 
-func (s *State) speechBubbleSections(index int) []documentSection {
-	return []documentSection{
-		{ID: "usage", Title: bubbleCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, bubbleCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-			root := ui.Column(c).FillWidth().MinWidth(0)
-			lines := s.speechBubblePreviewLines(index)
-			root.Children(func() {
-				o := documentExampleOptions{ID: speechBubbleIDs[index], Label: bubbleCopy(c.Locale(), "Usage"),
-					Code:    strings.Replace(speechBubbleSource(index, c.Locale()), "PreviewLines: 6", fmt.Sprintf("PreviewLines: %d", int(*lines)), 1),
-					Preview: func() { renderSpeechBubbleLines(c, index, false, int(*lines)) },
-				}
-				if index == 2 {
-					o.Settings = func() {
-						ui.Text(c, bubbleCopy(c.Locale(), "PreviewLines"))
-						slider.Slider(c, lines, 2, 12, slider.Options{Label: bubbleCopy(c.Locale(), "PreviewLines"), Step: 1})
-					}
-				}
-				s.documentExample(c, o)
-			})
+func (s *State) speechBubbleSections(index int) documentDetail {
+	lines := s.speechBubblePreviewLines(index)
+	var settings func(*ui.Context)
+	if index == 2 {
+		settings = func(c *ui.Context) {
+			ui.Text(c, bubbleCopy(c.Locale(), "PreviewLines"))
+			slider.Slider(c, lines, 2, 12, slider.Options{Label: bubbleCopy(c.Locale(), "PreviewLines"), Step: 1})
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:       "usage",
+			Title:    bubbleCopy(s.locale, "Usage"),
+			Preview:  func(c *ui.Context, _ float32) { renderSpeechBubbleLines(c, index, false, int(*lines)) },
+			Settings: settings,
 		}},
-		{ID: "contract", Title: bubbleCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, bubbleCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: strings.Replace(speechBubbleSource(index, s.locale), "PreviewLines: 6", fmt.Sprintf("PreviewLines: %d", int(*lines)), 1),
 	}
 }
 
@@ -195,16 +186,10 @@ func speechBubbleCatalogEntry(index int) CatalogEntry {
 	id := speechBubbleIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 392 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
-		NavigationGroup: "AI 组件", NavigationModule: "消息与过程", Category: "阅读与媒体", Topic: "speech-bubble", sourceFile: "speech_bubble.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.speechBubbleSections(index) },
+		NavigationGroup: "AI 组件", NavigationModule: "消息与过程", Category: "阅读与媒体", Topic: "speech-bubble", Guide: "speech-bubble", sourceFile: "speech_bubble.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.speechBubbleSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.speechBubbleSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.speechBubbleSections(index), d.ContentWidth)
 		},
 	}
 }

@@ -615,85 +615,66 @@ func actionClusterShortcut(show bool, key string) string {
 	return ""
 }
 
-func (s *State) actionClusterSections(index int) []documentSection {
+func (s *State) actionClusterSections(index int) documentDetail {
 	d := &s.ActionClusters.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.ActionClusters.Modules[index]
 	}
-	return []documentSection{
-		{
-			ID:    "usage",
-			Title: actionClusterCopy(s.locale, "Usage"),
-			Body: func(c *ui.Context, width float32) {
-				code := ""
-				if !s.Browser.ModuleStageOnly {
-					code = d.source(index)
-					descKey := [...]string{"FanDesc", "CornerDesc", "RailDesc"}[index]
-					ui.Text(c, actionClusterCopy(c.Locale(), descKey)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				}
-				var settings func()
-				if index == 0 {
-					settings = func() {
-						ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-							c.Key("ac-layout")
-							segmented.Segmented(c, &d.LayoutKey, []segmented.SegmentOption{
-								{ID: "fan-up", Label: actionClusterCopy(c.Locale(), "OptFanUp")},
-								{ID: "corner-tl", Label: actionClusterCopy(c.Locale(), "OptCornerTL")},
-								{ID: "line-down", Label: actionClusterCopy(c.Locale(), "OptLineDown")},
-								{ID: "line-left", Label: actionClusterCopy(c.Locale(), "OptLineLeft")},
-								{ID: "auto", Label: actionClusterCopy(c.Locale(), "OptAuto")},
-							}, segmented.Options{Label: actionClusterCopy(c.Locale(), "LayoutLabel"), Size: button.Small, ReduceMotion: d.ReduceMotion})
+	var settings func(*ui.Context)
+	if index == 0 {
+		settings = func(c *ui.Context) {
+			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+				c.Key("ac-layout")
+				segmented.Segmented(c, &d.LayoutKey, []segmented.SegmentOption{
+					{ID: "fan-up", Label: actionClusterCopy(c.Locale(), "OptFanUp")},
+					{ID: "corner-tl", Label: actionClusterCopy(c.Locale(), "OptCornerTL")},
+					{ID: "line-down", Label: actionClusterCopy(c.Locale(), "OptLineDown")},
+					{ID: "line-left", Label: actionClusterCopy(c.Locale(), "OptLineLeft")},
+					{ID: "auto", Label: actionClusterCopy(c.Locale(), "OptAuto")},
+				}, segmented.Options{Label: actionClusterCopy(c.Locale(), "LayoutLabel"), Size: button.Small, ReduceMotion: d.ReduceMotion})
 
-							c.Key("ac-size")
-							segmented.Segmented(c, &d.SizeKey, []segmented.SegmentOption{
-								{ID: "small", Label: "36"},
-								{ID: "medium", Label: "44"},
-								{ID: "large", Label: "52"},
-							}, segmented.Options{Label: actionClusterCopy(c.Locale(), "SizeLabel"), Size: button.Small, ReduceMotion: d.ReduceMotion})
+				c.Key("ac-size")
+				segmented.Segmented(c, &d.SizeKey, []segmented.SegmentOption{
+					{ID: "small", Label: "36"},
+					{ID: "medium", Label: "44"},
+					{ID: "large", Label: "52"},
+				}, segmented.Options{Label: actionClusterCopy(c.Locale(), "SizeLabel"), Size: button.Small, ReduceMotion: d.ReduceMotion})
 
-							c.Key("ac-shortcuts")
-							checkbox.Checkbox(c, &d.ShowShortcut, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptShortcuts")})
-							c.Key("ac-hover")
-							checkbox.Checkbox(c, &d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptHover")})
-							c.Key("ac-reduce")
-							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
-						})
-					}
-				} else if index == 2 {
-					settings = func() {
-						ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-							c.Key("ac-rail-hover")
-							checkbox.Checkbox(c, &d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptBotHover")})
-							c.Key("ac-rail-reduce")
-							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
-						})
-					}
+				c.Key("ac-shortcuts")
+				checkbox.Checkbox(c, &d.ShowShortcut, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptShortcuts")})
+				c.Key("ac-hover")
+				checkbox.Checkbox(c, &d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptHover")})
+				c.Key("ac-reduce")
+				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
+			})
+		}
+	} else if index == 2 {
+		settings = func(c *ui.Context) {
+			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+				c.Key("ac-rail-hover")
+				checkbox.Checkbox(c, &d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptBotHover")})
+				c.Key("ac-rail-reduce")
+				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
+			})
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:       "usage",
+			Title:    actionClusterCopy(s.locale, "Usage"),
+			Settings: settings,
+			Preview: func(c *ui.Context, width float32) {
+				switch index {
+				case 1:
+					renderActionClusterCorner(c, d)
+				case 2:
+					renderActionClusterRail(c, d, width)
+				default:
+					renderActionClusterFan(c, d)
 				}
-				s.documentExample(c, documentExampleOptions{
-					ID:       actionClusterIDs[index],
-					Label:    actionClusterCopy(c.Locale(), "Usage"),
-					Code:     code,
-					Settings: settings,
-					Preview: func() {
-						switch index {
-						case 1:
-							renderActionClusterCorner(c, d)
-						case 2:
-							renderActionClusterRail(c, d, width)
-						default:
-							renderActionClusterFan(c, d)
-						}
-					},
-				})
 			},
-		},
-		{
-			ID:    "contract",
-			Title: actionClusterCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, actionClusterCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		}},
+		Code: d.source(index),
 	}
 }
 
@@ -719,19 +700,14 @@ func actionClusterCatalogEntry(index int) CatalogEntry {
 		NavigationModule: "液态动作簇",
 		Category:         "基础与动作",
 		Topic:            "action-cluster",
+		Guide:            "action-cluster",
 		sourceFile:       "action_cluster.go",
 		Measure:          MeasureWide,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.actionClusterSections(index) },
+		sections:         func(s *State) documentDetail { return s.actionClusterSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.actionClusterSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.actionClusterSections(index), d.ContentWidth)
 		},
 	}
 }

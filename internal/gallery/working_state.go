@@ -145,49 +145,48 @@ func renderWorkingDefinitions(c *ui.Context) {
 	})
 }
 
-func (s *State) workingStateSections() []documentSection {
-	return []documentSection{
-		{ID: "execution", Title: stateCopy(s.locale, "Execution"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID:    "working-state-legend",
-				Label: stateCopy(c.Locale(), "Execution"),
-				Code:  "// Supply observed Execution; WorkingBar derives face, ink and wave cadence.\nworking.WorkingBar(c, working.WorkingBarOptions{\n    Visible:         true,\n    Execution:       observedExecution,\n    AnimateActivity: true,\n})",
-				Preview: func() {
-					renderWorkingStateDirectory(c, width)
-				},
-			})
-		}},
-		{ID: "connection", Title: stateCopy(s.locale, "Connection"), Body: func(c *ui.Context, width float32) {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-				ui.Column(c).FillWidth().MinWidth(0).Padding(4, 14).Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border).Background(c.Theme().Surface.Mix(c.Theme().Background, .55)).Children(func() {
-					renderWorkingStateItem(c, workingStateRow{
-						key: "Disconnected", exec: working.ExecutionWorking, disconnected: true, code: "Disconnected: true",
-					}, width, true)
+func (s *State) workingStateSections() documentDetail {
+	stages := []documentStage{{
+		ID:    "execution",
+		Title: stateCopy(s.locale, "Execution"),
+		Preview: func(c *ui.Context, width float32) {
+			renderWorkingStateDirectory(c, width)
+		},
+	}}
+	if !s.Browser.ModuleStageOnly {
+		stages = append(stages, documentStage{
+			ID:          "connection",
+			Title:       stateCopy(s.locale, "Connection"),
+			DirectStage: true,
+			Preview: func(c *ui.Context, width float32) {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).Padding(4, 14).Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border).Background(c.Theme().Surface.Mix(c.Theme().Background, .55)).Children(func() {
+						renderWorkingStateItem(c, workingStateRow{
+							key: "Disconnected", exec: working.ExecutionWorking, disconnected: true, code: "Disconnected: true",
+						}, width, true)
+					})
+					descriptions.Descriptions(c, descriptions.Options{Label: stateCopy(c.Locale(), "Connection"), Compact: true, LabelWidth: 116, Items: []descriptions.DescriptionItem{
+						{ID: "round", Label: stateCopy(c.Locale(), "Round"), Value: stateCopy(c.Locale(), "RoundMeaning"), Detail: stateCopy(c.Locale(), "RoundVisual")},
+					}})
 				})
-				descriptions.Descriptions(c, descriptions.Options{Label: stateCopy(c.Locale(), "Connection"), Compact: true, LabelWidth: 116, Items: []descriptions.DescriptionItem{
-					{ID: "round", Label: stateCopy(c.Locale(), "Round"), Value: stateCopy(c.Locale(), "RoundMeaning"), Detail: stateCopy(c.Locale(), "RoundVisual")},
-				}})
-			})
-		}},
-		{ID: "flow", Title: stateCopy(s.locale, "Flow"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, stateCopy(c.Locale(), "FlowExample")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			button.Button(c, stateCopy(c.Locale(), "OpenExample"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
-				s.Page, s.Mode = workingBarCatalogEntry(5).Index, ""
-			})
-		}},
+			},
+			Settings: func(c *ui.Context) {
+				button.Button(c, stateCopy(c.Locale(), "OpenExample"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+					s.Page, s.Mode = workingBarCatalogEntry(5).Index, ""
+				})
+			},
+		})
+	}
+	return documentDetail{
+		Stages: stages,
+		Code:   "// Supply observed Execution; WorkingBar derives face, ink and wave cadence.\nworking.WorkingBar(c, working.WorkingBarOptions{\n    Visible:         true,\n    Execution:       observedExecution,\n    AnimateActivity: true,\n})",
 	}
 }
 
 func workingStateCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 250, ID: workingStateID, Name: stateCopy("zh-Hans", "Name"), ShortName: stateCopy("zh-Hans", "Name"), Purpose: stateCopy("zh-Hans", "Purpose"), NavigationGroup: "视觉标准", NavigationModule: "状态定义", Category: "反馈与状态", Topic: "working-state", sourceFile: "working_state.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 250, ID: workingStateID, Name: stateCopy("zh-Hans", "Name"), ShortName: stateCopy("zh-Hans", "Name"), Purpose: stateCopy("zh-Hans", "Purpose"), NavigationGroup: "视觉标准", NavigationModule: "状态定义", Category: "反馈与状态", Topic: "working-state", Guide: "working", sourceFile: "working_state.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.workingStateSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.workingStateSections() },
+			s.renderDocumentDetail(c, s.workingStateSections(), size.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.workingStateSections() },
 	}
 }

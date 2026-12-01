@@ -571,116 +571,108 @@ dropzone.View(c, attachments, dropzone.Options{
 	})
 }
 
-func (s *State) dropzoneSections(index int) []documentSection {
+func (s *State) dropzoneSections(index int) documentDetail {
 	examples := &s.Dropzones.Forms
 	if s.Browser.ModuleStageOnly {
 		examples = &s.Dropzones.Modules
 	}
 	d := dropzoneExample(examples, index, false, s.locale)
-	return []documentSection{
-		{ID: "usage", Title: dropzoneFormCopy(s.locale, index, "Title"), Body: func(c *ui.Context, _ float32) {
-			locale := c.Locale()
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-				ui.Text(c, dropzoneFormCopy(locale, index, "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    dropzoneIDs[index],
-				Label: dropzoneFormCopy(locale, index, "Title"),
-				Code:  code,
-				Preview: func() {
-					s.renderDropzone(c, d)
-				},
-				Settings: func() {
-					c.Key("placement")
+	code := d.source()
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: dropzoneFormCopy(s.locale, index, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				s.renderDropzone(c, d)
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				c.Key("placement")
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					ui.Text(c, dropzoneCopy(locale, "PlacementLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					segmented.Segmented(c, &d.Placement, []segmented.SegmentOption{
+						{ID: "below", Label: dropzoneCopy(locale, "PlaceBelow")},
+						{ID: "inside", Label: dropzoneCopy(locale, "PlaceInside")},
+					}, segmented.Options{Label: dropzoneCopy(locale, "PlacementLabel"), Size: button.Small})
+				})
+
+				c.Key("delivery")
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					ui.Text(c, dropzoneCopy(locale, "DeliveryLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					segmented.Segmented(c, &d.Delivery, []segmented.SegmentOption{
+						{ID: "upload", Label: dropzoneCopy(locale, "DeliverUpload")},
+						{ID: "fail", Label: dropzoneCopy(locale, "DeliverFail")},
+						{ID: "local", Label: dropzoneCopy(locale, "DeliverLocal")},
+					}, segmented.Options{Label: dropzoneCopy(locale, "DeliveryLabel"), Size: button.Small})
+				})
+
+				if d.Folding {
+					c.Key("compact-at")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, dropzoneCopy(locale, "PlacementLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.Placement, []segmented.SegmentOption{
-							{ID: "below", Label: dropzoneCopy(locale, "PlaceBelow")},
-							{ID: "inside", Label: dropzoneCopy(locale, "PlaceInside")},
-						}, segmented.Options{Label: dropzoneCopy(locale, "PlacementLabel"), Size: button.Small})
+						ui.Text(c, dropzoneCopy(locale, "CompactAtLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c, &d.CompactAtChoice, []segmented.SegmentOption{
+							{ID: "1", Label: "1"},
+							{ID: "2", Label: "2"},
+							{ID: "3", Label: "3"},
+						}, segmented.Options{Label: dropzoneCopy(locale, "CompactAtLabel"), Size: button.Small})
 					})
 
-					c.Key("delivery")
+					c.Key("size-limit")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, dropzoneCopy(locale, "DeliveryLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.Delivery, []segmented.SegmentOption{
-							{ID: "upload", Label: dropzoneCopy(locale, "DeliverUpload")},
-							{ID: "fail", Label: dropzoneCopy(locale, "DeliverFail")},
-							{ID: "local", Label: dropzoneCopy(locale, "DeliverLocal")},
-						}, segmented.Options{Label: dropzoneCopy(locale, "DeliveryLabel"), Size: button.Small})
+						ui.Text(c, dropzoneCopy(locale, "SizeLimitLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c, &d.SizeLimitChoice, []segmented.SegmentOption{
+							{ID: "5mb", Label: "5 MB"},
+							{ID: "1mb", Label: "1 MB"},
+						}, segmented.Options{Label: dropzoneCopy(locale, "SizeLimitLabel"), Size: button.Small})
 					})
+				}
 
-					if d.Folding {
-						c.Key("compact-at")
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Text(c, dropzoneCopy(locale, "CompactAtLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-							segmented.Segmented(c, &d.CompactAtChoice, []segmented.SegmentOption{
-								{ID: "1", Label: "1"},
-								{ID: "2", Label: "2"},
-								{ID: "3", Label: "3"},
-							}, segmented.Options{Label: dropzoneCopy(locale, "CompactAtLabel"), Size: button.Small})
-						})
-
-						c.Key("size-limit")
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Text(c, dropzoneCopy(locale, "SizeLimitLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-							segmented.Segmented(c, &d.SizeLimitChoice, []segmented.SegmentOption{
-								{ID: "5mb", Label: "5 MB"},
-								{ID: "1mb", Label: "1 MB"},
-							}, segmented.Options{Label: dropzoneCopy(locale, "SizeLimitLabel"), Size: button.Small})
-						})
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					if !d.Folding {
+						checkbox.Checkbox(c, &d.SingleFile, checkbox.Options{Label: dropzoneCopy(locale, "SingleFile")})
 					}
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: dropzoneCopy(locale, "Reduced")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: dropzoneCopy(locale, "Disabled")})
+				})
 
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						if !d.Folding {
-							checkbox.Checkbox(c, &d.SingleFile, checkbox.Options{Label: dropzoneCopy(locale, "SingleFile")})
-						}
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: dropzoneCopy(locale, "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: dropzoneCopy(locale, "Disabled")})
+				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+					c.Key("dropzone-replace-kit")
+					button.Button(c, dropzoneCopy(locale, "ReplaceStarterKit"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Disabled(d.Disabled).OnClick(func() {
+						d.replaceWithStarterKit(locale)
 					})
-
-					ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-						c.Key("dropzone-replace-kit")
-						button.Button(c, dropzoneCopy(locale, "ReplaceStarterKit"), button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						}).Disabled(d.Disabled).OnClick(func() {
-							d.replaceWithStarterKit(locale)
-						})
-						c.Key("dropzone-clear")
-						button.Button(c, dropzoneCopy(locale, "ClearSelection"), button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						}).Disabled(d.Disabled).OnClick(func() {
-							d.clearSelection(locale)
-						})
+					c.Key("dropzone-clear")
+					button.Button(c, dropzoneCopy(locale, "ClearSelection"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Disabled(d.Disabled).OnClick(func() {
+						d.clearSelection(locale)
 					})
-				},
-				Feedback: func() {
-					summary := d.LastSummary
-					if summary == "" {
-						count := 0
-						if d.State != nil {
-							count = d.State.Len()
-						}
-						summary = dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": count})
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				locale := c.Locale()
+				summary := d.LastSummary
+				if summary == "" {
+					count := 0
+					if d.State != nil {
+						count = d.State.Len()
 					}
-					stored := dropzoneCopy(locale, "HostStoredNone")
-					if len(d.HostStored) > 0 {
-						stored = dropzoneCopy(locale, "HostStoredList", map[string]any{"files": strings.Join(d.HostStored, ", ")})
+					summary = dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": count})
+				}
+				stored := dropzoneCopy(locale, "HostStoredNone")
+				if len(d.HostStored) > 0 {
+					stored = dropzoneCopy(locale, "HostStoredList", map[string]any{"files": strings.Join(d.HostStored, ", ")})
+				}
+				ui.Column(c).FillWidth().Gap(4).Children(func() {
+					ui.Text(c, summary).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					if !d.Folding {
+						ui.Text(c, stored).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					}
-					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						ui.Text(c, summary).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						if !d.Folding {
-							ui.Text(c, stored).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						}
-					})
-				},
-			})
+				})
+			},
 		}},
-		{ID: "contract", Title: dropzoneCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, dropzoneCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
@@ -694,20 +686,14 @@ func dropzoneCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "文件投放区",
 		Category:         "输入与选择",
-		Topic:            "file-dropzone",
-		sourceFile:       "dropzone.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.dropzoneSections(index) },
+		Topic:            "file-dropzone", Guide: "dropzone",
+		sourceFile:  "dropzone.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.dropzoneSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.dropzoneSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.dropzoneSections(index), d.ContentWidth)
 		},
 	}
 }

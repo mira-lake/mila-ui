@@ -38,26 +38,32 @@ func (d *iconPickerExample) render(c *ui.Context) {
 		}()).MaxWidth(240)
 	})
 }
-func (s *State) iconPickerSections() []documentSection {
+func (s *State) iconPickerSections() documentDetail {
 	d := &s.IconPickers.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.IconPickers.Module
 	}
 	code := d.source()
-	return []documentSection{{ID: "usage", Title: iconPickerCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-		s.documentExample(c, documentExampleOptions{ID: "icon-picker", Label: iconPickerCopy(c.Locale(), "Title"), Code: code, Preview: func() { d.render(c) }, Settings: func() {
-			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Disabled")})
-				checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Compact")})
-			})
-		}})
-	}}}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: iconPickerCopy(s.locale, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				d.render(c)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Compact")})
+				})
+			},
+		}},
+		Code: code,
+	}
 }
 func iconPickerCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 462, ID: "icon-picker", Name: iconPickerCopy("zh-Hans", "Title"), ShortName: iconPickerCopy("zh-Hans", "Title"), Purpose: iconPickerCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "图标选择器", Category: "输入与选择", Topic: "icon-picker", sourceFile: "iconpicker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.iconPickerSections() }, render: func(s *State, c *ui.Context, d demoSize) {
-		for _, sec := range s.iconPickerSections() {
-			sec.Body(c, d.ContentWidth)
-		}
+	return CatalogEntry{Index: 462, ID: "icon-picker", Name: iconPickerCopy("zh-Hans", "Title"), ShortName: iconPickerCopy("zh-Hans", "Title"), Purpose: iconPickerCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "图标选择器", Category: "输入与选择", Topic: "icon-picker", Guide: "icon-picker", sourceFile: "iconpicker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.iconPickerSections() }, render: func(s *State, c *ui.Context, d demoSize) {
+		s.renderDocumentDetail(c, s.iconPickerSections(), d.ContentWidth)
 	}}
 }
 

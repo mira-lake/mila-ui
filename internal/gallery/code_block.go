@@ -234,20 +234,28 @@ ui.Column(c).FillWidth().Gap(24).Children(func() {
 	})
 }
 
-func (s *State) codeBlockSections(index int) []documentSection {
+func (s *State) codeBlockSections(index int) documentDetail {
 	var d *codeBlockDemo
 	if s.Browser.ModuleStageOnly {
 		d = s.CodeBlocks.module(index)
 	} else {
 		d = s.CodeBlocks.form(index, false)
 	}
-	return []documentSection{{ID: "usage", Title: codeBlockCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		r := d.reader(index)
-		opts := documentExampleOptions{ID: "usage", Label: codeBlockCopy(c.Locale(), "Usage"), Code: codeBlockCode(index, d),
-			Preview: func() {
+	r := d.reader(index)
+	var feedback func(*ui.Context)
+	if index == 4 && d.Unknown {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, codeBlockCopy(c.Locale(), "PlainFallback")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: codeBlockCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(720).Children(func() { renderCodeBlockWithStyle(c, index, d, s.codeStyle) })
 			},
-			Settings: func() {
+			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					if index != 10 {
 						checkbox.Checkbox(c, &r.Wrap, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Wrap")})
@@ -294,27 +302,19 @@ func (s *State) codeBlockSections(index int) []documentSection {
 					})
 				}
 			},
-		}
-		if index == 4 && d.Unknown {
-			opts.Feedback = func() {
-				ui.Text(c, codeBlockCopy(c.Locale(), "PlainFallback")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-			}
-		}
-		s.documentExample(c, opts)
-	}}, {ID: "contract", Title: codeBlockCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, codeBlockCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+			Feedback: feedback,
+		}},
+		Code: codeBlockCode(index, d),
+	}
 }
 
 func codeBlockCatalogEntry(index int) CatalogEntry {
 	id := codeBlockIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 316 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码展示", Category: "阅读与媒体", Topic: "code-block", sourceFile: "code_block.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 316 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码展示", Category: "阅读与媒体", Topic: "code-block", Guide: "code-block", sourceFile: "code_block.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.codeBlockSections(index) {
-				section.Body(c, d.ContentWidth)
-			}
-		}, sections: func(s *State) []documentSection { return s.codeBlockSections(index) }}
+			s.renderDocumentDetail(c, s.codeBlockSections(index), d.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.codeBlockSections(index) }}
 }
 
 func codeBlockFilename(language string) string {

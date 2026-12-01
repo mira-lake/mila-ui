@@ -183,38 +183,43 @@ terrain.ActivityTerrain(c, &chart, terrain.ActivityTerrainOptions{
 	})
 }
 
-func (s *State) terrainSections(index int) []documentSection {
+func (s *State) terrainSections(index int) documentDetail {
 	d := s.Terrains.form(index)
-	return []documentSection{{ID: "usage", Title: terrainCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		o := documentExampleOptions{ID: terrainIDs[index], Label: terrainCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() { renderTerrain(c, index, d) }, Settings: func() {
-			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: terrainCopy(c.Locale(), "ReduceMotion")})
-				if index == 3 {
-					for status, key := range []string{"Loaded", "Loading", "Error", "Zero"} {
-						button.Button(c, terrainCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status = status; d.adopt(index, c.Locale()) })
-					}
-				}
-			})
-		}}
-		if d.Chart.Selected != "" {
-			o.Feedback = func() {
-				ui.Text(c, terrainCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-			}
+	var feedback func(*ui.Context)
+	if d.Chart.Selected != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, terrainCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}
-		s.documentExample(c, o)
-	}}, {ID: "contract", Title: terrainCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, terrainCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: terrainCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderTerrain(c, index, d)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: terrainCopy(c.Locale(), "ReduceMotion")})
+					if index == 3 {
+						for status, key := range []string{"Loaded", "Loading", "Error", "Zero"} {
+							button.Button(c, terrainCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status = status; d.adopt(index, c.Locale()) })
+						}
+					}
+				})
+			},
+			Feedback: feedback,
+		}},
+		Code: d.source(index, s.locale),
+	}
 }
 
 func terrainCatalogEntry(index int) CatalogEntry {
 	id := terrainIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Topic: "activity-terrain", sourceFile: "activity_terrain.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.terrainSections(index) {
-			section.Body(c, size.ContentWidth)
-		}
-	}, sections: func(s *State) []documentSection { return s.terrainSections(index) }}
+	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Topic: "activity-terrain", Guide: "terrain", sourceFile: "activity_terrain.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.terrainSections(index), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.terrainSections(index) }}
 }
 
 func (d *terrainDemo) metricChoices(c *ui.Context, index int) {

@@ -938,18 +938,27 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 		t.Fatalf("offscreen Composer-07 accrued ticks (%d) while Composer-06 was visible", convTray.TurnTick)
 	}
 
-	// Return to Composer-07: hidden seconds must not catch up immediately, then 1 visible second ticks to 1.
+	// Return to Composer-07: hidden seconds must not catch up immediately, then 1 visible second ticks to +1.
+	doc.Scroll.Y = 0
+	tt.Frame()
+	tt.Frame()
+	ticksBeforeOffscreen := convTray.TurnTick
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if convTray.TurnTick != ticksBeforeOffscreen {
+		t.Fatalf("offscreen Composer-07 advanced from %d to %d", ticksBeforeOffscreen, convTray.TurnTick)
+	}
 	doc.Pending = composerConversationID
 	tt.Frame()
 	doc.Pending = ""
 	tt.Frame()
-	if convTray.TurnTick != 0 {
-		t.Fatalf("returning to Composer-07 caught up hidden seconds: tick=%d", convTray.TurnTick)
+	if convTray.TurnTick != ticksBeforeOffscreen {
+		t.Fatalf("returning to Composer-07 caught up hidden seconds: tick=%d want=%d", convTray.TurnTick, ticksBeforeOffscreen)
 	}
 	tt.Advance(1100 * time.Millisecond)
 	tt.Frame()
-	if convTray.TurnTick != 1 {
-		t.Fatalf("visible Composer-07 turn clock after 1s = %d, want 1", convTray.TurnTick)
+	if convTray.TurnTick != ticksBeforeOffscreen+1 {
+		t.Fatalf("visible Composer-07 turn clock after 1s = %d, want %d", convTray.TurnTick, ticksBeforeOffscreen+1)
 	}
 }
 

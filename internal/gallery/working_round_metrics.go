@@ -201,29 +201,23 @@ func (d *workingRoundMetricsDemo) source(locale string) string {
 	})
 }
 
-func (s *State) workingRoundMetricsSections() []documentSection {
+func (s *State) workingRoundMetricsSections() documentDetail {
 	d := &s.WorkingBars.RoundForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.WorkingBars.RoundModule
 	}
-	return []documentSection{
-		{ID: "usage", Title: roundMetricsCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, roundMetricsCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    workingRoundMetricsID,
-				Label: roundMetricsCopy(c.Locale(), "Title"),
-				Code:  d.source(c.Locale()),
-				Preview: func() {
-					renderWorkingRoundMetrics(c, d, false)
-				},
-				Settings: func() { d.settings(c) },
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: roundMetricsCopy(s.locale, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderWorkingRoundMetrics(c, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				d.settings(c)
+			},
 		}},
-		{ID: "contract", Title: workCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, roundMetricsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(s.locale),
 	}
 }
 
@@ -239,20 +233,14 @@ func workingRoundMetricsCatalogEntry() CatalogEntry {
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "工作状态条",
 		Category:         "Mila 专用组合",
-		Topic:            "working-bar",
-		sourceFile:       "working_round_metrics.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "working-bar", Guide: "working",
+		sourceFile:  "working_round_metrics.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.workingRoundMetricsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.workingRoundMetricsSections(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.workingRoundMetricsSections() },
+		sections: func(s *State) documentDetail { return s.workingRoundMetricsSections() },
 	}
 }

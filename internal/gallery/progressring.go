@@ -74,21 +74,22 @@ func renderProgressRingShowcase(c *ui.Context, d *progressRingDemo) {
 	})
 }
 
-func (s *State) progressRingSections() []documentSection {
+func (s *State) progressRingSections() documentDetail {
 	d := &s.ProgressRing
 	d.init()
-	return []documentSection{{ID: "segments", Title: galleryText(s.locale, "progressRingExample"), Body: func(c *ui.Context, width float32) {
-		active := 0
-		if d.inProgress && d.completed < d.total {
-			active = 1
-		}
-		code := fmt.Sprintf("progressring.Ring(c, progressring.Options{\n    Total: %d, Completed: %d, InProgress: %d,\n    Size: progressring.Large, Center: %q,\n    ReduceMotion: %t,\n})", d.total, d.completed, active, fmt.Sprint(d.completed), d.reduced)
-		s.documentExample(c, documentExampleOptions{
-			ID:      "progress-ring",
-			Label:   galleryText(c.Locale(), "progressRingExample"),
-			Code:    code,
-			Preview: func() { renderProgressRingShowcase(c, d) },
-			Settings: func() {
+	active := 0
+	if d.inProgress && d.completed < d.total {
+		active = 1
+	}
+	code := fmt.Sprintf("progressring.Ring(c, progressring.Options{\n    Total: %d, Completed: %d, InProgress: %d,\n    Size: progressring.Large, Center: %q,\n    ReduceMotion: %t,\n})", d.total, d.completed, active, fmt.Sprint(d.completed), d.reduced)
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "segments",
+			Title: galleryText(s.locale, "progressRingExample"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderProgressRingShowcase(c, d)
+			},
+			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 					button.Button(c, galleryText(c.Locale(), "progressRingAdvance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						d.completed = (d.completed + 1) % (d.total + 1)
@@ -107,8 +108,9 @@ func (s *State) progressRingSections() []documentSection {
 					checkbox.Checkbox(c, &d.reduced, checkbox.Options{Label: galleryText(c.Locale(), "progressRingReduced")})
 				})
 			},
-		})
-	}}}
+		}},
+		Code: code,
+	}
 }
 
 func progressRingCatalogEntry() CatalogEntry {
@@ -119,16 +121,14 @@ func progressRingCatalogEntry() CatalogEntry {
 		Purpose:          galleryText("zh-Hans", "catalog_progress_ring_purpose"),
 		NavigationGroup:  "基础控件",
 		NavigationModule: "进度环",
-		Topic:            "progress-ring",
-		sourceFile:       "progressring.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.progressRingSections() },
+		Topic:            "progress-ring", Guide: "progress-ring",
+		sourceFile:  "progressring.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.progressRingSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.progressRingSections() {
-				section.Body(c, d.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.progressRingSections(), d.ContentWidth)
 		},
 	}
 }

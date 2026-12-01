@@ -45,7 +45,8 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleStatus, "Update task, Completed"); !ok || !s.StatusIndicator.ReduceMotion {
 				t.Fatal("switching to English lost the translated status or reduced motion setting")
 			}
-			for _, section := range s.documentSections() {
+			detail, reading, isReading := s.activeDocumentContent()
+			for _, section := range documentOutline(detail, reading, isReading) {
 				if width < 1200 {
 					mustClick(t, tt, "On this page")
 				}

@@ -756,29 +756,24 @@ func (s *State) composerConversationOriginalSize(c *ui.Context) {
 	}
 }
 
-func (s *State) composerConversationSections() []documentSection {
+func (s *State) composerConversationSections() documentDetail {
 	d := &s.Composers.ConversationForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.ConversationModule
 	}
-	return []documentSection{{ID: "conversation", Title: galleryText(s.locale, "composerConversationTitle"), Body: func(c *ui.Context, _ float32) {
-		code := ""
-		if !s.Browser.ModuleStageOnly {
-			code = composerConversationSource
-		}
-		if s.ComponentsOnly && s.Mode == "" {
-			s.originalSizeAction(c, "composer-conversation-open")
-		}
-		s.documentExample(c, documentExampleOptions{
-			ID: composerConversationID, Label: galleryText(c.Locale(), "composerConversationTitle"),
-			Code: code,
-			Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:              "conversation",
+			Title:           galleryText(s.locale, "composerConversationTitle"),
+			OriginalSizeKey: "composer-conversation-open",
+			Preview: func(c *ui.Context, _ float32) {
 				c.Key("composer-conversation-inline")
 				stage := ui.Column(c).FillWidth().Height(conversationInlineHeight).Background(c.Theme().Background).Clip()
 				s.renderComposerConversation(c, d, stage, conversationInlineHeight, false)
 			},
-		})
-	}}}
+		}},
+		Code: composerConversationSource,
+	}
 }
 
 const composerConversationSource = `c.Key("conversation-composer")
@@ -819,11 +814,11 @@ func composerConversationCatalogEntry() CatalogEntry {
 		ShortName:       galleryText("zh-Hans", "composerConversationTitle"),
 		Purpose:         galleryText("zh-Hans", "catalog_composer_conversation_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 输入框", Category: "AI 输入",
-		Topic:      "composer",
+		Topic: "composer", Guide: "composer",
 		sourceFile: "composer_conversation.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.composerConversationSections() },
+		sections: func(s *State) documentDetail { return s.composerConversationSections() },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			s.composerConversationSections()[0].Body(c, size.ContentWidth)
+			s.renderDocumentDetail(c, s.composerConversationSections(), size.ContentWidth)
 		},
 	}
 }

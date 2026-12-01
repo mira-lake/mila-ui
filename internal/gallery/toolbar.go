@@ -668,43 +668,30 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 	})
 }
 
-func (s *State) toolbarSections(index int) []documentSection {
+func (s *State) toolbarSections(index int) documentDetail {
 	d := toolbarFormState(s, index)
-	return []documentSection{
-		{
+	return documentDetail{
+		Stages: []documentStage{{
 			ID:    "usage",
 			Title: toolbarCopy(s.locale, "Usage"),
-			Body: func(c *ui.Context, width float32) {
-				s.documentExample(c, documentExampleOptions{
-					ID:    "usage",
-					Label: toolbarCopy(c.Locale(), "Usage"),
-					Code:  toolbarCode(index, d, c.Locale()),
-					Preview: func() {
-						maxStage := min(float32(660), max(float32(180), width-16))
-						renderToolbarStage(c, index, d, maxStage)
-					},
-					Settings: func() {
-						locale := c.Locale()
-						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-							checkbox.Checkbox(c, &d.Small, checkbox.Options{Label: toolbarCopy(locale, "OptSmall")})
-							checkbox.Checkbox(c, &d.Chrome, checkbox.Options{Label: toolbarCopy(locale, "OptChrome")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: toolbarCopy(locale, "OptDisabled")})
-							checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: toolbarCopy(locale, "OptReduceMotion")})
-							if index == 2 {
-								checkbox.Checkbox(c, &d.HideSummary, checkbox.Options{Label: toolbarCopy(locale, "OptHideSummary")})
-							}
-						})
-					},
+			Preview: func(c *ui.Context, width float32) {
+				maxStage := min(float32(660), max(float32(180), width-16))
+				renderToolbarStage(c, index, d, maxStage)
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					checkbox.Checkbox(c, &d.Small, checkbox.Options{Label: toolbarCopy(locale, "OptSmall")})
+					checkbox.Checkbox(c, &d.Chrome, checkbox.Options{Label: toolbarCopy(locale, "OptChrome")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: toolbarCopy(locale, "OptDisabled")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: toolbarCopy(locale, "OptReduceMotion")})
+					if index == 2 {
+						checkbox.Checkbox(c, &d.HideSummary, checkbox.Options{Label: toolbarCopy(locale, "OptHideSummary")})
+					}
 				})
 			},
-		},
-		{
-			ID:    "contract",
-			Title: toolbarCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, toolbarCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		}},
+		Code: toolbarCode(index, d, s.locale),
 	}
 }
 
@@ -720,20 +707,14 @@ func toolbarCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "工具栏",
 		Category:         "导航",
-		Topic:            "toolbar",
-		sourceFile:       "toolbar.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.toolbarSections(index) },
+		Topic:            "toolbar", Guide: "toolbar",
+		sourceFile:  "toolbar.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.toolbarSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.toolbarSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.toolbarSections(index), d.ContentWidth)
 		},
 	}
 }

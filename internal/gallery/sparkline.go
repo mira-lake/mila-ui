@@ -757,82 +757,77 @@ func (d *sparklineDemo) source(index int, language string) string {
 	})
 }
 
-func (s *State) sparklineSections(index int) []documentSection {
+func (s *State) sparklineSections(index int) documentDetail {
 	d := &s.Sparklines.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Sparklines.Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: sparklineCopy(s.locale, "Usage"), Body: func(c *ui.Context, contentWidth float32) {
-			var feedback func()
-			if index != 1 {
-				feedback = func() {
-					lang := c.Locale()
-					receipt := sparklineCopy(lang, "ReceiptIdle")
-					if text := formatSparklineReceipt(lang, d.Inspected); text != "" {
-						receipt = sparklineCopy(lang, "InspectingPrefix") + text
-					} else if text := formatSparklineReceipt(lang, d.Activated); text != "" {
-						receipt = sparklineCopy(lang, "ActivatedPrefix") + text
-					}
-					ui.Text(c, receipt).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
-				}
+	var feedback func(*ui.Context)
+	if index != 1 {
+		feedback = func(c *ui.Context) {
+			lang := c.Locale()
+			receipt := sparklineCopy(lang, "ReceiptIdle")
+			if text := formatSparklineReceipt(lang, d.Inspected); text != "" {
+				receipt = sparklineCopy(lang, "InspectingPrefix") + text
+			} else if text := formatSparklineReceipt(lang, d.Activated); text != "" {
+				receipt = sparklineCopy(lang, "ActivatedPrefix") + text
 			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    sparklineIDs[index],
-				Label: sparklineCopy(c.Locale(), "Usage"),
-				Code:  d.source(index, c.Locale()),
-				Preview: func() {
-					renderSparkline(c, index, d, contentWidth)
-				},
-				Feedback: feedback,
-				Settings: func() {
-					lang := c.Locale()
-					ui.Column(c).FillWidth().Gap(12).Children(func() {
-						ui.Row(c).Wrap().Gap(12).Children(func() {
-							if index != 2 {
-								checkbox.Checkbox(c, &d.Area, checkbox.Options{Label: sparklineCopy(lang, "Area")})
-								checkbox.Checkbox(c, &d.IncludeZero, checkbox.Options{Label: sparklineCopy(lang, "IncludeZero")})
-							}
-							if index == 1 {
-								checkbox.Checkbox(c, &d.StaticRows, checkbox.Options{Label: sparklineCopy(lang, "StaticRows")})
-							} else {
-								checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: sparklineCopy(lang, "Missing")})
-							}
-							checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: sparklineCopy(lang, "Reduced")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: sparklineCopy(lang, "Disabled")})
-						})
+			ui.Text(c, receipt).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: sparklineCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, contentWidth float32) {
+				renderSparkline(c, index, d, contentWidth)
+			},
+			Settings: func(c *ui.Context) {
+				lang := c.Locale()
+				ui.Column(c).FillWidth().Gap(12).Children(func() {
+					ui.Row(c).Wrap().Gap(12).Children(func() {
+						if index != 2 {
+							checkbox.Checkbox(c, &d.Area, checkbox.Options{Label: sparklineCopy(lang, "Area")})
+							checkbox.Checkbox(c, &d.IncludeZero, checkbox.Options{Label: sparklineCopy(lang, "IncludeZero")})
+						}
+						if index == 1 {
+							checkbox.Checkbox(c, &d.StaticRows, checkbox.Options{Label: sparklineCopy(lang, "StaticRows")})
+						} else {
+							checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: sparklineCopy(lang, "Missing")})
+						}
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: sparklineCopy(lang, "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: sparklineCopy(lang, "Disabled")})
+					})
 
-						ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-							if index != 1 {
-								for st := range 4 {
-									if index == 2 && st == 2 {
-										continue
-									}
-									c.Key(fmt.Sprintf("spark-state-%d", st))
-									variant := button.Quiet
-									if d.DataState == st {
-										variant = button.Neutral
-									}
-									button.Button(c, sparklineCopy(lang, fmt.Sprintf("State%d", st)), button.Options{
-										Style: button.Style{Size: button.Small, Variant: variant},
-									}).OnClick(func() { d.DataState = st })
+					ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+						if index != 1 {
+							for st := range 4 {
+								if index == 2 && st == 2 {
+									continue
 								}
+								c.Key(fmt.Sprintf("spark-state-%d", st))
+								variant := button.Quiet
+								if d.DataState == st {
+									variant = button.Neutral
+								}
+								button.Button(c, sparklineCopy(lang, fmt.Sprintf("State%d", st)), button.Options{
+									Style: button.Style{Size: button.Small, Variant: variant},
+								}).OnClick(func() { d.DataState = st })
 							}
-							c.Key("push-sparkline")
-							button.Button(c, sparklineCopy(lang, "PushSample"), button.Options{
-								Style: button.Style{Size: button.Small},
-							}).OnClick(func() {
-								d.DataState = 0
-								d.Step++
-							})
+						}
+						c.Key("push-sparkline")
+						button.Button(c, sparklineCopy(lang, "PushSample"), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							d.DataState = 0
+							d.Step++
 						})
 					})
-				},
-			})
+				})
+			},
+			Feedback: feedback,
 		}},
-		{ID: "contract", Title: sparklineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, sparklineCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(index, s.locale),
 	}
 }
 
@@ -846,16 +841,14 @@ func sparklineCatalogEntry(index int) CatalogEntry {
 		Category:         "数据展示",
 		NavigationGroup:  "专业组件",
 		NavigationModule: "迷你趋势图",
-		Topic:            "sparkline",
-		sourceFile:       "sparkline.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.sparklineSections(index) },
+		Topic:            "sparkline", Guide: "sparkline",
+		sourceFile:  "sparkline.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.sparklineSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.sparklineSections(index) {
-				section.Body(c, size.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.sparklineSections(index), size.ContentWidth)
 		},
 	}
 }

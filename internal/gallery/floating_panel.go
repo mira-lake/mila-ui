@@ -795,34 +795,25 @@ floatingpanel.Panel(c, &model.Form, floatingpanel.PanelOptions{
 	})
 }
 
-func (s *State) floatingPanelSections(index int) []documentSection {
+func (s *State) floatingPanelSections(index int) documentDetail {
 	d := &s.FloatingPanels.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.FloatingPanels.Modules[index]
 	}
 	d.ensure(s.locale)
-	return []documentSection{
-		{
+	locale := s.locale
+	return documentDetail{
+		Stages: []documentStage{{
 			ID:    "usage",
 			Title: floatingPanelCopy(s.locale, fmt.Sprintf("Title%d", index)),
-			Body: func(c *ui.Context, width float32) {
-				locale := c.Locale()
-				s.documentExample(c, documentExampleOptions{
-					ID:       floatingPanelIDs[index],
-					Label:    floatingPanelCopy(locale, fmt.Sprintf("Title%d", index)),
-					Code:     floatingPanelCode(index, locale, d),
-					Preview:  func() { renderFloatingPanel(c, index, d, false) },
-					Settings: func() { floatingPanelSettings(c, d) },
-				})
+			Preview: func(c *ui.Context, _ float32) {
+				renderFloatingPanel(c, index, d, false)
 			},
-		},
-		{
-			ID:    "contract",
-			Title: floatingPanelCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, floatingPanelCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
+			Settings: func(c *ui.Context) {
+				floatingPanelSettings(c, d)
 			},
-		},
+		}},
+		Code: floatingPanelCode(index, locale, d),
 	}
 }
 
@@ -837,20 +828,14 @@ func floatingPanelCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "浮动面板",
 		Category:         "布局与容器",
-		Topic:            "floating-panel",
-		sourceFile:       "floating_panel.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.floatingPanelSections(index) },
+		Topic:            "floating-panel", Guide: "floating-panel",
+		sourceFile:  "floating_panel.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.floatingPanelSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.floatingPanelSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.floatingPanelSections(index), size.ContentWidth)
 		},
 	}
 }

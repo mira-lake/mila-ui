@@ -140,17 +140,17 @@ func (d *calendarDemo) source(index int, language string) string {
 		return prefix + "c.Key(\"date-range\")\ncalendar.DateRangePicker(c, &field, &value, calendar.DateRangePickerOptions{\n    " + common + " Clearable: true," + constraints + "\n    Months: 2," + presets + "\n})"
 	})
 }
-func (s *State) calendarSections(index int) []documentSection {
+func (s *State) calendarSections(index int) documentDetail {
 	d := &s.Calendars.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Calendars.Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: calCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, calCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			}
-			s.documentExample(c, documentExampleOptions{ID: calendarIDs[index], Label: calCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderCalendarForm(c, index, d) }, Settings: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   calCopy(s.locale, fmt.Sprintf("Title%d", index)),
+			Preview: func(c *ui.Context, _ float32) { renderCalendarForm(c, index, d) },
+			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
 					c.Key("disabled")
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: calCopy(c.Locale(), "Disabled")})
@@ -159,22 +159,9 @@ func (s *State) calendarSections(index int) []documentSection {
 					c.Key("current-shortcut")
 					checkbox.Checkbox(c, &d.ShowToday, checkbox.Options{Label: calCopy(c.Locale(), "CurrentShortcut")})
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: calCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, calCopy(c.Locale(), calContractKey(index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
-	}
-}
-
-func calContractKey(index int) string {
-	switch calMode(index) {
-	case calendar.CalendarQuarter:
-		return "ContractQuarter"
-	case calendar.CalendarYear:
-		return "ContractYear"
-	default:
-		return "Contract"
+		Code: d.source(index, s.locale),
 	}
 }
 func calendarCatalogEntry(index int) CatalogEntry {
@@ -185,14 +172,8 @@ func calendarCatalogEntry(index int) CatalogEntry {
 	if index >= 11 {
 		module = "日期范围"
 	}
-	return CatalogEntry{ID: calendarIDs[index], Index: 271 + index, Name: calCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: calCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: calCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "专业组件", NavigationModule: module, Category: "输入与选择", Topic: "calendar", sourceFile: "calendar.go", Measure: MeasureReading, LivePreview: index >= 3, frame: scrollFrame,
+	return CatalogEntry{ID: calendarIDs[index], Index: 271 + index, Name: calCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: calCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: calCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "专业组件", NavigationModule: module, Category: "输入与选择", Topic: "calendar", Guide: "calendar", sourceFile: "calendar.go", Measure: MeasureReading, LivePreview: index >= 3, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.calendarSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.calendarSections(index) }}
+			s.renderDocumentDetail(c, s.calendarSections(index), size.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.calendarSections(index) }}
 }

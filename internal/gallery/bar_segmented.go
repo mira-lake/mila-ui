@@ -456,37 +456,32 @@ func (d *barSegmentedDemo) source(index int, language string) string {
 	})
 }
 
-func (s *State) barSegmentedSections(index int) []documentSection {
+func (s *State) barSegmentedSections(index int) documentDetail {
 	d := &s.BarSegmented.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.BarSegmented.Modules[index]
 	}
 	d.init(index)
-	return []documentSection{
-		{ID: "usage", Title: barCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID:    barSegmentedIDs[index],
-				Label: barCopy(c.Locale(), "Usage"),
-				Code:  d.source(index, c.Locale()),
-				Preview: func() {
-					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Children(func() {
-						renderBarSegmented(c, index, d, false)
-					})
-				},
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.Horizontal, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Horizontal")})
-						checkbox.Checkbox(c, &d.ZeroDay, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "ZeroDay")})
-						checkbox.Checkbox(c, &d.Spike, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Spike")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
-					})
-				},
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: barCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Children(func() {
+					renderBarSegmented(c, index, d, false)
+				})
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(12).Children(func() {
+					checkbox.Checkbox(c, &d.Horizontal, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Horizontal")})
+					checkbox.Checkbox(c, &d.ZeroDay, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "ZeroDay")})
+					checkbox.Checkbox(c, &d.Spike, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Spike")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
+				})
+			},
 		}},
-		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, barSegmentedCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(index, s.locale),
 	}
 }
 
@@ -501,16 +496,14 @@ func barSegmentedCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "专业组件",
 		NavigationModule: "柱状图",
 		Category:         "数据展示",
-		Topic:            "bar-chart",
-		sourceFile:       "bar_segmented.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.barSegmentedSections(index) },
+		Topic:            "bar-chart", Guide: "bar-chart",
+		sourceFile:  "bar_segmented.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.barSegmentedSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.barSegmentedSections(index) {
-				section.Body(c, size.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.barSegmentedSections(index), size.ContentWidth)
 		},
 	}
 }

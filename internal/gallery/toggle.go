@@ -273,7 +273,7 @@ toggle.SwitchRow(c, &model.Values[1], toggle.SwitchRowOptions{
 	})
 }
 
-func (s *State) switchSections(index int) []documentSection {
+func (s *State) switchDetail(index int) documentDetail {
 	d := &s.Switches.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Switches.Modules[index]
@@ -283,32 +283,36 @@ func (s *State) switchSections(index int) []documentSection {
 		}
 		d = *slot
 	}
-	sections := []documentSection{
-		{ID: "usage", Title: galleryText(s.locale, "switchUsage"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "switchUsage"), Code: switchCode(index, d, c.Locale()), Preview: func() {
-				col := ui.Column(c).MaxWidth(480).MinWidth(0)
-				if index == 0 || index >= 6 {
-					col.FillWidth()
+	stages := []documentStage{{
+		ID:    "usage",
+		Title: galleryText(s.locale, "switchUsage"),
+		Preview: func(c *ui.Context, _ float32) {
+			col := ui.Column(c).MaxWidth(480).MinWidth(0)
+			if index == 0 || index >= 6 {
+				col.FillWidth()
+			}
+			col.Children(func() { renderSwitch(c, index, d, false) })
+		},
+		Settings: func(c *ui.Context) {
+			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "switchDisable")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "switchReduced")})
+				if index == 7 {
+					checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: galleryText(c.Locale(), "switchSimulateFailure")})
+					checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: galleryText(c.Locale(), "switchSimulateUnknown")})
 				}
-				col.Children(func() { renderSwitch(c, index, d, false) })
-			}, Settings: func() {
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "switchDisable")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "switchReduced")})
-					if index == 7 {
-						checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: galleryText(c.Locale(), "switchSimulateFailure")})
-						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: galleryText(c.Locale(), "switchSimulateUnknown")})
-					}
-				})
-			}})
-		}},
+			})
+		},
+	}}
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = switchCode(index, d, s.locale)
 	}
 	if index == 3 {
-		sections = append(sections, documentSection{ID: "icon-row", Title: galleryText(s.locale, "switchIconSectionTitle"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "switchIconSectionDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-			s.documentExample(c, documentExampleOptions{ID: "icon-row", Label: galleryText(c.Locale(), "switchIconSectionTitle"), Code: switchIconCode(d, c.Locale()), Preview: func() {
+		stages = append(stages, documentStage{
+			ID:    "icon-row",
+			Title: galleryText(s.locale, "switchIconSectionTitle"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() {
 					toggle.SwitchRow(c, &d.Values[1], toggle.SwitchRowOptions{
 						Icon:        icons.Bell(),
@@ -318,16 +322,14 @@ func (s *State) switchSections(index int) []documentSection {
 						Switch:      toggle.SwitchOptions{Label: galleryText(c.Locale(), "switchIconRowTitle"), Disabled: d.Disabled, ReduceMotion: d.Reduced},
 					})
 				})
-			}})
-		}})
-	}
-	return append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "switchContractTitle"), Body: func(c *ui.Context, width float32) {
-		key := "switchContract"
-		if index == 7 {
-			key = "switchAutoContract"
+			},
+		})
+		if !s.Browser.ModuleStageOnly {
+			iconSnippet := strings.TrimPrefix(switchIconCode(d, s.locale), "// Keep model.Values [5]bool in the caller, outside the view.\n")
+			code = "// State icon switch\n" + strings.TrimRight(code, "\n") + "\n\n// Icon switch row\n" + iconSnippet
 		}
-		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}})
+	}
+	return documentDetail{Stages: stages, Code: code}
 }
 func switchCatalogEntry(index int, id string) CatalogEntry {
 	group, module := "基础控件", "开关"
@@ -335,16 +337,10 @@ func switchCatalogEntry(index int, id string) CatalogEntry {
 		group, module = "工作台与场景", "设置开关"
 	}
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 121 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: "toggle", sourceFile: "toggle.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 121 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: "toggle", Guide: "toggle", sourceFile: "toggle.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.switchSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.switchDetail(index), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.switchSections(index) },
+		sections: func(s *State) documentDetail { return s.switchDetail(index) },
 	}
 }

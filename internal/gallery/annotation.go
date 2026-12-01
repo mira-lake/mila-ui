@@ -132,35 +132,37 @@ annotation.Review(c.Key("review"), &notes, document, annotation.ReviewOptions{
 	})
 }
 
-func (s *State) annotationSections(i int) []documentSection {
+func (s *State) annotationSections(i int) documentDetail {
 	d := s.Annotations.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
-	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "annotationUsage"), Body: func(c *ui.Context, width float32) {
-		inset := float32(0)
-		if width < 600 {
-			inset = 12
+	var feedback func(*ui.Context)
+	if d.Receipt != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.Receipt).Role(ui.RoleStatus)
 		}
-		s.documentExample(c, documentExampleOptions{ID: "usage", Inset: inset, Label: galleryText(c.Locale(), "annotationUsage"), Code: annotationUsage(d), Preview: func() { renderAnnotation(c, d, false) }, Settings: func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				button.Button(c.Key("reset"), galleryText(c.Locale(), "annotationReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
-				if i == 5 {
-					button.Button(c.Key("version"), galleryText(c.Locale(), "annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document = d.Next })
-				}
-			})
-		}, Feedback: func() {
-			ui.Text(c, galleryText(c.Locale(), "annotationContract")).FontSize(12).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			if d.Receipt != "" {
-				ui.Text(c, d.Receipt).Role(ui.RoleStatus)
-			}
-		}})
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   galleryText(s.locale, "annotationUsage"),
+			Preview: func(c *ui.Context, _ float32) { renderAnnotation(c, d, false) },
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(8).Children(func() {
+					button.Button(c.Key("reset"), galleryText(c.Locale(), "annotationReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
+					if i == 5 {
+						button.Button(c.Key("version"), galleryText(c.Locale(), "annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document = d.Next })
+					}
+				})
+			},
+			Feedback: feedback,
+		}},
+		Code: annotationUsage(d),
+	}
 }
 
 func annotationCatalogEntry(i int) CatalogEntry {
 	id := annotationIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 430 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文本批注", Category: "阅读与媒体", Topic: "text-annotation", sourceFile: "annotation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.annotationSections(i) {
-			section.Body(c, size.ContentWidth)
-		}
-	}, sections: func(s *State) []documentSection { return s.annotationSections(i) }}
+	return CatalogEntry{Index: 430 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文本批注", Category: "阅读与媒体", Topic: "text-annotation", Guide: "annotation", sourceFile: "annotation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.annotationSections(i), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.annotationSections(i) }}
 }

@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/split"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var resizableIDs = []string{"resizable-horizontal", "resizable-vertical", "resizable-percent", "resizable-three", "resizable-nested", "resizable-restore"}
@@ -113,7 +112,7 @@ split.SplitLayout(c, split.Options{
 	}
 }
 
-func (s *State) resizableSections(index int) []documentSection {
+func (s *State) resizableSections(index int) documentDetail {
 	d := &s.Layouts.Splits[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Layouts.ModuleSplits[index]
@@ -123,9 +122,11 @@ func (s *State) resizableSections(index int) []documentSection {
 		}
 		d = *slot
 	}
-	return []documentSection{
-		{ID: "usage", Title: layoutCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "usage", Label: layoutCopy(c.Locale(), "Usage"), Code: resizableCode(index, d), Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: layoutCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, width float32) {
 				stageWidth := width
 				if !s.Browser.ModuleStageOnly {
 					stageWidth -= 2*documentExampleInset + 2
@@ -134,7 +135,8 @@ func (s *State) resizableSections(index int) []documentSection {
 				ui.Box(c).Width(stageWidth).Height(300).MinWidth(0).Clip().Radius(6).Border(1, c.Theme().Border.Alpha(.5)).Children(func() {
 					renderResizable(c, index, d, stageWidth-2)
 				})
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				button.ActionGroup(c).Gap(8).Children(func() {
 					if index == 5 {
 						for mode, key := range []string{"Both", "OnlyA", "OnlyB"} {
@@ -147,20 +149,16 @@ func (s *State) resizableSections(index int) []documentSection {
 						*d = newResizableDemo(index)
 					})
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: layoutCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, layoutCopy(c.Locale(), "SplitContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: resizableCode(index, d),
 	}
 }
 
 func resizableCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 264 + index, ID: resizableIDs[index], Name: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: layoutCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "可调分栏", Category: "布局与容器", Topic: "split", sourceFile: "split_layout.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.resizableSections(index) },
+	return CatalogEntry{Index: 264 + index, ID: resizableIDs[index], Name: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: layoutCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "可调分栏", Category: "布局与容器", Topic: "split", Guide: "split", sourceFile: "split_layout.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.resizableSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.resizableSections(index) {
-				section.Body(c, d.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.resizableSections(index), d.ContentWidth)
 		}}
 }

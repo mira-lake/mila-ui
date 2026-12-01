@@ -222,44 +222,48 @@ func renderSearchResultsWithStyle(c *ui.Context, d *searchResultsDemo, width flo
 	c.OnShortcut(ui.Cmd, ui.KeyK, func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
 	commandpalette.Palette(c.Key("search-palette"), &d.Palette, nil, commandpalette.Options{OnSearch: func(query string) { d.Opened = nil; d.submit(d.Search.Begin(query), c.Now()); d.Search.FocusQuery(c) }})
 }
-func (s *State) searchResultsSections() []documentSection {
+func (s *State) searchResultsSections() documentDetail {
 	d := s.SearchResults.demo(s.Browser.ModuleStageOnly)
-	return []documentSection{{ID: "usage", Title: searchResultsCopy(s.locale, "Title"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: "search-results", Label: searchResultsCopy(c.Locale(), "Title"), Code: searchResultsUsage, Preview: func() {
-			stageWidth := width - 2
-			if !s.Browser.ModuleStageOnly {
-				stageWidth -= 2 * documentExampleInset
-			}
-			renderSearchResultsWithStyle(c, d, max(0, stageWidth), s.Reduced, s.codeStyle)
-		}, Settings: func() {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-				ui.Row(c).Gap(8).Wrap().Children(func() {
-					button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), "Width")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Narrow = !d.Narrow })
-					for _, phase := range []string{"Loading", "Partial", "Failed"} {
-						button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), phase)), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() {
-							d.Pending = nil
-							r := d.Search.Begin(d.Search.Query)
-							switch phase {
-							case "Partial":
-								rows := d.query(r.Query())
-								d.Search.Apply(r, searchresults.Batch{Results: rows[:min(2, len(rows))]})
-							case "Failed":
-								d.Search.Apply(r, searchresults.Batch{Error: searchResultsCopy(c.Locale(), "Failure")})
-							}
-						})
-					}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: searchResultsCopy(s.locale, "Title"),
+			Preview: func(c *ui.Context, width float32) {
+				stageWidth := width - 2
+				if !s.Browser.ModuleStageOnly {
+					stageWidth -= 2 * documentExampleInset
+				}
+				renderSearchResultsWithStyle(c, d, max(0, stageWidth), s.Reduced, s.codeStyle)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+					ui.Row(c).Gap(8).Wrap().Children(func() {
+						button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), "Width")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Narrow = !d.Narrow })
+						for _, phase := range []string{"Loading", "Partial", "Failed"} {
+							button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), phase)), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() {
+								d.Pending = nil
+								r := d.Search.Begin(d.Search.Query)
+								switch phase {
+								case "Partial":
+									rows := d.query(r.Query())
+									d.Search.Apply(r, searchresults.Batch{Results: rows[:min(2, len(rows))]})
+								case "Failed":
+									d.Search.Apply(r, searchresults.Batch{Error: searchResultsCopy(c.Locale(), "Failure")})
+								}
+							})
+						}
+					})
+					renderIconTintSection(c, "search-results-tint-section", &d.TintEdit, &d.IconTint)
 				})
-				renderIconTintSection(c, "search-results-tint-section", &d.TintEdit, &d.IconTint)
-			})
-		}})
-	}}}
+			},
+		}},
+		Code: searchResultsUsage,
+	}
 }
 func searchResultsCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 451, ID: "search-results", Name: searchResultsCopy("zh-Hans", "Title"), ShortName: searchResultsCopy("zh-Hans", "Title"), Purpose: searchResultsCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "搜索结果", Category: "布局与容器", Topic: "search-results", sourceFile: "search_results.go", Measure: MeasureWide, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.searchResultsSections() }, render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.searchResultsSections() {
-				section.Body(c, size.ContentWidth)
-			}
+	return CatalogEntry{Index: 451, ID: "search-results", Name: searchResultsCopy("zh-Hans", "Title"), ShortName: searchResultsCopy("zh-Hans", "Title"), Purpose: searchResultsCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "搜索结果", Category: "布局与容器", Topic: "search-results", Guide: "search-results", sourceFile: "search_results.go", Measure: MeasureWide, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.searchResultsSections() }, render: func(s *State, c *ui.Context, size demoSize) {
+			s.renderDocumentDetail(c, s.searchResultsSections(), size.ContentWidth)
 		},
 	}
 }

@@ -466,31 +466,25 @@ func renderNavSpotlightSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 	})
 }
 
-func (s *State) projectNavigationSettingsSections() []documentSection {
+func (s *State) projectNavigationSettingsSections() documentDetail {
 	d := &s.NavSettings.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.NavSettings.Module
 	}
-	return []documentSection{
-		{ID: "overview", Title: navSettingsCopy(s.locale, "SectionOverviewTitle"), Body: func(c *ui.Context, _ float32) {
-			d.init(c.Locale())
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = navWorkbenchSource(d)
-			}
-			openWB := func() { s.openNavCatalogCode("ProjectNavigation-04") }
-			s.documentExample(c, documentExampleOptions{
-				ID:    projectNavigationSettingsID,
-				Label: navSettingsCopy(c.Locale(), "Title"),
-				Code:  code,
-				Preview: func() {
-					renderNavSettingsOverview(c, d, openWB, false)
-				},
-			})
+	d.init(s.locale)
+	code := ""
+	code = navWorkbenchSource(d)
+	openWB := func() { s.openNavCatalogCode("ProjectNavigation-04") }
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "overview",
+			Title: navSettingsCopy(s.locale, "SectionOverviewTitle"),
+			Preview: func(c *ui.Context, _ float32) {
+				d.init(c.Locale())
+				renderNavSettingsOverview(c, d, openWB, false)
+			},
 		}},
-		{ID: "contract", Title: navSettingsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, navSettingsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
@@ -504,20 +498,14 @@ func projectNavigationSettingsCatalogEntry() CatalogEntry {
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "项目与会话导航",
 		Category:         "导航与菜单",
-		Topic:            "project-navigation-settings",
-		sourceFile:       "project_navigation_settings.go",
-		Measure:          MeasureWide,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "project-navigation-settings", Guide: "project-navigation",
+		sourceFile:  "project_navigation_settings.go",
+		Measure:     MeasureWide,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.projectNavigationSettingsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.projectNavigationSettingsSections(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.projectNavigationSettingsSections() },
+		sections: func(s *State) documentDetail { return s.projectNavigationSettingsSections() },
 	}
 }

@@ -305,7 +305,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 	})
 }
 
-func (s *State) tabsSections(index int) []documentSection {
+func (s *State) tabsSections(index int) documentDetail {
 	d := &s.Tabs.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Tabs.Modules[index]
@@ -315,39 +315,43 @@ func (s *State) tabsSections(index int) []documentSection {
 		}
 		d = *slot
 	}
-	return []documentSection{{ID: "usage", Title: tabsCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: tabsIDs[index], Label: tabsCopy(c.Locale(), "Usage"), Code: tabsCode(index, d, c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).Children(func() { renderTabs(c, index, d, false) })
-		}, Settings: func() {
-			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tabsCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(c, &d.DisableLast, checkbox.Options{Label: tabsCopy(c.Locale(), "DisableLast")})
-					if index == 6 || index == 7 {
-						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: tabsCopy(c.Locale(), "ReduceMotion")})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: tabsCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).Children(func() { renderTabs(c, index, d, false) })
+			},
+			Settings: func(c *ui.Context) {
+				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tabsCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.DisableLast, checkbox.Options{Label: tabsCopy(c.Locale(), "DisableLast")})
+						if index == 6 || index == 7 {
+							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: tabsCopy(c.Locale(), "ReduceMotion")})
+						}
+						if index == 7 {
+							checkbox.Checkbox(c, &d.CompareLine, checkbox.Options{Label: tabsCopy(c.Locale(), "CompareLine")})
+							checkbox.Checkbox(c, &d.CustomAccent, checkbox.Options{Label: tabsCopy(c.Locale(), "CustomAccent")})
+						}
+					})
+					if index == 5 {
+						ui.Row(c).Wrap().Gap(8).Children(func() {
+							button.Button(c, tabsCopy(c.Locale(), "MarkPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice = true })
+							button.Button(c, tabsCopy(c.Locale(), "OpenPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Selected = "plan"; d.Notice = false })
+							button.Button(c, tabsCopy(c.Locale(), "ClearNotice"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice = false })
+						})
 					}
-					if index == 7 {
-						checkbox.Checkbox(c, &d.CompareLine, checkbox.Options{Label: tabsCopy(c.Locale(), "CompareLine")})
-						checkbox.Checkbox(c, &d.CustomAccent, checkbox.Options{Label: tabsCopy(c.Locale(), "CustomAccent")})
+					if index == 6 {
+						ui.Row(c).Wrap().Gap(8).Children(func() {
+							button.Button(c, tabsCopy(c.Locale(), "ResetOrder"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.resetOrder(index) })
+						})
 					}
 				})
-				if index == 5 {
-					ui.Row(c).Wrap().Gap(8).Children(func() {
-						button.Button(c, tabsCopy(c.Locale(), "MarkPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice = true })
-						button.Button(c, tabsCopy(c.Locale(), "OpenPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Selected = "plan"; d.Notice = false })
-						button.Button(c, tabsCopy(c.Locale(), "ClearNotice"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice = false })
-					})
-				}
-				if index == 6 {
-					ui.Row(c).Wrap().Gap(8).Children(func() {
-						button.Button(c, tabsCopy(c.Locale(), "ResetOrder"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.resetOrder(index) })
-					})
-				}
-			})
-		}})
-	}}, {ID: "contract", Title: tabsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, tabsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+			},
+		}},
+		Code: tabsCode(index, d, s.locale),
+	}
 }
 
 func tabsCatalogEntry(index int, id string) CatalogEntry {
@@ -369,20 +373,14 @@ func tabsCatalogEntry(index int, id string) CatalogEntry {
 		NavigationModule: "标签页",
 		NavigationOrder:  navOrder,
 		Category:         "导航与组织",
-		Topic:            "tabs",
-		sourceFile:       "tabs.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "tabs", Guide: "tabs",
+		sourceFile:  "tabs.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.tabsSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.tabsSections(index), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.tabsSections(index) },
+		sections: func(s *State) documentDetail { return s.tabsSections(index) },
 	}
 }

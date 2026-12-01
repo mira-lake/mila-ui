@@ -232,61 +232,51 @@ colorpicker.ColorPicker(c, &pickerState, &accent, colorpicker.Options{
 	})
 }
 
-func (s *State) colorPickerSections() []documentSection {
+func (s *State) colorPickerSections() documentDetail {
 	d := &s.ColorPickers.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.ColorPickers.Module
 	}
 	d.ensureSeeded()
-	return []documentSection{
-		{ID: "usage", Title: colorPickerCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-				ui.Text(c, colorPickerCopy(c.Locale(), "Description")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-
-			s.documentExample(c, documentExampleOptions{
-				ID:    colorPickerID,
-				Label: colorPickerCopy(c.Locale(), "Title"),
-				Code:  code,
-				Preview: func() {
-					renderColorPicker(c, d)
-				},
-				Settings: func() {
-					c.Key("backdrop-setting")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, colorPickerCopy(c.Locale(), "BackdropLabel")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.Backdrop, []segmented.SegmentOption{
-							{ID: "paper", Label: colorPickerCopy(c.Locale(), "BackdropPaper")},
-							{ID: "dark", Label: colorPickerCopy(c.Locale(), "BackdropDark")},
-							{ID: "unknown", Label: colorPickerCopy(c.Locale(), "BackdropUnknown")},
-						}, segmented.Options{
-							Label:    colorPickerCopy(c.Locale(), "BackdropLabel"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
-						})
+	code := ""
+	code = d.source()
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: colorPickerCopy(s.locale, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderColorPicker(c, d)
+			},
+			Settings: func(c *ui.Context) {
+				c.Key("backdrop-setting")
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					ui.Text(c, colorPickerCopy(c.Locale(), "BackdropLabel")).
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					segmented.Segmented(c, &d.Backdrop, []segmented.SegmentOption{
+						{ID: "paper", Label: colorPickerCopy(c.Locale(), "BackdropPaper")},
+						{ID: "dark", Label: colorPickerCopy(c.Locale(), "BackdropDark")},
+						{ID: "unknown", Label: colorPickerCopy(c.Locale(), "BackdropUnknown")},
+					}, segmented.Options{
+						Label:    colorPickerCopy(c.Locale(), "BackdropLabel"),
+						Size:     button.Small,
+						OnChange: func(string) { c.After(0) },
 					})
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: colorPickerCopy(c.Locale(), "ReadOnly")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: colorPickerCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: colorPickerCopy(c.Locale(), "Disabled")})
-					})
-				},
-				Feedback: func() {
-					summary := fmt.Sprintf("%s · %d %s",
-						colorpicker.FormatColor(d.Color, d.State.Format),
-						len(d.Swatches),
-						colorPickerCopy(c.Locale(), "SwatchesSuffix"))
-					ui.Text(c, summary).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
-				},
-			})
+				})
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: colorPickerCopy(c.Locale(), "ReadOnly")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: colorPickerCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: colorPickerCopy(c.Locale(), "Disabled")})
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				summary := fmt.Sprintf("%s · %d %s",
+					colorpicker.FormatColor(d.Color, d.State.Format),
+					len(d.Swatches),
+					colorPickerCopy(c.Locale(), "SwatchesSuffix"))
+				ui.Text(c, summary).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			},
 		}},
-		{ID: "contract", Title: colorPickerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, colorPickerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
@@ -300,20 +290,14 @@ func colorPickerCatalogEntry() CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "颜色选择器",
 		Category:         "输入与选择",
-		Topic:            "color-picker",
-		sourceFile:       "colorpicker.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.colorPickerSections() },
+		Topic:            "color-picker", Guide: "color-picker",
+		sourceFile:  "colorpicker.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.colorPickerSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.colorPickerSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.colorPickerSections(), d.ContentWidth)
 		},
 	}
 }

@@ -652,29 +652,23 @@ func (d *turnChangesDemo) source(locale string) string {
 	})
 }
 
-func (s *State) turnChangesSections() []documentSection {
+func (s *State) turnChangesSections() documentDetail {
 	d := &s.TurnChanges.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.TurnChanges.Module
 	}
-	return []documentSection{
-		{ID: "usage", Title: turnChangesCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, turnChangesCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    turnChangesID,
-				Label: turnChangesCopy(c.Locale(), "Title"),
-				Code:  d.source(c.Locale()),
-				Preview: func() {
-					renderTurnChangesWithStyle(c, d, false, s.codeStyle)
-				},
-				Settings: func() { d.settings(c) },
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: turnChangesCopy(s.locale, "Title"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderTurnChangesWithStyle(c, d, false, s.codeStyle)
+			},
+			Settings: func(c *ui.Context) {
+				d.settings(c)
+			},
 		}},
-		{ID: "contract", Title: workCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, turnChangesCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(s.locale),
 	}
 }
 
@@ -690,20 +684,14 @@ func turnChangesCatalogEntry() CatalogEntry {
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "回合变更",
 		Category:         "Mila 专用组合",
-		Topic:            "turn-changes",
-		sourceFile:       "turn_changes.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "turn-changes", Guide: "turn-changes",
+		sourceFile:  "turn_changes.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.turnChangesSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.turnChangesSections(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.turnChangesSections() },
+		sections: func(s *State) documentDetail { return s.turnChangesSections() },
 	}
 }

@@ -55,11 +55,11 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 	saveDescriptionsEvidence(t, tt, "module-descriptions")
 	s.RestoreBrowserLocation("#components/Descriptions-07")
 	tt.Frame()
-	if !tt.HasText("复制代码") || !tt.HasText(descCopy("zh-Hans", "ContractTitle")) {
-		t.Fatal("detail lost matched usage")
+	if !tt.HasText("复制代码") || tt.HasText(descCopy("zh-Hans", "ContractTitle")) {
+		t.Fatal("detail did not match minimal layout")
 	}
 	tt.SetLocale("en")
-	for _, want := range []string{"Show related details in groups.", "Connection status", "Execution node", "Behavior"} {
+	for _, want := range []string{"Connection status", "Execution node"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing English descriptions text %q", want)
 		}
@@ -75,7 +75,7 @@ func TestGroupedDescriptionsPreviewCentersPaintedContentInBothLanguages(t *testi
 	s.RestoreBrowserLocation("#components/Descriptions-07")
 	var stage ui.Rect
 	documentStageProbe = func(id string, r ui.Rect) {
-		if id == "descriptions-grouped" {
+		if id == "usage" {
 			stage = r
 		}
 	}

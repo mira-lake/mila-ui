@@ -59,34 +59,37 @@ func descriptiveMenuCode(language string) string {
 	return b.String()
 }
 
-func (s *State) descriptiveMenuSections() []documentSection {
+func (s *State) descriptiveMenuSections() documentDetail {
 	d := &s.DescriptiveMenus.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.DescriptiveMenus.Module
 	}
-	return []documentSection{{ID: "usage", Title: menuCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: descriptiveMenuID, Label: menuCopy(c.Locale(), "Usage"), Code: d.code.get(c.Locale(), func() string { return descriptiveMenuCode(c.Locale()) }), Preview: func() {
-			renderDescriptiveMenu(c, d)
-		}, Feedback: func() {
-			for _, group := range descriptiveMenuGroups(c.Locale()) {
-				for _, entry := range group.Items {
-					if entry.ID == d.Last {
-						ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": entry.Label})).Role(ui.RoleStatus)
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: menuCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderDescriptiveMenu(c, d)
+			},
+			Feedback: func(c *ui.Context) {
+				for _, group := range descriptiveMenuGroups(c.Locale()) {
+					for _, entry := range group.Items {
+						if entry.ID == d.Last {
+							ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": entry.Label})).Role(ui.RoleStatus)
+						}
 					}
 				}
-			}
-		}})
-	}}}
+			},
+		}},
+		Code: d.code.get(s.locale, func() string { return descriptiveMenuCode(s.locale) }),
+	}
 }
 
 func descriptiveMenuCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 732, ID: descriptiveMenuID, Name: descriptiveMenuCopy("zh-Hans", "Title"), ShortName: descriptiveMenuCopy("zh-Hans", "Title"), Purpose: descriptiveMenuCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", sourceFile: "menu_descriptive.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 732, ID: descriptiveMenuID, Name: descriptiveMenuCopy("zh-Hans", "Title"), ShortName: descriptiveMenuCopy("zh-Hans", "Title"), Purpose: descriptiveMenuCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_descriptive.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.descriptiveMenuSections() {
-				c.Key(section.ID)
-				section.Body(c, size.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.descriptiveMenuSections(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.descriptiveMenuSections() },
+		sections: func(s *State) documentDetail { return s.descriptiveMenuSections() },
 	}
 }

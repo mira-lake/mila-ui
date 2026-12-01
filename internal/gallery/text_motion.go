@@ -493,34 +493,28 @@ motion.NumericText(c.Key("metric"), "1,284", 1284, motion.NumericOptions{
 	})
 }
 
-func (s *State) textMotionSections() []documentSection {
+func (s *State) textMotionSections() documentDetail {
 	d := &s.TextMotions.Forms[0]
 	if s.Browser.ModuleStageOnly {
 		d = &s.TextMotions.Modules[0]
 	}
-	return []documentSection{
-		{ID: "usage", Title: textMotionCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-				ui.Text(c, textMotionCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:      textMotionID,
-				Label:   textMotionCopy(c.Locale(), "Usage"),
-				Code:    code,
-				Preview: func() { renderTextMotion(c, d) },
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						c.Key("text-motion-reduce")
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: textMotionCopy(c.Locale(), "ReduceMotion")})
-					})
-				},
-			})
+	code := ""
+	code = d.source()
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: textMotionCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderTextMotion(c, d)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					c.Key("text-motion-reduce")
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: textMotionCopy(c.Locale(), "ReduceMotion")})
+				})
+			},
 		}},
-		{ID: "contract", Title: textMotionCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, textMotionCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
@@ -535,20 +529,14 @@ func textMotionCatalogEntry() CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "文本动效",
 		Category:         "反馈与状态",
-		Topic:            "text-motion",
-		sourceFile:       "text_motion.go",
-		Measure:          MeasureWide,
-		LivePreview:      true,
-		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.textMotionSections() },
+		Topic:            "text-motion", Guide: "text-motion",
+		sourceFile:  "text_motion.go",
+		Measure:     MeasureWide,
+		LivePreview: true,
+		frame:       scrollFrame,
+		sections:    func(s *State) documentDetail { return s.textMotionSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.textMotionSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.textMotionSections(), d.ContentWidth)
 		},
 	}
 }

@@ -16,11 +16,12 @@ func foundationColorSystemCatalogEntry() CatalogEntry {
 		NavigationModule: "设计基础",
 		Category:         "基础与动作",
 		Topic:            "foundation",
+		Guide:            "design-foundation",
 		sourceFile:       "design_foundation_system.go",
 		Measure:          MeasureWide,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.foundationColorSystemSections() },
+		readingSections:  func(s *State) []documentReadingSection { return s.foundationColorSystemSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			renderFoundationSections(c, s.foundationColorSystemSections(), d.ContentWidth)
 		},
@@ -38,11 +39,12 @@ func foundationScalesCatalogEntry() CatalogEntry {
 		NavigationModule: "设计基础",
 		Category:         "基础与动作",
 		Topic:            "foundation",
+		Guide:            "design-foundation",
 		sourceFile:       "design_foundation_system.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.foundationScalesSections() },
+		readingSections:  func(s *State) []documentReadingSection { return s.foundationScalesSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			renderFoundationSections(c, s.foundationScalesSections(), d.ContentWidth)
 		},
@@ -60,18 +62,19 @@ func foundationGovernanceCatalogEntry() CatalogEntry {
 		NavigationModule: "设计基础",
 		Category:         "基础与动作",
 		Topic:            "foundation",
+		Guide:            "design-foundation",
 		sourceFile:       "design_foundation_system.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.foundationGovernanceSections() },
+		readingSections:  func(s *State) []documentReadingSection { return s.foundationGovernanceSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			renderFoundationSections(c, s.foundationGovernanceSections(), d.ContentWidth)
 		},
 	}
 }
 
-func renderFoundationSections(c *ui.Context, sections []documentSection, width float32) {
+func renderFoundationSections(c *ui.Context, sections []documentReadingSection, width float32) {
 	for _, section := range sections {
 		c.Key(section.ID)
 		ui.Column(c).FillWidth().Gap(uitheme.SpaceControl).Children(func() {

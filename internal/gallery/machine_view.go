@@ -271,79 +271,73 @@ func renderMachineViewEmbeddedTab(c *ui.Context, d *machineViewDemo) {
 	})
 }
 
-func (s *State) machineViewSections() []documentSection {
+func (s *State) machineViewSections() documentDetail {
 	d := &s.MachineViews.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.MachineViews.Module
 	}
-	return []documentSection{
-		{
-			ID:    "usage",
-			Title: machineViewCopy(s.locale, "SectionExample"),
-			Body: func(c *ui.Context, _ float32) {
-				locale := c.Locale()
-				d.init(locale)
-				s.documentExample(c, documentExampleOptions{
-					ID:      machineViewID,
-					Label:   machineViewCopy(locale, "SectionExample"),
-					Code:    machineViewUsageCode(d),
-					Preview: func() { renderMachineViewShowcase(c, d) },
-					Settings: func() {
-						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-							ui.Row(c).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-								button.Button(c.Key("mv-collapse-all"), machineViewCopy(locale, "BtnCollapseAll"), button.Options{
-									Style: button.Style{Variant: button.Neutral, Size: button.Small},
-								}).OnClick(func() {
-									d.state.CollapseAll(d.machines)
-								})
-								button.Button(c.Key("mv-collapse-healthy"), machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
-									Style: button.Style{Variant: button.Neutral, Size: button.Small},
-								}).OnClick(func() {
-									d.state.CollapseHealthy(d.machines, nil)
-								})
-								button.Button(c.Key("mv-expand-all"), machineViewCopy(locale, "BtnExpandAll"), button.Options{
-									Style: button.Style{Variant: button.Neutral, Size: button.Small},
-								}).OnClick(func() {
-									d.state.ExpandAll(d.machines)
-								})
-								edgeBtnLabel := machineViewCopy(locale, "BtnEdgeIncident")
-								if d.edgeIncident {
-									edgeBtnLabel = machineViewCopy(locale, "BtnEdgeRecover")
-								}
-								button.Button(c.Key("mv-edge-toggle"), edgeBtnLabel, button.Options{
-									Style: button.Style{Variant: button.Quiet, Size: button.Small},
-								}).OnClick(func() {
-									d.edgeIncident = !d.edgeIncident
-									d.machines = buildMachineViewFixture(locale, d.edgeIncident)
-								})
-							})
-							ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-								checkbox.Checkbox(c, &d.BlockStyle, checkbox.Options{Label: machineViewCopy(locale, "OptBlockStyle")})
-								checkbox.Checkbox(c, &d.Flat, checkbox.Options{Label: machineViewCopy(locale, "OptFlat")})
-								checkbox.Checkbox(c, &d.HideHeader, checkbox.Options{Label: machineViewCopy(locale, "OptHideHeader")})
-								checkbox.Checkbox(c, &d.HideLegend, checkbox.Options{Label: machineViewCopy(locale, "OptHideLegend")})
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: machineViewCopy(locale, "OptReduceMotion")})
-							})
-						})
-					},
-				})
-			},
+	d.init(s.locale)
+	stages := []documentStage{{
+		ID:    "usage",
+		Title: machineViewCopy(s.locale, "SectionExample"),
+		Preview: func(c *ui.Context, _ float32) {
+			d.init(c.Locale())
+			renderMachineViewShowcase(c, d)
 		},
-		{
-			ID:    "embedded",
-			Title: machineViewCopy(s.locale, "SectionEmbedded"),
-			Body: func(c *ui.Context, _ float32) {
+		Settings: func(c *ui.Context) {
+			locale := c.Locale()
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+				ui.Row(c).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
+					button.Button(c.Key("mv-collapse-all"), machineViewCopy(locale, "BtnCollapseAll"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).OnClick(func() {
+						d.state.CollapseAll(d.machines)
+					})
+					button.Button(c.Key("mv-collapse-healthy"), machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).OnClick(func() {
+						d.state.CollapseHealthy(d.machines, nil)
+					})
+					button.Button(c.Key("mv-expand-all"), machineViewCopy(locale, "BtnExpandAll"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).OnClick(func() {
+						d.state.ExpandAll(d.machines)
+					})
+					edgeBtnLabel := machineViewCopy(locale, "BtnEdgeIncident")
+					if d.edgeIncident {
+						edgeBtnLabel = machineViewCopy(locale, "BtnEdgeRecover")
+					}
+					button.Button(c.Key("mv-edge-toggle"), edgeBtnLabel, button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).OnClick(func() {
+						d.edgeIncident = !d.edgeIncident
+						d.machines = buildMachineViewFixture(locale, d.edgeIncident)
+					})
+				})
+				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+					checkbox.Checkbox(c, &d.BlockStyle, checkbox.Options{Label: machineViewCopy(locale, "OptBlockStyle")})
+					checkbox.Checkbox(c, &d.Flat, checkbox.Options{Label: machineViewCopy(locale, "OptFlat")})
+					checkbox.Checkbox(c, &d.HideHeader, checkbox.Options{Label: machineViewCopy(locale, "OptHideHeader")})
+					checkbox.Checkbox(c, &d.HideLegend, checkbox.Options{Label: machineViewCopy(locale, "OptHideLegend")})
+					checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: machineViewCopy(locale, "OptReduceMotion")})
+				})
+			})
+		},
+	}}
+	if !s.Browser.ModuleStageOnly {
+		stages = append(stages, documentStage{
+			ID:          "embedded",
+			Title:       machineViewCopy(s.locale, "SectionEmbedded"),
+			DirectStage: true,
+			Preview: func(c *ui.Context, _ float32) {
 				d.init(c.Locale())
 				renderMachineViewEmbeddedTab(c, d)
 			},
-		},
-		{
-			ID:    "contract",
-			Title: machineViewCopy(s.locale, "SectionContract"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, machineViewCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		})
+	}
+	return documentDetail{
+		Stages: stages,
+		Code:   machineViewUsageCode(d),
 	}
 }
 
@@ -358,19 +352,14 @@ func machineViewCatalogEntry() CatalogEntry {
 		NavigationModule: "机器视图",
 		Category:         "反馈与状态",
 		Topic:            "machine-view",
+		Guide:            "machine-view",
 		sourceFile:       "machine_view.go",
 		Measure:          MeasureWide,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.machineViewSections() },
+		sections:         func(s *State) documentDetail { return s.machineViewSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.machineViewSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.machineViewSections(), d.ContentWidth)
 		},
 	}
 }

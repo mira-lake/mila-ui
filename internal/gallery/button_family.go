@@ -1,7 +1,9 @@
 package gallery
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -49,170 +51,249 @@ func buttonCatalogEntry(index int, id, name, purpose string) CatalogEntry {
 	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose,
 		NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作",
 		Topic:      "button",
+		Guide:      "button",
 		sourceFile: "button_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.buttonSections(id) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.buttonDetail(id), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.buttonSections(id) },
+		sections: func(s *State) documentDetail { return s.buttonDetail(id) },
 	}
 }
 
-func (s *State) buttonSpecimen(id, title, description, snippet string, preview func(*ui.Context, *buttonExample), settings bool) documentSection {
-	return documentSection{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
-		d := buttonExampleState(&s.ButtonFamily.Examples, id)
-		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, description).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
-		}
-		o := documentExampleOptions{ID: id, Label: title, Code: snippet, Preview: func() {
+func (s *State) buttonSpecimenStage(id, title string, preview func(*ui.Context, *buttonExample), settings bool) documentStage {
+	d := buttonExampleState(&s.ButtonFamily.Examples, id)
+	stage := documentStage{
+		ID:    id,
+		Title: title,
+		Preview: func(c *ui.Context, _ float32) {
 			uibutton.ActionGroup(c).Gap(12).Children(func() { preview(c, d) })
-		}}
-		if settings {
-			o.Settings = func() {
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
-				})
-			}
+		},
+	}
+	if settings {
+		stage.Settings = func(c *ui.Context) {
+			ui.Row(c).Wrap().Gap(16).Children(func() {
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+			})
 		}
-		if d.Last != "" {
-			o.Feedback = func() {
-				var args map[string]any
-				if d.LastActionKey != "" {
-					args = map[string]any{"action": galleryText(c.Locale(), d.LastActionKey)}
-				}
-				ui.Text(c, galleryText(c.Locale(), d.Last, args)).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5)
+	}
+	if d.Last != "" {
+		stage.Feedback = func(c *ui.Context) {
+			var args map[string]any
+			if d.LastActionKey != "" {
+				args = map[string]any{"action": galleryText(c.Locale(), d.LastActionKey)}
 			}
+			ui.Text(c, galleryText(c.Locale(), d.Last, args)).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5)
 		}
-		s.documentExample(c, o)
-	}}
+	}
+	return stage
 }
 
 func buttonStyle(d *buttonExample) uibutton.Style {
 	return uibutton.Style{Disabled: d.Disabled, ReduceMotion: d.Reduced}
 }
 
-func (s *State) buttonSections(kind string) []documentSection {
+func (s *State) buttonDetail(kind string) documentDetail {
 	if isUndoButton(kind) {
-		return s.undoButtonSections(kind)
+		return s.undoButtonDetail(kind)
 	}
 	if isActionButton(kind) {
-		return s.actionButtonSections(kind)
+		return s.actionButtonDetail(kind)
 	}
 	if slices.Contains(holdButtonIDs, kind) {
-		return s.holdButtonSections(kind)
+		return s.holdButtonDetail(kind)
 	}
-	spec := s.buttonSpecimen
-	var sections []documentSection
+	spec := s.buttonSpecimenStage
 	switch kind {
 	case "button":
-		sections = []documentSection{
-			spec("button-faces", galleryText(s.locale, "buttonSections01"), galleryText(s.locale, "buttonSections02"), buttonCode("faces", s.locale), renderButtonFaces, true),
-			spec("button-sizes", galleryText(s.locale, "buttonSections03"), galleryText(s.locale, "buttonSections04"), buttonCode("sizes", s.locale), renderButtonSizes, false),
-			spec("button-disabled", galleryText(s.locale, "buttonSections05"), galleryText(s.locale, "buttonSections06"), buttonCode("disabled", s.locale), func(c *ui.Context, d *buttonExample) {
-				uibutton.Button(c, galleryText(c.Locale(), "buttonSections07"), uibutton.Options{Style: uibutton.Style{Disabled: true}})
-			}, false),
+		return documentDetail{
+			Stages: []documentStage{
+				spec("button-faces", galleryText(s.locale, "buttonSections01"), renderButtonFaces, true),
+				spec("button-sizes", galleryText(s.locale, "buttonSections03"), renderButtonSizes, false),
+				spec("button-disabled", galleryText(s.locale, "buttonSections05"), func(c *ui.Context, d *buttonExample) {
+					uibutton.Button(c, galleryText(c.Locale(), "buttonSections07"), uibutton.Options{Style: uibutton.Style{Disabled: true}})
+				}, false),
+			},
+			Code: strings.Join([]string{
+				"// Variants\n" + buttonCode("faces", s.locale),
+				"// Sizes\n" + buttonCode("sizes", s.locale),
+				"// Disabled\n" + buttonCode("disabled", s.locale),
+			}, "\n\n"),
 		}
 	case "button-icon-text":
-		sections = []documentSection{
-			spec("button-leading", galleryText(s.locale, "buttonSections08"), galleryText(s.locale, "buttonSections09"), buttonCode("leading", s.locale), func(c *ui.Context, d *buttonExample) {
-				uibutton.Button(c, galleryText(c.Locale(), "buttonSections10"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Plus()}).OnClick(func() { d.Last = "buttonSections11" })
-			}, true),
-			spec("button-trailing", galleryText(s.locale, "buttonSections12"), galleryText(s.locale, "buttonSections13"), buttonCode("trailing", s.locale), func(c *ui.Context, d *buttonExample) {
-				uibutton.Button(c, galleryText(c.Locale(), "buttonSections14"), uibutton.Options{Style: buttonStyle(d), EndIcon: icons.ArrowRight()}).OnClick(func() { d.Last = "buttonSections15" })
-			}, true),
+		return documentDetail{
+			Stages: []documentStage{
+				spec("button-leading", galleryText(s.locale, "buttonSections08"), func(c *ui.Context, d *buttonExample) {
+					uibutton.Button(c, galleryText(c.Locale(), "buttonSections10"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Plus()}).OnClick(func() { d.Last = "buttonSections11" })
+				}, true),
+				spec("button-trailing", galleryText(s.locale, "buttonSections12"), func(c *ui.Context, d *buttonExample) {
+					uibutton.Button(c, galleryText(c.Locale(), "buttonSections14"), uibutton.Options{Style: buttonStyle(d), EndIcon: icons.ArrowRight()}).OnClick(func() { d.Last = "buttonSections15" })
+				}, true),
+			},
+			Code: "// Leading icon\n" + buttonCode("leading", s.locale) + "\n\n// Trailing icon\n" + buttonCode("trailing", s.locale),
 		}
 	case "button-icon":
-		sections = []documentSection{s.iconButtonSection()}
+		return s.iconButtonDetail()
 	case "button-toggle":
-		sections = []documentSection{
-			spec("button-fast", galleryText(s.locale, "buttonSections26"), galleryText(s.locale, "buttonSections27"), buttonCode("toggle", s.locale), func(c *ui.Context, d *buttonExample) {
-				uibutton.ToggleButton(c, &d.On, "Fast", uibutton.Options{Style: buttonStyle(d), Icon: icons.Zap()})
-			}, true),
-			spec("button-star", galleryText(s.locale, "buttonSections28"), galleryText(s.locale, "buttonSections29"), buttonCode("star", s.locale), func(c *ui.Context, d *buttonExample) {
-				style := buttonStyle(d)
-				style.IconOnly = true
-				uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections30"), uibutton.Options{Style: style, Icon: icons.Star()})
-			}, true),
+		return documentDetail{
+			Stages: []documentStage{
+				spec("button-fast", galleryText(s.locale, "buttonSections26"), func(c *ui.Context, d *buttonExample) {
+					uibutton.ToggleButton(c, &d.On, "Fast", uibutton.Options{Style: buttonStyle(d), Icon: icons.Zap()})
+				}, true),
+				spec("button-star", galleryText(s.locale, "buttonSections28"), func(c *ui.Context, d *buttonExample) {
+					style := buttonStyle(d)
+					style.IconOnly = true
+					uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections30"), uibutton.Options{Style: style, Icon: icons.Star()})
+				}, true),
+			},
+			Code: "// Text and icon toggle\n" + buttonCode("toggle", s.locale) + "\n\n// Icon-only toggle\n" + buttonCode("star", s.locale),
 		}
 	case "button-mode":
-		sections = []documentSection{
-			spec("button-plan-build", galleryText(s.locale, "buttonSections31"), galleryText(s.locale, "buttonSections32"), buttonCode("mode", s.locale), func(c *ui.Context, d *buttonExample) {
-				uibutton.ModeButton(c, &d.Build, uibutton.ButtonMode{Label: "Plan", Icon: icons.Lightbulb(), Variant: uibutton.Neutral}, uibutton.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: uibutton.Primary}, buttonStyle(d))
-			}, true),
+		return documentDetail{
+			Stages: []documentStage{
+				spec("button-plan-build", galleryText(s.locale, "buttonSections31"), func(c *ui.Context, d *buttonExample) {
+					uibutton.ModeButton(c, &d.Build, uibutton.ButtonMode{Label: "Plan", Icon: icons.Lightbulb(), Variant: uibutton.Neutral}, uibutton.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: uibutton.Primary}, buttonStyle(d))
+				}, true),
+			},
+			Code: buttonCode("mode", s.locale),
 		}
 	case "button-menu":
-		sections = []documentSection{
-			spec("button-menu-text", galleryText(s.locale, "buttonSections33"), galleryText(s.locale, "buttonSections34"), buttonCode("menu", s.locale), func(c *ui.Context, d *buttonExample) {
-				menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections35"), uibutton.Options{Style: buttonStyle(d)})
-				s.buttonMenu(c, menu, d)
-			}, true),
-			spec("button-menu-icon", galleryText(s.locale, "buttonSections36"), galleryText(s.locale, "buttonSections37"), buttonCode("icon-menu", s.locale), func(c *ui.Context, d *buttonExample) {
-				style := buttonStyle(d)
-				style.IconOnly = true
-				menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections38"), uibutton.Options{Style: style, Icon: icons.Ellipsis()})
-				s.buttonMenu(c, menu, d)
-			}, true),
+		iconMenuCode := strings.ReplaceAll(buttonCode("icon-menu", s.locale), "parts", "iconParts")
+		iconMenuCode = strings.ReplaceAll(iconMenuCode, "menuOpen", "iconMenuOpen")
+		iconMenuCode = strings.ReplaceAll(iconMenuCode, `"object-actions"`, `"more-actions"`)
+		return documentDetail{
+			Stages: []documentStage{
+				spec("button-menu-text", galleryText(s.locale, "buttonSections33"), func(c *ui.Context, d *buttonExample) {
+					menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections35"), uibutton.Options{Style: buttonStyle(d)})
+					s.buttonMenu(c, menu, d)
+				}, true),
+				spec("button-menu-icon", galleryText(s.locale, "buttonSections36"), func(c *ui.Context, d *buttonExample) {
+					style := buttonStyle(d)
+					style.IconOnly = true
+					menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections38"), uibutton.Options{Style: style, Icon: icons.Ellipsis()})
+					s.buttonMenu(c, menu, d)
+				}, true),
+			},
+			Code: "// Text menu button\n" + buttonCode("menu", s.locale) + "\n\n// Icon-only menu button\n" + iconMenuCode,
 		}
 	case "button-split":
-		sections = []documentSection{
-			spec("button-split-actions", galleryText(s.locale, "buttonSections39"), galleryText(s.locale, "buttonSections40"), buttonCode("split", s.locale), func(c *ui.Context, d *buttonExample) {
-				action, menu := uibutton.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonSections41"), galleryText(c.Locale(), "buttonSections42"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Download()})
-				action.OnClick(func() { d.Last, d.LastActionKey = "buttonSections43", "" })
-				menu.Popup(func(panel ui.Element) {
-					uimenu.StyleMenuPanel(c, panel).AttachTo(menu.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-					for i, key := range []string{"buttonSections44", "buttonSections45"} {
-						label := galleryText(c.Locale(), key)
-						c.Key(i)
-						uimenu.StyleMenuItem(c, menu.Item()).Label(label).Children(func() { ui.Text(c, label) }).OnClick(func() {
-							d.Last, d.LastActionKey = "buttonSections46", key
-						})
-					}
-				})
-			}, true),
+		return documentDetail{
+			Stages: []documentStage{
+				spec("button-split-actions", galleryText(s.locale, "buttonSections39"), func(c *ui.Context, d *buttonExample) {
+					action, menu := uibutton.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonSections41"), galleryText(c.Locale(), "buttonSections42"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Download()})
+					action.OnClick(func() { d.Last, d.LastActionKey = "buttonSections43", "" })
+					menu.Popup(func(panel ui.Element) {
+						uimenu.StyleMenuPanel(c, panel).AttachTo(menu.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+						for i, key := range []string{"buttonSections44", "buttonSections45"} {
+							label := galleryText(c.Locale(), key)
+							c.Key(i)
+							uimenu.StyleMenuItem(c, menu.Item()).Label(label).Children(func() { ui.Text(c, label) }).OnClick(func() {
+								d.Last, d.LastActionKey = "buttonSections46", key
+							})
+						}
+					})
+				}, true),
+			},
+			Code: buttonCode("split", s.locale),
 		}
 	case "button-loading":
-		sections = []documentSection{
-			s.loadingSpec("button-loading-text", galleryText(s.locale, "buttonSections48"), galleryText(s.locale, "buttonSections49"), "loading-text", nil, false),
-			s.loadingSpec("button-loading-replace", galleryText(s.locale, "buttonSections50"), galleryText(s.locale, "buttonSections51"), "loading-replace", icons.Download(), false),
-			s.loadingSpec("button-loading-icon", galleryText(s.locale, "buttonSections52"), galleryText(s.locale, "buttonSections53"), "loading-icon", icons.RefreshCw(), true),
+		dText := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-text")
+		dReplace := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-replace")
+		dIcon := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-icon")
+		var code string
+		if !s.Browser.ModuleStageOnly {
+			code = s.mergedLoadingButtonCode(dText, dReplace, dIcon, s.locale)
+		}
+		return documentDetail{
+			Stages: []documentStage{
+				s.loadingStage("button-loading-text", galleryText(s.locale, "buttonSections48"), nil, false),
+				s.loadingStage("button-loading-replace", galleryText(s.locale, "buttonSections50"), icons.Download(), false),
+				s.loadingStage("button-loading-icon", galleryText(s.locale, "buttonSections52"), icons.RefreshCw(), true),
+			},
+			Code: code,
 		}
 	case "button-motion":
-		sections = []documentSection{
-			spec("button-motion-icon", galleryText(s.locale, "buttonSections54"), galleryText(s.locale, "buttonSections55"), buttonCode("motion", s.locale), func(c *ui.Context, d *buttonExample) {
-				uibutton.Button(c, galleryText(c.Locale(), "buttonSections56"), uibutton.Options{Style: buttonStyle(d), Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
-			}, true),
-			spec("button-motion-toggle", galleryText(s.locale, "buttonSections57"), galleryText(s.locale, "buttonSections58"), buttonCode("motion-toggle", s.locale), func(c *ui.Context, d *buttonExample) {
-				angle := float32(0)
-				if d.On {
-					angle = 180
-				}
-				uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections59"), uibutton.Options{Style: buttonStyle(d), Icon: icons.ChevronDown(), IconAngle: angle})
-			}, true),
+		motionToggleCode := strings.ReplaceAll(buttonCode("motion-toggle", s.locale), "angle", "chevronAngle")
+		return documentDetail{
+			Stages: []documentStage{
+				spec("button-motion-icon", galleryText(s.locale, "buttonSections54"), func(c *ui.Context, d *buttonExample) {
+					uibutton.Button(c, galleryText(c.Locale(), "buttonSections56"), uibutton.Options{Style: buttonStyle(d), Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
+				}, true),
+				spec("button-motion-toggle", galleryText(s.locale, "buttonSections57"), func(c *ui.Context, d *buttonExample) {
+					angle := float32(0)
+					if d.On {
+						angle = 180
+					}
+					uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections59"), uibutton.Options{Style: buttonStyle(d), Icon: icons.ChevronDown(), IconAngle: angle})
+				}, true),
+			},
+			Code: "// Spin on click\n" + buttonCode("motion", s.locale) + "\n\n// Rotate on toggle\n" + motionToggleCode,
 		}
 	}
-	sections = append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "buttonSections60"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, buttonContract(kind, c.Locale())).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}})
-	sections = append(sections, documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-		rows := buttonAPI(kind, c.Locale())
-		for i, row := range rows {
-			item := ui.Column(c).FillWidth().Gap(6).Padding(12, 0)
-			if i < len(rows)-1 {
-				item.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4))
-			}
-			item.Children(func() {
-				ui.Text(c, row[0]).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
-				ui.Text(c, row[1]).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			})
-		}
-	}})
-	return sections
+	return documentDetail{}
+}
+
+func (s *State) mergedLoadingButtonCode(dText, dReplace, dIcon *buttonExample, language string) string {
+	submitLabel := galleryText(language, "loadingSpec01")
+	doneLabel := galleryText(language, "loadingSpecDone")
+	return fmt.Sprintf(`// Retain model.Due (time.Time) outside the view; zero means idle.
+// This gallery simulates 1.2 s of work; real hosts use their job's result.
+now := c.Now()
+busy := !model.Due.IsZero() && now.Before(model.Due)
+done := !model.Due.IsZero() && !busy
+if busy {
+    c.After(model.Due.Sub(now))
+}
+w, _ := c.MeasureText(0, ui.Span{Text: %q,
+    Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 500})
+
+// Text loading button
+textLabel := %q
+textOpts := button.Options{
+    Style: button.Style{Variant: button.Primary, Busy: busy,
+        Disabled: %t, ReduceMotion: %t},
+}
+if done {
+    textLabel, textOpts.EndIcon = %q, icons.Check()
+}
+c.Key("submit-text")
+button.LoadingButton(c, textLabel, textOpts).AlignSelf(ui.Start).
+    MinWidth(w + textOpts.Style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2).
+    OnClick(func() { model.Due = now.Add(1200 * time.Millisecond) })
+
+// Leading-icon loading button
+replaceLabel := %q
+replaceOpts := button.Options{
+    Icon: icons.Download(),
+    Style: button.Style{Variant: button.Primary, Busy: busy,
+        Disabled: %t, ReduceMotion: %t},
+}
+if done {
+    replaceLabel, replaceOpts.Icon = %q, icons.Check()
+}
+c.Key("submit-replace")
+button.LoadingButton(c, replaceLabel, replaceOpts).AlignSelf(ui.Start).
+    MinWidth(w + replaceOpts.Style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2).
+    OnClick(func() { model.Due = now.Add(1200 * time.Millisecond) })
+
+// Icon-only loading button
+iconLabel := %q
+iconOpts := button.Options{
+    Icon: icons.RefreshCw(),
+    Style: button.Style{Variant: button.Primary, IconOnly: true, Busy: busy,
+        Disabled: %t, ReduceMotion: %t},
+}
+if done {
+    iconLabel, iconOpts.Icon = %q, icons.Check()
+}
+c.Key("submit-icon")
+button.LoadingButton(c, iconLabel, iconOpts).AlignSelf(ui.Start).
+    OnClick(func() { model.Due = now.Add(1200 * time.Millisecond) })`,
+		doneLabel,
+		submitLabel, dText.Disabled, dText.Reduced, doneLabel,
+		submitLabel, dReplace.Disabled, dReplace.Reduced, doneLabel,
+		submitLabel, dIcon.Disabled, dIcon.Reduced, doneLabel,
+	)
 }
 
 func buttonAPI(kind string, lang ...string) [][2]string {
@@ -286,23 +367,21 @@ func (s *State) buttonMenu(c *ui.Context, menu ui.MenuParts, d *buttonExample) {
 	})
 }
 
-func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG, iconOnly bool) documentSection {
-	return documentSection{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
-		d := buttonExampleState(&s.ButtonFamily.Examples, id)
-		code := ""
-		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, description).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
-			code = loadingButtonCode(codeID, d, c.Locale())
-		}
-		s.documentExample(c, documentExampleOptions{ID: id, Label: title, Code: code, Preview: func() {
+func (s *State) loadingStage(id, title string, icon *ui.SVG, iconOnly bool) documentStage {
+	d := buttonExampleState(&s.ButtonFamily.Examples, id)
+	return documentStage{
+		ID:    id,
+		Title: title,
+		Preview: func(c *ui.Context, _ float32) {
 			renderLoadingButton(c, d, icon, iconOnly, s.stageActive(c))
-		}, Settings: func() {
+		},
+		Settings: func(c *ui.Context) {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
 				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
 				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "loadingSpec04")})
 			})
-		}})
-	}}
+		},
+	}
 }
 
 func buttonContract(kind string, lang ...string) string {

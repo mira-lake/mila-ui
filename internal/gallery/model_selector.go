@@ -180,114 +180,93 @@ composer.ExecutionPicker(c, &execState, composer.ExecutionOptions{
 })`
 }
 
-func (s *State) modelSelectorSessionSections() []documentSection {
+func (s *State) modelSelectorSessionSections() documentDetail {
 	d := &s.ModelSelectors.SessionForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.ModelSelectors.SessionModule
 	}
-	sections := make([]documentSection, 0, 2)
-
-	sections = append(sections, documentSection{
-		ID:    "usage",
-		Title: modelSelectorCopy(s.locale, "SessionActionTitle"),
-		Body: func(c *ui.Context, _ float32) {
-			locale := c.Locale()
-			d.seed()
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = modelSelectorSessionUsageSnippet()
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    modelSelectorSessionID,
-				Label: modelSelectorCopy(locale, "SessionTitle"),
-				Code:  code,
-				Preview: func() {
-					renderModelSelectorSession(c, d, false)
-				},
-				Settings: func() {
-					c.Key("exec-panel-layout")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.PanelWidthKey, []segmented.SegmentOption{
-							{ID: "wide", Label: composerToolbarCopy(locale, "ExecLayoutWide")},
-							{ID: "narrow", Label: composerToolbarCopy(locale, "ExecLayoutNarrow")},
-						}, segmented.Options{
-							Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
-						})
-					})
-
-					c.Key("exec-level-slot-mode")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerToolbarCopy(locale, "ExecLevelSlot")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.LevelSlotKey, []segmented.SegmentOption{
-							{ID: "default", Label: composerToolbarCopy(locale, "ExecLevelDefault")},
-							{ID: "custom", Label: composerToolbarCopy(locale, "ExecLevelCustom")},
-						}, segmented.Options{
-							Label:    composerToolbarCopy(locale, "ExecLevelSlot"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
-						})
-					})
-
-					c.Key("exec-quick-toggles")
-					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-						c.Key("toggle-perm-label")
-						button.Button(c, composerToolbarCopy(locale, "ExecShowPerm"), button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.ShowPermInTrigger = !d.ShowPermInTrigger
-						})
-						c.Key("preset-ultra-ultrafast")
-						button.Button(c, "Ultra + Ultrafast", button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.Provider = "codex"
-							d.Model = "gpt-6.2-sol"
-							d.Effort = "ultra"
-							d.Speed = "ultrafast"
-							d.Fast = true
-						})
-						c.Key("preset-ultra-fast")
-						button.Button(c, "Ultra + Fast", button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.Provider = "codex"
-							d.Model = "gpt-6.2-sol"
-							d.Effort = "ultra"
-							d.Speed = "fast"
-							d.Fast = true
-						})
-						c.Key("preset-opencode")
-						button.Button(c, "OpenCode (18)", button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.Provider = "opencode"
-						})
-					})
-				},
-				Feedback: func() {
-					ui.Text(c, d.feedback(c.Locale())).
-						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				},
-			})
-		},
-	})
-
-	if !s.Browser.ModuleStageOnly {
-		sections = append(sections, documentSection{
-			ID:    "contract",
-			Title: modelSelectorCopy(s.locale, "SessionContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, modelSelectorCopy(c.Locale(), "SessionContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
+	d.seed()
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: modelSelectorCopy(s.locale, "SessionActionTitle"),
+			Preview: func(c *ui.Context, _ float32) {
+				d.seed()
+				renderModelSelectorSession(c, d, false)
 			},
-		})
-	}
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				c.Key("exec-panel-layout")
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					segmented.Segmented(c, &d.PanelWidthKey, []segmented.SegmentOption{
+						{ID: "wide", Label: composerToolbarCopy(locale, "ExecLayoutWide")},
+						{ID: "narrow", Label: composerToolbarCopy(locale, "ExecLayoutNarrow")},
+					}, segmented.Options{
+						Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
+						Size:     button.Small,
+						OnChange: func(string) { c.After(0) },
+					})
+				})
 
-	return sections
+				c.Key("exec-level-slot-mode")
+				ui.Column(c).FillWidth().Gap(6).Children(func() {
+					ui.Text(c, composerToolbarCopy(locale, "ExecLevelSlot")).
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					segmented.Segmented(c, &d.LevelSlotKey, []segmented.SegmentOption{
+						{ID: "default", Label: composerToolbarCopy(locale, "ExecLevelDefault")},
+						{ID: "custom", Label: composerToolbarCopy(locale, "ExecLevelCustom")},
+					}, segmented.Options{
+						Label:    composerToolbarCopy(locale, "ExecLevelSlot"),
+						Size:     button.Small,
+						OnChange: func(string) { c.After(0) },
+					})
+				})
+
+				c.Key("exec-quick-toggles")
+				ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+					c.Key("toggle-perm-label")
+					button.Button(c, composerToolbarCopy(locale, "ExecShowPerm"), button.Options{
+						Style: button.Style{Size: button.Small},
+					}).OnClick(func() {
+						d.ShowPermInTrigger = !d.ShowPermInTrigger
+					})
+					c.Key("preset-ultra-ultrafast")
+					button.Button(c, "Ultra + Ultrafast", button.Options{
+						Style: button.Style{Size: button.Small},
+					}).OnClick(func() {
+						d.Provider = "codex"
+						d.Model = "gpt-6.2-sol"
+						d.Effort = "ultra"
+						d.Speed = "ultrafast"
+						d.Fast = true
+					})
+					c.Key("preset-ultra-fast")
+					button.Button(c, "Ultra + Fast", button.Options{
+						Style: button.Style{Size: button.Small},
+					}).OnClick(func() {
+						d.Provider = "codex"
+						d.Model = "gpt-6.2-sol"
+						d.Effort = "ultra"
+						d.Speed = "fast"
+						d.Fast = true
+					})
+					c.Key("preset-opencode")
+					button.Button(c, "OpenCode (18)", button.Options{
+						Style: button.Style{Size: button.Small},
+					}).OnClick(func() {
+						d.Provider = "opencode"
+					})
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				ui.Text(c, d.feedback(c.Locale())).
+					Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			},
+		}},
+		Code: modelSelectorSessionUsageSnippet(),
+	}
 }
 
 func modelSelectorSessionCatalogEntry() CatalogEntry {
@@ -301,19 +280,14 @@ func modelSelectorSessionCatalogEntry() CatalogEntry {
 		NavigationModule: "模型选择器",
 		Category:         "AI 输入",
 		Topic:            "composer",
+		Guide:            "model-selector",
 		sourceFile:       "model_selector.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.modelSelectorSessionSections() },
+		sections:         func(s *State) documentDetail { return s.modelSelectorSessionSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.modelSelectorSessionSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.modelSelectorSessionSections(), d.ContentWidth)
 		},
 	}
 }
@@ -329,19 +303,14 @@ func modelSelectorBasicCatalogEntry() CatalogEntry {
 		NavigationModule: "模型选择器",
 		Category:         "AI 输入",
 		Topic:            "slider",
+		Guide:            "model-selector",
 		sourceFile:       "model_selector.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.modelSelectorBasicSections() },
+		sections:         func(s *State) documentDetail { return s.modelSelectorBasicSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.modelSelectorBasicSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.modelSelectorBasicSections(), d.ContentWidth)
 		},
 	}
 }
@@ -357,19 +326,14 @@ func modelSelectorCodexCatalogEntry() CatalogEntry {
 		NavigationModule: "模型选择器",
 		Category:         "AI 输入",
 		Topic:            "slider",
+		Guide:            "model-selector",
 		sourceFile:       "model_selector.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.modelSelectorCodexSections() },
+		sections:         func(s *State) documentDetail { return s.modelSelectorCodexSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.modelSelectorCodexSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.modelSelectorCodexSections(), d.ContentWidth)
 		},
 	}
 }

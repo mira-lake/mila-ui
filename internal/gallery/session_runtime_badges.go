@@ -122,19 +122,27 @@ func sessionRuntimeSource(d *sessionRuntimeBadgesDemo) string {
 	})
 }
 
-func (s *State) sessionRuntimeBadgesSections() []documentSection {
+func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 	d := &s.SessionRuntimeBadges.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.SessionRuntimeBadges.Module
 	}
-	return []documentSection{
-		{ID: "usage", Title: sessionRuntimeCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID:      sessionRuntimeBadgesID,
-				Label:   sessionRuntimeCopy(c.Locale(), "Example"),
-				Code:    sessionRuntimeSource(d),
-				Preview: func() { renderSessionRuntimeBadges(c, d) },
-				Settings: func() {
+	d.init()
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = strings.Join([]string{
+			"// Combined session row badges\n" + sessionRuntimeSource(d),
+			"// Runtime kinds\nstatus.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAgent})\nstatus.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeCLI})\nstatus.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeExec})\nstatus.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: \"zsh\"})",
+			"// Worker and worktree badges\nstatus.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: activeWorkers, Tone: status.SessionWorkerActive})\nstatus.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: familyTotal, Tone: status.SessionWorkerFamily})\nstatus.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: \"feat/session-nav\"})",
+		}, "\n\n")
+	}
+	return documentDetail{
+		Stages: []documentStage{
+			{
+				ID:      "usage",
+				Title:   sessionRuntimeCopy(s.locale, "Example"),
+				Preview: func(c *ui.Context, _ float32) { renderSessionRuntimeBadges(c, d) },
+				Settings: func(c *ui.Context) {
 					locale := c.Locale()
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
@@ -186,14 +194,11 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 						ui.Text(c, sessionRuntimeCopy(locale, "TermRule")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					})
 				},
-			})
-		}},
-		{ID: "kinds", Title: sessionRuntimeCopy(s.locale, "KindsTitle"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID:    "session-runtime-kinds",
-				Label: sessionRuntimeCopy(c.Locale(), "KindsTitle"),
-				Code:  "status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAgent})\nstatus.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeCLI})\nstatus.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeExec})\nstatus.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: \"zsh\"})",
-				Preview: func() {
+			},
+			{
+				ID:    "kinds",
+				Title: sessionRuntimeCopy(s.locale, "KindsTitle"),
+				Preview: func(c *ui.Context, _ float32) {
 					ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 						for _, item := range []struct {
 							kind status.SessionRuntimeKind
@@ -228,14 +233,11 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 						})
 					})
 				},
-			})
-		}},
-		{ID: "badges", Title: sessionRuntimeCopy(s.locale, "BadgesTitle"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID:    "session-navigation-badges",
-				Label: sessionRuntimeCopy(c.Locale(), "BadgesTitle"),
-				Code:  "status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: activeWorkers, Tone: status.SessionWorkerActive})\nstatus.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: familyTotal, Tone: status.SessionWorkerFamily})\nstatus.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: \"feat/session-nav\"})",
-				Preview: func() {
+			},
+			{
+				ID:    "badges",
+				Title: sessionRuntimeCopy(s.locale, "BadgesTitle"),
+				Preview: func(c *ui.Context, _ float32) {
 					ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 						c.Key("worker-active")
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
@@ -260,11 +262,9 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 						})
 					})
 				},
-			})
-		}},
-		{ID: "contract", Title: sessionRuntimeCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, sessionRuntimeCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+			},
+		},
+		Code: code,
 	}
 }
 
@@ -279,19 +279,14 @@ func sessionRuntimeBadgesCatalogEntry() CatalogEntry {
 		NavigationModule: "会话状态",
 		Category:         "反馈与状态",
 		Topic:            "session-runtime-badges",
+		Guide:            "session-status",
 		sourceFile:       "session_runtime_badges.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.sessionRuntimeBadgesSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.sessionRuntimeBadgesDetail(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.sessionRuntimeBadgesSections() },
+		sections: func(s *State) documentDetail { return s.sessionRuntimeBadgesDetail() },
 	}
 }

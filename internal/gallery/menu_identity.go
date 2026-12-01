@@ -172,33 +172,37 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 	return b.String()
 }
 
-func (s *State) identityMenuSections(index int) []documentSection {
+func (s *State) identityMenuSections(index int) documentDetail {
 	d := &s.IdentityMenus.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.IdentityMenus.Modules[index]
 	}
-	return []documentSection{{ID: "usage", Title: menuCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: identityMenuIDs[index], Label: menuCopy(c.Locale(), "Usage"), Code: identityMenuCode(c.Locale(), index, d), Preview: func() {
-			ui.Column(c).FillWidth().MinHeight(100).Padding(12, 0).Justify(ui.Center).AlignItems(ui.Center).Children(func() { renderIdentityMenu(c, index, d) })
-		}, Settings: func() {
-			checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
-		}, Feedback: func() {
-			if d.Last != "" {
-				ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus)
-			}
-		}})
-	}}}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: menuCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MinHeight(100).Padding(12, 0).Justify(ui.Center).AlignItems(ui.Center).Children(func() { renderIdentityMenu(c, index, d) })
+			},
+			Settings: func(c *ui.Context) {
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
+			},
+			Feedback: func(c *ui.Context) {
+				if d.Last != "" {
+					ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus)
+				}
+			},
+		}},
+		Code: identityMenuCode(s.locale, index, d),
+	}
 }
 
 func identityMenuCatalogEntry(index int) CatalogEntry {
 	key := []string{"Team", "Account"}[index]
-	return CatalogEntry{Index: 733 + index, ID: identityMenuIDs[index], Name: identityMenuCopy("zh-Hans", key+"Title"), ShortName: identityMenuCopy("zh-Hans", key+"Title"), Purpose: identityMenuCopy("zh-Hans", key+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", sourceFile: "menu_identity.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 733 + index, ID: identityMenuIDs[index], Name: identityMenuCopy("zh-Hans", key+"Title"), ShortName: identityMenuCopy("zh-Hans", key+"Title"), Purpose: identityMenuCopy("zh-Hans", key+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_identity.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.identityMenuSections(index) {
-				c.Key(section.ID)
-				section.Body(c, size.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.identityMenuSections(index), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.identityMenuSections(index) },
+		sections: func(s *State) documentDetail { return s.identityMenuSections(index) },
 	}
 }

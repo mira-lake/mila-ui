@@ -165,9 +165,19 @@ func BenchmarkExpandableTextUsage(b *testing.B) {
 
 func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 	s := New()
-	s.Page = expandableTextCatalogEntry(0).Index
+	defer s.Close()
+	s.ComponentsOnly = true
+	entry := expandableTextCatalogEntry(0)
+	s.Page = entry.Index
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { s.expandableTextSections(0)[0].Body(c, 720) })
+		s.locale = c.Locale()
+		detail := s.expandableTextSections(0)
+		ui.Column(c).Fill().Children(func() {
+			s.renderDocumentDetail(c, detail, 720)
+			if !s.Browser.ModuleStageOnly {
+				s.renderDocumentFooter(c, entry, detail.Code)
+			}
+		})
 	}, 800, 1000)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -189,7 +199,10 @@ func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
-	if err := tt.Click("Copy code: Usage"); err != nil {
+	if err := tt.Click(galleryText("en", "codeAction", map[string]any{
+		"action":  galleryText("en", "documentCodeCopy"),
+		"example": entry.Code + " · Go",
+	})); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(tt.Clipboard(), "Duration: 600 * time.Millisecond") ||
@@ -207,6 +220,7 @@ func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 
 func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 	s := New()
+	defer s.Close()
 	for i, id := range expandableTextIDs {
 		e := expandableTextCatalogEntry(i)
 		if e.ID != id || expandableTextIndex(id) != i {
@@ -223,22 +237,19 @@ func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 	if expandableTextIndex("unrelated") != -1 {
 		t.Fatal("unknown family ID was claimed")
 	}
-	sections := s.expandableTextSections(0)
-	if len(sections) != 2 || sections[1].ID != "contract" {
-		t.Fatal("reading contract did not use shared section mechanism")
+	detail := s.expandableTextSections(0)
+	if len(detail.Stages) != 1 || detail.Stages[0].ID != "usage" || detail.Code == "" {
+		t.Fatalf("expected single typed stage with Go code, got %d stages", len(detail.Stages))
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
-			for _, sec := range sections {
-				c.Key(sec.ID)
-				sec.Body(c, 760)
-			}
+			s.renderDocumentDetail(c, detail, 760)
 		})
 	}, 800, 1200)
 	tt.SetLocale("en")
 	tt.Frame()
-	if !tt.HasText(galleryText("en", "etContract")) {
-		t.Fatal("detail lost reading contract")
+	if tt.HasText(galleryText("en", "etContract")) {
+		t.Fatal("minimal detail page should not render removed contract prose")
 	}
 	module := s.moduleSections("基础控件/长文本折叠")
 	if len(module) != 3 {

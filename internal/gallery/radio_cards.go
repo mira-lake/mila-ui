@@ -170,13 +170,16 @@ radiocard.AppearanceCards(c, &model.Mode, radiocard.AppearanceCardsOptions{
 	})
 }
 
-func (s *State) radioCardSections(index int) []documentSection {
+func (s *State) radioCardSections(index int) documentDetail {
 	d := &s.RadioCards.Forms[index]
-	return []documentSection{
-		{ID: "usage", Title: radioCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "usage", Label: radioCopy(c.Locale(), "Usage"), Code: radioCardCode(index, d, c.Locale()), Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: radioCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Children(func() { s.renderRadioCards(c, index, d, true) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: radioCopy(c.Locale(), "Disable")})
 					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: radioCopy(c.Locale(), "Reduced")})
@@ -184,15 +187,9 @@ func (s *State) radioCardSections(index int) []documentSection {
 						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: radioCopy(c.Locale(), "Reverse")})
 					}
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: radioCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			key := "Contract"
-			if index == 6 {
-				key = "ThemeContract"
-			}
-			ui.Text(c, radioCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: radioCardCode(index, d, s.locale),
 	}
 }
 func radioCardCatalogEntry(index int) CatalogEntry {
@@ -201,14 +198,8 @@ func radioCardCatalogEntry(index int) CatalogEntry {
 	if index == 6 {
 		group, module = "工作台与场景", "外观设置"
 	}
-	return CatalogEntry{Index: 231 + index, ID: id, Name: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: radioCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: "radio-cards", sourceFile: "radio_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 231 + index, ID: id, Name: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: radioCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: "radio-cards", Guide: "radio-cards", sourceFile: "radio_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.radioCardSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.radioCardSections(index) }}
+			s.renderDocumentDetail(c, s.radioCardSections(index), d.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.radioCardSections(index) }}
 }

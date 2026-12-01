@@ -695,103 +695,93 @@ hovercard.HoverCard(c, chip, hovercard.Options{
 	}
 }
 
-func (s *State) hoverCardSections(index int) []documentSection {
+func (s *State) hoverCardSections(index int) documentDetail {
 	d := &s.HoverCards.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.HoverCards.Modules[index]
 	}
 	d.ensureSeeded()
-	id := hoverCardIDs[index]
-
-	return []documentSection{
-		{ID: "usage", Title: hoverCardCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
+	key := hoverCardCodeKey{Locale: s.locale, Placement: d.Placement, Disabled: d.Disabled, Reduced: d.Reduced}
+	code := d.code.get(key, func() string {
+		return hoverCardSource(index, s.locale, key)
+	})
+	var feedback func(*ui.Context)
+	if index == 0 {
+		feedback = func(c *ui.Context) {
 			locale := c.Locale()
-			key := hoverCardCodeKey{Locale: locale, Placement: d.Placement, Disabled: d.Disabled, Reduced: d.Reduced}
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.code.get(key, func() string {
-					return hoverCardSource(index, locale, key)
+			t := c.Theme()
+			pal := theme.TokensOf(c)
+			msg := hoverCardCopy(locale, "FeedbackIdle")
+			active := d.LastOpened != ""
+			if active {
+				msg = hoverCardCopy(locale, "FeedbackOpened", map[string]any{
+					"target": d.LastOpened,
+					"count":  d.Activations,
 				})
-				ui.Text(c, hoverCardCopy(locale, fmt.Sprintf("Desc%d", index))).
-					FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
-
-			opts := documentExampleOptions{
-				ID:    id,
-				Label: hoverCardCopy(locale, "Usage"),
-				Code:  code,
-				Preview: func() {
-					// The browser retains the detail under a hidden parent.
-					// Unmount its triggers so their preview scope can release.
-					if s.Mode != "" && !s.Browser.ModuleStageOnly {
-						return
-					}
-					switch index {
-					case 1:
-						renderHoverCardHandoff(c, d)
-					case 2:
-						renderHoverCardPlacement(c, d)
-					default:
-						renderHoverCardInline(c, d)
-					}
-				},
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: hoverCardCopy(locale, "Reduced")})
-						if index == 0 {
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: hoverCardCopy(locale, "Disabled")})
-						}
-					})
-				},
-			}
-			if index == 0 {
-				opts.Feedback = func() {
-					t := c.Theme()
-					pal := theme.TokensOf(c)
-					msg := hoverCardCopy(locale, "FeedbackIdle")
-					active := d.LastOpened != ""
-					if active {
-						msg = hoverCardCopy(locale, "FeedbackOpened", map[string]any{
-							"target": d.LastOpened,
-							"count":  d.Activations,
-						})
-					}
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						if active {
-							ui.Icon(c, icons.Must("circle-check")).Size(13, 13).TextColor(t.Success)
-						}
-						col := t.TextMuted
-						if active {
-							col = pal.Text.Secondary
-						}
-						ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(col)
-					})
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				if active {
+					ui.Icon(c, icons.Must("circle-check")).Size(13, 13).TextColor(t.Success)
 				}
-			} else if index == 1 {
-				opts.Feedback = func() {
-					t := c.Theme()
-					pal := theme.TokensOf(c)
-					activeID := d.Scope.ActiveID()
-					activeLabel := activeID
-					if activeLabel == "" {
-						activeLabel = hoverCardCopy(locale, "ListNone")
-					}
-					msg := hoverCardCopy(locale, "ListFeedback", map[string]any{
-						"selected": d.Selected,
-						"active":   activeLabel,
-					})
-					col := t.TextMuted
-					if activeID != "" {
-						col = pal.Text.Secondary
-					}
-					ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(col)
+				col := t.TextMuted
+				if active {
+					col = pal.Text.Secondary
 				}
+				ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(col)
+			})
+		}
+	} else if index == 1 {
+		feedback = func(c *ui.Context) {
+			locale := c.Locale()
+			t := c.Theme()
+			pal := theme.TokensOf(c)
+			activeID := d.Scope.ActiveID()
+			activeLabel := activeID
+			if activeLabel == "" {
+				activeLabel = hoverCardCopy(locale, "ListNone")
 			}
-			s.documentExample(c, opts)
+			msg := hoverCardCopy(locale, "ListFeedback", map[string]any{
+				"selected": d.Selected,
+				"active":   activeLabel,
+			})
+			col := t.TextMuted
+			if activeID != "" {
+				col = pal.Text.Secondary
+			}
+			ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(col)
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: hoverCardCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				// The browser retains the detail under a hidden parent.
+				// Unmount its triggers so their preview scope can release.
+				if s.Mode != "" && !s.Browser.ModuleStageOnly {
+					return
+				}
+				switch index {
+				case 1:
+					renderHoverCardHandoff(c, d)
+				case 2:
+					renderHoverCardPlacement(c, d)
+				default:
+					renderHoverCardInline(c, d)
+				}
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: hoverCardCopy(locale, "Reduced")})
+					if index == 0 {
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: hoverCardCopy(locale, "Disabled")})
+					}
+				})
+			},
+			Feedback: feedback,
 		}},
-		{ID: "contract", Title: hoverCardCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, hoverCardCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 
@@ -808,19 +798,14 @@ func hoverCardCatalogEntry(index int) CatalogEntry {
 		NavigationModule: "悬浮卡片",
 		Category:         "反馈与状态",
 		Topic:            "hover-card",
+		Guide:            "hover-card",
 		sourceFile:       "hover_card.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.hoverCardSections(index) },
+		sections:         func(s *State) documentDetail { return s.hoverCardSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.hoverCardSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.hoverCardSections(index), d.ContentWidth)
 		},
 	}
 }

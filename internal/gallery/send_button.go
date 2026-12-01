@@ -230,47 +230,43 @@ func renderSendButtonVariants(c *ui.Context, d *sendButtonDemo) {
 	})
 }
 
-func (s *State) sendButtonSections() []documentSection {
+func (s *State) sendButtonDetail() documentDetail {
 	d := &s.SendButtons.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.SendButtons.Module
 	}
-	return []documentSection{
-		{ID: "send-button-example", Title: sendButtonCopy(s.locale, "ExampleTitle"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, sendButtonCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID: sendButtonID, Label: sendButtonCopy(c.Locale(), "Name"),
-				Code: d.source(c.Locale()), Preview: func() { renderSendButtonComposer(c, d) },
-				Settings: func() {
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = "// Interactive send and stop button\n" + d.source(s.locale) + "\n\n// Shape and size options\n" + `c.Key("send-variant")
+button.SendButton(c, button.SendButtonOptions{
+    Status: button.SendIdle,
+    Empty:  strings.TrimSpace(draft) == "",
+    Size:   button.Large,     // Small, Medium or Large
+    Shape:  button.SendRound, // or button.SendSquare
+    OnSend: send,
+    OnStop: stop,
+})`
+	}
+	return documentDetail{
+		Stages: []documentStage{
+			{
+				ID:      "send-button-example",
+				Title:   sendButtonCopy(s.locale, "ExampleTitle"),
+				Preview: func(c *ui.Context, _ float32) { renderSendButtonComposer(c, d) },
+				Settings: func(c *ui.Context) {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
 						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: sendButtonCopy(c.Locale(), "ReduceMotion")})
 						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: sendButtonCopy(c.Locale(), "Disabled")})
 					})
 				},
-			})
-		}},
-		{ID: "send-button-variants", Title: sendButtonCopy(s.locale, "VariantsTitle"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, sendButtonCopy(c.Locale(), "VariantsDescription")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID: "send-button-shapes-sizes", Label: sendButtonCopy(c.Locale(), "VariantsTitle"),
-				Code: `button.SendButton(c, button.SendButtonOptions{
-    Status: button.SendIdle,
-    Empty:  strings.TrimSpace(draft) == "",
-    Size:   button.Large, // Small, Medium or Large
-    Shape:  button.SendRound, // or button.SendSquare
-    OnSend: send,
-    OnStop: stop,
-})`,
-				Preview: func() { renderSendButtonVariants(c, d) },
-			})
-		}},
-		{ID: "send-button-contract", Title: sendButtonCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, sendButtonCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+			},
+			{
+				ID:      "send-button-variants",
+				Title:   sendButtonCopy(s.locale, "VariantsTitle"),
+				Preview: func(c *ui.Context, _ float32) { renderSendButtonVariants(c, d) },
+			},
+		},
+		Code: code,
 	}
 }
 
@@ -287,13 +283,7 @@ func renderSendButtonPreview(c *ui.Context) {
 }
 
 func sendButtonCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 735, ID: sendButtonID, Name: sendButtonCopy("zh-Hans", "Name"), ShortName: sendButtonCopy("zh-Hans", "Name"), Purpose: sendButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "send-button", sourceFile: "send_button.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.sendButtonSections() {
-			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-				section.Body(c, size.ContentWidth)
-			})
-		}
-	}, sections: func(s *State) []documentSection { return s.sendButtonSections() }}
+	return CatalogEntry{Index: 735, ID: sendButtonID, Name: sendButtonCopy("zh-Hans", "Name"), ShortName: sendButtonCopy("zh-Hans", "Name"), Purpose: sendButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "send-button", Guide: "send-button", sourceFile: "send_button.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.sendButtonDetail(), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.sendButtonDetail() }}
 }

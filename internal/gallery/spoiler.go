@@ -135,21 +135,20 @@ func spoilerSource(index int, language string) string {
 	return forms[index]
 }
 
-func (s *State) spoilerSections(index int) []documentSection {
-	return []documentSection{
-		{ID: "usage", Title: spoilerCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			d := &s.Spoilers.Details[index]
-			if s.Browser.ModuleStageOnly {
-				d = &s.Spoilers.Modules[index]
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID: spoilerIDs[index], Label: spoilerCopy(c.Locale(), "Usage"), Code: spoilerSource(index, c.Locale()),
-				Preview: func() { renderSpoiler(c, index, d, false) },
-			})
+func (s *State) spoilerSections(index int) documentDetail {
+	d := &s.Spoilers.Details[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Spoilers.Modules[index]
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: spoilerCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderSpoiler(c, index, d, false)
+			},
 		}},
-		{ID: "contract", Title: spoilerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, spoilerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: spoilerSource(index, s.locale),
 	}
 }
 
@@ -161,16 +160,10 @@ func spoilerCatalogEntry(index int) CatalogEntry {
 		page = 769
 	}
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
-		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Topic: "spoiler", sourceFile: "spoiler.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.spoilerSections(index) },
+		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Topic: "spoiler", Guide: "spoiler", sourceFile: "spoiler.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.spoilerSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.spoilerSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.spoilerSections(index), size.ContentWidth)
 		},
 	}
 }

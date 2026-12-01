@@ -372,9 +372,7 @@ func TestInlineReadoutModuleStageHidesHelpAndAlignsReadouts(t *testing.T) {
 		s.ComponentsOnly = true
 		s.Browser.ModuleStageOnly = true
 		tt := ui.NewTester(func(c *ui.Context) {
-			for _, sec := range s.inlineReadoutSections(tc.index) {
-				sec.Body(c, 720)
-			}
+			s.renderDocumentDetail(c, s.inlineReadoutSections(tc.index), 720)
 		}, 720, 600)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
@@ -383,8 +381,8 @@ func TestInlineReadoutModuleStageHidesHelpAndAlignsReadouts(t *testing.T) {
 		}
 		s.Browser.ModuleStageOnly = false
 		tt.Frame()
-		if !tt.HasText(inlineCopy("zh-Hans", tc.helpKey)) {
-			t.Fatalf("index %d missing help text in detail view", tc.index)
+		if tt.HasText(inlineCopy("zh-Hans", tc.helpKey)) {
+			t.Fatalf("index %d leaked outside-stage prose into minimal detail view", tc.index)
 		}
 		s.Close()
 	}

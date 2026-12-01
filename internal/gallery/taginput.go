@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/taginput"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type tagInputDemo struct {
@@ -44,7 +43,7 @@ func renderTagInputMode(c *ui.Context, d *tagInputDemo, suggestions bool) {
 		taginput.Input(c, &d.State, &d.Values, taginput.Options{Suggestions: directory, Label: tagInputCopy(c.Locale(), "Label"), Placeholder: tagInputCopy(c.Locale(), "Placeholder"), Description: help, Comma: true, Disabled: d.Disabled, ReadOnly: d.ReadOnly, ReduceMotion: d.Reduced})
 	})
 }
-func (s *State) tagInputSections(suggestions bool) []documentSection {
+func (s *State) tagInputSections(suggestions bool) documentDetail {
 	d := &s.TagInputs.Form
 	if suggestions {
 		d = &s.TagInputs.SuggestionsForm
@@ -56,55 +55,51 @@ func (s *State) tagInputSections(suggestions bool) []documentSection {
 		}
 	}
 	title := tagInputCopy(s.locale, "Title")
-	id := "tag-input"
 	if suggestions {
 		title = tagInputCopy(s.locale, "SuggestionsTitle")
-		id = "tag-input-suggestions"
 	}
-	return []documentSection{{ID: "usage", Title: title, Body: func(c *ui.Context, _ float32) {
-		s.documentExample(c, documentExampleOptions{ID: id, Label: title, Code: func() string {
-			code := fmt.Sprintf(`// Keep draftState and tags on the window model.
+	code := fmt.Sprintf(`// Keep draftState and tags on the window model.
 c.Key("project-tags")
 taginput.Input(c, &draftState, &tags, taginput.Options{
     Label: "Project tags", Placeholder: "Add a tag…", Comma: true,
     Description: "Enter or comma to add. Backspace twice to remove.",
     Disabled: %t, ReadOnly: %t, ReduceMotion: %t,
 })`, d.Disabled, d.ReadOnly, d.Reduced)
-			if suggestions {
-				code = strings.Replace(code, `Label: "Project tags", Placeholder: "Add a tag…", Comma: true,`, `Label: "Project tags", Placeholder: "Add a tag…",
+	if suggestions {
+		code = strings.Replace(code, `Label: "Project tags", Placeholder: "Add a tag…", Comma: true,`, `Label: "Project tags", Placeholder: "Add a tag…",
     Suggestions: []string{"设计系统", "设计评审", "release"},`, 1)
-				code = strings.Replace(code, "Enter or comma to add. Backspace twice to remove.", "Choose a tag or Create. Escape closes suggestions.", 1)
-			}
-			return code
-		}(), Preview: func() { renderTagInputMode(c, d, suggestions) }, Settings: func() {
-			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tagInputCopy(c.Locale(), "Disabled")})
-				checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: tagInputCopy(c.Locale(), "ReadOnly")})
-				checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: tagInputCopy(c.Locale(), "Narrow")})
-				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagInputCopy(c.Locale(), "Reduced")})
-			})
-			button.ActionGroup(c).Children(func() {
-				button.Button(c, tagInputCopy(c.Locale(), "Replace"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
-					d.Values = []string{"design", "本周发布", "accessibility"}
-					d.State.Draft = ""
-					d.Seeded = true
+		code = strings.Replace(code, "Enter or comma to add. Backspace twice to remove.", "Choose a tag or Create. Escape closes suggestions.", 1)
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   title,
+			Preview: func(c *ui.Context, _ float32) { renderTagInputMode(c, d, suggestions) },
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tagInputCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: tagInputCopy(c.Locale(), "ReadOnly")})
+					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: tagInputCopy(c.Locale(), "Narrow")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagInputCopy(c.Locale(), "Reduced")})
 				})
-				button.Button(c, tagInputCopy(c.Locale(), "Clear"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Values = nil; d.State.Draft = ""; d.Seeded = true })
-			})
-		}})
-	}}}
+				button.ActionGroup(c).Children(func() {
+					button.Button(c, tagInputCopy(c.Locale(), "Replace"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+						d.Values = []string{"design", "本周发布", "accessibility"}
+						d.State.Draft = ""
+						d.Seeded = true
+					})
+					button.Button(c, tagInputCopy(c.Locale(), "Clear"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Values = nil; d.State.Draft = ""; d.Seeded = true })
+				})
+			},
+		}},
+		Code: code,
+	}
 }
 func tagInputCatalogEntry() CatalogEntry       { return tagInputEntry(false) }
 func tagSuggestionsCatalogEntry() CatalogEntry { return tagInputEntry(true) }
 func tagInputEntry(suggestions bool) CatalogEntry {
-	entry := CatalogEntry{Index: 459, ID: "tag-input", Name: tagInputCopy("zh-Hans", "Title"), ShortName: tagInputCopy("zh-Hans", "Title"), Purpose: tagInputCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "tag-input", sourceFile: "taginput.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.tagInputSections(suggestions) }, render: func(s *State, c *ui.Context, d demoSize) {
-		for _, section := range s.tagInputSections(suggestions) {
-			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(14).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-				section.Body(c, d.ContentWidth)
-			})
-		}
+	entry := CatalogEntry{Index: 459, ID: "tag-input", Name: tagInputCopy("zh-Hans", "Title"), ShortName: tagInputCopy("zh-Hans", "Title"), Purpose: tagInputCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "tag-input", Guide: "tag-input", sourceFile: "taginput.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.tagInputSections(suggestions) }, render: func(s *State, c *ui.Context, d demoSize) {
+		s.renderDocumentDetail(c, s.tagInputSections(suggestions), d.ContentWidth)
 	}}
 
 	if suggestions {

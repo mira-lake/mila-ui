@@ -426,62 +426,57 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
 	})
 }
 
-func (s *State) tableValueBarsSections() []documentSection {
+func (s *State) tableValueBarsSections() documentDetail {
 	d := s.Tables.valueBarsDemo(false, s.Browser.ModuleStageOnly)
-	return []documentSection{
-		{ID: "usage", Title: tableCopy(s.locale, "ValueBarUsage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID:    "usage",
-				Label: tableCopy(c.Locale(), "ValueBarUsage"),
-				Code:  valueBarTableCode(d),
-				Preview: func() {
-					renderValueBarTable(c, d, false)
-				},
-				Settings: func() {
-					locale := c.Locale()
-					tok := theme.TokensFor(c.Theme())
-					durLabel := tableCopy(locale, "ValueBarDuration")
-					stagLabel := tableCopy(locale, "ValueBarStagger")
-					ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
-						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-							checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(locale, "ReduceMotion")})
-							checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(locale, "Empty")})
-						})
-						ui.Row(c).FillWidth().Wrap().Gap(20).Children(func() {
-							c.Key("entrance-duration")
-							ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
-								ui.Text(c, durLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary)
-								slider.SliderInput(c, &d.DurationMs, 100, 3000, slider.SliderInputOptions{
-									Options: slider.Options{
-										Label:    durLabel,
-										Step:     1,
-										Disabled: d.Reduced,
-										OnChange: func() { d.EntranceGen++ },
-									},
-									InputLabel: durLabel,
-								})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: tableCopy(s.locale, "ValueBarUsage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderValueBarTable(c, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				tok := theme.TokensFor(c.Theme())
+				durLabel := tableCopy(locale, "ValueBarDuration")
+				stagLabel := tableCopy(locale, "ValueBarStagger")
+				ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
+					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(locale, "ReduceMotion")})
+						checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(locale, "Empty")})
+					})
+					ui.Row(c).FillWidth().Wrap().Gap(20).Children(func() {
+						c.Key("entrance-duration")
+						ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
+							ui.Text(c, durLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary)
+							slider.SliderInput(c, &d.DurationMs, 100, 3000, slider.SliderInputOptions{
+								Options: slider.Options{
+									Label:    durLabel,
+									Step:     1,
+									Disabled: d.Reduced,
+									OnChange: func() { d.EntranceGen++ },
+								},
+								InputLabel: durLabel,
 							})
-							c.Key("entrance-stagger")
-							ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
-								ui.Text(c, stagLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary)
-								slider.SliderInput(c, &d.StaggerMs, 0, 300, slider.SliderInputOptions{
-									Options: slider.Options{
-										Label:    stagLabel,
-										Step:     1,
-										Disabled: d.Reduced,
-										OnChange: func() { d.EntranceGen++ },
-									},
-									InputLabel: stagLabel,
-								})
+						})
+						c.Key("entrance-stagger")
+						ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
+							ui.Text(c, stagLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary)
+							slider.SliderInput(c, &d.StaggerMs, 0, 300, slider.SliderInputOptions{
+								Options: slider.Options{
+									Label:    stagLabel,
+									Step:     1,
+									Disabled: d.Reduced,
+									OnChange: func() { d.EntranceGen++ },
+								},
+								InputLabel: stagLabel,
 							})
 						})
 					})
-				},
-			})
+				})
+			},
 		}},
-		{ID: "contract", Title: tableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, tableCopy(c.Locale(), "ValueBarContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: valueBarTableCode(d),
 	}
 }
 
@@ -495,19 +490,14 @@ func tableValueBarsCatalogEntry() CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "表格",
 		Category:         "数据展示",
-		Topic:            "table",
-		sourceFile:       "table_value_bars.go",
-		Measure:          MeasureWide,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "table", Guide: "table",
+		sourceFile:  "table_value_bars.go",
+		Measure:     MeasureWide,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.tableValueBarsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.tableValueBarsSections(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.tableValueBarsSections() },
+		sections: func(s *State) documentDetail { return s.tableValueBarsSections() },
 	}
 }

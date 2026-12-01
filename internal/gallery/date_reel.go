@@ -401,73 +401,54 @@ func (m *DateReelExample) View(c *ui.Context) {
 	}
 }
 
-func (s *State) dateReelSections(index int) []documentSection {
+func (s *State) dateReelSections(index int) documentDetail {
 	d := &s.DateReels.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.DateReels.Modules[index]
 	}
 	d.init(index)
-	return []documentSection{
-		{
+	code := ""
+	code = d.source(index, s.locale)
+	return documentDetail{
+		Stages: []documentStage{{
 			ID:    "usage",
 			Title: reelCopy(s.locale, fmt.Sprintf("Title%d", index)),
-			Body: func(c *ui.Context, _ float32) {
-				if !s.Browser.ModuleStageOnly {
-					ui.Text(c, reelCopy(c.Locale(), fmt.Sprintf("Desc%d", index))).
-						FontSize(theme.TokensOf(c).Typography.Body).
-						LineHeight(1.6).
-						TextColor(theme.TokensOf(c).Text.Secondary)
-				}
-				code := ""
-				if !s.Browser.ModuleStageOnly {
-					code = d.source(index, c.Locale())
-				}
-				s.documentExample(c, documentExampleOptions{
-					ID:      dateReelIDs[index],
-					Label:   reelCopy(c.Locale(), fmt.Sprintf("Title%d", index)),
-					Code:    code,
-					Preview: func() { renderDateReelForm(c, index, d, false) },
-					Settings: func() {
-						ui.Column(c).Gap(10).Children(func() {
-							ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-								c.Key("clock24")
-								checkbox.Checkbox(c, &d.TwentyFour, checkbox.Options{Label: reelCopy(c.Locale(), "Clock24")})
-								c.Key("disabled")
-								checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: reelCopy(c.Locale(), "Disabled")})
-								c.Key("readonly")
-								checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: reelCopy(c.Locale(), "ReadOnly")})
-								c.Key("reduced")
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: reelCopy(c.Locale(), "ReduceMotion")})
+			Preview: func(c *ui.Context, _ float32) {
+				renderDateReelForm(c, index, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Column(c).Gap(10).Children(func() {
+					ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+						c.Key("clock24")
+						checkbox.Checkbox(c, &d.TwentyFour, checkbox.Options{Label: reelCopy(c.Locale(), "Clock24")})
+						c.Key("disabled")
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: reelCopy(c.Locale(), "Disabled")})
+						c.Key("readonly")
+						checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: reelCopy(c.Locale(), "ReadOnly")})
+						c.Key("reduced")
+						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: reelCopy(c.Locale(), "ReduceMotion")})
+					})
+					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Text(c, reelCopy(c.Locale(), "StepLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+						for _, step := range []int{1, 5, 15, 20, 30} {
+							stepVal := step
+							c.Key(stepVal)
+							variant := button.Quiet
+							if d.MinuteStep == stepVal {
+								variant = button.Neutral
+							}
+							button.StyleButton(c, ui.Button(c, fmt.Sprintf("%dm", stepVal)), button.Style{
+								Size:    button.Small,
+								Variant: variant,
+							}).AccessSelected(d.MinuteStep == stepVal).OnClick(func() {
+								d.MinuteStep = stepVal
 							})
-							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-								ui.Text(c, reelCopy(c.Locale(), "StepLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-								for _, step := range []int{1, 5, 15, 20, 30} {
-									stepVal := step
-									c.Key(stepVal)
-									variant := button.Quiet
-									if d.MinuteStep == stepVal {
-										variant = button.Neutral
-									}
-									button.StyleButton(c, ui.Button(c, fmt.Sprintf("%dm", stepVal)), button.Style{
-										Size:    button.Small,
-										Variant: variant,
-									}).AccessSelected(d.MinuteStep == stepVal).OnClick(func() {
-										d.MinuteStep = stepVal
-									})
-								}
-							})
-						})
-					},
+						}
+					})
 				})
 			},
-		},
-		{
-			ID:    "contract",
-			Title: reelCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, reelCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+		}},
+		Code: code,
 	}
 }
 
@@ -491,21 +472,15 @@ func dateReelCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "专业组件",
 		NavigationModule: "日期与时间",
 		Category:         "输入与选择",
-		Topic:            "date-reel",
-		sourceFile:       "date_reel.go",
-		Measure:          MeasureReading,
-		LivePreview:      index >= 2,
-		frame:            scrollFrame,
+		Topic:            "date-reel", Guide: "date-reel",
+		sourceFile:  "date_reel.go",
+		Measure:     MeasureReading,
+		LivePreview: index >= 2,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.dateReelSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.dateReelSections(index), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.dateReelSections(index) },
+		sections: func(s *State) documentDetail { return s.dateReelSections(index) },
 	}
 }
 

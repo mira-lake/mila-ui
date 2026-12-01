@@ -439,135 +439,125 @@ composer.Composer(c, &m.Composer, composer.Options{
 })`
 }
 
-func (s *State) composerCompletionSections() []documentSection {
+func (s *State) composerCompletionSections() documentDetail {
 	d := &s.Composers.CompletionForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.CompletionModule
 	}
 	d.seed()
-	sections := []documentSection{
-		{ID: "usage", Title: composerCompletionCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = d.source()
-				ui.Text(c, composerCompletionCopy(c.Locale(), "Description")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    composerCompletionID,
-				Label: composerCompletionCopy(c.Locale(), "Title"),
-				Code:  code,
-				Preview: func() {
-					renderComposerCompletion(c, d, false)
-				},
-				Settings: func() {
-					locale := c.Locale()
-					c.Key("quick-triggers")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerCompletionCopy(locale, "QuickLabel")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-							triggers := []struct {
-								key, labelKey, sym string
-							}{
-								{"entity", "QuickEntity", "#"},
-								{"mention", "QuickMention", "@"},
-								{"browse-tests", "QuickBrowseTests", "@tests/"},
-								{"skill", "QuickSkill", "$"},
-								{"command", "QuickCommand", "/"},
-							}
-							for _, tr := range triggers {
-								sym := tr.sym
-								c.Key(tr.key)
-								button.Button(c, composerCompletionCopy(locale, tr.labelKey), button.Options{
-									Style: button.Style{Size: button.Small},
-								}).OnClick(func() {
-									d.insertTrigger(c, sym)
-								})
-							}
-						})
-					})
-
-					c.Key("loading-mode")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerCompletionCopy(locale, "LoadingLabel")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.LoadingKey, []segmented.SegmentOption{
-							{ID: "ready", Label: composerCompletionCopy(locale, "LoadingReady")},
-							{ID: "loading", Label: composerCompletionCopy(locale, "LoadingActive")},
-						}, segmented.Options{
-							Label:    composerCompletionCopy(locale, "LoadingLabel"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
-						})
-					})
-				},
-				Feedback: func() {
-					locale := c.Locale()
-					t := c.Theme()
-					statusText := composerCompletionCopy(locale, "FeedbackIdle")
-					switch {
-					case d.LastAction == "submitted":
-						statusText = galleryText(locale, "composerCompletionFeedbackSubmitted", map[string]any{
-							"count": fmt.Sprint(len(d.LastEvent.References)),
-							"text":  d.LastEvent.Text,
-						})
-					case d.LastAction == "command":
-						statusText = galleryText(locale, "composerCompletionFeedbackCommand", map[string]any{
-							"command": d.LastCommand,
-						})
-					case d.LastPicked != "":
-						statusText = galleryText(locale, "composerSettingsStatusPicked", map[string]any{
-							"token": d.LastPicked,
+	stages := []documentStage{{
+		ID:    "usage",
+		Title: composerCompletionCopy(s.locale, "Title"),
+		Preview: func(c *ui.Context, _ float32) {
+			renderComposerCompletion(c, d, false)
+		},
+		Settings: func(c *ui.Context) {
+			locale := c.Locale()
+			c.Key("quick-triggers")
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.Text(c, composerCompletionCopy(locale, "QuickLabel")).
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+					triggers := []struct {
+						key, labelKey, sym string
+					}{
+						{"entity", "QuickEntity", "#"},
+						{"mention", "QuickMention", "@"},
+						{"browse-tests", "QuickBrowseTests", "@tests/"},
+						{"skill", "QuickSkill", "$"},
+						{"command", "QuickCommand", "/"},
+					}
+					for _, tr := range triggers {
+						sym := tr.sym
+						c.Key(tr.key)
+						button.Button(c, composerCompletionCopy(locale, tr.labelKey), button.Options{
+							Style: button.Style{Size: button.Small},
+						}).OnClick(func() {
+							d.insertTrigger(c, sym)
 						})
 					}
+				})
+			})
 
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, statusText).Role(ui.RoleStatus).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
+			c.Key("loading-mode")
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.Text(c, composerCompletionCopy(locale, "LoadingLabel")).
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				segmented.Segmented(c, &d.LoadingKey, []segmented.SegmentOption{
+					{ID: "ready", Label: composerCompletionCopy(locale, "LoadingReady")},
+					{ID: "loading", Label: composerCompletionCopy(locale, "LoadingActive")},
+				}, segmented.Options{
+					Label:    composerCompletionCopy(locale, "LoadingLabel"),
+					Size:     button.Small,
+					OnChange: func(string) { c.After(0) },
+				})
+			})
+		},
+		Feedback: func(c *ui.Context) {
+			locale := c.Locale()
+			t := c.Theme()
+			statusText := composerCompletionCopy(locale, "FeedbackIdle")
+			switch {
+			case d.LastAction == "submitted":
+				statusText = galleryText(locale, "composerCompletionFeedbackSubmitted", map[string]any{
+					"count": fmt.Sprint(len(d.LastEvent.References)),
+					"text":  d.LastEvent.Text,
+				})
+			case d.LastAction == "command":
+				statusText = galleryText(locale, "composerCompletionFeedbackCommand", map[string]any{
+					"command": d.LastCommand,
+				})
+			case d.LastPicked != "":
+				statusText = galleryText(locale, "composerSettingsStatusPicked", map[string]any{
+					"token": d.LastPicked,
+				})
+			}
 
-						activeRefs := d.Composer.References()
-						if len(activeRefs) > 0 {
-							ui.Column(c).FillWidth().Gap(2).Children(func() {
-								ui.Text(c, composerCompletionCopy(locale, "ActiveRefsLabel")).
-									FontSize(11).FontWeight(600).TextColor(t.TextMuted)
-								for _, ref := range activeRefs {
-									ui.Text(c, formatStructuredRefLine(ref)).
-										FontSize(11).TextColor(t.Text).Selectable()
-								}
-							})
-						}
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.Text(c, statusText).Role(ui.RoleStatus).
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 
-						if d.LastAction == "submitted" && len(d.LastEvent.References) > 0 {
-							ui.Column(c).FillWidth().Gap(2).Children(func() {
-								ui.Text(c, composerCompletionCopy(locale, "LastPayloadLabel")).
-									FontSize(11).FontWeight(600).TextColor(t.TextMuted)
-								for _, ref := range d.LastEvent.References {
-									ui.Text(c, formatStructuredRefLine(ref)).
-										FontSize(11).TextColor(t.TextMuted).Selectable()
-								}
-							})
+				activeRefs := d.Composer.References()
+				if len(activeRefs) > 0 {
+					ui.Column(c).FillWidth().Gap(2).Children(func() {
+						ui.Text(c, composerCompletionCopy(locale, "ActiveRefsLabel")).
+							FontSize(11).FontWeight(600).TextColor(t.TextMuted)
+						for _, ref := range activeRefs {
+							ui.Text(c, formatStructuredRefLine(ref)).
+								FontSize(11).TextColor(t.Text).Selectable()
 						}
 					})
-				},
+				}
+
+				if d.LastAction == "submitted" && len(d.LastEvent.References) > 0 {
+					ui.Column(c).FillWidth().Gap(2).Children(func() {
+						ui.Text(c, composerCompletionCopy(locale, "LastPayloadLabel")).
+							FontSize(11).FontWeight(600).TextColor(t.TextMuted)
+						for _, ref := range d.LastEvent.References {
+							ui.Text(c, formatStructuredRefLine(ref)).
+								FontSize(11).TextColor(t.TextMuted).Selectable()
+						}
+					})
+				}
 			})
-		}},
-		{ID: "completion-settings", Title: composerSettingsCopy(s.locale, "SectionCompletionTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Children(func() {
-				renderComposerCompletionSettingsSection(c, &d.composerInputPreferences)
-			})
-		}},
-	}
-	if s.Browser.ModuleStageOnly {
-		return sections
-	}
-	return append(sections, documentSection{
-		ID:    "contract",
-		Title: composerCompletionCopy(s.locale, "ContractTitle"),
-		Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerCompletionCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		},
-	})
+	}}
+	if !s.Browser.ModuleStageOnly {
+		stages = append(stages, documentStage{
+			ID:          "completion-settings",
+			Title:       composerSettingsCopy(s.locale, "SectionCompletionTitle"),
+			DirectStage: true,
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MinWidth(0).MaxWidth(680).Children(func() {
+					renderComposerCompletionSettingsSection(c, &d.composerInputPreferences)
+				})
+			},
+		})
+	}
+	return documentDetail{
+		Stages: stages,
+		Code:   d.source(),
+	}
 }
 
 func composerCompletionCatalogEntry() CatalogEntry {
@@ -581,19 +571,14 @@ func composerCompletionCatalogEntry() CatalogEntry {
 		NavigationModule: "AI 输入框",
 		Category:         "AI 输入",
 		Topic:            "composer",
+		Guide:            "composer",
 		sourceFile:       "composer_completion.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.composerCompletionSections() },
+		sections:         func(s *State) documentDetail { return s.composerCompletionSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.composerCompletionSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.composerCompletionSections(), d.ContentWidth)
 		},
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -75,21 +76,53 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 		if !topicSlug.MatchString(entry.Topic) {
 			t.Fatalf("invalid topic slug: %s -> %s", entry.ID, entry.Topic)
 		}
+		if entry.Guide == "" || !topicSlug.MatchString(entry.Guide) {
+			t.Fatalf("missing or invalid guide slug: %s (%s) -> %q", entry.Code, entry.ID, entry.Guide)
+		}
+		if _, ok := agentGuideFallbackPackages[entry.Guide]; !ok {
+			t.Fatalf("guide slug %q for %s (%s) is not in the canonical slug set", entry.Guide, entry.Code, entry.ID)
+		}
 		if entry.Measure > MeasureWide || entry.frame > insetFrame {
 			t.Fatalf("invalid frame/measure %s", entry.ID)
 		}
+		isDesignFoundation := strings.HasPrefix(entry.Code, "DesignFoundation-")
+		if isDesignFoundation {
+			if entry.readingSections == nil || entry.sections != nil {
+				t.Fatalf("reading page %s must set readingSections only", entry.Code)
+			}
+		} else {
+			if entry.readingSections != nil {
+				t.Fatalf("non-whitelisted form %s (%s) must not use readingSections", entry.Code, entry.ID)
+			}
+			if entry.sections == nil {
+				t.Fatalf("ordinary form %s (%s) missing typed sections", entry.Code, entry.ID)
+			}
+		}
 		s := New()
-		if entry.sections != nil {
+		if entry.readingSections != nil {
 			seen := map[string]bool{}
-			sections := entry.sections(s)
+			sections := entry.readingSections(s)
 			if len(sections) == 0 {
-				t.Fatalf("empty document: %s", entry.ID)
+				t.Fatalf("empty reading document: %s", entry.ID)
 			}
 			for _, section := range sections {
 				if section.ID == "" || section.Title == "" || section.Body == nil || seen[section.ID] {
-					t.Fatalf("invalid/duplicate section %s in %s", section.ID, entry.ID)
+					t.Fatalf("invalid/duplicate reading section %s in %s", section.ID, entry.ID)
 				}
 				seen[section.ID] = true
+			}
+		}
+		if entry.sections != nil {
+			seen := map[string]bool{}
+			detail := entry.sections(s)
+			if len(detail.Stages) == 0 {
+				t.Fatalf("empty stages in document: %s", entry.ID)
+			}
+			for _, stage := range detail.Stages {
+				if stage.ID == "" || stage.Title == "" || stage.Preview == nil || seen[stage.ID] {
+					t.Fatalf("invalid/duplicate stage %s in %s", stage.ID, entry.ID)
+				}
+				seen[stage.ID] = true
 			}
 		}
 		s.RestoreBrowserLocation("#components/" + entry.ID)

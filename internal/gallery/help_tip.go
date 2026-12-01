@@ -380,7 +380,7 @@ func renderHelpTipSectionsShowcase(c *ui.Context, d *helpTipSectionsDemo, compac
 	})
 }
 
-func (s *State) helpTipSections(variant int) []documentSection {
+func (s *State) helpTipSections(variant int) documentDetail {
 	switch variant {
 	case 0:
 		d := &s.HelpTips.BasicForm
@@ -388,14 +388,7 @@ func (s *State) helpTipSections(variant int) []documentSection {
 			d = &s.HelpTips.BasicModule
 		}
 		d.seed()
-		return []documentSection{
-			{
-				ID:    "usage",
-				Title: helpTipCopy(s.locale, "BasicSectionTitle"),
-				Body: func(c *ui.Context, _ float32) {
-					locale := c.Locale()
-					tok := theme.TokensFor(c.Theme())
-					code := `// Imports: MyGo ui; Mila ui/helptip.
+		code := `// Imports: MyGo ui; Mila ui/helptip.
 c.Key("quota-help")
 helptip.HelpTip(c, helptip.Options{
     Variant:  helptip.VariantHelp,
@@ -403,46 +396,40 @@ helptip.HelpTip(c, helptip.Options{
     Markdown: "Tracks **active runs** and ` + "`cache`" + ` layers.\n\n- Resets daily at 00:00 UTC\n- Paused jobs do not consume quota",
     Footer:   &helptip.Action{Label: "View quota policy", OnClick: openRules},
 })`
-					s.documentExample(c, documentExampleOptions{
-						ID:      helpTipBasicID,
-						Label:   helpTipCopy(locale, "BasicSectionTitle"),
-						Code:    code,
-						Preview: func() { renderHelpTipBasicShowcase(c, d, false) },
-						Settings: func() {
-							ui.Column(c).Gap(10).Children(func() {
-								ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-									ui.Text(c, helpTipCopy(locale, "SettingTrigger")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
-									c.Key("ht-trigger")
-									segmented.Segmented(c, &d.TriggerKey, []segmented.SegmentOption{
-										{ID: "click", Label: helpTipCopy(locale, "TriggerClick")},
-										{ID: "hover", Label: helpTipCopy(locale, "TriggerHover")},
-									}, segmented.Options{Label: helpTipCopy(locale, "SettingTrigger"), Size: button.Small})
-								})
-								ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-									ui.Text(c, helpTipCopy(locale, "SettingPlacement")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
-									c.Key("ht-placement")
-									segmented.Segmented(c, &d.PlacementKey, []segmented.SegmentOption{
-										{ID: "below-end", Label: helpTipCopy(locale, "PlaceBelowEnd")},
-										{ID: "below-start", Label: helpTipCopy(locale, "PlaceBelowStart")},
-										{ID: "above-end", Label: helpTipCopy(locale, "PlaceAboveEnd")},
-									}, segmented.Options{Label: helpTipCopy(locale, "SettingPlacement"), Size: button.Small})
-								})
-								ui.Row(c).Wrap().Gap(16).Children(func() {
-									checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
-									checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
-								})
-							})
-						},
+		return documentDetail{
+			Stages: []documentStage{{
+				ID:      "usage",
+				Title:   helpTipCopy(s.locale, "BasicSectionTitle"),
+				Preview: func(c *ui.Context, _ float32) { renderHelpTipBasicShowcase(c, d, false) },
+				Settings: func(c *ui.Context) {
+					locale := c.Locale()
+					tok := theme.TokensFor(c.Theme())
+					ui.Column(c).Gap(10).Children(func() {
+						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
+							ui.Text(c, helpTipCopy(locale, "SettingTrigger")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
+							c.Key("ht-trigger")
+							segmented.Segmented(c, &d.TriggerKey, []segmented.SegmentOption{
+								{ID: "click", Label: helpTipCopy(locale, "TriggerClick")},
+								{ID: "hover", Label: helpTipCopy(locale, "TriggerHover")},
+							}, segmented.Options{Label: helpTipCopy(locale, "SettingTrigger"), Size: button.Small})
+						})
+						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
+							ui.Text(c, helpTipCopy(locale, "SettingPlacement")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
+							c.Key("ht-placement")
+							segmented.Segmented(c, &d.PlacementKey, []segmented.SegmentOption{
+								{ID: "below-end", Label: helpTipCopy(locale, "PlaceBelowEnd")},
+								{ID: "below-start", Label: helpTipCopy(locale, "PlaceBelowStart")},
+								{ID: "above-end", Label: helpTipCopy(locale, "PlaceAboveEnd")},
+							}, segmented.Options{Label: helpTipCopy(locale, "SettingPlacement"), Size: button.Small})
+						})
+						ui.Row(c).Wrap().Gap(16).Children(func() {
+							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
+							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
+						})
 					})
 				},
-			},
-			{
-				ID:    "contract",
-				Title: helpTipCopy(s.locale, "ContractTitle"),
-				Body: func(c *ui.Context, _ float32) {
-					ui.Text(c, helpTipCopy(c.Locale(), "BasicContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-				},
-			},
+			}},
+			Code: code,
 		}
 	case 1:
 		d := &s.HelpTips.ShortcutsForm
@@ -450,13 +437,7 @@ helptip.HelpTip(c, helptip.Options{
 			d = &s.HelpTips.ShortcutsModule
 		}
 		d.seed()
-		return []documentSection{
-			{
-				ID:    "usage",
-				Title: helpTipCopy(s.locale, "ShortcutsSectionTitle"),
-				Body: func(c *ui.Context, _ float32) {
-					locale := c.Locale()
-					code := `// Imports: MyGo ui; Mila ui/helptip.
+		code := `// Imports: MyGo ui; Mila ui/helptip.
 c.Key("picker-help")
 helptip.HelpTip(c, helptip.Options{
     Variant:   helptip.VariantHelp,
@@ -483,41 +464,28 @@ helptip.HelpTip(c, helptip.Options{
         },
     },
 })`
-					s.documentExample(c, documentExampleOptions{
-						ID:      helpTipShortcutsID,
-						Label:   helpTipCopy(locale, "ShortcutsSectionTitle"),
-						Code:    code,
-						Preview: func() { renderHelpTipShortcutsShowcase(c, d, false) },
-						Settings: func() {
-							ui.Row(c).Wrap().Gap(16).Children(func() {
-								checkbox.Checkbox(c, &d.ShowInline, checkbox.Options{Label: helpTipCopy(locale, "OptShowInline")})
-								checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
-							})
-						},
+		return documentDetail{
+			Stages: []documentStage{{
+				ID:      "usage",
+				Title:   helpTipCopy(s.locale, "ShortcutsSectionTitle"),
+				Preview: func(c *ui.Context, _ float32) { renderHelpTipShortcutsShowcase(c, d, false) },
+				Settings: func(c *ui.Context) {
+					locale := c.Locale()
+					ui.Row(c).Wrap().Gap(16).Children(func() {
+						checkbox.Checkbox(c, &d.ShowInline, checkbox.Options{Label: helpTipCopy(locale, "OptShowInline")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
+						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
 					})
 				},
-			},
-			{
-				ID:    "contract",
-				Title: helpTipCopy(s.locale, "ContractTitle"),
-				Body: func(c *ui.Context, _ float32) {
-					ui.Text(c, helpTipCopy(c.Locale(), "ShortcutsContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-				},
-			},
+			}},
+			Code: code,
 		}
 	default:
 		d := &s.HelpTips.SectionsForm
 		if s.Browser.ModuleStageOnly {
 			d = &s.HelpTips.SectionsModule
 		}
-		return []documentSection{
-			{
-				ID:    "usage",
-				Title: helpTipCopy(s.locale, "SectionsSectionTitle"),
-				Body: func(c *ui.Context, _ float32) {
-					locale := c.Locale()
-					code := `// Imports: MyGo ui; Mila ui/helptip.
+		code := `// Imports: MyGo ui; Mila ui/helptip.
 c.Key("status-legend")
 helptip.HelpTip(c, helptip.Options{
     Variant:  helptip.VariantInfo,
@@ -528,27 +496,20 @@ helptip.HelpTip(c, helptip.Options{
         {Heading: "Concurrency Notes", Markdown: "- Older ` + "`RequestID`" + ` replies are discarded automatically"},
     },
 })`
-					s.documentExample(c, documentExampleOptions{
-						ID:      helpTipSectionsID,
-						Label:   helpTipCopy(locale, "SectionsSectionTitle"),
-						Code:    code,
-						Preview: func() { renderHelpTipSectionsShowcase(c, d, false) },
-						Settings: func() {
-							ui.Row(c).Wrap().Gap(16).Children(func() {
-								checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
-							})
-						},
+		return documentDetail{
+			Stages: []documentStage{{
+				ID:      "usage",
+				Title:   helpTipCopy(s.locale, "SectionsSectionTitle"),
+				Preview: func(c *ui.Context, _ float32) { renderHelpTipSectionsShowcase(c, d, false) },
+				Settings: func(c *ui.Context) {
+					locale := c.Locale()
+					ui.Row(c).Wrap().Gap(16).Children(func() {
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
+						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
 					})
 				},
-			},
-			{
-				ID:    "contract",
-				Title: helpTipCopy(s.locale, "ContractTitle"),
-				Body: func(c *ui.Context, _ float32) {
-					ui.Text(c, helpTipCopy(c.Locale(), "SectionsContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-				},
-			},
+			}},
+			Code: code,
 		}
 	}
 }
@@ -566,19 +527,14 @@ func helpTipCatalogEntry(index int) CatalogEntry {
 		NavigationModule: "帮助气泡",
 		Category:         "反馈与状态",
 		Topic:            "help-tip",
+		Guide:            "helptip",
 		sourceFile:       "help_tip.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.helpTipSections(index) },
+		sections:         func(s *State) documentDetail { return s.helpTipSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.helpTipSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.helpTipSections(index), d.ContentWidth)
 		},
 	}
 }

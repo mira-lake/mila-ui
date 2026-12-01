@@ -85,16 +85,22 @@ func renderEditableText(c *ui.Context, index int, d *editableTextDemo) {
 	})
 }
 
-func (s *State) editableTextSections(index int) []documentSection {
+func (s *State) editableTextSections(index int) documentDetail {
 	d := &s.EditableTexts[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.EditableModules[index]
 	}
 	d.ensure(index, s.locale)
-	return []documentSection{{ID: "usage", Title: editableCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
-		language := c.Locale()
-		s.documentExample(c, documentExampleOptions{ID: editableTextIDs[index], Label: editableCopy(language, fmt.Sprintf("Title%d", index)), Code: editableTextSource(index, language, d),
-			Preview: func() { renderEditableText(c, index, d) }, Settings: func() {
+	language := s.locale
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: editableCopy(s.locale, fmt.Sprintf("Title%d", index)),
+			Preview: func(c *ui.Context, _ float32) {
+				renderEditableText(c, index, d)
+			},
+			Settings: func(c *ui.Context) {
+				language := c.Locale()
 				ui.Row(c).Wrap().Gap(12).Children(func() {
 					checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: editableCopy(language, "ReadOnly")})
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: editableCopy(language, "Disabled")})
@@ -126,23 +132,17 @@ func (s *State) editableTextSections(index int) []documentSection {
 						})
 					}
 				})
-			}})
-	}}, {ID: "contract", Title: editableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, editableCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+			},
+		}},
+		Code: editableTextSource(index, language, d),
+	}
 }
 
 func editableTextCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 590 + index, ID: editableTextIDs[index], Name: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: editableCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "editable-text", sourceFile: "editable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 590 + index, ID: editableTextIDs[index], Name: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: editableCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "editable-text", Guide: "editable-text", sourceFile: "editable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.editableTextSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.editableTextSections(index) }}
+			s.renderDocumentDetail(c, s.editableTextSections(index), size.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.editableTextSections(index) }}
 }
 
 func editableTextSource(index int, language string, d *editableTextDemo) string {

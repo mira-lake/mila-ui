@@ -169,122 +169,112 @@ speechbubble.Bubble(c, speechbubble.Options{
 	)
 }
 
-func (s *State) speechBubbleInlineTagsSections() []documentSection {
-	return []documentSection{
-		{ID: "usage", Title: bubbleCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "bubbleInlineDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-			root := ui.Column(c).FillWidth().MinWidth(0)
-			demo := &s.speechBubbleInline
-			if s.Browser.ModuleStageOnly {
-				demo = &s.moduleSpeechBubbleInline
-			}
-			root.Children(func() {
+func (s *State) speechBubbleInlineTagsSections() documentDetail {
+	demo := &s.speechBubbleInline
+	if s.Browser.ModuleStageOnly {
+		demo = &s.moduleSpeechBubbleInline
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: bubbleCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				locale := c.Locale()
 				liveTint := demo.TintEdit.PreviewTint(demo.InlineTagTint)
-				s.documentExample(c, documentExampleOptions{
-					ID:    speechBubbleInlineTagsID,
-					Label: bubbleCopy(locale, "Usage"),
-					Code:  speechBubbleInlineTagsCode(locale, demo),
-					Preview: func() {
-						tok := theme.TokensFor(c.Theme())
-						text, tags := speechBubbleInlineSample(locale, demo.Long)
-						previewLines := 6
-						if demo.Long {
-							previewLines = 4
+				tok := theme.TokensFor(c.Theme())
+				text, tags := speechBubbleInlineSample(locale, demo.Long)
+				previewLines := 6
+				if demo.Long {
+					previewLines = 4
+				}
+				meta := speechBubbleInlineMetadata(locale, demo.Queued)
+				var onClick func(speechbubble.InlineTag)
+				if !demo.ReadOnly {
+					clickedText := text
+					onClick = func(tag speechbubble.InlineTag) {
+						label := tag.Label
+						if label == "" && tag.Start >= 0 && tag.End <= len(clickedText) && tag.Start < tag.End {
+							label = clickedText[tag.Start:tag.End]
 						}
-						meta := speechBubbleInlineMetadata(locale, demo.Queued)
-						var onClick func(speechbubble.InlineTag)
-						if !demo.ReadOnly {
-							clickedText := text
-							onClick = func(tag speechbubble.InlineTag) {
-								label := tag.Label
-								if label == "" && tag.Start >= 0 && tag.End <= len(clickedText) && tag.Start < tag.End {
-									label = clickedText[tag.Start:tag.End]
-								}
-								demo.HasClick = true
-								demo.LastKind = tag.Kind
-								demo.LastLabel = label
-								demo.LastDetail = tag.Detail
-							}
+						demo.HasClick = true
+						demo.LastKind = tag.Kind
+						demo.LastLabel = label
+						demo.LastDetail = tag.Detail
+					}
+				}
+				stage := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Center)
+				stage.Children(func() {
+					box := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
+					if demo.Narrow {
+						box.MaxWidth(390)
+					}
+					box.Children(func() {
+						c.Key("inline-bubble")
+						speechbubble.Bubble(c, speechbubble.Options{
+							Text:             text,
+							Metadata:         meta,
+							MaxWidth:         640,
+							Queued:           demo.Queued,
+							PreviewLines:     previewLines,
+							Expanded:         &demo.Expanded,
+							InlineTags:       tags,
+							InlineTagTint:    liveTint,
+							OnInlineTagClick: onClick,
+							Actions: func() {
+								button.CopyButton(c, bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
+									Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+								})
+							},
+						})
+						feedbackText := galleryText(locale, "bubbleInlineFeedbackIdle")
+						if demo.ReadOnly {
+							feedbackText = galleryText(locale, "bubbleInlineFeedbackReadOnly")
+						} else if demo.HasClick {
+							feedbackText = galleryText(locale, "bubbleInlineFeedbackClicked", map[string]any{
+								"kind":   speechBubbleInlineKindLabel(locale, demo.LastKind),
+								"label":  demo.LastLabel,
+								"detail": demo.LastDetail,
+							})
 						}
-						stage := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Center)
-						stage.Children(func() {
-							box := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
-							if demo.Narrow {
-								box.MaxWidth(390)
-							}
-							box.Children(func() {
-								c.Key("inline-bubble")
-								speechbubble.Bubble(c, speechbubble.Options{
-									Text:             text,
-									Metadata:         meta,
-									MaxWidth:         640,
-									Queued:           demo.Queued,
-									PreviewLines:     previewLines,
-									Expanded:         &demo.Expanded,
-									InlineTags:       tags,
-									InlineTagTint:    liveTint,
-									OnInlineTagClick: onClick,
-									Actions: func() {
-										button.CopyButton(c, bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
-											Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-										})
-									},
-								})
-								feedbackText := galleryText(locale, "bubbleInlineFeedbackIdle")
-								if demo.ReadOnly {
-									feedbackText = galleryText(locale, "bubbleInlineFeedbackReadOnly")
-								} else if demo.HasClick {
-									feedbackText = galleryText(locale, "bubbleInlineFeedbackClicked", map[string]any{
-										"kind":   speechBubbleInlineKindLabel(locale, demo.LastKind),
-										"label":  demo.LastLabel,
-										"detail": demo.LastDetail,
-									})
-								}
-								c.Key("inline-feedback")
-								ui.Row(c).FillWidth().MinWidth(0).Padding(8, 12).Radius(theme.TokensOf(c).Radius.Control).
-									Background(tok.Surface.Subtle).Border(1, tok.Border.Subtle).Children(func() {
-									ui.Text(c, feedbackText).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary)
-								})
-							})
+						c.Key("inline-feedback")
+						ui.Row(c).FillWidth().MinWidth(0).Padding(8, 12).Radius(theme.TokensOf(c).Radius.Control).
+							Background(tok.Surface.Subtle).Border(1, tok.Border.Subtle).Children(func() {
+							ui.Text(c, feedbackText).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary)
 						})
-					},
-					Settings: func() {
-						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-							ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(16).GapY(8).Children(func() {
-								c.Key("opt-long")
-								checkbox.Checkbox(c, &demo.Long, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingLong")})
-								c.Key("opt-narrow")
-								checkbox.Checkbox(c, &demo.Narrow, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingNarrow")})
-								c.Key("opt-queued")
-								checkbox.Checkbox(c, &demo.Queued, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingQueued")})
-								c.Key("opt-readonly")
-								checkbox.Checkbox(c, &demo.ReadOnly, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingReadOnly")})
-							})
-							modCount := 0
-							if demo.InlineTagTint.IsSet() {
-								modCount = 1
-							}
-							settings.Section(c.Key("inline-tint-section"), settings.SectionOptions{
-								Title:         galleryText(locale, "bubbleInlineTintSectionTitle"),
-								ModifiedCount: modCount,
-								OnReset:       func() { demo.InlineTagTint = theme.Tint{} },
-							}, func(sc *settings.Scope) {
-								sc.TintRow(c.Key("tint-intensity"), &demo.TintEdit, &demo.InlineTagTint, settings.TintRowOptions{
-									Title:       galleryText(locale, "bubbleInlineTintLabel"),
-									Description: galleryText(locale, "bubbleInlineTintDesc"),
-								})
-							})
-						})
-					},
+					})
 				})
-			})
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(16).GapY(8).Children(func() {
+						c.Key("opt-long")
+						checkbox.Checkbox(c, &demo.Long, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingLong")})
+						c.Key("opt-narrow")
+						checkbox.Checkbox(c, &demo.Narrow, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingNarrow")})
+						c.Key("opt-queued")
+						checkbox.Checkbox(c, &demo.Queued, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingQueued")})
+						c.Key("opt-readonly")
+						checkbox.Checkbox(c, &demo.ReadOnly, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingReadOnly")})
+					})
+					modCount := 0
+					if demo.InlineTagTint.IsSet() {
+						modCount = 1
+					}
+					settings.Section(c.Key("inline-tint-section"), settings.SectionOptions{
+						Title:         galleryText(locale, "bubbleInlineTintSectionTitle"),
+						ModifiedCount: modCount,
+						OnReset:       func() { demo.InlineTagTint = theme.Tint{} },
+					}, func(sc *settings.Scope) {
+						sc.TintRow(c.Key("tint-intensity"), &demo.TintEdit, &demo.InlineTagTint, settings.TintRowOptions{
+							Title:       galleryText(locale, "bubbleInlineTintLabel"),
+							Description: galleryText(locale, "bubbleInlineTintDesc"),
+						})
+					})
+				})
+			},
 		}},
-		{ID: "contract", Title: bubbleCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, galleryText(c.Locale(), "bubbleInlineContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: speechBubbleInlineTagsCode(s.locale, demo),
 	}
 }
 
@@ -314,19 +304,14 @@ func speechBubbleInlineTagsCatalogEntry() CatalogEntry {
 		NavigationModule: "消息气泡",
 		Category:         "阅读与媒体",
 		Topic:            "speech-bubble",
+		Guide:            "speech-bubble",
 		sourceFile:       "speech_bubble_inline_tags.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.speechBubbleInlineTagsSections() },
+		sections:         func(s *State) documentDetail { return s.speechBubbleInlineTagsSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.speechBubbleInlineTagsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.speechBubbleInlineTagsSections(), d.ContentWidth)
 		},
 	}
 }

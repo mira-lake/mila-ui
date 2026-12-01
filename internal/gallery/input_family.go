@@ -142,29 +142,32 @@ func inputOptions(id string, d *inputExample, lang ...string) input.Options {
 	return o
 }
 
-func (s *State) inputSections(kind string) []documentSection {
-	var sections []documentSection
-	for _, spec := range inputSpecs(kind, s.locale) {
-		sections = append(sections, documentSection{ID: spec.ID, Title: spec.Title, Body: func(c *ui.Context, width float32) {
-			states := &s.InputFamily.Examples
-			if s.Browser.ModuleStageOnly {
-				states = &s.InputFamily.Modules
-			}
-			d := inputExampleState(states, spec.ID)
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, spec.Description).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
-			}
-			previewWidth := float32(420)
-			if kind == "textarea-fixed" || kind == "textarea-auto" {
-				previewWidth = 560
-			}
-			o := documentExampleOptions{ID: spec.ID, Label: spec.Title, Code: inputCode(spec.ID, d, c.Locale()), Preview: func() {
+func (s *State) inputDetail(kind string) documentDetail {
+	specs := inputSpecs(kind, s.locale)
+	stages := make([]documentStage, 0, len(specs))
+	var codeParts []string
+	states := &s.InputFamily.Examples
+	if s.Browser.ModuleStageOnly {
+		states = &s.InputFamily.Modules
+	}
+	previewWidth := float32(420)
+	if kind == "textarea-fixed" || kind == "textarea-auto" {
+		previewWidth = 560
+	}
+	for i, spec := range specs {
+		spec := spec
+		d := inputExampleState(states, spec.ID)
+		stage := documentStage{
+			ID:    spec.ID,
+			Title: spec.Title,
+			Preview: func(c *ui.Context, width float32) {
 				col := ui.Column(c).Width(min(previewWidth, max(float32(0), width-48))).MinWidth(0).Gap(12)
 				if kind == "input-code" || kind == "input-number" {
 					col.AlignItems(ui.Center)
 				}
 				col.Children(func() { renderInputExample(c, spec.ID, d) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "inputSections01")})
 					if kind != "input-number" || spec.ID == "rolling" {
@@ -179,23 +182,28 @@ func (s *State) inputSections(kind string) []documentSection {
 						checkbox.Checkbox(c, &d.Invalid, checkbox.Options{Label: galleryText(c.Locale(), "inputSections04")})
 					}
 				})
-			}}
-			if d.Last != "" {
-				o.Feedback = func() {
-					ui.Text(c, galleryText(c.Locale(), d.Last, map[string]any{"value": d.Sent})).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
-				}
-			}
-			s.documentExample(c, o)
-		}})
-	}
-	sections = append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "inputSections05"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, inputContract(kind, c.Locale())).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}, documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-		for _, line := range inputAPI(kind, c.Locale()) {
-			ui.Text(c, line).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7).Selectable()
+			},
 		}
-	}})
-	return sections
+		if d.Last != "" {
+			stage.Feedback = func(c *ui.Context) {
+				ui.Text(c, galleryText(c.Locale(), d.Last, map[string]any{"value": d.Sent})).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
+			}
+		}
+		stages = append(stages, stage)
+		if !s.Browser.ModuleStageOnly {
+			snippet := inputCode(spec.ID, d, s.locale)
+			if len(specs) > 1 {
+				if i > 0 {
+					snippet = strings.TrimPrefix(snippet, "// value and flags belong to the retained host model.\n")
+					snippet = strings.TrimPrefix(snippet, "// Initialize once outside the view: code := input.NewCodeInput(6).\n")
+				}
+				codeParts = append(codeParts, "// "+spec.Title+"\n"+snippet)
+			} else {
+				codeParts = append(codeParts, snippet)
+			}
+		}
+	}
+	return documentDetail{Stages: stages, Code: strings.Join(codeParts, "\n\n")}
 }
 
 func inputProvinces(language string) []string {
@@ -317,20 +325,16 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 
 func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry {
 	topic := "input"
+	guide := "input"
 	if id == "textarea-fixed" || id == "textarea-auto" {
 		topic = "textarea"
+		guide = "textarea"
 	}
-	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Topic: topic, sourceFile: "input_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Topic: topic, Guide: guide, sourceFile: "input_family.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.inputSections(id) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.inputDetail(id), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.inputSections(id) },
+		sections: func(s *State) documentDetail { return s.inputDetail(id) },
 	}
 }
 func selectInputPreview(id string) catalogCardRenderer {

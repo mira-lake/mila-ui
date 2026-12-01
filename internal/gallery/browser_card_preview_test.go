@@ -459,8 +459,8 @@ func TestTargetComponentsHaveNoChineseLeakInEnglish(t *testing.T) {
 			tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
-			if code == "TableOfContents-01" && !tt.HasText(galleryText("en", "tocPurpose")) {
-				t.Fatalf("TableOfContents-01 missing English subtitle %q", galleryText("en", "tocPurpose"))
+			if code == "TableOfContents-01" && !tt.HasText(galleryText("en", "tocTitle")) {
+				t.Fatalf("TableOfContents-01 missing English title %q", galleryText("en", "tocTitle"))
 			}
 			for _, txt := range tt.Texts() {
 				if hasCJK(txt) && !allowedSample(code, txt) {

@@ -141,14 +141,14 @@ func (s *State) shellLayoutOriginalSize(c *ui.Context) {
 	}
 }
 
-func (s *State) codeLayoutSections() []documentSection {
+func (s *State) codeLayoutSections() documentDetail {
 	d := &s.Layouts.Code
-	return []documentSection{
-		{ID: "usage", Title: layoutCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			if s.ComponentsOnly && s.Mode == "" && !s.Browser.ModuleStageOnly {
-				s.originalSizeAction(c, "shell-layout-original-size")
-			}
-			s.documentExample(c, documentExampleOptions{ID: "usage", Label: layoutCopy(c.Locale(), "Usage"), Code: codeLayoutUsage, Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:              "usage",
+			Title:           layoutCopy(s.locale, "Usage"),
+			OriginalSizeKey: "shell-layout-original-size",
+			Preview: func(c *ui.Context, width float32) {
 				stageWidth := width
 				if !s.Browser.ModuleStageOnly {
 					stageWidth -= 2*documentExampleInset + 2
@@ -157,24 +157,21 @@ func (s *State) codeLayoutSections() []documentSection {
 				ui.Box(c).Width(stageWidth).Height(520).MinWidth(0).Clip().Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border.Alpha(.5)).Children(func() {
 					renderCodeLayout(c, d, stageWidth-2)
 				})
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				uibutton.Button(c, layoutCopy(c.Locale(), "ResetLayout"), uibutton.Options{Style: uibutton.Style{Size: uibutton.Small}}).OnClick(func() {
 					*d = newLayoutFamily().Code
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: layoutCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, layoutCopy(c.Locale(), "CodeContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: codeLayoutUsage,
 	}
 }
 
 func codeLayoutCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 270, ID: shellLayoutID, Name: layoutCopy("zh-Hans", "CodeTitle"), ShortName: layoutCopy("zh-Hans", "CodeTitle"), Purpose: layoutCopy("zh-Hans", "CodePurpose"), NavigationGroup: "工作台与场景", NavigationModule: "默认工作台布局", Category: "布局与容器", Topic: "shell-layout", sourceFile: "shell_layout.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.codeLayoutSections() },
+	return CatalogEntry{Index: 270, ID: shellLayoutID, Name: layoutCopy("zh-Hans", "CodeTitle"), ShortName: layoutCopy("zh-Hans", "CodeTitle"), Purpose: layoutCopy("zh-Hans", "CodePurpose"), NavigationGroup: "工作台与场景", NavigationModule: "默认工作台布局", Category: "布局与容器", Topic: "shell-layout", Guide: "split", sourceFile: "shell_layout.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.codeLayoutSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.codeLayoutSections() {
-				section.Body(c, d.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.codeLayoutSections(), d.ContentWidth)
 		}}
 }

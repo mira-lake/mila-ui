@@ -123,36 +123,38 @@ func (d *projectNavigationForm) render(c *ui.Context, compact bool) {
 	renderSidebarPane(c, nodes, o, projectNavigationFormIndex, compact)
 }
 
-func (s *State) projectNavigationSections() []documentSection {
+func (s *State) projectNavigationDetail() documentDetail {
 	slot := &s.projectNavigation.detail
 	if s.Browser.ModuleStageOnly {
 		slot = &s.projectNavigation.module
 	}
-	return []documentSection{
-		{ID: "usage", Title: navCopy(s.locale, "Usage"), Reuse: []documentReuse{{Code: sidebarIconTreeCode, DescriptionKey: "projectNavigationReuseSidebar"}}, Body: func(c *ui.Context, width float32) {
-			d := projectNavigationExample(slot)
-			var feedback func()
-			if d.Last != "" {
-				feedback = func() {
-					ui.Text(c, projectNavigationFeedback(c.Locale(), d.Last)).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
-				}
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID: "usage", Label: navCopy(c.Locale(), "Usage"),
-				Code:    sidebarFormCode(projectNavigationFormIndex, &d.sidebarForm, c.Locale()),
-				Preview: func() { d.render(c, false) },
-				Settings: func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						c.Key("disabled")
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: navCopy(c.Locale(), "Disabled")})
-						c.Key("reset-project-navigation")
-						button.Button(c, holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() { *d = newProjectNavigationForm() })
-					})
-				},
-				Feedback: feedback,
-			})
+	d := projectNavigationExample(slot)
+	var feedback func(*ui.Context)
+	if d.Last != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, projectNavigationFeedback(c.Locale(), d.Last)).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
+		}
+	}
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = sidebarFormCode(projectNavigationFormIndex, &d.sidebarForm, s.locale)
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   navCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) { d.render(c, false) },
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					c.Key("disabled")
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: navCopy(c.Locale(), "Disabled")})
+					c.Key("reset-project-navigation")
+					button.Button(c, holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() { *d = newProjectNavigationForm() })
+				})
+			},
+			Feedback: feedback,
 		}},
-		s.sidebarAPISection(),
+		Code: code,
 	}
 }
 

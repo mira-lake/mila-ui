@@ -49,25 +49,28 @@ func renderDrawer(c *ui.Context, index int, d *drawerDemo) {
 		button.StyleButton(c, ui.Button(c, text("Save")), button.Style{Variant: button.Primary}).OnClick(func() { d.Saved = true; d.Open = false })
 	}, &d.Scroll)
 }
-func (s *State) drawerSections(index int) []documentSection {
+func (s *State) drawerSections(index int) documentDetail {
 	d := &s.Drawers.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Drawers.Modules[index]
 	}
 	title := rawCatalogText(s.locale, CatalogEntry{ID: drawerIDs[index]}, "name")
-	return []documentSection{{ID: "usage", Title: title, Body: func(c *ui.Context, _ float32) {
-		s.documentExample(c, documentExampleOptions{ID: drawerIDs[index], Label: title, Code: drawerSource(index), Preview: func() { renderDrawer(c, index, d) }})
-	}}}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   title,
+			Preview: func(c *ui.Context, _ float32) { renderDrawer(c, index, d) },
+		}},
+		Code: drawerSource(index),
+	}
 }
 func drawerCatalogEntry(index int) CatalogEntry {
 	id := drawerIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", key+"_name")
-	return CatalogEntry{Index: 623 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "抽屉", Category: "布局与容器", Topic: "drawer", sourceFile: "drawer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.drawerSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.drawerSections(index) {
-				section.Body(c, size.ContentWidth)
-			}
+	return CatalogEntry{Index: 623 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "抽屉", Category: "布局与容器", Topic: "drawer", Guide: "drawer", sourceFile: "drawer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.drawerSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
+			s.renderDocumentDetail(c, s.drawerSections(index), size.ContentWidth)
 		}}
 }
 

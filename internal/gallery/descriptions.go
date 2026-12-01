@@ -136,28 +136,24 @@ func buildDescriptionsSource(index int, language string) string {
 	return b.String()
 }
 
-func (s *State) descriptionsSections(index int) []documentSection {
-	return []documentSection{
-		{ID: "usage", Title: descCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, descCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-			s.documentExample(c, documentExampleOptions{ID: descriptionsIDs[index], Label: descCopy(c.Locale(), "Usage"), Code: descriptionsSource(index, c.Locale()), Preview: func() { renderDescriptions(c, index) }})
+func (s *State) descriptionsSections(index int) documentDetail {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: descCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderDescriptions(c, index)
+			},
 		}},
-		{ID: "contract", Title: descCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, descCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: descriptionsSource(index, s.locale),
 	}
 }
 
 func descriptionsCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 215 + index, ID: descriptionsIDs[index], Name: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: descCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", sourceFile: "descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.descriptionsSections(index) },
+	return CatalogEntry{Index: 215 + index, ID: descriptionsIDs[index], Name: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: descCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", Guide: "descriptions", sourceFile: "descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.descriptionsSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.descriptionsSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() { ui.Text(c, section.Title).FontWeight(600); section.Body(c, size.ContentWidth) })
-			}
+			s.renderDocumentDetail(c, s.descriptionsSections(index), size.ContentWidth)
 		},
 	}
 }

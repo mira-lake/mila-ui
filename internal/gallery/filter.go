@@ -68,13 +68,19 @@ func filterSettings(c *ui.Context, d *filterDemo) {
 func filterCatalogEntry(index int) CatalogEntry {
 	ids := []string{"condition-filter", "condition-filter-sidebar", "condition-filter-cascading"}
 	key := []string{"catalog_condition_filter", "catalog_condition_filter_sidebar", "catalog_condition_filter_cascading"}[index]
-	return CatalogEntry{ID: ids[index], Index: 610 + index, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_short"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Topic: "filter", sourceFile: "filter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{ID: ids[index], Index: 610 + index, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_short"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Topic: "filter", Guide: "filter", sourceFile: "filter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) { renderFilter(c, &s.Filters.Previews[index], index) },
-		sections: func(s *State) []documentSection {
-			return []documentSection{{ID: "usage", Title: galleryText(s.locale, key+"_name"), Body: func(c *ui.Context, _ float32) {
-				d := filterFormState(s, index)
-				s.documentExample(c, documentExampleOptions{ID: ids[index], Label: galleryText(c.Locale(), key+"_name"), Code: d.source(index, c.Locale()), Preview: func() { renderFilter(c, d, index) }, Settings: func() { filterSettings(c, d) }})
-			}}}
+		sections: func(s *State) documentDetail {
+			d := filterFormState(s, index)
+			return documentDetail{
+				Stages: []documentStage{{
+					ID:       "usage",
+					Title:    galleryText(s.locale, key+"_name"),
+					Preview:  func(c *ui.Context, _ float32) { renderFilter(c, d, index) },
+					Settings: func(c *ui.Context) { filterSettings(c, d) },
+				}},
+				Code: d.source(index, s.locale),
+			}
 		}}
 }
 

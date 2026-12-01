@@ -11,8 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menubar"
 )
 
-func menuBarDemoMenus(c *ui.Context, index int, d *menuDemo) []menubar.MenuBarMenu {
-	label := func(key string) string { return menuCopy(c.Locale(), key) }
+func menuBarDemoMenus(language string, index int, d *menuDemo) []menubar.MenuBarMenu {
+	label := func(key string) string { return menuCopy(language, key) }
 	entry := func(id, key string) uimenu.Entry { return uimenu.Entry{ID: id, Label: label(key)} }
 	file := []uimenu.Entry{entry("new", "BarNew"), entry("open", "BarOpen"), entry("save", "BarSave")}
 	edit := []uimenu.Entry{entry("rename", "Rename"), entry("export", "BarExport")}
@@ -57,7 +57,7 @@ func menuBarDemoMenus(c *ui.Context, index int, d *menuDemo) []menubar.MenuBarMe
 }
 
 func renderMenuBar(c *ui.Context, index int, d *menuDemo) {
-	menus := menuBarDemoMenus(c, index, d)
+	menus := menuBarDemoMenus(c.Locale(), index, d)
 	invoke := func(id string) {
 		for _, m := range menus {
 			if label := menuIntentLabel(m.Groups, id); label != "" {
@@ -76,10 +76,10 @@ func renderMenuBar(c *ui.Context, index int, d *menuDemo) {
 	menubar.MenuBar(c, &d.BarOpen, menus, menubar.Options{Label: menuCopy(c.Locale(), "BarLabel"), Disabled: d.Disabled, Width: 224, OnAction: invoke})
 }
 
-func buildMenuBarCode(c *ui.Context, index int, d *menuDemo) string {
+func buildMenuBarCode(language string, index int, d *menuDemo) string {
 	var b strings.Builder
 	b.WriteString("// Retain model.BarOpen (string) and model.Checked (bool) per window.\n// requestedAction handles intent; the host owns execution.\nc.Key(\"application-menu\")\nmenus := []menubar.MenuBarMenu{\n")
-	menus := menuBarDemoMenus(c, index, d)
+	menus := menuBarDemoMenus(language, index, d)
 	for _, m := range menus {
 		fmt.Fprintf(&b, "{ID: %q, Label: %q, Icon: %s, Disabled: %t, Groups: ", m.ID, m.Label, iconSource(m.Icon), m.Disabled)
 		menuGroupsCode(&b, m.Groups)
@@ -89,6 +89,6 @@ func buildMenuBarCode(c *ui.Context, index int, d *menuDemo) string {
 	if index != 14 {
 		fmt.Fprintf(&b, "if !%t {\n c.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n c.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}\n", d.Disabled)
 	}
-	fmt.Fprintf(&b, "menubar.MenuBar(c, &model.BarOpen, menus, menubar.Options{\n Label: %q, Disabled: %t, Width: 224, OnAction: requestedAction,\n})", menuCopy(c.Locale(), "BarLabel"), d.Disabled)
+	fmt.Fprintf(&b, "menubar.MenuBar(c, &model.BarOpen, menus, menubar.Options{\n Label: %q, Disabled: %t, Width: 224, OnAction: requestedAction,\n})", menuCopy(language, "BarLabel"), d.Disabled)
 	return b.String()
 }

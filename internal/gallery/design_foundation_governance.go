@@ -10,8 +10,8 @@ import (
 
 // --- DesignFoundation-04: States, Recipes & Governance ---
 
-func (s *State) foundationGovernanceSections() []documentSection {
-	return []documentSection{
+func (s *State) foundationGovernanceSections() []documentReadingSection {
+	return []documentReadingSection{
 		{ID: "state-matrix", Title: foundationCopy(s.locale, "StateMatrixTitle"), Body: func(c *ui.Context, width float32) {
 			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "StateMatrixMeaning")), uitheme.TextBody)
 			s.documentExample(c, documentExampleOptions{

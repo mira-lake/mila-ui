@@ -68,18 +68,18 @@ func renderSessionContextMenu(c *ui.Context, d *menuDemo) {
 		})
 	})
 }
-func contextMenuCode(c *ui.Context, d *menuDemo) string {
+func contextMenuCode(language string, d *menuDemo) string {
 	var b strings.Builder
 	b.WriteString("// Keep model.Open and model.Checked outside the view.\n// The target is focusable for the context-menu key / Shift+F10.\nc.Key(\"context-target\")\n")
-	fmt.Fprintf(&b, "target := surface.InfoCard(c).FillWidth().MinHeight(120).Focusable().\n    Role(ui.RoleGroup).Label(%q)\ntarget.Children(func() { ui.Text(c, %q) })\ngroups := ", menuCopy(c.Locale(), "ContextTarget"), menuCopy(c.Locale(), "ContextHint"))
-	menuGroupsCode(&b, menuDemoGroups(c, 1, d))
-	fmt.Fprintf(&b, "\nc.Key(\"context-menu\")\nmenu.ContextMenu(c, target, &model.Open, groups, menu.ContextMenuOptions{\n    Label: %q, Disabled: %t, OnAction: requestedAction,\n})", menuCopy(c.Locale(), "ContextLabel"), d.Disabled)
+	fmt.Fprintf(&b, "target := surface.InfoCard(c).FillWidth().MinHeight(120).Focusable().\n    Role(ui.RoleGroup).Label(%q)\ntarget.Children(func() { ui.Text(c, %q) })\ngroups := ", menuCopy(language, "ContextTarget"), menuCopy(language, "ContextHint"))
+	menuGroupsCode(&b, menuDemoGroupsForLocale(language, 1, d, nil))
+	fmt.Fprintf(&b, "\nc.Key(\"context-menu\")\nmenu.ContextMenu(c, target, &model.Open, groups, menu.ContextMenuOptions{\n    Label: %q, Disabled: %t, OnAction: requestedAction,\n})", menuCopy(language, "ContextLabel"), d.Disabled)
 	return b.String()
 }
-func sessionContextMenuCode(c *ui.Context, d *menuDemo) string {
+func sessionContextMenuCode(language string, d *menuDemo) string {
 	var b strings.Builder
 	b.WriteString("// model.Menus maps stable object IDs to retained *menu.ActionMenuState.\n// model.Current is separate; opening a menu never changes it.\nfor _, object := range objects {\n    c.Key(object.ID)\n    row := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet}).\n        FillWidth().Height(48).Role(ui.RoleListItem).Label(object.Title).\n        OnClick(func() { model.Current = object.ID })\n    row.Children(func() {\n        ui.Text(c, object.Title).Grow(1).MinWidth(0).SingleLine()\n        actions := []menu.ActionItem{\n")
-	for _, spec := range sessionMenuSpecs(d, c.Locale()) {
+	for _, spec := range sessionMenuSpecs(d, language) {
 		e := spec.entry
 		if !strings.Contains(" rename export delete details ", " "+e.ID+" ") {
 			continue
@@ -87,6 +87,6 @@ func sessionContextMenuCode(c *ui.Context, d *menuDemo) string {
 		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t, ConfirmLabel: %q,\n Shortcut: %s, TrailingIcon: %s,\n Icon: func(c *ui.Context) { ui.Icon(c, %s).Size(theme.IconDefault, theme.IconDefault) },\n Invoke: func(originalID string) { requestOriginal(originalID, %q) }},\n", e.ID, e.Label, e.Prefix, spec.section, e.Danger, spec.confirm, menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon), iconSource(e.Icon), e.ID)
 	}
 	b.WriteString("}\n        for _, action := range actions {\n            if action.Shortcut != nil && !action.Disabled && action.Invoke != nil {\n                c.OnShortcut(action.Shortcut.Modifiers, action.Shortcut.Key, func() { action.Invoke(object.ID) })\n            }\n        }\n        menu.ActionMenu(c, model.Menus[object.ID], menu.ActionMenuOptions{\n            ObjectID: object.ID, Title: object.Title,\n            HeaderIcon: brands.OpenAI(), TriggerLabel: object.ActionLabel,\n")
-	fmt.Fprintf(&b, "            CancelLabel: %q, Actions: actions,\n        }, row) // same target and actions for the button and right click\n    })\n}", menuCopy(c.Locale(), "CancelConfirm"))
+	fmt.Fprintf(&b, "            CancelLabel: %q, Actions: actions,\n        }, row) // same target and actions for the button and right click\n    })\n}", menuCopy(language, "CancelConfirm"))
 	return b.String()
 }

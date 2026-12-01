@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim"}
@@ -207,23 +206,23 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 	})
 }
 
-func (s *State) usageMeterSections(index int) []documentSection {
+func (s *State) usageMeterDetail(index int) documentDetail {
 	d := &s.UsageMeters.Forms[index]
 	d.init()
-	exampleKey, contractKey, contractTitleKey := "Example", "Contract", "ContractTitle"
+	exampleKey := "Example"
 	if index >= 7 {
-		exampleKey, contractKey, contractTitleKey = "ReadingExample", "ReadingContract", "ReadingContractTitle"
+		exampleKey = "ReadingExample"
 	}
-	var reuse []documentReuse
-	if index == 6 {
-		reuse = []documentReuse{{Code: "ExpandableCard-08", DescriptionKey: "usageContextReuseStrip"}}
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = usageMeterSource(index, d, s.locale)
 	}
-	return []documentSection{
-		{ID: "usage", Title: usageCopy(s.locale, exampleKey), Reuse: reuse, Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly && index < 7 {
-				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			}
-			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeterAtWidth(c, index, d, width) }, Settings: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   usageCopy(s.locale, exampleKey),
+			Preview: func(c *ui.Context, width float32) { renderUsageMeterAtWidth(c, index, d, width) },
+			Settings: func(c *ui.Context) {
 				if index >= 7 {
 					if capacityReadingBaseKind(index) == 7 {
 						button.Button(c, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start).OnClick(func() {
@@ -245,17 +244,17 @@ func (s *State) usageMeterSections(index int) []documentSection {
 						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "UnknownContext")})
 					}
 				}
-			}})
+			},
 		}},
-		{ID: "contract", Title: usageCopy(s.locale, contractTitleKey), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, usageCopy(c.Locale(), contractKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: code,
 	}
 }
 func usageMeterCatalogEntry(index int) CatalogEntry {
 	group, module := "基础控件", "用量条"
+	guide := "usage-meter"
 	if index == 6 {
 		group, module = "AI 组件", "上下文与用量"
+		guide = "context-meter"
 	}
 	page := 238 + index
 	if index >= 10 {
@@ -263,13 +262,7 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 	} else if index >= 7 {
 		page = 480 + index - 7
 	}
-	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", sourceFile: "usage_meter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.usageMeterSections(index) {
-			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-				section.Body(c, size.ContentWidth)
-			})
-		}
-	}, sections: func(s *State) []documentSection { return s.usageMeterSections(index) }}
+	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: "usage_meter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.usageMeterDetail(index), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.usageMeterDetail(index) }}
 }

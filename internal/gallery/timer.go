@@ -189,45 +189,42 @@ func (d *timerDemo) source(index int, language string) string {
 		return b.String()
 	})
 }
-func (s *State) timerSections(index int) []documentSection {
+func (s *State) timerSections(index int) documentDetail {
 	d := &s.Timers.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Timers.Modules[index]
 	}
 	d.ensure()
-	return []documentSection{{ID: "usage", Title: timerCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
-		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, timerCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-		}
-		s.documentExample(c, documentExampleOptions{ID: timerIDs[index], Label: timerCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderTimer(c, index, d, false, s.stageActive(c)) }, Settings: func() {
-			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: timerCopy(c.Locale(), "Disabled")})
-				if index == 5 {
-					ui.Row(c).Gap(theme.SpaceInline).Children(func() {
-						for _, seconds := range []int{15, 60} {
-							c.Key(seconds)
-							button.Button(c, fmt.Sprintf("%d s", seconds), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Total = time.Duration(seconds) * time.Second; d.Elapsed = 0; d.Phase = timer.Idle })
-						}
-					})
-				}
-			})
-		}})
-	}}, {ID: "contract", Title: timerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, timerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: timerCopy(s.locale, fmt.Sprintf("Title%d", index)),
+			Preview: func(c *ui.Context, _ float32) {
+				renderTimer(c, index, d, false, s.stageActive(c))
+			},
+			Settings: func(c *ui.Context) {
+				ui.Column(c).Gap(theme.SpaceControl).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: timerCopy(c.Locale(), "Disabled")})
+					if index == 5 {
+						ui.Row(c).Gap(theme.SpaceInline).Children(func() {
+							for _, seconds := range []int{15, 60} {
+								c.Key(seconds)
+								button.Button(c, fmt.Sprintf("%d s", seconds), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Total = time.Duration(seconds) * time.Second; d.Elapsed = 0; d.Phase = timer.Idle })
+							}
+						})
+					}
+				})
+			},
+		}},
+		Code: d.source(index, s.locale),
+	}
 }
 func timerCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 395 + index, ID: timerIDs[index], Name: timerCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: timerCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: timerCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "计时器", Category: "数据展示", Topic: "timer", sourceFile: "timer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 395 + index, ID: timerIDs[index], Name: timerCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: timerCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: timerCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "计时器", Category: "数据展示", Topic: "timer", Guide: "timer", sourceFile: "timer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.timerSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.timerSections(index), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.timerSections(index) }}
+		sections: func(s *State) documentDetail { return s.timerSections(index) }}
 }
 
 func timerControlSource(index int, language string, total time.Duration, disabled bool) string {

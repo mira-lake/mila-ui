@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -301,40 +300,37 @@ taskcard.Card(c, &reading, taskcard.Options{
 	}
 	return code
 }
-func (s *State) taskcardHost(c *ui.Context, index int) *dispatchHost {
+func (s *State) taskcardHost(locale string, index int) *dispatchHost {
 	slot := &s.taskCards[index]
 	if s.Browser.ModuleStageOnly {
 		slot = &s.moduleTaskCards[index]
 	}
 	if *slot == nil {
-		h := newDispatchHost(c.Locale(), taskcard.Side(index))
+		h := newDispatchHost(locale, taskcard.Side(index))
 		*slot = &h
 	}
 	return *slot
 }
 
-func (s *State) taskcardSections(index int) []documentSection {
+func (s *State) taskcardSections(index int) documentDetail {
 	usageKey := "SentUsage"
 	if taskcard.Side(index) == taskcard.Received {
 		usageKey = "ReceivedUsage"
 	}
-	return []documentSection{{ID: "usage", Title: taskCopy(s.locale, usageKey), Body: func(c *ui.Context, _ float32) {
-		c.Key(fmt.Sprintf("taskcard-host-%d", index))
-		root := ui.Column(c).FillWidth().MinWidth(0)
-		host := s.taskcardHost(c, index)
-		root.Children(func() {
-			s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("taskcard-%d", index), Label: taskCopy(c.Locale(), usageKey), Code: taskcardSource(host.Narrow, host.side()), Preview: func() { renderDispatchHost(c, host) }, Settings: func() { host.controls(c) }})
-		})
-	}}, {ID: "contract", Title: taskCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-		ui.Text(c, taskCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
-	}}}
+	host := s.taskcardHost(s.locale, index)
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:       "usage",
+			Title:    taskCopy(s.locale, usageKey),
+			Preview:  func(c *ui.Context, _ float32) { renderDispatchHost(c, host) },
+			Settings: func(c *ui.Context) { host.controls(c) },
+		}},
+		Code: taskcardSource(host.Narrow, host.side()),
+	}
 }
 func taskcardCatalogEntry(index int) CatalogEntry {
 	key := []string{"Sent", "Received"}[index]
-	return CatalogEntry{Index: 720 + index, ID: []string{"taskcard-sent", "taskcard-received"}[index], Name: taskCopy("zh-Hans", key+"Title"), ShortName: taskCopy("zh-Hans", key+"Title"), Purpose: taskCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "派工卡片", Category: "反馈与状态", Topic: "task-card", sourceFile: "taskcard.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.taskcardSections(index) }, render: func(s *State, c *ui.Context, d demoSize) {
-		for _, section := range s.taskcardSections(index) {
-			c.Key(section.ID)
-			section.Body(c, d.ContentWidth)
-		}
+	return CatalogEntry{Index: 720 + index, ID: []string{"taskcard-sent", "taskcard-received"}[index], Name: taskCopy("zh-Hans", key+"Title"), ShortName: taskCopy("zh-Hans", key+"Title"), Purpose: taskCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "派工卡片", Category: "反馈与状态", Topic: "task-card", Guide: "task-card", sourceFile: "taskcard.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.taskcardSections(index) }, render: func(s *State, c *ui.Context, d demoSize) {
+		s.renderDocumentDetail(c, s.taskcardSections(index), d.ContentWidth)
 	}}
 }

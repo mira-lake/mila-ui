@@ -247,9 +247,7 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 			c.SetTheme(s.Appearance.Theme)
 			s.Mode = "module"
 			s.withModuleStage(202, func() {
-				for _, sec := range s.holdMenuSections() {
-					sec.Body(c, 720)
-				}
+				s.renderDocumentDetail(c, s.holdMenuSections(), 720)
 			})
 		}, 800, 600, reduced)
 		holdTT.SetLocale("en")
@@ -384,9 +382,7 @@ func TestBrowserStageActiveGuardsHiddenViews(t *testing.T) {
 				s.Browser.ModuleStageOnly = false
 				s.Browser.ModuleStageHidden = false
 			}()
-			for _, sec := range notificationCenterCatalogEntry().sections(s) {
-				sec.Body(c, 720)
-			}
+			s.renderDocumentDetail(c, notificationCenterCatalogEntry().sections(s), 720)
 		}, 800, 600, reduced)
 		tt.SetLocale("en")
 		tt.Frame()

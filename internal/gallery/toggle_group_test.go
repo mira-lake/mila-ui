@@ -24,8 +24,8 @@ func TestToggleGroupGalleryFormsCodeAndIsolation(t *testing.T) {
 			s.RestoreBrowserLocation("#components/" + e.Code)
 			tt := ui.NewTester(s.View, 1280, 960)
 			tt.SetLocale(locale)
-			if !tt.HasText(e.Code) || !tt.HasText(toggleGroupCopy(locale, "Usage")) || !tt.HasText(toggleGroupCopy(locale, fmt.Sprintf("Purpose%d", i))) {
-				t.Fatalf("missing form %s in locale %s", e.Code, locale)
+			if !tt.HasText(e.Code) || !tt.HasText(toggleGroupCopy(locale, "Usage")) || tt.HasText(toggleGroupCopy(locale, fmt.Sprintf("Purpose%d", i))) {
+				t.Fatalf("unexpected form %s layout in locale %s", e.Code, locale)
 			}
 			s.Close()
 		}

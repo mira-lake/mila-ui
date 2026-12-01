@@ -53,7 +53,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 				t.Fatal("form update changed preview owner")
 			}
 			tt.SetLocale("en")
-			if !tt.HasText("Usage and interaction") || !tt.HasText("Update by original ID") || d.Model.CurrentID != original {
+			if !tt.HasText("Usage and interaction") || tt.HasText("用法与交互") || d.Model.CurrentID != original {
 				t.Fatal("locale changed state or left untranslated headings")
 			}
 			for _, item := range d.Model.Items {

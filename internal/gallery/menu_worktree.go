@@ -293,80 +293,73 @@ func (d *worktreeMenuDemo) source() string {
 	})
 }
 
-func (s *State) worktreeMenuSections() []documentSection {
+func (s *State) worktreeMenuSections() documentDetail {
 	d := &s.WorktreeMenus.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.WorktreeMenus.Module
 	}
-	return []documentSection{
-		{ID: "usage", Title: worktreeMenuCopy(s.locale, "UsageTitle"), Body: func(c *ui.Context, width float32) {
-			locale := c.Locale()
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, worktreeMenuCopy(locale, "Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).
-					TextColor(theme.TokensFor(c.Theme()).Text.Secondary)
-			}
-			presets := []struct {
-				id  worktreeMenuPreset
-				key string
-			}{
-				{wtPresetClean, "PresetClean"},
-				{wtPresetNoUpstream, "PresetNoUpstream"},
-				{wtPresetDirty, "PresetDirty"},
-				{wtPresetRunning, "PresetRunning"},
-				{wtPresetPrimary, "PresetPrimary"},
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    worktreeMenuID,
-				Label: worktreeMenuCopy(locale, "UsageTitle"),
-				Code:  d.source(),
-				Preview: func() {
-					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-						renderWorktreeMenu(c, d, false)
-						ui.Text(c, worktreeMenuCopy(locale, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
-					})
-				},
-				Settings: func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-							ui.Text(c, worktreeMenuCopy(locale, "ScenarioHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
-							ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
-								for _, p := range presets {
-									presetID := p.id
-									c.Key("wt-preset-" + string(presetID))
-									variant := button.Neutral
-									if d.Preset == presetID {
-										variant = button.Primary
-									}
-									button.Button(c, worktreeMenuCopy(locale, p.key), button.Options{
-										Style: button.Style{Variant: variant, Size: button.Small},
-									}).OnClick(func() { d.applyPreset(presetID) })
+	presets := []struct {
+		id  worktreeMenuPreset
+		key string
+	}{
+		{wtPresetClean, "PresetClean"},
+		{wtPresetNoUpstream, "PresetNoUpstream"},
+		{wtPresetDirty, "PresetDirty"},
+		{wtPresetRunning, "PresetRunning"},
+		{wtPresetPrimary, "PresetPrimary"},
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: worktreeMenuCopy(s.locale, "UsageTitle"),
+			Preview: func(c *ui.Context, _ float32) {
+				locale := c.Locale()
+				ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
+					renderWorktreeMenu(c, d, false)
+					ui.Text(c, worktreeMenuCopy(locale, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
+				})
+			},
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+						ui.Text(c, worktreeMenuCopy(locale, "ScenarioHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
+						ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
+							for _, p := range presets {
+								presetID := p.id
+								c.Key("wt-preset-" + string(presetID))
+								variant := button.Neutral
+								if d.Preset == presetID {
+									variant = button.Primary
 								}
-							})
+								button.Button(c, worktreeMenuCopy(locale, p.key), button.Options{
+									Style: button.Style{Variant: variant, Size: button.Small},
+								}).OnClick(func() { d.applyPreset(presetID) })
+							}
 						})
-						c.Key("wt-opt-remote")
-						checkbox.Checkbox(c, &d.HasRemote, checkbox.Options{Label: worktreeMenuCopy(locale, "OptHasRemote")})
-						c.Key("wt-opt-locked")
-						checkbox.Checkbox(c, &d.Locked, checkbox.Options{
-							Label:    worktreeMenuCopy(locale, "OptLocked"),
-							Disabled: d.Preset == wtPresetPrimary,
-						})
-						c.Key("wt-opt-ext")
-						checkbox.Checkbox(c, &d.ExternalApps, checkbox.Options{Label: worktreeMenuCopy(locale, "OptExternalApps")})
 					})
-				},
-				Feedback: func() {
-					text := worktreeMenuCopy(locale, "IdleFeedback")
-					if d.Last != "" {
-						text = galleryText(locale, "menuIntent", map[string]any{"action": d.Last})
-					}
-					ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.6).
-						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
-				},
-			})
+					c.Key("wt-opt-remote")
+					checkbox.Checkbox(c, &d.HasRemote, checkbox.Options{Label: worktreeMenuCopy(locale, "OptHasRemote")})
+					c.Key("wt-opt-locked")
+					checkbox.Checkbox(c, &d.Locked, checkbox.Options{
+						Label:    worktreeMenuCopy(locale, "OptLocked"),
+						Disabled: d.Preset == wtPresetPrimary,
+					})
+					c.Key("wt-opt-ext")
+					checkbox.Checkbox(c, &d.ExternalApps, checkbox.Options{Label: worktreeMenuCopy(locale, "OptExternalApps")})
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				locale := c.Locale()
+				text := worktreeMenuCopy(locale, "IdleFeedback")
+				if d.Last != "" {
+					text = galleryText(locale, "menuIntent", map[string]any{"action": d.Last})
+				}
+				ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.6).
+					TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
+			},
 		}},
-		{ID: "contract", Title: menuCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, worktreeMenuCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(),
 	}
 }
 
@@ -380,20 +373,14 @@ func worktreeMenuCatalogEntry() CatalogEntry {
 		NavigationGroup:  "工作台与场景",
 		NavigationModule: "会话动作菜单",
 		Category:         "导航与菜单",
-		Topic:            "menu",
-		sourceFile:       "menu_worktree.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "menu", Guide: "menu",
+		sourceFile:  "menu_worktree.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.worktreeMenuSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.worktreeMenuSections(), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.worktreeMenuSections() },
+		sections: func(s *State) documentDetail { return s.worktreeMenuSections() },
 	}
 }

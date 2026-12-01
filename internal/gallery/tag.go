@@ -615,80 +615,67 @@ func tagCode(index int, d *tagDemo, language string) string {
 	})
 }
 
-func (s *State) tagSections(index int) []documentSection {
+func (s *State) tagSections(index int) documentDetail {
 	d := &s.Tags.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Tags.Modules[index]
 	}
-	return []documentSection{
-		{
+	return documentDetail{
+		Stages: []documentStage{{
 			ID:    "usage",
 			Title: tagCopy(s.locale, "Usage"),
-			Body: func(c *ui.Context, width float32) {
-				s.documentExample(c, documentExampleOptions{
-					ID:    "usage",
-					Label: tagCopy(c.Locale(), "Usage"),
-					Code:  tagCode(index, d, c.Locale()),
-					Preview: func() {
-						col := ui.Column(c).MaxWidth(560).MinWidth(0)
-						if index == 2 || index == 6 {
-							col.FillWidth()
-						}
-						col.Children(func() {
-							renderTag(c, index, d, false)
-						})
-					},
-					Settings: func() {
-						locale := c.Locale()
-						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tagCopy(locale, "OptDisabled")})
-							if index != 4 && index != 6 {
-								checkbox.Checkbox(c, &d.Borderless, checkbox.Options{Label: tagCopy(locale, "OptBorderless")})
-							}
-							switch index {
-							case 0:
-								checkbox.Checkbox(c, &d.External, checkbox.Options{Label: tagCopy(locale, "OptExternal")})
-							case 2:
-								checkbox.Checkbox(c, &d.Spin, checkbox.Options{Label: tagCopy(locale, "OptSpin")})
-								checkbox.Checkbox(c, &d.ShowOutline, checkbox.Options{Label: tagCopy(locale, "OptOutlineRow")})
-								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
-							case 3:
-								checkbox.Checkbox(c, &d.Solid, checkbox.Options{Label: tagCopy(locale, "OptSolid")}).OnChange(func() {
-									if d.Solid {
-										d.Outline = false
-									}
-								})
-								checkbox.Checkbox(c, &d.Outline, checkbox.Options{Label: tagCopy(locale, "OptOutline")}).OnChange(func() {
-									if d.Outline {
-										d.Solid = false
-									}
-								})
-							case 4:
-								checkbox.Checkbox(c, &d.Solid, checkbox.Options{Label: tagCopy(locale, "OptSolid")})
-								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
-							case 6:
-								checkbox.Checkbox(c, &d.ShowClear, checkbox.Options{Label: tagCopy(locale, "OptShowClear")})
-								checkbox.Checkbox(c, &d.BrandTone, checkbox.Options{Label: tagCopy(locale, "OptBrandTone")})
-								checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
-								button.Button(c, tagCopy(locale, "TransferReset"), button.Options{
-									Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
-									Icon:  icons.RotateCcw(),
-								}).OnClick(func() {
-									d.TransferSelected = defaultTransferSelection()
-								})
-							}
-						})
-					},
+			Preview: func(c *ui.Context, _ float32) {
+				col := ui.Column(c).MaxWidth(560).MinWidth(0)
+				if index == 2 || index == 6 {
+					col.FillWidth()
+				}
+				col.Children(func() {
+					renderTag(c, index, d, false)
 				})
 			},
-		},
-		{
-			ID:    "contract",
-			Title: tagCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, tagCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
+			Settings: func(c *ui.Context) {
+				locale := c.Locale()
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tagCopy(locale, "OptDisabled")})
+					if index != 4 && index != 6 {
+						checkbox.Checkbox(c, &d.Borderless, checkbox.Options{Label: tagCopy(locale, "OptBorderless")})
+					}
+					switch index {
+					case 0:
+						checkbox.Checkbox(c, &d.External, checkbox.Options{Label: tagCopy(locale, "OptExternal")})
+					case 2:
+						checkbox.Checkbox(c, &d.Spin, checkbox.Options{Label: tagCopy(locale, "OptSpin")})
+						checkbox.Checkbox(c, &d.ShowOutline, checkbox.Options{Label: tagCopy(locale, "OptOutlineRow")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
+					case 3:
+						checkbox.Checkbox(c, &d.Solid, checkbox.Options{Label: tagCopy(locale, "OptSolid")}).OnChange(func() {
+							if d.Solid {
+								d.Outline = false
+							}
+						})
+						checkbox.Checkbox(c, &d.Outline, checkbox.Options{Label: tagCopy(locale, "OptOutline")}).OnChange(func() {
+							if d.Outline {
+								d.Solid = false
+							}
+						})
+					case 4:
+						checkbox.Checkbox(c, &d.Solid, checkbox.Options{Label: tagCopy(locale, "OptSolid")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
+					case 6:
+						checkbox.Checkbox(c, &d.ShowClear, checkbox.Options{Label: tagCopy(locale, "OptShowClear")})
+						checkbox.Checkbox(c, &d.BrandTone, checkbox.Options{Label: tagCopy(locale, "OptBrandTone")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagCopy(locale, "OptReduceMotion")})
+						button.Button(c, tagCopy(locale, "TransferReset"), button.Options{
+							Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
+							Icon:  icons.RotateCcw(),
+						}).OnClick(func() {
+							d.TransferSelected = defaultTransferSelection()
+						})
+					}
+				})
 			},
-		},
+		}},
+		Code: tagCode(index, d, s.locale),
 	}
 }
 
@@ -707,20 +694,14 @@ func tagCatalogEntry(index int, id string) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "标签",
 		Category:         "数据展示",
-		Topic:            "tag",
-		sourceFile:       "tag.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "tag", Guide: "tag",
+		sourceFile:  "tag.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.tagSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.tagSections(index), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.tagSections(index) },
+		sections: func(s *State) documentDetail { return s.tagSections(index) },
 	}
 }

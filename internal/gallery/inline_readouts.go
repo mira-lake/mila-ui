@@ -241,54 +241,52 @@ func renderInlineReadoutSettings(c *ui.Context, index int, d *inlineReadoutDemo)
 	})
 }
 
-func (s *State) inlineReadoutSections(index int) []documentSection {
+func (s *State) inlineReadoutSections(index int) documentDetail {
 	d := &s.InlineReadouts.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.InlineReadouts.Modules[index]
 	}
-	return []documentSection{{ID: "usage", Title: inlineCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-		if !s.Browser.ModuleStageOnly {
-			helpKey := "Help"
-			if index >= 3 {
-				helpKey = "TimeHelp"
-			}
-			ui.Text(c, inlineCopy(c.Locale(), helpKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+	code := ""
+	if index < 3 {
+		o := d.statistics()
+		code = fmt.Sprintf("diffviewer.DiffStats(c.Key(\"original-change\"), diffviewer.DiffStatsOptions{\n    Added: %d, Deleted: %d,\n    Status: diffviewer.%s, Variant: diffviewer.%s,\n})", o.Added, o.Deleted, [...]string{"StatsUnknown", "StatsComplete", "StatsPartial", "StatsPending", "StatsBinary", "StatsUncountable"}[o.Status], [...]string{"StatsNumbers", "StatsBar", "StatsCompact"}[index])
+	} else {
+		code = "// The application retains event/now and schedules refresh only while visible.\n// Convert event.In(viewerLocation) to select the display zone.\ntimer.RelativeTime(c.Key(\"original-event\"), timer.RelativeTimeOptions{\n    Time: event, Now: now,\n})"
+		if d.TimeSample == "unknown" {
+			code = strings.Replace(code, "Time: event", "Time: time.Time{}", 1)
 		}
-		code := ""
-		if index < 3 {
-			o := d.statistics()
-			code = fmt.Sprintf("diffviewer.DiffStats(c.Key(\"original-change\"), diffviewer.DiffStatsOptions{\n    Added: %d, Deleted: %d,\n    Status: diffviewer.%s, Variant: diffviewer.%s,\n})", o.Added, o.Deleted, [...]string{"StatsUnknown", "StatsComplete", "StatsPartial", "StatsPending", "StatsBinary", "StatsUncountable"}[o.Status], [...]string{"StatsNumbers", "StatsBar", "StatsCompact"}[index])
-		} else {
-			code = "// The application retains event/now and schedules refresh only while visible.\n// Convert event.In(viewerLocation) to select the display zone.\ntimer.RelativeTime(c.Key(\"original-event\"), timer.RelativeTimeOptions{\n    Time: event, Now: now,\n})"
-			if d.TimeSample == "unknown" {
-				code = strings.Replace(code, "Time: event", "Time: time.Time{}", 1)
-			}
-			if d.TimeSample == "unknown-now" {
-				code = strings.Replace(code, "Now: now", "Now: time.Time{}", 1)
-			}
-			if index == 4 {
-				code = "// One original event, inspected before/at/after the chosen age boundary.\nfor i, delta := range []time.Duration{time.Second, 0, -time.Second} {\n    timer.RelativeTime(c.Key(i), timer.RelativeTimeOptions{Time: event.Add(delta), Now: now})\n}"
-			}
+		if d.TimeSample == "unknown-now" {
+			code = strings.Replace(code, "Now: now", "Now: time.Time{}", 1)
 		}
-		s.documentExample(c, documentExampleOptions{ID: inlineReadoutIDs[index], Label: inlineCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: code, Preview: func() {
-			renderInlineReadout(c, index, d, false, s.stageActive(c))
-		}, Settings: func() { renderInlineReadoutSettings(c, index, d) }, Feedback: func() {
-			ui.Text(c, fmt.Sprintf(inlineCopy(c.Locale(), "Feedback"), d.Inspected)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		}})
-	}}}
+		if index == 4 {
+			code = "// One original event, inspected before/at/after the chosen age boundary.\nfor i, delta := range []time.Duration{time.Second, 0, -time.Second} {\n    timer.RelativeTime(c.Key(i), timer.RelativeTimeOptions{Time: event.Add(delta), Now: now})\n}"
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: inlineCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderInlineReadout(c, index, d, false, s.stageActive(c))
+			},
+			Settings: func(c *ui.Context) { renderInlineReadoutSettings(c, index, d) },
+			Feedback: func(c *ui.Context) {
+				ui.Text(c, fmt.Sprintf(inlineCopy(c.Locale(), "Feedback"), d.Inspected)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			},
+		}},
+		Code: code,
+	}
 }
 
 func inlineReadoutCatalogEntry(index int) CatalogEntry {
-	topic, group, module := "diff-statistics", "专业组件", "变更统计"
+	topic, guide, group, module := "diff-statistics", "diff-stats", "专业组件", "变更统计"
 	if index >= 3 {
-		topic, group, module = "relative-time", "基础控件", "事件时间"
+		topic, guide, group, module = "relative-time", "timer", "基础控件", "事件时间"
 	}
-	return CatalogEntry{Index: 560 + index, ID: inlineReadoutIDs[index], Name: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: inlineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "数据展示", Topic: topic, sourceFile: "inline_readouts.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.inlineReadoutSections(index) },
+	return CatalogEntry{Index: 560 + index, ID: inlineReadoutIDs[index], Name: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: inlineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: inlineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "数据展示", Topic: topic, Guide: guide, sourceFile: "inline_readouts.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.inlineReadoutSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.inlineReadoutSections(index) {
-				section.Body(c, size.ContentWidth)
-			}
+			s.renderDocumentDetail(c, s.inlineReadoutSections(index), size.ContentWidth)
 		},
 	}
 }

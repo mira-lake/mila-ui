@@ -174,12 +174,15 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 	return b.String()
 }
 
-func (s *State) checkboxSections(index int) []documentSection {
+func (s *State) checkboxDetail(index int) documentDetail {
 	d := &s.Checkboxes.Forms[index]
-	sections := []documentSection{{ID: "usage", Title: galleryText(s.locale, "checkUsage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "checkUsage"), Code: checkboxCode(index, d, c.Locale()), Preview: func() {
+	stages := []documentStage{{
+		ID:    "usage",
+		Title: galleryText(s.locale, "checkUsage"),
+		Preview: func(c *ui.Context, _ float32) {
 			ui.Column(c).MaxWidth(480).MinWidth(0).Children(func() { renderCheckbox(c, index, d) })
-		}, Settings: func() {
+		},
+		Settings: func(c *ui.Context) {
 			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "checkDisable")})
@@ -193,40 +196,38 @@ func (s *State) checkboxSections(index int) []documentSection {
 					d.Disabled, d.Reversed = disabled, reversed
 				})
 			})
-		}})
-	}}}
+		},
+	}}
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = checkboxCode(index, d, s.locale)
+	}
 	if index == 0 {
-		sections = append(sections, documentSection{ID: "states", Title: galleryText(s.locale, "checkStates"), Body: func(c *ui.Context, width float32) {
-			statesSnippet := d.statesCode.get(c.Locale(), func() string {
-				return fmt.Sprintf("on, off := true, false\ncheckbox.Checkbox(c, &on, checkbox.Options{Label: %q, Disabled: true})\ncheckbox.Checkbox(c, &off, checkbox.Options{Label: %q, Disabled: true})", galleryText(c.Locale(), "checkDisabledOn"), galleryText(c.Locale(), "checkDisabledOff"))
-			})
-			s.documentExample(c, documentExampleOptions{ID: "states", Label: galleryText(c.Locale(), "checkStates"), Code: statesSnippet, Preview: func() {
+		stages = append(stages, documentStage{
+			ID:    "states",
+			Title: galleryText(s.locale, "checkStates"),
+			Preview: func(c *ui.Context, _ float32) {
 				on, off := true, false
 				ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 					checkbox.Checkbox(c, &on, checkbox.Options{Label: galleryText(c.Locale(), "checkDisabledOn"), Disabled: true})
 					checkbox.Checkbox(c, &off, checkbox.Options{Label: galleryText(c.Locale(), "checkDisabledOff"), Disabled: true})
 				})
-			}})
-		}})
-	}
-	return append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "checkContractTitle"), Body: func(c *ui.Context, width float32) {
-		key := "checkContract"
-		if index >= 4 {
-			key = "checkGroupContract"
-		}
-		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}})
-}
-func checkboxCatalogEntry(index int, id string) CatalogEntry {
-	return CatalogEntry{Index: 115 + index, ID: id, Name: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), ShortName: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), Purpose: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "复选框", Category: "输入与选择", Topic: "checkbox", sourceFile: "checkbox.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
-		for _, section := range s.checkboxSections(index) {
-			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(14).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-				section.Body(c, d.ContentWidth)
+			},
+		})
+		if !s.Browser.ModuleStageOnly {
+			statesSnippet := d.statesCode.get(s.locale, func() string {
+				return fmt.Sprintf("on, off := true, false\ncheckbox.Checkbox(c, &on, checkbox.Options{Label: %q, Disabled: true})\ncheckbox.Checkbox(c, &off, checkbox.Options{Label: %q, Disabled: true})", galleryText(s.locale, "checkDisabledOn"), galleryText(s.locale, "checkDisabledOff"))
 			})
+			code = "// Interactive checkbox\n" + code + "\n\n// Disabled states\n" + statesSnippet
 		}
-	}, sections: func(s *State) []documentSection { return s.checkboxSections(index) }}
+	}
+	return documentDetail{Stages: stages, Code: code}
+}
+
+func checkboxCatalogEntry(index int, id string) CatalogEntry {
+	return CatalogEntry{Index: 115 + index, ID: id, Name: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), ShortName: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), Purpose: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "复选框", Category: "输入与选择", Topic: "checkbox", Guide: "checkbox", sourceFile: "checkbox.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
+		s.renderDocumentDetail(c, s.checkboxDetail(index), d.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.checkboxDetail(index) }}
 }
 
 func (s *State) checkboxPreview(c *ui.Context, index int) {

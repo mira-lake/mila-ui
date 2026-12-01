@@ -288,7 +288,7 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
 	})
 }
 
-func (s *State) tableSections() []documentSection {
+func (s *State) tableSections() documentDetail {
 	d := s.Tables.demo(false)
 	if s.Browser.ModuleStageOnly {
 		if s.Tables.Module == nil {
@@ -299,36 +299,31 @@ func (s *State) tableSections() []documentSection {
 	return s.tableSectionsFor(d)
 }
 
-func (s *State) tableSectionsFor(d *tableDemo) []documentSection {
-	usage, contract := "Usage", "Contract"
+func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
+	usage := "Usage"
 	if d.Managed {
-		usage, contract = "ColumnsUsage", "ColumnsContract"
+		usage = "ColumnsUsage"
 	}
-	return []documentSection{
-		{ID: "usage", Title: tableCopy(s.locale, usage), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "usage", Label: tableCopy(c.Locale(), usage), Code: tableCode(d), Preview: func() { renderTable(c, d, false) }, Settings: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "usage",
+			Title:   tableCopy(s.locale, usage),
+			Preview: func(c *ui.Context, _ float32) { renderTable(c, d, false) },
+			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(c.Locale(), "ReduceMotion")})
 					checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: tableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, tableCopy(c.Locale(), contract)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: tableCode(d),
 	}
 }
 
 func tableCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 388, ID: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", sourceFile: "table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 388, ID: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table", sourceFile: "table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.tableSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.tableSections(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.tableSections() }}
+		sections: func(s *State) documentDetail { return s.tableSections() }}
 }

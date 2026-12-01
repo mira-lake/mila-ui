@@ -142,7 +142,7 @@ func contextWindowSource(d *contextWindowDemo, locale string) string {
 		return b.String()
 	})
 }
-func (s *State) contextWindowSections() []documentSection {
+func (s *State) contextWindowSections() documentDetail {
 	d := &s.ContextWindows.Form
 	if s.Browser.ModuleStageOnly {
 		if s.ContextWindows.Module == nil {
@@ -151,39 +151,36 @@ func (s *State) contextWindowSections() []documentSection {
 		d = s.ContextWindows.Module
 	}
 	d.init()
-	return []documentSection{{ID: "usage", Title: windowCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
-		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, windowCopy(c.Locale(), "Purpose")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-		}
-		s.documentExample(c, documentExampleOptions{ID: contextWindowID, Label: windowCopy(c.Locale(), "Name"), Code: contextWindowSource(d, c.Locale()), Preview: func() { renderContextWindow(c, d) }, Settings: func() {
-			checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: windowCopy(c.Locale(), "Unknown")})
-			checkbox.Checkbox(c, &d.Mismatch, checkbox.Options{Label: windowCopy(c.Locale(), "Mismatch")})
-			checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
-			ui.Row(c).Wrap().Gap(theme.SpaceInline).Children(func() {
-				button.Button(c, windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).OnClick(func() { d.Compaction.Phase = meter.ContextCompactionCancelled; d.due = time.Time{} })
-				button.Button(c, windowCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
-					// Reset starts a fresh fixture, including the window's retained receipt.
-					d.generation++
-					d.Completed = false
-					d.extraReleased = 0
-					d.Compaction = meter.ContextCompaction{}
-					d.due = time.Time{}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: windowCopy(s.locale, "Example"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderContextWindow(c, d)
+			},
+			Settings: func(c *ui.Context) {
+				checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: windowCopy(c.Locale(), "Unknown")})
+				checkbox.Checkbox(c, &d.Mismatch, checkbox.Options{Label: windowCopy(c.Locale(), "Mismatch")})
+				checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
+				ui.Row(c).Wrap().Gap(theme.SpaceInline).Children(func() {
+					button.Button(c, windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).OnClick(func() { d.Compaction.Phase = meter.ContextCompactionCancelled; d.due = time.Time{} })
+					button.Button(c, windowCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						// Reset starts a fresh fixture, including the window's retained receipt.
+						d.generation++
+						d.Completed = false
+						d.extraReleased = 0
+						d.Compaction = meter.ContextCompaction{}
+						d.due = time.Time{}
+					})
 				})
-			})
-			ui.Text(c, windowCopy(c.Locale(), "Simulation")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		}})
-	}}, {ID: "contract", Title: windowCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, windowCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+				ui.Text(c, windowCopy(c.Locale(), "Simulation")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			},
+		}},
+		Code: contextWindowSource(d, s.locale),
+	}
 }
 func contextWindowCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 229, ID: contextWindowID, Name: windowCopy("zh-Hans", "Name"), ShortName: windowCopy("zh-Hans", "Name"), Purpose: windowCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "上下文窗口", Category: "上下文与用量", Topic: "context-window", sourceFile: "context_window.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
-		for _, section := range s.contextWindowSections() {
-			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-				section.Body(c, d.ContentWidth)
-			})
-		}
-	}, sections: func(s *State) []documentSection { return s.contextWindowSections() }}
+	return CatalogEntry{Index: 229, ID: contextWindowID, Name: windowCopy("zh-Hans", "Name"), ShortName: windowCopy("zh-Hans", "Name"), Purpose: windowCopy("zh-Hans", "Purpose"), NavigationGroup: "AI 组件", NavigationModule: "上下文窗口", Category: "上下文与用量", Topic: "context-window", Guide: "context-meter", sourceFile: "context_window.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
+		s.renderDocumentDetail(c, s.contextWindowSections(), d.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.contextWindowSections() }}
 }

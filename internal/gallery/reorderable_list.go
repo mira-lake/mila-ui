@@ -310,144 +310,135 @@ func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact
 	})
 }
 
-func (s *State) reorderListSections(index int) []documentSection {
+func (s *State) reorderListSections(index int) documentDetail {
 	d := &s.ReorderLists.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.ReorderLists.Modules[index]
 	}
 	d.ensure(index)
-	return []documentSection{
-		{
+	lang := s.locale
+	var feedback func(*ui.Context)
+	if d.LastReceipt != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.LastReceipt).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+		}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
 			ID:    "usage",
 			Title: reorderListCopy(s.locale, fmt.Sprintf("Section%d", index)),
-			Body: func(c *ui.Context, width float32) {
+			Preview: func(c *ui.Context, _ float32) {
+				renderReorderableList(c, index, d, false)
+			},
+			Settings: func(c *ui.Context) {
 				lang := c.Locale()
-				example := documentExampleOptions{
-					ID:      reorderListIDs[index],
-					Label:   reorderListCopy(lang, fmt.Sprintf("Section%d", index)),
-					Code:    reorderListSource(index, lang, d),
-					Preview: func() { renderReorderableList(c, index, d, false) },
-					Settings: func() {
-						ui.Column(c).Gap(8).Children(func() {
-							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
-								c.Key("surface")
-								segmented.Segmented(c, &d.SurfaceKey, []segmented.SegmentOption{
-									{ID: "cards", Label: reorderListCopy(lang, "SurfaceCards")},
-									{ID: "inset", Label: reorderListCopy(lang, "SurfaceInset")},
-									{ID: "flush", Label: reorderListCopy(lang, "SurfaceFlush")},
-								}, segmented.Options{
-									Label: reorderListCopy(lang, "Surface"),
-									Size:  button.Small,
-								})
-								checkbox.Checkbox(c, &d.RowDrag, checkbox.Options{Label: reorderListCopy(lang, "RowDrag")})
-							})
-							ui.Row(c).Wrap().Gap(12).Children(func() {
-								checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: reorderListCopy(lang, "Disabled")})
-								if index < 2 {
-									checkbox.Checkbox(c, &d.Wrap, checkbox.Options{Label: reorderListCopy(lang, "Wrap")})
-								} else if index < 4 {
-									checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: reorderListCopy(lang, "Narrow")})
-								}
-								if index == 0 || index == 3 {
-									if index == 0 {
-										checkbox.Checkbox(c, &d.HideNumbers, checkbox.Options{Label: reorderListCopy(lang, "HideNumbers")})
-									}
-									if index == 3 {
-										checkbox.Checkbox(c, &d.ShowGroupNumbers, checkbox.Options{Label: reorderListCopy(lang, "ShowGroupNumbers")})
-										checkbox.Checkbox(c, &d.RejectIncoming, checkbox.Options{Label: reorderListCopy(lang, "RejectIncoming")})
-									}
-									guardLabel := reorderListCopy(lang, "GuardTop")
-									if index == 3 {
-										guardLabel = reorderListCopy(lang, "DeclineMoves")
-									}
-									checkbox.Checkbox(c, &d.GuardTop, checkbox.Options{Label: guardLabel})
-								}
-								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: reorderListCopy(lang, "ReduceMotion")})
-								checkbox.Checkbox(c, &d.Wide, checkbox.Options{Label: reorderListCopy(lang, "Wide")})
-							})
-							button.ActionGroup(c).Children(func() {
-								c.Key("focus")
-								button.Button(c, reorderListCopy(lang, "FocusFirst"), button.Options{
-									Style: button.Style{Variant: button.Neutral, Size: button.Small},
-								}).OnClick(func() {
-									if index == 4 {
-										d.State.FocusHandle(c, d.firstVisibilityID())
-										return
-									}
-									items := d.items(index, lang, false)
-									for _, it := range items {
-										if !it.Disabled {
-											d.State.FocusHandle(c, it.ID)
-											break
-										}
-									}
-								})
-								if index == 0 {
-									c.Key("reverse")
-									button.Button(c, reorderListCopy(lang, "Reverse"), button.Options{
-										Style: button.Style{Variant: button.Neutral, Size: button.Small},
-									}).OnClick(func() {
-										slices.Reverse(d.Order)
-										d.LastReceipt = ""
-									})
-									c.Key("clear")
-									button.Button(c, reorderListCopy(lang, "Clear"), button.Options{
-										Style: button.Style{Variant: button.Neutral, Size: button.Small},
-									}).OnClick(func() {
-										d.Order = []int{}
-										d.LastReceipt = ""
-									})
-								} else if index == 4 {
-									c.Key("hide-all")
-									button.Button(c, reorderListCopy(lang, "VisibilityHideAll"), button.Options{
-										Style: button.Style{Variant: button.Neutral, Size: button.Small},
-									}).OnClick(func() {
-										d.setAllVisible(false)
-										d.LastReceipt = reorderListCopy(lang, "VisibilityHiddenAllReceipt")
-									})
-									c.Key("show-all")
-									button.Button(c, reorderListCopy(lang, "VisibilityShowAll"), button.Options{
-										Style: button.Style{Variant: button.Neutral, Size: button.Small},
-									}).OnClick(func() {
-										d.setAllVisible(true)
-										d.LastReceipt = reorderListCopy(lang, "VisibilityShownAllReceipt")
-									})
-								} else {
-									c.Key("locate")
-									button.Button(c, reorderListCopy(lang, "LocateLast"), button.Options{
-										Style: button.Style{Variant: button.Neutral, Size: button.Small},
-									}).OnClick(func() {
-										items := d.items(index, lang, false)
-										if len(items) > 0 {
-											d.State.Reveal(items[len(items)-1].ID)
-										}
-									})
-								}
-								c.Key("reset")
-								button.Button(c, reorderListCopy(lang, "Reset"), button.Options{
-									Style: button.Style{Variant: button.Neutral, Size: button.Small},
-								}).OnClick(func() {
-									d.reset(index)
-								})
-							})
+				ui.Column(c).Gap(8).Children(func() {
+					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
+						c.Key("surface")
+						segmented.Segmented(c, &d.SurfaceKey, []segmented.SegmentOption{
+							{ID: "cards", Label: reorderListCopy(lang, "SurfaceCards")},
+							{ID: "inset", Label: reorderListCopy(lang, "SurfaceInset")},
+							{ID: "flush", Label: reorderListCopy(lang, "SurfaceFlush")},
+						}, segmented.Options{
+							Label: reorderListCopy(lang, "Surface"),
+							Size:  button.Small,
 						})
-					},
-				}
-				if d.LastReceipt != "" {
-					example.Feedback = func() {
-						ui.Text(c, d.LastReceipt).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					}
-				}
-				s.documentExample(c, example)
+						checkbox.Checkbox(c, &d.RowDrag, checkbox.Options{Label: reorderListCopy(lang, "RowDrag")})
+					})
+					ui.Row(c).Wrap().Gap(12).Children(func() {
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: reorderListCopy(lang, "Disabled")})
+						if index < 2 {
+							checkbox.Checkbox(c, &d.Wrap, checkbox.Options{Label: reorderListCopy(lang, "Wrap")})
+						} else if index < 4 {
+							checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: reorderListCopy(lang, "Narrow")})
+						}
+						if index == 0 || index == 3 {
+							if index == 0 {
+								checkbox.Checkbox(c, &d.HideNumbers, checkbox.Options{Label: reorderListCopy(lang, "HideNumbers")})
+							}
+							if index == 3 {
+								checkbox.Checkbox(c, &d.ShowGroupNumbers, checkbox.Options{Label: reorderListCopy(lang, "ShowGroupNumbers")})
+								checkbox.Checkbox(c, &d.RejectIncoming, checkbox.Options{Label: reorderListCopy(lang, "RejectIncoming")})
+							}
+							guardLabel := reorderListCopy(lang, "GuardTop")
+							if index == 3 {
+								guardLabel = reorderListCopy(lang, "DeclineMoves")
+							}
+							checkbox.Checkbox(c, &d.GuardTop, checkbox.Options{Label: guardLabel})
+						}
+						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: reorderListCopy(lang, "ReduceMotion")})
+						checkbox.Checkbox(c, &d.Wide, checkbox.Options{Label: reorderListCopy(lang, "Wide")})
+					})
+					button.ActionGroup(c).Children(func() {
+						c.Key("focus")
+						button.Button(c, reorderListCopy(lang, "FocusFirst"), button.Options{
+							Style: button.Style{Variant: button.Neutral, Size: button.Small},
+						}).OnClick(func() {
+							if index == 4 {
+								d.State.FocusHandle(c, d.firstVisibilityID())
+								return
+							}
+							items := d.items(index, lang, false)
+							for _, it := range items {
+								if !it.Disabled {
+									d.State.FocusHandle(c, it.ID)
+									break
+								}
+							}
+						})
+						if index == 0 {
+							c.Key("reverse")
+							button.Button(c, reorderListCopy(lang, "Reverse"), button.Options{
+								Style: button.Style{Variant: button.Neutral, Size: button.Small},
+							}).OnClick(func() {
+								slices.Reverse(d.Order)
+								d.LastReceipt = ""
+							})
+							c.Key("clear")
+							button.Button(c, reorderListCopy(lang, "Clear"), button.Options{
+								Style: button.Style{Variant: button.Neutral, Size: button.Small},
+							}).OnClick(func() {
+								d.Order = []int{}
+								d.LastReceipt = ""
+							})
+						} else if index == 4 {
+							c.Key("hide-all")
+							button.Button(c, reorderListCopy(lang, "VisibilityHideAll"), button.Options{
+								Style: button.Style{Variant: button.Neutral, Size: button.Small},
+							}).OnClick(func() {
+								d.setAllVisible(false)
+								d.LastReceipt = reorderListCopy(lang, "VisibilityHiddenAllReceipt")
+							})
+							c.Key("show-all")
+							button.Button(c, reorderListCopy(lang, "VisibilityShowAll"), button.Options{
+								Style: button.Style{Variant: button.Neutral, Size: button.Small},
+							}).OnClick(func() {
+								d.setAllVisible(true)
+								d.LastReceipt = reorderListCopy(lang, "VisibilityShownAllReceipt")
+							})
+						} else {
+							c.Key("locate")
+							button.Button(c, reorderListCopy(lang, "LocateLast"), button.Options{
+								Style: button.Style{Variant: button.Neutral, Size: button.Small},
+							}).OnClick(func() {
+								items := d.items(index, lang, false)
+								if len(items) > 0 {
+									d.State.Reveal(items[len(items)-1].ID)
+								}
+							})
+						}
+						c.Key("reset")
+						button.Button(c, reorderListCopy(lang, "Reset"), button.Options{
+							Style: button.Style{Variant: button.Neutral, Size: button.Small},
+						}).OnClick(func() {
+							d.reset(index)
+						})
+					})
+				})
 			},
-		},
-		{
-			ID:    "contract",
-			Title: reorderListCopy(s.locale, "ContractTitle"),
-			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, reorderListCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			},
-		},
+			Feedback: feedback,
+		}},
+		Code: reorderListSource(index, lang, d),
 	}
 }
 
@@ -461,21 +452,15 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "拖拽排序列表",
 		Category:         "输入与选择",
-		Topic:            "reorderable-list",
-		sourceFile:       "reorderable_list.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "reorderable-list", Guide: "reorder-list",
+		sourceFile:  "reorderable_list.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.reorderListSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.reorderListSections(index), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.reorderListSections(index) },
+		sections: func(s *State) documentDetail { return s.reorderListSections(index) },
 	}
 }
 

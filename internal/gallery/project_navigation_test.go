@@ -276,12 +276,11 @@ func TestProjectNavigationPresentationsRetainSeparateOwners(t *testing.T) {
 
 func TestProjectNavigationReuseLinkOpensIconTreeSidebar(t *testing.T) {
 	for _, tc := range []struct {
-		locale, heading, link, copy string
-		width                       int
-		keyboard                    bool
+		locale, heading, copy string
+		width                 int
 	}{
-		{"zh-Hans", "复用组件", "带前置图标与树线的侧边栏 · Sidebar-09", "复制代码", 1440, false},
-		{"en", "Used components", "Connected Sidebar with Leading Icons · Sidebar-09", "Copy code", 390, true},
+		{"zh-Hans", "复用组件", "复制代码", 1440},
+		{"en", "Used components", "Copy code", 390},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			s := New()
@@ -292,44 +291,16 @@ func TestProjectNavigationReuseLinkOpensIconTreeSidebar(t *testing.T) {
 			tt := ui.NewTesterWith(s.View, tc.width, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			mustClick(t, tt, "studio-app")
-			d := s.projectNavigation.detail
 			doc := s.documentState()
 			tt.Scroll(float32(tc.width)/2, 790, 0, 320)
 			setting, hasSetting := tt.AccessByRole(ui.RoleCheckBox, navCopy(tc.locale, "Disabled"))
-			heading, hasHeading := tt.AccessByRole(ui.RoleHeading, tc.heading)
-			link, hasLink := tt.AccessByRole(ui.RoleLink, tc.link)
+			_, hasHeading := tt.AccessByRole(ui.RoleHeading, tc.heading)
 			code, hasCode := tt.Find(tc.copy)
-			if !hasSetting || !hasHeading || !hasLink || !hasCode || link.Offscreen || !link.Focusable ||
-				setting.Bounds.Y >= heading.Bounds.Y || heading.Bounds.Y >= link.Bounds.Y || link.Bounds.Y >= code.Y {
-				t.Fatalf("expected visible reuse link between settings and code: setting=%+v heading=%+v link=%+v code=%+v", setting, heading, link, code)
+			if !hasSetting || hasHeading || !hasCode || setting.Bounds.Y >= code.Y {
+				t.Fatalf("expected settings above Go code with reuse section omitted: setting=%+v hasHeading=%v code=%+v", setting, hasHeading, code)
 			}
-			offset := doc.Scroll.Y
-			if offset <= 0 {
+			if doc.Scroll.Y <= 0 {
 				t.Fatal("detail did not scroll")
-			}
-			if tc.keyboard {
-				tt.ClickAt(setting.Bounds.X+setting.Bounds.W/2, setting.Bounds.Y+setting.Bounds.H/2)
-				tt.Key(0, ui.KeyTab)
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused(tc.link) {
-					t.Fatal("Tab from the demo settings did not reach the reuse link")
-				}
-				tt.Key(0, ui.KeyEnter)
-			} else {
-				tt.ClickAt(link.Bounds.X+link.Bounds.W/2, link.Bounds.Y+link.Bounds.H/2)
-			}
-			if s.BrowserLocation() != "#components/Sidebar-09" || !tt.HasText(navCopy(tc.locale, "components")) {
-				t.Fatalf("reuse link opened %q", s.BrowserLocation())
-			}
-			s.BrowserBack()
-			tt.Frame()
-			if s.BrowserLocation() != origin || s.documentState() != doc || doc.Scroll.Y != offset || s.projectNavigation.detail != d || d.Nodes[0].Expanded {
-				t.Fatalf("back lost the source query, scroll or disclosure: route=%q scroll=%g open=%v", s.BrowserLocation(), doc.Scroll.Y, d.Nodes[0].Expanded)
-			}
-			s.BrowserForward()
-			tt.Frame()
-			if s.BrowserLocation() != "#components/Sidebar-09" {
-				t.Fatal("forward did not reopen the reused component")
 			}
 		})
 	}

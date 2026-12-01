@@ -264,62 +264,65 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 		return b.String()
 	})
 }
-func (s *State) stepperSections(index int) []documentSection {
+func (s *State) stepperSections(index int) documentDetail {
 	d := &s.Steppers.Forms[index]
-	return []documentSection{{ID: "usage", Title: stepCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		language := c.Locale()
-		d.localize(language)
-		var feedback func()
-		for _, item := range d.Model.Items {
-			if d.InspectedID != "" && item.ID == d.InspectedID {
-				title := item.Title
-				feedback = func() {
-					ui.Text(c, stepCopy(language, "InspectFeedback", map[string]any{"title": title})).FontSize(theme.TokensOf(c).Typography.Body)
-				}
-				break
+	d.localize(s.locale)
+	var feedback func(*ui.Context)
+	for _, item := range d.Model.Items {
+		if d.InspectedID != "" && item.ID == d.InspectedID {
+			title := item.Title
+			feedback = func(c *ui.Context) {
+				ui.Text(c, stepCopy(c.Locale(), "InspectFeedback", map[string]any{"title": title})).FontSize(theme.TokensOf(c).Typography.Body)
 			}
+			break
 		}
-
-		maxWidth := float32(900)
-		switch index {
-		case 0, 1, 4, 5:
-			maxWidth = 608
-			if d.Details {
-				maxWidth = 768
-			}
-		case 2, 6:
-			maxWidth = 720
-		case 3:
-			maxWidth = 210
+	}
+	maxWidth := float32(900)
+	switch index {
+	case 0, 1, 4, 5:
+		maxWidth = 608
+		if d.Details {
+			maxWidth = 768
 		}
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: stepCopy(c.Locale(), "Usage"), Code: stepperCode(index, d, c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(maxWidth).MinWidth(0).Children(func() { renderStepper(c, index, d) })
-		}, Settings: func() {
-			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-					checkbox.Checkbox(c, &d.Details, checkbox.Options{Label: stepCopy(c.Locale(), "Details")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: stepCopy(c.Locale(), "Reduced")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: stepCopy(c.Locale(), "Disabled")})
-				})
-				ui.Text(c, stepCopy(c.Locale(), "UpdateLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				ui.Row(c).Wrap().Gap(8).Children(func() {
-					button.Button(c, stepCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(d.advance)
-					button.Button(c, stepCopy(c.Locale(), "Fail"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusFailed) })
-					button.Button(c, stepCopy(c.Locale(), "Retry"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusRunning) })
-					button.Button(c, stepCopy(c.Locale(), "Replace"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
-						reduced, details, disabled, revision := d.Reduced, d.Details, d.Disabled, d.revision
-						*d = newStepperDemo(index)
-						d.Reduced, d.Details, d.Disabled, d.revision = reduced, details, disabled, revision+1
-						d.localize(language)
+	case 2, 6:
+		maxWidth = 720
+	case 3:
+		maxWidth = 210
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: stepCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				d.localize(c.Locale())
+				ui.Column(c).FillWidth().MaxWidth(maxWidth).MinWidth(0).Children(func() { renderStepper(c, index, d) })
+			},
+			Settings: func(c *ui.Context) {
+				language := c.Locale()
+				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+					ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+						checkbox.Checkbox(c, &d.Details, checkbox.Options{Label: stepCopy(language, "Details")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: stepCopy(language, "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: stepCopy(language, "Disabled")})
+					})
+					ui.Text(c, stepCopy(language, "UpdateLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					ui.Row(c).Wrap().Gap(8).Children(func() {
+						button.Button(c, stepCopy(language, "Advance"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(d.advance)
+						button.Button(c, stepCopy(language, "Fail"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusFailed) })
+						button.Button(c, stepCopy(language, "Retry"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusRunning) })
+						button.Button(c, stepCopy(language, "Replace"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+							reduced, details, disabled, revision := d.Reduced, d.Details, d.Disabled, d.revision
+							*d = newStepperDemo(index)
+							d.Reduced, d.Details, d.Disabled, d.revision = reduced, details, disabled, revision+1
+							d.localize(language)
+						})
 					})
 				})
-			})
-		}, Feedback: feedback})
-	}}, {ID: "updates", Title: stepCopy(s.locale, "UpdatesTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, stepCopy(c.Locale(), "UpdatesContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}, {ID: "contract", Title: stepCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, stepCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+			},
+			Feedback: feedback,
+		}},
+		Code: stepperCode(index, d, s.locale),
+	}
 }
 func stepperCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
@@ -327,14 +330,8 @@ func stepperCatalogEntry(index int, id string) CatalogEntry {
 	if index == 7 {
 		group, module = "AI 组件", "任务与计划"
 	}
-	return CatalogEntry{Index: 174 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: topic, sourceFile: "stepper.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 174 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: topic, Guide: "stepper", sourceFile: "stepper.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.stepperSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.stepperSections(index) }}
+			s.renderDocumentDetail(c, s.stepperSections(index), d.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.stepperSections(index) }}
 }

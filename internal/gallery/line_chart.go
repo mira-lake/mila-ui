@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var lineChartIDs = []string{"line-basic", "line-smooth", "line-multiple", "line-step", "line-threshold", "line-live"}
@@ -180,16 +179,19 @@ func (d *lineChartDemo) source(index int, language string) string {
 		return b.String()
 	})
 }
-func (s *State) lineChartSections(index int) []documentSection {
+func (s *State) lineChartSections(index int) documentDetail {
 	d := &s.LineCharts.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.LineCharts.Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: lineCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{ID: lineChartIDs[index], Label: lineCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: lineCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(860).MinWidth(0).Children(func() { renderLineChart(c, index, d, false) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
 						checkbox.Checkbox(c, &d.Points, checkbox.Options{Label: lineCopy(c.Locale(), "Points")})
@@ -215,19 +217,15 @@ func (s *State) lineChartSections(index int) []documentSection {
 						}
 					})
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, lineCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(index, s.locale),
 	}
 }
 func lineChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 285 + index, ID: lineChartIDs[index], Name: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: lineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "折线图", Topic: "line-chart", sourceFile: "line_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.lineChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.lineChartSections(index) {
-				section.Body(c, size.ContentWidth)
-			}
+	return CatalogEntry{Index: 285 + index, ID: lineChartIDs[index], Name: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: lineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "折线图", Topic: "line-chart", Guide: "line-chart", sourceFile: "line_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.lineChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
+			s.renderDocumentDetail(c, s.lineChartSections(index), size.ContentWidth)
 		}}
 }
 

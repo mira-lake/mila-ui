@@ -244,114 +244,93 @@ slider.BasicReasoningSlider(c, &effort, levels, slider.BasicReasoningSliderOptio
 })`
 }
 
-func (s *State) modelSelectorBasicSections() []documentSection {
+func (s *State) modelSelectorBasicSections() documentDetail {
 	d := &s.ModelSelectors.BasicForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.ModelSelectors.BasicModule
 	}
-	sections := make([]documentSection, 0, 3)
-
-	sections = append(sections, documentSection{
+	d.seed()
+	stages := []documentStage{{
 		ID:    "usage",
 		Title: modelSelectorCopy(s.locale, "BasicTitle"),
-		Body: func(c *ui.Context, _ float32) {
-			locale := c.Locale()
+		Preview: func(c *ui.Context, _ float32) {
 			d.seed()
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = basicReasoningUsageSnippet()
-				ui.Text(c, modelSelectorCopy(locale, "BasicDesc")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    modelSelectorBasicID,
-				Label: modelSelectorCopy(locale, "BasicTitle"),
-				Code:  code,
-				Preview: func() {
-					renderBasicReasoningBar(c, d, false)
-				},
-				Settings: func() {
-					c.Key("basic-preset")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, modelSelectorCopy(locale, "CodexPresetLabel")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.PresetKey, []segmented.SegmentOption{
-							{ID: "std3", Label: modelSelectorCopy(locale, "BasicPreset3")},
-							{ID: "four", Label: modelSelectorCopy(locale, "BasicPreset4")},
-							{ID: "long", Label: modelSelectorCopy(locale, "BasicPresetLong")},
-							{ID: "dense7", Label: modelSelectorCopy(locale, "BasicPresetDense")},
-						}, segmented.Options{
-							Label:    modelSelectorCopy(locale, "CodexPresetLabel"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
-						})
-					})
+			renderBasicReasoningBar(c, d, false)
+		},
+		Settings: func(c *ui.Context) {
+			locale := c.Locale()
+			c.Key("basic-preset")
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.Text(c, modelSelectorCopy(locale, "CodexPresetLabel")).
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				segmented.Segmented(c, &d.PresetKey, []segmented.SegmentOption{
+					{ID: "std3", Label: modelSelectorCopy(locale, "BasicPreset3")},
+					{ID: "four", Label: modelSelectorCopy(locale, "BasicPreset4")},
+					{ID: "long", Label: modelSelectorCopy(locale, "BasicPresetLong")},
+					{ID: "dense7", Label: modelSelectorCopy(locale, "BasicPresetDense")},
+				}, segmented.Options{
+					Label:    modelSelectorCopy(locale, "CodexPresetLabel"),
+					Size:     button.Small,
+					OnChange: func(string) { c.After(0) },
+				})
+			})
 
-					c.Key("basic-width")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
-							{ID: "regular", Label: modelSelectorCopy(locale, "BasicWidthRegular")},
-							{ID: "narrow", Label: modelSelectorCopy(locale, "BasicWidthNarrow")},
-						}, segmented.Options{
-							Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
-						})
-					})
+			c.Key("basic-width")
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
+					{ID: "regular", Label: modelSelectorCopy(locale, "BasicWidthRegular")},
+					{ID: "narrow", Label: modelSelectorCopy(locale, "BasicWidthNarrow")},
+				}, segmented.Options{
+					Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
+					Size:     button.Small,
+					OnChange: func(string) { c.After(0) },
+				})
+			})
 
-					c.Key("basic-quick-states")
-					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-						c.Key("basic-toggle-disabled")
-						button.Button(c, modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.Disabled = !d.Disabled
-						})
-						c.Key("basic-toggle-reduce")
-						button.Button(c, modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.ReduceMotion = !d.ReduceMotion
-						})
-					})
-				},
-				Feedback: func() {
-					levels := basicReasoningLevels(d.PresetKey)
-					status := galleryText(c.Locale(), "modelSelectorBasicFeedback", map[string]any{
-						"effort": d.Effort,
-						"count":  len(levels),
-					})
-					ui.Text(c, status).
-						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				},
+			c.Key("basic-quick-states")
+			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+				c.Key("basic-toggle-disabled")
+				button.Button(c, modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
+					Style: button.Style{Size: button.Small},
+				}).OnClick(func() {
+					d.Disabled = !d.Disabled
+				})
+				c.Key("basic-toggle-reduce")
+				button.Button(c, modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
+					Style: button.Style{Size: button.Small},
+				}).OnClick(func() {
+					d.ReduceMotion = !d.ReduceMotion
+				})
 			})
 		},
-	})
+		Feedback: func(c *ui.Context) {
+			levels := basicReasoningLevels(d.PresetKey)
+			status := galleryText(c.Locale(), "modelSelectorBasicFeedback", map[string]any{
+				"effort": d.Effort,
+				"count":  len(levels),
+			})
+			ui.Text(c, status).
+				Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+		},
+	}}
 
 	if !s.Browser.ModuleStageOnly {
-		sections = append(sections, documentSection{
-			ID:    "readouts",
-			Title: modelSelectorCopy(s.locale, "BasicMatrixTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				locale := c.Locale()
-				ui.Text(c, modelSelectorCopy(locale, "BasicMatrixDesc")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				renderBasicReasoningMatrixWithEfforts(c, locale, d.ReduceMotion, &d.MatrixEfforts)
-			},
-		})
-
-		sections = append(sections, documentSection{
-			ID:    "contract",
-			Title: modelSelectorCopy(s.locale, "BasicContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, modelSelectorCopy(c.Locale(), "BasicContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
+		stages = append(stages, documentStage{
+			ID:          "readouts",
+			Title:       modelSelectorCopy(s.locale, "BasicMatrixTitle"),
+			DirectStage: true,
+			Preview: func(c *ui.Context, _ float32) {
+				renderBasicReasoningMatrixWithEfforts(c, c.Locale(), d.ReduceMotion, &d.MatrixEfforts)
 			},
 		})
 	}
 
-	return sections
+	return documentDetail{
+		Stages: stages,
+		Code:   basicReasoningUsageSnippet(),
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -710,126 +689,105 @@ slider.ReasoningSlider(c, &effort, levels, slider.ReasoningSliderOptions{
 })`
 }
 
-func (s *State) modelSelectorCodexSections() []documentSection {
+func (s *State) modelSelectorCodexSections() documentDetail {
 	d := &s.ModelSelectors.CodexForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.ModelSelectors.CodexModule
 	}
-	sections := make([]documentSection, 0, 3)
-
-	sections = append(sections, documentSection{
+	d.seed()
+	stages := []documentStage{{
 		ID:    "usage",
 		Title: modelSelectorCopy(s.locale, "CodexTitle"),
-		Body: func(c *ui.Context, _ float32) {
-			locale := c.Locale()
+		Preview: func(c *ui.Context, _ float32) {
 			d.seed()
-			code := ""
-			if !s.Browser.ModuleStageOnly {
-				code = codexUltraUsageSnippet()
-				ui.Text(c, modelSelectorCopy(locale, "CodexDesc")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    modelSelectorCodexID,
-				Label: modelSelectorCopy(locale, "CodexTitle"),
-				Code:  code,
-				Preview: func() {
-					renderCodexUltraBar(c, d, false)
-				},
-				Settings: func() {
-					c.Key("codex-preset")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, modelSelectorCopy(locale, "CodexPresetLabel")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.PresetKey, []segmented.SegmentOption{
-							{ID: "codex6", Label: modelSelectorCopy(locale, "CodexPreset6")},
-							{ID: "compact4", Label: modelSelectorCopy(locale, "CodexPreset4")},
-							{ID: "flex6", Label: modelSelectorCopy(locale, "CodexPresetFlex")},
-						}, segmented.Options{
-							Label:    modelSelectorCopy(locale, "CodexPresetLabel"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
-						})
-					})
+			renderCodexUltraBar(c, d, false)
+		},
+		Settings: func(c *ui.Context) {
+			locale := c.Locale()
+			c.Key("codex-preset")
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.Text(c, modelSelectorCopy(locale, "CodexPresetLabel")).
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				segmented.Segmented(c, &d.PresetKey, []segmented.SegmentOption{
+					{ID: "codex6", Label: modelSelectorCopy(locale, "CodexPreset6")},
+					{ID: "compact4", Label: modelSelectorCopy(locale, "CodexPreset4")},
+					{ID: "flex6", Label: modelSelectorCopy(locale, "CodexPresetFlex")},
+				}, segmented.Options{
+					Label:    modelSelectorCopy(locale, "CodexPresetLabel"),
+					Size:     button.Small,
+					OnChange: func(string) { c.After(0) },
+				})
+			})
 
-					c.Key("codex-quick-states")
-					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-						c.Key("codex-state-ultra-std")
-						button.Button(c, "Ultra · Standard", button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.PresetKey = "codex6"
-							d.Effort = "ultra"
-							d.Speed = "standard"
-						})
-						c.Key("codex-state-high-fast")
-						button.Button(c, "High · Fast", button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.Effort = "high"
-							d.Speed = "fast"
-						})
-						c.Key("codex-state-high-ufast")
-						button.Button(c, "High · Ultrafast", button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.Effort = "high"
-							d.Speed = "ultrafast"
-						})
-						c.Key("codex-state-ultra-ufast")
-						button.Button(c, "Ultra · Ultrafast", button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.PresetKey = "codex6"
-							d.Effort = "ultra"
-							d.Speed = "ultrafast"
-						})
-						c.Key("codex-toggle-disabled")
-						button.Button(c, modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.Disabled = !d.Disabled
-						})
-						c.Key("codex-toggle-reduce")
-						button.Button(c, modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
-							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
-							d.ReduceMotion = !d.ReduceMotion
-						})
-					})
-				},
-				Feedback: func() {
-					status := galleryText(c.Locale(), "modelSelectorCodexFeedback", map[string]any{
-						"effort": d.Effort,
-						"speed":  d.Speed,
-					})
-					ui.Text(c, status).
-						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				},
+			c.Key("codex-quick-states")
+			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+				c.Key("codex-state-ultra-std")
+				button.Button(c, "Ultra · Standard", button.Options{
+					Style: button.Style{Size: button.Small},
+				}).OnClick(func() {
+					d.PresetKey = "codex6"
+					d.Effort = "ultra"
+					d.Speed = "standard"
+				})
+				c.Key("codex-state-high-fast")
+				button.Button(c, "High · Fast", button.Options{
+					Style: button.Style{Size: button.Small},
+				}).OnClick(func() {
+					d.Effort = "high"
+					d.Speed = "fast"
+				})
+				c.Key("codex-state-high-ufast")
+				button.Button(c, "High · Ultrafast", button.Options{
+					Style: button.Style{Size: button.Small},
+				}).OnClick(func() {
+					d.Effort = "high"
+					d.Speed = "ultrafast"
+				})
+				c.Key("codex-state-ultra-ufast")
+				button.Button(c, "Ultra · Ultrafast", button.Options{
+					Style: button.Style{Size: button.Small},
+				}).OnClick(func() {
+					d.PresetKey = "codex6"
+					d.Effort = "ultra"
+					d.Speed = "ultrafast"
+				})
+				c.Key("codex-toggle-disabled")
+				button.Button(c, modelSelectorCopy(locale, "ToggleDisabled"), button.Options{
+					Style: button.Style{Size: button.Small},
+				}).OnClick(func() {
+					d.Disabled = !d.Disabled
+				})
+				c.Key("codex-toggle-reduce")
+				button.Button(c, modelSelectorCopy(locale, "ToggleReduceMotion"), button.Options{
+					Style: button.Style{Size: button.Small},
+				}).OnClick(func() {
+					d.ReduceMotion = !d.ReduceMotion
+				})
 			})
 		},
-	})
+		Feedback: func(c *ui.Context) {
+			status := galleryText(c.Locale(), "modelSelectorCodexFeedback", map[string]any{
+				"effort": d.Effort,
+				"speed":  d.Speed,
+			})
+			ui.Text(c, status).
+				Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+		},
+	}}
 
 	if !s.Browser.ModuleStageOnly {
-		sections = append(sections, documentSection{
-			ID:    "states",
-			Title: modelSelectorCopy(s.locale, "CodexStatesTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				locale := c.Locale()
-				ui.Text(c, modelSelectorCopy(locale, "CodexStatesDesc")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				renderCodexStateMatrixWithEfforts(c, locale, d.ReduceMotion, &d.MatrixEfforts)
-			},
-		})
-
-		sections = append(sections, documentSection{
-			ID:    "contract",
-			Title: modelSelectorCopy(s.locale, "CodexContractTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, modelSelectorCopy(c.Locale(), "CodexContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
+		stages = append(stages, documentStage{
+			ID:          "states",
+			Title:       modelSelectorCopy(s.locale, "CodexStatesTitle"),
+			DirectStage: true,
+			Preview: func(c *ui.Context, _ float32) {
+				renderCodexStateMatrixWithEfforts(c, c.Locale(), d.ReduceMotion, &d.MatrixEfforts)
 			},
 		})
 	}
 
-	return sections
+	return documentDetail{
+		Stages: stages,
+		Code:   codexUltraUsageSnippet(),
+	}
 }

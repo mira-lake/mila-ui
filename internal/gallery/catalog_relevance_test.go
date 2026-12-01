@@ -93,7 +93,7 @@ func TestCatalogDiscoveryAliases(t *testing.T) {
 }
 
 func TestCatalogDiscoveryFromSearchField(t *testing.T) {
-	selectDetail := []string{"selectContractTitle", "selectContract"}
+	selectDetail := []string{"selectUsage"}
 	for _, tc := range []struct {
 		width               int
 		locale, query, code string
@@ -103,8 +103,7 @@ func TestCatalogDiscoveryFromSearchField(t *testing.T) {
 		{390, "zh-Hans", "自动补全", "Select-02", selectDetail},
 		{1440, "en", "dropdown select", "Select-01", selectDetail},
 		{1440, "en", "代码补全", "CodeEditor-08", []string{
-			"codeEditorUsage", "codeEditorContractTitle", "codeEditorContract",
-			"codeBlockWrap", "codeEditorReadOnly", "codeEditorCompletion",
+			"codeEditorUsage", "codeBlockWrap", "codeEditorReadOnly", "codeEditorCompletion",
 		}},
 	} {
 		t.Run(tc.locale+"/"+tc.query, func(t *testing.T) {
@@ -146,8 +145,11 @@ func TestCatalogDiscoveryFromSearchField(t *testing.T) {
 				t.Fatalf("result did not open its form: %s", s.BrowserLocation())
 			}
 			purpose := catalogText(tc.locale, entry, "purpose")
-			if !tt.HasText(purpose) || tc.locale == "en" && purpose == catalogText("zh-Hans", entry, "purpose") {
-				t.Errorf("detail purpose for %s: %q", tc.locale, purpose)
+			if purpose == "" || tc.locale == "en" && purpose == catalogText("zh-Hans", entry, "purpose") {
+				t.Errorf("catalog metadata purpose for %s: %q", tc.locale, purpose)
+			}
+			if tt.HasText(purpose) {
+				t.Errorf("minimal detail page should not render Purpose subtitle %q", purpose)
 			}
 			for _, key := range tc.detailKeys {
 				text := galleryText(tc.locale, key)
@@ -213,8 +215,8 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 	}
 }
 
-func TestRelatedControlNavigationUsesCanonicalTarget(t *testing.T) {
-	for _, pair := range [][2]string{{"Button-16", "ReversibleAction-01"}, {"Button-17", "ReversibleAction-01"}, {"Toolbar-01", "SelectionToolbar-01"}, {"SelectionToolbar-01", "Toolbar-01"}, {"StatusIndicator-01", "SessionStatus-01"}, {"ActivityIndicator-01", "Working-02"}, {"Working-02", "StatusIndicator-01"}} {
+func TestMinimalDetailOmitsRemovedRelatedControls(t *testing.T) {
+	for _, pair := range [][2]string{{"Button-16", "ReversibleAction-01"}, {"Toolbar-01", "SelectionToolbar-01"}, {"StatusIndicator-01", "SessionStatus-01"}, {"Working-02", "StatusIndicator-01"}} {
 		t.Run(pair[0], func(t *testing.T) {
 			s := New()
 			defer s.Close()
@@ -225,9 +227,8 @@ func TestRelatedControlNavigationUsesCanonicalTarget(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 			target, _ := LookupCatalogCode(pair[1])
-			mustClick(t, tt, target.Code+" · "+sidebarLabel("zh-Hans", target))
-			if s.Page != target.Index || s.Mode != "" {
-				t.Fatalf("related control did not open %s", target.Code)
+			if tt.HasText(target.Code + " · " + sidebarLabel("zh-Hans", target)) {
+				t.Fatalf("minimal detail page should not render removed related control %s", target.Code)
 			}
 		})
 	}

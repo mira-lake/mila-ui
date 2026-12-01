@@ -884,50 +884,28 @@ composer.Composer(c, &m.Composer, composer.Options{
 })`
 }
 
-func (s *State) composerUtilityRailSections() []documentSection {
+func (s *State) composerUtilityRailDetail() documentDetail {
 	d := &s.Composers.UtilityRailForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.UtilityRailModule
 	}
 	d.seed(s.locale)
-	sections := []documentSection{
-		{ID: "preview", Title: galleryText(s.locale, "documentSections01"), Body: func(c *ui.Context, _ float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, composerRailCopy(c.Locale(), "Description")).
-					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID: composerUtilityRailID,
-				Preview: func() {
-					renderComposerUtilityRail(c, d, false)
-				},
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "preview",
+			Title: galleryText(s.locale, "documentSections01"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderComposerUtilityRail(c, d, false)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(20).Children(func() {
+					renderComposerUtilityRailControls(c, d)
+					d.WorkingSettings.render(c, &d.composerTopTray)
+				})
+			},
 		}},
-		{ID: "state-controls", Title: composerRailCopy(s.locale, "ControlsHeading"), Body: func(c *ui.Context, _ float32) {
-			if s.Browser.ModuleStageOnly {
-				ui.Text(c, composerRailCopy(c.Locale(), "ControlsHeading")).Role(ui.RoleHeading).
-					FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-			}
-			renderComposerUtilityRailControls(c, d)
-		}},
-		{ID: "working-settings", Title: composerRailCopy(s.locale, "WorkingHeading"), Body: func(c *ui.Context, _ float32) {
-			if s.Browser.ModuleStageOnly {
-				ui.Text(c, composerRailCopy(c.Locale(), "WorkingHeading")).Role(ui.RoleHeading).
-					FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-			}
-			d.WorkingSettings.render(c, &d.composerTopTray)
-		}},
+		Code: d.source(),
 	}
-	if s.Browser.ModuleStageOnly {
-		return sections
-	}
-	return append(sections, documentSection{
-		ID:    "usage",
-		Title: galleryText(s.locale, "documentSections02"),
-		Body: func(c *ui.Context, _ float32) {
-			s.documentCode(c, composerUtilityRailID, composerRailCopy(c.Locale(), "Title"), d.source())
-		},
-	})
 }
 
 func composerUtilityRailCatalogEntry() CatalogEntry {
@@ -941,19 +919,14 @@ func composerUtilityRailCatalogEntry() CatalogEntry {
 		NavigationModule: "AI 输入框",
 		Category:         "AI 输入",
 		Topic:            "composer",
+		Guide:            "composer",
 		sourceFile:       "composer_utility_rail.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		sections:         func(s *State) []documentSection { return s.composerUtilityRailSections() },
+		sections:         func(s *State) documentDetail { return s.composerUtilityRailDetail() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.composerUtilityRailSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.composerUtilityRailDetail(), d.ContentWidth)
 		},
 	}
 }

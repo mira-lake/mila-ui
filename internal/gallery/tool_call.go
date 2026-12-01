@@ -110,12 +110,12 @@ func (d *toolCallDemo) navigation(c *ui.Context) {
 	})
 }
 
-func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) []documentSection {
+func (d *toolCallDemo) stages(locale string, jumpToCases func(), active bool) []documentStage {
 	if d.page == "" {
 		d.page = "native"
 	}
-	sections := []documentSection{{ID: "invocation", Title: galleryText(locale, "callOverviewSection"),
-		Body: func(c *ui.Context, _ float32) {
+	stages := []documentStage{{ID: "invocation", Title: galleryText(locale, "callOverviewSection"), DirectStage: true,
+		Preview: func(c *ui.Context, _ float32) {
 			d.fileDrawer.render(c)
 			d.overviewClock.toolFrame(c, active)
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
@@ -129,13 +129,13 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 		},
 	}}
 	if d.page == "index" {
-		return append(sections,
-			documentSection{ID: "index", Title: galleryText(locale, "callIndexRecords"), Body: func(c *ui.Context, _ float32) { d.renderInventory(c) }},
-			documentSection{ID: "cases", Title: galleryText(locale, "callSessionCases"), Body: func(c *ui.Context, _ float32) { d.renderCases(c, active) }},
+		return append(stages,
+			documentStage{ID: "index", Title: galleryText(locale, "callIndexRecords"), DirectStage: true, Preview: func(c *ui.Context, _ float32) { d.renderInventory(c) }},
+			documentStage{ID: "cases", Title: galleryText(locale, "callSessionCases"), DirectStage: true, Preview: func(c *ui.Context, _ float32) { d.renderCases(c, active) }},
 		)
 	}
 	if r := d.dispatch.current(); d.page == "host" && r != nil && d.dispatch.Session == r.Envelope.TargetID {
-		return append(sections, documentSection{ID: "receiving-session", Title: r.Envelope.Target, Body: func(c *ui.Context, _ float32) {
+		return append(stages, documentStage{ID: "receiving-session", Title: r.Envelope.Target, DirectStage: true, Preview: func(c *ui.Context, _ float32) {
 			d.renderCatalogGroup(c, "received/"+r.Envelope.ID, "callSectionDispatch", 1, func() { d.renderReceivedDispatch(c, r) })
 		}})
 	}
@@ -144,7 +144,7 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 		if spec.family != d.page {
 			continue
 		}
-		sections = append(sections, documentSection{ID: spec.title, Title: galleryText(locale, spec.title), HeadingInBody: true, Body: func(c *ui.Context, _ float32) {
+		stages = append(stages, documentStage{ID: spec.title, Title: galleryText(locale, spec.title), HeadingInBody: true, DirectStage: true, Preview: func(c *ui.Context, _ float32) {
 			if width == 0 {
 				width = toolCatalogNameWidth(c, spec.family)
 			}
@@ -177,19 +177,19 @@ func (d *toolCallDemo) sections(locale string, jumpToCases func(), active bool) 
 			}
 		}})
 	}
-	return sections
+	return stages
 }
 
 func (d *toolCallDemo) render(c *ui.Context) { d.renderStage(c, true) }
 
 func (d *toolCallDemo) renderStage(c *ui.Context, active bool) {
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(18).Children(func() {
-		for i, section := range d.sections(c.Locale(), nil, active) {
+		for i, section := range d.stages(c.Locale(), nil, active) {
 			ui.Column(c.Key(section.ID)).FillWidth().MinWidth(0).Gap(7).Children(func() {
 				if i > 0 && !section.HeadingInBody {
 					ui.Text(c, section.Title).Role(ui.RoleHeading).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
 				}
-				section.Body(c, 0)
+				section.Preview(c, 0)
 			})
 		}
 	})
@@ -490,21 +490,21 @@ func (s *State) toolCallOwner() *toolCallDemo {
 func toolCallOverviewEntry() CatalogEntry {
 	entry := toolCallEntry(750, "tool-call", "callOverviewSection", "tool_call.go", func(s *State, c *ui.Context) { s.toolCallOwner().renderStage(c, s.documentStageActive()) })
 	preview := entry.sections
-	entry.sections = func(s *State) []documentSection {
+	entry.sections = func(s *State) documentDetail {
 		if s.Browser.ModuleStageOnly {
 			return preview(s)
 		}
-		return s.toolCall.sections(s.locale, func() { s.documentState().Pending = "cases" }, s.documentStageActive())
+		return documentDetail{Stages: s.toolCall.stages(s.locale, func() { s.documentState().Pending = "cases" }, s.documentStageActive())}
 	}
 	return entry
 }
 
 func toolCallSettingsEntry() CatalogEntry {
 	entry := toolCallEntry(755, "tool-call-icon-colors", "callIconSettingsTitle", "tool_call_settings.go", func(s *State, c *ui.Context) { s.toolCallOwner().iconSettings.render(c) })
-	entry.sections = func(s *State) []documentSection {
-		return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "callIconSettingsTitle"), HeadingInBody: true, Body: func(c *ui.Context, _ float32) {
+	entry.sections = func(s *State) documentDetail {
+		return documentDetail{Stages: []documentStage{{ID: "invocation", Title: galleryText(s.locale, "callIconSettingsTitle"), HeadingInBody: true, DirectStage: true, Preview: func(c *ui.Context, _ float32) {
 			ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { s.toolCallOwner().iconSettings.render(c) })
-		}}}
+		}}}}
 	}
 	return entry
 }
@@ -512,11 +512,11 @@ func toolCallSettingsEntry() CatalogEntry {
 func toolCallEntry(index int, id, sectionKey, sourceFile string, body func(*State, *ui.Context)) CatalogEntry {
 	prefix := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", prefix+"_name")
-	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", prefix+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Topic: "tool-call", sourceFile: sourceFile, Measure: MeasureReading, LivePreview: true, customPhoneFrame: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection {
-			return []documentSection{{ID: "invocation", Title: galleryText(s.locale, sectionKey), Body: func(c *ui.Context, width float32) {
+	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", prefix+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Topic: "tool-call", Guide: "tool-call", sourceFile: sourceFile, Measure: MeasureReading, LivePreview: true, customPhoneFrame: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail {
+			return documentDetail{Stages: []documentStage{{ID: "invocation", Title: galleryText(s.locale, sectionKey), DirectStage: true, Preview: func(c *ui.Context, width float32) {
 				ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { body(s, c) })
-			}}}
+			}}}}
 		},
 		render: func(s *State, c *ui.Context, d demoSize) { body(s, c) },
 	}

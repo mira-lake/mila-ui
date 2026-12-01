@@ -35,44 +35,40 @@ func renderActionButton(c *ui.Context, id string, d *buttonExample) {
 	})
 }
 
-func (s *State) actionButtonSections(id string) []documentSection {
-	kind, family := "CopyIcon", "Copy"
+func (s *State) actionButtonDetail(id string) documentDetail {
+	kind := "CopyIcon"
 	if id == "button-copy-text" {
 		kind = "CopyText"
 	} else if id == "button-expand" {
-		kind, family = "Expand", "Expand"
+		kind = "Expand"
 	}
-	return []documentSection{
-		{ID: "action", Title: galleryText(s.locale, "action"+kind+"Name"), Body: func(c *ui.Context, width float32) {
-			d := buttonExampleState(&s.ButtonFamily.Examples, id)
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "action"+family+"Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			}
-			o := documentExampleOptions{ID: id, Label: galleryText(c.Locale(), "action"+kind+"Name"), Code: d.actionCode(id, c.Locale()), Preview: func() {
-				ui.Column(c).AlignItems(ui.Start).Gap(12).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "actionSample")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
-					renderActionButton(c, id, d)
-				})
-			}, Settings: func() {
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
-				})
-			}}
-			if d.Last != "" {
-				o.Feedback = func() {
-					ui.Text(c, galleryText(c.Locale(), d.Last)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
-				}
-			}
-			s.documentExample(c, o)
-		}},
-		{ID: "contract", Title: galleryText(s.locale, "buttonSections60"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, galleryText(c.Locale(), "action"+family+"Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
-		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, galleryText(c.Locale(), "action"+family+"API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+	d := buttonExampleState(&s.ButtonFamily.Examples, id)
+	stage := documentStage{
+		ID:    "action",
+		Title: galleryText(s.locale, "action"+kind+"Name"),
+		Preview: func(c *ui.Context, _ float32) {
+			ui.Column(c).AlignItems(ui.Start).Gap(12).Children(func() {
+				ui.Text(c, galleryText(c.Locale(), "actionSample")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
+				renderActionButton(c, id, d)
+			})
+		},
+		Settings: func(c *ui.Context) {
+			ui.Row(c).Wrap().Gap(16).Children(func() {
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+			})
+		},
 	}
+	if d.Last != "" {
+		stage.Feedback = func(c *ui.Context) {
+			ui.Text(c, galleryText(c.Locale(), d.Last)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
+		}
+	}
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = d.actionCode(id, s.locale)
+	}
+	return documentDetail{Stages: []documentStage{stage}, Code: code}
 }
 
 type actionCodeKey struct {

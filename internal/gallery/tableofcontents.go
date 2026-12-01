@@ -81,18 +81,23 @@ func contentsViewWithDemo(c *ui.Context, width float32, codeStyle codeblock.Code
 		}
 	})
 }
-func contentsSections(s *State) []documentSection {
-	return []documentSection{{ID: "reading", Title: galleryText(s.locale, "tocTitle"), Body: func(c *ui.Context, w float32) {
-		s.documentExample(c, documentExampleOptions{ID: "contents", Label: galleryText(c.Locale(), "tocTitle"), Code: `// Keep reader and directory states on the window model.
+func contentsSections(s *State) documentDetail {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:      "reading",
+			Title:   galleryText(s.locale, "tocTitle"),
+			Preview: func(c *ui.Context, w float32) { contentsViewWithDemo(c, w, s.effectiveCodeStyle(), s.contentsDemo()) },
+		}},
+		Code: `// Keep reader and directory states on the window model.
 view := markdown.MarkdownReader(c, &reader, source,
     markdown.MarkdownReaderOptions{Height: 460, TrackHeadings: true})
 _ = view
 // Project reader.Headings(c) to tableofcontents.Item, then pass the actual
-// reader.Scroll and the same offset to Navigation and ScrollToHeading.`, Preview: func() { contentsViewWithDemo(c, w, s.effectiveCodeStyle(), s.contentsDemo()) }})
-	}}}
+// reader.Scroll and the same offset to Navigation and ScrollToHeading.`,
+	}
 }
 func contentsCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", Guide: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, render: func(s *State, c *ui.Context, size demoSize) {
 		contentsViewWithDemo(c, size.ContentWidth, s.effectiveCodeStyle(), s.contentsDemo())
 	}}
 }

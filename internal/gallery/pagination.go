@@ -309,7 +309,6 @@ table.PageNav(c.Key("pager"), table.PageNavOptions{
 func paginationCatalogEntry(index int) CatalogEntry {
 	id := paginationIDs[index]
 	key := paginationKeys[index]
-	contractKey := fmt.Sprintf("paginationDemoContract%d", index)
 	return CatalogEntry{
 		Index:            paginationBasePage + index,
 		ID:               id,
@@ -320,6 +319,7 @@ func paginationCatalogEntry(index int) CatalogEntry {
 		NavigationModule: "分页",
 		Category:         "导航",
 		Topic:            "pagination",
+		Guide:            "table",
 		sourceFile:       "pagination.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
@@ -327,29 +327,16 @@ func paginationCatalogEntry(index int) CatalogEntry {
 		render: func(s *State, c *ui.Context, _ demoSize) {
 			renderPaginationStage(c, &s.Paginations.Previews[index], index)
 		},
-		sections: func(s *State) []documentSection {
-			return []documentSection{
-				{
-					ID:    "usage",
-					Title: galleryText(s.locale, key+"_name"),
-					Body: func(c *ui.Context, _ float32) {
-						d := paginationFormState(s, index)
-						s.documentExample(c, documentExampleOptions{
-							ID:       id,
-							Label:    galleryText(c.Locale(), key+"_name"),
-							Code:     d.source(index, c.Locale()),
-							Preview:  func() { renderPaginationStage(c, d, index) },
-							Settings: func() { renderPaginationSettings(c, d, index) },
-						})
-					},
-				},
-				{
-					ID:    "contract",
-					Title: galleryText(s.locale, "paginationDemoContractTitle"),
-					Body: func(c *ui.Context, _ float32) {
-						ui.Text(c, galleryText(c.Locale(), contractKey)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
-					},
-				},
+		sections: func(s *State) documentDetail {
+			d := paginationFormState(s, index)
+			return documentDetail{
+				Stages: []documentStage{{
+					ID:       "usage",
+					Title:    galleryText(s.locale, key+"_name"),
+					Preview:  func(c *ui.Context, _ float32) { renderPaginationStage(c, d, index) },
+					Settings: func(c *ui.Context) { renderPaginationSettings(c, d, index) },
+				}},
+				Code: d.source(index, s.locale),
 			}
 		},
 	}

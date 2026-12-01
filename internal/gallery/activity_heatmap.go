@@ -200,60 +200,65 @@ heatmap.ActivityHeatmap(c, &chart, heatmap.ActivityHeatmapOptions{
 })`, fixture, start, end, heatmapCopy(language, "ChartLabel"), d.Reduced, extra)
 	})
 }
-func (s *State) heatmapSections(index int) []documentSection {
+func (s *State) heatmapSections(index int) documentDetail {
 	d := s.Heatmaps.form(index)
-	return []documentSection{{ID: "usage", Title: heatmapCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		o := documentExampleOptions{ID: heatmapIDs[index], Label: heatmapCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() { renderHeatmap(c, index, d) }, Settings: func() {
-			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-				if index == 0 || index == 1 {
-					for i, size := range []float32{9, 16, 24} {
-						variant := button.Quiet
-						if d.CellSize == size {
-							variant = button.Primary
-						}
-						label := heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i])
-						c.Key(size)
-						button.Button(c, label, button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.CellSize = size })
-					}
-				}
-				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
-				if index == 3 {
-					for tone, key := range []string{"Blue", "Clay", "Violet"} {
-						button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Tone = tone })
-					}
-				}
-				if index == 5 {
-					for status, key := range []string{"Loaded", "Loading", "Error", "Empty"} {
-						button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
-							d.Status = status
-							if status == 0 || status == 3 {
-								zero := status == 3
-								if d.zeroSnapshot != zero {
-									d.zeroSnapshot = zero
-									d.adopt(index, c.Locale())
-								}
-							}
-						})
-					}
-				}
-			})
-		}}
-		if d.Chart.Selected != "" {
-			o.Feedback = func() {
-				ui.Text(c, heatmapCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-			}
+	var feedback func(*ui.Context)
+	if d.Chart.Selected != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, heatmapCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}
-		s.documentExample(c, o)
-	}}, {ID: "contract", Title: heatmapCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, heatmapCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: heatmapCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderHeatmap(c, index, d)
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+					if index == 0 || index == 1 {
+						for i, size := range []float32{9, 16, 24} {
+							variant := button.Quiet
+							if d.CellSize == size {
+								variant = button.Primary
+							}
+							label := heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i])
+							c.Key(size)
+							button.Button(c, label, button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.CellSize = size })
+						}
+					}
+					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
+					if index == 3 {
+						for tone, key := range []string{"Blue", "Clay", "Violet"} {
+							button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Tone = tone })
+						}
+					}
+					if index == 5 {
+						for status, key := range []string{"Loaded", "Loading", "Error", "Empty"} {
+							button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+								d.Status = status
+								if status == 0 || status == 3 {
+									zero := status == 3
+									if d.zeroSnapshot != zero {
+										d.zeroSnapshot = zero
+										d.adopt(index, c.Locale())
+									}
+								}
+							})
+						}
+					}
+				})
+			},
+			Feedback: feedback,
+		}},
+		Code: d.source(index, s.locale),
+	}
 }
 func heatmapCatalogEntry(index int) CatalogEntry {
 	id := heatmapIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 378 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动热力图", Category: "数据展示", Topic: "activity-heatmap", sourceFile: "activity_heatmap.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.heatmapSections(index) {
-			section.Body(c, size.ContentWidth)
-		}
-	}, sections: func(s *State) []documentSection { return s.heatmapSections(index) }}
+	return CatalogEntry{Index: 378 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动热力图", Category: "数据展示", Topic: "activity-heatmap", Guide: "heatmap", sourceFile: "activity_heatmap.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.heatmapSections(index), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.heatmapSections(index) }}
 }

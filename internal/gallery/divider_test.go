@@ -138,7 +138,8 @@ func TestDividerGallerySummaryClosesOnScrollAndNavigation(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Divider-06")
-	tt := ui.NewTester(s.View, 390, 510)
+	*s.documentState().collapsed("go-code") = false
+	tt := ui.NewTester(s.View, 390, 560)
 	tt.SetLocale("en")
 
 	mustClick(t, tt, "View summary")
@@ -147,18 +148,18 @@ func TestDividerGallerySummaryClosesOnScrollAndNavigation(t *testing.T) {
 		t.Fatal("summary did not open in the detail route")
 	}
 	scroll := &s.documentState().Scroll
-	tt.Scroll(180, 470, 0, 40)
+	tt.Scroll(180, 200, 0, 40)
 	if after, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); !ok || after.Bounds.Y >= before.Bounds.Y {
 		t.Fatal("a visible trigger did not carry its popup along while scrolling")
 	}
-	tt.Scroll(180, 470, 0, scroll.MaxY)
+	tt.Scroll(180, 200, 0, scroll.MaxY)
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); ok {
 		t.Fatal("summary stayed open while its trigger was scrolled out of view")
 	}
 	if scroll.Y != scroll.MaxY {
 		t.Error("dismissing an offscreen popup moved the document scroll")
 	}
-	tt.Scroll(180, 470, 0, -scroll.MaxY)
+	tt.Scroll(180, 200, 0, -scroll.MaxY)
 	if trigger, ok := tt.AccessByRole(ui.RoleButton, "View summary"); !ok || trigger.Expanded {
 		t.Error("returning to the trigger should show a closed disclosure")
 	}
@@ -206,7 +207,7 @@ func TestDividerGalleryAlignmentAndCopiedUsage(t *testing.T) {
 				t.Fatalf("form did not reflow inside the narrow gallery: start=%+v end=%+v", start.Bounds, end.Bounds)
 			}
 			copyLabel := galleryText("en", "codeAction", map[string]any{
-				"action": galleryText("en", "documentCodeCopy"), "example": dividerCopy("en", "Usage"),
+				"action": galleryText("en", "documentCodeCopy"), "example": code + " · Go",
 			})
 			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
 			tt.Frame()

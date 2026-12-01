@@ -297,19 +297,17 @@ func pageTransitionCode(d *pageTransitionDemo) string {
 	})
 }
 
-func (s *State) pageTransitionSections() []documentSection {
+func (s *State) pageTransitionSections() documentDetail {
 	d := &s.PageTransitions.Forms[0]
-	return []documentSection{
-		{ID: "usage", Title: pageTransitionCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{
-				ID: "usage", Label: pageTransitionCopy(c.Locale(), "Usage"),
-				Code:    pageTransitionCode(d),
-				Preview: func() { renderPageTransition(c, d, false) },
-			})
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: pageTransitionCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderPageTransition(c, d, false)
+			},
 		}},
-		{ID: "contract", Title: pageTransitionCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, pageTransitionCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: pageTransitionCode(d),
 	}
 }
 
@@ -320,17 +318,11 @@ func pageTransitionCatalogEntry() CatalogEntry {
 		Name: name, ShortName: name,
 		Purpose:         galleryText("zh-Hans", "catalog_page_transition_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "页面过渡", Category: "布局与容器",
-		Topic:      "page-transition",
+		Topic: "page-transition", Guide: "page-transition",
 		sourceFile: "page_transition.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.pageTransitionSections() },
+		sections: func(s *State) documentDetail { return s.pageTransitionSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.pageTransitionSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.pageTransitionSections(), d.ContentWidth)
 		},
 	}
 }

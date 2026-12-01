@@ -425,42 +425,38 @@ func (s *State) openNavCatalogCode(code string) {
 	}
 }
 
-func (s *State) projectNavigationWorkbenchSections() []documentSection {
+func (s *State) projectNavigationWorkbenchSections() documentDetail {
 	d := &s.NavWorkbench.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.NavWorkbench.Module
 	}
-	return []documentSection{
-		{ID: "usage", Title: navWorkbenchCopy(s.locale, "UsageTitle"), Body: func(c *ui.Context, width float32) {
-			locale := c.Locale()
-			d.init(locale)
-			var feedback func()
-			if d.LastEvent != "" {
-				feedback = func() {
-					ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).
-						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
-				}
-			}
-			openFullSettings := func() { s.openNavCatalogCode("ProjectNavigation-05") }
-			s.documentExample(c, documentExampleOptions{
-				ID:    projectNavigationWorkbenchID,
-				Label: navWorkbenchCopy(locale, "UsageTitle"),
-				Code:  navWorkbenchSource(d),
-				Preview: func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-						renderNavWorkbenchPane(c, d, openFullSettings, false)
-						ui.Text(c, navWorkbenchCopy(locale, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					})
-				},
-				Settings: func() {
-					renderNavWorkbenchSideControls(c, d, openFullSettings)
-				},
-				Feedback: feedback,
-			})
+	locale := s.locale
+	d.init(locale)
+	var feedback func(*ui.Context)
+	if d.LastEvent != "" {
+		feedback = func(c *ui.Context) {
+			ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).
+				TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
+		}
+	}
+	openFullSettings := func() { s.openNavCatalogCode("ProjectNavigation-05") }
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: navWorkbenchCopy(s.locale, "UsageTitle"),
+			Preview: func(c *ui.Context, _ float32) {
+				locale := c.Locale()
+				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+					renderNavWorkbenchPane(c, d, openFullSettings, false)
+					ui.Text(c, navWorkbenchCopy(locale, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				})
+			},
+			Settings: func(c *ui.Context) {
+				renderNavWorkbenchSideControls(c, d, openFullSettings)
+			},
+			Feedback: feedback,
 		}},
-		{ID: "contract", Title: navWorkbenchCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, navWorkbenchCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: navWorkbenchSource(d),
 	}
 }
 
@@ -639,20 +635,14 @@ func projectNavigationWorkbenchCatalogEntry() CatalogEntry {
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "项目与会话导航",
 		Category:         "导航与菜单",
-		Topic:            "project-navigation-workbench",
-		sourceFile:       "project_navigation_workbench.go",
-		Measure:          MeasureReading,
-		LivePreview:      true,
-		frame:            scrollFrame,
+		Topic:            "project-navigation-workbench", Guide: "project-navigation",
+		sourceFile:  "project_navigation_workbench.go",
+		Measure:     MeasureReading,
+		LivePreview: true,
+		frame:       scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.projectNavigationWorkbenchSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.projectNavigationWorkbenchSections(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.projectNavigationWorkbenchSections() },
+		sections: func(s *State) documentDetail { return s.projectNavigationWorkbenchSections() },
 	}
 }

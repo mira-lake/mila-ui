@@ -41,7 +41,11 @@ type menuCodeKey struct {
 }
 
 func menuCode(c *ui.Context, index int, d *menuDemo) string {
-	key := menuCodeKey{index: index, language: c.Locale(), placement: d.Placement,
+	return menuCodeForLocale(c.Locale(), index, d)
+}
+
+func menuCodeForLocale(language string, index int, d *menuDemo) string {
+	key := menuCodeKey{index: index, language: language, placement: d.Placement,
 		disabled: d.Disabled, custom: d.Custom, tall: d.Tall, showHints: d.ShowHints}
-	return d.code.get(key, func() string { return buildMenuCode(c, index, d) })
+	return d.code.get(key, func() string { return buildMenuCode(language, index, d) })
 }

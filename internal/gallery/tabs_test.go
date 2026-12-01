@@ -30,7 +30,7 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 			mustClick(t, tt, tabsCopy("zh-Hans", "Draft"))
 			tt.Type("plan draft")
 			tt.SetLocale("en")
-			if !tt.HasText("Usage and interaction") || !tt.HasText("Interaction contract") || !tt.HasText("Plan") || tt.HasText("用法与交互") || !tt.Focused("Page notes") {
+			if !tt.HasText("Usage and interaction") || !tt.HasText("Plan") || tt.HasText("用法与交互") || !tt.Focused("Page notes") {
 				t.Fatalf("tab example %s did not switch full locale or lost editor", entry.Code)
 			}
 			if s.Tabs.Forms[index].Selected != "plan" || s.Tabs.Forms[index].Pages[1].Draft != "plan draft" {

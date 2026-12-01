@@ -60,44 +60,39 @@ func renderHoldMenu(c *ui.Context, d *holdMenuDemo) {
 	})
 }
 
-func (s *State) holdMenuSections() []documentSection {
+func (s *State) holdMenuSections() documentDetail {
 	d := &s.HoldMenus.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.HoldMenus.Module
 	}
-	return []documentSection{
-		{ID: "usage", Title: menuCopy(s.locale, "HoldTitle"), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, menuCopy(c.Locale(), "HoldDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			}
-			s.documentExample(c, documentExampleOptions{ID: holdMenuID, Label: menuCopy(c.Locale(), "HoldTitle"), Code: d.source(c.Locale()), Preview: func() { renderHoldMenu(c, d) }, Settings: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: menuCopy(s.locale, "HoldTitle"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderHoldMenu(c, d)
+			},
+			Settings: func(c *ui.Context) {
 				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "HoldDisabled")})
-			}, Feedback: func() {
+			},
+			Feedback: func(c *ui.Context) {
 				text := menuCopy(c.Locale(), "HoldHint")
 				if d.Last != "" {
 					text = galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})
 				}
 				ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
-			}})
+			},
 		}},
-		{ID: "contract", Title: menuCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, menuCopy(c.Locale(), "HoldContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(s.locale),
 	}
 }
 
 func holdMenuCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 202, ID: holdMenuID, Name: menuCopy("zh-Hans", "HoldTitle"), ShortName: menuCopy("zh-Hans", "HoldTitle"), Purpose: menuCopy("zh-Hans", "HoldPurpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", sourceFile: "menu_hold.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 202, ID: holdMenuID, Name: menuCopy("zh-Hans", "HoldTitle"), ShortName: menuCopy("zh-Hans", "HoldTitle"), Purpose: menuCopy("zh-Hans", "HoldPurpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_hold.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.holdMenuSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.holdMenuSections(), d.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.holdMenuSections() },
+		sections: func(s *State) documentDetail { return s.holdMenuSections() },
 	}
 }
 

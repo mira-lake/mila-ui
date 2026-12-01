@@ -426,76 +426,80 @@ diffviewer.DiffViewer(c.Key("comparison"), &comparison, diffviewer.Options{
 })`, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.ColorMode))) + binding
 	})
 }
-func (s *State) diffViewerSections(i int) []documentSection {
+func (s *State) diffViewerSections(i int) documentDetail {
 	var d *diffViewerDemo
 	if s.Browser.ModuleStageOnly {
 		d = s.DiffViewers.module(i)
 	} else {
 		d = s.DiffViewers.form(i, false)
 	}
-	return []documentSection{{ID: "usage", Title: diffCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		o := documentExampleOptions{ID: "usage", Label: diffCopy(c.Locale(), "Usage"), Code: diffViewerUsage(i, d), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(880).Children(func() { renderDiffViewerWithStyle(c, i, d, s.codeStyle) })
-		}}
-		if i == 2 || i == 11 || i == 12 || i == 15 {
-			o.Settings = func() {
-				switch i {
-				case 2:
-					options := []picker.SelectOption{{ID: "word", Label: diffCopy(c.Locale(), "Word")}, {ID: "char", Label: diffCopy(c.Locale(), "Char")}, {ID: "none", Label: diffCopy(c.Locale(), "None")}}
-					picker.Select(c, &d.Inline, options, picker.SelectOptions{Label: diffCopy(c.Locale(), "Inline")}).Width(220)
-				case 11:
-					locale := c.Locale()
-					themeLabel := codeBlockCopy(locale, "Theme")
-					modeLabel := codeBlockCopy(locale, "ColorMode")
-					ui.Row(c.Key("theme-settings")).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceControl).Children(func() {
-						ui.Column(c.Key("style")).Width(220).Gap(theme.SpaceMicro).Children(func() {
-							ui.Text(c, themeLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
-							picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).FillWidth()
-						})
-						ui.Column(c.Key("color-mode")).Width(220).Gap(theme.SpaceMicro).Children(func() {
-							ui.Text(c, modeLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
-							modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")}, {ID: "light", Label: codeBlockCopy(locale, "ModeLight")}, {ID: "dark", Label: codeBlockCopy(locale, "ModeDark")}}
-							picker.Select(c, &d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).FillWidth()
-						})
+	var settings func(*ui.Context)
+	if i == 2 || i == 11 || i == 12 || i == 15 {
+		settings = func(c *ui.Context) {
+			switch i {
+			case 2:
+				options := []picker.SelectOption{{ID: "word", Label: diffCopy(c.Locale(), "Word")}, {ID: "char", Label: diffCopy(c.Locale(), "Char")}, {ID: "none", Label: diffCopy(c.Locale(), "None")}}
+				picker.Select(c, &d.Inline, options, picker.SelectOptions{Label: diffCopy(c.Locale(), "Inline")}).Width(220)
+			case 11:
+				locale := c.Locale()
+				themeLabel := codeBlockCopy(locale, "Theme")
+				modeLabel := codeBlockCopy(locale, "ColorMode")
+				ui.Row(c.Key("theme-settings")).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceControl).Children(func() {
+					ui.Column(c.Key("style")).Width(220).Gap(theme.SpaceMicro).Children(func() {
+						ui.Text(c, themeLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+						picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).FillWidth()
 					})
-				case 12:
-					modes := []picker.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
-					picker.Select(c, &d.PatchMode, modes, picker.SelectOptions{Label: diffCopy(c.Locale(), "PatchInput")}).Width(220)
-				case 15:
-					button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { d.Views[0].GoToHunk(len(d.Views[0].Hunks()) - 1) })
+					ui.Column(c.Key("color-mode")).Width(220).Gap(theme.SpaceMicro).Children(func() {
+						ui.Text(c, modeLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+						modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")}, {ID: "light", Label: codeBlockCopy(locale, "ModeLight")}, {ID: "dark", Label: codeBlockCopy(locale, "ModeDark")}}
+						picker.Select(c, &d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).FillWidth()
+					})
+				})
+			case 12:
+				modes := []picker.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
+				picker.Select(c, &d.PatchMode, modes, picker.SelectOptions{Label: diffCopy(c.Locale(), "PatchInput")}).Width(220)
+			case 15:
+				button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).AlignSelf(ui.Start).OnClick(func() { d.Views[0].GoToHunk(len(d.Views[0].Hunks()) - 1) })
+			}
+		}
+	}
+	var feedback func(*ui.Context)
+	if i == 6 || i == 7 || i == 8 || i == 9 || i == 10 || i == 12 {
+		feedback = func(c *ui.Context) {
+			key := map[int]string{6: "LocalActions", 7: "SelectionHint", 8: "AnnotationHint", 9: "HostHint", 10: "SharedHint", 12: "PatchHint"}[i]
+			ui.Text(c, diffCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			if i == 7 {
+				if r, ok := d.Views[0].SelectedLines(); ok {
+					ui.Text(c, fmt.Sprintf("%s · %d–%d", []string{"Old", "New"}[r.Side], r.Start+1, r.End+1)).FontSize(theme.TokensOf(c).Typography.Caption)
+				}
+			}
+			if i == 9 {
+				if d.Pending != nil {
+					ui.Text(c, diffCopy(c.Locale(), "Pending")).FontSize(theme.TokensOf(c).Typography.Caption)
+				}
+				if d.Feedback != "" {
+					ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
 				}
 			}
 		}
-		if i == 6 || i == 7 || i == 8 || i == 9 || i == 10 || i == 12 {
-			o.Feedback = func() {
-				key := map[int]string{6: "LocalActions", 7: "SelectionHint", 8: "AnnotationHint", 9: "HostHint", 10: "SharedHint", 12: "PatchHint"}[i]
-				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				if i == 7 {
-					if r, ok := d.Views[0].SelectedLines(); ok {
-						ui.Text(c, fmt.Sprintf("%s · %d–%d", []string{"Old", "New"}[r.Side], r.Start+1, r.End+1)).FontSize(theme.TokensOf(c).Typography.Caption)
-					}
-				}
-				if i == 9 {
-					if d.Pending != nil {
-						ui.Text(c, diffCopy(c.Locale(), "Pending")).FontSize(theme.TokensOf(c).Typography.Caption)
-					}
-					if d.Feedback != "" {
-						ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
-					}
-				}
-			}
-		}
-		s.documentExample(c, o)
-	}}, {ID: "contract", Title: diffCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, diffCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: diffCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MaxWidth(880).Children(func() { renderDiffViewerWithStyle(c, i, d, s.codeStyle) })
+			},
+			Settings: settings,
+			Feedback: feedback,
+		}},
+		Code: diffViewerUsage(i, d),
+	}
 }
 func diffViewerCatalogEntry(i int) CatalogEntry {
 	id := diffViewerIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 340 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "差异对比", Category: "阅读与媒体", Topic: "diff-viewer", sourceFile: "diff_viewer.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.diffViewerSections(i) {
-			section.Body(c, size.ContentWidth)
-		}
-	}, sections: func(s *State) []documentSection { return s.diffViewerSections(i) }}
+	return CatalogEntry{Index: 340 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "差异对比", Category: "阅读与媒体", Topic: "diff-viewer", Guide: "diff-viewer", sourceFile: "diff_viewer.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.diffViewerSections(i), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.diffViewerSections(i) }}
 }

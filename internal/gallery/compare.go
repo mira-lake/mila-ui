@@ -431,58 +431,46 @@ func compareWipeCode(d *compareWipeDemo) string {
 	})
 }
 
-func (s *State) compareSections(kind int) []documentSection {
+func (s *State) compareSections(kind int) documentDetail {
 	switch kind {
 	case 0:
 		d := &s.Compare.Slider
 		if s.Browser.ModuleStageOnly {
 			d = &s.Compare.SliderModule
 		}
-		return []documentSection{
-			{ID: "usage", Title: compareCopy(s.locale, "SectionUsage"), Body: func(c *ui.Context, _ float32) {
-				s.documentExample(c, documentExampleOptions{
-					ID: "usage", Label: compareCopy(c.Locale(), "SectionUsage"),
-					Code:    compareSliderCode(d),
-					Preview: func() { renderCompareSliderDemo(c, d, false) },
-				})
+		return documentDetail{
+			Stages: []documentStage{{
+				ID:      "usage",
+				Title:   compareCopy(s.locale, "SectionUsage"),
+				Preview: func(c *ui.Context, _ float32) { renderCompareSliderDemo(c, d, false) },
 			}},
-			{ID: "contract", Title: compareCopy(s.locale, "SectionContract"), Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, compareCopy(c.Locale(), "SliderContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			}},
+			Code: compareSliderCode(d),
 		}
 	case 1:
 		d := &s.Compare.Live
 		if s.Browser.ModuleStageOnly {
 			d = &s.Compare.LiveModule
 		}
-		return []documentSection{
-			{ID: "usage", Title: compareCopy(s.locale, "SectionUsage"), Body: func(c *ui.Context, _ float32) {
-				s.documentExample(c, documentExampleOptions{
-					ID: "usage", Label: compareCopy(c.Locale(), "SectionUsage"),
-					Code:    compareLiveCode(d),
-					Preview: func() { renderCompareLiveDemo(c, d, false) },
-				})
+		return documentDetail{
+			Stages: []documentStage{{
+				ID:      "usage",
+				Title:   compareCopy(s.locale, "SectionUsage"),
+				Preview: func(c *ui.Context, _ float32) { renderCompareLiveDemo(c, d, false) },
 			}},
-			{ID: "contract", Title: compareCopy(s.locale, "SectionContract"), Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, compareCopy(c.Locale(), "LiveContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			}},
+			Code: compareLiveCode(d),
 		}
 	default:
 		d := &s.Compare.Wipe
 		if s.Browser.ModuleStageOnly {
 			d = &s.Compare.WipeModule
 		}
-		return []documentSection{
-			{ID: "usage", Title: compareCopy(s.locale, "SectionUsage"), Body: func(c *ui.Context, _ float32) {
-				s.documentExample(c, documentExampleOptions{
-					ID: "usage", Label: compareCopy(c.Locale(), "SectionUsage"),
-					Code:    compareWipeCode(d),
-					Preview: func() { renderCompareWipeDemo(c, d, false) },
-				})
+		return documentDetail{
+			Stages: []documentStage{{
+				ID:      "usage",
+				Title:   compareCopy(s.locale, "SectionUsage"),
+				Preview: func(c *ui.Context, _ float32) { renderCompareWipeDemo(c, d, false) },
 			}},
-			{ID: "contract", Title: compareCopy(s.locale, "SectionContract"), Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, compareCopy(c.Locale(), "WipeContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-			}},
+			Code: compareWipeCode(d),
 		}
 	}
 }
@@ -497,17 +485,11 @@ func compareCatalogEntry(kind int) CatalogEntry {
 		Name: name, ShortName: name,
 		Purpose:         galleryText("zh-Hans", purposeKey),
 		NavigationGroup: "基础控件", NavigationModule: "视图对比", Category: "布局与容器",
-		Topic:      "compare",
+		Topic: "compare", Guide: "compare",
 		sourceFile: "compare.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.compareSections(kind) },
+		sections: func(s *State) documentDetail { return s.compareSections(kind) },
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.compareSections(kind) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.compareSections(kind), d.ContentWidth)
 		},
 	}
 }

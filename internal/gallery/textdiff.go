@@ -165,36 +165,44 @@ textdiff.View(c.Key("comparison"), comparison, textdiff.Options{
 })`, before, after, granularity, display)
 }
 
-func (s *State) textDiffSections(i int) []documentSection {
+func (s *State) textDiffSections(i int) documentDetail {
 	d := s.TextDiffs.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
-	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "textDiffUsage"), Body: func(c *ui.Context, width float32) {
-		d.syncDefaultLocale(i, c.Locale())
-		code := textDiffUsage(d)
-		previewMax := float32(760)
-		switch i {
-		case 0:
-			previewMax = 560
-		case 1, 2, 3, 4:
-			previewMax = 500
-		}
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "textDiffUsage"), Code: code, Preview: func() { ui.Column(c).FillWidth().MaxWidth(previewMax).Children(func() { renderTextDiff(c, d, false) }) }, Settings: func() {
-			ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {
-				textarea.TextArea(c.Key("before"), &d.Before, textarea.Options{Label: galleryText(c.Locale(), "textDiffOriginal"), MinLines: 2, MaxLines: 4})
-				textarea.TextArea(c.Key("after"), &d.After, textarea.Options{Label: galleryText(c.Locale(), "textDiffReplacement"), MinLines: 2, MaxLines: 4})
-				button.Button(c.Key("compare"), galleryText(c.Locale(), "textDiffCompare"), button.Options{}).AlignSelf(ui.Start).OnClick(d.compare)
-			})
-		}, Feedback: func() {
-			ui.Text(c, galleryText(c.Locale(), "textDiffContract")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-		}})
-	}}}
+	d.syncDefaultLocale(i, s.locale)
+	code := textDiffUsage(d)
+	previewMax := float32(760)
+	switch i {
+	case 0:
+		previewMax = 560
+	case 1, 2, 3, 4:
+		previewMax = 500
+	}
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: galleryText(s.locale, "textDiffUsage"),
+			Preview: func(c *ui.Context, width float32) {
+				d.syncDefaultLocale(i, c.Locale())
+				ui.Column(c).FillWidth().MaxWidth(previewMax).Children(func() { renderTextDiff(c, d, false) })
+			},
+			Settings: func(c *ui.Context) {
+				ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {
+					textarea.TextArea(c.Key("before"), &d.Before, textarea.Options{Label: galleryText(c.Locale(), "textDiffOriginal"), MinLines: 2, MaxLines: 4})
+					textarea.TextArea(c.Key("after"), &d.After, textarea.Options{Label: galleryText(c.Locale(), "textDiffReplacement"), MinLines: 2, MaxLines: 4})
+					button.Button(c.Key("compare"), galleryText(c.Locale(), "textDiffCompare"), button.Options{}).AlignSelf(ui.Start).OnClick(d.compare)
+				})
+			},
+			Feedback: func(c *ui.Context) {
+				ui.Text(c, galleryText(c.Locale(), "textDiffContract")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			},
+		}},
+		Code: code,
+	}
 }
 
 func textDiffCatalogEntry(i int) CatalogEntry {
 	id := textDiffIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 436 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "正文差异", Category: "阅读与媒体", Topic: "text-diff", sourceFile: "textdiff.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.textDiffSections(i) {
-			section.Body(c, size.ContentWidth)
-		}
-	}, sections: func(s *State) []documentSection { return s.textDiffSections(i) }}
+	return CatalogEntry{Index: 436 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "正文差异", Category: "阅读与媒体", Topic: "text-diff", Guide: "text-diff", sourceFile: "textdiff.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.textDiffSections(i), size.ContentWidth)
+	}, sections: func(s *State) documentDetail { return s.textDiffSections(i) }}
 }

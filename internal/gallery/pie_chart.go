@@ -156,16 +156,19 @@ func (d *pieChartDemo) source(index int, language string) string {
 		return b.String()
 	})
 }
-func (s *State) pieChartSections(index int) []documentSection {
+func (s *State) pieChartSections(index int) documentDetail {
 	d := &s.PieCharts.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.PieCharts.Modules[index]
 	}
-	return []documentSection{
-		{ID: "usage", Title: pieCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{ID: pieChartIDs[index], Label: pieCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() {
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: pieCopy(s.locale, "Usage"),
+			Preview: func(c *ui.Context, _ float32) {
 				ui.Column(c).FillWidth().MaxWidth(620).MinWidth(0).Gap(8).Children(func() { renderPieChart(c, index, d, false) })
-			}, Settings: func() {
+			},
+			Settings: func(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
 						checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: lineCopy(c.Locale(), "Missing")})
@@ -186,17 +189,13 @@ func (s *State) pieChartSections(index int) []documentSection {
 						button.Button(c, lineCopy(c.Locale(), "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Update++ })
 					})
 				})
-			}})
+			},
 		}},
-		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, pieCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+		Code: d.source(index, s.locale),
 	}
 }
 func pieChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 303 + index, ID: pieChartIDs[index], Name: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: pieCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "饼环图", Category: "数据展示", Topic: "pie-chart", sourceFile: "pie_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.pieChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
-		for _, section := range s.pieChartSections(index) {
-			section.Body(c, size.ContentWidth)
-		}
+	return CatalogEntry{Index: 303 + index, ID: pieChartIDs[index], Name: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: pieCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "饼环图", Category: "数据展示", Topic: "pie-chart", Guide: "pie-chart", sourceFile: "pie_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.pieChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
+		s.renderDocumentDetail(c, s.pieChartSections(index), size.ContentWidth)
 	}}
 }

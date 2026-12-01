@@ -131,36 +131,25 @@ ui.Column(c).FillWidth().MaxWidth(%d).MinWidth(0).Padding(12, 16).Background(bac
 })`, settings.width(), int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"))
 }
 
-func (s *State) expandableTextSections(index int) []documentSection {
-	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "etUsage"), Body: func(c *ui.Context, _ float32) {
-		root := ui.Column(c).FillWidth().MinWidth(0)
-		demo := s.expandableTextDemo(index)
-		root.Children(func() {
-			var code string
-			if !s.Browser.ModuleStageOnly {
-				code = demo.source(index, c.Locale())
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    expandableTextIDs[index],
-				Label: galleryText(c.Locale(), "etUsage"),
-				Code:  code,
-				Preview: func() {
-					renderExpandableTextConfigured(c, index, &demo.Expanded, demo.Settings, browserStageSurface(theme.TokensOf(c)))
-				},
-				Settings: func() { renderExpandableTextSettings(c, &demo.Settings) },
-			})
-		})
-	}}, {ID: "contract", Title: galleryText(s.locale, "etContractTitle"), Body: func(c *ui.Context, _ float32) {
-		ui.Text(c, galleryText(c.Locale(), "etContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
+func (s *State) expandableTextSections(index int) documentDetail {
+	demo := s.expandableTextDemo(index)
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: galleryText(s.locale, "etUsage"),
+			Preview: func(c *ui.Context, _ float32) {
+				renderExpandableTextConfigured(c, index, &demo.Expanded, demo.Settings, browserStageSurface(theme.TokensOf(c)))
+			},
+			Settings: func(c *ui.Context) { renderExpandableTextSettings(c, &demo.Settings) },
+		}},
+		Code: demo.source(index, s.locale),
+	}
 }
 
 func expandableTextCatalogEntry(index int) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(expandableTextIDs[index], "-", "_")
-	return CatalogEntry{Index: 650 + index, ID: expandableTextIDs[index], Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "长文本折叠", Category: "阅读与媒体", Topic: "expandable-text", sourceFile: "expandable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) []documentSection { return s.expandableTextSections(index) }, render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.expandableTextSections(index) {
-				section.Body(c, d.ContentWidth)
-			}
+	return CatalogEntry{Index: 650 + index, ID: expandableTextIDs[index], Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "长文本折叠", Category: "阅读与媒体", Topic: "expandable-text", Guide: "expandable-text", sourceFile: "expandable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) documentDetail { return s.expandableTextSections(index) }, render: func(s *State, c *ui.Context, d demoSize) {
+			s.renderDocumentDetail(c, s.expandableTextSections(index), d.ContentWidth)
 		}}
 }

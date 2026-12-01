@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var selectIDs = []string{"select", "select-search", "select-multiple", "select-grouped", "select-clear", "select-tags", "select-icons", "select-multiple-search", "select-tree", "select-tree-multiple", "select-tree-cascade"}
@@ -138,7 +137,7 @@ func buildSelectCode(index int, d *selectDemo, language string) string {
 	}
 	return b.String()
 }
-func (s *State) selectSections(index int) []documentSection {
+func (s *State) selectDetail(index int) documentDetail {
 	d := &s.Selects.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Selects.Modules[index]
@@ -148,34 +147,27 @@ func (s *State) selectSections(index int) []documentSection {
 		}
 		d = *slot
 	}
-	contractTitle := "selectContractTitle"
-	if index >= 8 {
-		contractTitle = "treeSelectContractTitle"
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = selectCode(index, d, s.locale)
 	}
-	sections := []documentSection{{ID: "usage", Title: galleryText(s.locale, "selectUsage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "selectUsage"), Code: selectCode(index, d, c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSelect(c, index, d) })
-		}, Settings: func() {
-			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
-				checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
-				checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
-			})
-		}})
-	}}, {ID: "contract", Title: galleryText(s.locale, contractTitle), Body: func(c *ui.Context, width float32) {
-		key := "selectContract"
-		if index >= 8 {
-			key = "treeSelectContract"
-		}
-		if index >= 9 {
-			key = "treeMultiContract"
-		}
-		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-	}}}
-	if index == 1 && !s.Browser.ModuleStageOnly {
-		sections = append(sections, s.localProgramSection(searchableSelectProgram))
+	return documentDetail{
+		Stages: []documentStage{{
+			ID:    "usage",
+			Title: galleryText(s.locale, "selectUsage"),
+			Preview: func(c *ui.Context, _ float32) {
+				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSelect(c, index, d) })
+			},
+			Settings: func(c *ui.Context) {
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
+					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
+					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
+				})
+			},
+		}},
+		Code: code,
 	}
-	return sections
 }
 func selectCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
@@ -186,14 +178,8 @@ func selectCatalogEntry(index int, id string) CatalogEntry {
 	if index >= 9 {
 		page = 425 + index - 9
 	}
-	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Topic: "picker", sourceFile: "picker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Topic: "picker", Guide: "picker", sourceFile: "picker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
-			for _, section := range s.selectSections(index) {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, d.ContentWidth)
-				})
-			}
-		}, sections: func(s *State) []documentSection { return s.selectSections(index) }}
+			s.renderDocumentDetail(c, s.selectDetail(index), d.ContentWidth)
+		}, sections: func(s *State) documentDetail { return s.selectDetail(index) }}
 }

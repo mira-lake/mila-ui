@@ -262,26 +262,30 @@ status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionRunni
 	})
 }
 
-func (s *State) projectNavigationRowsSections() []documentSection {
+func (s *State) projectNavigationRowsDetail() documentDetail {
 	d := &s.NavRows.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.NavRows.Module
 	}
 	d.init()
-	return []documentSection{
-		{ID: "worktree-conservation", Title: navRowsCopy(s.locale, "WorktreeTitle"), Body: func(c *ui.Context, width float32) {
-			locale := c.Locale()
-			s.documentExample(c, documentExampleOptions{
-				ID:    projectNavigationRowsID,
-				Label: navRowsCopy(locale, "WorktreeTitle"),
-				Code:  navRowsSource(d),
-				Preview: func() {
+	var code string
+	if !s.Browser.ModuleStageOnly {
+		code = navRowsSource(d) + "\n\n// Column alignment across worktree and session rows:\n// Collapsed worktree: [>_ 1] [• 3] [● 1]\n// Session row:        [Agent] [• 3] || ●"
+	}
+	return documentDetail{
+		Stages: []documentStage{
+			{
+				ID:    "worktree-conservation",
+				Title: navRowsCopy(s.locale, "WorktreeTitle"),
+				Preview: func(c *ui.Context, _ float32) {
+					locale := c.Locale()
 					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						renderNavRowsPreview(c, d, false)
 						ui.Text(c, navRowsCopy(locale, "WorktreeHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
-				Settings: func() {
+				Settings: func(c *ui.Context) {
+					locale := c.Locale()
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 							label := navRowsCopy(locale, "ExpandedToggle")
@@ -332,20 +336,17 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 						})
 					})
 				},
-			})
-		}},
-		{ID: "alignment", Title: navRowsCopy(s.locale, "AlignmentTitle"), Body: func(c *ui.Context, width float32) {
-			locale := c.Locale()
-			tok := theme.TokensFor(c.Theme())
-			paneBG := tok.Surface.Subtle
-			if tok.Mode == theme.AppearanceBlack {
-				paneBG = tok.Surface.Canvas
-			}
-			s.documentExample(c, documentExampleOptions{
-				ID:    "project-nav-row-alignment",
-				Label: navRowsCopy(locale, "AlignmentTitle"),
-				Code:  "// Collapsed worktree: [>_ 1] [• 3] [● 1]\n// Session row:        [Agent] [• 3] || ●",
-				Preview: func() {
+			},
+			{
+				ID:    "alignment",
+				Title: navRowsCopy(s.locale, "AlignmentTitle"),
+				Preview: func(c *ui.Context, _ float32) {
+					locale := c.Locale()
+					tok := theme.TokensFor(c.Theme())
+					paneBG := tok.Surface.Subtle
+					if tok.Mode == theme.AppearanceBlack {
+						paneBG = tok.Surface.Canvas
+					}
 					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						ui.Column(c).Width(340).MaxWidthPercent(100).Padding(12).Gap(theme.SpaceMicro).
 							Background(paneBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Radius(theme.TokensOf(c).Radius.Panel).
@@ -370,11 +371,9 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 						ui.Text(c, navRowsCopy(locale, "AlignmentDesc")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
-			})
-		}},
-		{ID: "contract", Title: navRowsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, navRowsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
-		}},
+			},
+		},
+		Code: code,
 	}
 }
 
@@ -389,19 +388,14 @@ func projectNavigationRowsCatalogEntry() CatalogEntry {
 		NavigationModule: "项目与会话导航",
 		Category:         "导航与菜单",
 		Topic:            "project-navigation-row-elements",
+		Guide:            "project-navigation",
 		sourceFile:       "project_navigation_rows.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
-			for _, section := range s.projectNavigationRowsSections() {
-				c.Key(section.ID)
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-					section.Body(c, size.ContentWidth)
-				})
-			}
+			s.renderDocumentDetail(c, s.projectNavigationRowsDetail(), size.ContentWidth)
 		},
-		sections: func(s *State) []documentSection { return s.projectNavigationRowsSections() },
+		sections: func(s *State) documentDetail { return s.projectNavigationRowsDetail() },
 	}
 }
