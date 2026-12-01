@@ -257,7 +257,12 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 	reduced := Reduced(c, o.ReduceMotion)
 	buildFallback := shimmerNeedsBuildFallback(text, singleLine)
 	canShimmer := o.Active && !reduced && !st.lateDisabled && !c.WindowHidden() && c.WindowActive() && text != "" && !buildFallback
-	paused := !canShimmer || st.fallbackActive
+	if !canShimmer && shimmerNeedsWidthProbe(singleLine) {
+		st.layout = nil
+		st.layoutReady, st.layoutFallback, st.fallbackActive = false, false, false
+	}
+	probing := canShimmer && shimmerNeedsWidthProbe(singleLine) && (!st.layoutReady || st.layoutFallback)
+	paused := !canShimmer || st.fallbackActive || probing
 
 	started := o.Started
 	if !paused {
@@ -293,11 +298,18 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 				watch := paintutil.BindDisabledWatch(c, leaf)
 				leaf.Draw(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, &st.lateDisabled) })
 			} else if canShimmer {
+				watch := paintutil.BindDisabledWatch(c, leaf)
 				services := c.Services()
-				leaf.Draw(func(_ *ui.Painter, r ui.Rect) {
-					if r.W != st.layoutW {
+				leaf.Draw(func(p *ui.Painter, r ui.Rect) {
+					disabled, _ := watch.Sample(c, &st.lateDisabled)
+					if disabled || c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
+						return
+					}
+					if !st.layoutReady || r.W != st.layoutW {
 						layout, fallback := st.ensureLayout(key, r.W)
-						if !fallback && layout != nil {
+						if fallback || layout == nil {
+							st.fallbackActive = true
+						} else {
 							st.fallbackActive = false
 							services.Invalidate()
 						}
@@ -317,16 +329,23 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 			if c.WindowHidden() || !paintutil.VisibleOverlap(r, clip) {
 				return
 			}
+			prevLayout, prevAligned, prevSizeW := st.layout, st.layoutAligned, st.layoutSizeW
+			if !st.layoutReady || st.layoutKey != key {
+				prevLayout = nil
+			}
 			layout, fallback := st.ensureLayout(key, r.W)
 			if fallback || layout == nil {
 				if !disabled {
 					st.fallbackActive = true
 					services.Invalidate()
 				}
-				if layout != nil {
-					drawX, drawY, _, _, _, _ := st.drawGeometry(r, align, dir)
+				if prevLayout != nil {
+					drawX := r.X
+					if !prevAligned && dir == ui.RightToLeft && prevSizeW > r.W {
+						drawX = r.X + r.W - prevSizeW
+					}
 					p.Clip(r, 0, func() {
-						p.TextLayout(layout, drawX, drawY, base)
+						p.TextLayout(prevLayout, drawX, r.Y, base)
 					})
 				}
 				return

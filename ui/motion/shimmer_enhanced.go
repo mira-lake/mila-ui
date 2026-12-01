@@ -8,6 +8,10 @@ func shimmerNeedsBuildFallback(string, bool) bool {
 	return false
 }
 
+func shimmerNeedsWidthProbe(bool) bool {
+	return false
+}
+
 func shapeShimmerLayout(text string, font ui.Font, width float32, align ui.Align, dir ui.Direction, singleLine bool, ellipsis string) (layout *ui.TextLayout, alignedInBox bool, nativeFallback bool) {
 	shape := ui.TextShape{
 		Width:     width,

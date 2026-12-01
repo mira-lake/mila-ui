@@ -296,6 +296,22 @@ func TestUnadoptedTokensOfPassCacheAndInvalidation(t *testing.T) {
 			if got := theme.TokensOf(c); got != theme.TokensFor(light) {
 				t.Fatal("mid-pass SetTheme(light) returned stale tokens")
 			}
+
+			// Mutating an owned *ui.Theme in place and calling SetTheme with the
+			// same pointer within one pass must update TokensOf immediately.
+			owned := theme.Theme(false)
+			owned.Text = ui.RGB(16, 24, 32)
+			c.SetTheme(owned)
+			before := theme.TokensOf(c)
+			if n := testing.AllocsPerRun(100, func() { _ = theme.TokensOf(c) }); n != 0 {
+				t.Fatalf("owned unadopted cached lookup allocated %v", n)
+			}
+			owned.Text = ui.RGB(120, 20, 40)
+			c.SetTheme(owned)
+			after := theme.TokensOf(c)
+			if after != theme.TokensFor(owned) || after.Text.Primary == before.Text.Primary {
+				t.Fatalf("same-pointer mid-pass Theme mutation returned stale Text.Primary: got %v, want %v", after.Text.Primary, theme.TokensFor(owned).Text.Primary)
+			}
 			return
 		}
 

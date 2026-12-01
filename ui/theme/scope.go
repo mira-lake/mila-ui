@@ -23,6 +23,10 @@ type appearanceScope struct {
 	slots        [16]appearanceSlot
 	count        int
 	overflow     []appearanceSlot
+	unadoptedOK  bool
+	unadoptedNil bool
+	unadoptedVal ui.Theme
+	unadoptedTok Tokens
 }
 
 func windowScope(c *ui.Context) *appearanceScope {
@@ -42,6 +46,10 @@ func (s *appearanceScope) syncPass(c *ui.Context, root ui.Element) {
 	s.count = 0
 	clear(s.overflow)
 	s.overflow = s.overflow[:0]
+	s.unadoptedOK = false
+	s.unadoptedNil = false
+	s.unadoptedVal = ui.Theme{}
+	s.unadoptedTok = Tokens{}
 }
 
 func (s *appearanceScope) slot(index int) *appearanceSlot {
@@ -65,23 +73,16 @@ func (s *appearanceScope) findSlot(t *ui.Theme) int {
 	return -1
 }
 
-func (s *appearanceScope) appendSlot(t *ui.Theme) int {
-	var index int
-	if s.count < len(s.slots) {
-		index = s.count
-		s.count++
-	} else {
-		index = len(s.slots) + len(s.overflow)
-		s.overflow = append(s.overflow, appearanceSlot{})
-	}
-	s.slot(index).theme = t
-	return index
-}
-
 func (s *appearanceScope) recordSlot(a *Appearance) appearanceBinding {
 	index := s.findSlot(a.Theme)
 	if index < 0 {
-		index = s.appendSlot(a.Theme)
+		if s.count < len(s.slots) {
+			index = s.count
+			s.count++
+		} else {
+			index = len(s.slots) + len(s.overflow)
+			s.overflow = append(s.overflow, appearanceSlot{})
+		}
 	}
 	slot := s.slot(index)
 	if slot.app != a {
@@ -148,7 +149,7 @@ func (s *appearanceScope) matching(t *ui.Theme) appearanceBinding {
 	if index := s.findSlot(t); index >= 0 {
 		return appearanceBinding{app: s.slot(index).app, index: index}
 	}
-	return appearanceBinding{index: -1}
+	return appearanceBinding{}
 }
 
 // AppearanceOf returns the appearance matching the current theme during this pass.
@@ -180,16 +181,26 @@ func TokensOf(c *ui.Context) Tokens {
 		}
 		return slot.tok
 	}
-	index := binding.index
-	if index < 0 {
-		index = s.appendSlot(t)
+	if t == nil {
+		if s.unadoptedOK && s.unadoptedNil {
+			return s.unadoptedTok
+		}
+		tok := TokensFor(nil)
+		s.unadoptedOK = true
+		s.unadoptedNil = true
+		s.unadoptedVal = ui.Theme{}
+		s.unadoptedTok = tok
+		return tok
 	}
-	slot := s.slot(index)
-	if !slot.ok {
-		slot.tok = TokensFor(t)
-		slot.ok = true
+	if s.unadoptedOK && !s.unadoptedNil && s.unadoptedVal == *t {
+		return s.unadoptedTok
 	}
-	return slot.tok
+	tok := TokensFor(t)
+	s.unadoptedOK = true
+	s.unadoptedNil = false
+	s.unadoptedVal = *t
+	s.unadoptedTok = tok
+	return tok
 }
 
 func (a *Appearance) contextTokens(c *ui.Context) Tokens {

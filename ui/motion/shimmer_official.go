@@ -12,6 +12,10 @@ func shimmerNeedsBuildFallback(text string, singleLine bool) bool {
 	return singleLine && strings.ContainsAny(text, "\r\n")
 }
 
+func shimmerNeedsWidthProbe(singleLine bool) bool {
+	return singleLine
+}
+
 func shapeShimmerLayout(text string, font ui.Font, width float32, align ui.Align, dir ui.Direction, singleLine bool, _ string) (layout *ui.TextLayout, alignedInBox bool, nativeFallback bool) {
 	if singleLine && strings.ContainsAny(text, "\r\n") {
 		return nil, false, true
@@ -33,11 +37,11 @@ func shapeShimmerLayout(text string, font ui.Font, width float32, align ui.Align
 		})
 		uw, _ := unwrapped.Size()
 		if uw > width+0.01 {
-			return unwrapped, false, true
+			return nil, false, true
 		}
 		fitted := ui.ShapeRichTextWith([]ui.Span{{Text: text}}, font, shape)
 		if len(fitted.Lines()) > 1 {
-			return unwrapped, false, true
+			return nil, false, true
 		}
 		return fitted, true, false
 	}
