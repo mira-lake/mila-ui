@@ -146,3 +146,37 @@ func TestRuntimePackageInitializerCallback(t *testing.T) {
 		t.Fatalf("got %d wall-clock uses, want 1", n)
 	}
 }
+
+func TestWallClockGateFixtures(t *testing.T) {
+	const path = "ui/fixture/clock.go"
+	const src = `package fixture
+import (
+	"time"
+	talias "time"
+)
+type uiClock struct{}
+func (uiClock) Now() time.Time { return time.Time{} }
+func safe(c uiClock, t time.Time) time.Time { return c.Now().Add(time.Second) }
+func allowed() time.Time { return time.Now() }
+func forbiddenSince(t time.Time) time.Duration { return time.Since(t) }
+func forbiddenUntil(t time.Time) time.Duration { return talias.Until(t) }
+var forbiddenAlias = time.Now
+`
+	file, info := runtimeFixture(t, milaUIPrefix+"fixture", src)
+	expected := map[string]int{
+		path + " allowed":        1,
+		path + " forbiddenSince": 1,
+		path + " forbiddenUntil": 1,
+		path + " forbiddenAlias": 1,
+	}
+	// Verify typed mode: exact match passes; extra call, missing allowlist, and stale allowlist all fail.
+	typedFiles := map[string]productionFile{path: {file, info}}
+	checkSymbolFixtures(t, expected, path+" allowed", 2, func(allowed map[string]int) []string {
+		return wallClockProblems(typedFiles, allowed)
+	})
+	// Verify syntax-only fallback (inactive build-variant files with info == nil).
+	syntaxFiles := map[string]productionFile{path: {file: file}}
+	checkSymbolFixtures(t, expected, path+" allowed", 2, func(allowed map[string]int) []string {
+		return wallClockProblems(syntaxFiles, allowed)
+	})
+}

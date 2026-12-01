@@ -4078,7 +4078,7 @@
  
 +func (sp *spanPaint) hasMotion() bool {
 +	for _, s := range sp.spans {
-+		if s.Motion != nil {
++		if s.Motion != nil && (s.Motion.Active || len(s.Motion.Glyphs) > 0) {
 +			return true
 +		}
 +	}
@@ -5357,7 +5357,7 @@
 +			return nil, errors.New("ui: transformed inline ranges unsupported")
 +		}
 +		s := n.st
-+		if r.Start < 0 || r.End < r.Start || r.End > len([]rune(txt)) {
++		if r.Start < 0 || r.End < r.Start || r.End > utf8.RuneCountInString(txt) {
 +			return nil, errors.New("ui: invalid rune range")
 +		}
 +		hidden := false
@@ -5387,7 +5387,7 @@
 +	if !ok {
 +		return errors.New("ui: paragraph outside root")
 +	}
-+	if r.Start < 0 || r.End <= r.Start || r.End > len([]rune(txt)) {
++	if r.Start < 0 || r.End <= r.Start || r.End > utf8.RuneCountInString(txt) {
 +		return errors.New("ui: invalid rune range")
 +	}
 +	n := el.node()

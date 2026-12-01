@@ -4,6 +4,7 @@ package motion_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,5 +65,88 @@ func TestBlurOutUpEnhancedStaggeredPaintOnlyAndCJK(t *testing.T) {
 				t.Fatal("settled enhanced BlurOutUp differed from initial rest frame")
 			}
 		})
+	}
+}
+
+func TestBlurOutUpEnhancedDefersShapingAndDropsIdleMotion(t *testing.T) {
+	// With RevealOnMount=false on a hidden mount, BlurOutUp must not eagerly
+	// call ShapeText or allocate per-rune segment buffers proportional to text length.
+	measureHiddenMount := func(text string) float64 {
+		seq := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Hidden(true).Children(func() {
+				c.Key(seq)
+				motion.BlurOutUp(c, text, motion.BlurOutUpOptions{
+					Mode:          motion.BlurOutUpStaggered,
+					RevealOnMount: false,
+				})
+			})
+		}, 320, 80)
+		return testing.AllocsPerRun(20, func() {
+			seq++
+			tt.Frame()
+		})
+	}
+	shortAllocs := measureHiddenMount("Short label")
+	longAllocs := measureHiddenMount(strings.Repeat("Deferred shaping avoids eager work on hidden mounts. ", 8))
+	if longAllocs > shortAllocs+2 {
+		t.Fatalf("hidden RevealOnMount=false mount scaled with text length (short=%.1f, long=%.1f allocs); eager shaping detected", shortAllocs, longAllocs)
+	}
+
+	// Settled/idle BlurOutUp matches plain RichText rendering, stays idle with
+	// zero pending frames, and lazily shapes once a keyed reveal actually starts.
+	const sample = "Deferred staggered reveal settles cleanly"
+	plain := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Background(c.Theme().Background).Padding(24).Children(func() {
+			ui.RichText(c, ui.Span{Text: sample}).FontSize(20).FontWeight(600).TextColor(c.Theme().Text)
+		})
+	}, 440, 100)
+	plainPix := bytes.Clone(plain.Image().Pix)
+
+	replay := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Background(c.Theme().Background).Padding(24).Children(func() {
+			c.Key("lazy")
+			motion.BlurOutUp(c, sample, motion.BlurOutUpOptions{
+				Key:           replay,
+				Mode:          motion.BlurOutUpStaggered,
+				RevealOnMount: false,
+				Stagger:       35 * time.Millisecond,
+			}).FontSize(20).FontWeight(600).TextColor(c.Theme().Text)
+		})
+	}, 440, 100)
+
+	if tt.FramePending() {
+		t.Fatal("idle RevealOnMount=false BlurOutUp scheduled frames")
+	}
+	if !bytes.Equal(plainPix, tt.Image().Pix) {
+		t.Fatal("idle BlurOutUp diverged from plain RichText")
+	}
+
+	// Triggering a keyed replay lazily shapes and animates, then returns to idle rest.
+	replay++
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("keyed replay after deferred mount did not start reveal")
+	}
+	tt.Advance(100 * time.Millisecond)
+	mid := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(plainPix, mid) {
+		t.Fatal("deferred BlurOutUp did not animate mid-reveal")
+	}
+	tt.Advance(900 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("deferred BlurOutUp did not settle")
+	}
+	if !bytes.Equal(plainPix, tt.Image().Pix) {
+		t.Fatal("settled BlurOutUp diverged from plain RichText")
+	}
+	// Subsequent idle rebuilds remain settled without scheduling frames.
+	tt.Frame()
+	if tt.FramePending() || !bytes.Equal(plainPix, tt.Image().Pix) {
+		t.Fatal("idle rebuild after settlement re-activated motion or changed pixels")
 	}
 }

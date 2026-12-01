@@ -490,7 +490,7 @@ func (sp *spanPaint) shadows() bool {
 
 func (sp *spanPaint) hasMotion() bool {
 	for _, s := range sp.spans {
-		if s.Motion != nil {
+		if s.Motion != nil && (s.Motion.Active || len(s.Motion.Glyphs) > 0) {
 			return true
 		}
 	}

@@ -33,11 +33,11 @@ func shapeShimmerLayout(text string, font ui.Font, width float32, align ui.Align
 		})
 		uw, _ := unwrapped.Size()
 		if uw > width+0.01 {
-			return nil, false, true
+			return unwrapped, false, true
 		}
 		fitted := ui.ShapeRichTextWith([]ui.Span{{Text: text}}, font, shape)
 		if len(fitted.Lines()) > 1 {
-			return nil, false, true
+			return unwrapped, false, true
 		}
 		return fitted, true, false
 	}

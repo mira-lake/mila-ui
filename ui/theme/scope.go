@@ -65,16 +65,23 @@ func (s *appearanceScope) findSlot(t *ui.Theme) int {
 	return -1
 }
 
+func (s *appearanceScope) appendSlot(t *ui.Theme) int {
+	var index int
+	if s.count < len(s.slots) {
+		index = s.count
+		s.count++
+	} else {
+		index = len(s.slots) + len(s.overflow)
+		s.overflow = append(s.overflow, appearanceSlot{})
+	}
+	s.slot(index).theme = t
+	return index
+}
+
 func (s *appearanceScope) recordSlot(a *Appearance) appearanceBinding {
 	index := s.findSlot(a.Theme)
 	if index < 0 {
-		if s.count < len(s.slots) {
-			index = s.count
-			s.count++
-		} else {
-			index = len(s.slots) + len(s.overflow)
-			s.overflow = append(s.overflow, appearanceSlot{})
-		}
+		index = s.appendSlot(a.Theme)
 	}
 	slot := s.slot(index)
 	if slot.app != a {
@@ -141,7 +148,7 @@ func (s *appearanceScope) matching(t *ui.Theme) appearanceBinding {
 	if index := s.findSlot(t); index >= 0 {
 		return appearanceBinding{app: s.slot(index).app, index: index}
 	}
-	return appearanceBinding{}
+	return appearanceBinding{index: -1}
 }
 
 // AppearanceOf returns the appearance matching the current theme during this pass.
@@ -152,7 +159,7 @@ func AppearanceOf(c *ui.Context) *Appearance {
 	return windowScope(c).matching(c.Theme()).app
 }
 
-// TokensOf resolves the current theme and caches adopted tokens for this pass.
+// TokensOf resolves the current theme and caches resolved tokens for this pass.
 func TokensOf(c *ui.Context) Tokens {
 	if c == nil || !c.Root().Valid() {
 		return TokensFor(nil)
@@ -173,7 +180,16 @@ func TokensOf(c *ui.Context) Tokens {
 		}
 		return slot.tok
 	}
-	return TokensFor(t)
+	index := binding.index
+	if index < 0 {
+		index = s.appendSlot(t)
+	}
+	slot := s.slot(index)
+	if !slot.ok {
+		slot.tok = TokensFor(t)
+		slot.ok = true
+	}
+	return slot.tok
 }
 
 func (a *Appearance) contextTokens(c *ui.Context) Tokens {

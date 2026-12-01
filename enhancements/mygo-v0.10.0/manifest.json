@@ -223,7 +223,7 @@
       "kind": "sdk-derived",
       "path": "ui/richtext.go",
       "before": "cd618ac6b87cb5b56ae39b7b8b60187efe9cf3fb18c22374d26052a94becc151",
-      "after": "6c47e7a1339a0665d77ed13500874c1e8c3b9202a015ea53fc29b7e64b5a57a1"
+      "after": "f877431066932592dafb89db79efc21ae0b66369ce39b3f7b160a26491281469"
     },
     {
       "kind": "sdk-derived",
@@ -289,7 +289,7 @@
       "kind": "sdk-derived",
       "path": "ui/textselection.go",
       "before": "c5f8d3aa826a19b7fbac6a3bea6da5ab6d6d0149d4c9fc0a56925167e2e0c758",
-      "after": "94c79ee351d507547be8230f8794a207562bec3ddfc91d982ee4a554de086265"
+      "after": "b4760e6329e0f0662660edad4cbacf692409ca79ee109a4bb489a43f9a5a364f"
     },
     {
       "kind": "sdk-derived",

@@ -524,3 +524,79 @@ func TestTextShimmerRestsWhenClipMissesText(t *testing.T) {
 		t.Fatal("revealing the text did not resume shimmer")
 	}
 }
+
+func TestTextShimmerClampsHugeSpreadAndBoundsSoftwareStrips(t *testing.T) {
+	renderAt := func(text string, spread float32, width int) ([]byte, []byte) {
+		var started time.Time
+		tt := ui.NewTester(func(c *ui.Context) {
+			if started.IsZero() {
+				started = c.Now()
+			}
+			ui.Row(c).Fill().Background(ui.RGB(0, 0, 0)).Padding(12).Children(func() {
+				c.Key("spread")
+				motion.TextShimmer(c, text, motion.TextShimmerOptions{
+					Active:         true,
+					Period:         motion.ShimmerPeriodFast,
+					Started:        started,
+					BaseColor:      ui.RGB(70, 70, 70),
+					HighlightColor: ui.RGB(255, 255, 255),
+					FontSize:       16,
+					Spread:         spread,
+					SingleLine:     true,
+				})
+			})
+		}, width, 64)
+		tt.Advance(300 * time.Millisecond)
+		early := bytes.Clone(tt.Image().Pix)
+		tt.Advance(300 * time.Millisecond)
+		mid := bytes.Clone(tt.Image().Pix)
+		return early, mid
+	}
+
+	// Huge spreads clamp to the same ceiling and still sweep visibly across the text.
+	earlyA, midA := renderAt("Thinking carefully about this", 500, 320)
+	earlyB, midB := renderAt("Thinking carefully about this", 1e6, 320)
+	if !bytes.Equal(earlyA, earlyB) || !bytes.Equal(midA, midB) {
+		t.Fatal("huge Spread values did not clamp to the same visual ceiling")
+	}
+	if bytes.Equal(earlyB, midB) {
+		t.Fatal("clamped huge Spread stopped animating across frames")
+	}
+
+	// Wide text with a huge spread on the software renderer stays bounded and paint-only.
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Row(c).Fill().Background(ui.RGB(0, 0, 0)).Padding(12).Children(func() {
+			c.Key("wide")
+			motion.TextShimmer(c, "A wide status line spanning several hundred DIPs on software rendering", motion.TextShimmerOptions{
+				Active:         true,
+				Period:         motion.ShimmerPeriodFast,
+				BaseColor:      ui.RGB(70, 70, 70),
+				HighlightColor: ui.RGB(255, 255, 255),
+				FontSize:       14,
+				Spread:         1e5,
+				SingleLine:     true,
+			})
+		})
+	}, 760, 64)
+	if !tt.FramePending() {
+		t.Fatal("wide software TextShimmer did not stay active")
+	}
+	buildsBefore := builds
+	prev := bytes.Clone(tt.Image().Pix)
+	changed := false
+	for range 4 {
+		tt.Advance(200 * time.Millisecond)
+		if !bytes.Equal(prev, tt.Image().Pix) {
+			changed = true
+		}
+		prev = bytes.Clone(tt.Image().Pix)
+	}
+	if !changed {
+		t.Fatal("wide software TextShimmer did not animate")
+	}
+	if builds != buildsBefore {
+		t.Fatalf("wide software TextShimmer rebuilt %d times during sweep", builds-buildsBefore)
+	}
+}

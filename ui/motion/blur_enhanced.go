@@ -16,19 +16,21 @@ import (
 type blurMotionKey struct{}
 
 type blurMotionState struct {
-	initialized  bool
-	lastText     string
-	lastKey      any
-	lastMode     BlurOutUpMode
-	order        []int
-	segmentCount int
-	glyphs       []ui.TextGlyphMotion
-	segPoses     []ui.TextGlyphMotion
-	started      time.Time
-	pendingMount bool
-	pendingStart bool
-	active       bool
-	lateDisabled bool
+	initialized   bool
+	lastText      string
+	lastKey       any
+	lastMode      BlurOutUpMode
+	segmentsReady bool
+	order         []int
+	segmentCount  int
+	glyphs        []ui.TextGlyphMotion
+	segPoses      []ui.TextGlyphMotion
+	frame         ui.TextMotionFrame
+	started       time.Time
+	pendingMount  bool
+	pendingStart  bool
+	active        bool
+	lateDisabled  bool
 }
 
 // quantizeBlurDiameter quantizes glyph shadow blur diameters (2 * sigma) to
@@ -201,6 +203,14 @@ func (st *blurMotionState) rebuildSegments(text string, mode BlurOutUpMode, c *u
 	}
 }
 
+func (st *blurMotionState) ensureSegments(text string, mode BlurOutUpMode, c *ui.Context) {
+	if st.segmentsReady {
+		return
+	}
+	st.rebuildSegments(text, mode, c)
+	st.segmentsReady = true
+}
+
 func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element {
 	if o.Mode == BlurOutUpWhole {
 		return renderBlurOutUpWhole(c, text, o)
@@ -212,8 +222,8 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 	blur := blurSigma(o)
 	key := normalizeReplayKey(o.Key)
 
-	frame := &ui.TextMotionFrame{}
-	root := ui.RichText(c, ui.Span{Text: text, Motion: frame})
+	spans := []ui.Span{{Text: text}}
+	root := ui.RichText(c, spans...)
 	if o.SingleLine {
 		root.SingleLine()
 		if o.Ellipsis != "" {
@@ -235,8 +245,9 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 		st.lastText = text
 		st.lastKey = key
 		st.lastMode = o.Mode
-		st.rebuildSegments(text, o.Mode, c)
-		if o.RevealOnMount && !unavailable && st.segmentCount > 0 {
+		st.segmentsReady = false
+		st.segmentCount = 0
+		if o.RevealOnMount && !unavailable && text != "" {
 			st.pendingMount = true
 		}
 	} else {
@@ -244,43 +255,61 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 		keyChanged := key != st.lastKey
 		modeChanged := o.Mode != st.lastMode
 		if textChanged || modeChanged {
-			st.rebuildSegments(text, o.Mode, c)
+			st.segmentsReady = false
 		}
 		if textChanged || keyChanged {
 			st.lastText = text
 			st.lastKey = key
 			st.lastMode = o.Mode
 			st.pendingMount = false
-			if !unavailable && inView && st.segmentCount > 0 {
-				st.started = c.Now()
-				st.pendingStart = false
-				st.active = true
+			if !unavailable && inView && text != "" {
+				st.ensureSegments(text, o.Mode, c)
+				if st.segmentCount > 0 {
+					st.started = c.Now()
+					st.pendingStart = false
+					st.active = true
+				} else {
+					st.active = false
+					st.pendingStart = false
+				}
 			} else {
 				st.active = false
 				st.pendingStart = false
 			}
 		} else if modeChanged {
 			st.lastMode = o.Mode
+			if st.active && !unavailable && inView && text != "" {
+				st.ensureSegments(text, o.Mode, c)
+				if st.segmentCount == 0 {
+					st.active = false
+					st.pendingStart = false
+				}
+			}
 		}
 		if st.pendingMount {
-			if unavailable || st.segmentCount == 0 {
+			if unavailable || text == "" {
 				st.pendingMount = false
 				st.active = false
 				st.pendingStart = false
 			} else if inView {
 				st.pendingMount = false
-				st.pendingStart = true
-				st.active = true
+				st.ensureSegments(text, o.Mode, c)
+				if st.segmentCount > 0 {
+					st.pendingStart = true
+					st.active = true
+				} else {
+					st.active = false
+					st.pendingStart = false
+				}
 			}
 		}
 	}
 
-	if unavailable || !inView || st.segmentCount == 0 {
+	if unavailable || !inView || !st.active || st.segmentCount == 0 {
 		st.active = false
 		st.pendingStart = false
-		frame.Active = false
-		frame.Glyphs = nil
-	} else if st.active {
+		st.frame = ui.TextMotionFrame{}
+	} else {
 		initPose := ui.TextGlyphMotion{
 			Opacity: 0,
 			OffsetY: dist,
@@ -289,8 +318,9 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 		for i := range st.glyphs {
 			st.glyphs[i] = initPose
 		}
-		frame.Glyphs = st.glyphs
-		frame.Active = true
+		st.frame.Glyphs = st.glyphs
+		st.frame.Active = true
+		spans[0].Motion = &st.frame
 	}
 
 	if st.pendingMount {
@@ -308,15 +338,15 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 				st.pendingStart = false
 			}
 			if disabled || !st.active || st.segmentCount == 0 {
-				frame.Active = false
-				frame.Glyphs = nil
+				st.frame.Active = false
+				st.frame.Glyphs = nil
 				return
 			}
 			if !paintutil.PaintActive(c, r, p.Visible()) {
 				st.active = false
 				st.pendingStart = false
-				frame.Active = false
-				frame.Glyphs = nil
+				st.frame.Active = false
+				st.frame.Glyphs = nil
 				return
 			}
 			now := p.Now()
@@ -335,8 +365,8 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 			totalDur := dur + step*time.Duration(max(st.segmentCount-1, 0))
 			if elapsed >= totalDur {
 				st.active = false
-				frame.Active = false
-				frame.Glyphs = nil
+				st.frame.Active = false
+				st.frame.Glyphs = nil
 				return
 			}
 			for seg := 0; seg < st.segmentCount; seg++ {
@@ -365,9 +395,9 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 			for i, ord := range st.order {
 				st.glyphs[i] = st.segPoses[ord]
 			}
-			frame.Glyphs = st.glyphs
-			frame.Active = true
-			frame.FrameRate = pace.EffectiveFPS(p.Accelerated())
+			st.frame.Glyphs = st.glyphs
+			st.frame.Active = true
+			st.frame.FrameRate = pace.EffectiveFPS(p.Accelerated())
 			RequestFrame(p, pace)
 		})
 	}

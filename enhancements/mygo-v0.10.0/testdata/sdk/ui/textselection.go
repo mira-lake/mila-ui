@@ -843,7 +843,7 @@ func ParagraphRangeRects(root Element, ranges []ParagraphRange) ([]Rect, error) 
 			return nil, errors.New("ui: transformed inline ranges unsupported")
 		}
 		s := n.st
-		if r.Start < 0 || r.End < r.Start || r.End > len([]rune(txt)) {
+		if r.Start < 0 || r.End < r.Start || r.End > utf8.RuneCountInString(txt) {
 			return nil, errors.New("ui: invalid rune range")
 		}
 		hidden := false
@@ -873,7 +873,7 @@ func RevealParagraphRange(root Element, r ParagraphRange) error {
 	if !ok {
 		return errors.New("ui: paragraph outside root")
 	}
-	if r.Start < 0 || r.End <= r.Start || r.End > len([]rune(txt)) {
+	if r.Start < 0 || r.End <= r.Start || r.End > utf8.RuneCountInString(txt) {
 		return errors.New("ui: invalid rune range")
 	}
 	n := el.node()

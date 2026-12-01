@@ -254,3 +254,80 @@ func TestScopeInvalidInputs(t *testing.T) {
 		}
 	}, 80, 60)
 }
+
+func TestUnadoptedTokensOfPassCacheAndInvalidation(t *testing.T) {
+	light := theme.Theme(false)
+	dark := theme.Theme(true)
+	custom := theme.Theme(false)
+	custom.Accent = ui.RGB(20, 110, 190)
+
+	pass := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		pass++
+		if pass == 1 {
+			// Default unadopted theme caches after the first lookup in a pass.
+			def := c.Theme()
+			first := theme.TokensOf(c)
+			if first != theme.TokensFor(def) {
+				t.Fatal("default unadopted tokens differ from TokensFor")
+			}
+			if theme.AppearanceOf(c) != nil {
+				t.Fatal("unadopted lookup unexpectedly bound an appearance")
+			}
+			if n := testing.AllocsPerRun(100, func() {
+				if got := theme.TokensOf(c); got != first {
+					t.Fatal("cached unadopted tokens drifted")
+				}
+			}); n != 0 {
+				t.Fatalf("unadopted cached lookup allocated %v", n)
+			}
+
+			// Switching c.SetTheme mid-pass reflects the new theme immediately and caches it too.
+			c.SetTheme(dark)
+			gotDark := theme.TokensOf(c)
+			if gotDark != theme.TokensFor(dark) || gotDark == first {
+				t.Fatal("mid-pass SetTheme(dark) returned stale tokens")
+			}
+			if n := testing.AllocsPerRun(100, func() { _ = theme.TokensOf(c) }); n != 0 {
+				t.Fatalf("mid-pass dark cached lookup allocated %v", n)
+			}
+
+			c.SetTheme(light)
+			if got := theme.TokensOf(c); got != theme.TokensFor(light) {
+				t.Fatal("mid-pass SetTheme(light) returned stale tokens")
+			}
+			return
+		}
+
+		// Across passes, mutations to the same theme pointer are picked up cleanly.
+		c.SetTheme(custom)
+		got := theme.TokensOf(c)
+		if got != theme.TokensFor(custom) {
+			t.Fatal("across-pass mutated theme returned stale cached tokens")
+		}
+		if n := testing.AllocsPerRun(100, func() { _ = theme.TokensOf(c) }); n != 0 {
+			t.Fatalf("across-pass cached lookup allocated %v", n)
+		}
+	}, 120, 80)
+
+	tt.Frame()
+	custom.Text = ui.RGB(18, 28, 38)
+	custom.Surface = ui.RGB(230, 236, 240)
+	tt.Frame()
+}
+
+func TestApplyInteractiveInNilContext(t *testing.T) {
+	tok := theme.NewAppearance(theme.AppearanceOptions{}).Tokens()
+	for _, selected := range []bool{false, true} {
+		ui.NewTester(func(c *ui.Context) {
+			row := ui.Row(c).FillWidth().Height(32)
+			got := tok.ApplyInteractiveIn(nil, row, selected, !selected, false)
+			if !got.Valid() {
+				t.Fatalf("selected=%v: ApplyInteractiveIn(nil, ...) returned invalid element", selected)
+			}
+		}, 120, 60)
+	}
+	if tok.ApplyInteractiveIn(nil, ui.Element{}, true, false, false).Valid() {
+		t.Fatal("expected zero element to remain invalid")
+	}
+}

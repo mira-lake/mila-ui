@@ -320,7 +320,7 @@ func (tok Tokens) ApplyInteractive(el ui.Element, selected, hovered, pressed boo
 // ring can be applied independently. Pass the row's current build context.
 func (tok Tokens) ApplyInteractiveIn(c *ui.Context, el ui.Element, selected, hovered, pressed bool) ui.Element {
 	dir := ui.LeftToRight
-	if selected {
+	if selected && c != nil {
 		// Enter the row to include a direction set directly on the element.
 		el.Children(func() { dir = c.Direction() })
 	}

@@ -490,13 +490,79 @@ func TestIMECompositionContracts(t *testing.T) {
 	}
 }
 
+var allowedWallClockUses = map[string]int{
+	// Fallback when callers pass a zero time.Time outside a build pass.
+	"ui/composer/state.go (*State).EscapeStopArmed": 1,
+}
+
+func isWallClockFuncName(name string) bool {
+	return name == "Now" || name == "Since" || name == "Until"
+}
+
+func wallClockUses(node ast.Node, info *types.Info, imports map[string]string) int {
+	count := 0
+	if info != nil {
+		for n := range ast.Preorder(node) {
+			id, ok := n.(*ast.Ident)
+			if !ok {
+				continue
+			}
+			obj := info.Uses[id]
+			if packageFunction(obj, "time", "Now") || packageFunction(obj, "time", "Since") || packageFunction(obj, "time", "Until") {
+				count++
+			}
+		}
+		return count
+	}
+	var walk func(ast.Node)
+	walk = func(root ast.Node) {
+		ast.Inspect(root, func(n ast.Node) bool {
+			switch e := n.(type) {
+			case *ast.SelectorExpr:
+				if isWallClockFuncName(syntaxImportMember(e, imports, "time")) {
+					count++
+				}
+				walk(e.X)
+				return false
+			case *ast.Ident:
+				if isWallClockFuncName(syntaxImportMember(e, imports, "time")) {
+					count++
+				}
+			}
+			return true
+		})
+	}
+	walk(node)
+	return count
+}
+
+func wallClockProblems(files map[string]productionFile, allowed map[string]int) []string {
+	actual := map[string]int{}
+	for path, f := range files {
+		var imports map[string]string
+		if f.info == nil {
+			imports = importedNames(f.file)
+		}
+		declarationNodes(f.file, func(symbol string, decl ast.Decl) {
+			if n := wallClockUses(decl, f.info, imports); n > 0 {
+				actual[path+" "+symbol] += n
+			}
+		})
+	}
+	return symbolDifferences(actual, allowed)
+}
+
 func TestNoWallClockOnUIDeadlines(t *testing.T) {
-	for path, f := range productionFiles(t) {
+	files := productionFiles(t)
+	for path, f := range files {
 		if f.info != nil {
 			hits := scanRuntime(f.file, f.info).clocks
 			for _, pos := range hits {
 				t.Errorf("%s: wall clock on UI deadline at offset %d", path, pos-f.file.FileStart)
 			}
 		}
+	}
+	for _, problem := range wallClockProblems(files, allowedWallClockUses) {
+		t.Errorf("wall clock usage: %s", problem)
 	}
 }

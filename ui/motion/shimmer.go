@@ -15,7 +15,34 @@ const (
 	// ShimmerPeriodFast is the brisker 1.2s cycle period suited to compact
 	// processing strips such as Recorder.
 	ShimmerPeriodFast = 1200 * time.Millisecond
+
+	shimmerMaxSpread         = float32(160)
+	shimmerStepGPU           = float32(2)
+	shimmerStepSoftware      = float32(4)
+	shimmerMaxStripsGPU      = 64
+	shimmerMaxStripsSoftware = 32
 )
+
+func shimmerSpread(opt, spanW float32) float32 {
+	if !finitePositive(opt) {
+		return min(max(spanW*0.38, 22), 56)
+	}
+	ceiling := min(max(spanW*1.25, 56), shimmerMaxSpread)
+	return min(opt, ceiling)
+}
+
+func shimmerStripStep(bandW float32, accelerated bool) float32 {
+	step := shimmerStepSoftware
+	maxStrips := shimmerMaxStripsSoftware
+	if accelerated {
+		step = shimmerStepGPU
+		maxStrips = shimmerMaxStripsGPU
+	}
+	if bandW > step*float32(maxStrips) {
+		step = float32(math.Ceil(float64(bandW) / float64(maxStrips)))
+	}
+	return step
+}
 
 // TextShimmerOptions configures a calm highlight sweep across busy status
 // text. Its zero value is safe and renders statically in the theme's muted
@@ -126,20 +153,24 @@ func (st *shimmerState) ensureLayout(key shimmerLayoutKey, width float32) (*ui.T
 
 func (st *shimmerState) drawGeometry(r ui.Rect, align ui.Align, dir ui.Direction) (drawX, drawY, spanX, spanW, inkTop, inkBottom float32) {
 	drawX = r.X
-	if !st.layoutAligned && st.layoutSizeW < r.W {
-		switch align {
-		case ui.Center:
-			drawX = r.X + (r.W-st.layoutSizeW)/2
-		case ui.End:
-			if dir == ui.RightToLeft {
-				drawX = r.X
-			} else {
-				drawX = r.X + r.W - st.layoutSizeW
+	if !st.layoutAligned {
+		if st.layoutSizeW < r.W {
+			switch align {
+			case ui.Center:
+				drawX = r.X + (r.W-st.layoutSizeW)/2
+			case ui.End:
+				if dir == ui.RightToLeft {
+					drawX = r.X
+				} else {
+					drawX = r.X + r.W - st.layoutSizeW
+				}
+			default:
+				if dir == ui.RightToLeft {
+					drawX = r.X + r.W - st.layoutSizeW
+				}
 			}
-		default:
-			if dir == ui.RightToLeft {
-				drawX = r.X + r.W - st.layoutSizeW
-			}
+		} else if dir == ui.RightToLeft {
+			drawX = r.X + r.W - st.layoutSizeW
 		}
 	}
 	drawY = r.Y
@@ -292,6 +323,12 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 					st.fallbackActive = true
 					services.Invalidate()
 				}
+				if layout != nil {
+					drawX, drawY, _, _, _, _ := st.drawGeometry(r, align, dir)
+					p.Clip(r, 0, func() {
+						p.TextLayout(layout, drawX, drawY, base)
+					})
+				}
 				return
 			}
 			drawX, drawY, spanX, spanW, inkTop, inkBottom := st.drawGeometry(r, align, dir)
@@ -313,10 +350,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 
 			elapsed := max(time.Duration(0), p.Now().Sub(started))
 			phase := float32(elapsed%period) / float32(period)
-			spread := spreadOpt
-			if !finitePositive(spread) {
-				spread = min(max(spanW*0.38, 22), 56)
-			}
+			spread := shimmerSpread(spreadOpt, spanW)
 			startEdge := -spread * 0.65
 			endEdge := spanW + spread*1.20
 			travel := startEdge + phase*(endEdge-startEdge)
@@ -346,7 +380,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 					p.TextLayout(layout, drawX, drawY, base)
 				})
 			}
-			const step = float32(2)
+			step := shimmerStripStep(bandEnd-bandStart, p.Accelerated())
 			for bx := bandStart; bx < bandEnd; bx += step {
 				bw := min(step, bandEnd-bx)
 				if bw <= 0 {
