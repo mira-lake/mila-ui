@@ -1,0 +1,40 @@
+---
+packages: ["ui/spinner"]
+---
+
+# Spinner (`ui/spinner`)
+
+Indeterminate arc-glow loading circle (`spinner.Spinner`) with five size presets, optional track hiding, and paint-only frame scheduling that honors reduced motion.
+
+## Use / Do Not Use
+
+- Use `spinner.Spinner` for indeterminate loading indicators beside status copy, inside buttons, or inside compact task rows.
+- Use `ui/skeleton` (`Group`, `Block`, `Paragraph`) when reserving layout shapes for initial page/card loads, or `ui/progress` / `ui/progressring` when a completion fraction is known.
+- Do not expect `spinner.Spinner` to track progress percentages, start tasks, or manage timeouts; it draws only from caller state.
+- Do not leave redundant accessibility labels enabled when adjacent visible text already announces the loading state; call `.AccessHidden(true)` on the returned element.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/spinner`.
+- Primary call: `spinner.Spinner(c, o)` with `spinner.Options`.
+- Size presets (`spinner.Size`): `spinner.XSmall` (12 DIP), `spinner.Small` (16 DIP), `spinner.Medium` (20 DIP, default for zero/unsupported values), `spinner.Large` (24 DIP), `spinner.XLarge` (32 DIP).
+- Forms: `Spinner-01` (all five size presets, text-row composition, `HideTrack`, and `ReduceMotion`).
+
+## State, Identity & Host Ownership
+
+- Key surrounding containers with `c.Key(...)` when toggling between spinning and settled states; `spinner.Spinner` itself is stateless.
+- No public `Close()` method exists on `ui/spinner`; paint-only frame scheduling stops automatically when hidden, offscreen, disabled, inactive, or unmounted.
+- The host owns async work, cancellation, completion facts, and replacing the spinner once finished.
+
+## Key Contracts & Pitfalls
+
+- `Options.Color` defaults to muted theme text (`tok.Text.Muted`); pass the surrounding text color explicitly (e.g., `c.Theme().Text`) when pairing with an action or status label.
+- `Options.Label` defaults to a localized loading phrase and exposes an indeterminate progress role without a keyboard focus stop.
+- Standard motion runs a 1.2s orbit at 60 fps; `Options.ReduceMotion` or the system preference slows the orbit to 6s (updates capped at 100 ms) instead of pretending work has stopped.
+- Keep the returned preset size (`spinner.Small`, `spinner.Medium`, etc.) intact rather than resizing fluently so stroke and glow proportions stay calibrated.
+
+## Related & Next Hop
+
+- Task phase indicator using the 16-DIP spinner: [status-indicator.md](status-indicator.md)
+- Rich AI working bars and orbs: [working.md](working.md)
+- Semantic tokens and motion cadence: [theme-and-tokens.md](../theme-and-tokens.md)
