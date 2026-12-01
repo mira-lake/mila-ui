@@ -57,7 +57,7 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 	row.Children(func() {
 		// The 24-DIP marker keeps every phase aligned with ordinary body text.
 		c.Key("marker")
-		marker := ui.Box(c).Size(IndicatorSize, IndicatorSize).Shrink(0).Radius(IndicatorSize / 2).Center().Background(tone.Surface).AccessHidden(true)
+		marker := ui.Box(c).Size(IndicatorSize, IndicatorSize).Shrink(0).Radius(theme.RadiusPill).Center().Background(tone.Surface).AccessHidden(true)
 		Symbol(c, marker, o.State, o.State.Glyph(), "", tone.Mark, theme.IconDefault, reduced)
 		ui.Text(c, text).FontSize(tok.Typography.Body).LineHeight(1.6).MinWidth(0).Grow(1).AccessHidden(true)
 	})

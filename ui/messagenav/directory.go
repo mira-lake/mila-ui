@@ -254,7 +254,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 						ui.Column(row.Context).FillWidth().MinWidth(0).Gap(4).Children(func() {
 							ui.Row(row.Context).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 								if e.Kind == Chapter {
-									ui.Box(row.Context).Size(5, 5).Radius(1.5).Background(chapterInk).Shrink(0)
+									ui.Box(row.Context).Size(5, 5).Radius(tok.Radius.Micro).Background(chapterInk).Shrink(0)
 								}
 								highlight(row.Context, e.Meta, query, &tok).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 							})
@@ -324,7 +324,7 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth f
 			weight = 500
 		}
 		if e.Kind == Chapter {
-			ui.Box(c).Size(5, 5).Radius(1.5).Background(chapterInk).Margin(6.5, 0, 0, 0).Shrink(0)
+			ui.Box(c).Size(5, 5).Radius(tok.Radius.Micro).Background(chapterInk).Margin(6.5, 0, 0, 0).Shrink(0)
 			ink = chapterInk
 			if current {
 				weight = 600

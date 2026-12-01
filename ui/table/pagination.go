@@ -295,7 +295,7 @@ func pageNavMotionOffsets(c *ui.Context, pageCount, windowStart, maxStart int, m
 
 func pageNavArrowButton(c *ui.Context, tok *theme.Tokens, label string, icon *ui.SVG, disabled, dim bool, onClick func()) {
 	btn := ui.ButtonBase(c).
-		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize / 2).
+		Size(pageNavSlotSize, pageNavSlotSize).Radius(theme.RadiusPill).
 		Center().Shrink(0).ZIndex(2).FocusRingOffset(-2).FocusRingColor(tok.Focus.Ring).
 		Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
 	color := tok.Text.Muted
@@ -319,7 +319,7 @@ func pageNavArrowButton(c *ui.Context, tok *theme.Tokens, label string, icon *ui
 
 func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled bool) {
 	mark := ui.Box(c).Absolute().Start(markX).Top(0).
-		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize/2).
+		Size(pageNavSlotSize, pageNavSlotSize).Radius(theme.RadiusPill).
 		Background(tok.Surface.Raised).Border(1, tok.Border.Control).ZIndex(-1).
 		AccessHidden(true).HitTest(pageNavNoHitTest)
 	if disabled {
@@ -332,7 +332,7 @@ func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled
 func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, slotX, alpha float32, interactive, groupDisabled bool, onChange func(int)) {
 	btn := ui.ButtonBase(c).
 		Absolute().Start(slotX+pageNavClipPadX).Top(pageNavClipPadY).
-		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize / 2).
+		Size(pageNavSlotSize, pageNavSlotSize).Radius(theme.RadiusPill).
 		Center().Shrink(0).FocusRingOffset(-2).FocusRingColor(tok.Focus.Ring).
 		Label(i18n.Text(c, "paginationPage", map[string]any{"page": page})).
 		Disabled(!interactive).DimDisabled(false)

@@ -168,12 +168,19 @@ func TestTableOLEDKeepsKeyboardFocusRing(t *testing.T) {
 }
 
 func TestDialogOLEDCornerBrackets(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	for _, r := range []theme.RadiusStyle{theme.RadiusCompact, theme.RadiusSoft, theme.RadiusSharp} {
+		for _, m := range []theme.PanelMaterial{theme.PanelSolid, theme.PanelTranslucent} {
+			checkDialogBrackets(t, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, Radius: r, PanelMaterial: m}))
+		}
+	}
+}
+func checkDialogBrackets(t *testing.T, app *theme.Appearance) {
+	t.Helper()
 	tok := app.Tokens()
 	open := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		theme.Adopt(c, app)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas)
+		ui.Box(c).Fill().Background(ui.RGB(220, 80, 120))
 		surface.Dialog(c, &open, surface.DialogOptions{
 			Title:       "OLED Dialog",
 			Description: "Corner bracket regression",
@@ -192,7 +199,7 @@ func TestDialogOLEDCornerBrackets(t *testing.T) {
 	img := tt.Image()
 	spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
 	midX := int(dlg.Bounds.X + dlg.Bounds.W/2)
-	cornerX := int(dlg.Bounds.X + 10)
+	cornerX := int(dlg.Bounds.X + tok.Radius.Panel + 4)
 	topY := int(math.Round(float64(dlg.Bounds.Y)))
 	if got, want := img.RGBAAt(midX, topY), rgbaOf(spec.MidBorder); got != want {
 		t.Errorf("OLED dialog midline at (%d,%d) = %v, want %v", midX, topY, got, want)

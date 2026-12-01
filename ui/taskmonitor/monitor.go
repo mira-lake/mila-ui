@@ -219,7 +219,7 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 	hasActions := canOpen || canStop || canDismiss
 
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(32).Padding(4, 8).Gap(6).
-		Radius(6).AlignItems(ui.Center).Role(ui.RoleListItem).Label(rowLabel)
+		Radius(tok.Radius.Control).AlignItems(ui.Center).Role(ui.RoleListItem).Label(rowLabel)
 	if task.Summary != "" {
 		row.Tooltip(task.Summary)
 	}

@@ -11,3 +11,5 @@ Applications import individual packages under [ui](../../ui). Each component pac
 | [External tests](../../tests) | Exercise component packages through their public API. The [architecture tests](../../tests/architecture) also check package edges, GoDoc, file layout and Markdown links. |
 
 The [theme contract](design-tokens.md) defines the appearance roles used by controls. [Custom styling and motion](custom-patterns.md) describes where their native implementations live. Gallery strings use the [locale catalog](i18n.md). For application composition, see the [composer](composer-design.md), [chart layout](chart-foundation.md) and [component guides](../README.md).
+
+[Theming and display](theming-and-display.md) covers window preferences, appearance scopes and host wiring.

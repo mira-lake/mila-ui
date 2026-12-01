@@ -63,9 +63,10 @@ func renderCodeLayout(c *ui.Context, d *codeLayoutDemo, width float32) {
 		Navigation:   func() { layoutRegion(c, "A2") },
 		Conversation: func() { layoutRegion(c, "B1").Justify(ui.End) },
 		Cards: func() {
-			ui.Column(c).FillWidth().Height(176).Padding(16).Radius(8).
-				Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.65)).
-				Shadow(0, 3, 12, 0, ui.RGBA(0, 0, 0, .06)).Children(func() {
+			panel := ui.Column(c).FillWidth().Height(176).Padding(16).Radius(8).
+				Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.65))
+			theme.TokensOf(c).Shadow.Card.Apply(panel)
+			panel.Children(func() {
 				ui.Text(c, "B2").FontSize(13).FontWeight(500).TextColor(c.Theme().TextMuted)
 			})
 		},

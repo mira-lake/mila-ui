@@ -160,7 +160,7 @@ func classifyFileType(name string) (glyph *ui.SVG, mark string, tone fileIconTon
 func drawFileTypeResolved(c *ui.Context, glyph *ui.SVG, mark string, size float32, color ui.Color) {
 	if mark != "" {
 		ui.Row(c).Size(size, size).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).AccessHidden(true).Children(func() {
-			ui.Text(c, mark).Font("monospace").FontSize(size * 0.625).FontWeight(700).TextColor(color).SingleLine()
+			ui.Text(c, mark).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(size * 0.625).FontWeight(700).TextColor(color).SingleLine()
 		})
 		return
 	}

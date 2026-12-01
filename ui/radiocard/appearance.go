@@ -62,19 +62,19 @@ func appearanceCardPreview(c *ui.Context, mode theme.AppearanceMode, highContras
 			sidebar.Border(1, tok.Border.Subtle).BorderWidth(0, 1, 0, 0)
 		}
 		sidebar.Children(func() {
-			ui.Box(c).WidthPercent(65).Height(4).Radius(2).Background(tok.Text.Muted)
+			ui.Box(c).WidthPercent(65).Height(4).Radius(rad.Micro).Background(tok.Text.Muted)
 			choice := ui.Box(c).FillWidth().Height(10).Radius(miniRad)
 			if mode == theme.AppearanceBlack {
 				choice.Border(1, tok.Selection.Border)
 			} else {
 				choice.Background(tok.Selection.SurfaceHover)
 			}
-			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(tok.Border.Base)
+			ui.Box(c).WidthPercent(75).Height(4).Radius(rad.Micro).Background(tok.Border.Base)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Padding(12).Gap(7).Children(func() {
-			ui.Box(c).WidthPercent(55).Height(5).Radius(2).Background(tok.Text.Primary)
-			ui.Box(c).FillWidth().Height(4).Radius(2).Background(tok.Border.Base)
-			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(tok.Border.Base)
+			ui.Box(c).WidthPercent(55).Height(5).Radius(rad.Micro).Background(tok.Text.Primary)
+			ui.Box(c).FillWidth().Height(4).Radius(rad.Micro).Background(tok.Border.Base)
+			ui.Box(c).WidthPercent(75).Height(4).Radius(rad.Micro).Background(tok.Border.Base)
 			ui.Box(c).Width(28).Height(12).Radius(miniRad).Background(tok.Action.Primary)
 		})
 	})

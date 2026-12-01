@@ -58,6 +58,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *them
 	active := item.Highlighted() && panel.Focused()
 	fired := hold.Input(c, item, panel, active, a.HoldDuration)
 	m := ui.Local(item, "mila-menu-hold-motion", func() menuHoldMotion { return menuHoldMotion{} })
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	reduced := motion.Reduced(c, false)
 	radius := c.Theme().Radius
 	start := hold.Start(item)
@@ -76,7 +77,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *them
 			fraction := min(max(float32(p.Now().Sub(start))/float32(a.HoldDuration), 0), 1)
 			hold.PaintFill(p, bounds, radius, fraction, fill, edge, edgeBack, fraction < 1, !reduced)
 			if fraction < 1 {
-				p.AnimationFrame()
+				motion.RequestFrame(p, pace)
 			}
 		})
 	} else {
@@ -95,7 +96,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *them
 				true,
 				true,
 			)
-			p.AnimationFrame()
+			motion.RequestFrame(p, pace)
 		})
 	}
 	return fired

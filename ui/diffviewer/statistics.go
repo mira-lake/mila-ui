@@ -113,7 +113,7 @@ func statisticsBar(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff the
 		} else if i < green+red {
 			color = diff.DeletedText
 		}
-		ui.Box(c).Size(5, 8).Radius(1).Background(color).AccessHidden(true)
+		ui.Box(c).Size(5, 8).Radius(tok.Radius.Micro).Background(color).AccessHidden(true)
 	}
 }
 

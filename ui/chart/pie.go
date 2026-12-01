@@ -219,7 +219,7 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, activ
 					FontFeatures("tnum").
 					TextColor(tone.Text).
 					Background(tone.Surface).
-					Radius(999).
+					Radius(theme.RadiusPill).
 					Padding(2, 7)
 				return
 			}

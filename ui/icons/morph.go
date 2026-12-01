@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 const (
@@ -197,7 +198,8 @@ func Morph(c *ui.Context, variant MorphVariant, active bool, o MorphOptions) ui.
 
 	target := morphTarget(active)
 	inView := box.InView()
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	instant := !inView || reduced || c.Instant() || c.WindowHidden() || !c.WindowActive() || box.IsDisabled()
 	fullDur := morphDuration(o.Duration)
 	now := c.Now()
@@ -251,7 +253,7 @@ func Morph(c *ui.Context, variant MorphVariant, active bool, o MorphOptions) ui.
 		}
 
 		ink := resolveMorphInk(p, explicitColor)
-		if watch.Disabled(c) || reduced || p.Preferences().ReduceMotion || !paintutil.PaintActive(c, r, clip) {
+		if watch.Disabled(c) || reduced || !paintutil.PaintActive(c, r, clip) {
 			st.snap(st.to)
 			paintMorphRecipe(p, r, variant, st.to, ink, checkColor, strokeW)
 			return
@@ -262,7 +264,7 @@ func Morph(c *ui.Context, variant MorphVariant, active bool, o MorphOptions) ui.
 			st.snap(st.to)
 			progress = st.to
 		} else {
-			p.AnimationFrame()
+			motion.RequestFrame(p, pace)
 		}
 		paintMorphRecipe(p, r, variant, progress, ink, checkColor, strokeW)
 	})

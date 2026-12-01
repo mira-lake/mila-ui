@@ -132,8 +132,9 @@ uses the warm inset code surface, strengthens light comment/function/invalid-tok
 keeps line numbers opaque. CodeBlock caches that default theme per retained
 state. Supply `codeblock.Options.Theme` for a custom native palette.
 
-`CodeStyles()` lists the built-in styles in picker order. The Mila style
-(`CodeStyleMila`) is the zero and unknown fallback. The named styles adapt
+`CodeStyles()` lists the built-in styles in picker order. The zero value
+(`CodeStyleAuto`) selects the syntax palette paired with the active UI preset.
+An explicit `CodeStyleMila` selects the native face. Unknown styles use that face. The named styles adapt
 VS Code Light+/Dark+ (`CodeStyleClassic`), Latte/Mocha
 (`CodeStyleCatppuccin`), GitHub Light/Dark Default (`CodeStyleGitHub`),
 Tokyo Night Day/Night (`CodeStyleTokyoNight`), and Dracula Alucard/Classic

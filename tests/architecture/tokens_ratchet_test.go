@@ -218,11 +218,12 @@ func f(c ui.Color) {
 import "github.com/egoist/mygo/ui"
 type ink = ui.Color
 func f(c ink) {
+ c.R,c.G,c.B,c.A=1,2,c.R,5
 	_ = ink{R: 12}
 	_ = c.Alpha(0.5)
 }
 `,
-			want: tokenDebt{colorLit: 1, staticAlpha: 1},
+			want: tokenDebt{colorLit: 3, staticAlpha: 1},
 		},
 		{
 			name: "static_branch_var_caught_dynamic_animation_allowed",
@@ -306,6 +307,7 @@ import palettes "github.com/mira-lake/mila-ui/ui/theme"
 type ink = sdk.Color
 const half = 0.5
 func f(c ink, scale float32) {
+c.R,c.A=12,255
 	_ = sdk.Hex
 	_ = ink{R: 12}
 	_ = sdk.Color{}
@@ -318,7 +320,7 @@ func f(c ink, scale float32) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := tokenCounter(productionFile{file: file})(file), (tokenDebt{colorLit: 2, staticAlpha: 2}); got != want {
+	if got, want := tokenCounter(productionFile{file: file})(file), (tokenDebt{colorLit: 3, staticAlpha: 2}); got != want {
 		t.Errorf("inactive file token debt = %+v, want %+v", got, want)
 	}
 }
@@ -368,13 +370,7 @@ func sharedTokenProblems(files map[string]productionFile, allowed map[string]tok
 func tokenCounter(file productionFile) func(ast.Node) tokenDebt {
 	info := file.info
 	if info == nil {
-		imports := make(map[string]string, len(file.file.Imports))
-		for name, dependency := range fileImports(file.file) {
-			if name == "." {
-				name += dependency
-			}
-			imports[name] = dependency
-		}
+		imports := importedNames(file.file)
 		return func(root ast.Node) tokenDebt {
 			return countSyntaxTokens(root, imports)
 		}
@@ -389,6 +385,13 @@ func tokenCounter(file productionFile) func(ast.Node) tokenDebt {
 				if fn, ok := info.Uses[node].(*types.Func); ok && fn.Pkg() != nil && fn.Pkg().Path() == mygoUIImportPath {
 					switch fn.Name() {
 					case "Hex", "RGB", "RGBA":
+						total.colorLit++
+					}
+				}
+			case *ast.AssignStmt:
+				for i, lhs := range node.Lhs {
+					sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)
+					if ok && i < len(node.Rhs) && sdkType(info.TypeOf(sel.X), "Color") && isRGBChannel(sel.Sel.Name) && info.Types[node.Rhs[i]].Value != nil {
 						total.colorLit++
 					}
 				}
@@ -427,6 +430,13 @@ func countSyntaxTokens(root ast.Node, imports map[string]string) tokenDebt {
 		case *ast.Ident:
 			if !selectorNames[node] {
 				constructor = node
+			}
+		case *ast.AssignStmt:
+			for i, lhs := range node.Lhs {
+				sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)
+				if ok && i < len(node.Rhs) && isRGBChannel(sel.Sel.Name) && syntaxColor(sel.X, imports, 0) && syntaxStaticNumber(node.Rhs[i]) {
+					total.colorLit++
+				}
 			}
 		case *ast.CompositeLit:
 			if len(node.Elts) != 0 && syntaxColor(node.Type, imports, 0) {
@@ -782,3 +792,70 @@ func isStaticAlphaArg(expr ast.Expr, info *types.Info, constVars map[*types.Var]
 	}
 	return false
 }
+
+func purePalette(f productionFile) bool {
+	callees := map[*ast.Ident]bool{}
+	for n := range ast.Preorder(f.file) {
+		switch v := n.(type) {
+		case *ast.UnaryExpr:
+			if v.Op == token.ARROW {
+				return false
+			}
+		case *ast.Ident:
+			if t := f.info.TypeOf(v); t != nil && !callees[v] {
+				if _, ok := t.Underlying().(*types.Signature); ok {
+					return false
+				}
+			}
+		case *ast.FuncDecl, *ast.FuncLit, *ast.FuncType:
+			return false
+		case *ast.ImportSpec:
+			if v.Name != nil && v.Name.Name == "_" {
+				return false
+			}
+		case *ast.CallExpr:
+			obj := calledObject(v.Fun, f.info)
+			if !(packageFunction(obj, mygoUIImportPath, "Hex") || packageFunction(obj, mygoUIImportPath, "RGB") || packageFunction(obj, mygoUIImportPath, "RGBA")) {
+				return false
+			}
+			switch fn := ast.Unparen(v.Fun).(type) {
+			case *ast.SelectorExpr:
+				callees[fn.Sel] = true
+			case *ast.Ident:
+				callees[fn] = true
+			}
+		}
+	}
+	return true
+}
+
+var galleryShellFiles = []string{"browser*.go", "shell_layout.go", "settings_primitives.go"}
+
+func TestPaletteAndGalleryShell(t *testing.T) {
+	files := productionFiles(t)
+	for name := range exemptPaletteDataFiles {
+		if !purePalette(files["ui/"+name]) {
+			t.Errorf("%s must contain only palette data", name)
+		}
+	}
+	for _, pattern := range galleryShellFiles {
+		paths, err := filepath.Glob(filepath.Join(repoRoot(t), "internal/gallery", pattern))
+		if err != nil || len(paths) == 0 {
+			t.Fatal(pattern, err)
+		}
+		for _, p := range paths {
+			if strings.HasSuffix(p, "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), p, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := tokenCounter(productionFile{file: f})(f).colorLit; n != 0 {
+				t.Errorf("%s has %d hardcoded colors", p, n)
+			}
+		}
+	}
+}
+
+func isRGBChannel(name string) bool { return name == "R" || name == "G" || name == "B" }

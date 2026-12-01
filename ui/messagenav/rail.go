@@ -395,7 +395,7 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 				metaWeight := 400
 				if entry.Kind == Chapter {
 					metaColor = tok.Action.InlineText
-					ui.Box(c).Size(5, 5).Radius(1.5).Background(metaColor).Shrink(0)
+					ui.Box(c).Size(5, 5).Radius(tok.Radius.Micro).Background(metaColor).Shrink(0)
 					metaWeight = 500
 				} else if entry.ID == activeID {
 					ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Background(tok.Selection.Mark).Shrink(0)

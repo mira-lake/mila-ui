@@ -656,7 +656,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 			bubbleBg := t.Surface
 			bubbleEdge := t.Text.Alpha(.08)
 			if !t.Dark {
-				bubbleBg = t.Background.Mix(ui.RGB(255, 255, 255), .7)
+				bubbleBg = theme.TokensOf(c).Surface.Raised
 			}
 			ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.End).Children(func() {

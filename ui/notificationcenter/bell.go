@@ -158,6 +158,7 @@ func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Token
 
 	unread := s.UnreadCount()
 	inView := anchor.InView()
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	prefReduced := motion.Reduced(c, reduced)
 	hardInstant := !inView || prefReduced || c.Instant() || c.WindowHidden() || !c.WindowActive() || disabledNow
 	now := c.Now()
@@ -214,14 +215,14 @@ func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Token
 			st.motion.Snap(st.motion.Open)
 			return
 		}
-		if watch.Disabled(c) || prefReduced || p.Preferences().ReduceMotion || !paintutil.PaintActive(c, r, clip) {
+		if watch.Disabled(c) || prefReduced || !paintutil.PaintActive(c, r, clip) {
 			st.motion.Snap(st.motion.Open)
 			paintBell(p, r, st.motion.SettledTilt(), 0, ink)
 			return
 		}
 		bodyDeg, clapperRelDeg, done := st.motion.Sample(p.Now(), bellMotionConfig)
 		if !done {
-			p.AnimationFrame()
+			motion.RequestFrame(p, pace)
 		}
 		paintBell(p, r, bodyDeg, clapperRelDeg, ink)
 	})

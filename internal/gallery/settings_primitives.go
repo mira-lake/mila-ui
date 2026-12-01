@@ -782,11 +782,6 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fill
 	})
 }
 
-var settingsCardLightShadow = theme.ShadowSpec{
-	X: 0, Y: 1, Blur: 2, Spread: 0,
-	Color: ui.RGBA(24, 22, 18, .04),
-}
-
 func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 	tok := theme.TokensOf(c)
 	black := tok.Mode == theme.AppearanceBlack
@@ -804,7 +799,7 @@ func (d *settingsPrimitivesDemo) renderAccountPanel(c *ui.Context) {
 	shell := ui.Column(c.Key("acct-shell")).FillWidth().MinWidth(0).Padding(18, 20).Radius(tok.Radius.Panel).
 		Background(shellBg).Border(theme.BorderWidthBase, shellEdge)
 	if tok.Mode == theme.AppearanceLight {
-		settingsCardLightShadow.Apply(shell)
+		tok.Shadow.Subtle.Apply(shell)
 	}
 	shell.Children(func() {
 		settings.Section(c.Key("acct-sec"), settings.SectionOptions{

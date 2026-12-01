@@ -191,7 +191,7 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 			base.FocusRingWidth, base.FocusRingOffset = parent.FocusRingWidth, parent.FocusRingOffset
 			s.local.Overlay = other.Overlay
 		} else {
-			s.local.Overlay = theme.TokensFor(parent).Surface.Overlay
+			s.local.Overlay = theme.TokensOf(c).Surface.Overlay
 		}
 		preset := options.LightPreset
 		if dark {
@@ -204,7 +204,7 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 		face := ApplyFace(base, effective, dark)
 		// An explicit dark preset keeps its own surface on an OLED window.
 		if mode == CodeColorDark && theme.ModeOf(parent) == theme.AppearanceBlack && effective == CodeStyleMila {
-			face.Background = theme.TokensFor(theme.Theme(dark)).Surface.Inset
+			face.Background = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Inset
 		}
 		if custom != nil {
 			highContrast := options.HighContrast
@@ -229,7 +229,7 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 		if outer != nil {
 			s.local.Overlay = outer.Overlay
 		} else {
-			s.local.Overlay = theme.TokensFor(parent).Surface.Overlay
+			s.local.Overlay = theme.TokensOf(c).Surface.Overlay
 		}
 	}
 	s.local.Editor = s.theme

@@ -99,7 +99,7 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uishared/overlay":       {"internal/uishared/handlepool": true, "ui/motion": true},
 	"internal/uishared/paintutil":     {"internal/uishared/handlepool": true},
 	"internal/uishared/spinnerpaint":  {"internal/uishared/paintutil": true},
-	"ui/icons":                        {"internal/uishared/paintutil": true, "ui/theme": true},
+	"ui/icons":                        {"ui/motion": true, "internal/uishared/paintutil": true, "ui/theme": true},
 	"ui/motion":                       {"internal/uishared/paintutil": true},
 	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
 	"ui/editabletext":                 {"ui/button": true},

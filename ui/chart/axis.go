@@ -429,7 +429,7 @@ func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, on
 				Disabled(disabled).
 				Tooltip(i18n.Text(c, "lineLegendHelp", nil)).
 				Padding(3, 8).
-				Radius(6).
+				Radius(t.Radius.Control).
 				Gap(6).
 				AlignItems(ui.Center)
 			if !disabled {

@@ -117,5 +117,5 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 func (b trendThreshold) badge(c *ui.Context, t theme.Tokens) ui.Element {
 	return ui.Text(c, b.label).FontSize(10.5).FontWeight(500).FontFeatures("tnum").
 		TextColor(b.ink).Background(t.Surface.Overlay).Border(1, t.Border.Floating).
-		Radius(4).Padding(2, 6).IgnoreInput(true)
+		Radius(t.Radius.Small).Padding(2, 6).IgnoreInput(true)
 }

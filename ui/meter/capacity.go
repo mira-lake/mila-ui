@@ -480,7 +480,7 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 			}
 			rowEl.Children(func() {
 				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).
-					Radius(6).Background(tok.Surface.Hover).AccessHidden(true)
+					Radius(tok.Radius.Control).Background(tok.Surface.Hover).AccessHidden(true)
 				if r.trackIndex < 0 {
 					if clickable && (rowEl.Hovered() || rowEl.Focused()) {
 						bg.Opacity(1)
@@ -527,7 +527,7 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 				}
 				rowEl.Children(func() {
 					bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).
-						Radius(6).Background(tok.Surface.Hover).AccessHidden(true)
+						Radius(tok.Radius.Control).Background(tok.Surface.Hover).AccessHidden(true)
 					if br.trackIndex < 0 {
 						bg.Opacity(0)
 					}

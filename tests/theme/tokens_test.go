@@ -56,6 +56,23 @@ func allPresetCombos() []theme.AppearanceOptions {
 	return out
 }
 
+var contrastAccents = []ui.Color{
+	ui.Hex("#ffffff"), ui.Hex("#000000"), ui.Hex("#ffff00"), ui.Hex("#808080"), ui.Hex("#ff7200"),
+	ui.Hex("#00ff00"), ui.Hex("#000099"), ui.Hex("#ff0000"), ui.Hex("#00ffff"), ui.Hex("#cab2ff"),
+}
+
+func accentCombos() []theme.AppearanceOptions {
+	var combos []theme.AppearanceOptions
+	for _, o := range allPresetCombos() {
+		combos = append(combos, o)
+		for _, ink := range contrastAccents {
+			o.Accent = ink
+			combos = append(combos, o)
+		}
+	}
+	return combos
+}
+
 func comboName(o theme.AppearanceOptions) string {
 	return fmt.Sprintf("%s/%s%s/hc=%t/hcd=%t", o.Mode, o.LightPreset, o.DarkPreset, o.HighContrast, o.HighContrastDiff)
 }
@@ -123,14 +140,14 @@ func TestCatalogCoversEveryTokensColorField(t *testing.T) {
 			t.Errorf("theme.Catalog contains %q which is not a ui.Color field on theme.Tokens", g)
 		}
 	}
-	if len(want) < 200 {
-		t.Fatalf("expected full semantic color token inventory (>=200 fields), got %d", len(want))
+	if len(want) != 223 {
+		t.Fatalf("expected full semantic color token inventory (223 fields), got %d", len(want))
 	}
 }
 
 func TestCatalogPassesWCAGAcrossAllAppearances(t *testing.T) {
-	for _, opts := range allPresetCombos() {
-		t.Run(comboName(opts), func(t *testing.T) {
+	for _, opts := range accentCombos() {
+		t.Run(fmt.Sprintf("%s/accent=%v", comboName(opts), opts.Accent), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			specs := app.Catalog()
 			seen := make(map[string]bool, len(specs))
@@ -171,13 +188,13 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 		}
 	}
 
-	combos := allPresetCombos()
+	combos := accentCombos()
 	for _, opts := range combos {
 		opts.PanelMaterial = theme.PanelTranslucent
 		combos = append(combos, opts)
 	}
 	for _, opts := range combos {
-		t.Run(fmt.Sprintf("%s/material=%d", comboName(opts), opts.PanelMaterial), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s/material=%d/accent=%v", comboName(opts), opts.PanelMaterial, opts.Accent), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			tok := app.Tokens()
 
@@ -328,8 +345,8 @@ func TestSubtleScrimPreservesMoreBackdrop(t *testing.T) {
 }
 
 func TestProgressContrastAcrossAllAppearances(t *testing.T) {
-	for _, opts := range allPresetCombos() {
-		t.Run(comboName(opts), func(t *testing.T) {
+	for _, opts := range accentCombos() {
+		t.Run(fmt.Sprintf("%s/accent=%v", comboName(opts), opts.Accent), func(t *testing.T) {
 			tok := theme.NewAppearance(opts).Tokens()
 			arcs := []struct {
 				name  string
@@ -441,34 +458,7 @@ func TestTokensOLEDBlackSurfaceContract(t *testing.T) {
 			Mode:         theme.AppearanceBlack,
 			HighContrast: hc,
 		}).Tokens()
-		for name, col := range map[string]ui.Color{
-			"Surface.Canvas":         tok.Surface.Canvas,
-			"Surface.Subtle":         tok.Surface.Subtle,
-			"Surface.Base":           tok.Surface.Base,
-			"Surface.Inset":          tok.Surface.Inset,
-			"Surface.Raised":         tok.Surface.Raised,
-			"Surface.Overlay":        tok.Surface.Overlay,
-			"Surface.Inverse":        tok.Surface.Inverse,
-			"Disabled.Surface":       tok.Disabled.Surface,
-			"Brand.Surface":          tok.Brand.Surface,
-			"Status.Neutral.Surface": tok.Status.Neutral.Surface,
-			"Status.Info.Surface":    tok.Status.Info.Surface,
-			"Status.Success.Surface": tok.Status.Success.Surface,
-			"Status.Warning.Surface": tok.Status.Warning.Surface,
-			"Status.Danger.Surface":  tok.Status.Danger.Surface,
-			"Accent.Brand.Surface":   tok.Accent.Brand.Surface,
-			"Accent.Blue.Surface":    tok.Accent.Blue.Surface,
-			"Accent.Indigo.Surface":  tok.Accent.Indigo.Surface,
-			"Accent.Purple.Surface":  tok.Accent.Purple.Surface,
-			"Accent.Teal.Surface":    tok.Accent.Teal.Surface,
-			"Accent.Green.Surface":   tok.Accent.Green.Surface,
-			"Accent.Amber.Surface":   tok.Accent.Amber.Surface,
-			"Accent.Rose.Surface":    tok.Accent.Rose.Surface,
-		} {
-			if col != black {
-				t.Errorf("OLED Black (hc=%t) %s = %s, want #000000", hc, name, theme.FormatHex(col))
-			}
-		}
+		checkBlackFaces(t, tok, black)
 		if theme.ContrastRatio(tok.Border.Base, black) < theme.ContrastNonText {
 			t.Errorf("OLED Black resting border contrast below 3.0:1")
 		}
@@ -545,6 +535,39 @@ func TestTokensForDoesNotGuessHighContrastFromFocusRingWidth(t *testing.T) {
 			t.Errorf("%s HighContrast Border.Base did not strengthen over standard", mode)
 		}
 	}
+}
+
+func TestTokensOfZeroAlloc(t *testing.T) {
+	apps := [20]*theme.Appearance{}
+	for i := range apps {
+		apps[i] = theme.NewAppearance(theme.AppearanceOptions{})
+	}
+	bare := theme.Theme(true)
+	tt := ui.NewTester(func(c *ui.Context) {
+		check := func() {
+			t.Helper()
+			if n := testing.AllocsPerRun(100, func() { _ = theme.TokensOf(c) }); n != 0 {
+				t.Fatalf("allocated %v", n)
+			}
+		}
+		theme.Adopt(c, apps[0])
+		check()
+		var nested func(int)
+		nested = func(i int) {
+			theme.WithAppearance(c, apps[i], func() {
+				if i == 4 || i == len(apps)-1 {
+					check()
+				}
+				if i+1 < len(apps) {
+					nested(i + 1)
+				}
+			})
+		}
+		nested(1)
+		ui.Themed(c, apps[len(apps)-1].Theme).Children(check)
+		ui.Themed(c, bare).Children(check)
+	}, 100, 100)
+	tt.Frame()
 }
 
 func TestTokensForZeroAlloc(t *testing.T) {
@@ -880,7 +903,7 @@ func TestDefaultFocusHalo(t *testing.T) {
 	for _, opts := range allAppearanceCombos() {
 		focus := theme.NewAppearance(opts).Tokens().Focus
 		halo, invalid := ui.Transparent, ui.Transparent
-		if opts.HighContrast {
+		if opts.HighContrast && opts.Mode != theme.AppearanceBlack {
 			halo, invalid = focus.Ring.Alpha(.22), focus.InvalidRing.Alpha(.22)
 		}
 		if focus.Halo != halo || focus.InvalidHalo != invalid {
@@ -1262,6 +1285,89 @@ func TestApplyFloatingElevationAndIconWell(t *testing.T) {
 					}
 				}
 			})
+		}
+	}
+}
+
+func checkBlackFaces(t *testing.T, tok theme.Tokens, black ui.Color) {
+	t.Helper()
+	for name, col := range map[string]ui.Color{
+		"Surface.Canvas":         tok.Surface.Canvas,
+		"Surface.Subtle":         tok.Surface.Subtle,
+		"Surface.Base":           tok.Surface.Base,
+		"Surface.Inset":          tok.Surface.Inset,
+		"Surface.Raised":         tok.Surface.Raised,
+		"Surface.Overlay":        tok.Surface.Overlay,
+		"Surface.Inverse":        tok.Surface.Inverse,
+		"Disabled.Surface":       tok.Disabled.Surface,
+		"Brand.Surface":          tok.Brand.Surface,
+		"Status.Neutral.Surface": tok.Status.Neutral.Surface,
+		"Status.Info.Surface":    tok.Status.Info.Surface,
+		"Status.Success.Surface": tok.Status.Success.Surface,
+		"Status.Warning.Surface": tok.Status.Warning.Surface,
+		"Status.Danger.Surface":  tok.Status.Danger.Surface,
+		"Accent.Brand.Surface":   tok.Accent.Brand.Surface,
+		"Accent.Blue.Surface":    tok.Accent.Blue.Surface,
+		"Accent.Indigo.Surface":  tok.Accent.Indigo.Surface,
+		"Accent.Purple.Surface":  tok.Accent.Purple.Surface,
+		"Accent.Teal.Surface":    tok.Accent.Teal.Surface,
+		"Accent.Green.Surface":   tok.Accent.Green.Surface,
+		"Accent.Amber.Surface":   tok.Accent.Amber.Surface,
+		"Accent.Rose.Surface":    tok.Accent.Rose.Surface,
+	} {
+		if col != black {
+			t.Fatalf("OLED Black %s = %s, want #000000", name, theme.FormatHex(col))
+		}
+	}
+}
+
+func TestOLEDFullOrthogonalInvariants(t *testing.T) {
+	// Start with each preset, accent and contrast combination; OLED overrides both preset slots.
+	for _, o := range accentCombos() {
+		if o.Mode == theme.AppearanceBlack {
+			continue
+		}
+		o.Mode = theme.AppearanceBlack
+		for _, o.Radius = range []theme.RadiusStyle{theme.RadiusCompact, theme.RadiusSharp, theme.RadiusSoft} {
+			for _, o.PanelMaterial = range []theme.PanelMaterial{theme.PanelSolid, theme.PanelTranslucent} {
+				for _, o.Tint = range []theme.Tint{{}, theme.TintPercent(0), theme.TintPercent(100)} {
+					tok := theme.NewAppearance(o).Tokens()
+					checkBlackFaces(t, tok, ui.RGB(0, 0, 0))
+					s := tok.Shadow
+					for _, level := range []theme.ShadowSpec{s.None, s.Subtle, s.Card, s.Floating, s.Modal} {
+						if level.Color.A != 0 {
+							t.Fatalf("visible OLED shadow at %+v", o)
+						}
+					}
+					if tok.Focus.Halo != ui.Transparent {
+						t.Fatalf("visible OLED halo at %+v", o)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestPresetElevationMonotonicity(t *testing.T) {
+	for _, o := range allPresetCombos() {
+		if o.Mode == theme.AppearanceBlack {
+			continue
+		}
+		s := theme.NewAppearance(o).Tokens().Surface
+		levels := []ui.Color{s.Inset, s.Base, s.Subtle, s.Canvas, s.Raised, s.Overlay}
+		if o.LightPreset == theme.PresetPaperSlate {
+			levels[0], levels[1] = s.Base, s.Inset
+		}
+		if o.Mode == theme.AppearanceDark {
+			levels = []ui.Color{s.Inset, s.Canvas, s.Subtle, s.Base, s.Raised, s.Overlay}
+			if o.DarkPreset == theme.PresetQuietNoir {
+				levels[0], levels[1] = s.Canvas, s.Inset
+			}
+		}
+		for i := 1; i < len(levels); i++ {
+			if theme.RelativeLuminance(levels[i]) < theme.RelativeLuminance(levels[i-1]) {
+				t.Errorf("%s elevation step %d", comboName(o), i)
+			}
 		}
 	}
 }

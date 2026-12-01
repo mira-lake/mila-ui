@@ -98,8 +98,9 @@ failure caption uses `mygo.copyFailed` and the same language-pack and host
 override rules. You can retry immediately. Turning `CopyCode` off and on
 starts with a fresh button, even when the code body stays visible.
 
-`ReadingMarkdown()` uses the same compact prose/heading/list/code scale,
-with font and color roles resolving from its current window. Its original
+`ReadingMarkdown(c)` uses the scoped reading family and size for prose and
+headings, and the scoped monospace family for code. Passing nil uses the
+default typography. Its original
 selection and host callbacks remain native, and its fences still omit the copy
 button. Existing editor-document consumers share the reading rhythm without
 adopting the composed reader's toolbar or viewport.

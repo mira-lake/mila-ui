@@ -425,7 +425,7 @@ func buildFocusTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highC
 		Width:       t.FocusRingWidth,
 		Offset:      t.FocusRingOffset,
 	}
-	if highContrast {
+	if highContrast && mode != AppearanceBlack {
 		focus.Halo = focusRing.Alpha(.22)
 		focus.InvalidHalo = invalidRing.Alpha(.22)
 	}

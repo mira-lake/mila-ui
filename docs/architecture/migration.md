@@ -107,3 +107,22 @@ Host snapshot methods (`Begin`, `Apply`, `CancelReads`, `Replace`, `Invalidate`,
 `RetainFileNodes` and `NaturalCompareFiles` keep their existing public names. Numeric geometry, paint caches, glyph/highlight helpers and animation integrators are implementation details, not new advanced public APIs. Mirrored tests now verify public API and native interaction; pure numeric regression tests live with the algorithms they exercise.
 
 Terrain's MyGo rectangle adaptation is internal SDK integration in `internal/uishared/terrainnative`, separate from the zero-UI numeric kernel. The production adapter maps camera coordinates and ordered box faces to native transforms; its tests retain the 8-yaw × 4-pitch four-corner comparison against numeric projections. Scene ownership, caching, input and painting remain in `ui/terrain`. This boundary adds no public geometry or rendering-model API, and the public top-view selection test remains a separate interaction regression.
+
+## v0 appearance and display API changes
+
+| Previous API or setting | Replacement |
+| --- | --- |
+| Per-component `Options.Appearance` or appearance arguments | Call `theme.Adopt(c, app)` each build, or build children inside `theme.WithAppearance`. Read `theme.TokensOf(c)` in the subtree. |
+| Surface package's `StyleFloating` | Apply the tokens' `ApplyFloating` recipe. Use `ApplyFloatingMaterial` or `ApplyFloatingFill` when the caller owns corner geometry. |
+| Theme package's `Palette`, `Colors`, `PaletteFor`, `FloatingBorderColor`, `PopupHighlightColor`, `EmphasisColor`, `OverlayColor`, `OverlaySurfaceColor` | Use scoped tokens, including `Border.Floating`, `Surface.Hover`, `Focus.Ring` and `Surface.Overlay`. Each preset supplies its own brand color. |
+| `TokensForOptions`, `TokensForAppearance`, `CatalogForAppearance` | Use `NewAppearance` and its `Tokens()` and `Catalog()` methods outside a build. `TokensFor` accepts a bare native theme. |
+| Package-level styling recipes and `ToneFromSeed`, `StatusTone` | Call the corresponding methods on the resolved tokens. Store a `theme.Tone`. |
+| Static radius and font-size constants, mutable Type styles and the TextStyle Apply method | Use the scoped radius ladder, typography role sizes, and typography's `Style`, `Apply` and `ApplyStyle` methods. |
+| `PanelAuto`, `OverlayOpacity` and appearance-level `ReduceTransparency` | Choose solid or translucent panel material. Window preferences can require opacity. |
+| `DefaultTagTintPercent`, `DefaultTagTintAmount`, explicit default argument to tint helpers | Use `theme.DefaultTintPercent` and `theme.DefaultTintAmount`. Call `tok.TintTone(base, local)` or `tok.TintColor(base, neutral, local)`. |
+| Icon helpers `DrawFileTypeTinted` and `DrawFolderTinted`, and the original boolean monochrome arguments | Use `icons.DrawFileType` and `icons.DrawFolder` with a `theme.Tint`. Use `card.ToolIconTint(c, tone, tint)`, the sidebar’s `BadgeTint`, the status badges’ `Tint`, and the filetree and diffviewer options’ `IconTint`. Session status dots retain their saturation enum. |
+| Fixed default syntax palette and no-argument reading options | Use `codeblock.CodeStyleAuto` for preset pairing and `markdown.ReadingMarkdown(c)` for scoped typography. |
+| Reasoning level's `Warning` field | Remove the field from level declarations. `Ultra` identifies the highest effort treatment. |
+| Local frame-rate hints | Adopt a `motion.Policy`. Set `MaxFPS` for the foreground limit and `NoBackgroundThrottle` to opt out of the inactive-window cap. |
+
+See [Theming and display](theming-and-display.md) for host wiring.

@@ -108,7 +108,7 @@ func TestContentFrameCap(t *testing.T) {
 	}
 }
 
-func TestReducedAndPolicyAllocations(t *testing.T) {
+func TestMotionPolicyOfZeroAlloc(t *testing.T) {
 	var system bool
 	tt := ui.NewTester(func(c *ui.Context) {
 		for _, window := range []bool{false, true} {

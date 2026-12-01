@@ -145,7 +145,7 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, on
 	travel := menuSwitchTrackW - menuSwitchThumb - 4
 	track.Children(func() {
 		ui.Box(c).Absolute().Start(2+pos*travel).Top(2).
-			Size(menuSwitchThumb, menuSwitchThumb).Radius(menuSwitchThumb / 2).
+			Size(menuSwitchThumb, menuSwitchThumb).Radius(theme.RadiusPill).
 			Background(thumbColor)
 	})
 }

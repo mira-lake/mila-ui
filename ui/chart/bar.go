@@ -397,7 +397,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 							slotColor = slotColor.Mix(t.Surface.Canvas, .24)
 						}
 						c.Key(struct{ EmptyBar string }{p.ID})
-						zeroMark := chart.Rect(c, x, y).Background(slotColor).Radius(segmentedZeroSlotDIP / 2).
+						zeroMark := chart.Rect(c, x, y).Background(slotColor).Radius(theme.RadiusPill).
 							Label(p.Label + ": " + format(0))
 						motion.apply(zeroMark, theme.DurationSlow)
 					}
@@ -415,9 +415,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					c.Key("target-" + point.ID)
 					var mark ui.Element
 					if o.Horizontal {
-						mark = chart.Rect(c, chart.Span{Lo: at, Hi: at}, chart.Span{Lo: 1 - category.Hi, Hi: 1 - category.Lo}).Width(2.5).Margin(0, 0, 0, -1.25).Radius(1.25)
+						mark = chart.Rect(c, chart.Span{Lo: at, Hi: at}, chart.Span{Lo: 1 - category.Hi, Hi: 1 - category.Lo}).Width(2.5).Margin(0, 0, 0, -1.25).Radius(theme.RadiusPill)
 					} else {
-						mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2.5).Margin(-1.25, 0, 0, 0).Radius(1.25)
+						mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2.5).Margin(-1.25, 0, 0, 0).Radius(theme.RadiusPill)
 					}
 					mark.Background(t.Chart.Threshold).Label(barTargetLabel(c, target) + ": " + format(target.Value))
 					motion.apply(mark, 280*time.Millisecond)

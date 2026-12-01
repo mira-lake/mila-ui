@@ -121,7 +121,12 @@ func WithAppearance(c *ui.Context, app *Appearance, build func()) ui.Element {
 	s.active = s.recordSlot(app)
 	defer func() { s.active = prev }()
 	if build != nil {
-		el.Children(build)
+		// Let the native child builder restore its parent and theme before unwinding.
+		var failure any
+		el.Children(func() { defer func() { failure = recover() }(); build() })
+		if failure != nil {
+			panic(failure)
+		}
 	}
 	return el
 }

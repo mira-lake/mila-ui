@@ -186,6 +186,7 @@ func walkLibrarySources(t *testing.T, visit func(string, *ast.File)) {
 func newTypeInfo() *types.Info {
 	return &types.Info{
 		Types:      make(map[ast.Expr]types.TypeAndValue),
+		Scopes:     make(map[ast.Node]*types.Scope),
 		Defs:       make(map[*ast.Ident]types.Object),
 		Uses:       make(map[*ast.Ident]types.Object),
 		Selections: make(map[*ast.SelectorExpr]*types.Selection),
@@ -367,4 +368,60 @@ func checkSymbolFixtures[T comparable](t *testing.T, allowed map[string]T, key s
 			t.Fatalf("unexpected budget diagnostics: %v", problems)
 		}
 	}
+}
+
+func TestInactiveProductionManifest(t *testing.T) {
+	want := []string{
+		"ui/markdown/find_enhanced.go",
+		"ui/markdown/layout_enhanced.go",
+		"ui/markdown/preview_scroll_enhanced.go",
+		"ui/markdown/reveal_enhanced.go",
+		"ui/markdown/tracking_enhanced.go",
+		"ui/motion/blur_enhanced.go",
+		"ui/motion/row_enhanced.go",
+		"ui/motion/shimmer_enhanced.go",
+		"ui/shortcut/platform_js.go",
+		"ui/tableofcontents/layout_enhanced.go",
+		"ui/toolbar/layout_enhanced.go",
+		"ui/treetable/hook_enhanced.go",
+		"ui/working/text_enhanced.go",
+	}
+	var got []string
+	for path, f := range productionFiles(t) {
+		if f.info == nil {
+			got = append(got, path)
+		}
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("inactive production files %v, want %v", got, want)
+	}
+}
+
+func importedNames(f *ast.File) map[string]string {
+	m := map[string]string{}
+	for alias, path := range fileImports(f) {
+		if alias == "." {
+			alias += path
+		}
+		m[alias] = path
+	}
+	return m
+}
+
+// methodOn uses the declaring receiver, including promoted methods.
+func methodOn(info *types.Info, sel *ast.SelectorExpr, path, name string) bool {
+	selection := info.Selections[sel]
+	if selection == nil {
+		return false
+	}
+	fn, ok := selection.Obj().(*types.Func)
+	if !ok {
+		return false
+	}
+	typ := fn.Signature().Recv().Type()
+	if p, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = p.Elem()
+	}
+	return namedType(typ, path, name)
 }

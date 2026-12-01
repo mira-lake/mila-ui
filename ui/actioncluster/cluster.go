@@ -446,7 +446,7 @@ func paintOverlayCanvas(
 			return
 		}
 		disabledNow := watch.Disabled(c)
-		if disabledNow || cfg.reduceMotion || p.Preferences().ReduceMotion || !paintutil.PaintActive(c, r, clip) {
+		if disabledNow || cfg.reduceMotion || !paintutil.PaintActive(c, r, clip) {
 			if st.motion.Animating() {
 				st.motion.SnapIDs(st.motion.Open, cfg.itemIDs)
 				services.Invalidate()
@@ -626,7 +626,7 @@ func buildOverlayItems(
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					var phase float32
 					pulsing := false
-					if pulseAllowed && !watch.Disabled(c) && !p.Preferences().ReduceMotion {
+					if pulseAllowed && !watch.Disabled(c) {
 						phase, pulsing = pulsePhaseAt(c, p, r)
 						if pulsing {
 							motion.RequestFrame(p, pulsePace)

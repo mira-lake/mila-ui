@@ -55,7 +55,7 @@ func renderPromptIllustration(
 			drawSheet := func(key string, targetRot, targetX, targetY float32, withArrow bool) {
 				c.Key(key)
 				card := ui.Box(c).Absolute().Left(20).Top(0).Size(36, 44).
-					Radius(7).Background(sheetFill).Border(1, sheetEdge).
+					Radius(tok.Radius.Card).Background(sheetFill).Border(1, sheetEdge).
 					TransformOrigin(0.5, 1.0)
 				tok.Shadow.Subtle.Apply(card)
 				rot := dropzoneMotion(card, "rot", targetRot, snappySpring, reduced)

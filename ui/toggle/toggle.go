@@ -60,7 +60,7 @@ func switchInput(c *ui.Context, tok theme.Tokens, on *bool, o SwitchOptions, too
 	}
 	tok.ConfigureFocusRing(e, o.Invalid)
 	return e.DimDisabled(false).
-		Invalid(o.Invalid).Busy(o.Busy).Radius(switchTrackRadius).Shrink(0), unavailable
+		Invalid(o.Invalid).Busy(o.Busy).Radius(theme.RadiusPill).Shrink(0), unavailable
 }
 
 func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailable bool, o SwitchOptions, width float32) ui.Element {
@@ -114,7 +114,7 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 	if unavailable {
 		trackColor, ink, thumb, edge = tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Border
 	}
-	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(switchTrackRadius).Background(trackColor).AccessHidden(true)
+	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(theme.RadiusPill).Background(trackColor).AccessHidden(true)
 	if pos != target && !owner.IsDisabled() {
 		watch := paintutil.BindDisabledWatch(c, track)
 		track.DrawOver(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, stopThumb) })

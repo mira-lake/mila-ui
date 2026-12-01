@@ -219,7 +219,7 @@ func checkCustomPatternBudgets(actual, budgets map[string]customPatternBudget) [
 		got := actual[pkg]
 		limit := budgets[pkg]
 		checkMetric(pkg, "directShadow", got.directShadow, limit.directShadow, "consume tok.Shadow.*.Apply or theme recipes")
-		checkMetric(pkg, "numericFontSize", got.numericFontSize, limit.numericFontSize, "consume theme.Font* or theme.Type* tokens")
+		checkMetric(pkg, "numericFontSize", got.numericFontSize, limit.numericFontSize, "consume scoped typography tokens")
 		checkMetric(pkg, "rawMillis", got.rawMillis, limit.rawMillis, "consume theme.Duration* or internal/uishared/overlay timing constants")
 	}
 
