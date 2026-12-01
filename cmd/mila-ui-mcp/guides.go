@@ -100,7 +100,16 @@ func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCa
 	}
 	for _, file := range files {
 		slug := strings.TrimSuffix(file.name, ".md")
-		meta, body, err := catalogref.ParseGuide(slug, file.data)
+		var (
+			meta catalogref.GuideMeta
+			body string
+			err  error
+		)
+		if catalogref.CanonicalPackagesFor(slug) != nil {
+			meta, body, err = catalogref.ParseRegisteredGuide(slug, file.data)
+		} else {
+			meta, body, err = catalogref.ParseGuide(slug, file.data)
+		}
 		if err != nil {
 			catalog.bySlug[slug] = guideRecord{err: err}
 			// Scope parse errors to packages associated with this slug so

@@ -39,7 +39,7 @@ var agentGuideIndex = sync.OnceValue(func() map[string]agentGuide {
 			continue
 		}
 		slug := strings.TrimSuffix(entry.Name(), ".md")
-		meta, body, err := catalogref.ParseGuide(slug, raw)
+		meta, body, err := catalogref.ParseRegisteredGuide(slug, raw)
 		if err != nil {
 			continue
 		}

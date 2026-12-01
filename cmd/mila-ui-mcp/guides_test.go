@@ -251,4 +251,18 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	if unaffected := decodeGuide("Drawer-01"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "drawer" {
 		t.Fatalf("unrelated form Drawer-01 should stay healthy when dialog.md is malformed: %+v", unaffected)
 	}
+
+	// Registered guide claiming a non-canonical package fails its canonical targets
+	// and is not silently indexed under the mismatched package.
+	source.MapFS[componentGuidesDir+"/dialog.md"].Data = []byte(
+		"---\npackages: [\"ui/card\"]\n---\n\n# Dialog (`ui/card`)\n\nMismatched package claim.\n",
+	)
+	for _, target := range []string{"Dialog-01", "dialog", "ui/surface"} {
+		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, target)); !res.IsError {
+			t.Errorf("mismatched canonical package should fail for %q, got %+v", target, res)
+		}
+	}
+	if cardGuides := decodeGuide("ui/card"); len(cardGuides.Guides) != 1 || cardGuides.Guides[0].Slug != "thread-info" {
+		t.Fatalf("ui/card should not absorb mismatched dialog guide: %+v", cardGuides)
+	}
 }
