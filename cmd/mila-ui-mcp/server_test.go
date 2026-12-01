@@ -77,7 +77,7 @@ func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
 		code, key string
 		queries   []string
 	}{
-		{"TurnChanges-01", "turnChangesPurpose", []string{"caller-ordered", "原位展开精简差异"}},
+		{"TurnChanges-01", "turnChangesPurpose", []string{"caller-ordered", "原位展开精简 Diff"}},
 		{"Input-10", "floatInputPurpose", []string{"top-border notch", "顶边真缺口"}},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
@@ -232,7 +232,7 @@ func TestSearchComponents(t *testing.T) {
 		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation", "project-navigation"},
 		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
 		{"Connected Sidebar with Leading Icons", "Basic Controls", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
-		{"带前置图标与树线的侧边栏", "基础控件", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
+		{"带前置图标与树线的侧栏", "基础控件", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
 		{"selectable rich paragraphs", "", "TextAnnotation-04", "ui/annotation", "text-annotation", "annotation"},
 		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap", "heatmap"},
 		{"thread-info", "", "ThreadInfo-01", "", "thread-info", "thread-info"},
