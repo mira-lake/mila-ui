@@ -334,6 +334,10 @@ func (d *turnChangesDemo) roundFooterSnapshot(locale string) working.MetricsSnap
 }
 
 func renderTurnChanges(c *ui.Context, d *turnChangesDemo, compactPreview bool) {
+	renderTurnChangesWithStyle(c, d, compactPreview, codeblock.CodeStyleAuto)
+}
+
+func renderTurnChangesWithStyle(c *ui.Context, d *turnChangesDemo, compactPreview bool, codeStyle codeblock.CodeStyle) {
 	d.ensureInit(compactPreview)
 	locale := c.Locale()
 	tok := theme.TokensFor(c.Theme())
@@ -426,7 +430,7 @@ func renderTurnChanges(c *ui.Context, d *turnChangesDemo, compactPreview bool) {
 			if d.Feedback != "" {
 				ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 			}
-			d.renderDrawer(c, locale, samples)
+			d.renderDrawer(c, locale, samples, codeStyle)
 		}
 	})
 }
@@ -438,7 +442,7 @@ func turnChangesSampleBase(path string) string {
 	return path
 }
 
-func (d *turnChangesDemo) renderDrawer(c *ui.Context, locale string, samples []turnChangesSampleFile) {
+func (d *turnChangesDemo) renderDrawer(c *ui.Context, locale string, samples []turnChangesSampleFile, codeStyle codeblock.CodeStyle) {
 	if d.Drawer.open && d.Drawer.allMode && len(samples) > 0 {
 		found := false
 		for _, sample := range samples {
@@ -502,6 +506,7 @@ func (d *turnChangesDemo) renderDrawer(c *ui.Context, locale string, samples []t
 				OldTitle: "before",
 				NewTitle: "after",
 				Height:   440,
+				Style:    codeStyle,
 				Controls: true,
 				CopyNew:  true,
 			})
@@ -509,6 +514,7 @@ func (d *turnChangesDemo) renderDrawer(c *ui.Context, locale string, samples []t
 			codeblock.CodeBlock(c.Key("drawer-source"), &d.Drawer.sourceCode, d.Drawer.sourceText, codeblock.Options{
 				Title:     d.Drawer.path,
 				Language:  d.Drawer.language,
+				Style:     codeStyle,
 				Controls:  true,
 				Copy:      true,
 				MaxHeight: 440,
@@ -661,7 +667,7 @@ func (s *State) turnChangesSections() []documentSection {
 				Label: turnChangesCopy(c.Locale(), "Title"),
 				Code:  d.source(c.Locale()),
 				Preview: func() {
-					renderTurnChanges(c, d, false)
+					renderTurnChangesWithStyle(c, d, false, s.codeStyle)
 				},
 				Settings: func() { d.settings(c) },
 			})

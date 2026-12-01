@@ -233,10 +233,17 @@ func (d *codeEditorDemo) options(c *ui.Context, index int) codeeditor.Options {
 	return o
 }
 func renderCodeEditor(c *ui.Context, index int, d *codeEditorDemo) {
+	renderCodeEditorWithStyle(c, index, d, codeblock.CodeStyleAuto)
+}
+
+func renderCodeEditorWithStyle(c *ui.Context, index int, d *codeEditorDemo, globalStyle codeblock.CodeStyle) {
 	if index == 7 {
 		d.Views[0].Buffer.SetLanguage(editor.LanguageNamed(d.Language))
 	}
 	o := d.options(c, index)
+	if index != 7 && globalStyle != codeblock.CodeStyleAuto {
+		o.Style = globalStyle
+	}
 	switch index {
 	case 8:
 		items := []tabs.TabItem{}
@@ -407,7 +414,9 @@ func (s *State) codeEditorSections(index int) []documentSection {
 	}
 	sections := []documentSection{{ID: "usage", Title: editorCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		state := d.Views[0]
-		o := documentExampleOptions{ID: "usage", Label: editorCopy(c.Locale(), "Usage"), Code: codeEditorUsage(index, d), Preview: func() { ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderCodeEditor(c, index, d) }) }, Settings: func() {
+		o := documentExampleOptions{ID: "usage", Label: editorCopy(c.Locale(), "Usage"), Code: codeEditorUsage(index, d), Preview: func() {
+			ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderCodeEditorWithStyle(c, index, d, s.codeStyle) })
+		}, Settings: func() {
 			if index != 8 && index != 9 && index != 10 {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					checkbox.Checkbox(c, &state.SoftWrap, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Wrap")})

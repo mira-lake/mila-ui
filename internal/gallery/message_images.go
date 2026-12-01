@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/markdown"
@@ -158,6 +159,10 @@ func (d *messageImagesDemo) reconcile(c *ui.Context) {
 	d.WasOpen = d.Viewer.IsOpen()
 }
 func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
+	renderMessageImagesWithStyle(c, d, codeblock.CodeStyleAuto)
+}
+
+func renderMessageImagesWithStyle(c *ui.Context, d *messageImagesDemo, codeStyle codeblock.CodeStyle) {
 	d.seed()
 	d.reconcile(c)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(24).Focusable().TabStop(false).Bind(&d.Fallback).Children(func() {
@@ -193,7 +198,7 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 		c.Key("assistant-reply")
 		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).AlignSelf(ui.Start).Gap(8).Children(func() {
 			body := messageCopy(c.Locale(), "Body1")
-			markdown.MarkdownReader(c, &d.ReplyReader, body, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: theme.TokensOf(c).Typography.Body})
+			markdown.MarkdownReader(c, &d.ReplyReader, body, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: theme.TokensOf(c).Typography.Body, Style: codeStyle})
 			ui.Row(c).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, messageCopy(c.Locale(), "Meta1")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				button.CopyButton(c, messageCopy(c.Locale(), "CopyReply"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
@@ -257,7 +262,7 @@ func (s *State) messageImagesSections() []documentSection {
 	}
 	d.seed()
 	return []documentSection{{ID: "usage", Title: messageCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-		s.documentExample(c, documentExampleOptions{ID: messageAttachmentsID, Label: messageCopy(c.Locale(), "Usage"), Code: messageImagesSource(d, c.Locale()), Preview: func() { renderMessageImages(c, d) }, Settings: func() {
+		s.documentExample(c, documentExampleOptions{ID: messageAttachmentsID, Label: messageCopy(c.Locale(), "Usage"), Code: messageImagesSource(d, c.Locale()), Preview: func() { renderMessageImagesWithStyle(c, d, s.codeStyle) }, Settings: func() {
 			ui.Text(c, messageCopy(c.Locale(), "ImageCount"))
 			slider.Slider(c, &d.ImageCount, 1, 8, slider.Options{Label: messageCopy(c.Locale(), "ImageCount"), Step: 1})
 			checkbox.Checkbox(c, &d.IncludeFiles, checkbox.Options{Label: messageCopy(c.Locale(), "IncludeFiles")})

@@ -872,7 +872,7 @@ func (s *State) renderDocumentCode(c *ui.Context, id, label, subtitle, snippet s
 		})
 		syntax.set(snippet)
 		box.Children(func() {
-			uimarkdown.MarkdownReader(c, &syntax.Reader, syntax.Markdown, uimarkdown.MarkdownReaderOptions{HideHeader: true})
+			uimarkdown.MarkdownReader(c, &syntax.Reader, syntax.Markdown, uimarkdown.MarkdownReaderOptions{Style: s.codeStyle, HideHeader: true})
 		})
 	}
 }

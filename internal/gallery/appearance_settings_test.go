@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"bytes"
 	"math"
 	"strings"
 	"testing"
@@ -131,6 +132,11 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	}
 
 	// Global TintRow: default "Default 40%", drag previews live without early commit, release commits, reset clears.
+	// Preset swatch cache must not churn while dragging or committing Tint.
+	cacheBeforeTint := s.moduleAppearanceSettings.presetSwatches
+	if len(cacheBeforeTint) == 0 {
+		t.Fatal("expected preset swatch cache to be populated")
+	}
 	if !tt.HasText("Default 40%") {
 		t.Fatalf("expected global TintRow Default 40%% readout: %v", tt.Texts())
 	}
@@ -159,6 +165,12 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if got := s.Appearance.Tokens().DefaultTint.Percent(theme.DefaultTintAmount); math.Abs(float64(got-80)) > 6 {
 		t.Fatalf("adopted global DefaultTint = %.1f%%, want ~80%%", got)
 	}
+	// Preset swatch cache map pointer must stay identical (zero tint cache churn).
+	cacheBeforeTint["__probe__"] = appearancePresetSwatch{}
+	if _, ok := s.moduleAppearanceSettings.presetSwatches["__probe__"]; !ok {
+		t.Fatal("preset swatch cache was recreated during Tint drag/commit")
+	}
+	delete(cacheBeforeTint, "__probe__")
 
 	// Corner Radius.
 	clickNodeCenter(t, tt, ui.RoleRadio, "Soft")
@@ -174,10 +186,35 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 		t.Fatalf("contrast switches did not apply: hc=%v hcdiff=%v",
 			s.Appearance.Options.HighContrast, s.Appearance.Options.HighContrastDiff)
 	}
-	s.setCodeStyle(codeblock.CodeStyleGitHub)
+	// Code syntax theme picker displays "Follow UI theme" by default (non-empty option ID),
+	// switches to an explicit preset, and switches cleanly back to "Follow UI theme".
+	codePickerGrp, ok := tt.AccessByRole(ui.RoleGroup, "Code syntax theme")
+	if !ok {
+		t.Fatal("missing Code syntax theme picker group")
+	}
+	if !tt.HasText("Follow UI theme") {
+		t.Fatal("Code syntax theme picker should display Follow UI theme by default")
+	}
+	tt.ClickAt(codePickerGrp.Bounds.X+codePickerGrp.Bounds.W-14, codePickerGrp.Bounds.Y+codePickerGrp.Bounds.H/2)
 	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleOption, "GitHub")
 	if s.codeStyle != codeblock.CodeStyleGitHub || !tt.HasText("GitHub") {
-		t.Fatalf("code style did not update to GitHub: %v", s.codeStyle)
+		t.Fatalf("code style did not update to GitHub via picker: %v", s.codeStyle)
+	}
+	codePickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Code syntax theme")
+	tt.ClickAt(codePickerGrp.Bounds.X+codePickerGrp.Bounds.W-14, codePickerGrp.Bounds.Y+codePickerGrp.Bounds.H/2)
+	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleOption, "Follow UI theme")
+	if s.codeStyle != codeblock.CodeStyleAuto {
+		t.Fatalf("selecting Follow UI theme from picker did not restore CodeStyleAuto: got %q", s.codeStyle)
+	}
+	// Select GitHub again so Restore defaults tests resetting non-default code style too.
+	codePickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Code syntax theme")
+	tt.ClickAt(codePickerGrp.Bounds.X+codePickerGrp.Bounds.W-14, codePickerGrp.Bounds.Y+codePickerGrp.Bounds.H/2)
+	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleOption, "GitHub")
+	if s.codeStyle != codeblock.CodeStyleGitHub {
+		t.Fatalf("re-selecting GitHub failed: %q", s.codeStyle)
 	}
 
 	// --- Section 2: Zoom, Layout & Typography ---
@@ -490,13 +527,184 @@ func TestConversationFlushReadingWidthRegularWideFull(t *testing.T) {
 	clickOriginalSize(t, tt, "Full")
 	tt.Frame()
 	compFull, asstFull, _ := measure("Full")
-	if compFull.W > theme.ReadingWidthWide+2 {
-		t.Fatalf("Full mode composer exceeded 960 cap: %.1f", compFull.W)
+	if compFull.W < theme.ReadingWidthWide-40 || compFull.W > theme.ReadingWidthWide+2 {
+		t.Fatalf("Full mode composer width = %.1f, want near 960 cap", compFull.W)
+	}
+	leftMargin := compFull.X
+	rightMargin := 1440 - (compFull.X + compFull.W)
+	if math.Abs(float64(leftMargin-rightMargin)) > 24 {
+		t.Fatalf("Full mode composer is not horizontally centered: left=%.1f right=%.1f bounds=%+v", leftMargin, rightMargin, compFull)
 	}
 	if asstFull.W <= compFull.W+120 {
 		t.Fatalf("Full mode unframed assistant prose did not expand beyond 960 composer cap: asst=%.1f comp=%.1f", asstFull.W, compFull.W)
 	}
 	if asstFull.X < theme.ReadingSafePaddingX-1 {
 		t.Fatalf("Full mode assistant prose violated 24 DIP safe padding: asst.X=%.1f", asstFull.X)
+	}
+}
+
+func TestAppearanceSettings03GlobalCodeStyleAppliesOutsideSandbox(t *testing.T) {
+	// Auto-styled CodeBlock-01 follows s.codeStyle outside Settings-03.
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeBlock-01")
+	tt := ui.NewTesterWith(s.View, 1180, 900, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	autoPixels := append([]byte(nil), tt.Image().Pix...)
+
+	s.setCodeStyle(codeblock.CodeStyleDracula)
+	tt.Frame()
+	draculaPixels := append([]byte(nil), tt.Image().Pix...)
+	if bytes.Equal(autoPixels, draculaPixels) {
+		t.Fatal("changing global s.codeStyle did not update auto-styled CodeBlock-01 outside Settings-03")
+	}
+
+	// Explicit named-style demo CodeBlock-10 preserves its own theme instead of being overridden.
+	s.setCodeStyle(codeblock.CodeStyleAuto)
+	s.RestoreBrowserLocation("#components/CodeBlock-10")
+	tt.Frame()
+	explicitAuto := append([]byte(nil), tt.Image().Pix...)
+	s.setCodeStyle(codeblock.CodeStyleDracula)
+	tt.Frame()
+	explicitAfter := append([]byte(nil), tt.Image().Pix...)
+	if !bytes.Equal(explicitAuto, explicitAfter) {
+		t.Fatal("global s.codeStyle unexpectedly overrode explicit-style CodeBlock-10 demo")
+	}
+}
+
+func TestReadingWidthCrossRouteSync(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Settings-03")
+	tt := ui.NewTesterWith(s.View, 1280, 2600, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// 1. Change reading width in Settings-03 -> syncs standalone & module Composer-07.
+	s.Browser.ModuleStageOnly = true
+	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleRadio, "Wide (960)")
+	if s.effectiveReadingWidth() != "wide" ||
+		s.Composers.ConversationForm.stageWidthKey != "expanded" ||
+		s.Composers.ConversationModule.stageWidthKey != "expanded" {
+		t.Fatalf("Settings-03 Wide did not sync all conversation views: rw=%q form=%q mod=%q",
+			s.readingWidth, s.Composers.ConversationForm.stageWidthKey, s.Composers.ConversationModule.stageWidthKey)
+	}
+
+	// 2. Switch to standalone Composer-07 and select Full -> syncs Settings-03 & module view.
+	s.Browser.ModuleStageOnly = false
+	s.RestoreBrowserLocation("#components/Composer-07")
+	tt.Frame()
+	clickOriginalSize(t, tt, "Original-size preview")
+	tt.Frame()
+	if expRadio, ok := tt.AccessByRole(ui.RoleRadio, "Expanded"); !ok || !expRadio.Checked {
+		t.Fatalf("standalone Composer-07 did not reflect Wide from Settings-03: ok=%v node=%+v", ok, expRadio)
+	}
+	clickOriginalSize(t, tt, "Full")
+	tt.Frame()
+	if s.effectiveReadingWidth() != "full" || s.Composers.ConversationModule.stageWidthKey != "full" {
+		t.Fatalf("Composer-07 Full did not sync back to global/module readingWidth: rw=%q mod=%q",
+			s.readingWidth, s.Composers.ConversationModule.stageWidthKey)
+	}
+
+	// 3. Return to Settings-03 -> Full is selected; open module Composer-07 and switch to Regular -> syncs back.
+	s.Browser.OriginalSizeOpen = false
+	s.RestoreBrowserLocation("#components/Settings-03")
+	s.Browser.ModuleStageOnly = true
+	tt.Frame()
+	if fullRadio, ok := tt.AccessByRole(ui.RoleRadio, "Full"); !ok || !fullRadio.Checked {
+		t.Fatalf("Settings-03 did not reflect Full set from Composer-07: ok=%v node=%+v", ok, fullRadio)
+	}
+
+	// Render module conversation view directly and click Regular.
+	s.RestoreBrowserLocation("#components/Composer-07")
+	s.Browser.ModuleStageOnly = true
+	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleRadio, "Regular")
+	if s.effectiveReadingWidth() != "regular" ||
+		s.Composers.ConversationForm.stageWidthKey != "regular" ||
+		s.Composers.ConversationModule.stageWidthKey != "regular" {
+		t.Fatalf("module Composer-07 Regular did not sync global and standalone views: rw=%q form=%q mod=%q",
+			s.readingWidth, s.Composers.ConversationForm.stageWidthKey, s.Composers.ConversationModule.stageWidthKey)
+	}
+}
+
+func TestCustomReadingFontCrossRouteSync(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Settings-03")
+
+	// Render standalone Settings-03 (ModuleStageOnly=false) with unpinned stage and scrolled to Section 2.
+	s.appearanceSettings.ensureInit()
+	s.appearanceSettings.pinnedPreview = false
+	s.appearanceSettings.previewCollapsed = true
+	s.appearanceSettings.advancedTypoOpen = true
+	s.moduleAppearanceSettings.ensureInit()
+	s.moduleAppearanceSettings.pinnedPreview = false
+	s.moduleAppearanceSettings.previewCollapsed = true
+	s.moduleAppearanceSettings.advancedTypoOpen = true
+
+	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	// Scroll the bounded standalone PinnedStage body down so Dedicated reading font is within its viewport.
+	if pickerGrp, ok := tt.AccessByRole(ui.RoleGroup, "Dedicated reading font"); ok {
+		if pickerGrp.Bounds.Y > 600 {
+			s.appearanceSettings.previewScroll.Y = pickerGrp.Bounds.Y - 400
+			tt.Frame()
+		}
+	}
+
+	// 1. On standalone route, pick Custom font stack and type a custom family.
+	pickerGrp, ok := tt.AccessByRole(ui.RoleGroup, "Dedicated reading font")
+	if !ok {
+		t.Fatal("missing Dedicated reading font picker on standalone route")
+	}
+	tt.ClickAt(pickerGrp.Bounds.X+pickerGrp.Bounds.W-14, pickerGrp.Bounds.Y+pickerGrp.Bounds.H/2)
+	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleOption, "Custom font stack")
+	customInput, ok := tt.AccessByRole(ui.RoleTextField, "Custom font stack")
+	if !ok {
+		t.Fatal("custom reading font input did not appear on standalone route")
+	}
+	tt.ClickAt(customInput.Bounds.X+customInput.Bounds.W/2, customInput.Bounds.Y+customInput.Bounds.H/2)
+	tt.Type("Newsreader, serif")
+	tt.Frame()
+	if s.currentAppearanceOptions().Typography.ReadingFont != "Newsreader, serif" {
+		t.Fatalf("shared ReadingFont = %q, want Newsreader, serif", s.currentAppearanceOptions().Typography.ReadingFont)
+	}
+
+	// 2. Switch to module route: verify it automatically picks up Custom font stack, then change to Serif.
+	s.Browser.ModuleStageOnly = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Custom font stack"); !ok {
+		t.Fatal("module route did not synchronize Custom reading font from standalone route")
+	}
+	pickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Dedicated reading font")
+	tt.ClickAt(pickerGrp.Bounds.X+pickerGrp.Bounds.W-14, pickerGrp.Bounds.Y+pickerGrp.Bounds.H/2)
+	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleOption, "Serif reading stack")
+	if s.currentAppearanceOptions().Typography.ReadingFont != "Georgia, serif" {
+		t.Fatalf("shared ReadingFont after Serif = %q, want Georgia, serif", s.currentAppearanceOptions().Typography.ReadingFont)
+	}
+
+	// 3. Return to standalone route: must reflect Serif instead of stale Custom.
+	s.Browser.ModuleStageOnly = false
+	tt.Frame()
+	if _, stale := tt.AccessByRole(ui.RoleTextField, "Custom font stack"); stale {
+		t.Fatal("standalone route kept stale Custom reading font input after module route switched to Serif")
+	}
+	if !tt.HasText("Serif reading stack") {
+		t.Fatal("standalone route did not reflect Serif reading stack after cross-route change")
 	}
 }

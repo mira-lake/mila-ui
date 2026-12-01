@@ -26,10 +26,18 @@ const (
 
 type appearancePresetCacheKey struct {
 	radius       theme.RadiusStyle
-	material     theme.PanelMaterial
 	accent       ui.Color
 	highContrast bool
-	tint         theme.Tint
+}
+
+type appearancePresetSwatch struct {
+	canvas        ui.Color
+	borderSubtle  ui.Color
+	brandPrimary  ui.Color
+	textPrimary   ui.Color
+	textMuted     ui.Color
+	actionPrimary ui.Color
+	smallRadius   float32
 }
 
 type appearanceSettingsDemo struct {
@@ -48,17 +56,19 @@ type appearanceSettingsDemo struct {
 	lastReadingBase float32
 	lastReadingOpt  float32
 
-	accentPicker      colorpicker.State
-	customAccentColor ui.Color
-	contrastOpen      bool
-	advancedTypoOpen  bool
-	hoverMotionOpen   bool
-	readingFontCustom bool
-	customReadingFont string
+	accentPicker          colorpicker.State
+	customAccentColor     ui.Color
+	contrastOpen          bool
+	advancedTypoOpen      bool
+	hoverMotionOpen       bool
+	readingFontSynced     bool
+	lastSharedReadingFont string
+	readingFontCustom     bool
+	customReadingFont     string
 
 	presetCacheReady bool
 	presetCacheKey   appearancePresetCacheKey
-	presetApps       map[string]*theme.Appearance
+	presetSwatches   map[string]appearancePresetSwatch
 }
 
 func (d *appearanceSettingsDemo) ensureInit() {
@@ -70,30 +80,26 @@ func (d *appearanceSettingsDemo) ensureInit() {
 	d.customAccentColor = ui.Hex("#3A6EA5")
 }
 
-func (d *appearanceSettingsDemo) presetApp(opts theme.AppearanceOptions, mode theme.AppearanceMode, id theme.PresetID) *theme.Appearance {
+func (d *appearanceSettingsDemo) presetSwatch(opts theme.AppearanceOptions, mode theme.AppearanceMode, id theme.PresetID) appearancePresetSwatch {
 	key := appearancePresetCacheKey{
 		radius:       opts.Radius,
-		material:     opts.PanelMaterial,
 		accent:       opts.Accent,
 		highContrast: opts.HighContrast,
-		tint:         opts.Tint,
 	}
-	if !d.presetCacheReady || d.presetCacheKey != key || d.presetApps == nil {
+	if !d.presetCacheReady || d.presetCacheKey != key || d.presetSwatches == nil {
 		d.presetCacheKey = key
 		d.presetCacheReady = true
-		d.presetApps = make(map[string]*theme.Appearance, 8)
+		d.presetSwatches = make(map[string]appearancePresetSwatch, 8)
 	}
 	cacheID := string(mode) + ":" + string(id)
-	if app, ok := d.presetApps[cacheID]; ok {
-		return app
+	if sw, ok := d.presetSwatches[cacheID]; ok {
+		return sw
 	}
 	candidate := theme.AppearanceOptions{
-		Mode:          mode,
-		Radius:        opts.Radius,
-		PanelMaterial: opts.PanelMaterial,
-		Accent:        opts.Accent,
-		HighContrast:  opts.HighContrast,
-		Tint:          opts.Tint,
+		Mode:         mode,
+		Radius:       opts.Radius,
+		Accent:       opts.Accent,
+		HighContrast: opts.HighContrast,
 	}
 	switch mode {
 	case theme.AppearanceLight:
@@ -101,9 +107,43 @@ func (d *appearanceSettingsDemo) presetApp(opts theme.AppearanceOptions, mode th
 	case theme.AppearanceDark:
 		candidate.DarkPreset = id
 	}
-	app := theme.NewAppearance(candidate)
-	d.presetApps[cacheID] = app
-	return app
+	tok := theme.NewAppearance(candidate).Tokens()
+	sw := appearancePresetSwatch{
+		canvas:        tok.Surface.Canvas,
+		borderSubtle:  tok.Border.Subtle,
+		brandPrimary:  tok.Brand.Primary,
+		textPrimary:   tok.Text.Primary,
+		textMuted:     tok.Text.Muted,
+		actionPrimary: tok.Action.Primary,
+		smallRadius:   tok.Radius.Small,
+	}
+	d.presetSwatches[cacheID] = sw
+	return sw
+}
+
+func (d *appearanceSettingsDemo) syncReadingFontState(shared string) string {
+	isFollow := shared == ""
+	isSerif := !isFollow && strings.EqualFold(fontStackLead(shared), "Georgia")
+	if !d.readingFontSynced || shared != d.lastSharedReadingFont {
+		d.readingFontSynced = true
+		d.lastSharedReadingFont = shared
+		if isFollow || isSerif {
+			d.readingFontCustom = false
+		} else {
+			d.readingFontCustom = true
+			d.customReadingFont = shared
+		}
+	}
+	switch {
+	case d.readingFontCustom:
+		return "custom"
+	case isFollow:
+		return "follow"
+	case isSerif:
+		return "serif"
+	default:
+		return "custom"
+	}
 }
 
 func isStandardTooltipDelay(d time.Duration) bool {

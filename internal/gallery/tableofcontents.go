@@ -3,6 +3,7 @@ package gallery
 import (
 	_ "embed"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
 )
@@ -21,6 +22,10 @@ func newContentsDemo() *contentsDemo {
 }
 
 func contentsView(c *ui.Context, width float32) {
+	contentsViewWithStyle(c, width, codeblock.CodeStyleAuto)
+}
+
+func contentsViewWithStyle(c *ui.Context, width float32, codeStyle codeblock.CodeStyle) {
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	d := *ui.Local(root, "contents", newContentsDemo)
 	if actual := root.LayoutBounds().W; actual > 0 {
@@ -43,7 +48,7 @@ func contentsView(c *ui.Context, width float32) {
 			tableofcontents.Navigation(c, &d.nav, items, tableofcontents.Reading{Y: d.reader.Scroll.Y, Max: d.reader.Scroll.MaxY, Height: 460, Offset: 20, ActiveID: d.reader.NavigationHeading()}, tableofcontents.Options{Label: galleryText(c.Locale(), "tocLabel"), Height: navHeight, OnNavigate: func(id string) { d.reader.ScrollToHeading(c, id, 20) }})
 		}
 		showReader := func() {
-			markdown.MarkdownReader(c, &d.reader, d.source, markdown.MarkdownReaderOptions{Height: 460, BodySize: 16, HideHeader: true, CopyCode: true, TrackHeadings: true})
+			markdown.MarkdownReader(c, &d.reader, d.source, markdown.MarkdownReaderOptions{Height: 460, BodySize: 16, Style: codeStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
 		}
 		if width < 620 {
 			ui.Column(c).FillWidth().MinWidth(0).MaxHeight(180).Margin(0, 0, 20).Children(showNav)
@@ -63,9 +68,9 @@ view := markdown.MarkdownReader(c, &reader, source,
     markdown.MarkdownReaderOptions{Height: 460, TrackHeadings: true})
 _ = view
 // Project reader.Headings(c) to tableofcontents.Item, then pass the actual
-// reader.Scroll and the same offset to Navigation and ScrollToHeading.`, Preview: func() { contentsView(c, w) }})
+// reader.Scroll and the same offset to Navigation and ScrollToHeading.`, Preview: func() { contentsViewWithStyle(c, w, s.effectiveCodeStyle()) }})
 	}}}
 }
 func contentsCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, render: func(s *State, c *ui.Context, size demoSize) { contentsView(c, size.ContentWidth) }}
+	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, render: func(s *State, c *ui.Context, size demoSize) { contentsViewWithStyle(c, size.ContentWidth, s.effectiveCodeStyle()) }}
 }

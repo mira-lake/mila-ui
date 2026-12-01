@@ -109,6 +109,13 @@ func (s *State) setHighContrastDiff(enabled bool) {
 	})
 }
 
+func (s *State) effectiveCodeStyle() codeblock.CodeStyle {
+	if s == nil {
+		return codeblock.CodeStyleAuto
+	}
+	return s.codeStyle
+}
+
 func (s *State) setCodeStyle(style codeblock.CodeStyle) {
 	s.codeStyle = style
 }
@@ -145,18 +152,30 @@ func (s *State) effectiveReadingWidth() string {
 	}
 }
 
+func (s *State) conversationWidthKey() string {
+	switch s.effectiveReadingWidth() {
+	case "wide":
+		return "expanded"
+	case "full":
+		return "full"
+	default:
+		return "regular"
+	}
+}
+
 func (s *State) setReadingWidth(mode string) {
 	switch mode {
 	case "wide", "expanded":
 		s.readingWidth = "wide"
-		s.Composers.ConversationForm.stageWidthKey = "expanded"
 	case "full":
 		s.readingWidth = "full"
-		s.Composers.ConversationForm.stageWidthKey = "full"
 	default:
 		s.readingWidth = "regular"
-		s.Composers.ConversationForm.stageWidthKey = "regular"
 	}
+	key := s.conversationWidthKey()
+	s.Composers.ConversationForm.stageWidthKey = key
+	s.Composers.ConversationModule.stageWidthKey = key
+	s.Composers.ConversationPreview.stageWidthKey = key
 }
 
 func (s *State) setTooltipDelay(d time.Duration) {
@@ -175,8 +194,12 @@ func (s *State) resetAllAppearanceSettings() {
 	s.setReadingWidth("regular")
 	s.appearanceSettings.customReadingFont = ""
 	s.appearanceSettings.readingFontCustom = false
+	s.appearanceSettings.lastSharedReadingFont = ""
+	s.appearanceSettings.readingFontSynced = true
 	s.moduleAppearanceSettings.customReadingFont = ""
 	s.moduleAppearanceSettings.readingFontCustom = false
+	s.moduleAppearanceSettings.lastSharedReadingFont = ""
+	s.moduleAppearanceSettings.readingFontSynced = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 }
 

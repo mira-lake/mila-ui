@@ -47,10 +47,16 @@ func StepZoom(current float32, dir int) float32 {
 		}
 		return zoomLevels[0]
 	default:
+		if current <= zoomLevels[0] {
+			return zoomLevels[0]
+		}
+		if current >= zoomLevels[len(zoomLevels)-1] {
+			return zoomLevels[len(zoomLevels)-1]
+		}
 		best := zoomLevels[0]
-		bestDiff := math.Abs(float64(current - best))
+		bestDiff := math.Abs(float64(current) - float64(best))
 		for _, level := range zoomLevels[1:] {
-			diff := math.Abs(float64(current - level))
+			diff := math.Abs(float64(current) - float64(level))
 			if diff < bestDiff {
 				best = level
 				bestDiff = diff

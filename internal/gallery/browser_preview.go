@@ -347,7 +347,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	}
 	if index := markdownReaderIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
-			renderMarkdownReader(c, index, s.MarkdownReaders.form(index, true), s.previewStageActive(c))
+			renderMarkdownReaderWithStyle(c, index, s.MarkdownReaders.form(index, true), s.previewStageActive(c), s.codeStyle)
 		}
 	}
 	if index := inlineEditIndex(id); index >= 0 {
@@ -366,13 +366,19 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		}
 	}
 	if index := diffViewerIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderDiffViewer(c, index, s.DiffViewers.form(index, true)) }
+		return func(s *State, c *ui.Context) {
+			renderDiffViewerWithStyle(c, index, s.DiffViewers.form(index, true), s.codeStyle)
+		}
 	}
 	if index := codeEditorIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderCodeEditor(c, index, s.CodeEditors.form(index, true)) }
+		return func(s *State, c *ui.Context) {
+			renderCodeEditorWithStyle(c, index, s.CodeEditors.form(index, true), s.codeStyle)
+		}
 	}
 	if index := codeBlockIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderCodeBlock(c, index, s.CodeBlocks.form(index, true)) }
+		return func(s *State, c *ui.Context) {
+			renderCodeBlockWithStyle(c, index, s.CodeBlocks.form(index, true), s.codeStyle)
+		}
 	}
 	if index := fileTreeIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderFileTree(c, index, s.FileTrees.form(index, true)) }

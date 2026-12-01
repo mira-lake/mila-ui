@@ -146,7 +146,14 @@ func (d *codeBlockDemo) presentation(index int) (string, codeblock.Options) {
 }
 
 func renderCodeBlock(c *ui.Context, index int, d *codeBlockDemo) {
+	renderCodeBlockWithStyle(c, index, d, codeblock.CodeStyleAuto)
+}
+
+func renderCodeBlockWithStyle(c *ui.Context, index int, d *codeBlockDemo, globalStyle codeblock.CodeStyle) {
 	source, o := d.presentation(index)
+	if index < 9 && globalStyle != codeblock.CodeStyleAuto {
+		o.Style = globalStyle
+	}
 	if index == 10 {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			for _, style := range codeBlockComparisonStyles {
@@ -237,7 +244,9 @@ func (s *State) codeBlockSections(index int) []documentSection {
 	return []documentSection{{ID: "usage", Title: codeBlockCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		r := d.reader(index)
 		opts := documentExampleOptions{ID: "usage", Label: codeBlockCopy(c.Locale(), "Usage"), Code: codeBlockCode(index, d),
-			Preview: func() { ui.Column(c).FillWidth().MaxWidth(720).Children(func() { renderCodeBlock(c, index, d) }) },
+			Preview: func() {
+				ui.Column(c).FillWidth().MaxWidth(720).Children(func() { renderCodeBlockWithStyle(c, index, d, s.codeStyle) })
+			},
 			Settings: func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					if index != 10 {

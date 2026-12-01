@@ -486,8 +486,8 @@ func (s *State) renderComposerConversation(c *ui.Context, d *composerConversatio
 			// The sticky draft's own height supplies the scroll extent at the
 			// tail. The viewport and existing message coordinates stay put.
 			ui.Column(c).FillWidth().MinHeight(height).Children(func() {
-				d.renderConversationControls(c)
-				d.renderConversationMessages(c)
+				s.renderConversationControls(c, d)
+				s.renderConversationMessages(c, d)
 				s.renderConversationDraft(c, d, height, false)
 				if !d.readingHistory {
 					// The end marker is in flow, below the sticky card. Nearest
@@ -509,7 +509,9 @@ func (s *State) renderComposerConversation(c *ui.Context, d *composerConversatio
 
 func (s *State) renderConversationDraft(c *ui.Context, d *composerConversationDemo, height float32, compact bool) {
 	c.Key("conversation-draft")
-	_, width, _, padX := conversationColumnWidths(d.stageWidthKey)
+	widthKey := s.conversationWidthKey()
+	d.stageWidthKey = widthKey
+	_, width, _, padX := conversationColumnWidths(widthKey)
 	if compact {
 		ui.Column(c).FillWidth().Shrink(0).MinWidth(0).
 			Padding(0, theme.SpaceControl, theme.SpaceControl).AlignItems(ui.Center).Children(func() {
@@ -584,12 +586,11 @@ func (s *State) renderConversationDraft(c *ui.Context, d *composerConversationDe
 	})
 }
 
-func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
+func (s *State) renderConversationControls(c *ui.Context, d *composerConversationDemo) {
 	locale := c.Locale()
-	if d.stageWidthKey == "" {
-		d.stageWidthKey = "regular"
-	}
-	readingMax, _, _, padX := conversationColumnWidths(d.stageWidthKey)
+	widthKey := s.conversationWidthKey()
+	d.stageWidthKey = widthKey
+	readingMax, _, _, padX := conversationColumnWidths(widthKey)
 	_, running := d.tray.workingExecution()
 	compacting := d.toolbar.Compaction.Phase == meter.ContextCompactionRunning
 	c.Key("conversation-controls")
@@ -601,9 +602,12 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 		}
 		controlsRow.Children(func() {
 			c.Key("conversation-stage-width")
-			segmented.Segmented(c, &d.stageWidthKey, conversationWidthOptions(locale), segmented.Options{
+			segmented.Segmented(c, &widthKey, conversationWidthOptions(locale), segmented.Options{
 				Label: composerSettingsCopy(locale, "PreviewWidthLabel"),
 				Size:  button.Small,
+				OnChange: func(id string) {
+					s.setReadingWidth(id)
+				},
 			})
 			c.Key("composer-settings-open")
 			button.Button(c, galleryText(locale, "composerConversationSettingsButton"), button.Options{
@@ -642,9 +646,11 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	}, nil, &d.settingsScroll)
 }
 
-func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
+func (s *State) renderConversationMessages(c *ui.Context, d *composerConversationDemo) {
 	locale := c.Locale()
-	readingMax, _, userBubbleMax, padX := conversationColumnWidths(d.stageWidthKey)
+	widthKey := s.conversationWidthKey()
+	d.stageWidthKey = widthKey
+	readingMax, _, userBubbleMax, padX := conversationColumnWidths(widthKey)
 	c.Key("conversation-messages")
 	ui.Column(c).FillWidth().Grow(1).
 		Padding(theme.SpaceSection, padX, theme.SpaceControl, padX).

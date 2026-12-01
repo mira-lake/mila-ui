@@ -55,8 +55,8 @@ func (s *State) Close() {
 	s.Browser.SearchExpanded = nil
 	s.Browser.deferredCode = nil
 	s.Browser.paletteItems = nil
-	s.appearanceSettings.presetApps = nil
-	s.moduleAppearanceSettings.presetApps = nil
+	s.appearanceSettings.presetSwatches = nil
+	s.moduleAppearanceSettings.presetSwatches = nil
 	s.TreeTables.close()
 	s.Timers = timerFamily{}
 	s.CodeEditors.close()

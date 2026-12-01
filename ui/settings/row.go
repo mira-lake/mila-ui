@@ -182,6 +182,21 @@ func renderRow(c *ui.Context, surface SectionSurface, nested bool, o RowOptions,
 	})
 }
 
+func renderRowDescription(c *ui.Context, tok *theme.Tokens, desc string, nested, disabled bool) {
+	if desc == "" {
+		return
+	}
+	ink := tok.Text.Tertiary
+	if disabled {
+		ink = tok.Disabled.Text
+	}
+	size := tok.Typography.Caption
+	if nested {
+		size = max(tok.Typography.Micro, tok.Typography.Caption-0.5)
+	}
+	ui.Text(c, desc).FontSize(size).TextColor(ink).LineHeight(1.45)
+}
+
 func renderRowMetadata(c *ui.Context, tok *theme.Tokens, o RowOptions, labelWidth float32, nested, active, disabled bool) ui.Element {
 	// Use the preferred label width to decide where the row wraps, then let
 	// the label fill whatever actually fits, including widths below that basis.
@@ -194,17 +209,7 @@ func renderRowMetadata(c *ui.Context, tok *theme.Tokens, o RowOptions, labelWidt
 		}
 		ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			renderTitleLine(c, tok, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, disabled, active, false, nested)
-			if o.Description != "" {
-				ink := tok.Text.Tertiary
-				if disabled {
-					ink = tok.Disabled.Text
-				}
-				size := tok.Typography.Caption
-				if nested {
-					size = max(tok.Typography.Micro, tok.Typography.Caption-0.5)
-				}
-				ui.Text(c, o.Description).FontSize(size).TextColor(ink).LineHeight(1.45)
-			}
+			renderRowDescription(c, tok, o.Description, nested, disabled)
 			if o.Notice != "" {
 				renderRowNotice(c, tok, o.Notice, o.NoticeTone, disabled)
 			}
@@ -278,17 +283,7 @@ func populateStackedRow(c *ui.Context, col ui.Element, surface SectionSurface, n
 						})
 					}
 				})
-				if o.Description != "" {
-					ink := tok.Text.Tertiary
-					if disabled {
-						ink = tok.Disabled.Text
-					}
-					size := tok.Typography.Caption
-					if nested {
-						size = max(tok.Typography.Micro, tok.Typography.Caption-0.5)
-					}
-					ui.Text(c, o.Description).FontSize(size).TextColor(ink).LineHeight(1.45)
-				}
+				renderRowDescription(c, &tok, o.Description, nested, disabled)
 			})
 		})
 		if control != nil {

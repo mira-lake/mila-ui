@@ -362,7 +362,7 @@ func (s *State) designFoundationSections() []documentSection {
 					Padding(20).Background(c.Theme().Background).Radius(8)
 				reader := ui.Local(owner, "foundation-reading", func() uimarkdown.State { return uimarkdown.State{} })
 				owner.Children(func() {
-					uimarkdown.MarkdownReader(c, reader, foundationCopy(c.Locale(), "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: uitheme.TokensOf(c).Typography.ReadingSize, HideHeader: true})
+					uimarkdown.MarkdownReader(c, reader, foundationCopy(c.Locale(), "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: uitheme.TokensOf(c).Typography.ReadingSize, Style: s.codeStyle, HideHeader: true})
 				})
 			}})
 		}},

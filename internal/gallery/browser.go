@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -444,9 +445,12 @@ func (s *State) browserView(c *ui.Context) {
 	ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
 		ui.Column(c).FillWidth().Height(toolbarHeight).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().Height(36).Padding(0, toolbarPad).Gap(toolbarGap).AlignItems(ui.Center).Children(func() {
-				wordmark := ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(tok.Brand.Primary).SingleLine().Shrink(0)
-				if narrow {
-					wordmark.FontSize(16)
+				zoomActive := math.Abs(float64(c.Zoom()-1)) > 0.001
+				if w >= 350 && !(w < 380 && zoomActive) {
+					wordmark := ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(tok.Brand.Primary).SingleLine().Shrink(0)
+					if narrow {
+						wordmark.FontSize(16)
+					}
 				}
 				if narrow {
 					c.Key("browser-home")
@@ -467,29 +471,31 @@ func (s *State) browserView(c *ui.Context) {
 				}
 				s.zoomIndicatorBadge(c)
 				s.appearanceSettingsButton(c)
-				c.Key("gallery-language")
-				language := "简体中文"
-				if strings.HasPrefix(c.Locale(), "en") {
-					language = "English"
+				if w >= 296 {
+					c.Key("gallery-language")
+					language := "简体中文"
+					if strings.HasPrefix(c.Locale(), "en") {
+						language = "English"
+					}
+					languagePicker := ui.Select(c, &language, browserLanguageOptions).
+						Width(96).MinWidth(0).Height(28).Padding(0, 10).Gap(4).Shrink(0)
+					if narrow {
+						languagePicker.Width(80).Padding(0, 3).Gap(2)
+						if language == "English" {
+							languagePicker.Width(73)
+						}
+					}
+					languagePicker.
+						Label(galleryText(c.Locale(), "shellLanguage")).Disabled(s.setLocale == nil).OnChange(func() {
+						tag := "zh-Hans"
+						if language == "English" {
+							tag = "en"
+						}
+						if s.setLocale != nil {
+							s.setLocale(tag)
+						}
+					})
 				}
-				languagePicker := ui.Select(c, &language, browserLanguageOptions).
-					Width(96).MinWidth(0).Height(28).Padding(0, 10).Gap(4).Shrink(0)
-				if narrow {
-					languagePicker.Width(80).Padding(0, 3).Gap(2)
-					if language == "English" {
-						languagePicker.Width(73)
-					}
-				}
-				languagePicker.
-					Label(galleryText(c.Locale(), "shellLanguage")).Disabled(s.setLocale == nil).OnChange(func() {
-					tag := "zh-Hans"
-					if language == "English" {
-						tag = "en"
-					}
-					if s.setLocale != nil {
-						s.setLocale(tag)
-					}
-				})
 				s.appearanceSegments(c, w)
 			})
 		})

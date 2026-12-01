@@ -102,6 +102,59 @@ func TestGalleryTopBarZoomMatrixNoOverflow(t *testing.T) {
 	}
 }
 
+func TestGalleryNarrow320TopBarWithActiveZoomBadge(t *testing.T) {
+	cases := []struct {
+		name   string
+		w, h   int
+		zoom   float32
+		locale string
+	}{
+		{"320dip-125pct-en", 400, 800, 1.25, "en"},
+		{"320dip-125pct-zh", 400, 800, 1.25, "zh-Hans"},
+		{"320dip-150pct-en", 480, 960, 1.50, "en"},
+		{"320dip-150pct-zh", 480, 960, 1.50, "zh-Hans"},
+		{"320px-125pct-en", 320, 640, 1.25, "en"},
+		{"320px-125pct-zh", 320, 640, 1.25, "zh-Hans"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Settings-03")
+			s.setZoom(tc.zoom)
+
+			tt := ui.NewTesterWith(s.View, tc.w, tc.h, ui.TesterOptions{
+				Preferences: ui.Preferences{ReduceMotion: true},
+			})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			winW := float32(tc.w)
+			pct := int(math.Round(float64(tc.zoom * 100)))
+			zoomTip := galleryText(tc.locale, "shellZoomResetTooltip", map[string]any{"pct": pct})
+			zoomBadge, ok := tt.AccessByRole(ui.RoleButton, zoomTip)
+			if !ok || zoomBadge.Bounds.W <= 0 || zoomBadge.Bounds.H <= 0 || zoomBadge.Bounds.X < 0 || zoomBadge.Bounds.X+zoomBadge.Bounds.W > winW+1 {
+				t.Fatalf("narrow top-bar zoom badge invalid at %s: ok=%v node=%+v", tc.name, ok, zoomBadge)
+			}
+			appBtn, ok := tt.AccessByRole(ui.RoleButton, galleryText(tc.locale, "shellAppearanceSettings"))
+			if !ok || appBtn.Bounds.W <= 0 || appBtn.Bounds.H <= 0 || appBtn.Bounds.X < 0 || appBtn.Bounds.X+appBtn.Bounds.W > winW+1 {
+				t.Fatalf("narrow top-bar Appearance button invalid at %s: ok=%v node=%+v", tc.name, ok, appBtn)
+			}
+			topBarLimit := browserToolbarHeight*tc.zoom + 2
+			for _, node := range tt.AccessAll() {
+				if node.Bounds.W > 0 && node.Bounds.H > 0 && node.Bounds.Y+node.Bounds.H <= topBarLimit {
+					if node.Bounds.X < -1 || node.Bounds.X+node.Bounds.W > winW+1 {
+						t.Fatalf("narrow top-bar node overflowed %.0f px window at %s: %+v", winW, tc.name, node)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestShellLayoutPreservedAcrossZoomRoundTrip(t *testing.T) {
 	navWidth := float32(280)
 	toolWidth := float32(340)

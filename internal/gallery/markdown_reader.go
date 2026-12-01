@@ -223,6 +223,10 @@ func markdownReaderHeight(i int) float32 {
 }
 
 func renderMarkdownReader(c *ui.Context, i int, d *markdownReaderDemo, active bool) {
+	renderMarkdownReaderWithStyle(c, i, d, active, codeblock.CodeStyleAuto)
+}
+
+func renderMarkdownReaderWithStyle(c *ui.Context, i int, d *markdownReaderDemo, active bool, globalStyle codeblock.CodeStyle) {
 	face := c.Theme()
 	if d.Mode == "light" || d.Mode == "dark" {
 		dark := d.Mode == "dark"
@@ -237,11 +241,11 @@ func renderMarkdownReader(c *ui.Context, i int, d *markdownReaderDemo, active bo
 		face = d.surfaceTheme
 	}
 	ui.Themed(c, face).FillWidth().MinWidth(0).Padding(20).Radius(8).Children(func() {
-		renderMarkdownReaderBody(c, i, d, active)
+		renderMarkdownReaderBody(c, i, d, active, globalStyle)
 	})
 }
 
-func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, active bool) {
+func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, active bool, globalStyle codeblock.CodeStyle) {
 	d.advance(c, active)
 	if i == 16 {
 		d.Source = markdownFindDocument(c.Locale())
@@ -259,6 +263,9 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		}
 	}
 	o := d.options(c, i, active)
+	if i != 8 && i != 16 && globalStyle != codeblock.CodeStyleAuto {
+		o.Style = globalStyle
+	}
 	o.TrackHeadings = i == 11 || i == 17
 	if i >= 12 && i <= 15 {
 		o.Title = "reply.md"
@@ -328,7 +335,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		return
 	}
 	if i == 17 && d.FocusMode != "document" {
-		renderFocusRailConversation(c, d, active)
+		renderFocusRailConversation(c, d, active, globalStyle)
 		return
 	}
 	d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, o).Bind(&d.Handles[0]))
@@ -624,7 +631,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 			maxLane = 380
 		}
 		o := documentExampleOptions{ID: "usage", Label: markdownCopy(c.Locale(), "Usage"), Code: markdownReaderUsage(i, d), Preview: func() {
-			ui.Column(c).Width(min(maxLane, max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).Children(func() { renderMarkdownReader(c, i, d, active) })
+			ui.Column(c).Width(min(maxLane, max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).Children(func() { renderMarkdownReaderWithStyle(c, i, d, active, s.codeStyle) })
 		}}
 		if i == 8 || i == 11 || i >= 12 {
 			o.Settings = func() {
@@ -765,17 +772,21 @@ func jumpScrollInstant(scroll *ui.ScrollState, y float32) {
 	*scroll = ui.ScrollState{Handle: scroll.Handle, X: 0, Y: y, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
 }
 
-func renderFocusRailConversation(c *ui.Context, d *markdownReaderDemo, active bool) {
+func renderFocusRailConversation(c *ui.Context, d *markdownReaderDemo, active bool, globalStyle codeblock.CodeStyle) {
 	tok := theme.TokensFor(c.Theme())
 	thread := focusRailThreadFor(c.Locale())
 	bodySize, _ := strconv.ParseFloat(d.Body, 32)
 	if bodySize <= 0 {
 		bodySize = float64(theme.TokensOf(c).Typography.ReadingSize)
 	}
+	style := codeblock.CodeStyle(d.Style)
+	if globalStyle != codeblock.CodeStyleAuto {
+		style = globalStyle
+	}
 	replyOpts := func() uimarkdown.MarkdownReaderOptions {
 		return uimarkdown.MarkdownReaderOptions{
 			BodySize:     float32(bodySize),
-			Style:        codeblock.CodeStyle(d.Style),
+			Style:        style,
 			ColorMode:    codeblock.CodeColorMode(d.Mode),
 			HideHeader:   true,
 			CopyCode:     true,

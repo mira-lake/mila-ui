@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -136,6 +137,10 @@ func (d *searchResultsDemo) open(result searchresults.Result) {
 	d.FocusSource = true
 }
 func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, reduced bool) {
+	renderSearchResultsWithStyle(c, d, width, reduced, codeblock.CodeStyleAuto)
+}
+
+func renderSearchResultsWithStyle(c *ui.Context, d *searchResultsDemo, width float32, reduced bool, codeStyle codeblock.CodeStyle) {
 	d.advance(c)
 	text := func(key string) string { return searchResultsCopy(c.Locale(), key) }
 	if d.Narrow {
@@ -178,7 +183,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 						}
 						frame := ui.Column(c.Key(original.ID())).FillWidth().MinWidth(0).Hidden(original != doc)
 						frame.Children(func() {
-							e := codeeditor.CodeEditor(c.Key("preview"), reader.State, codeeditor.Options{Title: original.Title(), Label: text("Preview"), Height: p.Height - 28, HideHeader: true}).Bind(&reader.Handle)
+							e := codeeditor.CodeEditor(c.Key("preview"), reader.State, codeeditor.Options{Title: original.Title(), Label: text("Preview"), Height: p.Height - 28, Style: codeStyle, HideHeader: true}).Bind(&reader.Handle)
 							if original == doc {
 								selectedEditor = e
 							}
@@ -206,7 +211,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 				ui.Box(c).Size(1, 14).Shrink(0).Background(sep)
 				ui.Text(c, doc.Path()).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(doc.Path())
 			})
-			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.Options{Title: doc.Title(), Label: text("Source"), Height: 380, Controls: true, Copy: true})
+			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.Options{Title: doc.Title(), Label: text("Source"), Height: 380, Style: codeStyle, Controls: true, Copy: true})
 			if d.FocusSource {
 				source.Focus()
 				d.FocusSource = false
@@ -225,7 +230,7 @@ func (s *State) searchResultsSections() []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				stageWidth -= 2 * documentExampleInset
 			}
-			renderSearchResults(c, d, max(0, stageWidth), s.Reduced)
+			renderSearchResultsWithStyle(c, d, max(0, stageWidth), s.Reduced, s.codeStyle)
 		}, Settings: func() {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 				ui.Row(c).Gap(8).Wrap().Children(func() {

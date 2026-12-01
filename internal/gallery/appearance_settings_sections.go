@@ -109,10 +109,26 @@ func codeStyleLabel(locale string, style codeblock.CodeStyle) string {
 	}
 }
 
+const codeStyleAutoOptionID = "auto"
+
+func codeStyleOptionID(style codeblock.CodeStyle) string {
+	if style == codeblock.CodeStyleAuto {
+		return codeStyleAutoOptionID
+	}
+	return string(style)
+}
+
+func codeStyleFromOptionID(id string) codeblock.CodeStyle {
+	if id == "" || id == codeStyleAutoOptionID {
+		return codeblock.CodeStyleAuto
+	}
+	return codeblock.CodeStyle(id)
+}
+
 func codeStyleOptions(locale string) []picker.SelectOption {
 	out := make([]picker.SelectOption, 0, 7)
 	out = append(out, picker.SelectOption{
-		ID:    string(codeblock.CodeStyleAuto),
+		ID:    codeStyleAutoOptionID,
 		Label: galleryText(locale, "appearanceCodeStyleAuto"),
 	})
 	for _, style := range codeblock.CodeStyles() {
@@ -348,7 +364,7 @@ func (s *State) renderAppearanceThemeSection(c *ui.Context, d *appearanceSetting
 					}).OnChange(func() { s.setHighContrastDiff(hcd) })
 				})
 
-				codeStyleVal := string(s.codeStyle)
+				codeStyleVal := codeStyleOptionID(s.codeStyle)
 				sub.Row(c.Key("code-style"), settings.RowOptions{
 					Title:       text("appearanceCodeStyleTitle"),
 					Description: text("appearanceCodeStyleDesc"),
@@ -360,7 +376,7 @@ func (s *State) renderAppearanceThemeSection(c *ui.Context, d *appearanceSetting
 							Label:      text("appearanceCodeStyleTitle"),
 							PopupWidth: 220,
 							OnChange: func() {
-								s.setCodeStyle(codeblock.CodeStyle(codeStyleVal))
+								s.setCodeStyle(codeStyleFromOptionID(codeStyleVal))
 							},
 						})
 					})
@@ -381,8 +397,7 @@ func (s *State) renderAppearancePresetCard(
 	locale := c.Locale()
 	outerTok := theme.TokensOf(c)
 	label := foundationPresetLabel(locale, info)
-	candidate := d.presetApp(opts, info.Mode, info.ID)
-	candTok := candidate.Tokens()
+	swatch := d.presetSwatch(opts, info.Mode, info.ID)
 
 	btn := ui.ButtonBase(c.Key("preset-"+foundationPresetKey(info.ID))).
 		Role(ui.RoleRadio).Checked(selected).Disabled(disabled).
@@ -408,16 +423,16 @@ func (s *State) renderAppearancePresetCard(
 	})
 
 	btn.Children(func() {
-		// Miniature surface & accent preview swatch driven by the candidate's real tokens.
+		// Miniature surface & accent preview swatch cached from candidate tokens.
 		ui.Row(c).FillWidth().Height(28).Padding(5, 6).Gap(5).AlignItems(ui.Center).
-			Radius(outerTok.Radius.Small).Background(candTok.Surface.Canvas).
-			Border(theme.BorderWidthBase, candTok.Border.Subtle).AccessHidden(true).Children(func() {
-			ui.Box(c).Size(3, 16).Radius(theme.RadiusPill).Background(candTok.Brand.Primary).Shrink(0)
+			Radius(outerTok.Radius.Small).Background(swatch.canvas).
+			Border(theme.BorderWidthBase, swatch.borderSubtle).AccessHidden(true).Children(func() {
+			ui.Box(c).Size(3, 16).Radius(theme.RadiusPill).Background(swatch.brandPrimary).Shrink(0)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Box(c).WidthPercent(72).Height(4).Radius(theme.RadiusPill).Background(candTok.Text.Primary)
-				ui.Box(c).WidthPercent(48).Height(3).Radius(theme.RadiusPill).Background(candTok.Text.Muted)
+				ui.Box(c).WidthPercent(72).Height(4).Radius(theme.RadiusPill).Background(swatch.textPrimary)
+				ui.Box(c).WidthPercent(48).Height(3).Radius(theme.RadiusPill).Background(swatch.textMuted)
 			})
-			ui.Box(c).Size(14, 10).Radius(candTok.Radius.Small).Background(candTok.Action.Primary).Shrink(0)
+			ui.Box(c).Size(14, 10).Radius(swatch.smallRadius).Background(swatch.actionPrimary).Shrink(0)
 		})
 
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(4).AccessHidden(true).Children(func() {
@@ -513,6 +528,8 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 			d.readingDragging = false
 			d.readingFontCustom = false
 			d.customReadingFont = ""
+			d.lastSharedReadingFont = ""
+			d.readingFontSynced = true
 			s.setZoom(1)
 			s.setReadingWidth("regular")
 			s.setTypographyOptions(func(ty *theme.TypographyOptions) {
@@ -681,21 +698,7 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 		})
 
 		// 6. DisclosureRow: Advanced Typography (collapsed by default)
-		readingFontID := "follow"
-		switch {
-		case d.readingFontCustom:
-			readingFontID = "custom"
-		case opts.Typography.ReadingFont == "":
-			readingFontID = "follow"
-		case strings.EqualFold(fontStackLead(opts.Typography.ReadingFont), "Georgia"):
-			readingFontID = "serif"
-		default:
-			readingFontID = "custom"
-			d.readingFontCustom = true
-			if d.customReadingFont == "" {
-				d.customReadingFont = opts.Typography.ReadingFont
-			}
-		}
+		readingFontID := d.syncReadingFontState(opts.Typography.ReadingFont)
 
 		advSummaryFont := text("appearanceReadingFontFollow")
 		if readingFontID == "serif" {
@@ -713,6 +716,8 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 			OnReset: func() {
 				d.readingFontCustom = false
 				d.customReadingFont = ""
+				d.lastSharedReadingFont = ""
+				d.readingFontSynced = true
 				s.setTypographyOptions(func(ty *theme.TypographyOptions) {
 					ty.BaseSize = 0
 					ty.ReadingFont = ""
@@ -753,6 +758,8 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 					OnReset: func() {
 						d.readingFontCustom = false
 						d.customReadingFont = ""
+						d.lastSharedReadingFont = ""
+						d.readingFontSynced = true
 						s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingFont = "" })
 					},
 				}, func() {
@@ -764,15 +771,21 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 								switch readingFontID {
 								case "serif":
 									d.readingFontCustom = false
+									d.lastSharedReadingFont = "Georgia, serif"
+									d.readingFontSynced = true
 									s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingFont = "Georgia, serif" })
 								case "custom":
 									d.readingFontCustom = true
 									if strings.TrimSpace(d.customReadingFont) != "" {
+										d.lastSharedReadingFont = d.customReadingFont
+										d.readingFontSynced = true
 										s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingFont = d.customReadingFont })
 									}
 								default:
 									d.readingFontCustom = false
 									d.customReadingFont = ""
+									d.lastSharedReadingFont = ""
+									d.readingFontSynced = true
 									s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingFont = "" })
 								}
 							},
@@ -782,6 +795,8 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 								Label(text("appearanceReadingFontCustom")).
 								Placeholder("Newsreader, Georgia, serif").
 								FillWidth().OnChange(func() {
+								d.lastSharedReadingFont = d.customReadingFont
+								d.readingFontSynced = true
 								s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingFont = d.customReadingFont })
 							})
 						}

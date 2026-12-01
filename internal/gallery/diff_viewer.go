@@ -212,12 +212,20 @@ func (d *diffViewerDemo) syncInline() {
 	}
 }
 func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
+	renderDiffViewerWithStyle(c, i, d, codeblock.CodeStyleAuto)
+}
+
+func renderDiffViewerWithStyle(c *ui.Context, i int, d *diffViewerDemo, globalStyle codeblock.CodeStyle) {
 	d.advance(c)
 	v := d.Views[0]
 	if i == 2 {
 		d.syncInline()
 	}
-	o := diffviewer.Options{Title: "config.go", OldTitle: "base", NewTitle: "working", Height: 340, Controls: true, CopyNew: true, Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.ColorMode)}
+	style := codeblock.CodeStyle(d.Style)
+	if i != 11 && globalStyle != codeblock.CodeStyleAuto {
+		style = globalStyle
+	}
+	o := diffviewer.Options{Title: "config.go", OldTitle: "base", NewTitle: "working", Height: 340, Controls: true, CopyNew: true, Style: style, ColorMode: codeblock.CodeColorMode(d.ColorMode)}
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
 		if i == 12 {
 			// Keep the real diff mounted under its own key when an unavailable
@@ -426,7 +434,9 @@ func (s *State) diffViewerSections(i int) []documentSection {
 		d = s.DiffViewers.form(i, false)
 	}
 	return []documentSection{{ID: "usage", Title: diffCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		o := documentExampleOptions{ID: "usage", Label: diffCopy(c.Locale(), "Usage"), Code: diffViewerUsage(i, d), Preview: func() { ui.Column(c).FillWidth().MaxWidth(880).Children(func() { renderDiffViewer(c, i, d) }) }}
+		o := documentExampleOptions{ID: "usage", Label: diffCopy(c.Locale(), "Usage"), Code: diffViewerUsage(i, d), Preview: func() {
+			ui.Column(c).FillWidth().MaxWidth(880).Children(func() { renderDiffViewerWithStyle(c, i, d, s.codeStyle) })
+		}}
 		if i == 2 || i == 11 || i == 12 || i == 15 {
 			o.Settings = func() {
 				switch i {
