@@ -54,11 +54,11 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 		}
 		detail := entry.sections(s)
 		if wantZeroCode[entry.Code] {
-			if strings.TrimSpace(detail.Code) != "" {
+			if detail.hasCode() || strings.TrimSpace(detail.resolveCode()) != "" {
 				t.Fatalf("zero-code form %s unexpectedly returned Go code", entry.Code)
 			}
 		} else {
-			if strings.TrimSpace(detail.Code) == "" {
+			if !detail.hasCode() || strings.TrimSpace(detail.resolveCode()) == "" {
 				t.Fatalf("ordinary form %s missing page-level Go code", entry.Code)
 			}
 		}
@@ -92,13 +92,43 @@ func TestMergedMultiFragmentGoSnippetsParseCleanly(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing catalog form %s", code)
 		}
-		snippet := strings.TrimSpace(entry.sections(s).Code)
+		snippet := strings.TrimSpace(entry.sections(s).resolveCode())
 		if snippet == "" {
 			t.Fatalf("%s has empty merged Go snippet", code)
 		}
 		wrapped := "package example\nfunc view(c *ui.Context) {\n" + snippet + "\n}\n"
 		if _, err := parser.ParseFile(token.NewFileSet(), code+".go", wrapped, 0); err != nil {
 			t.Errorf("%s merged Go snippet failed syntax check: %v\n%s", code, err, snippet)
+		}
+		switch code {
+		case "CodeInput-01":
+			for _, want := range []string{`c.Key("verification-code-digits")`, `c.Key("verification-code-uppercase")`, `digitCode`, `upperCode`} {
+				if !strings.Contains(snippet, want) {
+					t.Errorf("CodeInput-01 missing distinct key/state %q:\n%s", want, snippet)
+				}
+			}
+		case "Button-08":
+			if strings.Contains(snippet, "model.Due") {
+				t.Errorf("Button-08 must not share one model.Due across 3 loading buttons:\n%s", snippet)
+			}
+			for _, want := range []string{"model.TextDue", "model.ReplaceDue", "model.IconDue"} {
+				if !strings.Contains(snippet, want) {
+					t.Errorf("Button-08 missing independent deadline %q:\n%s", want, snippet)
+				}
+			}
+		case "Button-01":
+			if strings.Contains(snippet, "c.Key(i)") {
+				t.Errorf("Button-01 must not reuse integer loop keys across concatenated blocks:\n%s", snippet)
+			}
+			for _, want := range []string{`"variant-primary"`, `"size-small"`} {
+				if !strings.Contains(snippet, want) {
+					t.Errorf("Button-01 missing explicit key %q:\n%s", want, snippet)
+				}
+			}
+		case "SelectionToolbar-01":
+			if !strings.Contains(snippet, `c.Key("floating-selection-bar")`) {
+				t.Errorf("SelectionToolbar-01 missing distinct floating bar key:\n%s", snippet)
+			}
 		}
 	}
 
@@ -108,7 +138,7 @@ func TestMergedMultiFragmentGoSnippetsParseCleanly(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing catalog form %s", code)
 		}
-		snippet := entry.sections(s).Code
+		snippet := entry.sections(s).resolveCode()
 		if strings.TrimSpace(snippet) == "" || strings.Contains(snippet, "package main") {
 			t.Fatalf("%s snippet should be a single usage example without package main:\n%s", code, snippet)
 		}
@@ -334,4 +364,80 @@ func TestModuleOverviewExcludesFootersAndExtraSettings(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
+	t.Run("Button-08", func(t *testing.T) {
+		formats := 0
+		prev := loadingCodeFormatObserver
+		loadingCodeFormatObserver = func() { formats++ }
+		t.Cleanup(func() { loadingCodeFormatObserver = prev })
+
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Button-08")
+		tt := ui.NewTester(s.View, 1280, 960)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		if formats != 0 {
+			t.Fatalf("collapsed Button-08 formatted Go code %d times, want 0", formats)
+		}
+
+		copyLabel := galleryText("en", "codeAction", map[string]any{
+			"action":  galleryText("en", "documentCodeCopy"),
+			"example": "Button-08 · Go",
+		})
+		s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+		tt.Frame()
+		if formats != 0 {
+			t.Fatalf("scrolling collapsed Button-08 formatted Go code %d times, want 0", formats)
+		}
+		mustClick(t, tt, copyLabel)
+		tt.Frame()
+		if formats == 0 {
+			t.Fatal("copying Button-08 Go code did not invoke lazy formatter")
+		}
+		if clip := tt.Clipboard(); !strings.Contains(clip, "model.TextDue") || !strings.Contains(clip, "model.IconDue") {
+			t.Fatalf("unexpected copied Button-08 Go snippet:\n%s", clip)
+		}
+	})
+
+	t.Run("StatusIndicator-01", func(t *testing.T) {
+		formats := 0
+		prev := statusIndicatorCodeFormatObserver
+		statusIndicatorCodeFormatObserver = func() { formats++ }
+		t.Cleanup(func() { statusIndicatorCodeFormatObserver = prev })
+
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/StatusIndicator-01")
+		tt := ui.NewTester(s.View, 1280, 960)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		if formats != 0 {
+			t.Fatalf("collapsed StatusIndicator-01 formatted Go code %d times, want 0", formats)
+		}
+
+		expandLabel := galleryText("en", "codeAction", map[string]any{
+			"action":  galleryText("en", "documentCode01"),
+			"example": "StatusIndicator-01 · Go",
+		})
+		s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+		tt.Frame()
+		mustClick(t, tt, expandLabel)
+		tt.Frame()
+		if formats != 1 {
+			t.Fatalf("expanding StatusIndicator-01 formatted Go code %d times, want 1", formats)
+		}
+		// Subsequent expanded redraws with unchanged settings & locale reuse cache.
+		tt.Frame()
+		tt.Frame()
+		if formats != 1 {
+			t.Fatalf("cached expanded StatusIndicator-01 reformatted Go code (%d total), want 1", formats)
+		}
+	})
 }

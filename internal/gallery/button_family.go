@@ -200,17 +200,16 @@ func (s *State) buttonDetail(kind string) documentDetail {
 		dText := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-text")
 		dReplace := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-replace")
 		dIcon := buttonExampleState(&s.ButtonFamily.Examples, "button-loading-icon")
-		var code string
-		if !s.Browser.ModuleStageOnly {
-			code = s.mergedLoadingButtonCode(dText, dReplace, dIcon, s.locale)
-		}
+		locale := s.locale
 		return documentDetail{
 			Stages: []documentStage{
-				s.loadingStage("button-loading-text", galleryText(s.locale, "buttonSections48"), nil, false),
-				s.loadingStage("button-loading-replace", galleryText(s.locale, "buttonSections50"), icons.Download(), false),
-				s.loadingStage("button-loading-icon", galleryText(s.locale, "buttonSections52"), icons.RefreshCw(), true),
+				s.loadingStage("button-loading-text", galleryText(locale, "buttonSections48"), nil, false),
+				s.loadingStage("button-loading-replace", galleryText(locale, "buttonSections50"), icons.Download(), false),
+				s.loadingStage("button-loading-icon", galleryText(locale, "buttonSections52"), icons.RefreshCw(), true),
 			},
-			Code: code,
+			BuildCode: func() string {
+				return s.mergedLoadingButtonCode(dText, dReplace, dIcon, locale)
+			},
 		}
 	case "button-motion":
 		motionToggleCode := strings.ReplaceAll(buttonCode("motion-toggle", s.locale), "angle", "chevronAngle")
@@ -233,90 +232,82 @@ func (s *State) buttonDetail(kind string) documentDetail {
 	return documentDetail{}
 }
 
+var loadingCodeFormatObserver func()
+
 func (s *State) mergedLoadingButtonCode(dText, dReplace, dIcon *buttonExample, language string) string {
+	if loadingCodeFormatObserver != nil {
+		loadingCodeFormatObserver()
+	}
 	submitLabel := galleryText(language, "loadingSpec01")
 	doneLabel := galleryText(language, "loadingSpecDone")
-	return fmt.Sprintf(`// Retain model.Due (time.Time) outside the view; zero means idle.
-// This gallery simulates 1.2 s of work; real hosts use their job's result.
+	return fmt.Sprintf(`// Retain model.TextDue, model.ReplaceDue, and model.IconDue (time.Time) outside the view; zero means idle.
+// This gallery simulates 1.2 s of work per button; real hosts use each job's real result.
 now := c.Now()
-busy := !model.Due.IsZero() && now.Before(model.Due)
-done := !model.Due.IsZero() && !busy
-if busy {
-    c.After(model.Due.Sub(now))
-}
 w, _ := c.MeasureText(0, ui.Span{Text: %q,
     Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 500})
 
 // Text loading button
+textBusy := !model.TextDue.IsZero() && now.Before(model.TextDue)
+textDone := !model.TextDue.IsZero() && !textBusy
+if textBusy {
+    c.After(model.TextDue.Sub(now))
+}
 textLabel := %q
 textOpts := button.Options{
-    Style: button.Style{Variant: button.Primary, Busy: busy,
+    Style: button.Style{Variant: button.Primary, Busy: textBusy,
         Disabled: %t, ReduceMotion: %t},
 }
-if done {
+if textDone {
     textLabel, textOpts.EndIcon = %q, icons.Check()
 }
 c.Key("submit-text")
 button.LoadingButton(c, textLabel, textOpts).AlignSelf(ui.Start).
     MinWidth(w + textOpts.Style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2).
-    OnClick(func() { model.Due = now.Add(1200 * time.Millisecond) })
+    OnClick(func() { model.TextDue = now.Add(1200 * time.Millisecond) })
 
 // Leading-icon loading button
+replaceBusy := !model.ReplaceDue.IsZero() && now.Before(model.ReplaceDue)
+replaceDone := !model.ReplaceDue.IsZero() && !replaceBusy
+if replaceBusy {
+    c.After(model.ReplaceDue.Sub(now))
+}
 replaceLabel := %q
 replaceOpts := button.Options{
     Icon: icons.Download(),
-    Style: button.Style{Variant: button.Primary, Busy: busy,
+    Style: button.Style{Variant: button.Primary, Busy: replaceBusy,
         Disabled: %t, ReduceMotion: %t},
 }
-if done {
+if replaceDone {
     replaceLabel, replaceOpts.Icon = %q, icons.Check()
 }
 c.Key("submit-replace")
 button.LoadingButton(c, replaceLabel, replaceOpts).AlignSelf(ui.Start).
     MinWidth(w + replaceOpts.Style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2).
-    OnClick(func() { model.Due = now.Add(1200 * time.Millisecond) })
+    OnClick(func() { model.ReplaceDue = now.Add(1200 * time.Millisecond) })
 
 // Icon-only loading button
+iconBusy := !model.IconDue.IsZero() && now.Before(model.IconDue)
+iconDone := !model.IconDue.IsZero() && !iconBusy
+if iconBusy {
+    c.After(model.IconDue.Sub(now))
+}
 iconLabel := %q
 iconOpts := button.Options{
     Icon: icons.RefreshCw(),
-    Style: button.Style{Variant: button.Primary, IconOnly: true, Busy: busy,
+    Style: button.Style{Variant: button.Primary, IconOnly: true, Busy: iconBusy,
         Disabled: %t, ReduceMotion: %t},
 }
-if done {
+if iconDone {
     iconLabel, iconOpts.Icon = %q, icons.Check()
 }
 c.Key("submit-icon")
 button.LoadingButton(c, iconLabel, iconOpts).AlignSelf(ui.Start).
-    OnClick(func() { model.Due = now.Add(1200 * time.Millisecond) })`,
+    OnClick(func() { model.IconDue = now.Add(1200 * time.Millisecond) })`,
 		doneLabel,
 		submitLabel, dText.Disabled, dText.Reduced, doneLabel,
 		submitLabel, dReplace.Disabled, dReplace.Reduced, doneLabel,
 		submitLabel, dIcon.Disabled, dIcon.Reduced, doneLabel,
 	)
-}
-
-func buttonAPI(kind string, lang ...string) [][2]string {
-	language := exampleLocale(lang)
-	common := [][2]string{{"button.Style", galleryText(language, "buttonAPI01")}, {"button.Options", galleryText(language, "buttonAPI02")}}
-	var specific [][2]string
-	switch kind {
-	case "button-toggle":
-		specific = [][2]string{{"ToggleButton(c, on, label, options) → ui.Element", galleryText(language, "buttonAPI03")}}
-	case "button-mode":
-		specific = [][2]string{{"ModeButton(c, second, first, alternate, style) → ui.Element", galleryText(language, "buttonAPI04")}}
-	case "button-menu":
-		specific = [][2]string{{"MenuButton(c, open, label, options) → ui.MenuParts", galleryText(language, "buttonAPI05")}}
-	case "button-split":
-		specific = [][2]string{{"SplitButton(c, open, label, menuLabel, options) → (ui.Element, ui.MenuParts)", galleryText(language, "buttonAPI06")}}
-	case "button-loading":
-		specific = [][2]string{{"LoadingButton(c, label, options) → ui.Element", galleryText(language, "buttonAPI07")}}
-	case "button-icon":
-		specific = [][2]string{{"IconButton(c, label, icon, style) → ui.Element", galleryText(language, "buttonAPI08")}}
-	default:
-		specific = [][2]string{{"Button(c, label, options) → ui.Element", galleryText(language, "buttonAPI09")}}
-	}
-	return append(specific, common...)
 }
 
 func renderButtonFaces(c *ui.Context, d *buttonExample) {

@@ -96,17 +96,19 @@ input.InputGroup(c, %q, []input.InputSegment{
 })`, nestedOptions, action, variant, icon, iconOnly, progress)
 	case "code-digits", "code-uppercase":
 		label := galleryText(language, "renderInputExample20")
+		varName, keyName := "digitCode", "verification-code-digits"
 		if id == "code-uppercase" {
 			label = galleryText(language, "renderInputExample21")
+			varName, keyName = "upperCode", "verification-code-uppercase"
 		}
-		return fmt.Sprintf(`// Initialize once outside the view: code := input.NewCodeInput(6).
-c.Key("verification-code")
-input.CodeInput(c, code, input.CodeInputOptions{
+		return fmt.Sprintf(`// Initialize once outside the view: %s := input.NewCodeInput(6).
+c.Key(%q)
+input.CodeInput(c, %s, input.CodeInputOptions{
     Label: %q, Uppercase: %t,
     Disabled: %t, ReadOnly: %t,
 })
-// code.Complete() checks slots; code.Value() reads current text.
-// Completion does not perform verification or submit automatically.`, label, id == "code-uppercase", d.Disabled, d.ReadOnly)
+// %s.Complete() checks slots; %s.Value() reads current text.
+// Completion does not perform verification or submit automatically.`, varName, keyName, varName, label, id == "code-uppercase", d.Disabled, d.ReadOnly, varName, varName)
 	case "rolling":
 		return prefix + fmt.Sprintf(`input.NumberInput(c, &value, input.NumberOptions{
     Label: %q, Prefix: "$", Min: "0.00", Max: "500.00", Step: "1.00",

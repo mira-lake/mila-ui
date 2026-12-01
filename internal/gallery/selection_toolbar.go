@@ -485,7 +485,7 @@ ui.Box(c).FillWidth().Height(304).Clip().Children(func() {
             }
         }).
         Children(func() {
-            c.Key("selection-bar")
+            c.Key("floating-selection-bar")
             selectionbar.Bar(c, options).Bind(&barHandle)
         })
 })`

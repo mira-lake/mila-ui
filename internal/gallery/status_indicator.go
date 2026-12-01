@@ -20,8 +20,9 @@ type statusIndicatorDemo struct {
 	State        status.State
 	ReduceMotion bool
 	code         exampleCodeCache[statusIndicatorCodeKey]
-	phaseCode    [5]string
 }
+
+var statusIndicatorCodeFormatObserver func()
 
 type indicatorSpec struct {
 	ID, TitleKey, DescriptionKey, Symbol string
@@ -80,27 +81,31 @@ func (s *State) statusIndicatorDetail() documentDetail {
 			},
 		})
 	}
-	var code string
-	if !s.Browser.ModuleStageOnly {
-		symbol := "status.StatusUnknown"
-		for _, spec := range indicatorSpecs {
-			if spec.State == d.State {
-				symbol = spec.Symbol
-			}
-		}
-		currentCode := d.code.get(statusIndicatorCodeKey{language: s.locale, state: d.State, reduceMotion: d.ReduceMotion}, func() string {
-			return indicatorCode(symbol, galleryText(s.locale, "indicatorSample"), d.ReduceMotion)
-		})
-		var b strings.Builder
-		b.WriteString("// Current task status\n")
-		b.WriteString(currentCode)
-		b.WriteString("\n\n// All task status phases")
-		for _, spec := range indicatorSpecs {
-			fmt.Fprintf(&b, "\nc.Key(%q)\nstatus.StatusIndicator(c, status.StatusIndicatorOptions{State: %s})", "task-"+spec.ID, spec.Symbol)
-		}
-		code = b.String()
+	locale := s.locale
+	return documentDetail{
+		Stages: stages,
+		BuildCode: func() string {
+			return d.code.get(statusIndicatorCodeKey{language: locale, state: d.State, reduceMotion: d.ReduceMotion}, func() string {
+				if statusIndicatorCodeFormatObserver != nil {
+					statusIndicatorCodeFormatObserver()
+				}
+				symbol := "status.StatusUnknown"
+				for _, spec := range indicatorSpecs {
+					if spec.State == d.State {
+						symbol = spec.Symbol
+					}
+				}
+				var b strings.Builder
+				b.WriteString("// Current task status\n")
+				b.WriteString(indicatorCode(symbol, galleryText(locale, "indicatorSample"), d.ReduceMotion))
+				b.WriteString("\n\n// All task status phases")
+				for _, spec := range indicatorSpecs {
+					fmt.Fprintf(&b, "\nc.Key(%q)\nstatus.StatusIndicator(c, status.StatusIndicatorOptions{State: %s})", "task-"+spec.ID, spec.Symbol)
+				}
+				return b.String()
+			})
+		},
 	}
-	return documentDetail{Stages: stages, Code: code}
 }
 
 func statusIndicatorCatalogEntry() CatalogEntry {

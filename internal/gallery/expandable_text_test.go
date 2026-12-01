@@ -175,7 +175,7 @@ func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 		ui.Column(c).Fill().Children(func() {
 			s.renderDocumentDetail(c, detail, 720)
 			if !s.Browser.ModuleStageOnly {
-				s.renderDocumentFooter(c, entry, detail.Code)
+				s.renderDocumentFooter(c, entry, detail)
 			}
 		})
 	}, 800, 1000)

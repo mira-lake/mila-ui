@@ -4,11 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
-	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
 
 const (
@@ -16,7 +15,7 @@ const (
 	skillComponentGuidesRel = "references/components"
 )
 
-var guideSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+var guideSlugPattern = catalogref.GuideSlugPattern
 
 type guideSourceFile struct {
 	name string
@@ -42,10 +41,11 @@ type guideRecord struct {
 }
 
 type guideCatalog struct {
-	bySlug       map[string]guideRecord
-	byPackage    map[string][]string
-	formsByGuide map[string][]string
-	parseErrors  map[string]error
+	bySlug          map[string]guideRecord
+	byPackage       map[string][]string
+	formsByGuide    map[string][]string
+	errorsByPackage map[string]error
+	unscopedErrors  map[string]error
 }
 
 func readGuideFiles(source fs.FS) ([]guideSourceFile, error) {
@@ -75,9 +75,16 @@ func readGuideFiles(source fs.FS) ([]guideSourceFile, error) {
 
 func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCatalog {
 	formsByGuide := map[string][]string{}
+	formPackagesByGuide := map[string]map[string]bool{}
 	for _, module := range modules {
 		for _, f := range module.forms {
 			formsByGuide[f.Guide] = append(formsByGuide[f.Guide], f.Code)
+			if f.Package != "" {
+				if formPackagesByGuide[f.Guide] == nil {
+					formPackagesByGuide[f.Guide] = map[string]bool{}
+				}
+				formPackagesByGuide[f.Guide][f.Package] = true
+			}
 		}
 	}
 	for slug := range formsByGuide {
@@ -85,17 +92,35 @@ func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCa
 	}
 
 	catalog := guideCatalog{
-		bySlug:       make(map[string]guideRecord, len(files)),
-		byPackage:    map[string][]string{},
-		formsByGuide: formsByGuide,
-		parseErrors:  map[string]error{},
+		bySlug:          make(map[string]guideRecord, len(files)),
+		byPackage:       map[string][]string{},
+		formsByGuide:    formsByGuide,
+		errorsByPackage: map[string]error{},
+		unscopedErrors:  map[string]error{},
 	}
 	for _, file := range files {
 		slug := strings.TrimSuffix(file.name, ".md")
-		pkgs, body, err := parseGuideDocument(slug, file.data)
+		meta, body, err := catalogref.ParseGuide(slug, file.data)
 		if err != nil {
 			catalog.bySlug[slug] = guideRecord{err: err}
-			catalog.parseErrors[slug] = err
+			// Scope parse errors to packages associated with this slug so
+			// unrelated package lookups keep working.
+			affected := map[string]bool{}
+			for _, pkg := range catalogref.CanonicalPackagesFor(slug) {
+				affected[pkg] = true
+			}
+			for pkg := range formPackagesByGuide[slug] {
+				affected[pkg] = true
+			}
+			if len(affected) == 0 {
+				catalog.unscopedErrors[slug] = err
+			} else {
+				for _, pkg := range sortedKeys(affected) {
+					if catalog.errorsByPackage[pkg] == nil {
+						catalog.errorsByPackage[pkg] = err
+					}
+				}
+			}
 			continue
 		}
 		forms := slices.Clone(formsByGuide[slug])
@@ -105,12 +130,12 @@ func buildGuideCatalog(files []guideSourceFile, modules []catalogModule) guideCa
 		doc := componentGuide{
 			Slug:     slug,
 			Path:     skillComponentGuidesRel + "/" + file.name,
-			Packages: pkgs,
+			Packages: meta.Packages,
 			Forms:    forms,
 			Markdown: body,
 		}
 		catalog.bySlug[slug] = guideRecord{doc: doc}
-		for _, pkg := range pkgs {
+		for _, pkg := range meta.Packages {
 			if !slices.Contains(catalog.byPackage[pkg], slug) {
 				catalog.byPackage[pkg] = append(catalog.byPackage[pkg], slug)
 			}
@@ -135,9 +160,12 @@ func (g guideCatalog) valid(slug string) (componentGuide, bool) {
 	return rec.doc, true
 }
 
-func (g guideCatalog) firstParseError() error {
-	for _, slug := range sortedKeys(g.parseErrors) {
-		return g.parseErrors[slug]
+func (g guideCatalog) packageError(pkg string) error {
+	if err := g.errorsByPackage[pkg]; err != nil {
+		return err
+	}
+	for _, slug := range sortedKeys(g.unscopedErrors) {
+		return g.unscopedErrors[slug]
 	}
 	return nil
 }
@@ -222,7 +250,7 @@ func (c componentCatalog) guidesForPackage(target, pkg string) (componentGuideRe
 	if _, ok := c.packages.byPath[pkg]; !ok && len(c.guides.byPackage[pkg]) == 0 {
 		return componentGuideResult{}, fmt.Errorf("no matching public package %q", pkg)
 	}
-	if err := c.guides.firstParseError(); err != nil {
+	if err := c.guides.packageError(pkg); err != nil {
 		return componentGuideResult{}, err
 	}
 	slugs := c.guides.byPackage[pkg]
@@ -241,132 +269,4 @@ func (c componentCatalog) guidesForPackage(target, pkg string) (componentGuideRe
 		Target: target,
 		Guides: docs,
 	}, nil
-}
-
-func parseGuideDocument(slug string, data []byte) ([]string, string, error) {
-	if !guideSlugPattern.MatchString(slug) {
-		return nil, "", fmt.Errorf("invalid guide slug %q", slug)
-	}
-	if !utf8.Valid(data) {
-		return nil, "", fmt.Errorf("guide %q is not valid UTF-8", slug)
-	}
-	raw := string(data)
-	if strings.ContainsRune(raw, '\r') {
-		return nil, "", fmt.Errorf("guide %q must use LF line endings", slug)
-	}
-	if !strings.HasPrefix(raw, "---\n") {
-		return nil, "", fmt.Errorf("guide %q is missing YAML frontmatter", slug)
-	}
-	rest := raw[len("---\n"):]
-	end := strings.Index(rest, "\n---\n")
-	if end < 0 {
-		return nil, "", fmt.Errorf("guide %q has unterminated YAML frontmatter", slug)
-	}
-	header := rest[:end]
-	body := strings.TrimSpace(rest[end+len("\n---\n"):])
-	if body == "" {
-		return nil, "", fmt.Errorf("guide %q has an empty body", slug)
-	}
-
-	var packages []string
-	var sawPackages, sawExtended bool
-	lines := strings.Split(header, "\n")
-	for i := 0; i < len(lines); i++ {
-		line := strings.TrimSpace(lines[i])
-		if line == "" {
-			continue
-		}
-		key, val, ok := strings.Cut(line, ":")
-		if !ok {
-			return nil, "", fmt.Errorf("guide %q has invalid frontmatter line %q", slug, line)
-		}
-		key = strings.TrimSpace(key)
-		val = strings.TrimSpace(val)
-		switch key {
-		case "packages":
-			if sawPackages {
-				return nil, "", fmt.Errorf("guide %q declares duplicate packages frontmatter", slug)
-			}
-			sawPackages = true
-			if val == "" {
-				for i+1 < len(lines) {
-					next := strings.TrimSpace(lines[i+1])
-					if !strings.HasPrefix(next, "- ") {
-						break
-					}
-					i++
-					item, err := parseFrontmatterScalar(strings.TrimSpace(next[2:]))
-					if err != nil {
-						return nil, "", fmt.Errorf("guide %q frontmatter packages: %w", slug, err)
-					}
-					packages = append(packages, item)
-				}
-			} else {
-				var err error
-				packages, err = parseFrontmatterFlowList(val)
-				if err != nil {
-					return nil, "", fmt.Errorf("guide %q frontmatter packages: %w", slug, err)
-				}
-			}
-		case "extended":
-			if sawExtended {
-				return nil, "", fmt.Errorf("guide %q declares duplicate extended frontmatter", slug)
-			}
-			sawExtended = true
-			if val != "true" && val != "false" {
-				return nil, "", fmt.Errorf("guide %q frontmatter extended must be true or false", slug)
-			}
-		default:
-			return nil, "", fmt.Errorf("guide %q has unknown frontmatter key %q", slug, key)
-		}
-	}
-	if !sawPackages || len(packages) == 0 {
-		return nil, "", fmt.Errorf("guide %q frontmatter must list at least one public package", slug)
-	}
-	seen := make(map[string]bool, len(packages))
-	for _, pkg := range packages {
-		clean := path.Clean(pkg)
-		if clean != pkg || !fs.ValidPath(pkg) || pkg == "ui" || !strings.HasPrefix(pkg, "ui/") {
-			return nil, "", fmt.Errorf("guide %q has invalid package %q", slug, pkg)
-		}
-		if seen[pkg] {
-			return nil, "", fmt.Errorf("guide %q repeats package %q", slug, pkg)
-		}
-		seen[pkg] = true
-	}
-	return packages, body, nil
-}
-
-func parseFrontmatterFlowList(raw string) ([]string, error) {
-	if !strings.HasPrefix(raw, "[") || !strings.HasSuffix(raw, "]") {
-		return nil, fmt.Errorf("expected a list like [\"ui/button\"]")
-	}
-	inner := strings.TrimSpace(raw[1 : len(raw)-1])
-	if inner == "" {
-		return nil, fmt.Errorf("package list cannot be empty")
-	}
-	parts := strings.Split(inner, ",")
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		item, err := parseFrontmatterScalar(strings.TrimSpace(part))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, item)
-	}
-	return out, nil
-}
-
-func parseFrontmatterScalar(raw string) (string, error) {
-	if raw == "" {
-		return "", fmt.Errorf("empty list entry")
-	}
-	if len(raw) >= 2 && ((raw[0] == '"' && raw[len(raw)-1] == '"') || (raw[0] == '\'' && raw[len(raw)-1] == '\'')) {
-		raw = raw[1 : len(raw)-1]
-	}
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", fmt.Errorf("empty list entry")
-	}
-	return raw, nil
 }

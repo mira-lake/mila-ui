@@ -1,0 +1,711 @@
+package architecture_test
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type publicUITypeIndex struct {
+	byPath       map[string]*types.Package
+	byName       map[string][]string // Go package name -> full relative ui/... paths
+	externalPkgs map[string]*types.Package
+	closeTypes   map[string][]string // full relative ui/... path -> sorted exported Close() type names
+}
+
+var cachedPublicUITypeIndex = sync.OnceValues(func() (*publicUITypeIndex, error) {
+	pkgIndex, err := loadPackages()
+	if err != nil {
+		return nil, err
+	}
+	fset := token.NewFileSet()
+	imp := newExportImporter(fset, pkgIndex.exports)
+
+	idx := &publicUITypeIndex{
+		byPath:       map[string]*types.Package{},
+		byName:       map[string][]string{},
+		externalPkgs: map[string]*types.Package{},
+		closeTypes:   map[string][]string{},
+	}
+
+	for _, p := range pkgIndex.packages {
+		if p.Export == "" {
+			continue
+		}
+		if rel, local := strings.CutPrefix(p.ImportPath, modulePath+"/"); local && strings.HasPrefix(rel, "ui/") {
+			tp, err := imp.Import(p.ImportPath)
+			if err != nil {
+				return nil, fmt.Errorf("import %s: %w", p.ImportPath, err)
+			}
+			idx.byPath[rel] = tp
+			idx.byName[tp.Name()] = append(idx.byName[tp.Name()], rel)
+			idx.closeTypes[rel] = collectPackageCloseTypes(tp)
+		}
+	}
+	for name := range idx.byName {
+		slices.Sort(idx.byName[name])
+	}
+
+	for alias, importPath := range map[string]string{
+		"ui":     "github.com/egoist/mygo/ui",
+		"editor": "github.com/egoist/mygo/ui/editor",
+	} {
+		if pkgIndex.exports[importPath] != "" {
+			if tp, err := imp.Import(importPath); err == nil {
+				idx.externalPkgs[alias] = tp
+			}
+		}
+	}
+	return idx, nil
+})
+
+func loadPublicUITypeIndex(t *testing.T) *publicUITypeIndex {
+	t.Helper()
+	idx, err := cachedPublicUITypeIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return idx
+}
+
+func collectPackageCloseTypes(pkg *types.Package) []string {
+	var out []string
+	scope := pkg.Scope()
+	for _, name := range scope.Names() {
+		tn, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || !tn.Exported() || tn.IsAlias() {
+			continue
+		}
+		obj, _, _ := types.LookupFieldOrMethod(tn.Type(), true, pkg, "Close")
+		fn, ok := obj.(*types.Func)
+		if ok && fn.Exported() && fn.Pkg() == pkg {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func lookupExportedMember(t types.Type, member string) (types.Object, bool) {
+	if t == nil || !ast.IsExported(member) {
+		return nil, false
+	}
+	base := types.Unalias(t)
+	if ptr, ok := base.(*types.Pointer); ok {
+		base = types.Unalias(ptr.Elem())
+	}
+	obj, _, _ := types.LookupFieldOrMethod(base, true, nil, member)
+	if obj == nil || !obj.Exported() {
+		return nil, false
+	}
+	return obj, true
+}
+
+func lookupExportedStructField(t types.Type, field string) (types.Object, bool) {
+	obj, ok := lookupExportedMember(t, field)
+	if !ok {
+		return nil, false
+	}
+	v, isVar := obj.(*types.Var)
+	if !isVar || !v.IsField() {
+		return nil, false
+	}
+	return v, true
+}
+
+var (
+	agentGuideWildcardSym   = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9_]*\.[A-Z][A-Za-z0-9_]*\*`)
+	agentGuideImportPath    = regexp.MustCompile(`^[a-z0-9.-]+/[A-Za-z0-9_./-]+$`)
+	agentGuideRelFilePath   = regexp.MustCompile(`^(?:\./|\.\./)?(?:ui|docs|cmd|scripts|references|components)/[A-Za-z0-9_./-]+$`)
+	agentGuideBareFilename  = regexp.MustCompile(`^[A-Za-z0-9_.-]+\.(?:md|go|json|yaml|yml|sh|py)$`)
+	agentGuideURLSpan       = regexp.MustCompile(`^(?:https?|mailto):[^\s]+$`)
+	agentGuideFallbackQual  = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*(?:\[[^\]]+\])?(?:\.[A-Z][A-Za-z0-9_]*(?:\[[^\]]+\])?)*)`)
+	agentGuideFallbackType  = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([A-Z][A-Za-z0-9_]*)(?:\[[^\]]+\])?\.([A-Z][A-Za-z0-9_]*(?:\[[^\]]+\])?(?:\.[A-Z][A-Za-z0-9_]*(?:\[[^\]]+\])?)*)`)
+	agentGuideDotsArg       = regexp.MustCompile(`([,(]\s*)\.\.\.(\s*[,)])`)
+	agentGuideDotsBraceTail = regexp.MustCompile(`,\s*\.\.\.\s*\}`)
+	agentGuideDotsBraceOnly = regexp.MustCompile(`\{\s*\.\.\.\s*\}`)
+)
+
+var stdlibOrLocalQualifiers = map[string]bool{
+	"time": true, "context": true, "image": true, "color": true, "io": true,
+	"os": true, "fmt": true, "strings": true, "slices": true, "math": true,
+	"errors": true, "sync": true, "unicode": true, "utf8": true,
+	// Conventional local variable names in concise Go call/field snippets.
+	"c": true, "o": true, "s": true, "w": true, "m": true, "p": true, "v": true,
+	"r": true, "d": true, "el": true, "ev": true, "tok": true, "app": true,
+	"req": true, "res": true, "ctx": true, "cfg": true, "opt": true, "opts": true,
+	"btn": true, "row": true, "col": true, "item": true, "node": true, "tab": true,
+	"doc": true, "buf": true, "state": true, "scope": true, "view": true, "win": true,
+	"window": true, "panel": true, "field": true, "model": true,
+}
+
+func isNonGoCodeSpan(span string) bool {
+	if span == "" {
+		return true
+	}
+	if strings.HasPrefix(span, "#") {
+		return true
+	}
+	if !strings.ContainsAny(span, " \t\n") {
+		if agentGuideURLSpan.MatchString(span) ||
+			agentGuideImportPath.MatchString(span) ||
+			agentGuideRelFilePath.MatchString(span) ||
+			agentGuideBareFilename.MatchString(span) {
+			return true
+		}
+		if m := agentGuideFormCodePattern.FindString(span); m == span {
+			return true
+		}
+	}
+	// Plain shortcut / trigger tokens containing no selector and no composite literal.
+	if !strings.ContainsAny(span, ".{}") {
+		return true
+	}
+	return false
+}
+
+type symbolChecker struct {
+	idx           *publicUITypeIndex
+	claimedPaths  []string
+	claimedPkgs   []*types.Package
+	claimedByName map[string][]*types.Package
+	seenErr       map[string]bool
+	errs          []string
+}
+
+func checkAgentGuideSymbols(body string, claimedPackages []string, idx *publicUITypeIndex) []string {
+	sc := &symbolChecker{
+		idx:           idx,
+		claimedPaths:  claimedPackages,
+		claimedByName: map[string][]*types.Package{},
+		seenErr:       map[string]bool{},
+	}
+	for _, pkgPath := range claimedPackages {
+		if pkg := idx.byPath[pkgPath]; pkg != nil {
+			sc.claimedPkgs = append(sc.claimedPkgs, pkg)
+			sc.claimedByName[pkg.Name()] = append(sc.claimedByName[pkg.Name()], pkg)
+		}
+	}
+
+	for _, rawSpan := range extractInlineCodeSpans(body) {
+		span := strings.TrimSpace(rawSpan)
+		if isNonGoCodeSpan(span) {
+			continue
+		}
+		if match := agentGuideWildcardSym.FindString(span); match != "" {
+			sc.addErr(fmt.Sprintf("wildcard symbol reference %q is forbidden; name exact exported symbols", match))
+			continue
+		}
+		sc.checkSpan(span)
+	}
+	return sc.errs
+}
+
+func (sc *symbolChecker) addErr(msg string) {
+	if !sc.seenErr[msg] {
+		sc.seenErr[msg] = true
+		sc.errs = append(sc.errs, msg)
+	}
+}
+
+func normalizePlaceholderDots(span string) string {
+	s := span
+	for {
+		next := agentGuideDotsArg.ReplaceAllString(s, "${1}_${2}")
+		if next == s {
+			break
+		}
+		s = next
+	}
+	s = agentGuideDotsBraceTail.ReplaceAllString(s, "}")
+	s = agentGuideDotsBraceOnly.ReplaceAllString(s, "{}")
+	return s
+}
+
+func (sc *symbolChecker) checkSpan(span string) {
+	normalized := normalizePlaceholderDots(span)
+
+	if expr, err := parser.ParseExpr(normalized); err == nil {
+		sc.validateExpr(span, expr)
+		return
+	}
+
+	// Support single Go statements like `*confirmed = true` or assignments.
+	fset := token.NewFileSet()
+	if file, err := parser.ParseFile(fset, "", "package p\nfunc _() {\n"+normalized+"\n}\n", 0); err == nil {
+		if fn, ok := file.Decls[0].(*ast.FuncDecl); ok && fn.Body != nil {
+			for _, stmt := range fn.Body.List {
+				sc.validateNode(span, stmt)
+			}
+			return
+		}
+	}
+
+	// Fallback for non-expression fragments (e.g. GoDoc signature fragments):
+	// resolve any qualified or unqualified symbol chains via go/types.
+	sc.checkFallbackDottedChains(span, normalized)
+}
+
+func (sc *symbolChecker) validateNode(span string, node ast.Node) {
+	if node == nil {
+		return
+	}
+	switch n := node.(type) {
+	case ast.Expr:
+		sc.validateExpr(span, n)
+	case *ast.ExprStmt:
+		sc.validateExpr(span, n.X)
+	case *ast.AssignStmt:
+		for _, lhs := range n.Lhs {
+			sc.validateExpr(span, lhs)
+		}
+		for _, rhs := range n.Rhs {
+			sc.validateExpr(span, rhs)
+		}
+	default:
+		ast.Inspect(node, func(child ast.Node) bool {
+			if child == node {
+				return true
+			}
+			if expr, ok := child.(ast.Expr); ok {
+				sc.validateExpr(span, expr)
+				return false
+			}
+			return true
+		})
+	}
+}
+
+func (sc *symbolChecker) validateExpr(span string, expr ast.Expr) {
+	if expr == nil {
+		return
+	}
+	switch e := expr.(type) {
+	case *ast.ParenExpr:
+		sc.validateExpr(span, e.X)
+	case *ast.StarExpr:
+		sc.validateExpr(span, e.X)
+	case *ast.UnaryExpr:
+		sc.validateExpr(span, e.X)
+	case *ast.BinaryExpr:
+		sc.validateExpr(span, e.X)
+		sc.validateExpr(span, e.Y)
+	case *ast.CallExpr:
+		sc.validateExpr(span, e.Fun)
+		for _, arg := range e.Args {
+			sc.validateExpr(span, arg)
+		}
+	case *ast.IndexExpr:
+		sc.validateExpr(span, e.X)
+		sc.validateExpr(span, e.Index)
+	case *ast.IndexListExpr:
+		sc.validateExpr(span, e.X)
+		for _, idx := range e.Indices {
+			sc.validateExpr(span, idx)
+		}
+	case *ast.ArrayType:
+		sc.validateExpr(span, e.Len)
+		sc.validateExpr(span, e.Elt)
+	case *ast.MapType:
+		sc.validateExpr(span, e.Key)
+		sc.validateExpr(span, e.Value)
+	case *ast.KeyValueExpr:
+		sc.validateExpr(span, e.Key)
+		sc.validateExpr(span, e.Value)
+	case *ast.CompositeLit:
+		litType := sc.resolveTypeExpr(span, e.Type)
+		isStruct := false
+		if litType != nil {
+			_, isStruct = types.Unalias(litType).Underlying().(*types.Struct)
+		}
+		for _, elt := range e.Elts {
+			if kv, ok := elt.(*ast.KeyValueExpr); ok && isStruct {
+				if keyIdent, ok := kv.Key.(*ast.Ident); ok {
+					if _, exists := lookupExportedStructField(litType, keyIdent.Name); !exists {
+						sc.addErr(fmt.Sprintf("in `%s`: %s has no exported struct field %q", span, types.TypeString(litType, nil), keyIdent.Name))
+					}
+				} else {
+					sc.validateExpr(span, kv.Key)
+				}
+				sc.validateExpr(span, kv.Value)
+				continue
+			}
+			sc.validateExpr(span, elt)
+		}
+	case *ast.SelectorExpr:
+		sc.validateSelectorChain(span, e)
+	}
+}
+
+func (sc *symbolChecker) resolveTypeExpr(span string, expr ast.Expr) types.Type {
+	if expr == nil {
+		return nil
+	}
+	switch e := expr.(type) {
+	case *ast.StarExpr:
+		return sc.resolveTypeExpr(span, e.X)
+	case *ast.IndexExpr:
+		sc.validateExpr(span, e.Index)
+		return sc.resolveTypeExpr(span, e.X)
+	case *ast.IndexListExpr:
+		for _, idx := range e.Indices {
+			sc.validateExpr(span, idx)
+		}
+		return sc.resolveTypeExpr(span, e.X)
+	case *ast.SelectorExpr:
+		obj, ok := sc.validateSelectorChain(span, e)
+		if !ok || obj == nil {
+			return nil
+		}
+		if tn, isType := obj.(*types.TypeName); isType {
+			return tn.Type()
+		}
+		return obj.Type()
+	case *ast.Ident:
+		if !ast.IsExported(e.Name) {
+			return nil
+		}
+		for _, pkg := range sc.claimedPkgs {
+			if obj := pkg.Scope().Lookup(e.Name); obj != nil {
+				if tn, ok := obj.(*types.TypeName); ok && tn.Exported() {
+					return tn.Type()
+				}
+			}
+		}
+		return nil
+	default:
+		sc.validateExpr(span, expr)
+		return nil
+	}
+}
+
+func (sc *symbolChecker) validateSelectorChain(span string, sel *ast.SelectorExpr) (types.Object, bool) {
+	var chain []string
+	var root ast.Expr = sel
+	for {
+		switch cur := root.(type) {
+		case *ast.SelectorExpr:
+			chain = append(chain, cur.Sel.Name)
+			root = cur.X
+		case *ast.IndexExpr:
+			sc.validateExpr(span, cur.Index)
+			root = cur.X
+		case *ast.IndexListExpr:
+			for _, idx := range cur.Indices {
+				sc.validateExpr(span, idx)
+			}
+			root = cur.X
+		case *ast.ParenExpr:
+			root = cur.X
+		default:
+			goto doneUnwind
+		}
+	}
+doneUnwind:
+	slices.Reverse(chain)
+
+	id, ok := root.(*ast.Ident)
+	if !ok {
+		sc.validateExpr(span, root)
+		return nil, true
+	}
+
+	return sc.resolveIdentChain(span, id.Name, chain)
+}
+
+var knownMyGoHostTypes = map[string]map[string]bool{
+	// github.com/egoist/mygo.Window is imported by host apps rather than ui/*.
+	"Window": {
+		"Update": true, "Close": true, "SetTitle": true, "Focus": true,
+		"Invalidate": true, "Clipboard": true,
+	},
+}
+
+func (sc *symbolChecker) resolveIdentChain(span, rootName string, chain []string) (types.Object, bool) {
+	if len(chain) == 0 {
+		return nil, true
+	}
+	if !ast.IsExported(rootName) {
+		// Lowercase qualifier: package name or local variable.
+		if !ast.IsExported(chain[0]) {
+			return nil, true
+		}
+		if matches := sc.claimedByName[rootName]; len(matches) == 1 {
+			return sc.resolveInPackage(span, matches[0], chain)
+		} else if len(matches) > 1 {
+			sc.addErr(fmt.Sprintf("in `%s`: ambiguous qualifier %q across claimed packages", span, rootName))
+			return nil, false
+		}
+		if paths := sc.idx.byName[rootName]; len(paths) == 1 {
+			return sc.resolveInPackage(span, sc.idx.byPath[paths[0]], chain)
+		} else if len(paths) > 1 {
+			sc.addErr(fmt.Sprintf("in `%s`: ambiguous package qualifier %q matches %v", span, rootName, paths))
+			return nil, false
+		}
+		if extPkg := sc.idx.externalPkgs[rootName]; extPkg != nil {
+			return sc.resolveInPackage(span, extPkg, chain)
+		}
+		if stdlibOrLocalQualifiers[rootName] {
+			return nil, true
+		}
+		sc.addErr(fmt.Sprintf("in `%s`: unknown qualifier %q in %s.%s", span, rootName, rootName, strings.Join(chain, ".")))
+		return nil, false
+	}
+
+	// Uppercase root: unqualified exported Type.Member in claimed packages or external MyGo ui package.
+	var candidates []*types.Package
+	for _, pkg := range sc.claimedPkgs {
+		if tn, ok := pkg.Scope().Lookup(rootName).(*types.TypeName); ok && tn.Exported() {
+			candidates = append(candidates, pkg)
+		}
+	}
+	if len(candidates) == 0 {
+		if methods, ok := knownMyGoHostTypes[rootName]; ok && len(chain) == 1 && methods[chain[0]] {
+			return nil, true
+		}
+		if uiPkg := sc.idx.externalPkgs["ui"]; uiPkg != nil {
+			if tn, ok := uiPkg.Scope().Lookup(rootName).(*types.TypeName); ok && tn.Exported() {
+				candidates = append(candidates, uiPkg)
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		sc.addErr(fmt.Sprintf("in `%s`: unqualified %s.%s refers to type %q not declared in claimed packages %v",
+			span, rootName, strings.Join(chain, "."), rootName, sc.claimedPaths))
+		return nil, false
+	}
+
+	var lastErr string
+	for _, pkg := range candidates {
+		tn := pkg.Scope().Lookup(rootName).(*types.TypeName)
+		obj, errMsg := walkTypeMemberChain(pkg.Name()+"."+rootName, tn.Type(), chain)
+		if errMsg == "" {
+			return obj, true
+		}
+		lastErr = errMsg
+	}
+	sc.addErr(fmt.Sprintf("in `%s`: %s", span, lastErr))
+	return nil, false
+}
+
+func (sc *symbolChecker) resolveInPackage(span string, pkg *types.Package, chain []string) (types.Object, bool) {
+	sym := chain[0]
+	obj := pkg.Scope().Lookup(sym)
+	if obj == nil || !obj.Exported() {
+		sc.addErr(fmt.Sprintf("in `%s`: unknown exported symbol %s.%s in %s", span, pkg.Name(), sym, pkg.Path()))
+		return nil, false
+	}
+	if len(chain) == 1 {
+		return obj, true
+	}
+	tailObj, errMsg := walkTypeMemberChain(pkg.Name()+"."+sym, obj.Type(), chain[1:])
+	if errMsg != "" {
+		sc.addErr(fmt.Sprintf("in `%s`: %s", span, errMsg))
+		return nil, false
+	}
+	return tailObj, true
+}
+
+func walkTypeMemberChain(label string, start types.Type, members []string) (types.Object, string) {
+	curType := start
+	curLabel := label
+	var lastObj types.Object
+	for i, member := range members {
+		obj, ok := lookupExportedMember(curType, member)
+		if !ok {
+			return nil, fmt.Sprintf("%s has no exported method or field %q", curLabel, member)
+		}
+		lastObj = obj
+		if i+1 < len(members) {
+			if fn, isFunc := obj.(*types.Func); isFunc {
+				sig := fn.Type().(*types.Signature)
+				if sig.Results().Len() == 1 {
+					curType = sig.Results().At(0).Type()
+					curLabel = curLabel + "." + member + "()"
+					continue
+				}
+				return nil, fmt.Sprintf("method %s.%s cannot be chained with .%s", curLabel, member, members[i+1])
+			}
+			curType = obj.Type()
+			curLabel = curLabel + "." + member
+		}
+	}
+	return lastObj, ""
+}
+
+func (sc *symbolChecker) checkFallbackDottedChains(span, normalized string) {
+	covered := make([]bool, len(normalized))
+	for _, loc := range agentGuideFallbackQual.FindAllStringSubmatchIndex(normalized, -1) {
+		for i := loc[2]; i < loc[5]; i++ {
+			covered[i] = true
+		}
+		qual := normalized[loc[2]:loc[3]]
+		chain := splitSymbolChain(normalized[loc[4]:loc[5]])
+		sc.resolveIdentChain(span, qual, chain)
+	}
+	for _, loc := range agentGuideFallbackType.FindAllStringSubmatchIndex(normalized, -1) {
+		if loc[2] < len(covered) && covered[loc[2]] {
+			continue
+		}
+		typeName := normalized[loc[2]:loc[3]]
+		chain := splitSymbolChain(normalized[loc[4]:loc[5]])
+		sc.resolveIdentChain(span, typeName, chain)
+	}
+}
+
+func splitSymbolChain(raw string) []string {
+	parts := strings.Split(raw, ".")
+	for i, p := range parts {
+		if idx := strings.IndexByte(p, '['); idx >= 0 {
+			parts[i] = p[:idx]
+		}
+	}
+	return parts
+}
+
+func extractInlineCodeSpans(text string) []string {
+	var spans []string
+	for len(text) > 0 {
+		start := strings.IndexByte(text, '`')
+		if start < 0 {
+			break
+		}
+		n := 1
+		for start+n < len(text) && text[start+n] == '`' {
+			n++
+		}
+		rest := text[start+n:]
+		end := -1
+		for i := 0; i < len(rest); {
+			next := strings.IndexByte(rest[i:], '`')
+			if next < 0 {
+				break
+			}
+			i += next
+			length := 1
+			for i+length < len(rest) && rest[i+length] == '`' {
+				length++
+			}
+			if length == n {
+				end = i
+				break
+			}
+			i += length
+		}
+		if end < 0 {
+			text = rest
+			continue
+		}
+		spans = append(spans, rest[:end])
+		text = rest[end+n:]
+	}
+	return spans
+}
+
+// TestAgentGuidesSymbolValidation verifies type alias resolution, imported
+// selector chaining, keyed composite literal checking, and division-expression
+// checking via go/types + go/parser.ParseExpr.
+func TestAgentGuidesSymbolValidation(t *testing.T) {
+	idx := loadPublicUITypeIndex(t)
+
+	// Positive: type alias method, type alias field, alias composite literal, and nested keyed literal.
+	positiveCases := []struct {
+		name     string
+		packages []string
+		body     string
+	}{
+		{
+			name:     "type alias method chart.AreaChartState.Replace",
+			packages: []string{"ui/chart"},
+			body:     "Call `chart.AreaChartState.Replace` or `AreaChartState.Replace` with `chart.AreaChartSnapshot`.",
+		},
+		{
+			name:     "type alias struct fields and literal",
+			packages: []string{"ui/chart"},
+			body:     "Populate `chart.AreaChartSeries.Values`, `AreaChartPoint.Label`, and `chart.AreaChartSeries{ID: \"cpu\", Label: \"CPU\", Values: vals}`.",
+		},
+		{
+			name:     "valid keyed composite literal with nested struct",
+			packages: []string{"ui/button"},
+			body:     "Pass `button.Options{Style: button.Style{Variant: button.Primary}}` to `button.Button(c, \"Save\", button.Options{Style: button.Style{Variant: button.Primary}})`.",
+		},
+		{
+			name:     "imported field type chaining across packages",
+			packages: []string{"ui/helptip"},
+			body:     "Retain `helptip.Options.Scope` and call `helptip.Options.Scope.Close()`.",
+		},
+	}
+	for _, tc := range positiveCases {
+		t.Run("accept/"+tc.name, func(t *testing.T) {
+			if errs := checkAgentGuideSymbols(tc.body, tc.packages, idx); len(errs) != 0 {
+				t.Fatalf("unexpected symbol errors for valid %s: %v", tc.name, errs)
+			}
+		})
+	}
+
+	// Negative: imaginary keyed literal fields (bare and inside call), division expression, bad alias member, bad generic method.
+	negativeCases := []struct {
+		name      string
+		packages  []string
+		body      string
+		wantError string
+	}{
+		{
+			name:      "imaginary keyed composite literal field",
+			packages:  []string{"ui/button"},
+			body:      "Use `button.Options{Imaginary: true}`.",
+			wantError: `has no exported struct field "Imaginary"`,
+		},
+		{
+			name:      "imaginary keyed literal inside function call",
+			packages:  []string{"ui/button"},
+			body:      "Call `button.Button(c, \"Save\", button.Options{Imaginary: true})`.",
+			wantError: `has no exported struct field "Imaginary"`,
+		},
+		{
+			name:      "division expression containing slash is not skipped",
+			packages:  []string{"ui/button"},
+			body:      "Compute `button.Options.Style.Imaginary / 2`.",
+			wantError: `has no exported method or field "Imaginary"`,
+		},
+		{
+			name:      "imaginary field on type alias",
+			packages:  []string{"ui/chart"},
+			body:      "Read `chart.AreaChartSeries.NoSuchField`.",
+			wantError: `has no exported method or field "NoSuchField"`,
+		},
+		{
+			name:      "unknown generic method",
+			packages:  []string{"ui/helptip"},
+			body:      "Call `status.PreferenceField[bool].NoSuchMethod`.",
+			wantError: `has no exported method or field "NoSuchMethod"`,
+		},
+		{
+			name:      "wildcard symbol rejected",
+			packages:  []string{"ui/helptip"},
+			body:      "Use `helptip.Trigger*`.",
+			wantError: "wildcard symbol",
+		},
+		{
+			name:      "unknown package qualifier rejected",
+			packages:  []string{"ui/helptip"},
+			body:      "Use `boguspkg.TriggerClick`.",
+			wantError: `unknown qualifier "boguspkg"`,
+		},
+	}
+	for _, tc := range negativeCases {
+		t.Run("reject/"+tc.name, func(t *testing.T) {
+			errs := checkAgentGuideSymbols(tc.body, tc.packages, idx)
+			if !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, tc.wantError) }) {
+				t.Errorf("got errors %v, want substring %q", errs, tc.wantError)
+			}
+		})
+	}
+}

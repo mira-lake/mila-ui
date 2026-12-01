@@ -1,0 +1,305 @@
+package catalogref
+
+import (
+	"fmt"
+	"io/fs"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// GuideSlugPattern matches canonical lowercase kebab-case component guide slugs.
+var GuideSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// GuideMeta holds the validated YAML frontmatter of one component guide.
+type GuideMeta struct {
+	Packages []string
+	Extended bool
+}
+
+// ParseGuide strictly parses a component guide's YAML frontmatter and returns
+// its metadata plus the trimmed English Markdown body (without frontmatter).
+// Both flow lists (packages: ["ui/a", "ui/b"]) and YAML block lists beneath
+// packages: are supported; empty items, malformed quotes, duplicate/unknown
+// keys, invalid package paths, CRLF line endings, and empty bodies are rejected.
+func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
+	if !GuideSlugPattern.MatchString(slug) {
+		return GuideMeta{}, "", fmt.Errorf("invalid guide slug %q", slug)
+	}
+	if !utf8.Valid(data) {
+		return GuideMeta{}, "", fmt.Errorf("guide %q is not valid UTF-8", slug)
+	}
+	raw := string(data)
+	if strings.ContainsRune(raw, '\r') {
+		return GuideMeta{}, "", fmt.Errorf("guide %q must use LF line endings", slug)
+	}
+	if !strings.HasPrefix(raw, "---\n") {
+		return GuideMeta{}, "", fmt.Errorf("guide %q is missing YAML frontmatter", slug)
+	}
+	rest := raw[len("---\n"):]
+	end := strings.Index(rest, "\n---\n")
+	if end < 0 {
+		return GuideMeta{}, "", fmt.Errorf("guide %q has unterminated YAML frontmatter", slug)
+	}
+	header := rest[:end]
+	body := strings.TrimSpace(rest[end+len("\n---\n"):])
+	if body == "" {
+		return GuideMeta{}, "", fmt.Errorf("guide %q has an empty body", slug)
+	}
+
+	var meta GuideMeta
+	var sawPackages, sawExtended bool
+	lines := strings.Split(header, "\n")
+	for i := 0; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		key, val, ok := strings.Cut(trimmed, ":")
+		if !ok {
+			return GuideMeta{}, "", fmt.Errorf("guide %q has invalid frontmatter line %q", slug, trimmed)
+		}
+		key = strings.TrimSpace(key)
+		val = strings.TrimSpace(val)
+		switch key {
+		case "packages":
+			if sawPackages {
+				return GuideMeta{}, "", fmt.Errorf("guide %q declares duplicate packages frontmatter", slug)
+			}
+			sawPackages = true
+			if val == "" {
+				for i+1 < len(lines) {
+					nextLine := lines[i+1]
+					nextTrimmed := strings.TrimSpace(nextLine)
+					if nextTrimmed == "" {
+						break
+					}
+					if nextTrimmed != "-" && !strings.HasPrefix(nextTrimmed, "- ") {
+						break
+					}
+					i++
+					rawItem := ""
+					if len(nextTrimmed) > 1 {
+						rawItem = strings.TrimSpace(nextTrimmed[1:])
+					}
+					item, err := parseYAMLScalar(rawItem)
+					if err != nil {
+						return GuideMeta{}, "", fmt.Errorf("guide %q frontmatter packages: %w", slug, err)
+					}
+					meta.Packages = append(meta.Packages, item)
+				}
+			} else {
+				pkgs, err := parseYAMLFlowList(val)
+				if err != nil {
+					return GuideMeta{}, "", fmt.Errorf("guide %q frontmatter packages: %w", slug, err)
+				}
+				meta.Packages = pkgs
+			}
+		case "extended":
+			if sawExtended {
+				return GuideMeta{}, "", fmt.Errorf("guide %q declares duplicate extended frontmatter", slug)
+			}
+			sawExtended = true
+			switch val {
+			case "true":
+				meta.Extended = true
+			case "false":
+				meta.Extended = false
+			default:
+				return GuideMeta{}, "", fmt.Errorf("guide %q frontmatter extended must be true or false", slug)
+			}
+		default:
+			return GuideMeta{}, "", fmt.Errorf("guide %q has unknown frontmatter key %q", slug, key)
+		}
+	}
+
+	if !sawPackages || len(meta.Packages) == 0 {
+		return GuideMeta{}, "", fmt.Errorf("guide %q frontmatter must list at least one public package", slug)
+	}
+	seen := make(map[string]bool, len(meta.Packages))
+	for _, pkg := range meta.Packages {
+		clean := path.Clean(pkg)
+		if clean != pkg || !fs.ValidPath(pkg) || pkg == "ui" || !strings.HasPrefix(pkg, "ui/") {
+			return GuideMeta{}, "", fmt.Errorf("guide %q has invalid package %q", slug, pkg)
+		}
+		if seen[pkg] {
+			return GuideMeta{}, "", fmt.Errorf("guide %q repeats package %q", slug, pkg)
+		}
+		seen[pkg] = true
+	}
+	return meta, body, nil
+}
+
+func parseYAMLFlowList(raw string) ([]string, error) {
+	if !strings.HasPrefix(raw, "[") || !strings.HasSuffix(raw, "]") {
+		return nil, fmt.Errorf("expected a list like [\"ui/button\"]")
+	}
+	inner := strings.TrimSpace(raw[1 : len(raw)-1])
+	if inner == "" {
+		return nil, fmt.Errorf("package list cannot be empty")
+	}
+	parts := strings.Split(inner, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		item, err := parseYAMLScalar(strings.TrimSpace(part))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func parseYAMLScalar(raw string) (string, error) {
+	if raw == "" {
+		return "", fmt.Errorf("empty list entry")
+	}
+	first := raw[0]
+	last := raw[len(raw)-1]
+	if first == '"' || first == '\'' || last == '"' || last == '\'' {
+		if len(raw) < 2 || first != last {
+			return "", fmt.Errorf("malformed quotes in %q", raw)
+		}
+		inner := raw[1 : len(raw)-1]
+		if strings.ContainsRune(inner, rune(first)) {
+			return "", fmt.Errorf("unexpected quote inside %q", raw)
+		}
+		raw = strings.TrimSpace(inner)
+	}
+	if raw == "" {
+		return "", fmt.Errorf("empty list entry")
+	}
+	if strings.ContainsAny(raw, " \t\"'[]") {
+		return "", fmt.Errorf("invalid scalar %q", raw)
+	}
+	return raw, nil
+}
+
+// CanonicalGuidePackages is the single authoritative mapping from every
+// canonical component guide slug to its claimed public ui/... packages.
+var CanonicalGuidePackages = map[string][]string{
+	"action-cluster":       {"ui/actioncluster"},
+	"annotation":           {"ui/annotation"},
+	"area-chart":           {"ui/chart"},
+	"badge":                {"ui/badge"},
+	"bar-chart":            {"ui/chart"},
+	"breadcrumb":           {"ui/breadcrumb"},
+	"button":               {"ui/button"},
+	"calendar":             {"ui/calendar"},
+	"checkbox":             {"ui/checkbox"},
+	"checkbox-cards":       {"ui/checkboxcard"},
+	"checklist":            {"ui/checklist"},
+	"code-block":           {"ui/codeblock"},
+	"code-editor":          {"ui/codeeditor"},
+	"color-picker":         {"ui/colorpicker"},
+	"command-palette":      {"ui/commandpalette"},
+	"compare":              {"ui/compare"},
+	"composer":             {"ui/composer"},
+	"context-meter":        {"ui/meter"},
+	"date-reel":            {"ui/calendar"},
+	"descriptions":         {"ui/descriptions"},
+	"design-foundation":    {"ui/theme"},
+	"dialog":               {"ui/surface"},
+	"diff-stats":           {"ui/diffviewer"},
+	"diff-viewer":          {"ui/diffviewer"},
+	"divider":              {"ui/divider"},
+	"drawer":               {"ui/surface"},
+	"dropzone":             {"ui/dropzone"},
+	"editable-text":        {"ui/editabletext"},
+	"env-editor":           {"ui/enveditor"},
+	"expandable-card":      {"ui/card"},
+	"expandable-text":      {"ui/expandabletext"},
+	"file-tree":            {"ui/filetree"},
+	"filter":               {"ui/filter"},
+	"floating-panel":       {"ui/floatingpanel"},
+	"gauge":                {"ui/gauge"},
+	"heatmap":              {"ui/heatmap"},
+	"helptip":              {"ui/helptip"},
+	"hover-card":           {"ui/hovercard"},
+	"icon-picker":          {"ui/iconpicker"},
+	"icons":                {"ui/icons", "ui/icons/brands"},
+	"image-viewer":         {"ui/imageviewer"},
+	"inline-edit":          {"ui/inlineedit"},
+	"input":                {"ui/input"},
+	"keybindings-settings": {"ui/shortcut", "ui/settings"},
+	"line-chart":           {"ui/chart"},
+	"link":                 {"ui/link"},
+	"list":                 {"ui/list"},
+	"machine-view":         {"ui/machineview"},
+	"markdown":             {"ui/markdown"},
+	"menu":                 {"ui/menu"},
+	"menubar":              {"ui/menubar"},
+	"message-nav":          {"ui/messagenav"},
+	"model-selector":       {"ui/composer", "ui/slider"},
+	"notification":         {"ui/notification"},
+	"notification-center":  {"ui/notificationcenter"},
+	"page-transition":      {"ui/pagetransition"},
+	"panel-reveal":         {"ui/motion"},
+	"path-picker":          {"ui/pathpicker"},
+	"picker":               {"ui/picker"},
+	"pie-chart":            {"ui/chart"},
+	"progress-ring":        {"ui/progressring"},
+	"project-navigation":   {"ui/sidebar", "ui/hovercard", "ui/status"},
+	"quota-pool":           {"ui/quotapool"},
+	"radio-cards":          {"ui/radiocard"},
+	"recorder":             {"ui/recorder"},
+	"reorder-list":         {"ui/reorderlist"},
+	"scroll-progress":      {"ui/scrollprogress"},
+	"search-results":       {"ui/searchresults"},
+	"segmented":            {"ui/segmented"},
+	"selection-bar":        {"ui/selectionbar"},
+	"send-button":          {"ui/button"},
+	"session-status":       {"ui/status"},
+	"settings":             {"ui/settings"},
+	"shortcut":             {"ui/shortcut"},
+	"sidebar":              {"ui/sidebar"},
+	"skeleton":             {"ui/skeleton"},
+	"slider":               {"ui/slider"},
+	"sparkline":            {"ui/chart"},
+	"speech-bubble":        {"ui/speechbubble"},
+	"spinner":              {"ui/spinner"},
+	"split":                {"ui/split"},
+	"spoiler":              {"ui/spoiler"},
+	"status-bar":           {"ui/status"},
+	"status-indicator":     {"ui/status"},
+	"stepper":              {"ui/stepper"},
+	"surface":              {"ui/surface"},
+	"table":                {"ui/table"},
+	"table-of-contents":    {"ui/tableofcontents"},
+	"tabs":                 {"ui/tabs"},
+	"tag":                  {"ui/tag"},
+	"tag-input":            {"ui/taginput"},
+	"task-card":            {"ui/taskcard"},
+	"task-monitor":         {"ui/taskmonitor"},
+	"terrain":              {"ui/terrain"},
+	"text-diff":            {"ui/textdiff"},
+	"text-motion":          {"ui/motion"},
+	"textarea":             {"ui/textarea"},
+	"thread-info":          {"ui/card", "ui/list"},
+	"timer":                {"ui/timer"},
+	"toggle":               {"ui/toggle"},
+	"toggle-group":         {"ui/button"},
+	"tool-call":            {"ui/card"},
+	"toolbar":              {"ui/toolbar"},
+	"tree-table":           {"ui/treetable"},
+	"turn-changes":         {"ui/diffviewer"},
+	"usage-meter":          {"ui/meter"},
+	"working":              {"ui/working"},
+}
+
+// CanonicalPackagesFor returns a sorted copy of the canonical package paths for
+// slug, or nil if slug is not in the canonical taxonomy.
+func CanonicalPackagesFor(slug string) []string {
+	pkgs, ok := CanonicalGuidePackages[slug]
+	if !ok {
+		return nil
+	}
+	out := slices.Clone(pkgs)
+	slices.Sort(out)
+	return out
+}

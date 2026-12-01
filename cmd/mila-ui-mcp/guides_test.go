@@ -217,11 +217,18 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 		t.Fatalf("markdown edit did not invalidate cache: %+v", updated)
 	}
 
-	// Malformed frontmatter returns a clean tool error for both slug and package queries.
+	// Malformed frontmatter fails affected targets (dialog / Dialog-01 / ui/surface)
+	// without breaking unrelated packages (ui/list / ui/card / thread-info).
 	source.MapFS[componentGuidesDir+"/dialog.md"].Data = []byte("missing frontmatter\n")
 	for _, target := range []string{"Dialog-01", "dialog", "ui/surface"} {
 		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, target)); !res.IsError {
 			t.Errorf("malformed guide should fail for %q, got %+v", target, res)
 		}
+	}
+	if unaffected := decodeGuide("ui/list"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "thread-info" {
+		t.Fatalf("unrelated package ui/list should stay healthy when dialog.md is malformed: %+v", unaffected)
+	}
+	if unaffected := decodeGuide("Drawer-01"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "drawer" {
+		t.Fatalf("unrelated form Drawer-01 should stay healthy when dialog.md is malformed: %+v", unaffected)
 	}
 }

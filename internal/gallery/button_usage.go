@@ -10,17 +10,18 @@ func buttonCode(id string, lang ...string) string {
 `
 	switch id {
 	case "faces":
-		return base + fmt.Sprintf(`for i, action := range []struct {
-    label string
+		return base + fmt.Sprintf(`for _, action := range []struct {
+    key     string
+    label   string
     variant button.Variant
-    run func()
+    run     func()
 }{
-    {%q, button.Primary, save},
-    {%q, button.Neutral, cancel},
-    {%q, button.Quiet, deferAction},
-    {%q, button.Danger, remove},
+    {"variant-primary", %q, button.Primary, save},
+    {"variant-neutral", %q, button.Neutral, cancel},
+    {"variant-quiet", %q, button.Quiet, deferAction},
+    {"variant-danger", %q, button.Danger, remove},
 } {
-    c.Key(i)
+    c.Key(action.key)
     button.Button(c, action.label, button.Options{
         Style: button.Style{Variant: action.variant, Disabled: disabled},
     }).OnClick(action.run)
@@ -31,10 +32,10 @@ func buttonCode(id string, lang ...string) string {
 			galleryText(language, "renderButtonFaces04"),
 		)
 	case "sizes":
-		return fmt.Sprintf(`for i, item := range []struct { label string; size button.Size }{
-    {%q, button.Small}, {%q, button.Medium}, {%q, button.Large},
+		return fmt.Sprintf(`for _, item := range []struct { key, label string; size button.Size }{
+    {"size-small", %q, button.Small}, {"size-medium", %q, button.Medium}, {"size-large", %q, button.Large},
 } {
-    c.Key(i)
+    c.Key(item.key)
     button.Button(c, item.label, button.Options{
         Style: button.Style{Size: item.size},
     }).OnClick(run)

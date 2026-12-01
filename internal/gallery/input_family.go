@@ -145,7 +145,6 @@ func inputOptions(id string, d *inputExample, lang ...string) input.Options {
 func (s *State) inputDetail(kind string) documentDetail {
 	specs := inputSpecs(kind, s.locale)
 	stages := make([]documentStage, 0, len(specs))
-	var codeParts []string
 	states := &s.InputFamily.Examples
 	if s.Browser.ModuleStageOnly {
 		states = &s.InputFamily.Modules
@@ -154,7 +153,7 @@ func (s *State) inputDetail(kind string) documentDetail {
 	if kind == "textarea-fixed" || kind == "textarea-auto" {
 		previewWidth = 560
 	}
-	for i, spec := range specs {
+	for _, spec := range specs {
 		spec := spec
 		d := inputExampleState(states, spec.ID)
 		stage := documentStage{
@@ -190,20 +189,52 @@ func (s *State) inputDetail(kind string) documentDetail {
 			}
 		}
 		stages = append(stages, stage)
-		if !s.Browser.ModuleStageOnly {
-			snippet := inputCode(spec.ID, d, s.locale)
-			if len(specs) > 1 {
-				if i > 0 {
-					snippet = strings.TrimPrefix(snippet, "// value and flags belong to the retained host model.\n")
-					snippet = strings.TrimPrefix(snippet, "// Initialize once outside the view: code := input.NewCodeInput(6).\n")
-				}
-				codeParts = append(codeParts, "// "+spec.Title+"\n"+snippet)
-			} else {
-				codeParts = append(codeParts, snippet)
-			}
-		}
 	}
-	return documentDetail{Stages: stages, Code: strings.Join(codeParts, "\n\n")}
+	locale := s.locale
+	return documentDetail{
+		Stages: stages,
+		BuildCode: func() string {
+			var parts []string
+			for i, spec := range specs {
+				d := inputExampleState(&s.InputFamily.Examples, spec.ID)
+				snippet := inputCode(spec.ID, d, locale)
+				if len(specs) > 1 {
+					if i > 0 {
+						snippet = strings.TrimPrefix(snippet, "// value and flags belong to the retained host model.\n")
+					}
+					if varName := mergedInputVarName(spec.ID); varName != "" {
+						snippet = strings.ReplaceAll(snippet, "&value", "&"+varName)
+					}
+					parts = append(parts, "// "+spec.Title+"\n"+snippet)
+				} else {
+					parts = append(parts, snippet)
+				}
+			}
+			return strings.Join(parts, "\n\n")
+		},
+	}
+}
+
+func mergedInputVarName(id string) string {
+	var b strings.Builder
+	upper := false
+	for _, r := range id {
+		if r == '-' || r == '_' {
+			upper = true
+			continue
+		}
+		if upper {
+			if r >= 'a' && r <= 'z' {
+				r -= 'a' - 'A'
+			}
+			upper = false
+		}
+		b.WriteRune(r)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return b.String() + "Value"
 }
 
 func inputProvinces(language string) []string {

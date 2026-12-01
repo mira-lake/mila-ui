@@ -29,8 +29,20 @@ type documentStage struct {
 }
 
 type documentDetail struct {
-	Stages []documentStage
-	Code   string // single page-level Go usage example; empty string for zero-code pages
+	Stages    []documentStage
+	Code      string        // single page-level Go usage example; empty string for zero-code pages
+	BuildCode func() string // optional lazy Go snippet builder; used on expand/copy/export only
+}
+
+func (d documentDetail) hasCode() bool {
+	return d.BuildCode != nil || d.Code != ""
+}
+
+func (d documentDetail) resolveCode() string {
+	if d.BuildCode != nil {
+		return d.BuildCode()
+	}
+	return d.Code
 }
 
 type documentReadingSection struct {
@@ -543,7 +555,7 @@ func (s *State) browserDocument(c *ui.Context, width float32, detail documentDet
 			if isReading {
 				s.renderReadingFooter(c, entry)
 			} else {
-				s.renderDocumentFooter(c, entry, detail.Code)
+				s.renderDocumentFooter(c, entry, detail)
 			}
 		})
 	})
@@ -964,8 +976,14 @@ func (s *State) renderDocumentFooterRow(c *ui.Context, spec documentFooterRowSpe
 	tok := theme.TokensOf(c)
 	collapsed := d.collapsed(spec.ID)
 	copyKey := spec.CopyLabelKey
-	if spec.CopyPayload != nil && d.copyID == spec.ID && d.copyTarget == spec.CopyTarget && d.copyResultKey != "" {
-		copyKey = d.copyResultKey
+	if spec.CopyPayload != nil && d.copyID == spec.ID && d.copyResultKey != "" {
+		currentTarget := spec.CopyTarget
+		if currentTarget == "" {
+			currentTarget = spec.CopyPayload()
+		}
+		if d.copyTarget == currentTarget {
+			copyKey = d.copyResultKey
+		}
 	}
 	ui.Column(c.Key("footer-row:" + spec.ID)).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		ui.Row(c.Key("header:" + spec.ID)).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
@@ -993,10 +1011,14 @@ func (s *State) renderDocumentFooterRow(c *ui.Context, spec documentFooterRowSpe
 					Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": copyText, "example": spec.ExampleLabel})).
 					OnClick(func() {
 						payload := spec.CopyPayload()
+						target := spec.CopyTarget
+						if target == "" {
+							target = payload
+						}
 						d.copyAttempt++
 						s.Browser.copyEpoch++
 						attempt, epoch := d.copyAttempt, s.Browser.copyEpoch
-						d.copyID, d.copyTarget, d.copyResultKey = spec.ID, spec.CopyTarget, ""
+						d.copyID, d.copyTarget, d.copyResultKey = spec.ID, target, ""
 						c.WriteClipboardThen(payload, func(err error) {
 							if d.copyAttempt != attempt || s.Browser.copyEpoch != epoch {
 								return
@@ -1031,9 +1053,6 @@ func (s *State) renderDocumentFooterRow(c *ui.Context, spec documentFooterRowSpe
 }
 
 func (s *State) renderAgentGuideRow(c *ui.Context, entry CatalogEntry) {
-	// While collapsed, perform only an O(1) embedded-guide lookup with zero
-	// Markdown parsing and zero header string construction.
-	_, _ = lookupAgentGuide(entry.Guide)
 	d := s.documentState()
 	tok := theme.TokensOf(c)
 	title := galleryText(c.Locale(), "documentAgentGuideTitle")
@@ -1071,9 +1090,9 @@ func (s *State) renderAgentGuideRow(c *ui.Context, entry CatalogEntry) {
 	})
 }
 
-func (s *State) renderDocumentFooter(c *ui.Context, entry CatalogEntry, code string) {
+func (s *State) renderDocumentFooter(c *ui.Context, entry CatalogEntry, detail documentDetail) {
 	if s.Browser.captureExampleCode != nil {
-		if code != "" {
+		if code := detail.resolveCode(); code != "" {
 			s.Browser.captureExampleCode(code)
 		}
 		return
@@ -1084,7 +1103,7 @@ func (s *State) renderDocumentFooter(c *ui.Context, entry CatalogEntry, code str
 		s.renderAgentGuideRow(c, entry)
 		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
 		exampleLabel := entry.Code + " · Go"
-		if code != "" {
+		if detail.hasCode() {
 			s.renderDocumentFooterRow(c, documentFooterRowSpec{
 				ID:             "go-code",
 				Title:          "Go",
@@ -1092,9 +1111,9 @@ func (s *State) renderDocumentFooter(c *ui.Context, entry CatalogEntry, code str
 				CopyLabelKey:   "documentCodeCopy",
 				ExpandLabelKey: "documentCode01",
 				CollapseKey:    "documentCode02",
-				CopyTarget:     code,
-				CopyPayload:    func() string { return code },
+				CopyPayload:    detail.resolveCode,
 				ExpandedBody: func(c *ui.Context) {
+					code := detail.resolveCode()
 					ui.Column(c.Key("go-code-body")).FillWidth().MinWidth(0).Gap(12).Children(func() {
 						s.renderSyntaxSnippet(c, "go-code", code)
 						s.documentLink(c, entry)
