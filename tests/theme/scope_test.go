@@ -292,9 +292,16 @@ func TestUnadoptedTokensOfPassCacheAndInvalidation(t *testing.T) {
 				t.Fatalf("mid-pass dark cached lookup allocated %v", n)
 			}
 
-			c.SetTheme(light)
-			if got := theme.TokensOf(c); got != theme.TokensFor(light) {
-				t.Fatal("mid-pass SetTheme(light) returned stale tokens")
+			gotLight := theme.TokensFor(light)
+			for range 8 {
+				c.SetTheme(light)
+				if got := theme.TokensOf(c); got != gotLight {
+					t.Fatal("alternating unadopted light theme returned stale tokens")
+				}
+				c.SetTheme(dark)
+				if got := theme.TokensOf(c); got != gotDark {
+					t.Fatal("alternating unadopted dark theme returned stale tokens")
+				}
 			}
 
 			// Mutating an owned *ui.Theme in place and calling SetTheme with the
@@ -330,6 +337,34 @@ func TestUnadoptedTokensOfPassCacheAndInvalidation(t *testing.T) {
 	custom.Text = ui.RGB(18, 28, 38)
 	custom.Surface = ui.RGB(230, 236, 240)
 	tt.Frame()
+}
+
+func BenchmarkAlternatingUnadoptedThemes(b *testing.B) {
+	light, dark := theme.Theme(false), theme.Theme(true)
+	for _, tc := range []struct {
+		name    string
+		resolve func(*ui.Context) theme.Tokens
+	}{
+		{"pass-cache", theme.TokensOf},
+		{"resolve-directly", func(c *ui.Context) theme.Tokens { return theme.TokensFor(c.Theme()) }},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			ran := false
+			ui.NewTester(func(c *ui.Context) {
+				if ran {
+					return
+				}
+				ran = true
+				for b.Loop() {
+					c.SetTheme(light)
+					_ = tc.resolve(c)
+					c.SetTheme(dark)
+					_ = tc.resolve(c)
+				}
+			}, 120, 80)
+		})
+	}
 }
 
 func TestApplyInteractiveInNilContext(t *testing.T) {

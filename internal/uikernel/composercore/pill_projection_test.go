@@ -1,6 +1,11 @@
 package composercore
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
 
 func TestProjectInlinePillsAdjacentAndForcedOuterGaps(t *testing.T) {
 	// Case 1: Space-separated pills + CJK prose get inner NBSP padding only (no duplicate spaces).
@@ -153,5 +158,43 @@ func TestDecodeDisplayEditScenarios(t *testing.T) {
 	}
 	if got := proj.StepOverSyntheticStop(15, 0); got != 16 {
 		t.Fatalf("StepOverSyntheticStop(15, 0) = %d, want 16", got)
+	}
+}
+
+func TestDecodeBatchedPillLabelEditAcrossCellBudget(t *testing.T) {
+	const label, edited = "[File 1]", "[File 24]"
+	for _, width := range []int{30, 300} {
+		for _, tc := range []struct {
+			name, authoredGap, addedGap string
+		}{
+			{name: "no-authored-nbsp"},
+			{name: "existing-adjacent-nbsp", authoredGap: "\u00a0"},
+			{name: "inserted-adjacent-nbsp", addedGap: "\u00a0"},
+		} {
+			t.Run(fmt.Sprintf("width=%d/%s", width, tc.name), func(t *testing.T) {
+				left := strings.Repeat("甲", width) + tc.authoredGap
+				right := strings.Repeat("乙", width)
+				canonical := left + label + right
+				spans := []HighlightSpan{{
+					RefIndex:  0,
+					ByteStart: len(left),
+					ByteEnd:   len(left + label),
+					RuneStart: utf8.RuneCountInString(left),
+					RuneEnd:   utf8.RuneCountInString(left + label),
+				}}
+				p := ProjectInlinePills(canonical, spans)
+				display := strings.Replace(p.Display, label, edited, 1)
+				display = "新" + display[:len(left)] + tc.addedGap + display[len(left):] + "尾"
+				prefix := "新" + left + tc.addedGap + edited
+				want := prefix + right + "尾"
+				displayStart := utf8.RuneCountInString(display) - width
+				displayEnd := utf8.RuneCountInString(display)
+				got, start, end := p.DecodeDisplayEdit(display, displayStart, displayEnd)
+				if got != want || start != utf8.RuneCountInString(prefix)+1 || end != utf8.RuneCountInString(want) {
+					t.Fatalf("decoded %q with selection [%d,%d), want %q with selection [%d,%d)",
+						got, start, end, want, utf8.RuneCountInString(prefix)+1, utf8.RuneCountInString(want))
+				}
+			})
+		}
 	}
 }

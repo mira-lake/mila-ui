@@ -1,6 +1,8 @@
 package textdiffcore
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -58,5 +60,52 @@ func TestRefineWordSegmentsPreservesPunctuationAndCollapsesSandwichedSpaces(t *t
 		if s.Kind == Equal && strings.Trim(s.Text, " \t") == "" {
 			t.Fatalf("refined word rewrite aligned only on horizontal space: %+v", r.Segments)
 		}
+	}
+}
+
+func sandwichedChanges(groups int) []Segment {
+	pieces := make([]Segment, 0, 3*groups-1)
+	for i := range groups {
+		if i > 0 {
+			pieces = append(pieces, Segment{Kind: Equal, Text: " \t"})
+		}
+		pieces = append(pieces, Segment{Kind: Delete, Text: "甲"}, Segment{Kind: Insert, Text: "乙"})
+	}
+	return pieces
+}
+
+func TestRefinementCoalescesLongRuns(t *testing.T) {
+	const groups = 400
+	a := strings.Repeat("甲 \t", groups-1) + "甲"
+	b := strings.Repeat("乙 \t", groups-1) + "乙"
+	pieces := collapseSandwichedSpace(sandwichedChanges(groups))
+	assignRuneRanges(pieces)
+	const runes = 3*groups - 2
+	want := []Segment{{Kind: Delete, Text: a, OldEnd: runes}, {Kind: Insert, Text: b, OldStart: runes, OldEnd: runes, NewEnd: runes}}
+	if !slices.Equal(pieces, want) {
+		t.Fatalf("collapsed changes = %+v, want %+v", pieces, want)
+	}
+
+	// Empty changes between equal pieces must still produce a single run.
+	equal := make([]Segment, 0, 2*groups)
+	for range groups {
+		equal = append(equal, Segment{Kind: Equal, Text: "甲"}, Segment{Kind: Delete})
+	}
+	got := RefineWordSegments(equal)
+	want = []Segment{{Kind: Equal, Text: strings.Repeat("甲", groups), OldEnd: groups, NewEnd: groups}}
+	if got.Coarse || !slices.Equal(got.Segments, want) {
+		t.Fatalf("refined equal run = %+v, want %+v", got, want)
+	}
+}
+
+func BenchmarkCollapseSandwichedSpace(b *testing.B) {
+	for _, groups := range []int{100, 400, 1600} {
+		b.Run(fmt.Sprint(groups), func(b *testing.B) {
+			pieces := sandwichedChanges(groups)
+			b.ReportAllocs()
+			for b.Loop() {
+				collapseSandwichedSpace(pieces)
+			}
+		})
 	}
 }

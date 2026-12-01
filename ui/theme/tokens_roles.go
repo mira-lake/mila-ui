@@ -310,41 +310,28 @@ func buildTextTokens(t *ui.Theme, p palette, mode AppearanceMode, highContrast b
 	return text
 }
 
-func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast, override bool, surface SurfaceTokens, border BorderTokens, text TextTokens, status StatusTokens) ActionTokens {
+func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool, surface SurfaceTokens, border BorderTokens, text TextTokens, status StatusTokens) ActionTokens {
 	white := rgbFFFFFF
 	black := rgb000000
-	// Primary action tokens honor live host overrides of t.Accent while
-	// protecting OnPrimary contrast and deriving coherent hover/pressed stops.
+	// All three fills share the native label ink, even when the host changes
+	// just one interaction state.
 	defaultAccent := spec.action
 	primaryFill := t.Accent
 	primaryHover := t.AccentHover
 	primaryPressed := t.AccentPressed
 	onPrimary := t.AccentText
-	if primaryFill != defaultAccent && !override {
-		if ContrastRatio(onPrimary, primaryFill) < ContrastNormalText {
-			onPrimary = ContrastInk(primaryFill, white, black)
-		}
-		// If caller changed t.Accent without updating hover/pressed presets, derive them.
-		defaultHover, defaultPressed := spec.native.AccentHover, spec.native.AccentPressed
-		derivedHover, derivedPressed := actionStates(primaryFill, onPrimary, t.Dark)
-		lightFill := RelativeLuminance(onPrimary) < .5
-		if primaryHover == defaultHover {
-			primaryHover = derivedHover
-			if ContrastRatio(onPrimary, primaryHover) < ContrastNormalText {
-				primaryHover = adjustContrast(primaryHover, onPrimary, ContrastNormalText+0.2, lightFill)
-			}
-		}
-		if primaryPressed == defaultPressed {
-			primaryPressed = derivedPressed
-			if ContrastRatio(onPrimary, primaryPressed) < ContrastNormalText {
-				primaryPressed = adjustContrast(primaryPressed, onPrimary, ContrastNormalText+0.2, lightFill)
+	if primaryFill != defaultAccent || primaryHover != spec.native.AccentHover || primaryPressed != spec.native.AccentPressed {
+		for _, fill := range [...]*ui.Color{&primaryFill, &primaryHover, &primaryPressed} {
+			if ContrastRatio(onPrimary, *fill) < ContrastNormalText {
+				lighten := ContrastInk(onPrimary, white, black) == white
+				*fill = adjustContrast(*fill, onPrimary, ContrastNormalText+0.2, lighten)
 			}
 		}
 	}
 
 	inlineText, inlineHover := spec.inlineText, spec.inlineHover
-	if primaryFill != defaultAccent {
-		inlineText = adjustContrast(primaryFill, surface.contrastReference(t.Dark), ContrastNormalText+0.2, mode != AppearanceLight)
+	if t.Accent != defaultAccent {
+		inlineText = adjustContrast(t.Accent, surface.contrastReference(t.Dark), ContrastNormalText+0.2, mode != AppearanceLight)
 		if mode == AppearanceLight {
 			inlineHover = inlineText.Mix(black, .20)
 		} else {

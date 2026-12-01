@@ -124,3 +124,28 @@ func TestWatchAnchorLayoutSnapshotsBoundsByValue(t *testing.T) {
 		t.Fatal("WatchAnchorLayout kept invalidating after caller mutated bounds pointer")
 	}
 }
+
+func TestWatchAnchorLayoutRecoversAfterSourceDisappears(t *testing.T) {
+	mounted, ready := true, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		owner := ui.Box(c).Key("owner")
+		var source ui.Element
+		if mounted {
+			source = ui.Box(c).Key("source").Size(40, 20)
+		}
+		ready = WatchAnchorLayout(c, owner, source, nil)
+	}, 160, 100)
+	if !ready {
+		t.Fatal("initial source was unavailable")
+	}
+	mounted = false
+	tt.Frame()
+	if ready {
+		t.Fatal("watch stayed ready after its source disappeared")
+	}
+	mounted = true
+	tt.Frame()
+	if !ready || tt.FramePending() {
+		t.Fatalf("restored source: ready=%t, redraw pending=%t", ready, tt.FramePending())
+	}
+}

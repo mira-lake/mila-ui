@@ -17,16 +17,21 @@ type appearanceBinding struct {
 	index int
 }
 
+type nativeSnapshot struct {
+	value  ui.Theme
+	tokens Tokens
+	ok     bool
+	isNil  bool
+}
+
 type appearanceScope struct {
 	pass         ui.Handle
 	root, active appearanceBinding
 	slots        [16]appearanceSlot
 	count        int
 	overflow     []appearanceSlot
-	unadoptedOK  bool
-	unadoptedNil bool
-	unadoptedVal ui.Theme
-	unadoptedTok Tokens
+	unadopted    [2]nativeSnapshot
+	recentNative int
 }
 
 func windowScope(c *ui.Context) *appearanceScope {
@@ -46,10 +51,8 @@ func (s *appearanceScope) syncPass(c *ui.Context, root ui.Element) {
 	s.count = 0
 	clear(s.overflow)
 	s.overflow = s.overflow[:0]
-	s.unadoptedOK = false
-	s.unadoptedNil = false
-	s.unadoptedVal = ui.Theme{}
-	s.unadoptedTok = Tokens{}
+	clear(s.unadopted[:])
+	s.recentNative = 0
 }
 
 func (s *appearanceScope) slot(index int) *appearanceSlot {
@@ -181,26 +184,26 @@ func TokensOf(c *ui.Context) Tokens {
 		}
 		return slot.tok
 	}
-	if t == nil {
-		if s.unadoptedOK && s.unadoptedNil {
-			return s.unadoptedTok
+	return s.nativeTokens(t)
+}
+
+func (s *appearanceScope) nativeTokens(t *ui.Theme) Tokens {
+	isNil := t == nil
+	for i := range s.unadopted {
+		entry := &s.unadopted[i]
+		if entry.ok && entry.isNil == isNil && (isNil || entry.value == *t) {
+			s.recentNative = i
+			return entry.tokens
 		}
-		tok := TokensFor(nil)
-		s.unadoptedOK = true
-		s.unadoptedNil = true
-		s.unadoptedVal = ui.Theme{}
-		s.unadoptedTok = tok
-		return tok
 	}
-	if s.unadoptedOK && !s.unadoptedNil && s.unadoptedVal == *t {
-		return s.unadoptedTok
+	// Replace the less recently used snapshot so alternating themes stay warm.
+	s.recentNative = 1 - s.recentNative
+	entry := &s.unadopted[s.recentNative]
+	*entry = nativeSnapshot{ok: true, isNil: isNil, tokens: TokensFor(t)}
+	if !isNil {
+		entry.value = *t
 	}
-	tok := TokensFor(t)
-	s.unadoptedOK = true
-	s.unadoptedNil = false
-	s.unadoptedVal = *t
-	s.unadoptedTok = tok
-	return tok
+	return entry.tokens
 }
 
 func (a *Appearance) contextTokens(c *ui.Context) Tokens {

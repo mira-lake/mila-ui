@@ -56,7 +56,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		Border:  accent.Brand.Border,
 		Text:    accent.Brand.Text,
 	}
-	action := buildActionTokens(t, spec, mode, highContrast, o.Accent.A != 0, surface, border, text, status)
+	action := buildActionTokens(t, spec, mode, highContrast, surface, border, text, status)
 	text.OnAccent = action.OnPrimary
 	focus := buildFocusTokens(t, spec, mode, highContrast)
 	selection := buildSelectionTokens(t, mode, highContrast, surface, text, action.Primary)

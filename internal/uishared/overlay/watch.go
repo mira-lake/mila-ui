@@ -71,25 +71,30 @@ func anchorInView(c *ui.Context, target ui.Element) bool {
 type anchorLayoutKey uint64
 
 // WatchAnchorLayout reports whether the source has committed layout and is
-// enabled. The owner identifies the watch, which starts ready and keeps
-// observing while suspended. If bounds is supplied, changes to the source's
-// visual bounds also request a rebuild so the caller can size its attachment.
+// enabled. The owner identifies the watch, which starts ready for a valid
+// source and keeps observing while suspended. If bounds is supplied, changes
+// to the source's visual bounds also request a rebuild so the caller can size
+// its attachment.
 func WatchAnchorLayout(c *ui.Context, owner, source ui.Element, bounds *ui.Rect) bool {
 	probe := Owner(c, anchorLayoutKey(owner.ID())).AccessHidden(true)
 	ref := handlepool.Local(c, probe, anchorLayoutKey(0))
-	source.Bind(ref)
 	ready := ui.Local(probe, "anchor-ready", func() bool { return true })
+	if !source.Valid() {
+		*ready = false
+		return false
+	}
+	source.Bind(ref)
 	var tracked ui.Rect
 	trackBounds := bounds != nil
 	if trackBounds {
 		tracked = *bounds
 	}
 	observeAnchor(c, probe, ref, func(target ui.Element) bool {
-		if !target.Valid() {
-			return false
+		available := false
+		if target.Valid() {
+			layout := target.LayoutBounds()
+			available = (layout.W > 0 || layout.H > 0) && !target.IsDisabled()
 		}
-		layout := target.LayoutBounds()
-		available := (layout.W > 0 || layout.H > 0) && !target.IsDisabled()
 		if *ready != available {
 			*ready = available
 			return true

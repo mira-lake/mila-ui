@@ -2,16 +2,18 @@ package catalogref
 
 import (
 	"fmt"
-	"io/fs"
-	"path"
+	"go/token"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
 // GuideSlugPattern matches canonical lowercase kebab-case component guide slugs.
 var GuideSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+var guidePackagePattern = regexp.MustCompile(`^ui(?:/[a-z_][a-z0-9_]*)+$`)
 
 // GuideMeta holds the validated YAML frontmatter of one component guide.
 type GuideMeta struct {
@@ -23,7 +25,8 @@ type GuideMeta struct {
 // its metadata plus the trimmed English Markdown body (without frontmatter).
 // Both flow lists (packages: ["ui/a", "ui/b"]) and YAML block lists beneath
 // packages: are supported; empty items, malformed quotes, duplicate/unknown
-// keys, invalid package paths, CRLF line endings, and empty bodies are rejected.
+// keys, indented top-level keys, inconsistent list indentation, invalid
+// package paths, CRLF line endings, and empty bodies are rejected.
 func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
 	if !GuideSlugPattern.MatchString(slug) {
 		return GuideMeta{}, "", fmt.Errorf("invalid guide slug %q", slug)
@@ -60,6 +63,9 @@ func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
 		if strings.HasPrefix(trimmed, "#") {
 			continue
 		}
+		if strings.TrimRightFunc(lines[i], unicode.IsSpace) != trimmed {
+			return GuideMeta{}, "", fmt.Errorf("guide %q has indented frontmatter key %q", slug, trimmed)
+		}
 		key, val, ok := strings.Cut(trimmed, ":")
 		if !ok {
 			return GuideMeta{}, "", fmt.Errorf("guide %q has invalid frontmatter line %q", slug, trimmed)
@@ -73,6 +79,7 @@ func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
 			}
 			sawPackages = true
 			if val == "" {
+				indent := -1
 				for i+1 < len(lines) {
 					nextLine := lines[i+1]
 					nextTrimmed := strings.TrimSpace(nextLine)
@@ -82,6 +89,12 @@ func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
 					if nextTrimmed != "-" && !strings.HasPrefix(nextTrimmed, "- ") {
 						break
 					}
+					itemLine := strings.TrimLeft(nextLine, " ")
+					width := len(nextLine) - len(itemLine)
+					if !strings.HasPrefix(itemLine, "-") || (indent >= 0 && width != indent) {
+						return GuideMeta{}, "", fmt.Errorf("guide %q has inconsistent packages list indentation", slug)
+					}
+					indent = width
 					i++
 					rawItem := ""
 					if len(nextTrimmed) > 1 {
@@ -123,8 +136,7 @@ func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
 	}
 	seen := make(map[string]bool, len(meta.Packages))
 	for _, pkg := range meta.Packages {
-		clean := path.Clean(pkg)
-		if clean != pkg || !fs.ValidPath(pkg) || pkg == "ui" || !strings.HasPrefix(pkg, "ui/") {
+		if !validGuidePackage(pkg) {
 			return GuideMeta{}, "", fmt.Errorf("guide %q has invalid package %q", slug, pkg)
 		}
 		if seen[pkg] {
@@ -133,6 +145,18 @@ func ParseGuide(slug string, data []byte) (GuideMeta, string, error) {
 		seen[pkg] = true
 	}
 	return meta, body, nil
+}
+
+func validGuidePackage(pkg string) bool {
+	if !guidePackagePattern.MatchString(pkg) {
+		return false
+	}
+	for part := range strings.SplitSeq(pkg, "/") {
+		if part == "_" || token.IsKeyword(part) {
+			return false
+		}
+	}
+	return true
 }
 
 func parseYAMLFlowList(raw string) ([]string, error) {
@@ -169,7 +193,7 @@ func parseYAMLScalar(raw string) (string, error) {
 		if strings.ContainsRune(inner, rune(first)) {
 			return "", fmt.Errorf("unexpected quote inside %q", raw)
 		}
-		raw = strings.TrimSpace(inner)
+		raw = inner
 	}
 	if raw == "" {
 		return "", fmt.Errorf("empty list entry")
@@ -302,4 +326,24 @@ func CanonicalPackagesFor(slug string) []string {
 	out := slices.Clone(pkgs)
 	slices.Sort(out)
 	return out
+}
+
+// ParseRegisteredGuide parses a guide for a registered slug and requires its
+// package list to match the canonical set, regardless of order. Unknown slugs
+// and mismatched package sets return an error.
+func ParseRegisteredGuide(slug string, raw []byte) (GuideMeta, string, error) {
+	meta, body, err := ParseGuide(slug, raw)
+	if err != nil {
+		return GuideMeta{}, "", err
+	}
+	want := CanonicalPackagesFor(slug)
+	if want == nil {
+		return GuideMeta{}, "", fmt.Errorf("guide %q is not registered", slug)
+	}
+	got := slices.Clone(meta.Packages)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		return GuideMeta{}, "", fmt.Errorf("guide %q lists packages %v, want canonical packages %v", slug, got, want)
+	}
+	return meta, body, nil
 }

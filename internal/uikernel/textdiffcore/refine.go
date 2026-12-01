@@ -14,22 +14,12 @@ import (
 // into a line break preserves the unchanged prefix token while collapsing
 // isolated horizontal spaces sandwiched between non-whitespace rewrites.
 func RefineWordSegments(raw []Segment) Result {
-	var out []Segment
+	var out segmentRuns
 	coarse := false
-	appendSeg := func(kind Kind, text string) {
-		if text == "" {
-			return
-		}
-		if n := len(out); n > 0 && out[n-1].Kind == kind {
-			out[n-1].Text += text
-			return
-		}
-		out = append(out, Segment{Kind: kind, Text: text})
-	}
 
 	for i := 0; i < len(raw); {
 		if raw[i].Kind == Equal {
-			appendSeg(Equal, raw[i].Text)
+			out.add(Equal, raw[i].Text)
 			i++
 			continue
 		}
@@ -44,20 +34,50 @@ func RefineWordSegments(raw []Segment) Result {
 		}
 		delText, insText := delBuf.String(), insBuf.String()
 		if delText == "" || insText == "" {
-			appendSeg(Delete, delText)
-			appendSeg(Insert, insText)
+			out.add(Delete, delText)
+			out.add(Insert, insText)
 			continue
 		}
 		pairSegs, pairCoarse := refineChangedPair(delText, insText)
 		coarse = coarse || pairCoarse
 		for _, seg := range pairSegs {
-			appendSeg(seg.Kind, seg.Text)
+			out.add(seg.Kind, seg.Text)
 		}
 	}
 
-	out = shiftTrailingPunctuationInsertions(out)
-	assignRuneRanges(out)
-	return Result{Segments: out, Coarse: coarse}
+	segments := shiftTrailingPunctuationInsertions(out.finish())
+	assignRuneRanges(segments)
+	return Result{Segments: segments, Coarse: coarse}
+}
+
+// segmentRuns coalesces adjacent pieces, allocating a builder buffer only
+// when a run has more than one piece.
+type segmentRuns struct {
+	segments []Segment
+	joined   strings.Builder
+}
+
+func (r *segmentRuns) add(kind Kind, text string) {
+	if text == "" {
+		return
+	}
+	if n := len(r.segments); n > 0 && r.segments[n-1].Kind == kind {
+		if r.joined.Len() == 0 {
+			r.joined.WriteString(r.segments[n-1].Text)
+		}
+		r.joined.WriteString(text)
+		return
+	}
+	r.finish()
+	r.segments = append(r.segments, Segment{Kind: kind, Text: text})
+}
+
+func (r *segmentRuns) finish() []Segment {
+	if r.joined.Len() != 0 {
+		r.segments[len(r.segments)-1].Text = r.joined.String()
+		r.joined.Reset()
+	}
+	return r.segments
 }
 
 func refineChangedPair(delText, insText string) ([]Segment, bool) {
@@ -136,28 +156,31 @@ func collapseSandwichedSpace(segs []Segment) []Segment {
 		groups = append(groups, group{del: delBuf.String(), ins: insBuf.String(), hasText: hasText})
 	}
 
-	var merged []group
+	out := make([]Segment, 0, len(segs))
 	for i := 0; i < len(groups); i++ {
 		g := groups[i]
-		if g.unchanged && isHorizontalSpaceOnly(g.text) && len(merged) > 0 && i+1 < len(groups) {
-			prev := &merged[len(merged)-1]
-			next := groups[i+1]
-			if !prev.unchanged && !next.unchanged && prev.hasText && next.hasText {
-				prev.del += g.text + next.del
-				prev.ins += g.text + next.ins
-				prev.hasText = true
-				i++
-				continue
-			}
-		}
-		merged = append(merged, g)
-	}
-
-	out := make([]Segment, 0, len(segs))
-	for _, g := range merged {
 		if g.unchanged {
 			out = append(out, Segment{Kind: Equal, Text: g.text})
 			continue
+		}
+		var del, ins strings.Builder
+		for g.hasText && i+2 < len(groups) {
+			gap, next := groups[i+1], groups[i+2]
+			if !gap.unchanged || !isHorizontalSpaceOnly(gap.text) || next.unchanged || !next.hasText {
+				break
+			}
+			if del.Len() == 0 {
+				del.WriteString(g.del)
+				ins.WriteString(g.ins)
+			}
+			del.WriteString(gap.text)
+			del.WriteString(next.del)
+			ins.WriteString(gap.text)
+			ins.WriteString(next.ins)
+			i += 2
+		}
+		if del.Len() != 0 {
+			g.del, g.ins = del.String(), ins.String()
 		}
 		if g.del != "" {
 			out = append(out, Segment{Kind: Delete, Text: g.del})
@@ -203,18 +226,11 @@ func shiftTrailingPunctuationInsertions(segs []Segment) []Segment {
 		segs[i].Text = ins[len(insLead):] + insLead
 		segs[i+1].Text = next[len(insLead):]
 	}
-	out := segs[:0]
+	out := segmentRuns{segments: segs[:0]}
 	for _, s := range segs {
-		if s.Text == "" {
-			continue
-		}
-		if n := len(out); n > 0 && out[n-1].Kind == s.Kind {
-			out[n-1].Text += s.Text
-			continue
-		}
-		out = append(out, s)
+		out.add(s.Kind, s.Text)
 	}
-	return out
+	return out.finish()
 }
 
 func firstGrapheme(s string) string {

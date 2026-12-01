@@ -34,6 +34,9 @@ func TestParseGuideFrontmatterForms(t *testing.T) {
 		{"mismatched quotes flow", "---\npackages: [\"ui/button']\n---\n\n# B\n", "malformed quotes"},
 		{"unclosed quote block", "---\npackages:\n  - \"ui/button\n---\n\n# B\n", "malformed quotes"},
 		{"unknown key", "---\npackages: [\"ui/button\"]\nowner: test\n---\n\n# B\n", "unknown frontmatter key"},
+		{"indented key", "---\npackages: [ui/button]\n  extended: true\n---\n\n# B\n", "indented frontmatter key"},
+		{"inconsistent indentation", "---\npackages:\n  - ui/button\n   - ui/list\n---\n\n# B\n", "inconsistent packages list indentation"},
+		{"tab indentation", "---\npackages:\n\t- ui/button\n---\n\n# B\n", "inconsistent packages list indentation"},
 		{"duplicate packages", "---\npackages: [\"ui/button\", \"ui/button\"]\n---\n\n# B\n", "repeats package"},
 		{"non-ui package", "---\npackages: [\"internal/gallery\"]\n---\n\n# B\n", "invalid package"},
 		{"crlf rejected", "---\r\npackages: [\"ui/button\"]\r\n---\r\n\r\n# B\r\n", "LF line endings"},
@@ -43,5 +46,37 @@ func TestParseGuideFrontmatterForms(t *testing.T) {
 				t.Errorf("got err=%v, want substring %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestParseGuideRejectsInvalidPackageIdentifiers(t *testing.T) {
+	for _, pkg := range []string{"ui/a:b", "ui/Back", "ui/abc/../back", "ui/a-b", "ui/2back", "ui/for", "ui/_", "ui/a ", "ui/a b"} {
+		t.Run(pkg, func(t *testing.T) {
+			raw := "---\npackages: [\"" + pkg + "\"]\n---\n\nBody.\n"
+			if _, _, err := ParseGuide("fixture", []byte(raw)); err == nil {
+				t.Fatalf("accepted invalid package path %q", pkg)
+			}
+		})
+	}
+}
+
+func TestParseRegisteredGuide(t *testing.T) {
+	raw := []byte("---\npackages: [ui/icons/brands, ui/icons]\nextended: true\n---\n\nBody.\n")
+	meta, body, err := ParseRegisteredGuide("icons", raw)
+	if err != nil || !slices.Equal(meta.Packages, []string{"ui/icons/brands", "ui/icons"}) || !meta.Extended || body != "Body." {
+		t.Fatalf("registered guide parsed as %+v, %q, %v", meta, body, err)
+	}
+	for _, tc := range []struct {
+		slug, wantErr string
+	}{
+		{"button", "want canonical packages"},
+		{"fixture", "is not registered"},
+	} {
+		if _, _, err := ParseRegisteredGuide(tc.slug, raw); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Errorf("ParseRegisteredGuide(%q) error = %v, want %q", tc.slug, err, tc.wantErr)
+		}
+	}
+	if _, _, err := ParseGuide("fixture", raw); err != nil {
+		t.Errorf("generic parser rejected valid fixture: %v", err)
 	}
 }

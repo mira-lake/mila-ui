@@ -1,6 +1,7 @@
 package composercore
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -433,7 +434,7 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 
 	var midPadMask []bool
 	if p.HasPads && hasPadInRange(p.isPad, prefixEnd, oldSuffixStart) && newMidEnd > prefixEnd {
-		midPadMask = p.alignMiddlePads(oldRunes[prefixEnd:oldSuffixStart], p.isPad[prefixEnd:oldSuffixStart], newRunes[prefixEnd:newMidEnd], prefixEnd, oldSuffixStart)
+		midPadMask = p.alignMiddlePads(oldRunes, newRunes, prefixEnd, oldSuffixStart, newMidEnd)
 	}
 
 	var b strings.Builder
@@ -510,13 +511,15 @@ func hasPadInRange(isPad []bool, start, end int) bool {
 // multi-event batch touching both sides of surviving pills). User-inserted
 // characters, including literal NBSP outside matched pill wrappers, are never
 // marked as pads.
-func (p PillProjection) alignMiddlePads(oldMid []rune, oldPads []bool, newMid []rune, oldStart, oldEnd int) []bool {
+func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd, newEnd int) []bool {
+	oldMid, oldPads := oldRunes[start:oldEnd], p.isPad[start:oldEnd]
+	newMid := newRunes[start:newEnd]
 	m, n := len(oldMid), len(newMid)
 	if m == 0 || n == 0 {
 		return nil
 	}
 	mask := make([]bool, n)
-	if m*n <= maxDecodeEditDPCells {
+	if n <= maxDecodeEditDPCells/m {
 		// Standard LCS DP weighting real runes heavily over synthetic pads so
 		// tokens anchor first and each surviving pill's exact synthetic pads
 		// align cleanly without stealing user-typed literal NBSPs.
@@ -564,39 +567,165 @@ func (p PillProjection) alignMiddlePads(oldMid []rune, oldPads []bool, newMid []
 		return mask
 	}
 
-	// Fallback for very large replacements: match surviving exact padded pill
-	// wrappers from p.Spans in order within newMid.
-	searchFrom := 0
-	for _, sp := range p.Spans {
-		if !sp.Padded || sp.PillDisplayRuneEnd <= oldStart || sp.PillDisplayRuneStart >= oldEnd {
-			continue
-		}
-		pillRunes := []rune(p.Display[sp.PillDisplayByteStart:sp.PillDisplayByteEnd])
-		if len(pillRunes) < 3 {
-			continue
-		}
-		idx := indexRunes(newMid[searchFrom:], pillRunes)
-		if idx < 0 {
-			continue
-		}
-		abs := searchFrom + idx
-		mask[abs] = true
-		mask[abs+len(pillRunes)-1] = true
-		// Strip forced outer space pads if the original pill had them and they still sit adjacent.
-		if sp.PillDisplayRuneStart > oldStart && p.isPad[sp.PillDisplayRuneStart-1] &&
-			abs > 0 && newMid[abs-1] == PillOuterPad {
-			mask[abs-1] = true
-		}
-		after := abs + len(pillRunes)
-		if sp.PillDisplayRuneEnd < oldEnd && p.isPad[sp.PillDisplayRuneEnd] &&
-			after < n && newMid[after] == PillOuterPad {
-			mask[after] = true
-			searchFrom = after + 1
-		} else {
-			searchFrom = after
+	// Match exact wrappers first. When the payload changed, use the authored
+	// text adjoining both wrapper edges to locate the remaining pads.
+	searchFrom := start
+	mark := func(index int) {
+		if index >= start && index < newEnd {
+			mask[index-start] = true
 		}
 	}
+	for _, sp := range p.Spans {
+		left, right := sp.PillDisplayRuneStart, sp.PillDisplayRuneEnd-1
+		if !sp.Padded || right < start || left >= oldEnd {
+			continue
+		}
+		newLeft, newRight := -1, -1
+		if left >= start && right < oldEnd {
+			pill := oldRunes[left : right+1]
+			if idx := indexRunes(newRunes[searchFrom:newEnd], pill); idx >= 0 {
+				newLeft = searchFrom + idx
+				newRight = newLeft + len(pill) - 1
+			}
+		}
+		if newLeft < 0 {
+			newLeft, newRight = p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
+			if newLeft < 0 {
+				continue
+			}
+		}
+		mark(newLeft)
+		mark(newRight)
+		if left > start && p.isPad[left-1] && newLeft > start && newRunes[newLeft-1] == PillOuterPad {
+			mark(newLeft - 1)
+		}
+		after := newRight + 1
+		if right+1 < oldEnd && p.isPad[right+1] && after < newEnd && newRunes[after] == PillOuterPad {
+			mark(after)
+			after++
+		}
+		searchFrom = min(after, newEnd)
+	}
 	return mask
+}
+
+// alignChangedPill aligns the two wrapper edges, each including its old pads
+// and adjoining authored text. A match must be unique and the edges must stay
+// within a bounded distance of their old separation. This leaves unanchored
+// whitespace alone when a wrapper was replaced or the match is ambiguous.
+func (p PillProjection) alignChangedPill(oldRunes, newRunes []rune, left, right, searchFrom, start, oldEnd, newEnd int) (int, int) {
+	const contextRunes = 8
+	const maxPayloadDelta = 64
+	leftOuter, rightOuter := left, right+1
+	if left > 0 && p.isPad[left-1] {
+		leftOuter--
+	}
+	if rightOuter < len(oldRunes) && p.isPad[rightOuter] {
+		rightOuter++
+	}
+	lo, hi := leftOuter, rightOuter
+	for lo > 0 && leftOuter-lo < contextRunes && !p.isPad[lo-1] {
+		lo--
+	}
+	for hi < len(oldRunes) && hi-rightOuter < contextRunes && !p.isPad[hi] {
+		hi++
+	}
+	if lo == leftOuter && lo != 0 || hi == rightOuter && hi != len(oldRunes) {
+		return -1, -1
+	}
+
+	leftMin, leftMax := left, left
+	if left >= start && leftOuter > 0 {
+		leftMin, leftMax = searchFrom, newEnd-1
+	}
+	newLeft := findPillEdge(newRunes, oldRunes[lo:leftOuter], leftOuter < left, true, leftMin, leftMax)
+	if newLeft < 0 {
+		return -1, -1
+	}
+
+	minRight := newLeft + max(1, right-left-maxPayloadDelta)
+	maxRight := newLeft + (right - left) + maxPayloadDelta
+	if right >= oldEnd || rightOuter == len(oldRunes) {
+		fixedRight := len(newRunes) - (len(oldRunes) - right)
+		if fixedRight < minRight || fixedRight > maxRight {
+			return -1, -1
+		}
+		minRight, maxRight = fixedRight, fixedRight
+	} else {
+		maxRight = min(maxRight, newEnd-1)
+	}
+	newRight := findPillEdge(newRunes, oldRunes[rightOuter:hi], right+1 < rightOuter, false, minRight, maxRight)
+	if newRight < 0 {
+		return -1, -1
+	}
+	return newLeft, newRight
+}
+
+func findPillEdge(runes, context []rune, outerPad, opening bool, first, last int) int {
+	const maxGap = 8
+	match := -1
+	bestGap := maxGap + 1
+	for i := first; i <= min(last, len(runes)-1); i++ {
+		if runes[i] != PillInnerPad {
+			continue
+		}
+		flank := runes[i+1:]
+		if opening {
+			flank = runes[:i]
+		}
+		if outerPad {
+			if len(flank) == 0 {
+				continue
+			}
+			if opening {
+				if flank[len(flank)-1] != PillOuterPad {
+					continue
+				}
+				flank = flank[:len(flank)-1]
+			} else {
+				if flank[0] != PillOuterPad {
+					continue
+				}
+				flank = flank[1:]
+			}
+		}
+		gap := pillFlankGap(flank, context, opening, min(maxGap, bestGap))
+		switch {
+		case gap < 0:
+			continue
+		case gap == bestGap:
+			match = -1
+		default:
+			match, bestGap = i, gap
+		}
+	}
+	return match
+}
+
+// pillFlankGap measures newly inserted whitespace between the authored
+// context and the projected pads, or returns -1 if the context does not match.
+func pillFlankGap(flank, context []rune, opening bool, maxGap int) int {
+	for gap := 0; gap <= maxGap && len(flank) >= len(context); gap++ {
+		if opening {
+			end := len(flank)
+			if slices.Equal(flank[end-len(context):], context) {
+				return gap
+			}
+			if end == 0 || !unicode.IsSpace(flank[end-1]) {
+				break
+			}
+			flank = flank[:end-1]
+		} else {
+			if slices.Equal(flank[:len(context)], context) {
+				return gap
+			}
+			if len(flank) == 0 || !unicode.IsSpace(flank[0]) {
+				break
+			}
+			flank = flank[1:]
+		}
+	}
+	return -1
 }
 
 func indexRunes(haystack, needle []rune) int {

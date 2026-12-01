@@ -751,6 +751,51 @@ func TestTokensFollowLiveThemeOverrides(t *testing.T) {
 	}
 }
 
+func TestLivePrimaryActionContrast(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			for state, name := range []string{"resting", "hover", "pressed"} {
+				t.Run(name, func(t *testing.T) {
+					app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+					native := app.Theme
+					want := [3]ui.Color{native.Accent, native.AccentHover, native.AccentPressed}
+					fills := [3]*ui.Color{&native.Accent, &native.AccentHover, &native.AccentPressed}
+					*fills[state] = native.AccentText
+					for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(native)} {
+						action := tok.Action
+						if action.OnPrimary != native.AccentText {
+							t.Fatalf("OnPrimary changed to %v", action.OnPrimary)
+						}
+						for i, fill := range [3]ui.Color{action.Primary, action.PrimaryHover, action.PrimaryPressed} {
+							if ratio := theme.ContrastRatio(action.OnPrimary, fill); ratio < theme.ContrastNormalText {
+								t.Errorf("fill %d has contrast %.3f", i, ratio)
+							}
+							if i != state && fill != want[i] {
+								t.Errorf("passing fill %d changed from %v to %v", i, want[i], fill)
+							}
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestLivePassingPrimaryActionGroupIsPreserved(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{})
+	native := app.Theme
+	native.Accent = ui.RGB(75, 20, 12)
+	native.AccentHover = ui.RGB(89, 25, 15)
+	native.AccentPressed = ui.RGB(104, 30, 18)
+	want := [3]ui.Color{native.Accent, native.AccentHover, native.AccentPressed}
+	for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(native)} {
+		action := tok.Action
+		if got := [3]ui.Color{action.Primary, action.PrimaryHover, action.PrimaryPressed}; got != want {
+			t.Errorf("passing fills changed from %v to %v", want, got)
+		}
+	}
+}
+
 func TestDiffTokensForPartialCustomEditorTheme(t *testing.T) {
 	partial := &editor.Theme{Added: ui.Hex("#116633")}
 	tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
