@@ -246,15 +246,75 @@ def _stage_public_site(config, build_only, source, commit, dirty):
     runtime_name = 'wasm_exec.' + hashlib.sha256(runtime).hexdigest()[:12] + '.js'
     (assets/runtime_name).write_bytes(runtime)
     typeface_name = copy_typeface_assets(public, source)
-    html = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>html,body{margin:0;height:100%;background:#1e1e1e;color:#ccc;font:14px system-ui}#loading{padding:24px}#error{padding:24px;white-space:pre-wrap}</style><body><div id="loading">Mila UI · 正在载入组件展厅…</div><script src="assets/RUNTIME"></script><script src="assets/TYPEFACE"></script><script>
+    html = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>
+:root{color-scheme:light dark;--bg:#f7f5f2;--card:#ffffff;--border:#e5e1d8;--ink:#1c1b19;--muted:#6e6a62;--track:#ebe7df;--accent:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1b1b1f;--border:#2b2b31;--ink:#ececef;--muted:#9898a2;--track:#27272d;--accent:#60a5fa}}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);transition:opacity .18s ease}
+.loader-card{width:min(360px,calc(100vw - 40px));padding:22px 24px;border-radius:14px;background:var(--card);border:1px solid var(--border);box-shadow:0 8px 30px rgba(0,0,0,.06)}
+.loader-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
+.loader-title{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.loader-ver{font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted)}
+.loader-track{height:4px;border-radius:999px;background:var(--track);overflow:hidden}
+.loader-fill{height:100%;width:0%;border-radius:999px;background:var(--accent);transition:width .12s linear}
+.loader-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:12px;color:var(--muted)}
+#loading-metric{font-variant-numeric:tabular-nums;white-space:nowrap}
+#typeface-status{margin-top:8px;font-size:12px;color:var(--muted);opacity:.85}
+#error{padding:24px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+</style><body><div id="loading" role="status" aria-live="polite"><div class="loader-card"><div class="loader-head"><span class="loader-title">Mila UI</span><span class="loader-ver">VERSION</span></div><div class="loader-track"><div id="progress-fill" class="loader-fill"></div></div><div class="loader-meta"><span id="loading-stage">正在下载组件展厅…</span><span id="loading-metric">0.0 / WASM_MB MB</span></div><div id="typeface-status">字体：正在检查本机…</div></div></div><script src="assets/RUNTIME"></script><script src="assets/TYPEFACE"></script><script>
 (async () => {
+  const TOTAL_WASM_BYTES = WASM_BYTES;
+  const fillEl = document.getElementById('progress-fill');
+  const stageEl = document.getElementById('loading-stage');
+  const metricEl = document.getElementById('loading-metric');
+  const formatMB = bytes => (bytes / 1048576).toFixed(1);
+  const setProgress = (stage, pct, metric) => {
+    if (stageEl && stage) stageEl.textContent = stage;
+    if (fillEl && typeof pct === 'number') fillEl.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + '%';
+    if (metricEl && metric !== undefined) metricEl.textContent = metric;
+  };
+  const cleanupLoading = () => {
+    const el = document.getElementById('loading');
+    if (el && typeof el.remove === 'function') el.remove();
+  };
+  if (typeof MutationObserver === 'function' && document.body) {
+    const obs = new MutationObserver(() => {
+      const win = document.querySelector?.('.mygo-window');
+      if (win && win.style?.display !== 'none') {
+        obs.disconnect();
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(cleanupLoading);
+        else cleanupLoading();
+      }
+    });
+    obs.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+  }
   async function instantiateGallery(imports) {
     const response = await fetch('assets/WASM');
     if (!response.ok) throw new Error('组件载入失败：' + response.status);
+    let streamBody = response.body;
+    const headerLen = Number(response.headers?.get?.('content-length') || 0);
+    const total = headerLen > 0 ? headerLen : TOTAL_WASM_BYTES;
+    if (streamBody && typeof TransformStream === 'function' && typeof streamBody.pipeThrough === 'function') {
+      let loaded = 0;
+      streamBody = streamBody.pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+          loaded += chunk?.byteLength || 0;
+          const pct = total > 0 ? Math.min(99, (loaded / total) * 100) : 50;
+          const metric = total > 0 ? `${formatMB(loaded)} / ${formatMB(total)} MB · ${Math.round(pct)}%` : `${formatMB(loaded)} MB`;
+          setProgress('正在下载组件展厅…', pct, metric);
+          controller.enqueue(chunk);
+        },
+        flush() {
+          setProgress('正在编译组件模块…', 100, total > 0 ? `${formatMB(total)} MB · 100%` : '100%');
+        },
+      }));
+    }
     // Decode the stored gzip stream independently of HTTP transport compression.
-    const source = new Response(response.body.pipeThrough(new DecompressionStream('gzip')),
+    const source = new Response(streamBody.pipeThrough(new DecompressionStream('gzip')),
                                 {headers: {'Content-Type': 'application/wasm'}});
-    return WebAssembly.instantiateStreaming(source, imports);
+    const compiled = await WebAssembly.instantiateStreaming(source, imports);
+    setProgress('正在启动渲染引擎…', 100);
+    return compiled;
   }
   try {
     const go = new Go();
@@ -262,6 +322,7 @@ def _stage_public_site(config, build_only, source, commit, dirty):
       instantiateGallery(go.importObject),
       window.prepareMilaTypeface?.(),
     ]);
+    setProgress('正在进入组件展厅…', 100);
     await go.run(app.instance);
   } catch (error) {
     const message = document.createElement('div');
@@ -270,7 +331,7 @@ def _stage_public_site(config, build_only, source, commit, dirty):
     document.body.replaceChildren(message);
   }
 })();
-</script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('TYPEFACE', typeface_name).replace('WASM', wasm_name)
+</script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('TYPEFACE', typeface_name).replace('WASM_BYTES', str(len(compressed))).replace('WASM_MB', f'{len(compressed)/1048576:.1f}').replace('WASM', wasm_name)
     (public/'index.html').write_text(html)
     info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty, 'interface_font': 'geist-noto-sc'}
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')

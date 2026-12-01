@@ -159,7 +159,7 @@ func TestExampleReadingFlowContentAnchors(t *testing.T) {
 			if tt.HasText("value := true") {
 				t.Fatal("code should start collapsed by default")
 			}
-			mustClick(t, tt, "展开代码")
+			mustClick(t, tt, "展开")
 			code := get("value := true")
 			if code.X <= get("Go").X || code.X+code.W > float32(width) {
 				t.Fatalf("nested code reading inset=%v", code)
@@ -232,7 +232,7 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			}
 			// Level-2 module page showcases pure control styles only — no settings, code blocks, or contract prose.
 			_, settingsShown := tt.Find(galleryText("zh-Hans", "documentExample01"))
-			if tt.HasText("复制代码") || settingsShown || tt.HasText("控件合同") {
+			if tt.HasText("Agent 阅读") || settingsShown || tt.HasText("控件合同") {
 				t.Fatal("Level-2 module page leaked Level-3 usage settings, code block, or contract prose")
 			}
 
@@ -267,23 +267,23 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			// Scroll to the bottom code section; code starts collapsed by default, copies while collapsed, and expands on demand.
 			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
 			tt.Frame()
-			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开代码") || !tt.HasText("复制代码") {
+			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开") || !tt.HasText("复制") {
 				t.Fatal("Level-3 detail page missing collapsed Go code footer or utility buttons")
 			}
-			mustClick(t, tt, "复制代码")
+			mustClick(t, tt, "复制：Badge-01 · Go")
 			tt.Frame()
 			if len(clipped) < 80 || !tt.HasText("已复制") {
 				t.Fatalf("copy code while collapsed failed: len=%d", len(clipped))
 			}
-			mustClick(t, tt, "展开代码")
+			mustClick(t, tt, "展开：Badge-01 · Go")
 			tt.Frame()
-			if !tt.HasText("badge.BadgeBox") || !tt.HasText("收起代码") {
-				t.Fatal("clicking 展开代码 did not open the code box")
+			if !tt.HasText("badge.BadgeBox") || !tt.HasText("收起") {
+				t.Fatal("clicking 展开 did not open the code box")
 			}
-			mustClick(t, tt, "收起代码")
+			mustClick(t, tt, "收起：Badge-01 · Go")
 			tt.Frame()
-			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开代码") {
-				t.Fatal("clicking 收起代码 on Level-3 page did not collapse the code box")
+			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开") {
+				t.Fatal("clicking 收起 on Level-3 page did not collapse the code box")
 			}
 
 			// Step siblings and return to Level-2 module page.
@@ -310,7 +310,7 @@ func TestBrowserDocumentCodeUsesClipboardReceipt(t *testing.T) {
 	tt.SetClipboard("previous content")
 	tt.FailClipboard(errors.New("clipboard denied"))
 
-	mustClick(t, tt, "复制代码")
+	mustClick(t, tt, "复制：DiffStats-01 · Go")
 	tt.Frame()
 	if tt.Clipboard() != "previous content" || tt.HasText("已复制") || !tt.HasText("复制失败") {
 		t.Fatal("a refused clipboard write must show its failure and leave the old clipboard intact")

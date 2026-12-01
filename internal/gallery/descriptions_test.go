@@ -44,7 +44,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/descriptions")
 	tt := ui.NewTester(s.View, 1440, 1000)
-	if s.Mode != "module" || tt.HasText(descCopy("zh-Hans", "Contract")) || tt.HasText("复制代码") {
+	if s.Mode != "module" || tt.HasText(descCopy("zh-Hans", "Contract")) || tt.HasText("Agent 阅读") {
 		t.Fatal("module leaked usage controls")
 	}
 	for i := range descriptionsIDs {
@@ -55,7 +55,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 	saveDescriptionsEvidence(t, tt, "module-descriptions")
 	s.RestoreBrowserLocation("#components/Descriptions-07")
 	tt.Frame()
-	if !tt.HasText("复制代码") || tt.HasText(descCopy("zh-Hans", "ContractTitle")) {
+	if !tt.HasText("复制") || tt.HasText(descCopy("zh-Hans", "ContractTitle")) {
 		t.Fatal("detail did not match minimal layout")
 	}
 	tt.SetLocale("en")

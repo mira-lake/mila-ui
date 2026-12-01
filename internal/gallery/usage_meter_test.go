@@ -98,8 +98,8 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 		width                                            int
 		keyboard                                         bool
 	}{
-		{"zh-Hans", "上下文", "用量统计未知", "复用组件", "带摘要条的卡片 · ExpandableCard-08", "复制代码", 1440, false},
-		{"en", "Context", "Usage unknown", "Used components", "Summary Strip Card · ExpandableCard-08", "Copy code", 390, true},
+		{"zh-Hans", "上下文", "用量统计未知", "复用组件", "带摘要条的卡片 · ExpandableCard-08", "复制", 1440, false},
+		{"en", "Context", "Usage unknown", "Used components", "Summary Strip Card · ExpandableCard-08", "Copy", 390, true},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			s := New()
@@ -244,7 +244,7 @@ func TestCapacityBarGalleryUnavailableClearsObservedText(t *testing.T) {
 			if meter, ok := tt.AccessByRole(ui.RoleMeter, ""); ok {
 				t.Fatalf("unavailable storage still exposed a native range: %+v", meter)
 			}
-			mustClick(t, tt, "Copy code")
+			mustClick(t, tt, "Copy: "+tc.route+" · Go")
 			code := tt.Clipboard()
 			if !strings.Contains(code, "Unknown: true") || strings.Contains(code, amount) ||
 				strings.Contains(code, "Reference: &reference") != tc.reference {

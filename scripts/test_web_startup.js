@@ -112,6 +112,8 @@ async function test() {
   const page = start();
   await tick();
   assert.equal(page.fontRequests.length, 3);
+  assert.match(page.fontRequests[0].source, /^local\("Geist-Regular"\).*url\("assets\/geist\./);
+  assert.match(page.fontRequests[2].source, /^local\("NotoSansSC-Thin"\).*url\("assets\/noto-sc\./);
   assert.deepEqual(page.events, ['fetch'], 'Wasm fetch must start while fonts are pending');
   page.deliverProgram();
   page.finishCompile();

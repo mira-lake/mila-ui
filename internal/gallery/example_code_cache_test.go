@@ -97,30 +97,30 @@ func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T
 			// Reconstruct their visible text instead of requiring one text node.
 			hasWholeSource := func() bool { return strings.Contains(strings.Join(tt.Texts(), "\n"), source) }
 			shown := strings.Join(tt.Texts(), "\n")
-			if strings.Contains(shown, "// final") || strings.Contains(shown, "// original line") || !tt.HasText("展开代码") {
+			if strings.Contains(shown, "// final") || strings.Contains(shown, "// original line") || !tt.HasText("展开") {
 				t.Fatal("default collapsed code block leaked source or lost expand button")
 			}
-			if err := tt.Click("复制代码"); err != nil {
+			if err := tt.Click("复制"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
 			if clipped != source || !tt.HasText("已复制") {
 				t.Fatal("copying while collapsed did not copy full source")
 			}
-			if err := tt.Click("展开代码"); err != nil {
+			if err := tt.Click("展开"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if !hasWholeSource() || !tt.HasText("收起代码") {
-				t.Fatal("clicking 展开代码 did not restore full source")
+			if !hasWholeSource() || !tt.HasText("收起") {
+				t.Fatal("clicking 展开 did not restore full source")
 			}
-			if err := tt.Click("收起代码"); err != nil {
+			if err := tt.Click("收起"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
 			shown = strings.Join(tt.Texts(), "\n")
-			if strings.Contains(shown, "// final") || strings.Contains(shown, "// original line") || !tt.HasText("展开代码") {
-				t.Fatal("clicking 收起代码 did not truly hide the code block")
+			if strings.Contains(shown, "// final") || strings.Contains(shown, "// original line") || !tt.HasText("展开") {
+				t.Fatal("clicking 收起 did not truly hide the code block")
 			}
 		})
 	}

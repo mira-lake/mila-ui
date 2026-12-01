@@ -776,7 +776,7 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 		t.Fatalf("Composer-05 stage heading is missing: %v", heading.Bounds)
 	}
 	previousBottom := heading.Bounds.Y + heading.Bounds.H
-	code, ok := tt.AccessByRole(ui.RoleButton, "Copy code: Composer-05 · Go")
+	code, ok := tt.AccessByRole(ui.RoleButton, "Copy: Composer-05 · Go")
 	if !ok || code.Bounds.Y < previousBottom {
 		t.Fatal("Composer-05 usage code must follow the interactive stage and settings")
 	}

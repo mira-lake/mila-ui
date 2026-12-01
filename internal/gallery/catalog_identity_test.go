@@ -137,7 +137,7 @@ func TestDesignFoundationsCurrentNameAndRoutes(t *testing.T) {
 	for _, slug := range []string{"design-foundations", "设计基础", "视觉标准/设计基础"} {
 		s.RestoreBrowserLocation("#components/module/" + slug)
 		tt.Frame()
-		if s.BrowserLocation() != "#components/module/design-foundations" || !tt.HasText(foundationCopy("zh-Hans", "TitleSample")) || tt.HasText("复制代码") || tt.HasText("Legacy-001") {
+		if s.BrowserLocation() != "#components/module/design-foundations" || !tt.HasText(foundationCopy("zh-Hans", "TitleSample")) || tt.HasText("Agent 阅读") || tt.HasText("Legacy-001") {
 			t.Fatal("module locator lost its current name or rendered the full usage body")
 		}
 	}

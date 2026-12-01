@@ -51,7 +51,7 @@ func TestSpeechBubbleGalleryFormsAndNativeEvidence(t *testing.T) {
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/SpeechBubble-01")
 			tt := ui.NewTester(s.View, width, 1000)
-			if !tt.HasText(bubbleCopy("zh-Hans", "Body")) || !tt.HasText("复制代码") {
+			if !tt.HasText(bubbleCopy("zh-Hans", "Body")) || !tt.HasText("复制") {
 				t.Fatal("detail page lost real message or matching usage")
 			}
 			shot(t, tt, fmt.Sprintf("speech-bubble-detail-%d-dark-%v", width, dark))

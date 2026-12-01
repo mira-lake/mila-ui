@@ -279,8 +279,8 @@ func TestProjectNavigationReuseLinkOpensIconTreeSidebar(t *testing.T) {
 		locale, heading, copy string
 		width                 int
 	}{
-		{"zh-Hans", "复用组件", "复制代码", 1440},
-		{"en", "Used components", "Copy code", 390},
+		{"zh-Hans", "复用组件", "复制", 1440},
+		{"en", "Used components", "Copy", 390},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			s := New()
