@@ -121,7 +121,7 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 }
 
 func TestSidebarIconTreeCatalogSearch(t *testing.T) {
-	for _, query := range []string{"Sidebar-09", "sidebar-icon-tree", "Connected Sidebar with Leading Icons", "带前置图标与树线的侧边栏"} {
+	for _, query := range []string{"Sidebar-09", "sidebar-icon-tree", "Connected Sidebar with Leading Icons", "带前置图标与树线的侧栏"} {
 		entries := browserMatches(query, "")
 		if len(entries) != 1 || entries[0].Code != "Sidebar-09" || entries[0].ID != "sidebar-icon-tree" || sidebarBadge(entries[0]) != "09" {
 			t.Errorf("search %q did not identify Sidebar-09: %+v", query, entries)

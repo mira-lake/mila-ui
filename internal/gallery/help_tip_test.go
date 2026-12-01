@@ -145,7 +145,7 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		tt := ui.NewTester(s.View, 1280, 860)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
-		cb, ok := tt.AccessByRole(ui.RoleComboBox, "工作区目录")
+		cb, ok := tt.AccessByRole(ui.RoleComboBox, "Workspace 目录")
 		if !ok {
 			t.Fatal("PathPicker-02: combobox not found")
 		}

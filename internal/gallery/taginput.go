@@ -25,6 +25,23 @@ func (d *tagInputDemo) seed() {
 		d.Seeded = true
 	}
 }
+func tagInputSuggestions(locale string) []string {
+	return []string{
+		tagInputCopy(locale, "SugDesignSystem"),
+		tagInputCopy(locale, "SugDesignReview"),
+		tagInputCopy(locale, "SugProductDesign"),
+		"accessibility",
+		"release",
+		"web",
+		"customer-facing-accessibility-review",
+		tagInputCopy(locale, "SugInteractionSpec"),
+		tagInputCopy(locale, "SugIconAssets"),
+		tagInputCopy(locale, "SugContentStrategy"),
+		tagInputCopy(locale, "SugBrandGuide"),
+		tagInputCopy(locale, "SugUserResearch"),
+		tagInputCopy(locale, "SugReleasePlanning"),
+	}
+}
 func renderTagInput(c *ui.Context, d *tagInputDemo) { renderTagInputMode(c, d, false) }
 func renderTagInputMode(c *ui.Context, d *tagInputDemo, suggestions bool) {
 	d.seed()
@@ -37,7 +54,7 @@ func renderTagInputMode(c *ui.Context, d *tagInputDemo, suggestions bool) {
 		var directory []string
 		help := tagInputCopy(c.Locale(), "Help")
 		if suggestions {
-			directory = []string{"设计系统", "设计评审", "产品设计", "accessibility", "release", "web", "customer-facing-accessibility-review", "交互规范", "图标资源", "内容策略", "品牌指南", "用户研究", "版本规划"}
+			directory = tagInputSuggestions(c.Locale())
 			help = tagInputCopy(c.Locale(), "SuggestionsHelp")
 		}
 		taginput.Input(c, &d.State, &d.Values, taginput.Options{Suggestions: directory, Label: tagInputCopy(c.Locale(), "Label"), Placeholder: tagInputCopy(c.Locale(), "Placeholder"), Description: help, Comma: true, Disabled: d.Disabled, ReadOnly: d.ReadOnly, ReduceMotion: d.Reduced})
@@ -67,7 +84,7 @@ taginput.Input(c, &draftState, &tags, taginput.Options{
 })`, d.Disabled, d.ReadOnly, d.Reduced)
 	if suggestions {
 		code = strings.Replace(code, `Label: "Project tags", Placeholder: "Add a tag…", Comma: true,`, `Label: "Project tags", Placeholder: "Add a tag…",
-    Suggestions: []string{"设计系统", "设计评审", "release"},`, 1)
+    Suggestions: []string{"design-system", "design-review", "release"},`, 1)
 		code = strings.Replace(code, "Enter or comma to add. Backspace twice to remove.", "Choose a tag or Create. Escape closes suggestions.", 1)
 	}
 	return documentDetail{

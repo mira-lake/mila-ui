@@ -36,6 +36,9 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 		d := &inlineEditDemo{Index: i, Language: language, Embedded: i == 1 || module, PlacementChoice: "below"}
 		d.reset()
 		owners[i] = d
+	} else if owners[i].Language != language && owners[i].Text == owners[i].Original && len(owners[i].History) == 0 && owners[i].Feedback == "" {
+		owners[i].Language = language
+		owners[i].reset()
 	}
 	return owners[i]
 }
@@ -164,7 +167,10 @@ func (d *inlineEditDemo) request(r inlineedit.Request) {
 			next = galleryText(d.Language, "inlineEditAlternative")
 		}
 	} else {
-		next = strings.NewReplacer("非常高兴地宣布", "宣布", "为了能够", "为", "really excited to announce", "announcing", "in order to", "to").Replace(next)
+		next = strings.NewReplacer(
+			galleryText(d.Language, "inlineEditShorten1From"), galleryText(d.Language, "inlineEditShorten1To"),
+			galleryText(d.Language, "inlineEditShorten2From"), galleryText(d.Language, "inlineEditShorten2To"),
+		).Replace(next)
 		if next == r.Text && len(r.Text) <= 4000 {
 			next = fallbackInlineRewrite(d.Language, r.Text, r.Attempt)
 		}
@@ -216,26 +222,32 @@ func fallbackInlineRewrite(language, text string, attempt int) string {
 			break
 		}
 	}
-	if strings.HasPrefix(language, "zh") || hasCJK {
+	targetLocale := language
+	if hasCJK && !strings.HasPrefix(targetLocale, "zh") {
+		targetLocale = "zh-Hans"
+	}
+	if strings.HasPrefix(targetLocale, "zh") || hasCJK {
 		runes := []rune(trimmed)
 		excerpt := trimmed
 		if len(runes) > 10 {
 			excerpt = strings.TrimRight(string(runes[:8]), "，。、；：！？,.;:!? ") + "…"
 		}
+		key := "inlineEditFallbackSuffix"
 		if attempt%2 == 1 {
-			return "【大料llm精简】" + excerpt
+			key = "inlineEditFallbackPrefix"
 		}
-		return excerpt + "（大料llm精简）"
+		return galleryText(targetLocale, key, map[string]any{"text": excerpt})
 	}
 	words := strings.Fields(trimmed)
 	excerpt := trimmed
 	if len(words) > 4 {
 		excerpt = strings.TrimRight(strings.Join(words[:4], " "), ",.;:!?") + "…"
 	}
+	key := "inlineEditFallbackSuffix"
 	if attempt%2 == 1 {
-		return "(staranise llm) " + excerpt
+		key = "inlineEditFallbackPrefix"
 	}
-	return excerpt + " (staranise llm)"
+	return galleryText(targetLocale, key, map[string]any{"text": excerpt})
 }
 
 func (d *inlineEditDemo) advance(c *ui.Context, active bool) {

@@ -174,15 +174,15 @@ func (d *fileTreeDemo) find(item filetree.Item) *filetree.FileNode {
 	return result
 }
 
-func (d *fileTreeDemo) apply(q filetree.FileTreeActionRequest) {
+func (d *fileTreeDemo) apply(locale string, q filetree.FileTreeActionRequest) {
 	if d.FailAction {
 		d.FailAction = false
-		d.Tree.ResolveAction(q, "模拟操作失败；名称草稿已保留。")
+		d.Tree.ResolveAction(q, fileTreeCopy(locale, "ErrorSimulatedAction"))
 		return
 	}
 	target := d.find(q.Target)
 	if target == nil {
-		d.Tree.ResolveAction(q, "对象已不在当前快照中。")
+		d.Tree.ResolveAction(q, fileTreeCopy(locale, "ErrorNotInSnapshot"))
 		return
 	}
 	remove := func(items []filetree.Item) []*filetree.FileNode {
@@ -232,7 +232,7 @@ func (d *fileTreeDemo) apply(q filetree.FileTreeActionRequest) {
 		}
 		check(d.Tree.Nodes)
 		if duplicate {
-			d.Tree.ResolveAction(q, "已存在同名文件。")
+			d.Tree.ResolveAction(q, fileTreeCopy(locale, "ErrorDuplicateName"))
 			return
 		}
 		if q.Action == filetree.FileTreeRename {
@@ -252,11 +252,11 @@ func (d *fileTreeDemo) apply(q filetree.FileTreeActionRequest) {
 		for _, item := range q.Items {
 			node := d.find(item)
 			if node == nil {
-				d.Tree.ResolveAction(q, "对象已不在当前快照中。")
+				d.Tree.ResolveAction(q, fileTreeCopy(locale, "ErrorNotInSnapshot"))
 				return
 			}
 			if names[node.Name] {
-				d.Tree.ResolveAction(q, "已存在同名文件。")
+				d.Tree.ResolveAction(q, fileTreeCopy(locale, "ErrorDuplicateName"))
 				return
 			}
 			names[node.Name] = true
@@ -290,7 +290,7 @@ func renderFileTree(c *ui.Context, index int, d *fileTreeDemo) {
 		}
 		delete(d.Reads, key)
 		if pending.Fail {
-			d.Tree.Apply(pending.Token, nil, "模拟连接失败；可重试。")
+			d.Tree.Apply(pending.Token, nil, fileTreeCopy(c.Locale(), "ErrorSimulatedRead"))
 		} else {
 			d.Tree.Apply(pending.Token, []*filetree.FileNode{{ID: pending.Token.Node + "-guide", Name: "guide.md", Path: path.Join(key.Ref.Path, "guide.md")}}, "")
 		}
@@ -336,7 +336,8 @@ func renderFileTree(c *ui.Context, index int, d *fileTreeDemo) {
 		}
 	}
 	if index == 5 || index == 8 {
-		o.Action = d.apply
+		locale := c.Locale()
+		o.Action = func(q filetree.FileTreeActionRequest) { d.apply(locale, q) }
 	}
 	filetree.FileTree(c, &d.Tree, o)
 }

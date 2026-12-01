@@ -1034,13 +1034,13 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 		},
 		{
 			locale:          "zh-Hans",
-			completeBtn:     "完成当前回合",
+			completeBtn:     "完成当前 Turn",
 			wantHandoffPart: "已启动第 2 轮",
-			wantDoneReceipt: "当前回合已完成。",
+			wantDoneReceipt: "当前 Turn 已完成。",
 			wantQueuedPart:  "1 轮",
 			wantPausedPart:  "队列已暂停",
 			wantResumedPart: "队列已恢复派发。",
-			wantStoppedText: "当前回合已停止。",
+			wantStoppedText: "当前 Turn 已停止。",
 		},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {

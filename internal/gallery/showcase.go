@@ -87,20 +87,17 @@ func (s *State) View(c *ui.Context) {
 
 func (s *State) catalogView(c *ui.Context, width float32) {
 	tok := theme.TokensOf(c)
-	ui.Text(c, "把界面，放回使用之中。").FontSize(theme.TokensOf(c).Typography.Title).FontWeight(600)
-	text(c, fmt.Sprintf("Mila UI · %d 个可操作组件示例。", PageCount()), theme.TokensOf(c).Typography.Section, tok.Text.Secondary)
-	text(c, "从用途寻找部件，在同一程序里体验交互与阅读。全部数据为合成示例。", theme.TokensOf(c).Typography.Body, tok.Text.Tertiary)
+	locale := c.Locale()
+	ui.Text(c, galleryText(locale, "shellShowcaseTagline")).FontSize(theme.TokensOf(c).Typography.Title).FontWeight(600)
+	text(c, galleryText(locale, "shellShowcaseCount", map[string]any{"count": PageCount()}), theme.TokensOf(c).Typography.Section, tok.Text.Secondary)
+	text(c, galleryText(locale, "shellShowcaseSubtitle"), theme.TokensOf(c).Typography.Body, tok.Text.Tertiary)
 	c.Key("catalog-search")
-	input.StyleInput(c, ui.TextInput(c, &s.Query)).Label("搜索名称或用途").Placeholder("例如：保存、Markdown、快捷键").FillWidth()
-	categories := append([]string{"全部分类"}, catalogCategories...)
-	if s.Category == "" {
-		s.Category = "全部分类"
-	}
-	ui.Select(c, &s.Category, categories).Label("分类").FillWidth()
+	input.StyleInput(c, ui.TextInput(c, &s.Query)).Label(galleryText(locale, "shellSearchLabel")).Placeholder(galleryText(locale, "shellShowcaseSearchPlaceholder")).FillWidth()
+	s.fallbackCategorySelect(c)
 	matches := SearchCatalog(s.Query, s.Category)
-	text(c, fmt.Sprintf("%d / %d 个示例", len(matches), PageCount()), theme.TokensOf(c).Typography.Caption, tok.Text.Tertiary)
+	text(c, galleryText(locale, "shellShowcaseMatchCount", map[string]any{"matches": len(matches), "total": PageCount()}), theme.TokensOf(c).Typography.Caption, tok.Text.Tertiary)
 	if len(matches) == 0 {
-		ui.Text(c, "没有匹配的示例，试试名称或用途。")
+		ui.Text(c, galleryText(locale, "shellShowcaseNoMatches"))
 		return
 	}
 	for _, category := range catalogCategories {
@@ -115,7 +112,7 @@ func (s *State) catalogView(c *ui.Context, width float32) {
 		}
 		c.Key(category)
 		ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-			ui.Text(c, category).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
+			ui.Text(c, catalogCategoryLabel(locale, category)).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 			row := ui.Row(c).FillWidth().Wrap().Gap(theme.SpaceControl).AlignItems(ui.Stretch)
 			row.Children(func() {
 				for _, e := range entries {

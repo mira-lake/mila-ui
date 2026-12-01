@@ -115,7 +115,7 @@ func TestPathPickerVisualEvidence(t *testing.T) {
 		shot(t, tt, "pathpicker-01-"+m.name)
 
 		// Open real modal dialog.
-		if btn, ok := tt.AccessByRole(ui.RoleButton, "以模态弹窗打开"); ok {
+		if btn, ok := tt.AccessByRole(ui.RoleButton, "以模态对话框打开"); ok {
 			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
 			tt.Frame()
 			tt.Key(0, ui.KeyDown)
@@ -174,7 +174,7 @@ func TestPathPickerVisualEvidence(t *testing.T) {
 		tt := ui.NewTester(s.View, 1280, 860)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
-		if cb, ok := tt.AccessByRole(ui.RoleComboBox, "工作区目录"); ok {
+		if cb, ok := tt.AccessByRole(ui.RoleComboBox, "Workspace 目录"); ok {
 			tt.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
 			tt.Frame()
 			tt.Type("mi")

@@ -234,7 +234,6 @@ func New() *State {
 		AITodoModule:    todoDemo{completed: 1},
 		AITodoPreview:   todoDemo{completed: 1},
 		Scroll:          make([]ui.ScrollState, len(pageNames)),
-		Last:            "尚未触发示例动作",
 		zoom:            1,
 		readingWidth:    "regular",
 	}
@@ -288,10 +287,56 @@ func text(c *ui.Context, s string, size float32, color ui.Color) {
 	ui.Text(c, s).FontSize(size).TextColor(color).LineHeight(1.55)
 }
 
+var catalogCategoryKeys = map[string]string{
+	"基础与动作":     "shellCatBasics",
+	"输入与选择":     "shellCatInput",
+	"导航与组织":     "shellCatNav",
+	"布局与容器":     "shellCatLayout",
+	"数据展示":      "shellCatData",
+	"反馈与状态":     "shellCatFeedback",
+	"阅读与媒体":     "shellCatReading",
+	"Mila 专用组合": "shellCatMila",
+}
+
+func catalogCategoryLabel(locale, category string) string {
+	if category == "" || category == "全部分类" {
+		return galleryText(locale, "shellAllCategories")
+	}
+	if key, ok := catalogCategoryKeys[category]; ok {
+		return galleryText(locale, key)
+	}
+	return category
+}
+
+func (s *State) fallbackCategorySelect(c *ui.Context) {
+	locale := c.Locale()
+	identities := append([]string{"全部分类"}, catalogCategories...)
+	if s.Category == "" {
+		s.Category = "全部分类"
+	}
+	options := make([]string, len(identities))
+	label := catalogCategoryLabel(locale, "全部分类")
+	for i, cat := range identities {
+		options[i] = catalogCategoryLabel(locale, cat)
+		if s.Category == cat {
+			label = options[i]
+		}
+	}
+	ui.Select(c, &label, options).Label(galleryText(locale, "shellCategoryFilter")).FillWidth().OnChange(func() {
+		for i, opt := range options {
+			if label == opt {
+				s.Category = identities[i]
+				return
+			}
+		}
+	})
+}
+
 // componentView builds the non-browser fallback shell.
 func (s *State) componentView(c *ui.Context) {
 	t := c.Theme()
 	p := theme.TokensOf(c)
+	locale := c.Locale()
 	width, _ := c.Size()
 	narrow := width < 720
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
@@ -315,7 +360,7 @@ func (s *State) componentView(c *ui.Context) {
 					}
 					current := catalogEntry(s.Page)
 					label := catalogLabel(current, current.Name)
-					ui.Select(c, &label, labels).Label("组件目录").FillWidth().OnChange(func() {
+					ui.Select(c, &label, labels).Label(galleryText(locale, "shellDirectory")).FillWidth().OnChange(func() {
 						s.Recorders.stopMicrophones()
 						for i, n := range labels {
 							if n == label {
@@ -326,14 +371,10 @@ func (s *State) componentView(c *ui.Context) {
 					return
 				}
 				if !narrow {
-					text(c, "组件目录", 12, p.Text.Tertiary)
+					text(c, galleryText(locale, "shellDirectory"), 12, p.Text.Tertiary)
 				}
-				input.StyleInput(c, ui.TextInput(c, &s.Query)).Label("搜索名称或用途").FillWidth()
-				categories := append([]string{"全部分类"}, catalogCategories...)
-				if s.Category == "" {
-					s.Category = "全部分类"
-				}
-				ui.Select(c, &s.Category, categories).Label("分类").FillWidth()
+				input.StyleInput(c, ui.TextInput(c, &s.Query)).Label(galleryText(locale, "shellSearchLabel")).FillWidth()
+				s.fallbackCategorySelect(c)
 				for _, entry := range SearchCatalog(s.Query, s.Category) {
 					i := entry.Index
 					v := button.Quiet
@@ -377,7 +418,7 @@ func (s *State) componentBody(c *ui.Context, viewportWidth, pad float32, narrow 
 		}
 		entry.render(s, c, size)
 		if entry.frame == scrollFrame {
-			text(c, "mila-ui · MyGo 0.10.0 · 本地组件示例", 12, theme.TokensOf(c).Text.Tertiary)
+			text(c, galleryText(c.Locale(), "shellFallbackFooter"), 12, theme.TokensOf(c).Text.Tertiary)
 		}
 	})
 }

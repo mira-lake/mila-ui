@@ -11,7 +11,7 @@ import (
 func TestCatalogRelevanceAndRestoration(t *testing.T) {
 	for _, tc := range []struct{ query, code string }{
 		{"DatePicker-01", "DatePicker-01"}, {"date-picker-basic", "DatePicker-01"},
-		{"词与字符级差异", "TextDiff-01"},
+		{"词与字符级 Diff", "TextDiff-01"},
 		{"Custom Code Completions", "CodeEditor-08"},
 		{"Verification Code Input", "CodeInput-01"},
 		{"MarkdownReader-10", "MarkdownReader-10"}, {"Split Button", "Button-07"},
