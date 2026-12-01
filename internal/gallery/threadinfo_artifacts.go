@@ -127,7 +127,7 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 					Bind(&state.anchor).
 					Label(t("ArtifactDetails")+": "+t(artifact.Title)).Description(t("ArtifactDetails")).
 					Padding(0, 6).Height(20).MinWidth(28).Radius(4).
-					Font("monospace").FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tTheme.TextMuted).
+					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(tTheme.TextMuted).
 					OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
 				active := state.Open || anchor.Hovered() || anchor.FocusVisible()
 				if black {

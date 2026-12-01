@@ -773,7 +773,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 						ui.Box(c).Size(28, 22).Radius(tok.Radius.Small).Background(col)
 					}
 				})
-				ui.Text(c, "Light · Dark · OLED").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
+				ui.Text(c, "Light · Dark · OLED").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
 			})
 		}
 	case "foundation-scales":
@@ -784,13 +784,13 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 					theme.TokensOf(c).Typography.Display, theme.TokensOf(c).Typography.Title, theme.TokensOf(c).Typography.Heading, theme.TokensOf(c).Typography.ReadingSize, theme.TokensOf(c).Typography.Body, theme.TokensOf(c).Typography.Caption)
 				heightsLine := fmt.Sprintf("%g / %g / %g DIP",
 					theme.ControlHeightSmall, theme.ControlHeightMedium, theme.ControlHeightLarge)
-				ui.Text(c, scaleLine).Font("monospace").FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)
+				ui.Text(c, scaleLine).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)
 				ui.Row(c).Gap(6).AlignItems(ui.End).Children(func() {
 					for _, h := range []float32{14, 20, 26, 32} {
 						ui.Box(c).Size(28, h).Radius(tok.Radius.Small).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Base)
 					}
 				})
-				ui.Text(c, heightsLine).Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
+				ui.Text(c, heightsLine).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
 			})
 		}
 	case "foundation-governance":
@@ -802,7 +802,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 					ui.Box(c).Size(44, 24).Radius(tok.Radius.Control).Background(tok.Surface.Inset).Border(theme.BorderWidthStrong, tok.Focus.Ring)
 					ui.Box(c).Size(44, 24).Radius(tok.Radius.Control).Background(tok.Status.Danger.Surface).Border(theme.BorderWidthStrong, tok.Focus.InvalidRing)
 				})
-				ui.Text(c, "States · Recipes · Ratchet").Font("monospace").FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
+				ui.Text(c, "States · Recipes · Ratchet").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).FixedLineHeight(16).TextColor(tok.Text.Tertiary)
 			})
 		}
 	case "table-of-contents":
@@ -829,6 +829,8 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return (*State).settingsSectionCard
 	case settingsPrimitiveIDs[1]:
 		return (*State).settingsSubnavCard
+	case appearanceSettingsID:
+		return (*State).settingsAppearanceCard
 	}
 	if !e.Legacy && (e.Topic == "input" || e.Topic == "textarea") {
 		return selectInputPreview(id)

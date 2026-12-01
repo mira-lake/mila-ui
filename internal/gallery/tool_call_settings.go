@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"encoding/json"
-	"fmt"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -11,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -130,9 +128,9 @@ type toolCallIconSettings struct {
 	globalEnabled  bool
 	busyIconAccent bool
 	intensityEdit  settings.SliderEdit
-	intensity      float64 // 0..100 percentage scaling via card.ToolIconTint (master switch turns off)
-	cardStyle      string  // "quiet" | "soft" | "outlined"
-	groupStyle     string  // "contained" | "separated"
+	tint           theme.Tint
+	cardStyle      string // "quiet" | "soft" | "outlined"
+	groupStyle     string // "contained" | "separated"
 	previewPinned  bool
 	previewGroup   card.ToolGroupState
 	fileDrawer     toolCallFileDrawer
@@ -143,7 +141,7 @@ func (s *toolCallIconSettings) resetState() {
 	s.initialized = true
 	s.globalEnabled = true
 	s.busyIconAccent = false
-	s.intensity = defaultToolIconIntensity
+	s.tint = theme.Tint{}
 	s.cardStyle = defaultToolCardStyle
 	s.groupStyle = defaultToolGroupStyle
 	for i, cat := range toolSemanticCategories {
@@ -192,7 +190,7 @@ func (s *toolCallIconSettings) tintingModifiedCount() int {
 	if s.busyIconAccent {
 		n++
 	}
-	if math.Round(s.intensity) != defaultToolIconIntensity {
+	if s.tint.IsSet() {
 		n++
 	}
 	return n
@@ -201,7 +199,7 @@ func (s *toolCallIconSettings) tintingModifiedCount() int {
 func (s *toolCallIconSettings) resetTinting() {
 	s.globalEnabled = true
 	s.busyIconAccent = false
-	s.intensity = defaultToolIconIntensity
+	s.tint = theme.Tint{}
 	s.savePersisted()
 }
 
@@ -228,7 +226,11 @@ func (s *toolCallIconSettings) encodeSnapshot() ([]byte, error) {
 	s.ensureInit()
 	enabled := s.globalEnabled
 	busyAccent := s.busyIconAccent
-	intensity := math.Round(s.intensity)
+	var intensity *float64
+	if s.tint.IsSet() {
+		v := math.Round(float64(s.tint.Percent(theme.DefaultTintAmount)))
+		intensity = &v
+	}
 	tones := make(map[string]string, len(toolSemanticCategories))
 	for i, cat := range toolSemanticCategories {
 		tones[cat.id] = toolIconToneID(s.tones[i])
@@ -236,7 +238,7 @@ func (s *toolCallIconSettings) encodeSnapshot() ([]byte, error) {
 	return json.Marshal(toolCallPrefsSnapshot{
 		GlobalEnabled:  &enabled,
 		BusyIconAccent: &busyAccent,
-		Intensity:      &intensity,
+		Intensity:      intensity,
 		CardStyle:      s.cardStyle,
 		GroupStyle:     s.groupStyle,
 		Tones:          tones,
@@ -264,7 +266,7 @@ func (s *toolCallIconSettings) applySnapshot(data []byte) bool {
 		} else if v > 100 {
 			v = 100
 		}
-		s.intensity = v
+		s.tint = theme.TintPercent(float32(v))
 	}
 	switch snap.CardStyle {
 	case "quiet", "soft", "outlined":
@@ -298,7 +300,7 @@ func (s *toolCallIconSettings) isDefault() bool {
 	if !s.initialized {
 		return true
 	}
-	if !s.globalEnabled || s.busyIconAccent || math.Round(s.intensity) != defaultToolIconIntensity ||
+	if !s.globalEnabled || s.busyIconAccent || s.tint.IsSet() ||
 		s.cardStyle != defaultToolCardStyle || s.groupStyle != defaultToolGroupStyle {
 		return false
 	}
@@ -344,23 +346,31 @@ func (s *toolCallIconSettings) busyIconAccentEnabled() bool {
 	return s.busyIconAccent
 }
 
-func (s *toolCallIconSettings) effectiveIntensity() float32 {
+func (s *toolCallIconSettings) effectiveTint() theme.Tint {
 	if s == nil {
-		return float32(defaultToolIconIntensity / 100.0)
+		return theme.Tint{}
 	}
 	s.ensureInit()
-	intensity := s.intensityEdit.Preview(s.intensity)
-	if !s.globalEnabled || intensity <= 0 {
-		return 0
+	if !s.globalEnabled {
+		return theme.TintPercent(0)
 	}
-	if intensity >= 100 {
-		return 1
-	}
-	return float32(intensity / 100.0)
+	return s.intensityEdit.PreviewTint(s.tint)
 }
 
-func (s *toolCallIconSettings) tintedCount() int {
-	if s.effectiveIntensity() <= 0 {
+func (s *toolCallIconSettings) effectiveIntensityFor(c *ui.Context) float32 {
+	fallback := theme.DefaultTintAmount
+	if c != nil {
+		fallback = theme.TokensOf(c).DefaultTint.Amount(theme.DefaultTintAmount)
+	}
+	return s.effectiveTint().Amount(fallback)
+}
+
+func (s *toolCallIconSettings) effectiveIntensity() float32 {
+	return s.effectiveIntensityFor(nil)
+}
+
+func (s *toolCallIconSettings) tintedCountFor(c *ui.Context) int {
+	if s.effectiveIntensityFor(c) <= 0 {
 		return 0
 	}
 	n := 0
@@ -372,8 +382,11 @@ func (s *toolCallIconSettings) tintedCount() int {
 	return n
 }
 
+func (s *toolCallIconSettings) tintedCount() int {
+	return s.tintedCountFor(nil)
+}
+
 func (s *toolCallIconSettings) colorForCategory(c *ui.Context, catID string) ui.Color {
-	intensity := s.effectiveIntensity()
 	if s != nil && !s.globalEnabled {
 		return ui.Color{}
 	}
@@ -382,17 +395,16 @@ func (s *toolCallIconSettings) colorForCategory(c *ui.Context, catID string) ui.
 		return ui.Color{}
 	}
 	if s == nil {
-		return card.ToolIconTint(c, toolSemanticCategories[idx].defaultTone, theme.TintAmount(intensity))
+		return card.ToolIconTint(c, toolSemanticCategories[idx].defaultTone, theme.Tint{})
 	}
-	return card.ToolIconTint(c, s.tones[idx], theme.TintAmount(intensity))
+	return card.ToolIconTint(c, s.tones[idx], s.effectiveTint())
 }
 
 func (s *toolCallIconSettings) colorForKind(c *ui.Context, kind card.ToolIconTone) ui.Color {
-	intensity := s.effectiveIntensity()
 	if s != nil && !s.globalEnabled {
 		return ui.Color{}
 	}
-	return card.ToolIconTint(c, kind, theme.TintAmount(intensity))
+	return card.ToolIconTint(c, kind, s.effectiveTint())
 }
 
 func toolIconSwatchNameKey(tone card.ToolIconTone) string {
@@ -420,15 +432,15 @@ func toolIconSwatchNameKey(tone card.ToolIconTone) string {
 
 func (s *toolCallIconSettings) render(c *ui.Context) {
 	s.ensureInit()
-	t := c.Theme()
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
-	pct := int(math.Round(s.intensityEdit.Preview(s.intensity)))
+	eff := s.effectiveIntensityFor(c)
+	pct := int(math.Round(float64(eff * 100)))
 	statusText := galleryText(locale, "callIconPreviewStateOff")
-	if s.effectiveIntensity() > 0 {
+	if eff > 0 {
 		statusText = galleryText(locale, "callIconPreviewStateOn", map[string]any{
-			"tinted":    s.tintedCount(),
+			"tinted":    s.tintedCountFor(c),
 			"total":     len(toolSemanticCategories),
 			"intensity": pct,
 		})
@@ -532,32 +544,11 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 					}).OnChange(func() { s.savePersisted() })
 				})
 
-				sc.StackedRow(c.Key("intensity"), settings.StackedRowOptions{
+				sc.TintRow(c.Key("intensity"), &s.intensityEdit, &s.tint, settings.TintRowOptions{
 					Title:    text("callIconIntensityLabel"),
-					Value:    fmt.Sprintf("%d%%", pct),
-					Modified: math.Round(s.intensity) != defaultToolIconIntensity,
 					Disabled: !s.globalEnabled,
-					OnReset: func() {
-						s.intensity = defaultToolIconIntensity
-						s.savePersisted()
-					},
-				}, func() {
-					s.intensityEdit.ElasticSlider(c.Key("intensity-slider"), &s.intensity, minToolIconIntensity, 100, slider.ElasticSliderOptions{
-						Label:    text("callIconIntensityLabel"),
-						Step:     5,
-						Slim:     true,
-						Disabled: !s.globalEnabled,
-						OnCommit: s.savePersisted,
-					})
-					scaleInk := t.TextMuted.Alpha(.78)
-					if !s.globalEnabled {
-						scaleInk = t.TextMuted.Alpha(.45)
-					}
-					ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
-						ui.Text(c, text("callIconIntensityStandard")+" 40%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
-						ui.Text(c, text("callIconIntensityVivid")+" 100%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
-					})
+					OnCommit: s.savePersisted,
+					OnReset:  s.savePersisted,
 				})
 
 				sc.Row(c.Key("busy-accent"), settings.RowOptions{
@@ -825,7 +816,8 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 	t := c.Theme()
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
-	eff := s.effectiveIntensity()
+	eff := s.effectiveIntensityFor(c)
+	effTint := s.effectiveTint()
 
 	settings.Section(c.Key("section-"+key), settings.SectionOptions{
 		Title:         title,
@@ -871,7 +863,7 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 						btn := ui.ButtonBase(c.Key(int(tone))).Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(swatchName).
 							Size(22, 22).Radius(11).Center().Cursor(ui.CursorPointer).Disabled(!s.globalEnabled)
 						dim := eff <= 0
-						tinted := card.ToolIconTint(c, tone, theme.TintAmount(eff))
+						tinted := card.ToolIconTint(c, tone, effTint)
 						black := theme.ModeOf(t) == theme.AppearanceBlack
 						if selected {
 							ring := t.TextMuted.Alpha(.65)

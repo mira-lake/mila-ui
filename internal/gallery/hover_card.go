@@ -430,7 +430,7 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo) {
 						ui.Icon(c, icons.Must(r.icon)).Size(16, 16).Shrink(0).TextColor(r.tint)
 						txt := ui.Text(c, title).Grow(1).MinWidth(0).FontSize(13).FontWeight(500).SingleLine().Ellipsis("…")
 						if r.mono {
-							txt.Font("monospace")
+							txt.Font(theme.TokensOf(c).Typography.MonoFont)
 						}
 						// Reserve a permanent trailing indicator slot so activating a
 						// preview never shifts the timestamp or shrinks title width.
@@ -596,7 +596,7 @@ func renderHoverCardPlacement(c *ui.Context, d *hoverCardDemo) {
 								ui.Text(c, hoverCardCopy(locale, fmt.Sprintf("LogLine%d", i))).
 									FontSize(12).
 									LineHeight(1.5).
-									Font("monospace").
+									Font(theme.TokensOf(c).Typography.MonoFont).
 									TextColor(pal.Text.Secondary).
 									Selectable()
 							}
@@ -660,7 +660,7 @@ hovercard.HoverCard(c, trigger, hovercard.Options{
         Extra: func() {
             for i, line := range logLines {
                 c.Key(i)
-                ui.Text(c, line).FontSize(12).Font("monospace").Selectable()
+                ui.Text(c, line).FontSize(12).Font(theme.TokensOf(c).Typography.MonoFont).Selectable()
             }
         },
     })

@@ -105,7 +105,7 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 			}
 			readout := ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).Shrink(0)
 			if index >= 6 {
-				readout.Font("monospace").Width(48).TextAlign(ui.End)
+				readout.Font(theme.TokensOf(c).Typography.MonoFont).Width(48).TextAlign(ui.End)
 			} else {
 				readout.FontFeatures("tnum")
 			}

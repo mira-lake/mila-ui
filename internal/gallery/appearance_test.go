@@ -82,7 +82,11 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 					}
 				} else {
 					search, ok := tt.AccessByRole(ui.RoleTextField, label("shellSearchLabel"))
-					if !ok || search.Bounds.W < 306 {
+					minSearchW := float32(306)
+					if width < 1080 {
+						minSearchW = 216
+					}
+					if !ok || search.Bounds.W < minSearchW {
 						t.Fatalf("desktop search lacks room: %+v", search)
 					}
 				}

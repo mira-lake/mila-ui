@@ -126,7 +126,7 @@ for i := range rows {
                 ui.Text(c, row.Title).FontSize(13).FontWeight(500).SingleLine().Ellipsis("…").
                     MinWidth(0).MaxWidthPercent(100).Tooltip(row.Title)
                 if row.Scope != "Always" || showGlobalScope {
-                    ui.Text(c, row.Scope).Font("monospace").FontSize(11).SingleLine().Ellipsis("…").
+                    ui.Text(c, row.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).SingleLine().Ellipsis("…").
                         MinWidth(0).MaxWidthPercent(100).Shrink(0)
                 }
             })

@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -268,29 +267,10 @@ func renderNavBadgesSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			})
 		})
 
-		defaultTint := float64(defaultWorkbenchBadgeTintPct())
-		liveTint := d.BadgeTintEdit.Preview(d.BadgeTint)
-		s.StackedRow(c.Key("badge-tint"), settings.StackedRowOptions{
+		s.TintRow(c.Key("badge-tint"), &d.BadgeTintEdit, &d.BadgeTint, settings.TintRowOptions{
 			Title:       navSettingsCopy(locale, "BadgeTintTitle"),
 			Description: navSettingsCopy(locale, "BadgeTintDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Palette()),
-			Value:       navWorkbenchTintReadout(locale, liveTint),
-			Modified:    int(d.BadgeTint+0.5) != defaultWorkbenchBadgeTintPct(),
-			OnReset:     func() { d.BadgeTint = defaultTint },
-		}, func() {
-			ui.Column(c.Key("tint-wrap")).FillWidth().MinWidth(0).Gap(4).Children(func() {
-				d.BadgeTintEdit.ElasticSlider(c.Key("slider"), &d.BadgeTint, 0, 100, slider.ElasticSliderOptions{
-					Label: navSettingsCopy(locale, "BadgeTintTitle"),
-					Step:  5,
-					Slim:  true,
-				})
-				scaleInk := theme.TokensFor(c.Theme()).Text.Muted
-				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "callIconIntensityStandard")+" 40%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-				})
-			})
 		})
 	})
 }

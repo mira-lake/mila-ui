@@ -315,7 +315,7 @@ func renderPhonePreviewHeader(c *ui.Context, key string) {
 	tok := theme.TokensOf(c)
 	ui.Row(c.Key(key)).FillWidth().Padding(6, 12).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-		ui.Text(c, browserPhonePreviewDimension).Font("monospace").FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Tertiary)
+		ui.Text(c, browserPhonePreviewDimension).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Tertiary)
 		ui.Text(c, galleryText(c.Locale(), "shellPhonePreview")).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Tertiary)
 	})
 }
@@ -350,7 +350,7 @@ func (s *State) documentBreadcrumb(c *ui.Context, entry CatalogEntry) {
 				s.browserNavigateModule(modKey)
 			})
 		}
-		ui.Text(c, entry.Code).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).Selectable()
+		ui.Text(c, entry.Code).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).Selectable()
 	})
 }
 
@@ -605,7 +605,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 							OnClick(func() { s.browserNavigateReference(entry) })
 						if entry.Code != "" {
 							ui.Row(c).Padding(2, 8).Radius(tok.Radius.Panel).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).Children(func() {
-								ui.Text(c, entry.Code).Font("monospace").FontSize(11).TextColor(tok.Text.Tertiary).Selectable()
+								ui.Text(c, entry.Code).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(tok.Text.Tertiary).Selectable()
 							})
 						}
 						ui.Box(c).Grow(1)

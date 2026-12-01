@@ -106,6 +106,7 @@ func RenderWorkspaceSettings(c *ui.Context, m *WorkspaceSettings) {
 | --- | --- | --- |
 | `Settings-01` | Settings Sections and Rows | Compare `SurfaceGrouped` vs `SurfaceFlat`, all four row primitives (`Row`, `StackedRow`, `DisclosureRow`, `Block`), and quiet inline `↩` / section `Reset (N)` affordances |
 | `Settings-02` | Settings Sub-Navigation and Pinned Preview | Combine `SubNavLayout` (`SubNavAuto`, `SubNavVertical`, `SubNavHorizontal`) with `PinnedStage` (default pinned preview with one-click release into scroll flow) |
+| `Settings-03` | Appearance & Display Settings | Unified three-section workspace settings page covering theme/color/shape, whole-window zoom, conversation reading width, three-track typography, and motion/hover rhythm with a pinnable collapsible live sandbox |
 
 See also `ToolCall-07` ([Tool Call](tool-call.md)) for a full domain settings
 page built directly on `ui/settings`.
@@ -134,11 +135,15 @@ page built directly on `ui/settings`.
   entity metadata beside the title; `ContextSlot` mounts an interactive switcher
   (such as an account or profile selector) beside the title while keeping
   trailing `Actions` reserved for page-level actions.
-- **Persisted slider previews (`SliderEdit`)**: Keep a `settings.SliderEdit`
+- **Persisted slider previews (`SliderEdit`) & color concentration (`TintRow`)**: Keep a `settings.SliderEdit`
   beside a persisted `float64` setting and render the control through
   `edit.ElasticSlider(...)`. Use `edit.Preview(committed)` for live readouts
   and immediate visual previews while deriving `Modified`, `ModifiedCount`,
   reset actions, and persistence from the committed value updated on release.
+  For semantic icon and badge color concentration, bind `sc.TintRow` directly
+  to a host `*theme.Tint` (`Global: true` for workspace-wide defaults tracking
+  `theme.DefaultTintPercent`, or `Global: false` for component-level rows that
+  inherit `tok.DefaultTint` until overridden and preview live via `edit.PreviewTint`).
 - **Unified modified & reset placement**: Untouched rows emit zero extra icons
   or chrome. Across every row type (`Row`, `StackedRow`, and `DisclosureRow`),
   modified rows paint a flush logical-start `2.5` DIP accent capsule beside the

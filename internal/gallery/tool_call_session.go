@@ -307,7 +307,7 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 }
 
 func toolCallExit(c *ui.Context, code int) {
-	ui.Text(c, galleryText(c.Locale(), "callSessionExit", map[string]any{"code": code})).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
+	ui.Text(c, galleryText(c.Locale(), "callSessionExit", map[string]any{"code": code})).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(c.Theme().TextMuted)
 }
 
 func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {

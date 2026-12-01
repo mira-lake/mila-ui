@@ -7,50 +7,36 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type fileTypeIconsDemo struct {
-	TintPct  float64
+	IconTint theme.Tint
 	TintEdit settings.SliderEdit
 }
 
-func renderFileIconTintSetting(c *ui.Context, key string, edit *settings.SliderEdit, pct *float64) {
+func renderIconTintSection(c *ui.Context, key string, edit *settings.SliderEdit, tint *theme.Tint) {
 	locale := c.Locale()
-	defaultTint := float64(theme.DefaultTintPercent)
-	liveTint := edit.Preview(*pct)
-	modified := math.Round(*pct) != defaultTint
 	modCount := 0
-	if modified {
+	if tint.IsSet() {
 		modCount = 1
 	}
 	settings.Section(c.Key(key), settings.SectionOptions{
 		Title:         galleryText(locale, "fileTreeIconTintSectionTitle"),
 		ModifiedCount: modCount,
-		OnReset:       func() { *pct = defaultTint },
+		OnReset:       func() { *tint = theme.Tint{} },
 	}, func(sc *settings.Scope) {
-		shown := int(math.Round(liveTint))
-		sc.StackedRow(c.Key("tint-intensity"), settings.StackedRowOptions{
-			Title:       galleryText(locale, "callIconIntensityLabel"),
+		sc.TintRow(c.Key("tint-intensity"), edit, tint, settings.TintRowOptions{
 			Description: galleryText(locale, "fileTreeIconTintDesc"),
-			Value:       fmt.Sprintf("%d%%", shown),
-			Modified:    modified,
-			OnReset:     func() { *pct = defaultTint },
-		}, func() {
-			edit.ElasticSlider(c.Key("tint-slider"), pct, 0, 100, slider.ElasticSliderOptions{
-				Label: galleryText(locale, "callIconIntensityLabel"),
-				Step:  5,
-				Slim:  true,
-			})
-			scaleInk := theme.TokensFor(c.Theme()).Text.Muted
-			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-				ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-				ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-			})
 		})
 	})
+}
+
+func formatTintCodeExpr(t theme.Tint) string {
+	if !t.IsSet() {
+		return "theme.Tint{}"
+	}
+	return fmt.Sprintf("theme.TintPercent(%d)", int(math.Round(float64(t.Percent(theme.DefaultTintAmount)))))
 }
 
 func fileTypeCatalogEntry() CatalogEntry {
@@ -77,16 +63,15 @@ func renderFileTypeIcons(c *ui.Context) {
 	t := c.Theme()
 	preview := ui.Column(c).FillWidth().MaxWidth(812).AlignSelf(ui.Center).MinWidth(0).Gap(16)
 	demo := ui.Local(preview, "file-icon-tint", func() fileTypeIconsDemo {
-		return fileTypeIconsDemo{TintPct: float64(theme.DefaultTintPercent)}
+		return fileTypeIconsDemo{}
 	})
 	preview.Children(func() {
-		liveTint := demo.TintEdit.Preview(demo.TintPct)
-		iconTint := theme.TintPercent(float32(liveTint))
+		iconTint := demo.TintEdit.PreviewTint(demo.IconTint)
 		tok := theme.TokensOf(c)
 		iconPalette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 
 		ui.Column(c).FillWidth().MaxWidth(520).Children(func() {
-			renderFileIconTintSetting(c, "file-type-tint-section", &demo.TintEdit, &demo.TintPct)
+			renderIconTintSection(c, "file-type-tint-section", &demo.TintEdit, &demo.IconTint)
 		})
 
 		ui.Column(c).FillWidth().Gap(8).Children(func() {

@@ -99,7 +99,7 @@ func renderWorktreeElementRow(c *ui.Context, branch string, expanded bool, runni
 		}
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, branch).Grow(1).MinWidth(0).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
+			ui.Text(c, branch).Grow(1).MinWidth(0).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
 				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
 		})
 		// Information-conservation summary ordered left-to-right across three

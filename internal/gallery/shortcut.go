@@ -303,7 +303,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 							ui.Text(c, t(row.Title)).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).TextColor(th.Text)
 							ui.Row(c).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
 								ui.Text(c, t("WhenLabel")).FontSize(11).TextColor(pal.Text.Muted)
-								scopeChip := ui.Text(c, row.Scope).Font("monospace").FontSize(11).Padding(1, 6).Radius(4)
+								scopeChip := ui.Text(c, row.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).Padding(1, 6).Radius(4)
 								if row.Scope == "Always" {
 									scopeChip.TextColor(pal.Text.Muted).Background(alwaysFill)
 								} else {
@@ -385,9 +385,9 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 							title := t(row.Title)
 							ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(th.Text).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Tooltip(title)
 							if row.Scope != "Always" {
-								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(th.TextMuted).Padding(1, 5).Radius(4).Background(scopeFill).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0).Tooltip(row.Scope)
+								ui.Text(c, row.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(th.TextMuted).Padding(1, 5).Radius(4).Background(scopeFill).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0).Tooltip(row.Scope)
 							} else if showGlobalScope {
-								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(pal.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0)
+								ui.Text(c, row.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(pal.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0)
 							}
 						})
 						c.Key("recorder")

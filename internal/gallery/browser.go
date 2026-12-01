@@ -428,6 +428,8 @@ func (s *State) browserView(c *ui.Context) {
 	toolbarPad, toolbarGap := float32(24), float32(12)
 	if narrow {
 		toolbarPad, toolbarGap = 8, 3
+	} else if w < 1080 {
+		toolbarPad, toolbarGap = 16, 8
 	}
 	if !narrow {
 		b.NavigationOpen = false
@@ -453,12 +455,18 @@ func (s *State) browserView(c *ui.Context) {
 					action(c, "browser-home", galleryText(c.Locale(), "shellLibrary"), button.Style{Variant: button.Quiet}, func() { s.browserNavigate(-1, "~") })
 				}
 				if !narrow {
-					s.browserSearch(c).MinWidth(328)
+					searchMin := float32(328)
+					if w < 1080 {
+						searchMin = 220
+					}
+					s.browserSearch(c).MinWidth(searchMin).Shrink(1)
 				}
 				ui.Box(c).Grow(1)
-				if !narrow && s.PreviewVersion != "" {
-					ui.Text(c, strings.Replace(s.PreviewVersion, "build-", "build ", 1)).FontSize(12).TextColor(tok.Text.Tertiary)
+				if !narrow && w >= 1020 && s.PreviewVersion != "" {
+					ui.Text(c, strings.Replace(s.PreviewVersion, "build-", "build ", 1)).FontSize(12).TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
 				}
+				s.zoomIndicatorBadge(c)
+				s.appearanceSettingsButton(c)
 				c.Key("gallery-language")
 				language := "简体中文"
 				if strings.HasPrefix(c.Locale(), "en") {
@@ -532,7 +540,7 @@ func (s *State) browserView(c *ui.Context) {
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
 							}).OnClick(func() { s.browserNavigateModule(modKey) })
 						} else if entry.Legacy {
-							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
+							ui.Text(c, entry.Code).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
 						}
 						ui.Box(c).Grow(1)
@@ -547,7 +555,7 @@ func (s *State) browserView(c *ui.Context) {
 									prevEntry := siblings[siblingIdx-1]
 									prevBtn.Tooltip(sidebarName(c.Locale(), prevEntry)).OnClick(func() { s.browserNavigateReference(prevEntry) })
 								}
-								ui.Text(c, strconv.Itoa(siblingIdx+1)+" / "+strconv.Itoa(len(siblings))).Font("monospace").FontSize(11).TextColor(tok.Text.Tertiary)
+								ui.Text(c, strconv.Itoa(siblingIdx+1)+" / "+strconv.Itoa(len(siblings))).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(tok.Text.Tertiary)
 								c.Key("sibling-next")
 								nextBtn := button.IconButton(c, galleryText(c.Locale(), "siblingNext"), icons.ChevronRight(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx >= len(siblings)-1)
 								if siblingIdx+1 < len(siblings) {

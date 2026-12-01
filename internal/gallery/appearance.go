@@ -1,9 +1,15 @@
 package gallery
 
 import (
+	"fmt"
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -69,8 +75,23 @@ func (s *State) setAccentColor(accent ui.Color) {
 }
 
 func (s *State) setAppearanceTint(tint theme.Tint) {
+	s.appearanceTint = tint
 	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
 		o.Tint = tint
+	})
+}
+
+func (s *State) previewAppearanceTint(tint theme.Tint) {
+	s.tintPreviewing = true
+	defer func() { s.tintPreviewing = false }()
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		o.Tint = tint
+	})
+}
+
+func (s *State) setTypographyOptions(mutate func(*theme.TypographyOptions)) {
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		mutate(&o.Typography)
 	})
 }
 
@@ -86,6 +107,77 @@ func (s *State) setHighContrastDiff(enabled bool) {
 	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
 		o.HighContrastDiff = enabled
 	})
+}
+
+func (s *State) setCodeStyle(style codeblock.CodeStyle) {
+	s.codeStyle = style
+}
+
+func (s *State) effectiveZoom() float32 {
+	if s.zoom <= 0 || math.IsNaN(float64(s.zoom)) || math.IsInf(float64(s.zoom), 0) {
+		return 1
+	}
+	return s.zoom
+}
+
+func (s *State) setZoom(z float32) {
+	if z <= 0 || math.IsNaN(float64(z)) || math.IsInf(float64(z), 0) {
+		z = 1
+	}
+	levels := theme.ZoomLevels()
+	z = max(levels[0], min(levels[len(levels)-1], z))
+	s.zoom = z
+	s.zoomPending = true
+}
+
+func (s *State) stepZoom(dir int) {
+	s.setZoom(theme.StepZoom(s.effectiveZoom(), dir))
+}
+
+func (s *State) effectiveReadingWidth() string {
+	switch s.readingWidth {
+	case "wide", "expanded":
+		return "wide"
+	case "full":
+		return "full"
+	default:
+		return "regular"
+	}
+}
+
+func (s *State) setReadingWidth(mode string) {
+	switch mode {
+	case "wide", "expanded":
+		s.readingWidth = "wide"
+		s.Composers.ConversationForm.stageWidthKey = "expanded"
+	case "full":
+		s.readingWidth = "full"
+		s.Composers.ConversationForm.stageWidthKey = "full"
+	default:
+		s.readingWidth = "regular"
+		s.Composers.ConversationForm.stageWidthKey = "regular"
+	}
+}
+
+func (s *State) setTooltipDelay(d time.Duration) {
+	s.tooltipDelay = d
+	if s.Appearance != nil && s.Appearance.Theme != nil {
+		s.Appearance.Theme.TooltipDelay = d
+	}
+}
+
+func (s *State) resetAllAppearanceSettings() {
+	s.appearanceTint = theme.Tint{}
+	s.codeStyle = codeblock.CodeStyleAuto
+	s.motionPolicy = motion.Policy{}
+	s.setTooltipDelay(0)
+	s.setZoom(1)
+	s.setReadingWidth("regular")
+	s.appearanceSettings.customReadingFont = ""
+	s.appearanceSettings.readingFontCustom = false
+	s.moduleAppearanceSettings.customReadingFont = ""
+	s.moduleAppearanceSettings.readingFontCustom = false
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 }
 
 func (s *State) appearanceSegments(c *ui.Context, width float32) {
@@ -106,4 +198,43 @@ func (s *State) appearanceSegments(c *ui.Context, width float32) {
 		Label: galleryText(locale, "shellAppearance"), Size: button.Small, IconOnly: compact,
 		OnChange: func(id string) { s.selectAppearance(theme.AppearanceMode(id)) },
 	}).Shrink(0)
+}
+
+func (s *State) zoomIndicatorBadge(c *ui.Context) {
+	z := c.Zoom()
+	if math.Abs(float64(z-1)) <= 0.001 {
+		return
+	}
+	locale := c.Locale()
+	tok := theme.TokensOf(c)
+	pct := int(math.Round(float64(z * 100)))
+	label := fmt.Sprintf("%d%%", pct)
+	tip := galleryText(locale, "shellZoomResetTooltip", map[string]any{"pct": pct})
+	c.Key("browser-zoom-reset")
+	btn := button.StyleButton(c, ui.Button(c, label), button.Style{
+		Variant: button.Neutral, Size: button.Small, ReduceMotion: true,
+	}).Height(24).Padding(0, 7).Shrink(0).
+		Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").
+		Label(tip).Tooltip(tip).OnClick(func() { s.setZoom(1) })
+	_ = btn
+}
+
+func (s *State) openAppearanceSettings() {
+	if entry, ok := LookupCatalogCode("Settings-03"); ok {
+		s.browserNavigateReference(entry)
+	}
+}
+
+func (s *State) appearanceSettingsButton(c *ui.Context) {
+	locale := c.Locale()
+	label := galleryText(locale, "shellAppearanceSettings")
+	active := s.Mode == "" && catalogEntry(s.Page).Code == "Settings-03"
+	variant := button.Quiet
+	if active {
+		variant = button.Neutral
+	}
+	c.Key("browser-appearance-settings")
+	button.IconButton(c, label, icons.SlidersHorizontal(), button.Style{
+		Variant: variant, Size: button.Small, ReduceMotion: true,
+	}).Size(28, 28).Shrink(0).Tooltip(label).Selected(active).OnClick(s.openAppearanceSettings)
 }

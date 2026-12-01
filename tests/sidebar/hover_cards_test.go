@@ -213,3 +213,122 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 		t.Fatalf("read-only SessionHoverCard should expose RoleTooltip without overriding full copy: ok=%v name=%q", ok, tip.Name)
 	}
 }
+
+func TestSidebarHoverCardsTooltipDelayScalingAndFloor(t *testing.T) {
+	cases := []struct {
+		name         string
+		tooltipDelay time.Duration
+		openDelay    time.Duration
+		openBefore   time.Duration
+		openAfter    time.Duration
+		warmBefore   time.Duration
+		warmAfter    time.Duration
+	}{
+		{
+			name:         "brisk-300ms",
+			tooltipDelay: 300 * time.Millisecond,
+			openBefore:   160 * time.Millisecond,
+			openAfter:    45 * time.Millisecond,
+			warmBefore:   25 * time.Millisecond,
+			warmAfter:    25 * time.Millisecond,
+		},
+		{
+			name:         "calm-1000ms",
+			tooltipDelay: 1000 * time.Millisecond,
+			openBefore:   580 * time.Millisecond,
+			openAfter:    80 * time.Millisecond,
+			warmBefore:   105 * time.Millisecond,
+			warmAfter:    45 * time.Millisecond,
+		},
+		{
+			name:         "negative-anti-flicker-floor",
+			tooltipDelay: -1,
+			openBefore:   150 * time.Millisecond,
+			openAfter:    45 * time.Millisecond,
+			warmBefore:   25 * time.Millisecond,
+			warmAfter:    25 * time.Millisecond,
+		},
+		{
+			name:         "explicit-immediate-open",
+			tooltipDelay: 1000 * time.Millisecond,
+			openDelay:    -1,
+			openBefore:   0,
+			openAfter:    time.Millisecond,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var scope hovercard.Scope
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+			app.Theme.TooltipDelay = tc.tooltipDelay
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(20).Gap(8).Children(func() {
+					c.Key("wt-row")
+					wtRow := ui.ButtonBase(c).Width(240).Height(30).Label("wt/delay").Children(func() {
+						ui.Text(c, "wt/delay")
+					})
+					sidebar.WorktreeHoverCard(c, wtRow, sidebar.WorktreeHoverCardOptions{
+						ID:           "wt-delay",
+						Scope:        &scope,
+						OpenDelay:    tc.openDelay,
+						ReduceMotion: true,
+						Branch:       "wt/delay",
+						SyncSummary:  "Up to date",
+						Clean:        true,
+					})
+
+					c.Key("sess-row")
+					sessRow := ui.ButtonBase(c).Width(240).Height(34).Label("Delayed session").Children(func() {
+						ui.Text(c, "Delayed session")
+					})
+					sidebar.SessionHoverCard(c, sessRow, sidebar.SessionHoverCardOptions{
+						ID:           "sess-delay",
+						Scope:        &scope,
+						OpenDelay:    tc.openDelay,
+						ReduceMotion: true,
+						Program:      "Codex",
+						Title:        "Delayed session",
+						Runtime:      status.RuntimeAgent,
+						Status:       status.SessionStatusOptions{Tone: status.SessionRunning},
+					})
+				})
+			}, 720, 420)
+			tt.SetLocale("en")
+
+			wtBounds, ok := tt.Find("wt/delay")
+			if !ok {
+				t.Fatal("missing worktree row")
+			}
+			tt.Move(wtBounds.X+wtBounds.W/2, wtBounds.Y+wtBounds.H/2)
+			if tc.openBefore > 0 {
+				tt.Advance(tc.openBefore)
+				if scope.IsOpen() {
+					t.Fatalf("worktree card opened early at %v", tc.openBefore)
+				}
+			}
+			tt.Advance(tc.openAfter)
+			if scope.ActiveID() != "wt-delay" {
+				t.Fatalf("worktree card active = %q, want wt-delay", scope.ActiveID())
+			}
+
+			if tc.warmBefore > 0 {
+				sessBounds, ok := tt.Find("Delayed session")
+				if !ok {
+					t.Fatal("missing session row")
+				}
+				tt.Move(sessBounds.X+sessBounds.W/2, sessBounds.Y+sessBounds.H/2)
+				tt.Advance(tc.warmBefore)
+				if scope.ActiveID() == "sess-delay" {
+					t.Fatalf("session card warm-switched early at %v", tc.warmBefore)
+				}
+				tt.Advance(tc.warmAfter)
+				if scope.ActiveID() != "sess-delay" {
+					t.Fatalf("session card active = %q, want sess-delay", scope.ActiveID())
+				}
+			}
+		})
+	}
+}

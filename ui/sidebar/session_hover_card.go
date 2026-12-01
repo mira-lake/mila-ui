@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -127,16 +128,16 @@ const (
 	sessionHoverMaxWorkers               = 4
 )
 
-func resolveSlowOpenDelay(d time.Duration) time.Duration {
+func resolveSlowOpenDelay(c *ui.Context, d time.Duration) time.Duration {
 	if d == 0 {
-		return hovercard.SlowOpenDelay
+		return overlay.HoverDelay(c, hovercard.SlowOpenDelay, overlay.HoverSlowOpenFloor)
 	}
 	return d
 }
 
-func resolveSlowWarmDelay(d time.Duration) time.Duration {
+func resolveSlowWarmDelay(c *ui.Context, d time.Duration) time.Duration {
 	if d == 0 {
-		return hovercard.SlowWarmDelay
+		return overlay.HoverDelay(c, hovercard.SlowWarmDelay, overlay.HoverPreviewFloor)
 	}
 	return d
 }
@@ -171,8 +172,8 @@ func SessionHoverCard(c *ui.Context, anchor ui.Element, o SessionHoverCardOption
 		Placement:    o.Placement.toHoverCard(),
 		Width:        width,
 		MaxHeight:    maxHeight,
-		OpenDelay:    resolveSlowOpenDelay(o.OpenDelay),
-		WarmDelay:    resolveSlowWarmDelay(o.WarmDelay),
+		OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),
+		WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),
 		Label:        label,
 		Interactive:  interactive,
 		Disabled:     o.Disabled,

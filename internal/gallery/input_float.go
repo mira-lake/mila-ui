@@ -549,7 +549,7 @@ func (s *State) floatInputSections() []documentSection {
 			Title: "API",
 			Body: func(c *ui.Context, width float32) {
 				ui.Text(c, "FloatInput(c, value *string, FloatOptions) → ui.Element").
-					Font("monospace").FontSize(theme.TokensOf(c).Typography.Label).Selectable()
+					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Label).Selectable()
 				ui.Text(c, floatInputCopy(c.Locale(), "API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},

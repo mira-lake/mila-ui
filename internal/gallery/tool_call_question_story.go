@@ -570,7 +570,7 @@ func renderQuestionStorySimpleGroup(c *ui.Context, d *toolCallQuestionStoryDemo,
 					HideStatusText: true,
 					Status:         ternaryStr(busy, text("callBusy"), text("callDone")),
 					Detail: func() {
-						ui.Text(c, r.detail).Font("monospace").FontSize(12).LineHeight(1.45).TextColor(t.TextMuted)
+						ui.Text(c, r.detail).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12).LineHeight(1.45).TextColor(t.TextMuted)
 					},
 				}
 				node := card.ToolCall(c.Key(r.id), &d.rowOpen[r.rowIdx], ro)

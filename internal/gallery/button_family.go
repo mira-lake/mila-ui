@@ -207,7 +207,7 @@ func (s *State) buttonSections(kind string) []documentSection {
 				item.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4))
 			}
 			item.Children(func() {
-				ui.Text(c, row[0]).Font("monospace").FontSize(13).Selectable()
+				ui.Text(c, row[0]).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
 				ui.Text(c, row[1]).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			})
 		}

@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 533 active component forms use named families.
+All 534 active component forms use named families.
 
 ## Current identity index
 
@@ -541,3 +541,4 @@ All 533 active component forms use named families.
 | `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `Tabs-08` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
 | `TurnChanges-01` | Turn Changes Summary Card | `turn-changes-card` | 818 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |
+| `Settings-03` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/settings.md) |

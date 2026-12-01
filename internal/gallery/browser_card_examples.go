@@ -150,3 +150,17 @@ func (s *State) settingsSubnavCard(c *ui.Context) {
 		})
 	})
 }
+
+func (s *State) settingsAppearanceCard(c *ui.Context) {
+	locale := c.Locale()
+	tok := theme.TokensOf(c)
+	settings.Section(c, settings.SectionOptions{Title: galleryText(locale, "appearancePageTitle")}, func(sc *settings.Scope) {
+		sc.Row(c.Key("card-mode"), settings.RowOptions{
+			Title: galleryText(locale, "appearanceModeTitle"),
+		}, func() {
+			ui.Text(c, s.appearanceContextSummary(locale, tok)).
+				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
+				TextColor(tok.Text.Secondary).MaxWidth(148).SingleLine().Ellipsis("…")
+		})
+	})
+}

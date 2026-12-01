@@ -69,15 +69,37 @@ func (d *composerConversationDemo) hasQueuedWork() bool {
 	return len(d.toolbar.Composer.OrchestrationBlocks()) > 0
 }
 
+func conversationColumnWidths(widthKey string) (readingMax, composerMax, userBubbleMax, padX float32) {
+	switch widthKey {
+	case "expanded", "wide":
+		return theme.ReadingWidthWide, theme.ReadingWidthWide, theme.UserBubbleWideMaxWidth, theme.SpaceControl
+	case "full":
+		return 0, theme.ReadingWidthWide, theme.UserBubbleWideMaxWidth, theme.ReadingSafePaddingX
+	default:
+		return theme.ReadingWidthRegular, theme.ReadingWidthRegular, theme.UserBubbleRegularMaxWidth, theme.SpaceControl
+	}
+}
+
+func conversationWidthOptions(locale string) []segmented.SegmentOption {
+	return []segmented.SegmentOption{
+		{ID: "regular", Label: composerSettingsCopy(locale, "PreviewWidthRegular")},
+		{ID: "expanded", Label: composerSettingsCopy(locale, "PreviewWidthExpanded")},
+		{ID: "full", Label: galleryText(locale, "appearanceReadingWidthFull")},
+	}
+}
+
 func (d *composerConversationDemo) stageMaxWidth() float32 {
-	return composerStageMaxWidth(d.stageWidthKey)
+	_, composerMax, _, _ := conversationColumnWidths(d.stageWidthKey)
+	return composerMax
 }
 
 func (d *composerConversationDemo) seed(locale string) {
 	if d.toolbar.Seeded {
 		return
 	}
-	d.stageWidthKey = "regular"
+	if d.stageWidthKey == "" {
+		d.stageWidthKey = "regular"
+	}
 	d.preferences.DefaultShortcutKey = "enter"
 	d.preferences.seed()
 	d.toolbar.seed(locale)
@@ -487,7 +509,7 @@ func (s *State) renderComposerConversation(c *ui.Context, d *composerConversatio
 
 func (s *State) renderConversationDraft(c *ui.Context, d *composerConversationDemo, height float32, compact bool) {
 	c.Key("conversation-draft")
-	width := d.stageMaxWidth()
+	_, width, _, padX := conversationColumnWidths(d.stageWidthKey)
 	if compact {
 		ui.Column(c).FillWidth().Shrink(0).MinWidth(0).
 			Padding(0, theme.SpaceControl, theme.SpaceControl).AlignItems(ui.Center).Children(func() {
@@ -522,7 +544,7 @@ func (s *State) renderConversationDraft(c *ui.Context, d *composerConversationDe
 		c.Key("conversation-dock")
 		dock := ui.Column(c).FillWidth().Shrink(0).MinWidth(0).
 			Background(c.Theme().Background).
-			Padding(dockTopPad, theme.SpaceControl, theme.SpaceControl).AlignItems(ui.Center)
+			Padding(dockTopPad, padX, theme.SpaceControl).AlignItems(ui.Center)
 		dock.Children(func() {
 			if d.readingHistory {
 				c.Key("latest-slot")
@@ -567,15 +589,19 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 	if d.stageWidthKey == "" {
 		d.stageWidthKey = "regular"
 	}
-	width := d.stageMaxWidth()
+	readingMax, _, _, padX := conversationColumnWidths(d.stageWidthKey)
 	_, running := d.tray.workingExecution()
 	compacting := d.toolbar.Compaction.Phase == meter.ContextCompactionRunning
 	c.Key("conversation-controls")
-	ui.Row(c).FillWidth().Shrink(0).Padding(6, theme.SpaceControl).Justify(ui.Center).
+	ui.Row(c).FillWidth().Shrink(0).Padding(6, padX).Justify(ui.Center).
 		Sticky().Top(0).ZIndex(2).Background(c.Theme().Background).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).MaxWidth(width).Gap(6).Wrap().Justify(ui.End).Children(func() {
+		controlsRow := ui.Row(c).FillWidth().MinWidth(0).Gap(6).Wrap().Justify(ui.End)
+		if readingMax > 0 {
+			controlsRow.MaxWidth(readingMax)
+		}
+		controlsRow.Children(func() {
 			c.Key("conversation-stage-width")
-			segmented.Segmented(c, &d.stageWidthKey, composerWidthOptions(locale), segmented.Options{
+			segmented.Segmented(c, &d.stageWidthKey, conversationWidthOptions(locale), segmented.Options{
 				Label: composerSettingsCopy(locale, "PreviewWidthLabel"),
 				Size:  button.Small,
 			})
@@ -618,17 +644,16 @@ func (d *composerConversationDemo) renderConversationControls(c *ui.Context) {
 
 func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 	locale := c.Locale()
-	width := d.stageMaxWidth()
-	var userBubbleMax, assistantBubbleMax float32
-	if d.stageWidthKey == "expanded" {
-		userBubbleMax = 760
-		assistantBubbleMax = width
-	}
+	readingMax, _, userBubbleMax, padX := conversationColumnWidths(d.stageWidthKey)
 	c.Key("conversation-messages")
 	ui.Column(c).FillWidth().Grow(1).
-		Padding(theme.SpaceSection, theme.SpaceControl, theme.SpaceControl, theme.SpaceControl).
+		Padding(theme.SpaceSection, padX, theme.SpaceControl, padX).
 		Role(ui.RoleLog).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).Gap(16).Children(func() {
+		col := ui.Column(c).FillWidth().MinWidth(0).Gap(16)
+		if readingMax > 0 {
+			col.MaxWidth(readingMax)
+		}
+		col.Children(func() {
 			ui.Text(c, galleryText(locale, "composerOriginalSizeTopic")).Role(ui.RoleHeading).
 				FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 			for _, exchange := range conversationExchanges {
@@ -642,7 +667,7 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 					Text:      galleryText(locale, exchange.response),
 					Alignment: speechbubble.Start,
 					Unframed:  true,
-					MaxWidth:  assistantBubbleMax,
+					FullWidth: true,
 				})
 			}
 			renderUserBubble := func(idx int, msg composerConversationMessage, queued bool) {

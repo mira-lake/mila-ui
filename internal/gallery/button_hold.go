@@ -78,7 +78,7 @@ func (s *State) holdButtonSections(id string) []documentSection {
 			ui.Text(c, holdCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, "HoldButton(c, confirmed *bool, label string, HoldButtonOptions) → ui.Element").Font("monospace").FontSize(13).Selectable()
+			ui.Text(c, "HoldButton(c, confirmed *bool, label string, HoldButtonOptions) → ui.Element").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
 			ui.Text(c, holdCopy(c.Locale(), "API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}

@@ -273,10 +273,10 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 			}
 			tt.Move(0, 0)
 			// Capture 0% pure monochrome pill badges (status dots keep full semantic color).
-			s.NavWorkbench.Form.BadgeTint = 0
+			s.NavWorkbench.Form.BadgeTint = theme.TintPercent(0)
 			tt.Frame()
 			capture("monochrome")
-			s.NavWorkbench.Form.BadgeTint = 60
+			s.NavWorkbench.Form.BadgeTint = theme.TintPercent(60)
 			tt.Frame()
 			// Stress-test heavy concurrency (+ Batch create 3) under BOTH spotlight shortcuts!
 			if batchBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActBatchThree")); ok {

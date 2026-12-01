@@ -541,6 +541,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ToggleGroup-03", "Compact and Toolbar Toggle Groups", toggleGroupCatalogEntry(2)),
 	catalogIdentity("Settings-01", "Settings Sections and Rows", settingsPrimitivesCatalogEntry(0)),
 	catalogIdentity("Settings-02", "Settings Sub-Navigation and Pinned Preview", settingsPrimitivesCatalogEntry(1)),
+	catalogIdentity("Settings-03", "Appearance & Display Settings", appearanceSettingsCatalogEntry()),
 	catalogIdentity("Composer-01", "Composer Shell", composerCatalogEntry()),
 	catalogIdentity("Composer-02", "Command Palette & Completion", composerCompletionCatalogEntry()),
 	catalogIdentity("Composer-03", "Attachments, Pasted Cards & Inline Anchors", composerAttachmentsCatalogEntry()),

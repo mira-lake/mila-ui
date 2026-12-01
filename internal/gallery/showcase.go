@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
 
 	// View renders the gallery component browser or standalone shell.
 	"github.com/mira-lake/mila-ui/ui/notification"
@@ -15,10 +16,26 @@ import (
 
 const showcaseToolbarHeight float32 = 64
 
+func registerGalleryModShortcut(c *ui.Context, extra ui.Modifiers, key ui.Key, fn func()) {
+	c.OnWindowShortcut(ui.Cmd|extra, key, fn)
+	if ui.Ctrl != ui.Cmd {
+		c.OnWindowShortcut(ui.Ctrl|extra, key, fn)
+	}
+}
+
 func (s *State) View(c *ui.Context) {
 	s.locale = c.Locale()
 	if s.closed {
 		return
+	}
+	if s.zoom <= 0 {
+		s.zoom = 1
+	}
+	if s.zoomPending {
+		c.SetZoom(s.zoom)
+		s.zoomPending = false
+	} else if z := c.Zoom(); z != s.zoom {
+		s.zoom = z
 	}
 	if s.Mode != "" && s.Mode != "catalog" && s.Mode != "module" {
 		s.Mode = "catalog"
@@ -35,6 +52,11 @@ func (s *State) View(c *ui.Context) {
 		s.selectAppearance(mode)
 	}
 	theme.Adopt(c, s.Appearance)
+	motion.Adopt(c, s.motionPolicy)
+	registerGalleryModShortcut(c, 0, ui.KeyEqual, func() { s.stepZoom(1) })
+	registerGalleryModShortcut(c, ui.Shift, ui.KeyEqual, func() { s.stepZoom(1) })
+	registerGalleryModShortcut(c, 0, ui.KeyMinus, func() { s.stepZoom(-1) })
+	registerGalleryModShortcut(c, 0, ui.Key0, func() { s.setZoom(1) })
 	tok := theme.TokensOf(c)
 	w, h := c.Size()
 	toolbarHeight := showcaseToolbarHeight

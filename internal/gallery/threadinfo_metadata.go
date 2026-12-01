@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func threadInfoCopy(c *ui.Context, label, value string) ui.Element {
@@ -22,7 +23,7 @@ func threadInfoPath(c *ui.Context, value, label string) {
 	row := ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center)
 	row.Children(func() {
 		code := *c.Theme()
-		code.Font = "monospace"
+		code.Font = theme.TokensOf(c).Typography.MonoFont
 		ui.Themed(c, &code).Background(ui.Transparent).Grow(1).MinWidth(0).Children(func() {
 			descriptions.PathValue(c, value, descriptions.PathValueOptions{Compact: true})
 		})
@@ -67,7 +68,7 @@ func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 		descriptions.DescriptionItem{ID: "directory", Label: t("Directory"), SingleLine: true, Content: func() { threadInfoPath(c, "/workspace/atlas/worktrees/review-markers", t("CopyDirectory")) }},
 		descriptions.DescriptionItem{ID: "branch", Label: t("Branch"), SingleLine: true, Content: func() { threadInfoPath(c, "feature/review-markers", t("CopyBranch")) }},
 		descriptions.DescriptionItem{ID: "base", Label: t("Base"), SingleLine: !strings.HasPrefix(c.Locale(), "en"), Content: func() {
-			picker.Select(c, &d.Base, []picker.SelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Base"), Query: &d.BaseQuery}).Font("monospace").MarginStart(selectMinimalLeadingInset)
+			picker.Select(c, &d.Base, []picker.SelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Base"), Query: &d.BaseQuery}).Font(theme.TokensOf(c).Typography.MonoFont).MarginStart(selectMinimalLeadingInset)
 		}},
 		descriptions.DescriptionItem{ID: "git", Label: t("GitStatus"), SingleLine: true, Content: func() {
 			ui.Text(c, fmt.Sprintf("↑ %d   ↓ %d", len(threadInfoCommits), threadInfoComparison.Behind)).FontSize(13).FontFeatures("tnum").Tooltip(threadInfoComparisonLabel(c.Locale(), d.Base)).Label(threadInfoComparisonLabel(c.Locale(), d.Base))

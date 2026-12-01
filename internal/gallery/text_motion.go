@@ -382,7 +382,7 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 					Color:        tok.Text.Primary,
 					ReduceMotion: d.Reduced,
 				}).FontSize(13).FontWeight(500).Shrink(1)
-				ui.Text(c, elapsed).Font("monospace").FontSize(12).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
+				ui.Text(c, elapsed).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
 			})
 
 			c.Key("swap-dir")

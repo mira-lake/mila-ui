@@ -65,12 +65,12 @@ func TestFileTreeIconAppearanceToggle(t *testing.T) {
 		if !tt.HasText("Folders") || !tt.HasText("File types") {
 			t.Fatal("missing file and folder sections")
 		}
-		sliderCtrl, ok := tt.AccessByRole(ui.RoleSlider, "Tint intensity")
+		sliderCtrl, ok := tt.AccessByRole(ui.RoleSlider, "Color concentration")
 		if !ok {
-			t.Fatal("missing Tint intensity elastic slider")
+			t.Fatal("missing Color concentration elastic slider")
 		}
-		if sliderCtrl.Now != 40 || !slices.Contains(tt.Texts(), "40%") {
-			t.Fatalf("expected default slider value 40 and exact readout 40%%, got now=%v texts=%v", sliderCtrl.Now, tt.Texts())
+		if sliderCtrl.Now != 40 || !slices.Contains(tt.Texts(), "Follow global 40%") {
+			t.Fatalf("expected default slider value 40 and follow-global readout, got now=%v texts=%v", sliderCtrl.Now, tt.Texts())
 		}
 		srcRect, srcOK := tt.Find("src/")
 		ignoredRect, ignoredOK := tt.Find("node_modules/")
@@ -86,7 +86,7 @@ func TestFileTreeIconAppearanceToggle(t *testing.T) {
 
 		tt.ClickAt(sliderCtrl.Bounds.X+2, sliderCtrl.Bounds.Y+sliderCtrl.Bounds.H/2)
 		tt.Frame()
-		sliderCtrl, _ = tt.AccessByRole(ui.RoleSlider, "Tint intensity")
+		sliderCtrl, _ = tt.AccessByRole(ui.RoleSlider, "Color concentration")
 		if sliderCtrl.Now != 0 || !slices.Contains(tt.Texts(), "0%") {
 			t.Fatalf("clicking slider left edge did not set 0%% tint, now=%v texts=%v", sliderCtrl.Now, tt.Texts())
 		}
@@ -100,7 +100,7 @@ func TestFileTreeIconAppearanceToggle(t *testing.T) {
 
 		tt.ClickAt(sliderCtrl.Bounds.X+sliderCtrl.Bounds.W-2, sliderCtrl.Bounds.Y+sliderCtrl.Bounds.H/2)
 		tt.Frame()
-		sliderCtrl, _ = tt.AccessByRole(ui.RoleSlider, "Tint intensity")
+		sliderCtrl, _ = tt.AccessByRole(ui.RoleSlider, "Color concentration")
 		if sliderCtrl.Now != 100 || !slices.Contains(tt.Texts(), "100%") {
 			t.Fatalf("clicking slider right edge did not set 100%% tint, now=%v texts=%v", sliderCtrl.Now, tt.Texts())
 		}
@@ -260,7 +260,7 @@ func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
 	d := newFileTreeDemo(8)
 	initial := fileTreeCode(8, d)
 	d.Comfortable, d.NoGuides, d.FollowActive, d.ClickToggle = true, true, true, false
-	d.TintPct = 0
+	d.IconTint = theme.TintPercent(0)
 	d.SortNames, d.HideIgnored, d.HideDotFiles, d.ReadOnly = false, true, true, true
 	code := fileTreeCode(8, d)
 	for _, want := range []string{"FileTreeDensityComfortable", "FileTreeSortHost", "FileTreeFolderClickSelectOnly", "HideGuides: true", "IconTint: theme.TintPercent(0)", "AutoReveal: true", "HideIgnored: true", "HideDotFiles: true", "ReadOnly: true", "Height: 416"} {

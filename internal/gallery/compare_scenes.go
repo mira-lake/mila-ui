@@ -266,13 +266,13 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 			ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
 				ui.Icon(c, icons.Terminal()).Size(14, 14).TextColor(tok.Text.Secondary).AccessHidden(true)
 				ui.Text(c, compareCopy(locale, "ConsoleTitle")).
-					Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
+					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
 					TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 			})
 			if !compact {
 				ui.Box(c).Padding(2, 8).Radius(theme.TokensOf(c).Radius.Small).Background(tok.Status.Success.Surface).Children(func() {
 					ui.Text(c, fmt.Sprintf("127.0.0.1:8080 · %s", compareCopy(locale, "ConsoleLive"))).
-						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
+						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Status.Success.Text).SingleLine()
 				})
 			}
@@ -281,9 +281,9 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 		if !compact {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, "$ dev-server --port 8080 --watch").
-					Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
+					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
 				ui.Text(c, compareCopy(locale, "ConsoleEvents")).
-					Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
+					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 					TextColor(tok.Text.Muted).SingleLine()
 			})
 		}
@@ -309,27 +309,27 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 				Radius(theme.TokensOf(c).Radius.Small).Background(rowBg).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
 				ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, entry.tag).
-						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
+						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
 						TextColor(tone.Text).SingleLine()
 					ui.Text(c, entry.line).
-						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
+						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
 						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 				})
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 					if !compact {
 						ui.Text(c, entry.target).
-							Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
+							Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
 							TextColor(tok.Text.Secondary).SingleLine()
 						ui.Text(c, entry.metric).
-							Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
+							Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 							TextColor(tok.Text.Muted).SingleLine()
 					}
 					ui.Text(c, entry.stamp).
-						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
+						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Text.Muted).SingleLine()
 					ui.Box(c).Padding(1, 6).Radius(theme.TokensOf(c).Radius.Small).Background(tone.Surface).Children(func() {
 						ui.Text(c, entry.tag).
-							Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tone.Text).SingleLine()
+							Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tone.Text).SingleLine()
 					})
 				})
 			})

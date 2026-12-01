@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 533 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 534 active forms in display order. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -76,7 +76,7 @@ The inventory lists all 533 active forms in display order. Sidebar positions cou
 - **图片查看器**: `ImageViewer-01`, `ImageViewer-02`.
 - **可折叠面板**: `ExpandableCard-01`, `ExpandableCard-02`, `ExpandableCard-03`, `ExpandableCard-04`, `ExpandableCard-05`, `ExpandableCard-06`, `ExpandableCard-07`, `ExpandableCard-08`.
 - **可调分栏**: `Resizable-01`, `Resizable-02`, `Resizable-03`, `Resizable-04`, `Resizable-05`, `Resizable-06`.
-- **设置原语**: `Settings-01`, `Settings-02`.
+- **设置原语**: `Settings-01`, `Settings-02`, `Settings-03`.
 
 ### 专业组件
 

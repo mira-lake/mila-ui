@@ -125,7 +125,7 @@ func menuPreviewBadge(c *ui.Context, tok theme.Tokens, text string, selected boo
 		pill.Background(tok.Surface.Canvas)
 	}
 	pill.Children(func() {
-		ui.Text(c, text).Font("monospace").FontSize(10).TextColor(fg).SingleLine()
+		ui.Text(c, text).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(10).TextColor(fg).SingleLine()
 	})
 }
 
@@ -163,7 +163,7 @@ func renderMenuPreviewRow(c *ui.Context, tok theme.Tokens, item menu.Entry, sele
 			ui.Icon(c, item.Icon).Size(12, 12).TextColor(fg).Shrink(0)
 		}
 		if item.Prefix != "" {
-			ui.Text(c, item.Prefix).Font("monospace").FontSize(10).TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
+			ui.Text(c, item.Prefix).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(10).TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
 		}
 		ui.Text(c, item.Label).FontSize(11).FontWeight(weight).TextColor(fg).SingleLine().Grow(1).MinWidth(0)
 		if item.Checked != nil {
@@ -174,7 +174,7 @@ func renderMenuPreviewRow(c *ui.Context, tok theme.Tokens, item menu.Entry, sele
 			}
 		}
 		if item.Shortcut != nil && item.Shortcut.Hint != "" {
-			ui.Text(c, item.Shortcut.Hint).Font("monospace").FontSize(10).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+			ui.Text(c, item.Shortcut.Hint).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(10).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
 		}
 		if item.TrailingIcon != nil {
 			ui.Icon(c, item.TrailingIcon).Size(12, 12).TextColor(tok.Text.Secondary).Shrink(0)

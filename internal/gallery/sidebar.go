@@ -609,14 +609,14 @@ func (s *State) sidebarAPISection() documentSection {
 			{"StyleNavigationRow", galleryText(c.Locale(), "sidebarSections17")},
 		}
 
-		ui.Text(c, sig).Font("monospace").FontSize(13).Selectable()
+		ui.Text(c, sig).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
 		for i, row := range rows {
 			item := ui.Column(c).FillWidth().Gap(6).Padding(12, 0)
 			if i < len(rows)-1 {
 				item.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4))
 			}
 			item.Children(func() {
-				ui.Text(c, row[0]).Font("monospace").FontSize(13)
+				ui.Text(c, row[0]).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13)
 				ui.Text(c, row[1]).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).TextColor(theme.TokensOf(c).Text.Secondary)
 			})
 		}

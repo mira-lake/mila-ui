@@ -21,7 +21,7 @@ Package sources include [button](../../../../ui/button), [input](../../../../ui/
   - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).
   - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder` + `shortcut.IndexBindings` / `BindingIndex` / `ConflictBanner` (call `RecorderState.Close()` on disposal), `filter.Editor`.
-  - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`..`02`).
+  - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `TintRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`..`03`).
 
 Dropzone’s `OnChange` receives `[]dropzone.ItemSummary` metadata. Fetch cloned
 bytes for one item with `state.ItemData(id)`, or use `state.Items()` for full

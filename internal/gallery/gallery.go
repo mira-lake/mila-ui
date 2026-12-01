@@ -3,10 +3,13 @@ package gallery
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
 
 	// State holds only this window's local demonstration state.
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -68,6 +71,14 @@ type State struct {
 	fontFamily              string
 	Appearance              *theme.Appearance
 	appearanceSelection     theme.AppearanceMode
+	appearanceTint          theme.Tint
+	tintPreviewing          bool
+	motionPolicy            motion.Policy
+	zoom                    float32
+	zoomPending             bool
+	tooltipDelay            time.Duration
+	codeStyle               codeblock.CodeStyle
+	readingWidth            string
 	HighContrast            bool
 	HighContrastDiff        bool
 	Dark                    bool
@@ -92,7 +103,9 @@ type State struct {
 	TaskChecklist           taskChecklistFamily
 	toolCall                toolCallDemo
 	toolCallModule          *toolCallDemo
-	settingsPrimitives      settingsPrimitivesDemo
+	settingsPrimitives       settingsPrimitivesDemo
+	appearanceSettings       appearanceSettingsDemo
+	moduleAppearanceSettings appearanceSettingsDemo
 	AITodo                  todoDemo
 	AITodoModule            todoDemo
 	AITodoPreview           todoDemo
@@ -207,6 +220,8 @@ func New() *State {
 		AITodoPreview:   todoDemo{completed: 1},
 		Scroll:          make([]ui.ScrollState, len(pageNames)),
 		Last:            "尚未触发示例动作",
+		zoom:            1,
+		readingWidth:    "regular",
 	}
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 	s.ThreadInfoNavigate = func(code string) {
@@ -226,10 +241,14 @@ func (s *State) AdoptAppearance(a *theme.Appearance) {
 	if a == nil {
 		return
 	}
-	if s.fontFamily != "" {
+	if a.Options.Typography.UIFont == "" && s.fontFamily != "" {
 		a.Theme.Font = s.fontFamily
 	}
+	a.Theme.TooltipDelay = s.tooltipDelay
 	s.Appearance = a
+	if !s.tintPreviewing {
+		s.appearanceTint = a.Options.Tint
+	}
 	s.Dark = a.Theme.Dark
 	s.HighContrast = a.Options.HighContrast
 	s.HighContrastDiff = a.Options.HighContrastDiff

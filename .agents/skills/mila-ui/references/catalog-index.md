@@ -95,7 +95,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
 
-## Gallery showroom (533 forms, 117 modules)
+## Gallery showroom (534 forms, 117 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -175,7 +175,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Image Viewer | `ImageViewer-01..ImageViewer-02` | `image-viewer` | [image_viewer.go](../../../../internal/gallery/image_viewer.go) |
 | Collapsible Panels | `ExpandableCard-01..ExpandableCard-08` | `expandable-card` | [expandable_card.go](../../../../internal/gallery/expandable_card.go) |
 | Resizable Panels | `Resizable-01..Resizable-06` | `split` | [split_layout.go](../../../../internal/gallery/split_layout.go) |
-| Settings Primitives | `Settings-01..Settings-02` | `settings` | [settings_primitives.go](../../../../internal/gallery/settings_primitives.go) |
+| Settings Primitives | `Settings-01..Settings-03` | `settings` | [appearance_settings.go](../../../../internal/gallery/appearance_settings.go), [settings_primitives.go](../../../../internal/gallery/settings_primitives.go) |
 
 ### Specialized
 

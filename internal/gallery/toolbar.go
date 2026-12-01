@@ -429,7 +429,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, maxAvail float
 		stage.Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Text(c, toolbarCopy(locale, "StageCaption", map[string]any{"width": int(effectiveW)})).
-					SingleLine().Font("monospace").FontSize(11).TextColor(t.TextMuted)
+					SingleLine().Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(t.TextMuted)
 			})
 			toolbar.Toolbar(c, &d.Bar, toolbarBuildGroups(locale, index, d), toolbar.Options{
 				Label:           toolbarCopy(locale, fmt.Sprintf("BarLabel%02d", index+1)),

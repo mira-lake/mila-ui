@@ -299,7 +299,7 @@ func renderKeybindingsPreview(c *ui.Context, d *keybindingsDemo) {
 							Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).
 							Tooltip(txt("WhenLabel") + ": " + it.Scope).
 							Children(func() {
-								ui.Text(c, it.Scope).Font("monospace").FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
+								ui.Text(c, it.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
 							})
 					})
 					shortcut.Keys(c, it.Chord, shortcut.KeysOptions{Platform: plat, Size: shortcut.CapSmall})
@@ -578,7 +578,7 @@ func (d *keybindingsDemo) renderKeybindingRow(c *ui.Context, tok theme.Tokens, i
 				OnChange: func() {
 					d.changeScope(locale, item, scope)
 				},
-			}).Font("monospace").FontSize(theme.TokensOf(c).Typography.Micro).Radius(theme.TokensOf(c).Radius.Small).Tooltip(whenTip)
+			}).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Micro).Radius(theme.TokensOf(c).Radius.Small).Tooltip(whenTip)
 			if !sel.Hovered() && !sel.FocusWithin() {
 				sel.Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).TextColor(tok.Text.Muted)
 			} else {
@@ -776,7 +776,7 @@ func (d *keybindingsDemo) renderJSONDialog(c *ui.Context, modifiedCount int) {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).
 				Radius(t.Radius).Background(theme.TokensOf(c).Surface.Inset).Border(1, t.Border).
 				Children(func() {
-					ui.Text(c, jsonText).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.55)
+					ui.Text(c, jsonText).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.55)
 				})
 		})
 	}, func() {

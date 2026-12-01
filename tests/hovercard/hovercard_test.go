@@ -1521,3 +1521,58 @@ func TestHoverCardNonFiniteOptionsUseDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestHoverCardTooltipDelayScalingAndAntiFlickerFloor(t *testing.T) {
+	cases := []struct {
+		name         string
+		tooltipDelay time.Duration
+		openDelay    time.Duration
+		before       time.Duration
+		after        time.Duration
+	}{
+		{name: "brisk-300ms", tooltipDelay: 300 * time.Millisecond, before: 60 * time.Millisecond, after: 30 * time.Millisecond},
+		{name: "calm-1000ms", tooltipDelay: 1000 * time.Millisecond, before: 240 * time.Millisecond, after: 40 * time.Millisecond},
+		{name: "negative-anti-flicker-floor", tooltipDelay: -1, before: 60 * time.Millisecond, after: 30 * time.Millisecond},
+		{name: "explicit-immediate-open", tooltipDelay: 1000 * time.Millisecond, openDelay: -1, before: 0, after: time.Millisecond},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+			app.Theme.TooltipDelay = tc.tooltipDelay
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(24).Children(func() {
+					c.Key("trigger")
+					b := button.Button(c, "delay-target", button.Options{})
+					hovercard.HoverCard(c, b, hovercard.Options{
+						ID:           "delay-card",
+						OpenDelay:    tc.openDelay,
+						ReduceMotion: true,
+					}, func() {
+						hovercard.Summary(c, hovercard.SummaryOptions{
+							Title: "Scaled preview",
+							Body:  "Checks tooltip delay scaling and floor behavior.",
+						})
+					})
+				})
+			}, 640, 360)
+
+			info, ok := tt.AccessByRole(ui.RoleButton, "delay-target")
+			if !ok {
+				t.Fatal("missing trigger button")
+			}
+			tt.Move(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+			if tc.before > 0 {
+				tt.Advance(tc.before)
+				if _, open := tt.AccessByRole(ui.RoleTooltip, ""); open {
+					t.Fatalf("opened early at %v for tooltipDelay=%v", tc.before, tc.tooltipDelay)
+				}
+			}
+			tt.Advance(tc.after)
+			if _, open := tt.AccessByRole(ui.RoleTooltip, ""); !open {
+				t.Fatalf("did not open after %v for tooltipDelay=%v openDelay=%v", tc.before+tc.after, tc.tooltipDelay, tc.openDelay)
+			}
+		})
+	}
+}

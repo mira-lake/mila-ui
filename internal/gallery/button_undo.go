@@ -172,7 +172,7 @@ func (s *State) undoButtonSections(id string) []documentSection {
 			ui.Text(c, galleryText(c.Locale(), "undoContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, "UndoButton(c, state, label, UndoButtonOptions) → ui.Element").Font("monospace").FontSize(13).Selectable()
+			ui.Text(c, "UndoButton(c, state, label, UndoButtonOptions) → ui.Element").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
 			ui.Text(c, galleryText(c.Locale(), "undoAPI")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}

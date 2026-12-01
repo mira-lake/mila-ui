@@ -25,10 +25,10 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if len(toolSemanticCategories) != 13 {
 		t.Fatalf("expected 13 canonical categories, got %d", len(toolSemanticCategories))
 	}
-	if !s.isDefault() || !s.globalEnabled || s.busyIconAccentEnabled() || s.tintedCount() != 8 || s.intensity != defaultToolIconIntensity ||
+	if !s.isDefault() || !s.globalEnabled || s.busyIconAccentEnabled() || s.tintedCount() != 8 || s.tint.IsSet() ||
 		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained {
-		t.Fatalf("unexpected initial state: default=%v global=%v tinted=%d intensity=%v card=%v group=%v",
-			s.isDefault(), s.globalEnabled, s.tintedCount(), s.intensity, s.cardStyle, s.groupStyle)
+		t.Fatalf("unexpected initial state: default=%v global=%v tinted=%d tint=%v card=%v group=%v",
+			s.isDefault(), s.globalEnabled, s.tintedCount(), s.tint, s.cardStyle, s.groupStyle)
 	}
 	if got, want := categoryColor(&s, dark, "read"), testIconTint(dark, card.ToolIconInspect, float32(defaultToolIconIntensity/100)); got != want {
 		t.Fatalf("read tint = %v, want %v", got, want)
@@ -70,8 +70,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatal("missing Tint intensity elastic slider")
 	}
 	tt.ClickAt(sl.Bounds.X+sl.Bounds.W*0.98, sl.Bounds.Y+sl.Bounds.H/2)
-	if s.intensity != 100 {
-		t.Fatalf("clicking right end of intensity slider set %v, want 100", s.intensity)
+	if !s.tint.IsSet() || s.tint.Percent(theme.DefaultTintAmount) != 100 {
+		t.Fatalf("clicking right end of intensity slider set %v, want 100%%", s.tint)
 	}
 	if got, want := categoryColor(&s, dark, "read"), card.ToolIconColor(dark, card.ToolIconInspect); got != want {
 		t.Fatalf("100%% intensity should equal full ToolIconColor, got %v want %v", got, want)
@@ -80,13 +80,13 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("100%% intensity should update readout: %v", tt.Texts())
 	}
 	tt.ClickAt(sl.Bounds.X+sl.Bounds.W*0.02, sl.Bounds.Y+sl.Bounds.H/2)
-	if s.intensity != minToolIconIntensity {
-		t.Fatalf("clicking left end of intensity slider set %v, want %v", s.intensity, minToolIconIntensity)
+	if !s.tint.IsSet() || s.tint.Percent(theme.DefaultTintAmount) != minToolIconIntensity {
+		t.Fatalf("clicking left end of intensity slider set %v, want %v%%", s.tint, minToolIconIntensity)
 	}
 	if got, want := categoryColor(&s, dark, "read"), testIconTint(dark, card.ToolIconInspect, float32(minToolIconIntensity/100)); got != want {
 		t.Fatalf("0%% intensity = %v, want %v", got, want)
 	}
-	s.intensity = defaultToolIconIntensity
+	s.tint = theme.Tint{}
 	tt.Frame()
 
 	// Pick a curated swatch (Moss) for default-neutral MCP / Extension directly in one click.
@@ -176,13 +176,13 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("global off should zero every category tint, got %v", got)
 	}
 
-	// Reset defaults restores outlined/contained styles, master toggle, 40% intensity, and all 13 default tones.
+	// Reset defaults restores outlined/contained styles, master toggle, unset (follow-global 40%) tint, and all 13 default tones.
 	mustClick(t, tt, "Reset defaults")
-	if !s.isDefault() || !s.globalEnabled || s.intensity != defaultToolIconIntensity ||
+	if !s.isDefault() || !s.globalEnabled || s.tint.IsSet() ||
 		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained ||
 		s.tones[mcpIdx] != card.ToolIconNeutral || s.tintedCount() != 8 {
-		t.Fatalf("reset did not restore defaults: default=%v global=%v intensity=%v card=%v group=%v mcp=%v tinted=%d",
-			s.isDefault(), s.globalEnabled, s.intensity, s.cardStyle, s.groupStyle, s.tones[mcpIdx], s.tintedCount())
+		t.Fatalf("reset did not restore defaults: default=%v global=%v tint=%v card=%v group=%v mcp=%v tinted=%d",
+			s.isDefault(), s.globalEnabled, s.tint, s.cardStyle, s.groupStyle, s.tones[mcpIdx], s.tintedCount())
 	}
 }
 
@@ -239,7 +239,7 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	src.ensureInit()
 	src.globalEnabled = false
 	src.busyIconAccent = true
-	src.intensity = 85
+	src.tint = theme.TintPercent(85)
 	src.cardStyle = "quiet"
 	src.groupStyle = "separated"
 	src.tones[toolSemanticCategoryIndex("system")] = card.ToolIconIndigo
@@ -255,7 +255,7 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	if !dst.applySnapshot(raw) {
 		t.Fatalf("applySnapshot rejected valid payload: %s", string(raw))
 	}
-	if dst.globalEnabled != false || !dst.busyIconAccent || dst.intensity != 85 ||
+	if dst.globalEnabled != false || !dst.busyIconAccent || !dst.tint.IsSet() || dst.tint.Percent(theme.DefaultTintAmount) != 85 ||
 		dst.selectedCardStyle() != card.ToolCallQuiet ||
 		dst.selectedGroupStyle() != card.ToolGroupSeparated ||
 		dst.tones[toolSemanticCategoryIndex("system")] != card.ToolIconIndigo ||
@@ -272,15 +272,15 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	if !clamped.applySnapshot([]byte(`{"intensity":-5,"cardStyle":"bogus","groupStyle":"bogus","tones":{"system":"moss","unknown":"slate","edit":"nope"}}`)) {
 		t.Fatal("applySnapshot failed on partial payload")
 	}
-	if clamped.intensity != minToolIconIntensity ||
+	if !clamped.tint.IsSet() || clamped.tint.Percent(theme.DefaultTintAmount) != minToolIconIntensity ||
 		clamped.selectedCardStyle() != card.ToolCallOutlined ||
 		clamped.selectedGroupStyle() != card.ToolGroupContained ||
 		clamped.tones[toolSemanticCategoryIndex("system")] != card.ToolIconMoss ||
 		clamped.tones[toolSemanticCategoryIndex("edit")] != card.ToolIconMutate {
 		t.Fatalf("unexpected clamped state: %+v", clamped)
 	}
-	if !clamped.applySnapshot([]byte(`{"intensity":180}`)) || clamped.intensity != 100 {
-		t.Fatalf("intensity above 100 did not clamp to 100: %v", clamped.intensity)
+	if !clamped.applySnapshot([]byte(`{"intensity":180}`)) || clamped.tint.Percent(theme.DefaultTintAmount) != 100 {
+		t.Fatalf("intensity above 100 did not clamp to 100: %v", clamped.tint)
 	}
 }
 

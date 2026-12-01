@@ -2,14 +2,12 @@ package gallery
 
 import (
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,17 +15,17 @@ import (
 const speechBubbleInlineTagsID = "speech-bubble-inline-tags"
 
 type speechBubbleInlineDemo struct {
-	Long       bool
-	Narrow     bool
-	Queued     bool
-	ReadOnly   bool
-	Expanded   bool
-	HasClick   bool
-	LastKind   speechbubble.InlineTagKind
-	LastLabel  string
-	LastDetail string
-	TintPct    float64
-	TintEdit   settings.SliderEdit
+	Long          bool
+	Narrow        bool
+	Queued        bool
+	ReadOnly      bool
+	Expanded      bool
+	HasClick      bool
+	LastKind      speechbubble.InlineTagKind
+	LastLabel     string
+	LastDetail    string
+	InlineTagTint theme.Tint
+	TintEdit      settings.SliderEdit
 }
 
 func inlineTagAt(text, token, id string, kind speechbubble.InlineTagKind, detail string) (speechbubble.InlineTag, bool) {
@@ -135,7 +133,7 @@ func speechBubbleInlineTagsCode(locale string, d *speechBubbleInlineDemo) string
 	if d.Long {
 		previewLines = 4
 	}
-	tintPct := int(math.Round(d.TintEdit.Preview(d.TintPct)))
+	liveTint := d.TintEdit.PreviewTint(d.InlineTagTint)
 	var tagLines strings.Builder
 	for _, tag := range tags {
 		fmt.Fprintf(&tagLines, "        {ID: %q, Start: %d, End: %d, Kind: %s, Detail: %q},\n",
@@ -155,7 +153,7 @@ speechbubble.Bubble(c, speechbubble.Options{
     MaxWidth:      %d,
     Queued:        %t,
     PreviewLines:  %d,
-    InlineTagTint: theme.TintPercent(%d),
+    InlineTagTint: %s,
     InlineTags: []speechbubble.InlineTag{
 %s    },
 %s
@@ -165,7 +163,7 @@ speechbubble.Bubble(c, speechbubble.Options{
 		maxW,
 		d.Queued,
 		previewLines,
-		tintPct,
+		formatTintCodeExpr(liveTint),
 		tagLines.String(),
 		onClickSnippet,
 	)
@@ -179,12 +177,11 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 			}
 			root := ui.Column(c).FillWidth().MinWidth(0)
 			demo := ui.Local(root, "inline-tags-demo", func() speechBubbleInlineDemo {
-				return speechBubbleInlineDemo{TintPct: float64(theme.DefaultTintPercent)}
+				return speechBubbleInlineDemo{}
 			})
 			root.Children(func() {
 				locale := c.Locale()
-				defaultTint := float64(theme.DefaultTintPercent)
-				liveTint := demo.TintEdit.Preview(demo.TintPct)
+				liveTint := demo.TintEdit.PreviewTint(demo.InlineTagTint)
 				s.documentExample(c, documentExampleOptions{
 					ID:    speechBubbleInlineTagsID,
 					Label: bubbleCopy(locale, "Usage"),
@@ -227,7 +224,7 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 									PreviewLines:     previewLines,
 									Expanded:         &demo.Expanded,
 									InlineTags:       tags,
-									InlineTagTint:    theme.TintPercent(float32(liveTint)),
+									InlineTagTint:    liveTint,
 									OnInlineTagClick: onClick,
 									Actions: func() {
 										button.CopyButton(c, bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
@@ -265,35 +262,18 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 								c.Key("opt-readonly")
 								checkbox.Checkbox(c, &demo.ReadOnly, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingReadOnly")})
 							})
-							modified := math.Round(demo.TintPct) != defaultTint
 							modCount := 0
-							if modified {
+							if demo.InlineTagTint.IsSet() {
 								modCount = 1
 							}
 							settings.Section(c.Key("inline-tint-section"), settings.SectionOptions{
 								Title:         galleryText(locale, "bubbleInlineTintSectionTitle"),
 								ModifiedCount: modCount,
-								OnReset:       func() { demo.TintPct = defaultTint },
+								OnReset:       func() { demo.InlineTagTint = theme.Tint{} },
 							}, func(sc *settings.Scope) {
-								pct := int(math.Round(liveTint))
-								sc.StackedRow(c.Key("tint-intensity"), settings.StackedRowOptions{
+								sc.TintRow(c.Key("tint-intensity"), &demo.TintEdit, &demo.InlineTagTint, settings.TintRowOptions{
 									Title:       galleryText(locale, "bubbleInlineTintLabel"),
 									Description: galleryText(locale, "bubbleInlineTintDesc"),
-									Value:       fmt.Sprintf("%d%%", pct),
-									Modified:    modified,
-									OnReset:     func() { demo.TintPct = defaultTint },
-								}, func() {
-									demo.TintEdit.ElasticSlider(c.Key("tint-slider"), &demo.TintPct, 0, 100, slider.ElasticSliderOptions{
-										Label: galleryText(locale, "bubbleInlineTintLabel"),
-										Step:  5,
-										Slim:  true,
-									})
-									scaleInk := theme.TokensFor(c.Theme()).Text.Muted
-									ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-										ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-										ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-										ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-									})
 								})
 							})
 						})

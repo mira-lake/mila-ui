@@ -145,7 +145,7 @@ func renderHelpTipBasicShowcase(c *ui.Context, d *helpTipBasicDemo, compact bool
 				})
 				ui.Text(c, helpTipCopy(locale, "FieldQuotaDesc")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 			})
-			ui.Text(c, "72%").Font("monospace").FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).Shrink(0)
+			ui.Text(c, "72%").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).Shrink(0)
 		})
 
 		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
@@ -172,7 +172,7 @@ func renderHelpTipBasicShowcase(c *ui.Context, d *helpTipBasicDemo, compact bool
 				})
 				ui.Text(c, helpTipCopy(locale, "FieldCreatePolicyDesc")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 			})
-			ui.Text(c, "CreateExplicit").Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).Shrink(0)
+			ui.Text(c, "CreateExplicit").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).Shrink(0)
 		})
 
 		if d.Receipt != "" {

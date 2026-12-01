@@ -66,8 +66,8 @@ func foundationSwatchCard(c *ui.Context, item foundationTokenSwatch, copied *str
 				chip.Background(item.color).Border(1, t.Border.Alpha(.55))
 			}
 			ui.Text(c, label).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(t.Text).SingleLine()
-			ui.Text(c, item.token).Font("monospace").FontSize(11).TextColor(p.Text.Secondary).SingleLine()
-			ui.Text(c, hex).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, item.token).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(p.Text.Secondary).SingleLine()
+			ui.Text(c, hex).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		})
 	})
 }
@@ -116,17 +116,17 @@ func (s *State) designFoundationSections() []documentSection {
 									if s.HighContrast {
 										modeName += " · " + foundationCopy(c.Locale(), "HighContrast")
 									}
-									ui.Text(c, modeName).Font("monospace").FontSize(11).TextColor(tok.Text.Tertiary)
+									ui.Text(c, modeName).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(tok.Text.Tertiary)
 								})
 								ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Stretch).Children(func() {
 									// Panel card surface
 									ui.Column(c).Grow(1).MinWidth(160).Padding(12).Gap(8).Radius(tok.Radius.Control).
 										Background(tok.Surface.Base).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
 										ui.Text(c, foundationCopy(c.Locale(), "SurfaceCard")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
-										ui.Text(c, foundationColorHex(tok.Surface.Base)).Font("monospace").FontSize(11).TextColor(tok.Text.Tertiary)
+										ui.Text(c, foundationColorHex(tok.Surface.Base)).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(tok.Text.Tertiary)
 										ui.Column(c).FillWidth().Padding(8, 10).Radius(max(float32(2), tok.Radius.Control-2)).
 											Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-											ui.Text(c, foundationCopy(c.Locale(), "SurfaceInset")+" · "+foundationColorHex(tok.Surface.Inset)).Font("monospace").FontSize(11).TextColor(tok.Text.Secondary)
+											ui.Text(c, foundationCopy(c.Locale(), "SurfaceInset")+" · "+foundationColorHex(tok.Surface.Inset)).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(tok.Text.Secondary)
 										})
 									})
 									// Floating panel surface with selection & focus cues
@@ -195,7 +195,7 @@ func (s *State) designFoundationSections() []documentSection {
 					},
 					Feedback: func() {
 						if *copied != "" {
-							ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+*copied).Font("monospace").FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().Success)
+							ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+*copied).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().Success)
 						} else {
 							ui.Text(c, foundationCopy(c.Locale(), "CopyHint")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						}
@@ -242,9 +242,9 @@ func (s *State) designFoundationSections() []documentSection {
 								ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 									ui.Text(c, foundationCopy(c.Locale(), row.key)).FontSize(uitheme.TokensOf(c).Typography.Body).TextColor(row.color)
 									ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-										ui.Text(c, row.token).Font("monospace").FontSize(11).TextColor(palette.Text.Secondary)
-										ui.Text(c, foundationColorHex(row.color)).Font("monospace").FontSize(11).TextColor(t.TextMuted)
-										ui.Text(c, foundationContrastLabel(ratio)).Font("monospace").FontSize(11).TextColor(palette.Text.Secondary)
+										ui.Text(c, row.token).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(palette.Text.Secondary)
+										ui.Text(c, foundationColorHex(row.color)).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(t.TextMuted)
+										ui.Text(c, foundationContrastLabel(ratio)).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(palette.Text.Secondary)
 									})
 								})
 							}
@@ -252,7 +252,7 @@ func (s *State) designFoundationSections() []documentSection {
 					})
 				}, Feedback: func() {
 					if *copied != "" {
-						ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+*copied).Font("monospace").FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().Success)
+						ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+*copied).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().Success)
 					} else {
 						ui.Text(c, foundationCopy(c.Locale(), "CopyHint")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					}
@@ -391,7 +391,7 @@ func (s *State) designFoundationSections() []documentSection {
 						} {
 							c.Key(sp.name)
 							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, fmt.Sprintf("%s · %g", sp.name, sp.val)).Font("monospace").FontSize(11).TextColor(p.Text.Secondary).Width(136)
+								ui.Text(c, fmt.Sprintf("%s · %g", sp.name, sp.val)).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(p.Text.Secondary).Width(136)
 								ui.Box(c).Width(sp.val * 4).Height(10).Radius(2).Background(barColor)
 							})
 						}
@@ -412,7 +412,7 @@ func (s *State) designFoundationSections() []documentSection {
 									c.Key(rad.name)
 									ui.Column(c).Gap(uitheme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 										ui.Box(c).Size(44, 32).Radius(rad.val).Background(t.Surface).Border(1, t.Border)
-										ui.Text(c, fmt.Sprintf("%s · %g", rad.name, rad.val)).Font("monospace").FontSize(11).TextColor(p.Text.Secondary)
+										ui.Text(c, fmt.Sprintf("%s · %g", rad.name, rad.val)).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(p.Text.Secondary)
 									})
 								}
 							})
@@ -431,7 +431,7 @@ func (s *State) designFoundationSections() []documentSection {
 									c.Key(ic.name)
 									ui.Column(c).Gap(uitheme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 										ui.Icon(c, icons.Sparkles()).Size(ic.val, ic.val).TextColor(t.Text)
-										ui.Text(c, fmt.Sprintf("%s · %g", ic.name, ic.val)).Font("monospace").FontSize(11).TextColor(p.Text.Secondary)
+										ui.Text(c, fmt.Sprintf("%s · %g", ic.name, ic.val)).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(p.Text.Secondary)
 									})
 								}
 							})
@@ -450,7 +450,7 @@ func (s *State) designFoundationSections() []documentSection {
 							c.Key(rail.name)
 							r := min(uitheme.CapacityTrackRadius, rail.h/2)
 							ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, fmt.Sprintf("%s · %g", rail.name, rail.h)).Font("monospace").FontSize(11).TextColor(p.Text.Secondary).Width(210)
+								ui.Text(c, fmt.Sprintf("%s · %g", rail.name, rail.h)).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(p.Text.Secondary).Width(210)
 								ui.Row(c).Width(160).Height(rail.h).Radius(r).Background(p.Surface.Inset).Border(1, t.Border).Clip().Children(func() {
 									ui.Box(c).Width(104).Height(rail.h).Background(t.Accent)
 								})

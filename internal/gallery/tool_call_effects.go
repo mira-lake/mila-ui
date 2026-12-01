@@ -304,7 +304,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 							}
 							output := strings.Join(handoffStreamLines[:visibleLines], "\n")
 							o.Detail = func() {
-								ui.Text(c, output).Font("monospace").FontSize(12).LineHeight(1.5).TextColor(tok.Text.Secondary)
+								ui.Text(c, output).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12).LineHeight(1.5).TextColor(tok.Text.Secondary)
 							}
 						}
 

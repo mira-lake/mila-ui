@@ -306,7 +306,7 @@ button.SlideConfirm(c, &sealed, %q, button.SlideConfirmOptions{
 			Title: "API",
 			Body: func(c *ui.Context, width float32) {
 				ui.Text(c, "SlideConfirm(c, confirmed *bool, label string, SlideConfirmOptions) → ui.Element").
-					Font("monospace").FontSize(13).Selectable()
+					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(13).Selectable()
 				ui.Text(c, slideConfirmCopy(c.Locale(), "API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},

@@ -144,7 +144,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 				})
 				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, fmt.Sprintf("%d / %d", activeCount, len(d.Active))).
-						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
+						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Text.Muted).Shrink(0)
 					c.Key("morph-toggle-all")
 					button.Button(c, morphIconCopy(locale, "ToggleAll"), button.Options{

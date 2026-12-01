@@ -1096,3 +1096,55 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 		}
 	})
 }
+
+func TestHoverHelpTipTooltipDelayScalingAndAntiFlickerFloor(t *testing.T) {
+	cases := []struct {
+		name         string
+		tooltipDelay time.Duration
+		openDelay    time.Duration
+		before       time.Duration
+		after        time.Duration
+	}{
+		{name: "brisk-300ms", tooltipDelay: 300 * time.Millisecond, before: 60 * time.Millisecond, after: 30 * time.Millisecond},
+		{name: "calm-1000ms", tooltipDelay: 1000 * time.Millisecond, before: 240 * time.Millisecond, after: 40 * time.Millisecond},
+		{name: "negative-anti-flicker-floor", tooltipDelay: -1, before: 60 * time.Millisecond, after: 30 * time.Millisecond},
+		{name: "explicit-immediate-open", tooltipDelay: 1000 * time.Millisecond, openDelay: -1, before: 0, after: time.Millisecond},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+			app.Theme.TooltipDelay = tc.tooltipDelay
+			tt := newEnTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(24).Children(func() {
+					c.Key("hover-help")
+					helptip.HelpTip(c, helptip.Options{
+						Trigger:      helptip.TriggerHover,
+						Label:        "Timing help",
+						Title:        "Hover Timing",
+						Markdown:     "Scales proportionally with host tooltip delay.",
+						OpenDelay:    tc.openDelay,
+						ReduceMotion: true,
+					})
+				})
+			}, 640, 360)
+
+			trigger, ok := tt.AccessByRole(ui.RoleButton, "Timing help")
+			if !ok {
+				t.Fatal("missing Timing help trigger")
+			}
+			tt.Move(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+			if tc.before > 0 {
+				tt.Advance(tc.before)
+				if tt.HasText("Hover Timing") {
+					t.Fatalf("opened early at %v for tooltipDelay=%v", tc.before, tc.tooltipDelay)
+				}
+			}
+			tt.Advance(tc.after)
+			if !tt.HasText("Hover Timing") {
+				t.Fatalf("did not open after %v for tooltipDelay=%v openDelay=%v", tc.before+tc.after, tc.tooltipDelay, tc.openDelay)
+			}
+		})
+	}
+}

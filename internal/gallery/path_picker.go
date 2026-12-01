@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -48,7 +47,7 @@ type pathPickerBrowserDemo struct {
 	ShowContext   bool
 	Narrow        bool
 	ReduceMotion  bool
-	TintPct       float64
+	IconTint      theme.Tint
 	TintEdit      settings.SliderEdit
 	Receipt       string
 	pendingLoad   *pathpicker.LoadRequest
@@ -74,7 +73,6 @@ func (d *pathPickerBrowserDemo) seed() {
 	d.ScenarioKey = "ready"
 	d.ShowFiles = true
 	d.ShowContext = true
-	d.TintPct = float64(theme.DefaultTintPercent)
 	d.resetTree(false)
 }
 
@@ -151,7 +149,7 @@ func (d *pathPickerBrowserDemo) buildOptions(c *ui.Context, target *pathpicker.S
 		Favorites:                d.Tree.favorites,
 		Recent:                   d.Tree.recent,
 		ReduceMotion:             d.ReduceMotion,
-		IconTint:                 theme.TintPercent(float32(d.TintEdit.Preview(d.TintPct))),
+		IconTint:                 d.TintEdit.PreviewTint(d.IconTint),
 		OnLoadDirectory: func(req pathpicker.LoadRequest) {
 			if d.ScenarioKey == "slow" {
 				reqCopy := req
@@ -271,7 +269,7 @@ func renderPathPickerBrowserShowcase(c *ui.Context, d *pathPickerBrowserDemo, co
 
 			if d.Receipt != "" {
 				ui.Text(c, d.Receipt).Role(ui.RoleStatus).
-					Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
+					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
 					TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 			}
 		})
@@ -306,7 +304,7 @@ type pathPickerInputDemo struct {
 	Disabled     bool
 	HideBrowse   bool
 	ReduceMotion bool
-	TintPct      float64
+	IconTint     theme.Tint
 	TintEdit     settings.SliderEdit
 	Receipt      string
 }
@@ -323,7 +321,6 @@ func (d *pathPickerInputDemo) seed() {
 	d.Seeded = true
 	d.PolicyKey = "auto"
 	d.StyleKey = "posix"
-	d.TintPct = float64(theme.DefaultTintPercent)
 	d.resetTree(false)
 }
 
@@ -386,7 +383,7 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, compac
 
 	card := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(580).Padding(16).Gap(16)
 	tok.ApplyPanel(card)
-	iconTint := theme.TintPercent(float32(d.TintEdit.Preview(d.TintPct)))
+	iconTint := d.TintEdit.PreviewTint(d.IconTint)
 	card.Children(func() {
 		// Field 1: Directory PathInput.
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
@@ -470,7 +467,7 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, compac
 				Background(tok.Surface.Subtle).Border(theme.BorderWidthBase, tok.Border.Subtle).
 				AlignItems(ui.Center).Gap(6).Children(func() {
 				ui.Icon(c, icons.Check()).Size(13, 13).TextColor(tok.Status.Success.Mark).Shrink(0).AccessHidden(true)
-				ui.Text(c, d.Receipt).Role(ui.RoleStatus).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
+				ui.Text(c, d.Receipt).Role(ui.RoleStatus).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
 					TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 			})
 		}
@@ -500,7 +497,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
             Mode:                     pathpicker.%s,
             ShowFilesInDirectoryMode: %t,
             CreatePolicy:             pathpicker.%s,
-            IconTint:                 theme.TintPercent(%d),
+            IconTint:                 %s,
             ContextSubtitle:          "Remote · ~/workspaces",
             HomePath:                 "~",
             OnLoadDirectory: func(req pathpicker.LoadRequest) {
@@ -515,7 +512,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
             OnConfirm: func(ev pathpicker.ConfirmEvent) { m.Chosen = ev.Path },
         },
     })
-}`, modeGoName(d.mode()), d.ShowFiles, policyGoName(d.policy()), int(math.Round(d.TintPct)))
+}`, modeGoName(d.mode()), d.ShowFiles, policyGoName(d.policy()), formatTintCodeExpr(d.TintEdit.PreviewTint(d.IconTint)))
 
 			s.documentExample(c, documentExampleOptions{
 				ID:      pathPickerDialogID,
@@ -587,7 +584,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
 						})
 
-						renderFileIconTintSetting(c, "path-picker-browser-tint", &d.TintEdit, &d.TintPct)
+						renderIconTintSection(c, "path-picker-browser-tint", &d.TintEdit, &d.IconTint)
 					})
 				},
 			})
@@ -622,7 +619,7 @@ func (m *SettingsForm) View(c *ui.Context) {
         HideBrowseButton: %t,
         Options: pathpicker.Options{
             CreatePolicy: pathpicker.%s,
-            IconTint:     theme.TintPercent(%d),
+            IconTint:     %s,
             HomePath:     "~",
             OnLoadDirectory: func(req pathpicker.LoadRequest) {
                 m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
@@ -634,7 +631,7 @@ func (m *SettingsForm) View(c *ui.Context) {
             },
         },
     })
-}`, d.Compact, d.ReadOnly, d.HideBrowse, policyGoName(d.policy()), int(math.Round(d.TintPct)))
+}`, d.Compact, d.ReadOnly, d.HideBrowse, policyGoName(d.policy()), formatTintCodeExpr(d.TintEdit.PreviewTint(d.IconTint)))
 
 			s.documentExample(c, documentExampleOptions{
 				ID:      pathPickerInputID,
@@ -676,7 +673,7 @@ func (m *SettingsForm) View(c *ui.Context) {
 							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
 						})
 
-						renderFileIconTintSetting(c, "path-picker-input-tint", &d.TintEdit, &d.TintPct)
+						renderIconTintSection(c, "path-picker-input-tint", &d.TintEdit, &d.IconTint)
 					})
 				},
 			})

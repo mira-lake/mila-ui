@@ -106,7 +106,7 @@ func (s *clusterState) updateHoverBefore(c *ui.Context, anchor ui.Element, open 
 		s.hoverDwell.Reset()
 		return
 	}
-	if s.hoverDwell.ReadyOn(c, anchor, overlay.HoverOpenDelay) {
+	if s.hoverDwell.ReadyOn(c, anchor, overlay.HoverDelay(c, overlay.HoverOpenDelay, overlay.HoverOpenFloor)) {
 		*open = true
 		s.openedByHover = true
 		s.leaveSince = time.Time{}

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -15,7 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -23,14 +21,14 @@ import (
 
 const (
 	composerSettingsID    = "composer-settings"
-	composerExpandedWidth = float32(960)
+	composerExpandedWidth = theme.ReadingWidthWide
 )
 
 func composerStageMaxWidth(widthKey string) float32 {
 	if widthKey == "expanded" {
 		return composerExpandedWidth
 	}
-	return composerAttachmentsWidth
+	return theme.ReadingWidthRegular
 }
 
 func composerWidthOptions(locale string) []segmented.SegmentOption {
@@ -415,35 +413,10 @@ func renderComposerCompletionSettingsSection(c *ui.Context, d *composerInputPref
 			})
 		})
 
-		defaultTint := float64(theme.DefaultTintPercent)
-		liveTint := d.TagTintEdit.Preview(d.TagTintPct)
-		s.Row(c.Key("tag-tint-slider"), settings.RowOptions{
+		s.TintRow(c.Key("tag-tint-slider"), &d.TagTintEdit, &d.TagTint, settings.TintRowOptions{
 			Title:       composerSettingsCopy(locale, "TagTintTitle"),
 			Description: composerSettingsCopy(locale, "TagTintDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Palette()),
-			Modified:    math.Round(liveTint) != math.Round(defaultTint),
-			OnReset:     func() { d.TagTintPct = defaultTint },
-		}, func() {
-			scaleInk := theme.TokensFor(c.Theme()).Text.Muted
-			ui.Column(c).Width(216).MaxWidthPercent(100).Gap(4).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-						d.TagTintEdit.ElasticSlider(c.Key("tag-tint-control"), &d.TagTintPct, 0, 100, slider.ElasticSliderOptions{
-							Label: composerSettingsCopy(locale, "TagTintTitle"),
-							Step:  5,
-							Slim:  true,
-						})
-					})
-					ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(liveTint)))).
-						FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).FontFeatures("tnum").
-						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).SingleLine().Shrink(0)
-				})
-				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-				})
-			})
 		})
 
 		s.Row(c.Key("mention-order"), settings.RowOptions{
@@ -953,7 +926,7 @@ composer.Composer(c, &m.Composer, composer.Options{
         ShowReferences:   m.prefs.ShowDockRefs,
         DefaultCollapsed: m.prefs.DockCollapsed,
     },
-    TagTint:    theme.TintPercent(m.prefs.TagTintPct),
+    TagTint:    m.prefs.TagTint, // zero value follows appearance DefaultTint (40%)
     Completion: m.prefs.CompletionOptions(m.Candidates),
     OnSubmit:   m.sendMessage,
     OnStop:     m.stopTurn,

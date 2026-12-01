@@ -236,40 +236,60 @@ func populateStackedRow(c *ui.Context, col ui.Element, surface SectionSurface, n
 	rowActive := !disabled && (col.Hovered() || col.FocusWithin())
 
 	return col.Children(func() {
-		ui.Row(c.Key("head")).FillWidth().MinWidth(0).Wrap().Gap(12).Draw(sampleDisabled).
-			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			renderRowMetadata(c, &tok, RowOptions{
-				Title: o.Title, Description: o.Description, Leading: o.Leading, Badge: o.Badge, BadgeTone: o.BadgeTone,
-				Modified: o.Modified, ResetLabel: o.ResetLabel, OnReset: o.OnReset, Disabled: o.Disabled,
-			}, 160, nested, rowActive, disabled)
-			if o.Value != "" || o.HeaderTrailing != nil {
-				ui.Row(c.Key("trailing")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Wrap().Gap(8).AlignItems(ui.Center).
-					Disabled(o.Disabled).Children(func() {
-					if o.Value != "" {
-						valBg, valInk := tok.Surface.Inset, tok.Text.Secondary
-						padH := float32(7)
-						if o.Modified {
-							valBg, valInk = tok.Selection.Surface, tok.Selection.Text
-						}
-						if disabled {
-							valBg, valInk = tok.Disabled.Surface, tok.Disabled.Text
-						}
-						if black {
-							// Keep passive OLED readouts as unboxed tabular typography.
-							valBg = ui.Transparent
-							padH = 0
-						}
-						ui.Row(c.Key("value-pill")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Padding(2, padH).Radius(tok.Radius.Small).AlignItems(ui.Center).
-							Background(valBg).Children(func() {
-							ui.Text(c, o.Value).FontSize(tok.Typography.Caption).FontWeight(600).
-								FontFeatures("tnum").TextColor(valInk).MinWidth(0).SingleLine().Ellipsis("…")
+		ui.Row(c.Key("head")).FillWidth().MinWidth(0).Gap(12).Draw(sampleDisabled).
+			AlignItems(ui.Center).Children(func() {
+			if o.Leading != nil {
+				// Native slots inherit ancestor dimming. Only the local option adds it here.
+				ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).
+					Disabled(o.Disabled).Children(o.Leading)
+			}
+			ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(4).Children(func() {
+				ui.Row(c.Key("title-bar")).FillWidth().MinWidth(0).Wrap().Gap(12).
+					AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+					ui.Box(c.Key("title-wrap")).Basis(160).Grow(1).MinWidth(0).MaxWidthPercent(100).Children(func() {
+						renderTitleLine(c, &tok, o.Title, o.Badge, o.BadgeTone, o.Modified, o.ResetLabel, o.OnReset, disabled, rowActive, false, nested)
+					})
+					if o.Value != "" || o.HeaderTrailing != nil {
+						ui.Row(c.Key("trailing")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Wrap().Gap(8).AlignItems(ui.Center).
+							Disabled(o.Disabled).Children(func() {
+							if o.Value != "" {
+								valBg, valInk := tok.Surface.Inset, tok.Text.Secondary
+								padH := float32(7)
+								if o.Modified {
+									valBg, valInk = tok.Selection.Surface, tok.Selection.Text
+								}
+								if disabled {
+									valBg, valInk = tok.Disabled.Surface, tok.Disabled.Text
+								}
+								if black {
+									// Keep passive OLED readouts as unboxed tabular typography.
+									valBg = ui.Transparent
+									padH = 0
+								}
+								ui.Row(c.Key("value-pill")).Shrink(0).MinWidth(0).MaxWidthPercent(100).Padding(2, padH).Radius(tok.Radius.Small).AlignItems(ui.Center).
+									Background(valBg).Children(func() {
+									ui.Text(c, o.Value).FontSize(tok.Typography.Caption).FontWeight(600).
+										FontFeatures("tnum").TextColor(valInk).MinWidth(0).SingleLine().Ellipsis("…")
+								})
+							}
+							if o.HeaderTrailing != nil {
+								o.HeaderTrailing()
+							}
 						})
 					}
-					if o.HeaderTrailing != nil {
-						o.HeaderTrailing()
-					}
 				})
-			}
+				if o.Description != "" {
+					ink := tok.Text.Tertiary
+					if disabled {
+						ink = tok.Disabled.Text
+					}
+					size := tok.Typography.Caption
+					if nested {
+						size = max(tok.Typography.Micro, tok.Typography.Caption-0.5)
+					}
+					ui.Text(c, o.Description).FontSize(size).TextColor(ink).LineHeight(1.45)
+				}
+			})
 		})
 		if control != nil {
 			ui.Column(c.Key("control")).FillWidth().MinWidth(0).Gap(8).

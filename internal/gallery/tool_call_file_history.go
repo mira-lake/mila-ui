@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Only structured reads and patches touching the menu's Go sources are
@@ -156,7 +157,7 @@ func (d *fileHistoryReader) render(c *ui.Context, prefs *toolCallIconSettings) {
 					} else {
 						o.Detail = func() {
 							for _, path := range event.Reads {
-								ui.Text(c, path).FillWidth().MinWidth(0).Font("monospace").FontSize(12)
+								ui.Text(c, path).FillWidth().MinWidth(0).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12)
 							}
 						}
 					}

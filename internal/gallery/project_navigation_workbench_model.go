@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"time"
 
@@ -49,7 +48,7 @@ type navWorkbenchCodeKey struct {
 	showWorktrees       bool
 	showWorktreeGuides  bool
 	showWorkerBadges    bool
-	badgeTint           int
+	badgeTint           theme.Tint
 	runtimeMode         sidebar.RuntimeTagMode
 	dotSemantics        status.SessionDotSemantics
 	dotSaturation       status.SessionDotSaturation
@@ -72,7 +71,7 @@ type navWorkbenchDemo struct {
 	ShowWorktreeGuides    bool
 	SortMode              string
 	ShowWorkerBadges      bool
-	BadgeTint             float64
+	BadgeTint             theme.Tint
 	BadgeTintEdit         settings.SliderEdit
 	ShowRuntimeTag        bool
 	AlwaysShowRuntimeTag  bool
@@ -211,7 +210,7 @@ func (d *navWorkbenchDemo) applyDefaultPrefs() {
 	d.ShowWorktreeGuides = true
 	d.SortMode = "recent"
 	d.ShowWorkerBadges = true
-	d.BadgeTint = float64(theme.DefaultTintAmount * 100)
+	d.BadgeTint = theme.Tint{}
 	d.ShowRuntimeTag = true
 	d.AlwaysShowRuntimeTag = false
 	d.DotSemantics = "full"
@@ -792,10 +791,6 @@ func (d *navWorkbenchDemo) resetHierarchy() {
 	d.SortMode = "recent"
 }
 
-func defaultWorkbenchBadgeTintPct() int {
-	return int(theme.DefaultTintPercent)
-}
-
 func (d *navWorkbenchDemo) badgesModifiedCount() int {
 	n := 0
 	if !d.ShowWorkerBadges {
@@ -804,7 +799,7 @@ func (d *navWorkbenchDemo) badgesModifiedCount() int {
 	if d.runtimeTagMode() != sidebar.RuntimeTagHover {
 		n++
 	}
-	if int(math.Round(d.BadgeTint)) != defaultWorkbenchBadgeTintPct() {
+	if d.BadgeTint.IsSet() {
 		n++
 	}
 	return n
@@ -814,7 +809,7 @@ func (d *navWorkbenchDemo) resetBadges() {
 	d.ShowWorkerBadges = true
 	d.ShowRuntimeTag = true
 	d.AlwaysShowRuntimeTag = false
-	d.BadgeTint = float64(defaultWorkbenchBadgeTintPct())
+	d.BadgeTint = theme.Tint{}
 }
 
 func (d *navWorkbenchDemo) dotsModifiedCount() int {
@@ -917,6 +912,6 @@ func (d *navWorkbenchDemo) summaryLine(locale string) string {
 	if d.DotSemantics == "focused" {
 		dot = navWorkbenchCopy(locale, "DotSemFocused")
 	}
-	tint := navWorkbenchTintReadout(locale, d.BadgeTint)
+	tint := navWorkbenchTintReadout(locale, d.BadgeTintEdit.PreviewTint(d.BadgeTint))
 	return tree + " · " + dot + " · " + tint
 }

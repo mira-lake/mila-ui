@@ -34,7 +34,7 @@ type searchResultsDemo struct {
 	Due         time.Time
 	Narrow      bool
 	FocusSource bool
-	TintPct     float64
+	IconTint    theme.Tint
 	TintEdit    settings.SliderEdit
 }
 type searchResultsFamily struct{ Form, Module *searchResultsDemo }
@@ -62,7 +62,6 @@ func searchResultsCopy(locale, key string) string { return galleryText(locale, "
 func newSearchResultsDemo() *searchResultsDemo {
 	d := &searchResultsDemo{
 		Readers: map[*searchresults.Document]*searchResultsReader{},
-		TintPct: float64(theme.DefaultTintPercent),
 	}
 	copyText := "package motion\n\nimport \"github.com/egoist/mygo/ui\"\n\n// CopyFeedback keeps the clipboard action in place.\nfunc CopyFeedback(c *ui.Context, copied bool) {\n    fade := float32(0)\n    if copied { fade = 1 }\n    ui.Text(c, \"Copy\").AnimatePose(ui.Pose{Fade: fade}, ui.Snappy)\n}\n\n// CopyOffset moves a label to its destination.\nfunc CopyOffset(c *ui.Context, target float32) {\n    offset := ui.AnimateTo(c, \"offset\", target, ui.Snappy)\n    ui.Text(c, \"Copied\").Translate(offset, 0)\n}\n"
 	expandText := "package motion\n\nimport \"github.com/egoist/mygo/ui\"\n\n// ExpandHeight follows the current content height.\nfunc ExpandHeight(c *ui.Context, height float32) {\n    shown := ui.AnimateTo(c, \"height\", height, ui.Smooth)\n    ui.Box(c).Height(shown).Clip()\n}\n\n// ExpandWidth follows the available parent width.\nfunc ExpandWidth(c *ui.Context, width float32) {\n    shown := ui.AnimateTo(c, \"width\", width, ui.Smooth)\n    ui.Box(c).Width(shown).Clip()\n}\n"
@@ -158,8 +157,8 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 		})
 		panel := ui.Column(c.Key("workspace")).FillWidth().MinWidth(0).Hidden(d.Opened != nil)
 		panel.Children(func() {
-			liveTint := d.TintEdit.Preview(d.TintPct)
-			searchresults.Panel(c.Key("results"), &d.Search, searchresults.Options{Width: width, Height: 480, ReduceMotion: reduced, IconTint: theme.TintPercent(float32(liveTint)),
+			liveTint := d.TintEdit.PreviewTint(d.IconTint)
+			searchresults.Panel(c.Key("results"), &d.Search, searchresults.Options{Width: width, Height: 480, ReduceMotion: reduced, IconTint: liveTint,
 				OnSearch: func(r searchresults.Request) { d.submit(r, c.Now()) }, OnOpen: d.open,
 				Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
 					var selectedEditor ui.Element
@@ -245,7 +244,7 @@ func (s *State) searchResultsSections() []documentSection {
 						})
 					}
 				})
-				renderFileIconTintSetting(c, "search-results-tint-section", &d.TintEdit, &d.TintPct)
+				renderIconTintSection(c, "search-results-tint-section", &d.TintEdit, &d.IconTint)
 			})
 		}})
 	}}}

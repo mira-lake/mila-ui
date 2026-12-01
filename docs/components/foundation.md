@@ -265,6 +265,13 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
   2-step border width, and 7-step motion duration (`DurationInstant`, `DurationPress`,
   `DurationFast`, `DurationNormal`, `DurationSlow`, `DurationSpring`, `DurationRelease`)
   constants.
+- **Window zoom & reading layout helpers** (`ui/theme/layout.go`):
+  `theme.ZoomLevels()` returns the five canonical zoom stops (`{0.85, 1.0, 1.10, 1.25, 1.50}`),
+  and `theme.StepZoom(current, dir)` steps up (`dir > 0`), down (`dir < 0`), or
+  snaps to the nearest stop (`dir == 0`) while guarding non-finite or out-of-range
+  values cleanly. Conversation layouts align reading columns using
+  `ReadingWidthRegular` (680), `ReadingWidthWide` (960), `ReadingSafePaddingX`
+  (24), `UserBubbleRegularMaxWidth` (640), and `UserBubbleWideMaxWidth` (760).
 - **Shared surface & state recipes** (`ui/theme/recipes.go`): `ApplyPanel`,
   `ApplyInset`, `ApplyControl`, `ApplyFloating` (opaque `#000000` + `NoShadow()` on
   OLED; `ReduceTransparency`-aware frosted blur in translucent Light/Dark),

@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"math"
 	"path"
 	"slices"
 	"strings"
@@ -32,7 +31,7 @@ type fileTreeDemo struct {
 	Last                                                                                   string
 	Active                                                                                 filetree.Item
 	Comfortable, NoGuides, SortNames, HideIgnored, HideDotFiles, FollowActive, ClickToggle bool
-	TintPct                                                                                float64
+	IconTint                                                                               theme.Tint
 	TintEdit                                                                               settings.SliderEdit
 	code                                                                                   exampleCodeCache[fileTreeCodeConfig]
 }
@@ -46,7 +45,7 @@ type fileTreeDemoRead struct {
 type fileTreeCodeConfig struct {
 	Index                                                                                            int
 	ReadOnly, Comfortable, NoGuides, SortNames, HideIgnored, HideDotFiles, FollowActive, ClickToggle bool
-	TintPct                                                                                          int
+	IconTint                                                                                         theme.Tint
 }
 
 func (f *fileTreeFamily) form(index int, preview bool) *fileTreeDemo {
@@ -75,7 +74,6 @@ func newFileTreeDemo(index int) *fileTreeDemo {
 		Reads:       map[filetree.Item]fileTreeDemoRead{},
 		SortNames:   index == 8,
 		ClickToggle: true,
-		TintPct:     float64(theme.DefaultTintPercent),
 	}
 	d.Tree.Ref = filetree.FileRef{Server: "sample", Session: "project", Root: "/workspace/mila-ui", Source: "memory", Window: fmt.Sprintf("tree-%d", index)}
 	d.Tree.CWD = d.Tree.Ref.Root
@@ -306,9 +304,9 @@ func renderFileTree(c *ui.Context, index int, d *fileTreeDemo) {
 			d.Last = fileTreeCopy(c.Locale(), "Refreshed")
 		}
 	}
-	liveTint := d.TintEdit.Preview(d.TintPct)
+	liveTint := d.TintEdit.PreviewTint(d.IconTint)
 	o := filetree.Options{Label: "mila-ui", Height: 352, Multiple: index == 1 || index == 5 || index == 8, Compact: index == 6, Search: index == 3 || index == 7 || index == 8, ReadOnly: d.ReadOnly,
-		Active: d.Active, AutoReveal: d.FollowActive, HideGuides: d.NoGuides, IconTint: theme.TintPercent(float32(liveTint)), HideIgnored: d.HideIgnored, HideDotFiles: d.HideDotFiles, Refreshing: !d.RefreshDue.IsZero()}
+		Active: d.Active, AutoReveal: d.FollowActive, HideGuides: d.NoGuides, IconTint: liveTint, HideIgnored: d.HideIgnored, HideDotFiles: d.HideDotFiles, Refreshing: !d.RefreshDue.IsZero()}
 	if d.Comfortable {
 		o.Density = filetree.FileTreeDensityComfortable
 	}
@@ -344,8 +342,8 @@ func renderFileTree(c *ui.Context, index int, d *fileTreeDemo) {
 }
 
 func fileTreeCode(index int, d *fileTreeDemo) string {
-	tintPct := int(math.Round(d.TintPct))
-	config := fileTreeCodeConfig{index, d.ReadOnly, d.Comfortable, d.NoGuides, d.SortNames, d.HideIgnored, d.HideDotFiles, d.FollowActive, d.ClickToggle, tintPct}
+	liveTint := d.TintEdit.PreviewTint(d.IconTint)
+	config := fileTreeCodeConfig{index, d.ReadOnly, d.Comfortable, d.NoGuides, d.SortNames, d.HideIgnored, d.HideDotFiles, d.FollowActive, d.ClickToggle, liveTint}
 	return d.code.get(config, func() string {
 		density, sort, folderClick := "filetree.FileTreeDensityCompact", "filetree.FileTreeSortHost", "filetree.FileTreeFolderClickToggle"
 		if d.Comfortable {
@@ -368,7 +366,7 @@ func fileTreeCode(index int, d *fileTreeDemo) string {
 		if index == 5 || index == 8 {
 			callbacks += "    Action: requestOriginalOperation, // state.ResolveAction(request, result)\n"
 		}
-		return fmt.Sprintf("// Keep this state per tree/window; populate nodes from the host.\nstate := filetree.State{Ref: source, Nodes: nodes}\n\n// In the view, under a stable key:\nfiletree.FileTree(c, &state, filetree.Options{\n    Label: \"mila-ui\", Height: %d, Multiple: %t,\n    Compact: %t, Search: %t, ReadOnly: %t,\n    Density: %s, Sort: %s,\n    FolderClick: %s,\n    HideGuides: %t, IconTint: theme.TintPercent(%d),\n    HideIgnored: %t, HideDotFiles: %t,\n    Active: activeOriginalFile, AutoReveal: %t,\n    Refresh: refreshOriginalTree, Refreshing: isRefreshing,\n    Activate: activateOriginal, // item and permanent-open intent\n%s})", height, index == 1 || index == 5 || index == 8, index == 6, index == 3 || index == 7 || index == 8, d.ReadOnly, density, sort, folderClick, d.NoGuides, tintPct, d.HideIgnored, d.HideDotFiles, d.FollowActive, callbacks)
+		return fmt.Sprintf("// Keep this state per tree/window; populate nodes from the host.\nstate := filetree.State{Ref: source, Nodes: nodes}\n\n// In the view, under a stable key:\nfiletree.FileTree(c, &state, filetree.Options{\n    Label: \"mila-ui\", Height: %d, Multiple: %t,\n    Compact: %t, Search: %t, ReadOnly: %t,\n    Density: %s, Sort: %s,\n    FolderClick: %s,\n    HideGuides: %t, IconTint: %s,\n    HideIgnored: %t, HideDotFiles: %t,\n    Active: activeOriginalFile, AutoReveal: %t,\n    Refresh: refreshOriginalTree, Refreshing: isRefreshing,\n    Activate: activateOriginal, // item and permanent-open intent\n%s})", height, index == 1 || index == 5 || index == 8, index == 6, index == 3 || index == 7 || index == 8, d.ReadOnly, density, sort, folderClick, d.NoGuides, formatTintCodeExpr(liveTint), d.HideIgnored, d.HideDotFiles, d.FollowActive, callbacks)
 	})
 }
 
@@ -415,7 +413,7 @@ func (s *State) fileTreeSections(index int) []documentSection {
 					})
 				}
 				if index == 0 || index == 4 || index == 8 {
-					renderFileIconTintSetting(c, "file-tree-tint-section", &d.TintEdit, &d.TintPct)
+					renderIconTintSection(c, "file-tree-tint-section", &d.TintEdit, &d.IconTint)
 				}
 			}
 		}

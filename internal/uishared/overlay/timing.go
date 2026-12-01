@@ -18,6 +18,9 @@ const (
 	// HoverPreviewFloor allows lightweight previews to open twice as fast as pointer-enterable overlays.
 	HoverPreviewFloor = HoverOpenFloor / 2
 
+	// HoverSlowOpenFloor keeps scaled heavy intelligence hover cards above their 180ms anti-flicker dwell floor.
+	HoverSlowOpenFloor = HoverOpenDelay + HoverPreviewFloor/2
+
 	// HoverOpenDelay is the cold-hover dwell before opening a pointer-enterable
 	// hover overlay (HoverCard, QuotaPool rail popover, hover-triggered Menu).
 	HoverOpenDelay = 160 * time.Millisecond

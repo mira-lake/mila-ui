@@ -318,7 +318,7 @@ func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo) {
 			ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
 				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %d", actionClusterCopy(locale, "TaskCounter"), d.TaskCount)), theme.TextCaption).
-						Font("monospace").TextColor(tok.Text.Primary)
+						Font(theme.TokensOf(c).Typography.MonoFont).TextColor(tok.Text.Primary)
 					if d.NoteVisible {
 						theme.TokensOf(c).Typography.Apply(ui.Text(c, "· "+actionClusterCopy(locale, "NoteOpen")), theme.TextCaption).TextColor(tok.Brand.Text)
 					}
@@ -493,7 +493,7 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32)
 				}
 				ui.Column(c).Padding(14).Gap(6).Children(func() {
 					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %d / 3", actionClusterCopy(locale, "BotsRunning"), running)), theme.TextCaption).
-						Font("monospace").TextColor(tok.Text.Primary)
+						Font(theme.TokensOf(c).Typography.MonoFont).TextColor(tok.Text.Primary)
 					if d.BotLast != "" {
 						theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.BotLast)), theme.TextCaption).
 							TextColor(tok.Text.Muted)

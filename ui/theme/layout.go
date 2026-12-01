@@ -1,5 +1,7 @@
 package theme
 
+import "math"
+
 const (
 	// ReadingWidthRegular is the regular reading and composer width.
 	ReadingWidthRegular float32 = 680
@@ -12,3 +14,48 @@ const (
 	// ReadingSafePaddingX is the horizontal inset in full-width columns.
 	ReadingSafePaddingX float32 = 24
 )
+
+var zoomLevels = [5]float32{0.85, 1.0, 1.10, 1.25, 1.50}
+
+// ZoomLevels returns the discrete window zoom stops in ascending order.
+func ZoomLevels() [5]float32 {
+	return zoomLevels
+}
+
+// StepZoom moves current to the next discrete zoom stop in ZoomLevels without
+// floating-point drift. Positive dir steps up, negative dir steps down, and
+// zero snaps to the nearest stop. Nonpositive or nonfinite inputs default to 1.0
+// before stepping.
+func StepZoom(current float32, dir int) float32 {
+	const eps float32 = 1e-4
+	if !finiteFloat32(current) || current <= 0 {
+		current = 1.0
+	}
+	switch {
+	case dir > 0:
+		for _, level := range zoomLevels {
+			if level > current+eps {
+				return level
+			}
+		}
+		return zoomLevels[len(zoomLevels)-1]
+	case dir < 0:
+		for i := len(zoomLevels) - 1; i >= 0; i-- {
+			if zoomLevels[i] < current-eps {
+				return zoomLevels[i]
+			}
+		}
+		return zoomLevels[0]
+	default:
+		best := zoomLevels[0]
+		bestDiff := math.Abs(float64(current - best))
+		for _, level := range zoomLevels[1:] {
+			diff := math.Abs(float64(current - level))
+			if diff < bestDiff {
+				best = level
+				bestDiff = diff
+			}
+		}
+		return best
+	}
+}

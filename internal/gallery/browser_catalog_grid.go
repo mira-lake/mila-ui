@@ -385,7 +385,7 @@ func (s *State) renderCatalogCardWithTag(c *ui.Context, e CatalogEntry, cardWidt
 			ui.Text(c, catalogSummary(c.Locale(), e)).Width(cardWidth - 34).FontSize(13).LineHeight(1.4).TextColor(tok.Text.Secondary)
 			ui.Box(c).Grow(1)
 			ui.Row(c).FillWidth().Margin(4, 0, 0, 0).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(tok.Text.Secondary).Selectable()
+				ui.Text(c, e.Code).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(tok.Text.Secondary).Selectable()
 				ui.Box(c).Grow(1)
 				c.Key("example")
 				button.Button(c, galleryText(c.Locale(), "shellOpen"), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).FontSize(12).Height(26).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })

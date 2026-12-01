@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"math"
 	"strconv"
 	"strings"
 
@@ -101,7 +100,7 @@ type composerInputPreferences struct {
 	ShortRefs               bool
 	ShowDockRefs            bool
 	DockCollapsed           bool
-	TagTintPct              float64
+	TagTint                 theme.Tint
 	TagTintEdit             settings.SliderEdit
 	MentionOrder            string // "file" or "folder"
 	EntityOrder             string // "model" or "session"
@@ -181,7 +180,7 @@ func (d *composerInputPreferences) resetCompletionDefaults() {
 	d.ShortRefs = true
 	d.ShowDockRefs = false
 	d.DockCollapsed = false
-	d.TagTintPct = float64(theme.DefaultTintPercent)
+	d.TagTint = theme.Tint{}
 	d.MentionOrder = "file"
 	d.EntityOrder = "model"
 	d.PrioritizeRecent = true
@@ -309,7 +308,7 @@ func (d *composerInputPreferences) completionModifiedCount() int {
 	if d.DockCollapsed {
 		n++
 	}
-	if math.Round(d.TagTintEdit.Preview(d.TagTintPct)) != math.Round(float64(theme.DefaultTintPercent)) {
+	if d.TagTint.IsSet() {
 		n++
 	}
 	if d.MentionOrder != "file" {
@@ -481,7 +480,7 @@ func (d *composerInputPreferences) dockOptions() composer.DockOptions {
 }
 
 func (d *composerInputPreferences) tagTint() theme.Tint {
-	return theme.TintPercent(float32(d.TagTintEdit.Preview(d.TagTintPct)))
+	return d.TagTintEdit.PreviewTint(d.TagTint)
 }
 
 func (d *composerInputPreferences) overviewSummaryLine(locale string) string {

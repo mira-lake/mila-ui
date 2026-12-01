@@ -256,7 +256,7 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 				Children(func() {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-							ui.Text(c, "v1.0").Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
+							ui.Text(c, "v1.0").Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
 								TextColor(t.Text).Padding(2, 7).Radius(5).
 								Background(t.SurfacePressed.Alpha(.7))
 							ui.Text(c, toggleGroupSearchSummary(d, locale)).
@@ -265,7 +265,7 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 								SingleLine()
 						})
 						ui.Text(c, fmt.Sprintf("%d / %d", hits, len(rows))).
-							Font("monospace").
+							Font(theme.TokensOf(c).Typography.MonoFont).
 							FontSize(theme.TokensOf(c).Typography.Caption).
 							TextColor(t.TextMuted).
 							Shrink(0)
@@ -283,8 +283,8 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 								locColor = t.TextMuted
 							}
 							line.Children(func() {
-								ui.Text(c, row.snippet).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(fg).SingleLine()
-								ui.Text(c, row.loc).Font("monospace").FontSize(11).TextColor(locColor).Shrink(0)
+								ui.Text(c, row.snippet).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(fg).SingleLine()
+								ui.Text(c, row.loc).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(locColor).Shrink(0)
 							})
 						}
 					})

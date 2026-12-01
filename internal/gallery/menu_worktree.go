@@ -229,7 +229,7 @@ func renderWorktreeMenu(c *ui.Context, d *worktreeMenuDemo, compact bool) {
 			ui.Icon(c, icons.GitBranch()).Size(17, 17).TextColor(tok.Text.Secondary).AccessHidden(true)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, opts.Branch).Font("monospace").FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).
+			ui.Text(c, opts.Branch).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).
 				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0)
 			ui.Text(c, detail).FontSize(theme.TokensOf(c).Typography.Caption).
 				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…").MinWidth(0)

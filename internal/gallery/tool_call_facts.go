@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Captures are embedded fixtures. A malformed payload is an authoring error.
@@ -144,7 +145,7 @@ func renderEventMessage(c *ui.Context, m inventoryMaterial, message string) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(9).Padding(0, 4).Children(func() {
 		if m.Tool == "turn/completed" && m.Summary != "" && m.Summary != message {
-			ui.Text(c, m.Summary).Font("monospace").FontSize(11).TextColor(t.TextMuted).
+			ui.Text(c, m.Summary).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(t.TextMuted).
 				Background(t.Text.Alpha(.06)).Radius(4).Padding(3, 6).Shrink(0)
 		}
 		ui.Text(c, message).FontSize(14).LineHeight(1.45).TextColor(t.Text).Grow(1).MinWidth(0)

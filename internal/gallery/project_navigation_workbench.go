@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -10,8 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -27,8 +28,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 		paneW, paneH = 290, 176
 	}
 	projects, filtering := d.visibleProjects()
-	liveTint := d.BadgeTintEdit.Preview(d.BadgeTint)
-	badgeTint := theme.TintPercent(float32(liveTint))
+	badgeTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint)
 
 	var headerFn func(*ui.Context)
 	if !compact {
@@ -341,11 +341,11 @@ func navDotSaturationOptions(locale string) []segmented.SegmentOption {
 
 func navWorkbenchSource(d *navWorkbenchDemo) string {
 	mode := d.runtimeTagMode()
-	tintPct := int(d.BadgeTint + 0.5)
+	liveTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint)
 	dotSem := d.dotSemantics()
 	dotSat := d.dotSaturation()
 	key := navWorkbenchCodeKey{
-		d.ShowWorktrees, d.ShowWorktreeGuides, d.ShowWorkerBadges, tintPct, mode,
+		d.ShowWorktrees, d.ShowWorktreeGuides, d.ShowWorkerBadges, liveTint, mode,
 		dotSem, dotSat, d.HoverEnabled, d.JumpEnabled, d.JumpModifier,
 		d.WorktreePeekEnabled, d.WorktreePeekModifier, d.Reduced,
 	}
@@ -357,7 +357,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 		case sidebar.RuntimeTagHidden:
 			modeExpr = "sidebar.RuntimeTagHidden"
 		}
-		tintLine := fmt.Sprintf("    BadgeTint: theme.TintPercent(%d),", tintPct)
+		tintLine := fmt.Sprintf("    BadgeTint: %s,", formatTintCodeExpr(liveTint))
 		dotSemExpr := "status.SessionDotFull"
 		if dotSem == status.SessionDotFocused {
 			dotSemExpr = "status.SessionDotFocused"
@@ -404,8 +404,8 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 	})
 }
 
-func navWorkbenchTintReadout(locale string, pct float64) string {
-	n := int(pct + 0.5)
+func navWorkbenchTintReadout(locale string, tint theme.Tint) string {
+	n := int(math.Round(float64(tint.Percent(theme.DefaultTintAmount))))
 	if n <= 0 {
 		return navWorkbenchCopy(locale, "BadgeTintMono")
 	}
@@ -479,15 +479,8 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 			c.Key("wb-show-worker-badges")
 			toggle.Switch(c, &d.ShowWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 		})
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			label := navWorkbenchCopy(locale, "BadgeTintLabel")
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-				ui.Text(c, navWorkbenchTintReadout(locale, d.BadgeTint)).FontSize(theme.TokensOf(c).Typography.Caption).
-					TextColor(theme.TokensFor(c.Theme()).Text.Secondary).SingleLine().AccessHidden(true)
-			})
-			c.Key("wb-badge-tint")
-			slider.Slider(c, &d.BadgeTint, 0, 100, slider.Options{Label: label, Step: 5})
+		settings.TintRow(c.Key("wb-badge-tint"), &d.BadgeTintEdit, &d.BadgeTint, settings.TintRowOptions{
+			Title: navWorkbenchCopy(locale, "BadgeTintLabel"),
 		})
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")

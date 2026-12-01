@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -12,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
@@ -31,7 +29,7 @@ type turnChangesCodeKey struct {
 	Scenario       int
 	HideFileIcons  bool
 	HideKindBadges bool
-	BadgeTintPct   int
+	BadgeTint      theme.Tint
 	FoldLimit      bool
 	Narrow         bool
 }
@@ -62,7 +60,7 @@ type turnChangesDemo struct {
 	Scenario       int
 	HideFileIcons  bool
 	HideKindBadges bool
-	BadgeTintPct   float64
+	BadgeTint      theme.Tint
 	TintEdit       settings.SliderEdit
 	FoldLimit      bool
 	Narrow         bool
@@ -88,7 +86,6 @@ func (d *turnChangesDemo) ensureInit(preview bool) {
 	}
 	d.seeded = true
 	d.FoldLimit = true
-	d.BadgeTintPct = float64(theme.DefaultTintPercent)
 	d.inlineDiffs = make(map[string]*editor.DiffState)
 	if preview {
 		d.Card.Expanded = true
@@ -384,12 +381,12 @@ func renderTurnChanges(c *ui.Context, d *turnChangesDemo, compactPreview bool) {
 			})
 		}
 
-		liveTint := d.TintEdit.Preview(d.BadgeTintPct)
+		liveTint := d.TintEdit.PreviewTint(d.BadgeTint)
 		opts := diffviewer.TurnChangesOptions{
 			VisibleLimit:   limit,
 			HideFileIcons:  d.HideFileIcons,
 			HideKindBadges: d.HideKindBadges,
-			BadgeTint:      theme.TintPercent(float32(liveTint)),
+			BadgeTint:      liveTint,
 			PreviewHeight:  200,
 			ReduceMotion:   compactPreview,
 		}
@@ -558,37 +555,19 @@ func (d *turnChangesDemo) settings(c *ui.Context) {
 				workingChoice(c, turnChangesCopy(locale, "BadgeHide"), d.HideKindBadges, func() { d.HideKindBadges = true })
 			})
 		})
-		defaultTint := float64(theme.DefaultTintPercent)
-		liveTint := d.TintEdit.Preview(d.BadgeTintPct)
-		modified := math.Round(d.BadgeTintPct) != defaultTint
 		modCount := 0
-		if modified {
+		if d.BadgeTint.IsSet() {
 			modCount = 1
 		}
 		settings.Section(c.Key("turn-changes-tint-section"), settings.SectionOptions{
 			Title:         turnChangesCopy(locale, "BadgeSettings"),
 			ModifiedCount: modCount,
-			OnReset:       func() { d.BadgeTintPct = defaultTint },
+			OnReset:       func() { d.BadgeTint = theme.Tint{} },
 		}, func(sc *settings.Scope) {
-			pct := int(math.Round(liveTint))
-			sc.StackedRow(c.Key("badge-tint-intensity"), settings.StackedRowOptions{
+			sc.TintRow(c.Key("badge-tint-intensity"), &d.TintEdit, &d.BadgeTint, settings.TintRowOptions{
 				Title:       turnChangesCopy(locale, "BadgeTintLabel"),
 				Description: turnChangesCopy(locale, "BadgeTintDesc"),
-				Value:       fmt.Sprintf("%d%%", pct),
-				Modified:    modified,
-				OnReset:     func() { d.BadgeTintPct = defaultTint },
-			}, func() {
-				d.TintEdit.ElasticSlider(c.Key("badge-tint-slider"), &d.BadgeTintPct, 0, 100, slider.ElasticSliderOptions{
-					Label: turnChangesCopy(locale, "BadgeTintLabel"),
-					Step:  5,
-					Slim:  true,
-				}).Disabled(d.HideKindBadges)
-				scaleInk := theme.TokensFor(c.Theme()).Text.Muted
-				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
-				})
+				Disabled:    d.HideKindBadges,
 			})
 		})
 		workingSettingGroup(c, turnChangesCopy(locale, "LimitSettings"), func() {
@@ -617,13 +596,13 @@ func (d *turnChangesDemo) settings(c *ui.Context) {
 
 func (d *turnChangesDemo) source(locale string) string {
 	d.ensureInit(false)
-	tintPct := int(math.Round(d.TintEdit.Preview(d.BadgeTintPct)))
+	liveTint := d.TintEdit.PreviewTint(d.BadgeTint)
 	return d.code.get(turnChangesCodeKey{
 		Language:       locale,
 		Scenario:       d.Scenario,
 		HideFileIcons:  d.HideFileIcons,
 		HideKindBadges: d.HideKindBadges,
-		BadgeTintPct:   tintPct,
+		BadgeTint:      liveTint,
 		FoldLimit:      d.FoldLimit,
 		Narrow:         d.Narrow,
 	}, func() string {
@@ -656,7 +635,7 @@ func (d *turnChangesDemo) source(locale string) string {
 		if d.HideKindBadges {
 			b.WriteString("    HideKindBadges: true,\n")
 		} else {
-			fmt.Fprintf(&b, "    BadgeTint:      theme.TintPercent(%d),\n", tintPct)
+			fmt.Fprintf(&b, "    BadgeTint:      %s,\n", formatTintCodeExpr(liveTint))
 		}
 		b.WriteString("    PreviewHeight:  200,\n")
 		b.WriteString("    OnOpenDiff:     openFullDiffPanel,\n")

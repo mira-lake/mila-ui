@@ -54,6 +54,18 @@ type settingsPrimitivesDemo struct {
 	showLineNumbers bool
 	cliAutoApprove  bool
 	cliShellHook    bool
+
+	previewKey theme.AppearanceOptions
+	previewApp *theme.Appearance
+}
+
+func (d *settingsPrimitivesDemo) appearancePreview(opts theme.AppearanceOptions) *theme.Appearance {
+	if d.previewApp != nil && d.previewKey == opts {
+		return d.previewApp
+	}
+	d.previewKey = opts
+	d.previewApp = theme.NewAppearance(opts)
+	return d.previewApp
 }
 
 func (d *settingsPrimitivesDemo) ensureInit() {
@@ -648,49 +660,68 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fill
 		if d.densityMode == "compact" {
 			padV = 7
 		}
-		fontSize := float32(13 * (fontScale / 100.0))
-		black := tok.Mode == theme.AppearanceBlack
-		cardBg := tok.Surface.Raised
-		if tok.Mode != theme.AppearanceLight {
-			cardBg = tok.Surface.Canvas
-		}
-		borderColor := tok.Border.Subtle
-		if d.highContrast {
-			borderColor = tok.Border.Strong
-			if black {
-				borderColor = tok.Focus.Ring
+		var previewOpts theme.AppearanceOptions
+		if outer := theme.AppearanceOf(c); outer != nil {
+			previewOpts = outer.Options
+		} else {
+			previewOpts = theme.AppearanceOptions{
+				Mode:         tok.Mode,
+				HighContrast: tok.HighContrast,
+				Radius:       tok.Radius.Style,
+				Tint:         tok.DefaultTint,
 			}
 		}
-		card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(tok.Radius.Card).
-			Background(cardBg).Border(theme.BorderWidthBase, borderColor)
-		if tok.Mode == theme.AppearanceLight {
-			settingsCardLightShadow.Apply(card)
-		}
-		card.Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				title := text("settingsDemoPreviewSample")
-				if d.showLineNumbers {
-					title = "01  " + title
-				}
-				ui.Text(c, title).FontSize(fontSize).FontWeight(500).TextColor(tok.Text.Primary).
-					Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				scaleChipBg := tok.Surface.Hover
-				scaleChipPadH := float32(6)
-				if black {
-					scaleChipBg = ui.Transparent
-					scaleChipPadH = 0
-				}
-				ui.Row(c).Shrink(0).Padding(1.5, scaleChipPadH).Radius(tok.Radius.Small).Background(scaleChipBg).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fmt.Sprintf("%d%%", fontScalePct)).
-						FontSize(11).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine()
+		previewOpts.HighContrast = previewOpts.HighContrast || d.highContrast
+		scale := float32(fontScale / 100.0)
+		previewOpts.Typography.BaseSize = max(theme.BaseSizeMin, min(theme.BaseSizeMax, tok.Typography.Body*scale))
+		previewOpts.Typography.ReadingSize = max(theme.ReadingSizeMin, min(theme.ReadingSizeMax, tok.Typography.ReadingSize*scale))
+		previewApp := d.appearancePreview(previewOpts)
+		theme.WithAppearance(c.Key("preview-appearance"), previewApp, func() {
+			ptok := theme.TokensOf(c)
+			black := ptok.Mode == theme.AppearanceBlack
+			cardBg := ptok.Surface.Raised
+			if ptok.Mode != theme.AppearanceLight {
+				cardBg = ptok.Surface.Canvas
+			}
+			borderColor := ptok.Border.Subtle
+			if ptok.HighContrast {
+				borderColor = ptok.Border.Base
+			}
+			card := ui.Column(c.Key("preview-card")).FillWidth().MinWidth(0).Padding(padV, 14).Gap(6).Radius(ptok.Radius.Card).
+				Background(cardBg).Border(theme.BorderWidthBase, borderColor)
+			if ptok.Mode == theme.AppearanceLight {
+				ptok.Shadow.Subtle.Apply(card)
+			}
+			card.Children(func() {
+				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
+						if d.showLineNumbers {
+							ui.Text(c, "01").Font(ptok.Typography.MonoFont).FontSize(ptok.Typography.Caption).
+								FontFeatures("tnum").TextColor(ptok.Text.Muted).Shrink(0).SingleLine()
+						}
+						ui.Text(c, text("settingsDemoPreviewSample")).Font(ptok.Typography.ReadingFont).
+							FontSize(ptok.Typography.ReadingSize).FontWeight(500).TextColor(ptok.Text.Primary).
+							Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					})
+					scaleChipBg := ptok.Surface.Hover
+					scaleChipPadH := float32(6)
+					if black {
+						scaleChipBg = ui.Transparent
+						scaleChipPadH = 0
+					}
+					ui.Row(c).Shrink(0).Padding(1.5, scaleChipPadH).Radius(ptok.Radius.Small).Background(scaleChipBg).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, fmt.Sprintf("%d%%", fontScalePct)).
+							Font(ptok.Typography.MonoFont).FontSize(ptok.Typography.Micro).FontWeight(600).
+							FontFeatures("tnum").TextColor(ptok.Text.Tertiary).SingleLine()
+					})
 				})
+				ui.Box(c).FillWidth().Height(1).Background(ptok.Border.Hairline).AccessHidden(true)
+				hintKey := "settingsDemoPreviewHintPinned"
+				if !d.pinnedPreview {
+					hintKey = "settingsDemoPreviewHintUnpinned"
+				}
+				ui.Text(c, text(hintKey)).FontSize(ptok.Typography.Caption).TextColor(ptok.Text.Tertiary).LineHeight(theme.LineHeightCaption)
 			})
-			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
-			hintKey := "settingsDemoPreviewHintPinned"
-			if !d.pinnedPreview {
-				hintKey = "settingsDemoPreviewHintUnpinned"
-			}
-			ui.Text(c, text(hintKey)).FontSize(max(11, fontSize-1.5)).TextColor(tok.Text.Tertiary).LineHeight(1.4)
 		})
 	}, func() {
 		settings.Section(c.Key("app-sec"), settings.SectionOptions{

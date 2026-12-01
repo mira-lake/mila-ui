@@ -52,8 +52,8 @@ func WorktreeHoverCard(c *ui.Context, anchor ui.Element, o WorktreeHoverCardOpti
 		Scope:        o.Scope,
 		Placement:    o.Placement.toHoverCard(),
 		Width:        width,
-		OpenDelay:    resolveSlowOpenDelay(o.OpenDelay),
-		WarmDelay:    resolveSlowWarmDelay(o.WarmDelay),
+		OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),
+		WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),
 		Disabled:     o.Disabled,
 		ReduceMotion: o.ReduceMotion,
 	}, func() {
