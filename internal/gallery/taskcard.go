@@ -301,6 +301,18 @@ taskcard.Card(c, &reading, taskcard.Options{
 	}
 	return code
 }
+func (s *State) taskcardHost(c *ui.Context, index int) *dispatchHost {
+	slot := &s.taskCards[index]
+	if s.Browser.ModuleStageOnly {
+		slot = &s.moduleTaskCards[index]
+	}
+	if *slot == nil {
+		h := newDispatchHost(c.Locale(), taskcard.Side(index))
+		*slot = &h
+	}
+	return *slot
+}
+
 func (s *State) taskcardSections(index int) []documentSection {
 	usageKey := "SentUsage"
 	if taskcard.Side(index) == taskcard.Received {
@@ -309,7 +321,7 @@ func (s *State) taskcardSections(index int) []documentSection {
 	return []documentSection{{ID: "usage", Title: taskCopy(s.locale, usageKey), Body: func(c *ui.Context, _ float32) {
 		c.Key(fmt.Sprintf("taskcard-host-%d", index))
 		root := ui.Column(c).FillWidth().MinWidth(0)
-		host := ui.Local(root, "dispatch-host", func() dispatchHost { return newDispatchHost(c.Locale(), taskcard.Side(index)) })
+		host := s.taskcardHost(c, index)
 		root.Children(func() {
 			s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("taskcard-%d", index), Label: taskCopy(c.Locale(), usageKey), Code: taskcardSource(host.Narrow, host.side()), Preview: func() { renderDispatchHost(c, host) }, Settings: func() { host.controls(c) }})
 		})

@@ -34,8 +34,27 @@ type expandableTextCodeKey struct {
 }
 
 type expandableTextDemo struct {
-	Settings expandableTextSettings
-	code     exampleCodeCache[expandableTextCodeKey]
+	initialized bool
+	Expanded    bool
+	Settings    expandableTextSettings
+	code        exampleCodeCache[expandableTextCodeKey]
+}
+
+type expandableTextFamily struct {
+	Forms   [3]expandableTextDemo
+	Modules [3]expandableTextDemo
+}
+
+func (s *State) expandableTextDemo(index int) *expandableTextDemo {
+	d := &s.ExpandableTexts.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.ExpandableTexts.Modules[index]
+	}
+	if !d.initialized {
+		d.initialized = true
+		d.Settings.Duration = expandableTextDefaultDuration
+	}
+	return d
 }
 
 func (d *expandableTextDemo) source(index int, language string) string {
@@ -53,12 +72,14 @@ func (s expandableTextSettings) width() int {
 }
 
 func renderExpandableText(c *ui.Context, index int) {
-	renderExpandableTextConfigured(c, index, expandableTextSettings{Duration: expandableTextDefaultDuration}, browserCatalogSurface(theme.TokensOf(c)))
+	renderExpandableTextConfigured(c, index, nil, expandableTextSettings{Duration: expandableTextDefaultDuration}, browserCatalogSurface(theme.TokensOf(c)))
 }
 
-func renderExpandableTextConfigured(c *ui.Context, index int, settings expandableTextSettings, background ui.Color) {
+func renderExpandableTextConfigured(c *ui.Context, index int, open *bool, settings expandableTextSettings, background ui.Color) {
 	root := ui.Column(c).FillWidth().MaxWidth(float32(settings.width())).MinWidth(0).Padding(12, 16).Gap(12).Background(background)
-	open := ui.Local(root, "expanded", func() bool { return false })
+	if open == nil {
+		open = ui.Local(root, "expanded", func() bool { return false })
+	}
 	value := galleryText(c.Locale(), "etBody")
 	root.Children(func() {
 		ui.Row(c).Children(func() {
@@ -113,9 +134,7 @@ ui.Column(c).FillWidth().MaxWidth(%d).MinWidth(0).Padding(12, 16).Background(bac
 func (s *State) expandableTextSections(index int) []documentSection {
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "etUsage"), Body: func(c *ui.Context, _ float32) {
 		root := ui.Column(c).FillWidth().MinWidth(0)
-		demo := ui.Local(root, "demo", func() expandableTextDemo {
-			return expandableTextDemo{Settings: expandableTextSettings{Duration: expandableTextDefaultDuration}}
-		})
+		demo := s.expandableTextDemo(index)
 		root.Children(func() {
 			var code string
 			if !s.Browser.ModuleStageOnly {
@@ -126,7 +145,7 @@ func (s *State) expandableTextSections(index int) []documentSection {
 				Label: galleryText(c.Locale(), "etUsage"),
 				Code:  code,
 				Preview: func() {
-					renderExpandableTextConfigured(c, index, demo.Settings, browserStageSurface(theme.TokensOf(c)))
+					renderExpandableTextConfigured(c, index, &demo.Expanded, demo.Settings, browserStageSurface(theme.TokensOf(c)))
 				},
 				Settings: func() { renderExpandableTextSettings(c, &demo.Settings) },
 			})

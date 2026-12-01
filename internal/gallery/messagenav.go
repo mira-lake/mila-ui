@@ -229,12 +229,29 @@ messagenav.Navigator(c, &state, anchors, messagenav.NavigatorOptions{
 // Entry.Round supports exact numeric jumps; chapters retain independent IDs.
 // Entry.Reverted is revealed by the panel's saved-history switch.`
 
+func (s *State) messageNavDemo(variant int) *messageNavDemo {
+	if s == nil {
+		return nil
+	}
+	slot := &s.messageNavs[variant]
+	if s.Browser.ModuleStageOnly {
+		slot = &s.moduleMessageNavs[variant]
+	}
+	if *slot == nil {
+		*slot = &messageNavDemo{}
+	}
+	return *slot
+}
+
 func messageNavSections(s *State, variant int) []documentSection {
 	return []documentSection{{ID: "navigation", Title: galleryText(s.locale, fmt.Sprintf("messageNavName%d", variant)), Body: func(c *ui.Context, w float32) {
 		s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("message-navigation-%d", variant), Label: messageNavText(c, "Conversation"), Code: messageNavUsage, Preview: func() {
 			root := ui.Column(c).FillWidth().MinWidth(0)
-			d := ui.Local(root, "conversation", func() *messageNavDemo { return &messageNavDemo{} })
-			root.Children(func() { (*d).render(c, w, variant) })
+			d := s.messageNavDemo(variant)
+			if d == nil {
+				d = *ui.Local(root, "conversation", func() *messageNavDemo { return &messageNavDemo{} })
+			}
+			root.Children(func() { d.render(c, w, variant) })
 		}})
 	}}}
 }
@@ -243,7 +260,10 @@ func messageNavCatalogEntry(variant int) CatalogEntry {
 	ids := []string{"message-turn-rail", "message-chapter-rail"}
 	return CatalogEntry{Index: 736 + variant, ID: ids[variant], Name: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), ShortName: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), Purpose: galleryText("zh-Hans", fmt.Sprintf("messageNavPurpose%d", variant)), NavigationGroup: "AI 组件", NavigationModule: "轮次与章节", Category: "会话导航", Topic: "message-navigation", sourceFile: "messagenav.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return messageNavSections(s, variant) }, render: func(s *State, c *ui.Context, size demoSize) {
 		root := ui.Column(c).FillWidth().MinWidth(0)
-		d := ui.Local(root, "conversation", func() *messageNavDemo { return &messageNavDemo{} })
-		root.Children(func() { (*d).render(c, size.ContentWidth, variant) })
+		d := s.messageNavDemo(variant)
+		if d == nil {
+			d = *ui.Local(root, "conversation", func() *messageNavDemo { return &messageNavDemo{} })
+		}
+		root.Children(func() { d.render(c, size.ContentWidth, variant) })
 	}}
 }

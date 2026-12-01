@@ -205,16 +205,7 @@ func (s *State) foundationScalesSections() []documentSection {
 		{ID: "control-alignment", Title: foundationCopy(s.locale, "ControlAlignmentTitle"), Body: func(c *ui.Context, width float32) {
 			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ControlAlignmentMeaning")), uitheme.TextBody)
 			owner := ui.Column(c).FillWidth()
-			bench := ui.Local(owner, "foundation-align-bench", func() foundationAlignBench {
-				return foundationAlignBench{
-					smallText:  "tokens.go",
-					mediumText: "ui/theme",
-					largeText:  "Mila UI",
-					smallSeg:   "day",
-					mediumSeg:  "dark",
-					largeSeg:   "oled",
-				}
-			})
+			bench := s.designFoundationDemo().ensureAlignBench()
 			owner.Children(func() {
 				s.documentExample(c, documentExampleOptions{
 					ID:    "foundation-control-alignment",

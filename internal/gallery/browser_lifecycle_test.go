@@ -514,3 +514,173 @@ func TestHiddenDetailRetentionSkipsDesignFoundation02AndPreservesEditedNativeSta
 		}
 	})
 }
+
+func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
+	reduced := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
+
+	t.Run("DesignFoundation-02 try-on card and live token catalog", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DesignFoundation-02")
+		tt := ui.NewTesterWith(s.View, 1440, 1200, reduced)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Switch try-on wall layout to Panorama (4-up).
+		panorama, ok := tt.AccessByRole(ui.RoleRadio, foundationCopy("en", "TryOnLayout4Up"))
+		if !ok {
+			t.Fatal("missing 4-up layout radio on DesignFoundation-02")
+		}
+		tt.ClickAt(panorama.Bounds.X+panorama.Bounds.W/2, panorama.Bounds.Y+panorama.Bounds.H/2)
+		tt.Frame()
+
+		// Type a filter query into the first Light preset card and select a row.
+		lightInfo := foundationPresetsFor("light")[0]
+		presetName := foundationPresetLabel("en", lightInfo)
+		inputLabel := presetName + " · " + foundationCopy("en", "TryOnInputLabel")
+		field, ok := tt.AccessByRole(ui.RoleTextField, inputLabel)
+		if !ok {
+			t.Fatalf("missing try-on card input %q", inputLabel)
+		}
+		tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+		tt.Type("ra")
+		tt.Frame()
+
+		cardID := "light-" + foundationPresetKey(lightInfo.ID)
+		card := s.designFoundation.Form.tryOn.card(cardID)
+		if card.query != "ra" {
+			t.Fatalf("try-on card query = %q, want %q", card.query, "ra")
+		}
+		card.selectedRow = 1
+		tt.Frame()
+
+		// Switch live token catalog group from Surface to Status.
+		s.activeContentsState().Pending = "live-catalog"
+		tt.Frame()
+		s.activeContentsState().Pending = ""
+		tt.Frame()
+		statusBtn, ok := tt.AccessByRole(ui.RoleToggleButton, foundationCopy("en", "GroupStatus"))
+		if !ok {
+			t.Fatal("missing Status token catalog group button")
+		}
+		tt.ClickAt(statusBtn.Bounds.X+statusBtn.Bounds.W/2, statusBtn.Bounds.Y+statusBtn.Bounds.H/2)
+		tt.Frame()
+		if s.designFoundation.Form.catalogGroup != "status" {
+			t.Fatalf("live catalog group = %q, want status", s.designFoundation.Form.catalogGroup)
+		}
+
+		// Navigate to catalog and scroll: hidden detail must unmount cleanly.
+		s.browserNavigate(-1, "~")
+		for i := range 3 {
+			s.Browser.CatalogScroll.Y = float32(i * 60)
+			tt.Frame()
+			if s.Mode != "catalog" || s.Browser.DetailBuilt {
+				t.Fatalf("catalog frame %d kept DesignFoundation-02 built: mode=%q detailBuilt=%v", i, s.Mode, s.Browser.DetailBuilt)
+			}
+		}
+
+		// Return to DesignFoundation-02: layout, typed query, selected row, and token group persist.
+		s.RestoreBrowserLocation("#components/DesignFoundation-02")
+		tt.Frame()
+		if s.designFoundation.Form.tryOn.layoutMode != "panorama" {
+			t.Fatalf("try-on layoutMode = %q after round-trip, want panorama", s.designFoundation.Form.tryOn.layoutMode)
+		}
+		returnedCard := s.designFoundation.Form.tryOn.card(cardID)
+		if returnedCard.query != "ra" || returnedCard.selectedRow != 1 {
+			t.Fatalf("try-on card state lost after round-trip: query=%q selectedRow=%d", returnedCard.query, returnedCard.selectedRow)
+		}
+		if s.designFoundation.Form.catalogGroup != "status" {
+			t.Fatalf("live catalog group lost after round-trip: got %q, want status", s.designFoundation.Form.catalogGroup)
+		}
+		statusBtn, ok = tt.AccessByRole(ui.RoleToggleButton, foundationCopy("en", "GroupStatus"))
+		if !ok || !statusBtn.Checked {
+			t.Fatalf("Status group toggle not checked after round-trip: ok=%v checked=%v", ok, statusBtn.Checked)
+		}
+		if s.designFoundation.Module.tryOnInit || s.designFoundation.Module.catalogGroup != "" {
+			t.Fatal("detail DesignFoundation-02 choices leaked into module state")
+		}
+	})
+
+	t.Run("DesignFoundation-01 states and composition toolbar", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DesignFoundation-01")
+		tt := ui.NewTesterWith(s.View, 1440, 1200, reduced)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		s.activeContentsState().Pending = "states"
+		tt.Frame()
+		s.activeContentsState().Pending = ""
+		tt.Frame()
+		mustClick(t, tt, foundationCopy("en", "Selected"))
+		tt.Frame()
+
+		s.activeContentsState().Pending = "composition"
+		tt.Frame()
+		s.activeContentsState().Pending = ""
+		tt.Frame()
+		mustClick(t, tt, foundationCopy("en", "Fast"))
+		mustClick(t, tt, foundationCopy("en", "Apply"))
+		tt.Frame()
+
+		s.browserNavigate(-1, "~")
+		tt.Frame()
+		if s.Browser.DetailBuilt {
+			t.Fatal("DesignFoundation-01 remained built while hidden in catalog")
+		}
+
+		s.RestoreBrowserLocation("#components/DesignFoundation-01")
+		tt.Frame()
+		if s.designFoundation.Form.selected {
+			t.Fatal("DesignFoundation-01 Selected toggle reset across catalog round-trip")
+		}
+		if s.designFoundation.Form.toolbar.Fast || !s.designFoundation.Form.toolbar.Applied {
+			t.Fatalf("DesignFoundation-01 toolbar reset across catalog round-trip: %+v", s.designFoundation.Form.toolbar)
+		}
+	})
+
+	t.Run("ExpandableText-01 settings and expanded state", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/ExpandableText-01")
+		tt := ui.NewTesterWith(s.View, 1440, 1000, reduced)
+		tt.SetLocale("en")
+		tt.Frame()
+
+		mustClick(t, tt, galleryText("en", "etMore"))
+		narrowBox, ok := tt.AccessByRole(ui.RoleCheckBox, galleryText("en", "etNarrow"))
+		if !ok {
+			t.Fatal("missing Narrow checkbox on ExpandableText-01")
+		}
+		tt.ClickAt(narrowBox.Bounds.X+narrowBox.Bounds.W/2, narrowBox.Bounds.Y+narrowBox.Bounds.H/2)
+		s.ExpandableTexts.Forms[0].Settings.Duration = 420
+		tt.Frame()
+		if !s.ExpandableTexts.Forms[0].Expanded || !s.ExpandableTexts.Forms[0].Settings.Narrow {
+			t.Fatalf("ExpandableText-01 did not apply edits: expanded=%v narrow=%v",
+				s.ExpandableTexts.Forms[0].Expanded, s.ExpandableTexts.Forms[0].Settings.Narrow)
+		}
+
+		s.browserNavigate(-1, "~")
+		tt.Frame()
+		if s.Browser.DetailBuilt {
+			t.Fatal("ExpandableText-01 remained built while hidden in catalog")
+		}
+
+		s.RestoreBrowserLocation("#components/ExpandableText-01")
+		tt.Frame()
+		if !s.ExpandableTexts.Forms[0].Expanded || !s.ExpandableTexts.Forms[0].Settings.Narrow || s.ExpandableTexts.Forms[0].Settings.Duration != 420 {
+			t.Fatalf("ExpandableText-01 lost state across catalog round-trip: %+v", s.ExpandableTexts.Forms[0])
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, galleryText("en", "etLess")); !ok {
+			t.Fatal("ExpandableText-01 collapsed after catalog round-trip")
+		}
+		narrowBox, ok = tt.AccessByRole(ui.RoleCheckBox, galleryText("en", "etNarrow"))
+		if !ok || !narrowBox.Checked {
+			t.Fatalf("ExpandableText-01 Narrow checkbox lost checked state: ok=%v checked=%v", ok, narrowBox.Checked)
+		}
+	})
+}

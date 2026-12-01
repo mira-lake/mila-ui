@@ -123,9 +123,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 		{ID: "selection-markers", Title: foundationCopy(s.locale, "SelectionMarkersTitle"), Body: func(c *ui.Context, width float32) {
 			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkersMeaning")), uitheme.TextBody)
 			owner := ui.Column(c).FillWidth()
-			barChoice := ui.Local(owner, "foundation-sel-bar", func() string { return "tokens" })
-			checkChoice := ui.Local(owner, "foundation-sel-check", func() string { return "standard" })
-			segChoice := ui.Local(owner, "foundation-sel-seg", func() string { return "preview" })
+			barChoice, checkChoice, segChoice := s.designFoundationDemo().ensureSelectionMarkers()
 			owner.Children(func() {
 				s.documentExample(c, documentExampleOptions{
 					ID:    "foundation-selection-markers",

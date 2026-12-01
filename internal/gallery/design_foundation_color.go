@@ -115,7 +115,7 @@ func (s *State) foundationColorSystemSections() []documentSection {
 		{ID: "live-catalog", Title: foundationCopy(s.locale, "LiveCatalogTitle"), Body: func(c *ui.Context, width float32) {
 			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "LiveCatalogMeaning")), uitheme.TextBody)
 			owner := ui.Column(c).FillWidth()
-			group := ui.Local(owner, "foundation-catalog-group", func() string { return string(uitheme.GroupSurface) })
+			group := s.designFoundationDemo().ensureCatalogGroup()
 			receipt := ui.Local(owner, "foundation-catalog-copied", func() foundationCopyReceipt { return foundationCopyReceipt{} })
 			cache := ui.Local(owner, "foundation-catalog-cache", func() foundationCatalogCache { return foundationCatalogCache{} })
 			owner.Children(func() {

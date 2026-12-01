@@ -48,23 +48,39 @@ func fileTypeCatalogEntry() CatalogEntry {
 		NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织",
 		Topic:      "file-tree",
 		sourceFile: "file_type_icons.go", Measure: MeasureReading, LivePreview: true, customPhoneFrame: true, frame: scrollFrame,
-		render: func(_ *State, c *ui.Context, _ demoSize) { renderFileTypeIcons(c) },
+		render: func(s *State, c *ui.Context, _ demoSize) { renderFileTypeIconsWithDemo(c, s.fileTypeIconsDemo()) },
 		sections: func(s *State) []documentSection {
 			return []documentSection{{
 				ID: "icons", Title: galleryText(s.locale, "catalog_file_tree_icons_name"),
-				Body: func(c *ui.Context, _ float32) { renderFileTypeIcons(c) },
+				Body: func(c *ui.Context, _ float32) { renderFileTypeIconsWithDemo(c, s.fileTypeIconsDemo()) },
 			}}
 		},
 	}
 }
 
+func (s *State) fileTypeIconsDemo() *fileTypeIconsDemo {
+	if s == nil {
+		return nil
+	}
+	if s.Browser.ModuleStageOnly {
+		return &s.moduleFileTypeIcons
+	}
+	return &s.fileTypeIcons
+}
+
 func renderFileTypeIcons(c *ui.Context) {
+	renderFileTypeIconsWithDemo(c, nil)
+}
+
+func renderFileTypeIconsWithDemo(c *ui.Context, demo *fileTypeIconsDemo) {
 	locale := c.Locale()
 	t := c.Theme()
 	preview := ui.Column(c).FillWidth().MaxWidth(812).AlignSelf(ui.Center).MinWidth(0).Gap(16)
-	demo := ui.Local(preview, "file-icon-tint", func() fileTypeIconsDemo {
-		return fileTypeIconsDemo{}
-	})
+	if demo == nil {
+		demo = ui.Local(preview, "file-icon-tint", func() fileTypeIconsDemo {
+			return fileTypeIconsDemo{}
+		})
+	}
 	preview.Children(func() {
 		iconTint := demo.TintEdit.PreviewTint(demo.IconTint)
 		tok := theme.TokensOf(c)

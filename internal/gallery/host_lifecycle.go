@@ -64,6 +64,13 @@ func (s *State) Close() {
 	s.moduleSettingsPrimitives.previewApp = nil
 	s.appearanceSettings.presetSwatches = nil
 	s.moduleAppearanceSettings.presetSwatches = nil
+	s.designFoundation.close()
+	clear(s.messageNavs[:])
+	clear(s.moduleMessageNavs[:])
+	s.tableOfContents = nil
+	s.moduleTableOfContents = nil
+	clear(s.taskCards[:])
+	clear(s.moduleTaskCards[:])
 	s.TreeTables.close()
 	s.Timers = timerFamily{}
 	s.CodeEditors.close()

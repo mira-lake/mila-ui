@@ -176,9 +176,10 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 				ui.Text(c, galleryText(c.Locale(), "bubbleInlineDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			root := ui.Column(c).FillWidth().MinWidth(0)
-			demo := ui.Local(root, "inline-tags-demo", func() speechBubbleInlineDemo {
-				return speechBubbleInlineDemo{}
-			})
+			demo := &s.speechBubbleInline
+			if s.Browser.ModuleStageOnly {
+				demo = &s.moduleSpeechBubbleInline
+			}
 			root.Children(func() {
 				locale := c.Locale()
 				liveTint := demo.TintEdit.PreviewTint(demo.InlineTagTint)

@@ -22,12 +22,32 @@ func newContentsDemo() *contentsDemo {
 }
 
 func contentsView(c *ui.Context, width float32) {
-	contentsViewWithStyle(c, width, codeblock.CodeStyleAuto)
+	contentsViewWithDemo(c, width, codeblock.CodeStyleAuto, nil)
 }
 
 func contentsViewWithStyle(c *ui.Context, width float32, codeStyle codeblock.CodeStyle) {
+	contentsViewWithDemo(c, width, codeStyle, nil)
+}
+
+func (s *State) contentsDemo() *contentsDemo {
+	if s == nil {
+		return nil
+	}
+	slot := &s.tableOfContents
+	if s.Browser.ModuleStageOnly {
+		slot = &s.moduleTableOfContents
+	}
+	if *slot == nil {
+		*slot = newContentsDemo()
+	}
+	return *slot
+}
+
+func contentsViewWithDemo(c *ui.Context, width float32, codeStyle codeblock.CodeStyle, d *contentsDemo) {
 	root := ui.Column(c).FillWidth().MinWidth(0)
-	d := *ui.Local(root, "contents", newContentsDemo)
+	if d == nil {
+		d = *ui.Local(root, "contents", newContentsDemo)
+	}
 	if actual := root.LayoutBounds().W; actual > 0 {
 		width = actual
 	}
@@ -68,11 +88,11 @@ view := markdown.MarkdownReader(c, &reader, source,
     markdown.MarkdownReaderOptions{Height: 460, TrackHeadings: true})
 _ = view
 // Project reader.Headings(c) to tableofcontents.Item, then pass the actual
-// reader.Scroll and the same offset to Navigation and ScrollToHeading.`, Preview: func() { contentsViewWithStyle(c, w, s.effectiveCodeStyle()) }})
+// reader.Scroll and the same offset to Navigation and ScrollToHeading.`, Preview: func() { contentsViewWithDemo(c, w, s.effectiveCodeStyle(), s.contentsDemo()) }})
 	}}}
 }
 func contentsCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, render: func(s *State, c *ui.Context, size demoSize) {
-		contentsViewWithStyle(c, size.ContentWidth, s.effectiveCodeStyle())
+		contentsViewWithDemo(c, size.ContentWidth, s.effectiveCodeStyle(), s.contentsDemo())
 	}}
 }

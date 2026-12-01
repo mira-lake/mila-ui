@@ -81,6 +81,97 @@ func renderFoundationSections(c *ui.Context, sections []documentSection, width f
 	}
 }
 
+type designFoundationDemo struct {
+	selectedInit   bool
+	selected       bool
+	toolbarInit    bool
+	toolbar        foundationToolbar
+	tryOnInit      bool
+	tryOn          foundationTryOnState
+	catalogGroup   string
+	alignBenchInit bool
+	alignBench     foundationAlignBench
+	selBar         string
+	selCheck       string
+	selSeg         string
+}
+
+type designFoundationFamily struct {
+	Form   designFoundationDemo
+	Module designFoundationDemo
+}
+
+func (f *designFoundationFamily) close() {
+	f.Form.tryOn = foundationTryOnState{}
+	f.Module.tryOn = foundationTryOnState{}
+}
+
+func (s *State) designFoundationDemo() *designFoundationDemo {
+	if s.Browser.ModuleStageOnly {
+		return &s.designFoundation.Module
+	}
+	return &s.designFoundation.Form
+}
+
+func (d *designFoundationDemo) ensureSelected() *bool {
+	if !d.selectedInit {
+		d.selectedInit = true
+		d.selected = true
+	}
+	return &d.selected
+}
+
+func (d *designFoundationDemo) ensureToolbar() *foundationToolbar {
+	if !d.toolbarInit {
+		d.toolbarInit = true
+		d.toolbar = foundationToolbar{Fast: true}
+	}
+	return &d.toolbar
+}
+
+func (d *designFoundationDemo) ensureTryOn() *foundationTryOnState {
+	if !d.tryOnInit {
+		d.tryOnInit = true
+		d.tryOn = newFoundationTryOnState()
+	}
+	return &d.tryOn
+}
+
+func (d *designFoundationDemo) ensureCatalogGroup() *string {
+	if d.catalogGroup == "" {
+		d.catalogGroup = string(uitheme.GroupSurface)
+	}
+	return &d.catalogGroup
+}
+
+func (d *designFoundationDemo) ensureAlignBench() *foundationAlignBench {
+	if !d.alignBenchInit {
+		d.alignBenchInit = true
+		d.alignBench = foundationAlignBench{
+			smallText:  "tokens.go",
+			mediumText: "ui/theme",
+			largeText:  "Mila UI",
+			smallSeg:   "day",
+			mediumSeg:  "dark",
+			largeSeg:   "oled",
+		}
+	}
+	return &d.alignBench
+}
+
+func (d *designFoundationDemo) ensureSelectionMarkers() (bar, check, seg *string) {
+	if d.selBar == "" {
+		d.selBar = "tokens"
+	}
+	if d.selCheck == "" {
+		d.selCheck = "standard"
+	}
+	if d.selSeg == "" {
+		d.selSeg = "preview"
+	}
+	return &d.selBar, &d.selCheck, &d.selSeg
+}
+
 type foundationCatalogCache struct {
 	ready       bool
 	opts        uitheme.AppearanceOptions

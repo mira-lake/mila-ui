@@ -186,7 +186,7 @@ func (s *State) foundationThemeTryOnSection() documentSection {
 				}
 			}
 			owner := ui.Column(c).FillWidth().MinWidth(0)
-			st := ui.Local(owner, "foundation-try-on-state", newFoundationTryOnState)
+			st := s.designFoundationDemo().ensureTryOn()
 			owner.Children(func() {
 				s.documentExample(c, documentExampleOptions{
 					ID:    "foundation-theme-try-on",

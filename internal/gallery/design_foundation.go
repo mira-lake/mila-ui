@@ -289,7 +289,7 @@ func (s *State) designFoundationSections() []documentSection {
 						button.Button(c, foundationCopy(c.Locale(), "Unavailable"), button.Options{Style: button.Style{Variant: button.Primary, Disabled: true}})
 					})
 					owner := ui.Column(c).FillWidth().Gap(uitheme.SpaceInline)
-					selected := ui.Local(owner, "foundation-selected", func() bool { return true })
+					selected := s.designFoundationDemo().ensureSelected()
 					owner.Children(func() {
 						button.ToggleButton(c, selected, foundationCopy(c.Locale(), "Selected"), button.Options{Icon: icons.Zap()}).AlignSelf(ui.Start)
 						ui.Text(c, foundationCopy(c.Locale(), "StatesHint")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
@@ -301,7 +301,7 @@ func (s *State) designFoundationSections() []documentSection {
 			ui.Text(c, foundationCopy(c.Locale(), "CompositionMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(1.6)
 			s.documentExample(c, documentExampleOptions{ID: "foundation-composition", Label: foundationCopy(c.Locale(), "Composition"), Code: foundationCompositionCode, Preview: func() {
 				owner := ui.Column(c).FillWidth().Gap(16)
-				d := ui.Local(owner, "foundation-toolbar", func() foundationToolbar { return foundationToolbar{Fast: true} })
+				d := s.designFoundationDemo().ensureToolbar()
 				owner.Children(func() {
 					ui.Text(c, foundationCopy(c.Locale(), "Workspace")).FontSize(uitheme.TokensOf(c).Typography.Body).FontWeight(600)
 					button.ActionGroup(c).Gap(12).Children(func() {

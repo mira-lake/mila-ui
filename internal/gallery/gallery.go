@@ -107,6 +107,20 @@ type State struct {
 	moduleSettingsPrimitives settingsPrimitivesDemo
 	appearanceSettings       appearanceSettingsDemo
 	moduleAppearanceSettings appearanceSettingsDemo
+	designFoundation         designFoundationFamily
+	ExpandableTexts          expandableTextFamily
+	fileTypeIcons            fileTypeIconsDemo
+	moduleFileTypeIcons      fileTypeIconsDemo
+	speechBubbleLines        [3]float64
+	moduleSpeechBubbleLines  [3]float64
+	speechBubbleInline       speechBubbleInlineDemo
+	moduleSpeechBubbleInline speechBubbleInlineDemo
+	messageNavs              [2]*messageNavDemo
+	moduleMessageNavs        [2]*messageNavDemo
+	tableOfContents          *contentsDemo
+	moduleTableOfContents    *contentsDemo
+	taskCards                [2]*dispatchHost
+	moduleTaskCards          [2]*dispatchHost
 	AITodo                   todoDemo
 	AITodoModule             todoDemo
 	AITodoPreview            todoDemo

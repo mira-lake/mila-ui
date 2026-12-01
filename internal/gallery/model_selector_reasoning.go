@@ -18,13 +18,14 @@ import (
 // ---------------------------------------------------------------------------
 
 type basicReasoningBarDemo struct {
-	Effort       string
-	PresetKey    string
-	WidthKey     string
-	Disabled     bool
-	ReduceMotion bool
-	LastAction   string
-	Seeded       bool
+	Effort        string
+	PresetKey     string
+	WidthKey      string
+	Disabled      bool
+	ReduceMotion  bool
+	LastAction    string
+	Seeded        bool
+	MatrixEfforts [4]string
 }
 
 func (d *basicReasoningBarDemo) seed() {
@@ -167,6 +168,10 @@ func renderBasicReasoningBar(c *ui.Context, d *basicReasoningBarDemo, compactPre
 }
 
 func renderBasicReasoningMatrix(c *ui.Context, locale string, reduceMotion bool) {
+	renderBasicReasoningMatrixWithEfforts(c, locale, reduceMotion, nil)
+}
+
+func renderBasicReasoningMatrixWithEfforts(c *ui.Context, locale string, reduceMotion bool, efforts *[4]string) {
 	tok := theme.TokensFor(c.Theme())
 	cardBorder := tok.Border.Subtle
 	if tok.Mode == theme.AppearanceBlack {
@@ -191,11 +196,20 @@ func renderBasicReasoningMatrix(c *ui.Context, locale string, reduceMotion bool)
 			c.Key(fmt.Sprintf("basic-matrix-row-%d", row/2))
 			ui.Row(c).FillWidth().Wrap().Gap(12).Children(func() {
 				for col := 0; col < 2 && row+col < len(cards); col++ {
-					card := cards[row+col]
+					idx := row + col
+					card := cards[idx]
 					levels := basicReasoningLevels(card.preset)
 					frame := ui.Column(c.Key("basic-matrix-"+card.key)).Grow(1).MinWidth(260).Padding(14).Gap(8).
 						Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Base).Border(1, cardBorder)
-					effort := ui.Local(frame, "effort", func() string { return card.effort })
+					var effort *string
+					if efforts != nil {
+						if efforts[idx] == "" {
+							efforts[idx] = card.effort
+						}
+						effort = &efforts[idx]
+					} else {
+						effort = ui.Local(frame, "effort", func() string { return card.effort })
+					}
 					frame.Children(func() {
 						ui.Text(c, card.title).FontSize(12).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
 						slot := ui.Box(c).FillWidth().MinWidth(0)
@@ -324,7 +338,7 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 				locale := c.Locale()
 				ui.Text(c, modelSelectorCopy(locale, "BasicMatrixDesc")).
 					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				renderBasicReasoningMatrix(c, locale, d.ReduceMotion)
+				renderBasicReasoningMatrixWithEfforts(c, locale, d.ReduceMotion, &d.MatrixEfforts)
 			},
 		})
 
@@ -345,13 +359,14 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 // ---------------------------------------------------------------------------
 
 type codexUltraBarDemo struct {
-	Effort       string
-	Speed        string
-	PresetKey    string
-	Disabled     bool
-	ReduceMotion bool
-	LastAction   string
-	Seeded       bool
+	Effort        string
+	Speed         string
+	PresetKey     string
+	Disabled      bool
+	ReduceMotion  bool
+	LastAction    string
+	Seeded        bool
+	MatrixEfforts [4]string
 }
 
 func (d *codexUltraBarDemo) seed() {
@@ -619,6 +634,10 @@ func renderCodexUltraBar(c *ui.Context, d *codexUltraBarDemo, compactPreview boo
 }
 
 func renderCodexStateMatrix(c *ui.Context, locale string, reduceMotion bool) {
+	renderCodexStateMatrixWithEfforts(c, locale, reduceMotion, nil)
+}
+
+func renderCodexStateMatrixWithEfforts(c *ui.Context, locale string, reduceMotion bool, efforts *[4]string) {
 	t := c.Theme()
 	levels := codexReasoningLevels("codex6")
 	type presetCard struct {
@@ -639,10 +658,19 @@ func renderCodexStateMatrix(c *ui.Context, locale string, reduceMotion bool) {
 			c.Key(fmt.Sprintf("codex-matrix-row-%d", row/2))
 			ui.Row(c).FillWidth().Wrap().Gap(12).Children(func() {
 				for col := 0; col < 2 && row+col < len(cards); col++ {
-					card := cards[row+col]
+					idx := row + col
+					card := cards[idx]
 					frame := ui.Column(c.Key("matrix-"+card.key)).Grow(1).MinWidth(260).Padding(14).Gap(8).
 						Radius(theme.TokensOf(c).Radius.Panel).Background(t.Surface).Border(1, t.Border.Alpha(0.6))
-					effort := ui.Local(frame, "effort", func() string { return card.effort })
+					var effort *string
+					if efforts != nil {
+						if efforts[idx] == "" {
+							efforts[idx] = card.effort
+						}
+						effort = &efforts[idx]
+					} else {
+						effort = ui.Local(frame, "effort", func() string { return card.effort })
+					}
 					frame.Children(func() {
 						title := card.title
 						if *effort != card.effort {
@@ -790,7 +818,7 @@ func (s *State) modelSelectorCodexSections() []documentSection {
 				locale := c.Locale()
 				ui.Text(c, modelSelectorCopy(locale, "CodexStatesDesc")).
 					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				renderCodexStateMatrix(c, locale, d.ReduceMotion)
+				renderCodexStateMatrixWithEfforts(c, locale, d.ReduceMotion, &d.MatrixEfforts)
 			},
 		})
 

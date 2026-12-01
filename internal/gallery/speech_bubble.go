@@ -152,6 +152,17 @@ func speechBubbleSource(index int, language string) string {
 	return forms[index]
 }
 
+func (s *State) speechBubblePreviewLines(index int) *float64 {
+	lines := &s.speechBubbleLines[index]
+	if s.Browser.ModuleStageOnly {
+		lines = &s.moduleSpeechBubbleLines[index]
+	}
+	if *lines == 0 {
+		*lines = 6
+	}
+	return lines
+}
+
 func (s *State) speechBubbleSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: bubbleCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
@@ -159,7 +170,7 @@ func (s *State) speechBubbleSections(index int) []documentSection {
 				ui.Text(c, bubbleCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			root := ui.Column(c).FillWidth().MinWidth(0)
-			lines := ui.Local(root, "preview-lines", func() float64 { return 6 })
+			lines := s.speechBubblePreviewLines(index)
 			root.Children(func() {
 				o := documentExampleOptions{ID: speechBubbleIDs[index], Label: bubbleCopy(c.Locale(), "Usage"),
 					Code:    strings.Replace(speechBubbleSource(index, c.Locale()), "PreviewLines: 6", fmt.Sprintf("PreviewLines: %d", int(*lines)), 1),
