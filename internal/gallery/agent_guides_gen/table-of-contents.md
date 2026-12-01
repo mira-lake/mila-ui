@@ -1,0 +1,44 @@
+---
+packages: ["ui/tableofcontents"]
+---
+
+# Table of Contents (`ui/tableofcontents`)
+
+Compact document-heading directory (`tableofcontents.Navigation`) with a continuous reading-progress lane, smooth active-marker tracking, and pure progress calculation (`tableofcontents.Progress`).
+
+## Use / Do Not Use
+
+- Use `tableofcontents.Navigation` beside or above long documents (such as `ui/markdown` `MarkdownReader` with `TrackHeadings: true`) to navigate headings and display reading progress.
+- Use `tableofcontents.Progress` when computing the active heading index and lane fraction directly from host scroll metrics.
+- Do not expect `ui/tableofcontents` to parse Markdown, perform article scrolling, or manage URL fragments; the host supplies `[]Item` and executes `Options.OnNavigate`.
+- Do not use `tableofcontents.Navigation` as an application sidebar or tree navigation; use `ui/sidebar`.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/tableofcontents`.
+- Primary call & helper: `tableofcontents.Navigation(c, s, items, r, o)` and `tableofcontents.Progress(items, r)` returning `(activeIndex int, fraction float32)`.
+- Types: `tableofcontents.State`, `tableofcontents.Item` (`ID`, `Label`, `Level`, `Position`), `tableofcontents.Reading` (`Y`, `Max`, `Height`, `Offset`, `ActiveID`), `tableofcontents.Options` (`Label`, `Height`, `ReduceMotion`, `OnNavigate`).
+- Forms: `TableOfContents-01` (side-by-side or stacked article table of contents paired with `markdown.MarkdownReader`).
+
+## State, Identity & Host Ownership
+
+- Key `tableofcontents.Navigation` with `c.Key(...)` and retain one `*tableofcontents.State` per mounted directory and window (never copy after first use).
+- Caller owns `[]tableofcontents.Item` (in document order with measured content `Position` in DIPs) and `tableofcontents.Reading` derived from the article's `ui.ScrollState`.
+- No public `Close()` method exists on `tableofcontents.State`; reading marker transitions settle to zero idle frames and clean up on unmount.
+- The host owns heading extraction, document scrolling inside `Options.OnNavigate(id)`, and matching `Reading.Offset` to the jump target offset.
+
+## Key Contracts & Pitfalls
+
+- Pass the exact same top `Offset` used in `Reading.Offset` when scrolling the article inside `Options.OnNavigate` (e.g., `markdown.State.ScrollToHeading`), and pass `markdown.State.NavigationHeading()` as `Reading.ActiveID` so clicked short headings near the bottom stay active after scrolling settles.
+- Give each `Item` a unique nonempty `ID`; never reuse stale `Position` offsets after source replacement (`Progress` returns `-1` before the first heading and advances down through the viewport near the bottom).
+- Bound directory height explicitly via `Options.Height` (or container constraints); manual scrolling inside the directory pauses auto-reveal of the active row for 2s without running an idle timer.
+- `Options.ReduceMotion` or system reduced motion snaps marker easing and directory reveal immediately.
+
+## SDK Differences
+
+- Enhanced SDK builds publish committed geometry via a post-layout hook to pick up reflow and async image resizes within the frame; official SDK builds measure committed geometry on the first paint pass after build.
+
+## Related & Next Hop
+
+- Markdown reader integration (`TrackHeadings`): `components/markdown.md`
+- Sidebar tree navigation: [sidebar.md](sidebar.md)

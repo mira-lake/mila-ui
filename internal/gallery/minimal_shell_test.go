@@ -280,29 +280,36 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 		})
 	}
 
-	// Verify starter guides (helptip, button, composer) load real embedded Markdown and unauthored slugs use terse fallback.
+	// Verify every registered form has a real embedded L2 guide and spot-check representative payloads.
+	for _, entry := range Catalog() {
+		if _, found := lookupAgentGuide(entry.Guide); !found {
+			t.Fatalf("%s (%s): missing embedded guide for slug %q", entry.Code, entry.ID, entry.Guide)
+		}
+	}
 	for _, tc := range []struct {
 		code       string
 		wantSubstr string
-		authored   bool
 	}{
-		{"HelpTip-01", "helptip.HelpTip", true},
-		{"Button-01", "UndoButtonState.Close", true},
-		{"Composer-01", "ExecutionState.Close", true},
-		{"Badge-01", "Guide not yet generated for `badge`", false},
+		{"HelpTip-01", "helptip.HelpTip"},
+		{"Button-01", "UndoButtonState.Close"},
+		{"Composer-01", "ExecutionState.Close"},
+		{"Badge-01", "badge.Badge"},
+		{"ModelSelector-01", "ExecutionState.Close"},
+		{"PathPicker-01", "State.Close"},
+		{"ToolCall-01", "ToolGroupState.Close"},
 	} {
 		entry, ok := LookupCatalogCode(tc.code)
 		if !ok {
 			t.Fatalf("missing %s", tc.code)
 		}
-		_, found := lookupAgentGuide(entry.Guide)
-		if found != tc.authored {
-			t.Fatalf("%s authored=%v, want %v", tc.code, found, tc.authored)
-		}
 		payload := formatAgentGuidePayload(entry)
 		if !strings.Contains(payload, tc.wantSubstr) {
 			t.Fatalf("%s Agent Guide payload missing %q:\n%s", tc.code, tc.wantSubstr, payload)
 		}
+	}
+	fallback := formatAgentGuidePayload(CatalogEntry{Code: "Synthetic-01", Guide: "unauthored-sample"})
+	if !strings.Contains(fallback, "Guide not yet generated; use `mila-ui-mcp` for API details.") {
+		t.Fatalf("fallback payload missing expected notice:\n%s", fallback)
 	}
 }
 

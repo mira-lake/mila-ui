@@ -367,7 +367,7 @@ func TestComponentExamples(t *testing.T) {
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, target), &got)
 			if got.DocPath != "ui/button/doc.go" || !strings.Contains(got.Overview, "provides native action buttons") || len(got.Examples) < 2 ||
 				got.Code != "" || len(got.Sources) == 0 ||
-				!slices.Equal(got.GuidePaths, []string{"references/components/button.md"}) ||
+				!slices.Equal(got.GuidePaths, []string{"references/components/button.md", "references/components/send-button.md", "references/components/toggle-group.md"}) ||
 				!strings.Contains(strings.Join(got.Examples, "\n"), "button.Button(") {
 				t.Errorf("example result: path=%s, guides=%v, overview=%q, examples=%d", got.DocPath, got.GuidePaths, got.Overview, len(got.Examples))
 			}

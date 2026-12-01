@@ -1,0 +1,45 @@
+---
+packages: ["ui/filetree"]
+extended: true
+---
+
+# FileTree (`ui/filetree`)
+
+Virtualized workspace file and directory tree (`FileTree`) with lazy directory loading, search and ancestor reveal, status/change indicators, inline rename/create drafts, and drag/move intents.
+
+## Use / Do Not Use
+
+- Use `filetree.FileTree` for project/repository file explorers with lazy directory reads (`Options.Read`), multi-selection (`Options.Multiple`), status tones, inline rename/create, and external or internal drag-and-drop.
+- Use `filetree.RetainFileNodes(old, next)` or `State.Replace(nodes)` when refreshing directory snapshots so expansion and loaded subtrees survive updates.
+- Do not use for flat key-value lists or multi-column hierarchical tables; use `ui/list` or `ui/treetable`.
+- Do not normalize or synthesize filesystem paths inside `FileRef` or `FileNode`; keep paths literal to the host source and window incarnation.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/filetree`.
+- Primary call: `filetree.FileTree(c, s, o)` with `*filetree.State`, `filetree.Options`, `filetree.FileNode`, `filetree.FileRef`, `filetree.Item`, `filetree.FileTreeRead`, `filetree.FileTreeActionRequest`, and `filetree.FileSubscription`.
+- Helpers & enums: `filetree.RetainFileNodes`, `filetree.NaturalCompareFiles`, `filetree.FileTreeAction` (`filetree.FileTreeNewFile`, `filetree.FileTreeNewDirectory`, `filetree.FileTreeRename`, `filetree.FileTreeDelete`, `filetree.FileTreeMove`), `filetree.FileTreeDensity` (`filetree.FileTreeDensityCompact`, `filetree.FileTreeDensityComfortable`), `filetree.FileTreeSort` (`filetree.FileTreeSortHost`, `filetree.FileTreeSortName`), `filetree.FileTreeFolderClick` (`filetree.FileTreeFolderClickToggle`, `filetree.FileTreeFolderClickSelectOnly`), and `filetree.FileTreeStatusTone` (`filetree.FileTreeStatusNormal`, `filetree.FileTreeStatusSuccess`, `filetree.FileTreeStatusWarning`, `filetree.FileTreeStatusDanger`).
+- Forms: `FileTree-01..10` (file/folder icon standard, basic tree, multi-selection, lazy directory loading, search and reveal, file status/Git tones, file create/rename/delete/move actions, compact density, large virtualized tree, full explorer with trailing slots).
+
+## State, Identity & Host Ownership
+
+- Key `filetree.FileTree` with `c.Key(...)` and retain one `*filetree.State` per explorer and window; mutate `State` only on the owning UI thread (`Window.Update` for async directory reads and file ops).
+- No public `Close()` method exists on `ui/filetree`; call `State.CancelReads` when unsubscribing or hiding a source, keeping loaded rows and expansion intact.
+- The host owns filesystem I/O, Git/status flags (`FileNode.Ignored`, `Modified`, `ContainsChanges`), authorization (`Options.CanMove`), and applying confirmed tree mutations before calling `State.ResolveAction`.
+
+## Key Contracts & Pitfalls
+
+- Publish host changes via `State.Replace`, `State.Apply`, or `State.Invalidate` (when mutating names/status/children in place) rather than expecting `FileTree` to deep-hash nodes each frame.
+- Lazy loading flow: `Options.Read` receives a `FileTreeRead` started by `State.Begin`; return children via `State.Apply(req, children, detail)` (failed refreshes retain previously loaded children). Set `FileNode.Partial: true` on incomplete directories so they remain distinguishable from empty loaded folders (`Loaded: true`).
+- Write flow (`Options.Action`): `State.Request` rejects concurrent pending writes and returns detached `Item` slices; call `State.ResolveAction(req, detail)` only after publishing the authoritative snapshot (`detail == ""` confirms; non-empty `detail` retains the active name draft). Leave unknown outcomes pending for reconciliation.
+- `Options.Activate(item, open)` separates single-click/selection preview (`open == false`) from `Enter`/double-click open (`open == true`); `Options.Trailing` builds per-row controls synchronously (default 76 DIP slot via `Options.TrailingWidth`) without retaining `*ui.Context` or `ui.Element`.
+- `Options.AllowExternalDrag: true` permits dragging items to external drop targets (such as `ui/composer`) even when `Options.ReadOnly` is true or `Options.Action` is nil; intra-tree moves still require `!ReadOnly && Action != nil`.
+
+## Layout & Sizing
+
+- `filetree.FileTree` defaults to 340 DIP height (`Options.Height`); set `Options.FitContent: true` to size up to `Options.Height` while scrolling taller trees cleanly.
+
+## Related & Next Hop
+
+- Collection and virtualized tree patterns: [patterns-data.md](../patterns-data.md)
+- Code editors and file documents: [code-editor.md](code-editor.md)

@@ -17,8 +17,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/gallery"
 )
 
-// Flip to true once every canonical component guide has been authored.
-const requireAllAgentGuides = false
+// Every canonical component guide must be authored and validated.
+const requireAllAgentGuides = true
 
 var extendedAgentGuides = map[string]bool{
 	"button":            true,

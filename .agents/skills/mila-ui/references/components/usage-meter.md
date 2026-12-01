@@ -10,7 +10,7 @@ Allowance and capacity meters (`meter.UsageMeter`, `meter.CapacityBar`, `meter.C
 
 - Use `meter.UsageMeter` for multi-category usage against a positive `Limit` (with hover/focus/pinned category inspection and over-limit marker when `Used > Limit`).
 - Use `meter.CapacityBar`, `meter.CapacityReading`, or `meter.ReadingRow` for single-metric consumption tracks with optional protruding `Reference` ticks (such as elapsed billing-cycle time).
-- Use `meter.ContextUsage` / `meter.ContextUsagePanel` / `meter.ContextCapacity` (in `components/context-meter.md`) for LLM context-window token breakdowns, and `ui/progress` for task completion percentage.
+- Use `meter.ContextUsage` / `meter.ContextUsagePanel` / `meter.ContextCapacity` (in `components/context-meter.md`) for LLM context-window token breakdowns, and `ui/progressring` for compact circular progress.
 - Do not fabricate zero or a synthetic `Limit` when data is unavailable; set `Unknown: true` to render an honest dashed rail.
 
 ## Entry Points & Forms

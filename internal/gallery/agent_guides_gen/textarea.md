@@ -1,0 +1,38 @@
+---
+packages: ["ui/textarea"]
+---
+
+# TextArea (`ui/textarea`)
+
+Multiline plain-text editor (`textarea.TextArea`) backed by native MyGo multiline editing with visual-line bounds (`MinLines`, `MaxLines`), optional `Borderless` embedding, and `FillHeight` scrolling.
+
+## Use / Do Not Use
+
+- Use `textarea.TextArea` for ordinary multiline text fields (`MinLines`/`MaxLines` auto-growth or fixed height) and `Options.Borderless` inside custom composite surfaces.
+- Use `ui/input` for single-line fields, or `ui/composer` when AI completion triggers (`@`, `#`, `$`, `/`), attachments, and submit/queue orchestration are needed.
+- Do not expect `textarea.TextArea` to enforce character limits, submit on Enter (Enter inserts a newline), or render visible field labels/errors; pair with `input.SettingRow` for visible labels and help text.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/textarea`.
+- Primary call & config: `textarea.TextArea(c, value, o)` with `*string` and `textarea.Options` (`Label`, `Placeholder`, `MinLines`, `MaxLines`, `Disabled`, `ReadOnly`, `Invalid`, `Borderless`, `FillHeight`).
+- Forms: `TextArea-01..02` (fixed-height `MinLines == MaxLines` multiline field; auto-growing `MinLines < MaxLines` multiline field bounded by wrapped visual lines).
+
+## State, Identity & Host Ownership
+
+- Key every `textarea.TextArea` with `c.Key(...)` tied to the underlying field/window so native selection, caret reveal, and undo/redo history survive width and theme updates.
+- Caller owns the bound `*string` (`value`), updating or clearing it directly on the UI thread; the returned `ui.Element` is valid only for the current build.
+- No public `Close()` method exists on `ui/textarea`; native editor and scroll state retire automatically on unmount.
+- The host owns validation rules, error messages, character limits, persistence, and draft history.
+
+## Key Contracts & Pitfalls
+
+- `MinLines` and `MaxLines` measure **wrapped visual lines** (not `\n` counts); nonpositive bounds default to `3` and `8`, and `MaxLines < MinLines` clamps upward to `MinLines`. Equal bounds fix height and scroll longer text internally without truncating `*value`.
+- Set `Options.Borderless: true` for composite frames (like composers) to remove built-in borders, padding, focus ring, and scroll spill masks while keeping `OnChange`, `OnTextKey`, `OnPaste`, and `Composing()`.
+- Set `Options.FillHeight: true` inside a height-bounded parent so the editor fills available space and scrolls internally (falling back to `MinLines`/`MaxLines` if the parent height is unbounded).
+- `Options.Invalid` colors the border with danger ink on enabled standalone editors (`Disabled` takes precedence); `Options.ReadOnly` still allows text selection and copying.
+
+## Related & Next Hop
+
+- Form rows, labels, and validation patterns: [patterns-forms.md](../patterns-forms.md)
+- AI message composer built over multiline editing: [composer.md](composer.md)

@@ -29,7 +29,7 @@ Version-bound rich-paragraph reading and annotation collection paired with an ed
 
 ## Key Contracts & Pitfalls
 
-- `annotation.NewDocument` requires non-empty `id` and `revision` and bounds snapshots to 256 KiB and 512 paragraphs; `Position.Offset` counts rendered runes per paragraph, never Markdown bytes or UTF-16 offsets.
+- `annotation.NewDocument` requires non-empty `id` and `revision` and bounds snapshots to 256 KiB and 512 paragraphs; `Position.Offset` counts rendered runes per paragraph, never Markdown bytes or surrogate code-unit offsets.
 - Passing a changed `*annotation.Document` keeps prior notes readable on their original `State` but disables new selection capture, source location, and submission (`annotation.ErrDocumentChanged`) until `State.Reset` is called.
 - `State.Feedback` rejects empty submissions and changed documents while leaving edits intact; clear notes only after a confirmed host receipt.
 - `State.Update` allows temporarily blank comments while editing, which are omitted from `State.Feedback` until filled.

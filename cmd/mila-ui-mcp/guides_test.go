@@ -24,10 +24,8 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		{"Button-19", "button", "ui/button", []string{"Button-01", "Button-19", "ReversibleAction-01"}, "# Button (`ui/button`)"},
 		{"button-hold-archive", "button", "ui/button", []string{"Button-01", "Button-19", "ReversibleAction-01"}, "# Button (`ui/button`)"},
 		{"button", "button", "ui/button", []string{"Button-01", "Button-19", "ReversibleAction-01"}, "# Button (`ui/button`)"},
-		{"ui/button", "button", "ui/button", []string{"Button-01", "Button-19", "ReversibleAction-01"}, "# Button (`ui/button`)"},
 		{"Composer-07", "composer", "ui/composer", []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
 		{"composer", "composer", "ui/composer", []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
-		{"ui/composer", "composer", "ui/composer", []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`ui/composer`)"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentGuideResult
@@ -52,6 +50,28 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 			}
 			if !strings.HasPrefix(guide.Markdown, tc.wantHeading) {
 				t.Errorf("markdown starts with %q, want %q", guide.Markdown[:min(len(guide.Markdown), 60)], tc.wantHeading)
+			}
+		})
+	}
+
+	// Verify multi-guide split-package lookups from the full live checkout.
+	for _, tc := range []struct {
+		target    string
+		wantSlugs []string
+	}{
+		{"ui/button", []string{"button", "send-button", "toggle-group"}},
+		{"ui/composer", []string{"composer", "model-selector"}},
+		{"ui/surface", []string{"dialog", "drawer", "surface"}},
+	} {
+		t.Run("split/"+tc.target, func(t *testing.T) {
+			var got componentGuideResult
+			readToolResult(t, source, "get_component_guide", fmt.Sprintf(`{"target":%q}`, tc.target), &got)
+			var gotSlugs []string
+			for _, g := range got.Guides {
+				gotSlugs = append(gotSlugs, g.Slug)
+			}
+			if !slices.Equal(gotSlugs, tc.wantSlugs) {
+				t.Fatalf("target %q slugs = %v, want %v", tc.target, gotSlugs, tc.wantSlugs)
 			}
 		})
 	}

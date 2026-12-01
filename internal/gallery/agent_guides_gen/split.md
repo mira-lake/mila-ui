@@ -1,0 +1,40 @@
+---
+packages: ["ui/split"]
+---
+
+# Split & Shell Layout (`ui/split`)
+
+Responsive two-pane split container (`SplitLayout`) and multi-region workbench shells (`WorkbenchLayout`, `ShellLayout`) built over native MyGo `ui.Split` with animated side-pane reveals and caller-retained pane widths.
+
+## Use / Do Not Use
+
+- Use `split.SplitLayout` for a local main/side split that supports collapsing to `split.SplitMain` or `split.SplitSide` without discarding pane state.
+- Use `split.ShellLayout` (or `split.WorkbenchLayout`) for full multi-region workspace shells combining navigation rail, resizable navigation/tool panes, center canvas, floating cards, and top-right tool switchers.
+- Use native `ui.Split`, `ui.SplitVertical`, or `ui.SplitPercent` directly for simple two-pane horizontal, vertical, or proportional dividers without collapse modes.
+- Do not use `ShellLayoutSlots.Cards` as a fourth resizable column or unbounded stack; it floats over `Conversation` without changing its bounds.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/split`.
+- Primary calls: `split.SplitLayout(c, o, main, side)`, `split.WorkbenchLayout(c, o, navigation, conversation, tool)`, `split.ShellLayout(c, o, slots)`.
+- Config & modes: `split.Options`, `split.SplitMode` (`split.SplitBoth`, `split.SplitMain`, `split.SplitSide`); `split.WorkbenchLayoutOptions`, `split.ShellLayoutOptions`, `split.ShellLayoutSlots`, `split.WorkbenchPane` (`split.WorkbenchAll`, `split.WorkbenchNavigation`, `split.WorkbenchConversation`, `split.WorkbenchTool`).
+- Forms: `Resizable-01..06` (left/right `ui.Split`, above/below `ui.SplitVertical`, proportional `ui.SplitPercent`, three horizontal regions, nested horizontal+vertical splits, `split.SplitLayout` close/expand/restore) and `ShellLayout-01` (`split.ShellLayout` 6-slot workbench).
+
+## State, Identity & Host Ownership
+
+- Key every `split.SplitLayout`, `split.WorkbenchLayout`, and `split.ShellLayout` call with `c.Key(...)` and pass a bounded container `Width` (excluding outer padding).
+- Caller owns width pointers (`Options.SideWidth`, `ShellLayoutOptions.NavigationWidth`, `ShellLayoutOptions.ToolWidth`), visibility booleans, and `WorkbenchPane` mode on the window model.
+- No public `Close()` method exists on `ui/split`; reveal and divider states clean up automatically on unmount.
+- The host owns recovery controls (placed outside collapsible panes, e.g., in `NavigationRail` and `ToolSwitch`), focus restoration, persistence, and responsive breakpoints.
+
+## Key Contracts & Pitfalls
+
+- `Options.Width <= 0` produces a zero-width layout; in `split.SplitBoth`, the native divider only mounts when `Width` fits both pane minimums plus the divider (keep `Width >= 81`).
+- Initialize `NavigationWidth` and `ToolWidth` to at least the theme minimum (recommended defaults: `220` and `320` DIPs, matching double-click reset); `nil` or sub-minimum values fall back to the 40-DIP minimum and skip mounting a `nil` divider.
+- All `ShellLayoutSlots` closures retain their keyed parents and run every build even when hidden; keep slot callbacks free of side effects or I/O.
+- Collapsing a pane or switching to a single-pane mode ends any active divider drag; if a visible divider rail holds `FocusWithin`, reveal animations settle immediately to preserve native divider focus.
+
+## Related & Next Hop
+
+- Adaptive navigation and sidebar composition: [sidebar.md](sidebar.md)
+- Semantic tokens and divider surfaces: [theme-and-tokens.md](../theme-and-tokens.md)
