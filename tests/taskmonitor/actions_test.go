@@ -261,6 +261,65 @@ func TestHeldTaskActionRejectsSameStatusSwap(t *testing.T) {
 	}
 }
 
+func TestAnonymousTaskActionsDistinguishEligibility(t *testing.T) {
+	for _, surface := range taskSurfaces {
+		t.Run(surface.name, func(t *testing.T) {
+			h := taskActionHost{}
+			h.Tasks = []taskmonitor.Task{
+				{Title: "Build", Elapsed: "12s", CanOpen: true, CanStop: true},
+				{Title: "Build", Elapsed: "3s", CanOpen: true},
+			}
+			var calls []string
+			h.recordActions(&calls)
+			tt := h.mount(t, surface)
+			release := pressTaskAction(t, tt, "Stop task: Build")
+			h.Tasks[0].Elapsed = "13s"
+			tt.Frame()
+			release()
+			if !slices.Equal(calls, []string{"stop/"}) {
+				t.Fatalf("Stop for the eligible anonymous task dispatched %v", calls)
+			}
+		})
+	}
+}
+
+func TestIndistinguishableTasksOmitRowActions(t *testing.T) {
+	for _, surface := range taskSurfaces {
+		t.Run(surface.name, func(t *testing.T) {
+			for _, identity := range []struct{ name, id string }{
+				{"duplicate", "shared"}, {"anonymous", ""},
+			} {
+				t.Run(identity.name, func(t *testing.T) {
+					h := taskActionHost{}
+					running := taskmonitor.Task{
+						ID: identity.id, Title: "Build", Elapsed: "12s",
+						CanOpen: true, CanStop: true, CanDismiss: true,
+					}
+					failed := running
+					failed.Status = taskmonitor.TaskFailed
+					h.Tasks = []taskmonitor.Task{running, running, failed, failed}
+					h.Tasks[1].Elapsed = "3s"
+					h.Tasks[3].Elapsed = "3s"
+					var calls []string
+					h.recordActions(&calls)
+					tt := h.mount(t, surface)
+					if _, ok := tt.AccessByRole(ui.RoleListItem, "Build, Command, Running"); !ok {
+						t.Fatal("missing running tasks")
+					}
+					if _, ok := tt.AccessByRole(ui.RoleListItem, "Build, Command, Failed"); !ok {
+						t.Fatal("missing failed tasks")
+					}
+					for _, name := range []string{"View output: Build", "Stop task: Build", "Dismiss task: Build"} {
+						if _, ok := tt.AccessByRole(ui.RoleButton, name); ok {
+							t.Errorf("indistinguishable tasks offered %q", name)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestClearChecksCurrentFinishedTasks(t *testing.T) {
 	for _, surface := range taskSurfaces {
 		t.Run(surface.name, func(t *testing.T) {

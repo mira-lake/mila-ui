@@ -175,13 +175,23 @@ type taskRowKey struct {
 }
 
 type taskFingerprint struct {
-	id, title, summary string
-	kind               TaskKind
-	status             TaskStatus
+	id, title, summary           string
+	kind                         TaskKind
+	status                       TaskStatus
+	canOpen, canStop, canDismiss bool
 }
 
 func fingerprint(task Task) taskFingerprint {
-	return taskFingerprint{task.ID, task.Title, task.Summary, task.Kind, task.Status}
+	return taskFingerprint{
+		id:         task.ID,
+		title:      task.Title,
+		summary:    task.Summary,
+		kind:       task.Kind,
+		status:     task.Status,
+		canOpen:    task.CanOpen,
+		canStop:    task.CanStop,
+		canDismiss: task.CanDismiss,
+	}
 }
 
 type taskActionTarget struct {

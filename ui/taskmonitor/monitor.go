@@ -213,9 +213,9 @@ func renderTaskRow(c *ui.Context, target taskActionTarget, task Task, opts Optio
 		"status": statusLabel(c, task.Status),
 	})
 
-	canOpen := openTask.callback(task, opts) != nil
-	canStop := stopTask.callback(task, opts) != nil
-	canDismiss := dismissTask.callback(task, opts) != nil
+	canOpen := !target.ambiguous && openTask.callback(task, opts) != nil
+	canStop := !target.ambiguous && stopTask.callback(task, opts) != nil
+	canDismiss := !target.ambiguous && dismissTask.callback(task, opts) != nil
 	hasActions := canOpen || canStop || canDismiss
 
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(32).Padding(4, 8).Gap(6).
