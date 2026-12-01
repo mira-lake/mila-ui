@@ -78,6 +78,26 @@ func fontFamilyForID(id string, choices []appearanceFontChoice) string {
 	return ""
 }
 
+func uiFontFamilyForChoice(id, hostFamily string) string {
+	fam := fontFamilyForID(id, appearanceUIFontChoices)
+	if fam == "" {
+		return ""
+	}
+	hostFamily = strings.TrimSpace(hostFamily)
+	if hostFamily == "" {
+		return fam
+	}
+	if id == "geist" && strings.Contains(strings.ToLower(fontStackLead(hostFamily)), "geist") {
+		return fam + ", " + hostFamily
+	}
+	if _, tail, ok := strings.Cut(hostFamily, ","); ok {
+		if tail = strings.TrimSpace(tail); tail != "" {
+			return fam + ", " + tail
+		}
+	}
+	return fam
+}
+
 func buildFontPickerOptions(locale string, choices []appearanceFontChoice) []picker.SelectOption {
 	out := make([]picker.SelectOption, 0, len(choices))
 	for _, ch := range choices {
@@ -638,12 +658,16 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 				OnChange: func() {
 					d.readingDragging = true
 					preview := float32(math.Round(d.readingSizeEdit.Preview(d.readingSizeVal)))
-					s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingSize = preview })
+					if preview != s.currentAppearanceOptions().Typography.ReadingSize {
+						s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingSize = preview })
+					}
 				},
 				OnCommit: func() {
 					d.readingDragging = false
 					committed := float32(math.Round(d.readingSizeVal))
-					s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingSize = committed })
+					if committed != s.currentAppearanceOptions().Typography.ReadingSize {
+						s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingSize = committed })
+					}
 				},
 			})
 			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
@@ -668,7 +692,7 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 					Label:      text("appearanceUIFontTitle"),
 					PopupWidth: 220,
 					OnChange: func() {
-						fam := fontFamilyForID(uiFontID, appearanceUIFontChoices)
+						fam := uiFontFamilyForChoice(uiFontID, s.fontFamily)
 						s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.UIFont = fam })
 					},
 				})

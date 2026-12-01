@@ -11,6 +11,30 @@ import (
 
 // --- DesignFoundation-02: Semantic Color System & WCAG Matrix ---
 
+type foundationThreeModesCache struct {
+	ready  bool
+	key    uitheme.AppearanceOptions
+	tokens [3]uitheme.Tokens
+}
+
+func (cache *foundationThreeModesCache) ensure(baseOpts uitheme.AppearanceOptions) [3]uitheme.Tokens {
+	key := baseOpts
+	key.Mode = ""
+	key.LightPreset = uitheme.PresetMoon
+	key.DarkPreset = uitheme.PresetMoon
+	if cache.ready && cache.key == key {
+		return cache.tokens
+	}
+	cache.key = key
+	for i, mode := range [3]uitheme.AppearanceMode{uitheme.AppearanceLight, uitheme.AppearanceDark, uitheme.AppearanceBlack} {
+		opts := key
+		opts.Mode = mode
+		cache.tokens[i] = uitheme.NewAppearance(opts).Tokens()
+	}
+	cache.ready = true
+	return cache.tokens
+}
+
 func (s *State) foundationColorSystemSections() []documentSection {
 	return []documentSection{
 		s.foundationThemeTryOnSection(),
@@ -30,16 +54,13 @@ func (s *State) foundationColorSystemSections() []documentSection {
 						{uitheme.AppearanceDark, "ModeMoonDark", "ModeMoonDarkDesc"},
 						{uitheme.AppearanceBlack, "ModeOLEDBlack", "ModeOLEDBlackDesc"},
 					}
-					baseOpts := s.currentAppearanceOptions()
-					ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Stretch).Children(func() {
-						for _, item := range modes {
+					row := ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Stretch)
+					cache := ui.Local(row, "foundation-three-modes-cache", func() foundationThreeModesCache { return foundationThreeModesCache{} })
+					tokens := cache.ensure(s.currentAppearanceOptions())
+					row.Children(func() {
+						for i, item := range modes {
 							c.Key(string(item.mode))
-							opts := baseOpts
-							opts.Mode = item.mode
-							opts.LightPreset = uitheme.PresetMoon
-							opts.DarkPreset = uitheme.PresetMoon
-							tok := uitheme.NewAppearance(opts).Tokens()
-							renderAppearanceMiniature(c, tok, foundationCopy(c.Locale(), item.titleKey), foundationCopy(c.Locale(), item.detailKey))
+							renderAppearanceMiniature(c, tokens[i], foundationCopy(c.Locale(), item.titleKey), foundationCopy(c.Locale(), item.detailKey))
 						}
 					})
 				},

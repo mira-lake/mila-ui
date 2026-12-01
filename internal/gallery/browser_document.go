@@ -53,6 +53,11 @@ type deferredCodeEntry struct {
 // documentStageProbe is a test-only hook for automated preview centering verification.
 var documentStageProbe func(id string, r ui.Rect)
 
+// documentCatalogEntry breaks the static init cycle between catalogEntries and documentExample.
+var documentCatalogEntry func(int) CatalogEntry
+
+func init() { documentCatalogEntry = catalogEntry }
+
 type documentExampleOptions struct {
 	ID, Label, Code             string
 	Preview, Settings, Feedback func()
@@ -370,7 +375,7 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 			clear(s.Browser.deferredCode)
 			s.Browser.deferredCode = s.Browser.deferredCode[:0]
 		}()
-		docCol := ui.Column(c).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36)
+		docCol := ui.Column(c).Bind(&s.Browser.detailBody).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36)
 		docCol.Children(func() {
 			if !entry.Legacy {
 				titleSize := float32(32)
@@ -648,6 +653,49 @@ func moduleRetainsNativeState(entry CatalogEntry) bool {
 	return false
 }
 
+func (s *State) detailRetainsInFlight(entry CatalogEntry) bool {
+	if isUndoButton(entry.ID) {
+		if d := s.ButtonFamily.Examples[entry.ID]; d != nil && (d.UndoTicket != 0 || d.Undo.Phase() != uibutton.UndoIdle) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *State) pauseDetailPlayback(entry CatalogEntry, now time.Time) {
+	switch entry.ID {
+	case "tool-call":
+		s.toolCall.overviewClock.now(now, false)
+	case "tool-call-story":
+		s.toolCall.story.clock.now(now, false)
+		s.toolCall.story.lastTick = time.Time{}
+	case "tool-call-question-story":
+		s.toolCall.questionStory.clock.now(now, false)
+		s.toolCall.questionStory.lastTick = time.Time{}
+	case "tool-call-groups":
+		s.toolCall.group.clock.now(now, false)
+	case "tool-call-effects":
+		s.toolCall.effects.clock.now(now, false)
+	case composerToolbarID:
+		s.Composers.ToolbarForm.pauseCompaction(now)
+	case composerConversationID:
+		s.Composers.ConversationForm.toolbar.pauseCompaction(now)
+		s.Composers.ConversationForm.tray.advanceTurnClock(now, false)
+	case composerOrchestrationID:
+		s.Composers.OrchestrationForm.composerTopTray.advanceTurnClock(now, false)
+	}
+	if i := inlineEditIndex(entry.ID); i >= 0 {
+		if d := s.InlineEdits.Forms[i]; d != nil && d.Pending != nil {
+			d.Pending.Clock.now(now, false)
+		}
+	}
+	if i := markdownReaderIndex(entry.ID); i >= 0 {
+		if d := s.MarkdownReaders.Forms[i]; d != nil && d.Running && d.PausedAt.IsZero() {
+			d.PausedAt = now
+		}
+	}
+}
+
 func (s *State) pauseModulePlayback(entry CatalogEntry, now time.Time) {
 	if d := s.toolCallModule; d != nil {
 		switch entry.ID {
@@ -906,7 +954,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 	ui.Column(c).FillWidth().Gap(20).Children(func() {
 		c.Key("preview")
 		w, _ := c.Size()
-		phone := s.phonePreviewActive(w)
+		phone := s.phonePreviewActive(w) && !documentCatalogEntry(s.activeDocPage()).customPhoneFrame
 		stageBox := ui.Column(c).FillWidth().AlignItems(ui.Center).Justify(ui.Center)
 		if documentStageProbe != nil {
 			h := ui.Local(stageBox, "stage-probe", func() ui.Handle { return ui.Handle{} })

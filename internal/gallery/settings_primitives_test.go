@@ -286,3 +286,70 @@ func TestSettings02PinnedNavKeepsAppearancePreviewPinned(t *testing.T) {
 		t.Fatal("Settings-02 did not settle after scrolling pinned appearance panel")
 	}
 }
+
+func TestSettingsPrimitivesModuleStageIsolatesDetailState(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Settings-01")
+	tt := ui.NewTesterWith(s.View, 1280, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Mutate standalone Settings-01 and Settings-02 detail state.
+	s.settingsPrimitives.surfaceMode = "flat"
+	s.settingsPrimitives.contextBudget = 85
+	s.RestoreBrowserLocation("#components/Settings-02")
+	tt.Frame()
+	tab, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
+	if !ok {
+		t.Fatal("missing Appearance tab on standalone Settings-02")
+	}
+	tt.ClickAt(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	tt.Frame()
+	s.settingsPrimitives.fontScale = 120
+	tt.Frame()
+	detailPreviewApp := s.settingsPrimitives.previewApp
+	if detailPreviewApp == nil {
+		t.Fatal("standalone Settings-02 Appearance tab did not initialize previewApp")
+	}
+
+	// Navigate to the Settings module view and verify module state is isolated from detail state.
+	s.browserNavigateModule(browserModuleKey("基础控件", "设置原语"))
+	tt.Frame()
+	tt.Frame()
+	if !s.moduleSettingsPrimitives.initialized {
+		t.Fatal("Settings module view did not initialize moduleSettingsPrimitives")
+	}
+	if s.moduleSettingsPrimitives.surfaceMode != "grouped" || s.moduleSettingsPrimitives.contextBudget != 60 {
+		t.Fatalf("module Settings-01 inherited detail state: surface=%q budget=%.1f",
+			s.moduleSettingsPrimitives.surfaceMode, s.moduleSettingsPrimitives.contextBudget)
+	}
+	if s.settingsPrimitives.surfaceMode != "flat" || s.settingsPrimitives.contextBudget != 85 {
+		t.Fatalf("entering module view mutated detail Settings-01 state: surface=%q budget=%.1f",
+			s.settingsPrimitives.surfaceMode, s.settingsPrimitives.contextBudget)
+	}
+
+	// Jump to Settings-02 inside the module view and open its Appearance tab.
+	s.activeContentsState().Pending = settingsPrimitiveIDs[1]
+	tt.Frame()
+	s.activeContentsState().Pending = ""
+	tt.Frame()
+	modTab, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
+	if !ok {
+		t.Fatal("missing Appearance tab on module Settings-02")
+	}
+	tt.ClickAt(modTab.Bounds.X+modTab.Bounds.W/2, modTab.Bounds.Y+modTab.Bounds.H/2)
+	tt.Frame()
+	if s.moduleSettingsPrimitives.activeTab != "appearance" || s.moduleSettingsPrimitives.previewApp == nil {
+		t.Fatalf("module Settings-02 did not activate its own Appearance preview: tab=%q app=%v",
+			s.moduleSettingsPrimitives.activeTab, s.moduleSettingsPrimitives.previewApp)
+	}
+	if s.moduleSettingsPrimitives.previewApp == detailPreviewApp {
+		t.Fatal("module Settings-02 aliased detail Settings-02 previewApp pointer")
+	}
+	if s.settingsPrimitives.fontScale != 120 || s.moduleSettingsPrimitives.fontScale != 100 {
+		t.Fatalf("module/detail fontScale collided: detail=%.1f module=%.1f",
+			s.settingsPrimitives.fontScale, s.moduleSettingsPrimitives.fontScale)
+	}
+}

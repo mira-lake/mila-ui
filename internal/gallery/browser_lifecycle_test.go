@@ -453,3 +453,64 @@ func TestPlanCatalogZeroAllocsWarmed(t *testing.T) {
 		})
 	}
 }
+
+func TestHiddenDetailRetentionSkipsDesignFoundation02AndPreservesEditedNativeState(t *testing.T) {
+	reduced := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
+
+	t.Run("design-foundation-02 unmounts when hidden", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/DesignFoundation-02")
+		tt := ui.NewTesterWith(s.View, 1440, 900, reduced)
+		tt.SetLocale("en")
+		tt.Frame()
+		if !s.Browser.DetailBuilt {
+			t.Fatal("DesignFoundation-02 detail view did not build")
+		}
+		docPage := s.Page
+		s.documentStateFor(docPage).Scroll.Y = 240
+		tt.Frame()
+
+		// Return to catalog: DesignFoundation-02 must stop building while hidden.
+		s.browserNavigate(-1, "~")
+		tt.Frame()
+		if s.Mode != "catalog" || s.Browser.DetailBuilt {
+			t.Fatalf("DesignFoundation-02 stayed built while hidden in catalog: mode=%q detailBuilt=%v", s.Mode, s.Browser.DetailBuilt)
+		}
+		// Subsequent catalog interaction frames keep hidden detail unbuilt.
+		for i := range 3 {
+			s.Browser.CatalogScroll.Y = float32(i * 40)
+			tt.Frame()
+			if s.Browser.DetailBuilt {
+				t.Fatalf("catalog scroll frame %d unexpectedly rebuilt hidden DesignFoundation-02", i)
+			}
+		}
+
+		// Navigating back rebuilds cleanly and keeps the document scroll position.
+		s.RestoreBrowserLocation("#components/DesignFoundation-02")
+		tt.Frame()
+		if !s.Browser.DetailBuilt || s.documentStateFor(docPage).Scroll.Y != 240 {
+			t.Fatalf("returning to DesignFoundation-02 lost document state: detailBuilt=%v scrollY=%.1f",
+				s.Browser.DetailBuilt, s.documentStateFor(docPage).Scroll.Y)
+		}
+	})
+
+	t.Run("untouched code-editor does not retain hidden", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/CodeEditor-01")
+		tt := ui.NewTesterWith(s.View, 1440, 900, reduced)
+		tt.SetLocale("en")
+		tt.Frame()
+		if !s.Browser.DetailBuilt {
+			t.Fatal("CodeEditor-01 detail view did not build")
+		}
+		s.browserNavigate(-1, "~")
+		tt.Frame()
+		if s.Browser.DetailBuilt {
+			t.Fatal("untouched CodeEditor-01 remained built while hidden in catalog")
+		}
+	})
+}

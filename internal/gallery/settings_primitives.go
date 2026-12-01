@@ -876,11 +876,15 @@ func settingsPrimitivesCatalogEntry(index int) CatalogEntry {
 	name := galleryText("zh-Hans", nameKey)
 	purpose := galleryText("zh-Hans", purposeKey)
 	renderBody := func(s *State, c *ui.Context) {
+		d := &s.settingsPrimitives
+		if s.Browser.ModuleStageOnly {
+			d = &s.moduleSettingsPrimitives
+		}
 		if index == 0 {
-			s.settingsPrimitives.renderSectionsShowcase(c)
+			d.renderSectionsShowcase(c)
 			return
 		}
-		s.settingsPrimitives.renderSubNavShowcase(c)
+		d.renderSubNavShowcase(c)
 	}
 	return CatalogEntry{
 		Index:            761 + index,

@@ -1,5 +1,7 @@
 package gallery
 
+import "github.com/egoist/mygo/ui"
+
 // ConfigureHost binds asynchronous UI callbacks to the owning window once.
 func (s *State) ConfigureHost(update func(func())) {
 	if s.closed || s.update != nil {
@@ -51,10 +53,15 @@ func (s *State) Close() {
 	clear(s.Layouts.ModuleSplits[:])
 	s.Browser.Documents = nil
 	s.Browser.ModuleDocuments = nil
+	s.Browser.detailBody = ui.Handle{}
+	s.Browser.detailRetained = false
+	s.Browser.detailRetainedPage = 0
 	s.Browser.Expanded = nil
 	s.Browser.SearchExpanded = nil
 	s.Browser.deferredCode = nil
 	s.Browser.paletteItems = nil
+	s.settingsPrimitives.previewApp = nil
+	s.moduleSettingsPrimitives.previewApp = nil
 	s.appearanceSettings.presetSwatches = nil
 	s.moduleAppearanceSettings.presetSwatches = nil
 	s.TreeTables.close()

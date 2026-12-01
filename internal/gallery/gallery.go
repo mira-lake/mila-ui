@@ -104,6 +104,7 @@ type State struct {
 	toolCall                 toolCallDemo
 	toolCallModule           *toolCallDemo
 	settingsPrimitives       settingsPrimitivesDemo
+	moduleSettingsPrimitives settingsPrimitivesDemo
 	appearanceSettings       appearanceSettingsDemo
 	moduleAppearanceSettings appearanceSettingsDemo
 	AITodo                   todoDemo

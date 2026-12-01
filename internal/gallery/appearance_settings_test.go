@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -706,5 +707,118 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	}
 	if !tt.HasText("Serif reading stack") {
 		t.Fatal("standalone route did not reflect Serif reading stack after cross-route change")
+	}
+}
+
+func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Settings-03")
+	s.appearanceSettings.ensureInit()
+	s.appearanceSettings.pinnedPreview = false
+	s.appearanceSettings.previewCollapsed = true
+
+	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	readSlider, ok := tt.AccessByRole(ui.RoleSlider, "Reading font size")
+	if !ok {
+		t.Fatal("missing Reading font size slider")
+	}
+	if readSlider.Bounds.Y > 600 {
+		s.appearanceSettings.previewScroll.Y = readSlider.Bounds.Y - 550
+		tt.Frame()
+		readSlider, _ = tt.AccessByRole(ui.RoleSlider, "Reading font size")
+	}
+	y := readSlider.Bounds.Y + readSlider.Bounds.H/2
+	// Press at default (~16 DIP) and drag to 18 DIP (center of 12..24 range).
+	startX := readSlider.Bounds.X + readSlider.Bounds.W/3
+	midX := readSlider.Bounds.X + readSlider.Bounds.W*0.5
+	tt.Press(startX, y)
+	tt.Move(midX, y)
+	tt.Frame()
+	initialStep := s.currentAppearanceOptions().Typography.ReadingSize
+	if initialStep <= 0 {
+		t.Fatalf("dragging Reading font size slider did not set explicit step: %.1f (bounds=%+v)", initialStep, readSlider.Bounds)
+	}
+	appAtStep := s.Appearance
+
+	// Drag by 1 pixel within the same integer step: Appearance must not rebuild.
+	tt.Move(midX+1, y)
+	tt.Frame()
+	if s.currentAppearanceOptions().Typography.ReadingSize != initialStep {
+		t.Fatalf("1px micro-drag changed integer step: got %.1f want %.1f",
+			s.currentAppearanceOptions().Typography.ReadingSize, initialStep)
+	}
+	if s.Appearance != appAtStep {
+		t.Fatal("same-step ReadingSize drag redundantly rebuilt s.Appearance")
+	}
+
+	// Drag to a different integer step: Appearance must update.
+	farX := readSlider.Bounds.X + readSlider.Bounds.W*0.85
+	tt.Move(farX, y)
+	tt.Frame()
+	if s.currentAppearanceOptions().Typography.ReadingSize == initialStep || s.Appearance == appAtStep {
+		t.Fatalf("dragging to a new integer step did not update Appearance: step=%.1f",
+			s.currentAppearanceOptions().Typography.ReadingSize)
+	}
+	tt.Release(farX, y)
+	tt.Frame()
+}
+
+func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.ConfigureTypeface(galleryfont.Family)
+	s.RestoreBrowserLocation("#components/Settings-03")
+	s.appearanceSettings.ensureInit()
+	s.appearanceSettings.pinnedPreview = false
+	s.appearanceSettings.previewCollapsed = true
+
+	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	pickerGrp, ok := tt.AccessByRole(ui.RoleGroup, "Interface font")
+	if !ok {
+		t.Fatal("missing Interface font picker")
+	}
+	if pickerGrp.Bounds.Y > 600 {
+		s.appearanceSettings.previewScroll.Y = pickerGrp.Bounds.Y - 550
+		tt.Frame()
+		pickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Interface font")
+	}
+	tt.ClickAt(pickerGrp.Bounds.X+pickerGrp.Bounds.W-14, pickerGrp.Bounds.Y+pickerGrp.Bounds.H/2)
+	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleOption, "Geist")
+
+	gotFont := s.Appearance.Tokens().Typography.UIFont
+	if !strings.HasPrefix(gotFont, "Geist,") ||
+		!strings.Contains(gotFont, "Mila UI Geist") ||
+		!strings.Contains(gotFont, "Mila UI Noto Sans SC") {
+		t.Fatalf("Geist UI font choice dropped bundled Geist or CJK fallback: %q", gotFont)
+	}
+	if id := matchFontChoiceID(s.currentAppearanceOptions().Typography.UIFont, appearanceUIFontChoices); id != "geist" {
+		t.Fatalf("matchFontChoiceID(%q) = %q, want geist", s.currentAppearanceOptions().Typography.UIFont, id)
+	}
+	if s.Appearance.Theme.Font != gotFont {
+		t.Fatalf("Theme.Font = %q, want %q", s.Appearance.Theme.Font, gotFont)
+	}
+
+	// Switching back to System default clears UIFont override and restores host typeface.
+	pickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Interface font")
+	tt.ClickAt(pickerGrp.Bounds.X+pickerGrp.Bounds.W-14, pickerGrp.Bounds.Y+pickerGrp.Bounds.H/2)
+	tt.Frame()
+	clickNodeCenter(t, tt, ui.RoleOption, "System default")
+	if s.currentAppearanceOptions().Typography.UIFont != "" || s.Appearance.Theme.Font != galleryfont.Family {
+		t.Fatalf("System default did not restore host typeface: uiFont=%q themeFont=%q",
+			s.currentAppearanceOptions().Typography.UIFont, s.Appearance.Theme.Font)
 	}
 }

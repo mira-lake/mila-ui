@@ -39,6 +39,8 @@ type foundationTryOnCacheKey struct {
 	highContrast     bool
 	highContrastDiff bool
 	tint             uitheme.Tint
+	typography       uitheme.TypographyOptions
+	hostFont         string
 }
 
 type foundationTryOnCardState struct {
@@ -108,7 +110,7 @@ func (st *foundationTryOnState) card(id string) *foundationTryOnCardState {
 	return card
 }
 
-func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions) {
+func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions, hostFont string) {
 	key := foundationTryOnCacheKey{
 		radius:           base.Radius,
 		material:         base.PanelMaterial,
@@ -116,6 +118,8 @@ func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions
 		highContrast:     base.HighContrast,
 		highContrastDiff: base.HighContrastDiff,
 		tint:             base.Tint,
+		typography:       base.Typography,
+		hostFont:         hostFont,
 	}
 	if st.cacheReady && st.cacheKey == key {
 		return
@@ -123,7 +127,7 @@ func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions
 	st.cacheKey = key
 	st.cacheReady = true
 
-	makeOpts := func(mode uitheme.AppearanceMode, preset uitheme.PresetID) uitheme.AppearanceOptions {
+	makeApp := func(mode uitheme.AppearanceMode, preset uitheme.PresetID) *uitheme.Appearance {
 		opts := uitheme.AppearanceOptions{
 			Mode:             mode,
 			Radius:           key.radius,
@@ -132,6 +136,7 @@ func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions
 			HighContrast:     key.highContrast,
 			HighContrastDiff: key.highContrastDiff,
 			Tint:             key.tint,
+			Typography:       key.typography,
 		}
 		switch mode {
 		case uitheme.AppearanceLight:
@@ -139,22 +144,26 @@ func (st *foundationTryOnState) ensureAppearances(base uitheme.AppearanceOptions
 		case uitheme.AppearanceDark:
 			opts.DarkPreset = preset
 		}
-		return opts
+		app := uitheme.NewAppearance(opts)
+		if app.Options.Typography.UIFont == "" && key.hostFont != "" {
+			app.Theme.Font = key.hostFont
+		}
+		return app
 	}
 
 	lightPresets := foundationPresetsFor(uitheme.AppearanceLight)
 	st.lightApps = st.lightApps[:0]
 	for _, info := range lightPresets {
-		st.lightApps = append(st.lightApps, uitheme.NewAppearance(makeOpts(uitheme.AppearanceLight, info.ID)))
+		st.lightApps = append(st.lightApps, makeApp(uitheme.AppearanceLight, info.ID))
 	}
 
 	darkPresets := foundationPresetsFor(uitheme.AppearanceDark)
 	st.darkApps = st.darkApps[:0]
 	for _, info := range darkPresets {
-		st.darkApps = append(st.darkApps, uitheme.NewAppearance(makeOpts(uitheme.AppearanceDark, info.ID)))
+		st.darkApps = append(st.darkApps, makeApp(uitheme.AppearanceDark, info.ID))
 	}
 
-	st.oledApp = uitheme.NewAppearance(makeOpts(uitheme.AppearanceBlack, uitheme.PresetMoon))
+	st.oledApp = makeApp(uitheme.AppearanceBlack, uitheme.PresetMoon)
 }
 
 func (s *State) foundationThemeTryOnSection() documentSection {
@@ -195,7 +204,7 @@ func (s *State) foundationThemeTryOnSection() documentSection {
 
 func (s *State) renderThemeTryOnWall(c *ui.Context, st *foundationTryOnState, available float32) {
 	opts := s.currentAppearanceOptions()
-	st.ensureAppearances(opts)
+	st.ensureAppearances(opts, s.fontFamily)
 	locale := c.Locale()
 	tok := uitheme.TokensOf(c)
 
@@ -901,7 +910,7 @@ func renderTryOnDeferredList(c *ui.Context, cardState *foundationTryOnCardState,
 								ui.Box(r.Context).Size(7, 7).Radius(uitheme.RadiusPill).Background(tintedDot).Shrink(0).AccessHidden(true)
 								ui.Text(r.Context, spec.label).FontSize(rowTok.Typography.Micro).LineHeight(uitheme.LineHeightCompact).TextColor(rowTok.Text.Primary).SingleLine()
 							})
-							uitheme.TokensOf(c).Typography.Apply(ui.Text(r.Context, uitheme.FormatHex(tokenCol)), uitheme.TextMono).TextColor(rowTok.Text.Tertiary).SingleLine()
+							rowTok.Typography.Apply(ui.Text(r.Context, uitheme.FormatHex(tokenCol)), uitheme.TextMono).TextColor(rowTok.Text.Tertiary).SingleLine()
 						})
 					})
 				})

@@ -41,30 +41,61 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 			result.Tokens = &packageAPI{
 				Package: api.Package, Doc: api.Doc,
 				Types: selectDeclarations(api.Types, func(name string) bool {
-					return strings.HasSuffix(name, "Tokens") || hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind")
+					return strings.HasSuffix(name, "Tokens") ||
+						strings.HasPrefix(name, "CornerBracket") ||
+						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle")
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
-					return strings.Contains(name, "Tokens") || hasName(name, "Catalog", "TintPercent", "TintAmount", "ScaleAlpha", "RelativeLuminance") ||
-						strings.HasPrefix(name, "Apply") || name == "ConfigureFocusRing"
+					return strings.Contains(name, "Tokens") ||
+						strings.HasPrefix(name, "Apply") ||
+						strings.HasPrefix(name, "Paint") ||
+						strings.HasPrefix(name, "Contrast") ||
+						hasName(name, "Catalog", "Composite", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
-					return d.Receiver != "Tokens" && d.Receiver != "ContrastKind" && d.Receiver != "Tint" && d.Receiver != "ShadowSpec"
+					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "ShadowSpec", "TypographyTokens")
 				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
-					return strings.HasPrefix(name, "DefaultTint") || strings.HasPrefix(name, "Group") || strings.HasPrefix(name, "Contrast")
+					return strings.HasPrefix(name, "DefaultTint") ||
+						strings.HasPrefix(name, "Group") ||
+						strings.HasPrefix(name, "Contrast") ||
+						strings.HasPrefix(name, "CornerBracket") ||
+						strings.HasPrefix(name, "Space") ||
+						strings.HasPrefix(name, "ControlHeight") ||
+						strings.HasPrefix(name, "BorderWidth") ||
+						strings.HasPrefix(name, "Duration") ||
+						strings.HasPrefix(name, "Icon") ||
+						strings.HasPrefix(name, "CapacityTrack") ||
+						strings.HasPrefix(name, "ReadingWidth") ||
+						strings.HasPrefix(name, "UserBubble") ||
+						strings.HasPrefix(name, "LineHeight") ||
+						strings.HasPrefix(name, "BaseSize") ||
+						strings.HasPrefix(name, "ReadingSize") ||
+						strings.HasPrefix(name, "Text") ||
+						hasName(name, "RadiusPill", "ReadingSafePaddingX", "DefaultMonoFont")
 				}),
 			}
 		}
 		if section == "all" || section == "appearances" {
-			match := func(name string) bool { return strings.HasPrefix(name, "Appearance") }
 			result.Appearances = &packageAPI{
 				Package: api.Package,
-				Types:   selectDeclarations(api.Types, match),
-				Functions: selectDeclarations(api.Functions, func(name string) bool {
-					return strings.Contains(name, "Appearance") || hasName(name, "Theme", "ModeOf", "Adopt")
+				Types: selectDeclarations(api.Types, func(name string) bool {
+					return strings.HasPrefix(name, "Appearance") ||
+						strings.HasPrefix(name, "Preset") ||
+						hasName(name, "PanelMaterial", "RadiusStyle", "TypographyOptions")
 				}),
-				Methods:   slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool { return d.Receiver != "*Appearance" }),
-				Constants: selectDeclarations(api.Constants, match),
+				Functions: selectDeclarations(api.Functions, func(name string) bool {
+					return strings.Contains(name, "Appearance") ||
+						strings.HasPrefix(name, "Preset") ||
+						hasName(name, "Theme", "ModeOf", "Adopt")
+				}),
+				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool { return d.Receiver != "*Appearance" }),
+				Constants: selectDeclarations(api.Constants, func(name string) bool {
+					return strings.HasPrefix(name, "Appearance") ||
+						strings.HasPrefix(name, "Preset") ||
+						strings.HasPrefix(name, "Panel") ||
+						hasName(name, "RadiusCompact", "RadiusSharp", "RadiusSoft")
+				}),
 			}
 		}
 	}

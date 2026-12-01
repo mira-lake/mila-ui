@@ -22,6 +22,9 @@ type browserState struct {
 	OriginalSizeOpen, RestoreOriginalSizeFocus               bool
 	DocumentSourceRef, DocumentSourceFile, DocumentSourceURL string
 	CatalogBuilt, DetailBuilt                                bool
+	detailBody                                               ui.Handle
+	detailRetained                                           bool
+	detailRetainedPage                                       int
 	Expanded                                                 map[string]*bool
 	SearchExpanded                                           map[string]*bool
 	AutoExpanded                                             map[string]bool
@@ -400,9 +403,30 @@ func (s *State) browserView(c *ui.Context) {
 	wide := w >= 1200
 	b := &s.Browser
 	// Hidden preserves native editor state but still runs Children. Delay an
-	// unseen surface; after its first visit keep its subtree alive while hidden.
+	// unseen surface; retain a hidden detail only when its page owns native
+	// editable state that the user has interacted with.
 	b.CatalogBuilt = b.CatalogBuilt || s.Mode == "catalog"
-	b.DetailBuilt = b.DetailBuilt || s.Mode == ""
+	detailEntry := catalogEntry(s.Page)
+	if b.detailRetained && b.detailRetainedPage != s.Page {
+		b.detailRetained = false
+	}
+	if b.DetailBuilt && moduleRetainsNativeState(detailEntry) && b.detailBody.FocusWithin(c) {
+		b.detailRetained = true
+		b.detailRetainedPage = s.Page
+	}
+	if s.Mode == "" {
+		b.DetailBuilt = true
+	} else {
+		retainDetail := b.DetailBuilt && (s.detailRetainsInFlight(detailEntry) ||
+			(moduleRetainsNativeState(detailEntry) && b.detailRetained && b.detailRetainedPage == s.Page))
+		if b.DetailBuilt && !retainDetail {
+			s.pauseDetailPlayback(detailEntry, c.Now())
+		}
+		b.DetailBuilt = retainDetail
+		if !retainDetail {
+			b.detailRetained = false
+		}
+	}
 	if b.lastRenderedModule != "" && (s.Mode != "module" || b.lastRenderedModule != b.Module) {
 		for _, entry := range browserModuleEntries(b.lastRenderedModule) {
 			s.pauseModulePlayback(entry, c.Now())

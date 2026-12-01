@@ -214,3 +214,54 @@ func TestBrowserPaletteButtonRendersSingleShortcutLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserPhonePreviewSettings03SingleFrame(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.Browser.PhonePreview = true
+	s.RestoreBrowserLocation("#components/Settings-03")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if catalogEntry(s.Page).customPhoneFrame {
+		t.Fatal("Settings-03 should use documentExample framing instead of customPhoneFrame")
+	}
+	count := 0
+	for _, txt := range tt.Texts() {
+		if txt == browserPhonePreviewDimension {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("Settings-03 phone preview rendered %d %q headers, want 1", count, browserPhonePreviewDimension)
+	}
+	header, ok := tt.Find(browserPhonePreviewDimension)
+	if !ok || header.W <= 0 || header.W > browserPhonePreviewWidth {
+		t.Fatalf("unexpected Settings-03 phone preview header bounds: ok=%v rect=%+v", ok, header)
+	}
+
+	// Defense-in-depth: documentExample must not add a second phone header when
+	// the active catalog entry already declares customPhoneFrame.
+	customEntry, ok := LookupCatalogCode("ToolCall-01")
+	if !ok || !customEntry.customPhoneFrame {
+		t.Fatal("expected ToolCall-01 to have customPhoneFrame=true")
+	}
+	s.RestoreBrowserLocation("#components/ToolCall-01")
+	innerTT := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, s.Appearance)
+		s.documentExample(c, documentExampleOptions{
+			ID:      "custom-guard-probe",
+			Label:   "Probe",
+			Preview: func() { ui.Text(c, "probe-body") },
+		})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	innerTT.SetLocale("en")
+	innerTT.Frame()
+	for _, txt := range innerTT.Texts() {
+		if txt == browserPhonePreviewDimension {
+			t.Fatal("documentExample emitted nested phone header on a customPhoneFrame page")
+		}
+	}
+}

@@ -934,3 +934,139 @@ func TestFoundationTryOnCrossRouteTintSync(t *testing.T) {
 		})
 	}
 }
+
+func TestTryOnDeferredListUsesRowContextTokens(t *testing.T) {
+	outerApp := theme.NewAppearance(theme.AppearanceOptions{
+		Mode:       theme.AppearanceDark,
+		Typography: theme.TypographyOptions{BaseSize: 12},
+	})
+	smallApp := theme.NewAppearance(theme.AppearanceOptions{
+		Mode:        theme.AppearanceLight,
+		LightPreset: theme.PresetMoon,
+		Typography:  theme.TypographyOptions{BaseSize: 12},
+	})
+	largeApp := theme.NewAppearance(theme.AppearanceOptions{
+		Mode:        theme.AppearanceLight,
+		LightPreset: theme.PresetPaperInk,
+		Typography:  theme.TypographyOptions{BaseSize: 16},
+	})
+	smallHex := theme.FormatHex(smallApp.Tokens().Surface.Canvas)
+	largeHex := theme.FormatHex(largeApp.Tokens().Surface.Canvas)
+	if smallHex == largeHex {
+		t.Fatalf("expected distinct canvas hexes for test presets, both %q", smallHex)
+	}
+
+	var smallCard, largeCard foundationTryOnCardState
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, outerApp)
+		ui.Row(c).Fill().Gap(16).Padding(12).Children(func() {
+			theme.WithAppearance(c.Key("small"), smallApp, func() {
+				renderTryOnDeferredList(c, &smallCard, "Moon Light", "en")
+			}).Width(260)
+			theme.WithAppearance(c.Key("large"), largeApp, func() {
+				renderTryOnDeferredList(c, &largeCard, "Paper Ink", "en")
+			}).Width(260)
+		})
+	}, 600, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	smallRect, okSmall := tt.Find(smallHex)
+	largeRect, okLarge := tt.Find(largeHex)
+	if !okSmall || !okLarge {
+		t.Fatalf("missing deferred row hex labels: small(%q)=%v large(%q)=%v texts=%v", smallHex, okSmall, largeHex, okLarge, tt.Texts())
+	}
+	if largeRect.H <= smallRect.H || largeRect.W <= smallRect.W {
+		t.Fatalf("deferred list row did not apply scoped r.Context typography: small=%+v large=%+v", smallRect, largeRect)
+	}
+}
+
+func TestFoundationThreeModesCacheReusesAndInvalidates(t *testing.T) {
+	var cache foundationThreeModesCache
+	base := theme.AppearanceOptions{
+		Mode:        theme.AppearanceDark,
+		LightPreset: theme.PresetPaperSlate,
+		DarkPreset:  theme.PresetQuietNoir,
+	}
+	first := cache.ensure(base)
+	if !cache.ready {
+		t.Fatal("three-modes cache did not mark ready")
+	}
+	if first[0].Mode != theme.AppearanceLight || first[1].Mode != theme.AppearanceDark || first[2].Mode != theme.AppearanceBlack {
+		t.Fatalf("unexpected cached modes: %v, %v, %v", first[0].Mode, first[1].Mode, first[2].Mode)
+	}
+
+	// Switching only the active mode or preset keeps the Moon three-modes cache valid.
+	keyBefore := cache.key
+	sameModeChange := base
+	sameModeChange.Mode = theme.AppearanceLight
+	sameModeChange.LightPreset = theme.PresetMistSlate
+	sameModeChange.DarkPreset = theme.PresetMidnightSlate
+	second := cache.ensure(sameModeChange)
+	if cache.key != keyBefore || second != first {
+		t.Fatal("mode/preset-only change unnecessarily invalidated Moon three-modes cache")
+	}
+
+	// Changing shared appearance options (accent, contrast, typography) invalidates immediately.
+	updated := base
+	updated.HighContrast = true
+	updated.Typography.BaseSize = 16
+	third := cache.ensure(updated)
+	if !third[0].HighContrast || third[0].Typography.Body != 16 {
+		t.Fatalf("three-modes cache did not invalidate on option change: hc=%v body=%.1f", third[0].HighContrast, third[0].Typography.Body)
+	}
+}
+
+func TestFoundationTryOnCacheKeyTracksTypographyAndHostFont(t *testing.T) {
+	st := newFoundationTryOnState()
+	base := theme.AppearanceOptions{Mode: theme.AppearanceDark}
+	const hostA = "Mila UI Geist, Mila UI Noto Sans SC, system-ui"
+	const hostB = "Custom Sans, Mila UI Noto Sans SC, system-ui"
+
+	st.ensureAppearances(base, hostA)
+	if len(st.lightApps) == 0 || len(st.darkApps) == 0 || st.oledApp == nil {
+		t.Fatal("ensureAppearances did not populate preset appearances")
+	}
+	firstLight := st.lightApps[0]
+	if firstLight.Theme.Font != hostA {
+		t.Fatalf("initial try-on appearance font = %q, want %q", firstLight.Theme.Font, hostA)
+	}
+
+	// Identical options and host font reuse cached appearances.
+	st.ensureAppearances(base, hostA)
+	if st.lightApps[0] != firstLight {
+		t.Fatal("identical options rebuilt cached try-on appearances")
+	}
+
+	// Changing ReadingSize invalidates the cache immediately.
+	withReading := base
+	withReading.Typography.ReadingSize = 20
+	st.ensureAppearances(withReading, hostA)
+	if st.lightApps[0] == firstLight || st.lightApps[0].Tokens().Typography.ReadingSize != 20 {
+		t.Fatalf("ReadingSize change did not invalidate try-on cache: reading=%.1f", st.lightApps[0].Tokens().Typography.ReadingSize)
+	}
+	afterReading := st.lightApps[0]
+
+	// Changing MonoFont invalidates the cache immediately.
+	withMono := withReading
+	withMono.Typography.MonoFont = "JetBrains Mono"
+	st.ensureAppearances(withMono, hostA)
+	if st.lightApps[0] == afterReading || !strings.HasPrefix(st.lightApps[0].Tokens().Typography.MonoFont, "JetBrains Mono") {
+		t.Fatalf("MonoFont change did not invalidate try-on cache: mono=%q", st.lightApps[0].Tokens().Typography.MonoFont)
+	}
+	afterMono := st.lightApps[0]
+
+	// Changing host font invalidates the cache when UIFont is empty.
+	st.ensureAppearances(withMono, hostB)
+	if st.lightApps[0] == afterMono || st.lightApps[0].Theme.Font != hostB {
+		t.Fatalf("hostFont change did not invalidate try-on cache: font=%q want %q", st.lightApps[0].Theme.Font, hostB)
+	}
+
+	// Setting explicit UIFont overrides hostFont and invalidates cleanly.
+	withUI := withMono
+	withUI.Typography.UIFont = "Inter"
+	st.ensureAppearances(withUI, hostB)
+	if !strings.HasPrefix(st.lightApps[0].Theme.Font, "Inter") {
+		t.Fatalf("UIFont change did not propagate into try-on appearance: font=%q", st.lightApps[0].Theme.Font)
+	}
+}

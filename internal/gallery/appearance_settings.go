@@ -606,7 +606,6 @@ func appearanceSettingsCatalogEntry() CatalogEntry {
 		sourceFile:       "appearance_settings.go",
 		Measure:          MeasureReading,
 		LivePreview:      true,
-		customPhoneFrame: true,
 		frame:            scrollFrame,
 		sections: func(s *State) []documentSection {
 			return []documentSection{{

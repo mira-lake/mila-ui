@@ -394,9 +394,22 @@ func TestThemeContract(t *testing.T) {
 	}
 	expectDeclaration(t, result.Tokens.Types, "Tokens", "SurfaceTokens")
 	expectDeclaration(t, result.Tokens.Types, "SurfaceTokens", "Canvas")
+	expectDeclaration(t, result.Tokens.Types, "TextRole", "type TextRole")
+	expectDeclaration(t, result.Tokens.Types, "TextStyle", "type TextStyle")
+	expectDeclaration(t, result.Tokens.Methods, "Apply", "Apply(el ui.Element, r TextRole)")
+	expectDeclaration(t, result.Tokens.Functions, "ZoomLevels", "ZoomLevels() [5]float32")
+	expectDeclaration(t, result.Tokens.Functions, "StepZoom", "StepZoom(current float32, dir int)")
 	expectDeclaration(t, result.Appearances.Methods, "Tokens", "Tokens() Tokens")
 	expectDeclaration(t, result.Appearances.Types, "AppearanceOptions", "HighContrast")
+	expectDeclaration(t, result.Appearances.Types, "PresetID", "type PresetID")
+	expectDeclaration(t, result.Appearances.Types, "PresetInfo", "type PresetInfo")
+	expectDeclaration(t, result.Appearances.Types, "PanelMaterial", "type PanelMaterial")
+	expectDeclaration(t, result.Appearances.Types, "RadiusStyle", "type RadiusStyle")
+	expectDeclaration(t, result.Appearances.Types, "TypographyOptions", "type TypographyOptions")
+	expectDeclaration(t, result.Appearances.Functions, "PresetsFor", "PresetsFor(mode AppearanceMode)")
 	expectDeclaration(t, result.Appearances.Constants, "AppearanceBlack", `"black"`)
+	expectDeclaration(t, result.Appearances.Constants, "PanelTranslucent", "PanelTranslucent")
+	expectDeclaration(t, result.Appearances.Constants, "RadiusSoft", "RadiusSoft")
 	expectDeclaration(t, result.Syntax.Functions, "CodeStyles", "func CodeStyles() []CodeStyle")
 	var styles []string
 	for _, style := range result.Syntax.Styles {
@@ -415,6 +428,53 @@ func TestThemeContract(t *testing.T) {
 			t.Errorf("%s returned keys %v", section, sortedKeys(picked))
 		}
 	}
+}
+
+func TestThemeContractCoversAllUIThemeExports(t *testing.T) {
+	source := checkout(t)
+	full, err := readPackageAPI(source, "ui/theme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result themeContract
+	readToolResult(t, source, "list_theme_tokens", `{"section":"all"}`, &result)
+	if result.Tokens == nil || result.Appearances == nil {
+		t.Fatalf("missing tokens or appearances section: %+v", result)
+	}
+
+	checkGroup := func(kind string, want, tokDecls, appDecls []declaration) {
+		t.Helper()
+		key := func(d declaration) string {
+			if d.Receiver != "" {
+				return d.Receiver + "." + d.Name
+			}
+			return d.Name
+		}
+		tokSet := make(map[string]bool, len(tokDecls))
+		for _, d := range tokDecls {
+			tokSet[key(d)] = true
+		}
+		appSet := make(map[string]bool, len(appDecls))
+		for _, d := range appDecls {
+			k := key(d)
+			if tokSet[k] {
+				t.Errorf("ui/theme %s %s appears in both tokens and appearances", kind, k)
+			}
+			appSet[k] = true
+		}
+		for _, d := range want {
+			k := key(d)
+			if !tokSet[k] && !appSet[k] {
+				t.Errorf("ui/theme %s %s is missing from list_theme_tokens", kind, k)
+			}
+		}
+	}
+
+	checkGroup("type", full.Types, result.Tokens.Types, result.Appearances.Types)
+	checkGroup("function", full.Functions, result.Tokens.Functions, result.Appearances.Functions)
+	checkGroup("method", full.Methods, result.Tokens.Methods, result.Appearances.Methods)
+	checkGroup("constant", full.Constants, result.Tokens.Constants, result.Appearances.Constants)
+	checkGroup("variable", full.Variables, result.Tokens.Variables, result.Appearances.Variables)
 }
 
 func TestFindRoot(t *testing.T) {
