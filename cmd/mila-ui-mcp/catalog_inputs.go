@@ -8,12 +8,14 @@ import (
 )
 
 // catalogInputs holds the bytes of one request. The version and the catalog
-// built on a miss describe the same reads, including the optional example asset.
+// built on a miss describe the same reads, including the optional example asset
+// and component guides.
 type catalogInputs struct {
 	packages []goPackageFiles
 	gallery  goPackageFiles
 	zh, en   []byte
 	examples exampleAsset
+	guides   []guideSourceFile
 }
 
 func readCatalogInputs(source fs.FS) (catalogInputs, error) {
@@ -41,6 +43,9 @@ func readCatalogInputs(source fs.FS) (catalogInputs, error) {
 		return in, err
 	}
 	in.examples = readExampleAsset(source)
+	if in.guides, err = readGuideFiles(source); err != nil {
+		return in, err
+	}
 	return in, nil
 }
 
@@ -70,6 +75,11 @@ func (in catalogInputs) version() [sha256.Size]byte {
 	add(in.en)
 	add([]byte(in.examples.status))
 	add(in.examples.data)
+	size(len(in.guides))
+	for _, file := range in.guides {
+		add([]byte(file.name))
+		add(file.data)
+	}
 	return [sha256.Size]byte(h.Sum(nil))
 }
 

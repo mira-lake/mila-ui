@@ -1,6 +1,6 @@
 # Forms, Inputs, Controls & Settings Patterns
 
-Package sources include [button](../../../../ui/button), [input](../../../../ui/input), [textarea](../../../../ui/textarea), [editabletext](../../../../ui/editabletext), [picker](../../../../ui/picker), [segmented](../../../../ui/segmented), [toggle](../../../../ui/toggle), [checkbox](../../../../ui/checkbox), [slider](../../../../ui/slider), [calendar](../../../../ui/calendar), [settings](../../../../ui/settings).
+Packages covered include `ui/button` ([button](components/button.md)), `ui/input`, `ui/textarea`, `ui/editabletext`, `ui/picker`, `ui/segmented`, `ui/toggle`, `ui/checkbox`, `ui/slider`, `ui/calendar`, and `ui/settings`.
 
 ## 1. Choosing Input & Choice Controls
 

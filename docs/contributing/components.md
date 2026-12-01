@@ -8,9 +8,11 @@ Follow [Architecture & Package Boundaries](../architecture/README.md) and [Desig
 
 - Place public component code in `ui/<component>/` (`package <component>`) with a `doc.go` package comment and 100% exported-symbol GoDoc coverage (`// <SymbolName> ...`).
 - Place black-box tests in `tests/<component>/` (`package <component>_test`). Never place `*_test.go` inside `ui/`.
-- Register each discoverable form once in `internal/gallery/catalog_entries.go` with a stable code and fixed English name following [catalog-identities.md](../architecture/catalog-identities.md).
+- Register each discoverable form once in `internal/gallery/catalog_entries.go` with a stable code, fixed English name, and explicit static `Guide` slug following [catalog-identities.md](../architecture/catalog-identities.md).
 - Maintain bilingual catalogue strings in `internal/gallery/locales/{zh-Hans,en}.json` following [i18n.md](../architecture/i18n.md) and performance/idle invariants following [performance.md](../architecture/performance.md).
-- Write `docs/components/<name>.md` from the public API and its black-box tests. Describe what the caller supplies and what the user observes. For a keyboard interaction, link the test that exercises the documented key. Apply the [public documentation and third-party notice rules](../../CONTRIBUTING.md#public-documentation) to the guide, GoDoc and examples.
+- Keep repository engineering docs and consumer Skill guides distinct and permanently coexisting:
+  - Write `docs/components/<name>.md` as the engineering reference from the public API and its black-box tests. Describe what the caller supplies and what the user observes. For a keyboard interaction, link the test that exercises the documented key. Apply the [public documentation and third-party notice rules](../../CONTRIBUTING.md#public-documentation) to the guide, GoDoc and examples.
+  - Maintain the matching portable English consumer guide at `.agents/skills/mila-ui/references/components/<slug>.md` (served directly by `mila-ui-mcp`'s `get_component_guide` and embedded into Gallery via `internal/gallery/agent_guides_gen/`). After editing component guides, catalog entries, or Gallery snippets, run `python3 scripts/generate-agent-guides.py`, `python3 scripts/generate-skill-index.py`, and `python3 scripts/generate-gallery-examples.py`.
 
 ## Authoring Principles
 

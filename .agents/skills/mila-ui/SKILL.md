@@ -5,7 +5,7 @@ description: Choose and compose Mila UI themes, native MyGo controls, shared lay
 
 # Mila UI Skill
 
-Import each component from `github.com/mira-lake/mila-ui/ui/<component>` (never a root package). Check [go.mod](../../../go.mod) for the pinned MyGo release (`v0.10.0`). Official MyGo and the optional enhanced SDK share Mila UI’s public Go API. The [SDK guide](../../../docs/architecture/sdk-enhancements.md) describes capability differences and the build wrapper.
+Import each component from `github.com/mira-lake/mila-ui/ui/<component>` (never a root package). Check `go.mod` in your application or Mila UI checkout for the pinned MyGo release (`v0.10.0`). Official MyGo and the optional enhanced SDK share Mila UI’s public Go API; `docs/architecture/sdk-enhancements.md` describes capability differences and the build wrapper.
 
 ## 1. Quick Setup
 
@@ -20,7 +20,7 @@ tok.ApplyPanel(ui.Column(c).Padding(theme.SpaceGroup)).Children(func() {
 })
 ```
 
-See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [theme package](../../../ui/theme) for Light, Dark, OLED Black, High Contrast, and IDE syntax palettes.
+See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui/theme` package for Light, Dark, OLED Black, High Contrast, and IDE syntax palettes.
 
 ## 2. Component Selection Decision Trees
 
@@ -96,22 +96,25 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 
 ## 4. Progressive References Map
 
+This Skill is organized in three progressive tiers so you only load what the task needs:
+
+1. **Overview (`SKILL.md`)**: Quick setup, selection decision trees, and global state/theme invariants.
+2. **Domain Patterns & Catalog Index (`references/patterns-*.md`, `references/theme-and-tokens.md`, `references/catalog-index.md`)**: Cross-component composition recipes, token contracts, and the full table of public packages, Gallery form codes, and component guide paths.
+3. **Per-Component Guides (`references/components/<slug>.md`)**: Compact, self-contained API, ownership, `Close()` lifecycle, and pitfall guides per component (for example [button](references/components/button.md), [composer](references/components/composer.md), [helptip](references/components/helptip.md)).
+
 | Guide | Covers |
 | --- | --- |
-| [references/catalog-index.md](references/catalog-index.md) | Public packages, selected exports, Gallery codes, and their source files |
+| [references/catalog-index.md](references/catalog-index.md) | Public packages, selected exports, Gallery codes, guide paths, and source paths |
 | [references/theme-and-tokens.md](references/theme-and-tokens.md) | Semantic tokens, three base modes, high contrast, floating materials, focus rings, and 6 IDE syntax palettes |
 | [references/patterns-overlays.md](references/patterns-overlays.md) | Dialogs, alert dialogs, drawers, popovers, floating panels, hover cards, menus, notifications |
 | [references/patterns-forms.md](references/patterns-forms.md) | Buttons, inputs, pickers, toggles, sliders, calendars, color/icon pickers, dropzones, settings |
 | [references/patterns-data.md](references/patterns-data.md) | Tables, tree tables, file trees, lists, reorderable lists, badges, tags, meters, charts, gauges |
 | [references/patterns-code-and-ai.md](references/patterns-code-and-ai.md) | Code blocks/editors, diffs, annotations, Markdown, composers, tool calls, working bars, quota pools |
 
-> **Live GoDoc lookup**: From the root of a Mila UI checkout matching the application’s dependency version, run `go run ./cmd/mila-ui-mcp` (configured as the `mila-ui-mcp` MCP server) to inspect live package exports, struct fields, and doc comments directly from `ui/*`.
+> **Live MCP Lookup (`cmd/mila-ui-mcp`)**: From a matching Mila UI checkout, run `go run ./cmd/mila-ui-mcp` (configured as the `mila-ui-mcp` MCP server) as a live equivalent to these files:
 
-Use `search_components` to find a form by name, package, topic or copied
-Gallery link. Pass its code to `get_component_example` for the Gallery route,
-copyable Go fragments and source locations. Open `source_path` for the registered
-Gallery file or use `sources` for exact lines. A composition can have an empty
-`package` and `examples` list. Its `controls` identify public calls found in the
-rendering code. Pick a control and pass its package target (for example,
-`ui/button`) to `get_component_api` for GoDoc and `get_component_example`
-for usage from the checkout.
+- `search_components`: Find Gallery forms by name, package, topic, guide slug, or copied Gallery link.
+- `get_component_guide`: Read the full English component guide(s) directly from `references/components/<slug>.md` by form code (`Button-19`), stable form ID (`button-hold-archive`), guide slug (`button`), or public package (`ui/button`, `ui/surface`).
+- `get_component_api`: Read live package GoDoc, exported declarations, methods, and constants directly from `ui/*`.
+- `get_component_example`: Read Gallery routes, copyable Go snippets, source locations, and discovery `guide_paths` for a form code, topic, or public package (compositions may have empty `package` and `examples`; inspect `controls` and query each package with `get_component_api` / `get_component_guide`).
+- `list_theme_tokens`: Read semantic token contracts, appearance options, and built-in syntax styles.

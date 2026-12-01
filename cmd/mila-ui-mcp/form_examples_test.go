@@ -53,26 +53,20 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 	}
 }
 
-func TestFormExamplesIncludeTheCompletePrograms(t *testing.T) {
+func TestFormExamplesReturnSingleUsageSnippet(t *testing.T) {
 	source := checkout(t)
-	for _, tc := range []struct{ code, filename, fragment string }{
-		{"Select-02", "searchable-select", "Query: &model.Query"},
-		{"CodeEditor-08", "code-completions", "view.OnCompletion"},
+	for _, tc := range []struct{ code, fragment string }{
+		{"Select-02", "Query: &model.Query"},
+		{"CodeEditor-08", "view.OnCompletion"},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
-			data, err := fs.ReadFile(source, "internal/gallery/examples/"+tc.filename+"/main.go")
-			if err != nil {
-				t.Fatal(err)
-			}
 			var got componentExample
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, tc.code), &got)
-			if !slices.Contains(got.Examples, string(data)) {
-				t.Fatal("MCP did not return the complete program as copied by Gallery")
+			if len(got.Examples) != 1 {
+				t.Fatalf("got %d examples, want 1 clean usage snippet: %+v", len(got.Examples), got.Examples)
 			}
-			if !slices.ContainsFunc(got.Examples, func(example string) bool {
-				return !strings.HasPrefix(example, "package ") && strings.Contains(example, tc.fragment)
-			}) {
-				t.Fatal("the settings-aware usage fragment is missing")
+			if strings.HasPrefix(got.Examples[0], "package ") || !strings.Contains(got.Examples[0], tc.fragment) {
+				t.Fatalf("unexpected usage snippet for %s: %s", tc.code, got.Examples[0])
 			}
 		})
 	}
@@ -166,7 +160,7 @@ func TestFormSourcesSurviveUnavailableAsset(t *testing.T) {
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			f.readUsage(&gallerySource{}, nil, publicPackages{}, readExampleAsset(tc.source).decode())
-			got := f.example(publicPackages{})
+			got := f.example(publicPackages{}, guideCatalog{})
 			if got.AssetStatus != tc.status || len(got.Examples) != 0 || !slices.Equal(got.Sources, f.sources) {
 				t.Fatalf("unexpected fallback: %+v", got)
 			}

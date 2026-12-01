@@ -1,6 +1,6 @@
 # Code, Diffs & AI Workbench Patterns
 
-Package sources include [codeblock](../../../../ui/codeblock), [codeeditor](../../../../ui/codeeditor), [diffviewer](../../../../ui/diffviewer), [textdiff](../../../../ui/textdiff), [annotation](../../../../ui/annotation), [inlineedit](../../../../ui/inlineedit), [markdown](../../../../ui/markdown), [composer](../../../../ui/composer), [card](../../../../ui/card), [working](../../../../ui/working), [meter](../../../../ui/meter), [quotapool](../../../../ui/quotapool), [split](../../../../ui/split).
+Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `ui/inlineedit`, `ui/markdown`, `ui/composer` ([composer](components/composer.md)), `ui/card`, `ui/working`, `ui/meter`, `ui/quotapool`, and `ui/split`.
 
 ## 1. Code, Diff & Document Primitives
 
@@ -82,7 +82,7 @@ composer.Composer(c, &w.composerState, composer.Options{
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`ui/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
-  - `split.WorkbenchLayout` / `ShellLayout` (`ShellLayout-01`): multi-pane **Workbench & Scenarios** layout; key before construction and allocate bounded height or `Grow(1)`. See the [Thread Info implementation](../../../../internal/gallery/threadinfo.go) (`ThreadInfo-01`) for composing session metadata, collaboration trees, git commits, and artifacts.
+  - `split.WorkbenchLayout` / `ShellLayout` (`ShellLayout-01`): multi-pane **Workbench & Scenarios** layout; key before construction and allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
   - `commandpalette.Palette` (`CommandPalette-01`) hands off workspace text queries to `searchresults.Panel` (`SearchResults-01`).
 
 ## 3. Common Anti-Patterns

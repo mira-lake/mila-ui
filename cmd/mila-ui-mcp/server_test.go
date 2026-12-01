@@ -131,7 +131,7 @@ func TestStdioProtocol(t *testing.T) {
 					t.Errorf("invalid schema for %s: %v", tool.Name, tool.InputSchema)
 				}
 			}
-			want := []string{"search_components", "get_component_api", "get_component_example", "list_theme_tokens"}
+			want := []string{"search_components", "get_component_guide", "get_component_api", "get_component_example", "list_theme_tokens"}
 			if !slices.Equal(names, want) {
 				t.Errorf("tools = %v, want %v", names, want)
 			}
@@ -159,6 +159,10 @@ func TestToolArguments(t *testing.T) {
 		{"search_components", `{"query":"button","limit":1.5}`},
 		{"search_components", `{"query":"button","limit":null}`},
 		{"search_components", `{"query":"button","sort":true}`},
+		{"get_component_guide", "{}"},
+		{"get_component_guide", `{"target":""}`},
+		{"get_component_guide", `{"target":"   "}`},
+		{"get_component_guide", `{"target":"button","extra":true}`},
 		{"get_component_api", `{"pkg":"ui/../internal"}`},
 		{"get_component_api", `{"pkg":"/ui/button"}`},
 		{"get_component_api", "{}"},
@@ -181,25 +185,25 @@ func TestSearchComponents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ query, group, code, pkg, topic string }{
-		{"button-01", "", "Button-01", "ui/button", "button"},
-		{"Text Button", "Basic Controls", "Button-01", "ui/button", "button"},
-		{"文字按钮", "基础控件", "Button-01", "ui/button", "button"},
-		{"Toolbar & Model Selector", "AI Components", "Composer-04", "ui/composer", "composer"},
-		{"Calendar-01", "Specialized", "Calendar-01", "ui/calendar", "calendar"},
-		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation"},
-		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar"},
-		{"Connected Sidebar with Leading Icons", "Basic Controls", "Sidebar-09", "ui/sidebar", "sidebar"},
-		{"带前置图标与树线的侧边栏", "基础控件", "Sidebar-09", "ui/sidebar", "sidebar"},
-		{"selectable rich paragraphs", "", "TextAnnotation-04", "ui/annotation", "text-annotation"},
-		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap"},
-		{"thread-info", "", "ThreadInfo-01", "", "thread-info"},
-		{"Inspect thread context", "", "ThreadInfo-01", "", "thread-info"},
+	for _, tc := range []struct{ query, group, code, pkg, topic, guide string }{
+		{"button-01", "", "Button-01", "ui/button", "button", "button"},
+		{"Text Button", "Basic Controls", "Button-01", "ui/button", "button", "button"},
+		{"文字按钮", "基础控件", "Button-01", "ui/button", "button", "button"},
+		{"Toolbar & Model Selector", "AI Components", "Composer-04", "ui/composer", "composer", "composer"},
+		{"Calendar-01", "Specialized", "Calendar-01", "ui/calendar", "calendar", "calendar"},
+		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation", "project-navigation"},
+		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
+		{"Connected Sidebar with Leading Icons", "Basic Controls", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
+		{"带前置图标与树线的侧边栏", "基础控件", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
+		{"selectable rich paragraphs", "", "TextAnnotation-04", "ui/annotation", "text-annotation", "annotation"},
+		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap", "heatmap"},
+		{"thread-info", "", "ThreadInfo-01", "", "thread-info", "thread-info"},
+		{"Inspect thread context", "", "ThreadInfo-01", "", "thread-info", "thread-info"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			hits := catalog.search(searchArguments{Query: tc.query, Group: tc.group, Limit: 1})
-			if len(hits) != 1 || hits[0].Code != tc.code || hits[0].Package != tc.pkg || hits[0].Topic != tc.topic {
-				t.Fatalf("search results = %+v, want %s in %s", hits, tc.code, tc.topic)
+			if len(hits) != 1 || hits[0].Code != tc.code || hits[0].Package != tc.pkg || hits[0].Topic != tc.topic || hits[0].Guide != tc.guide {
+				t.Fatalf("search results = %+v, want %s in %s (guide %s)", hits, tc.code, tc.topic, tc.guide)
 			}
 			hit := hits[0]
 			if info, err := fs.Stat(source, hit.DocPath); err != nil || info.IsDir() {
@@ -363,8 +367,9 @@ func TestComponentExamples(t *testing.T) {
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, target), &got)
 			if got.DocPath != "ui/button/doc.go" || !strings.Contains(got.Overview, "provides native action buttons") || len(got.Examples) < 2 ||
 				got.Code != "" || len(got.Sources) == 0 ||
+				!slices.Equal(got.GuidePaths, []string{"references/components/button.md"}) ||
 				!strings.Contains(strings.Join(got.Examples, "\n"), "button.Button(") {
-				t.Errorf("example result: path=%s, overview=%q, examples=%d", got.DocPath, got.Overview, len(got.Examples))
+				t.Errorf("example result: path=%s, guides=%v, overview=%q, examples=%d", got.DocPath, got.GuidePaths, got.Overview, len(got.Examples))
 			}
 		})
 	}
@@ -377,11 +382,21 @@ func TestComponentExamples(t *testing.T) {
 func TestExamplesPreserveWholeCodeAndBoundOverview(t *testing.T) {
 	purpose := strings.Repeat("漢", maxExampleOverview)
 	first := strings.Repeat("界", maxExampleBytes/3)
-	f := form{purpose: purpose, examples: []usageExample{{code: first}, {code: "next()"}}}
-	got := f.example(publicPackages{})
-	if !got.Truncated || !slices.Equal(got.Examples, []string{first}) || len(got.Overview) > maxExampleOverview ||
-		!utf8.ValidString(got.Overview) {
-		t.Errorf("overview bytes=%d, examples=%d, truncated=%v", len(got.Overview), len(got.Examples), got.Truncated)
+	f := form{Guide: "sample", purpose: purpose, examples: []usageExample{{code: first}, {code: "next()"}}}
+	guides := guideCatalog{
+		bySlug: map[string]guideRecord{
+			"sample": {doc: componentGuide{
+				Slug:     "sample",
+				Path:     "references/components/sample.md",
+				Markdown: strings.Repeat("guide body ", 2000),
+			}},
+		},
+	}
+	got := f.example(publicPackages{}, guides)
+	if !got.Truncated || !slices.Equal(got.Examples, []string{first}) ||
+		!slices.Equal(got.GuidePaths, []string{"references/components/sample.md"}) ||
+		len(got.Overview) > maxExampleOverview || !utf8.ValidString(got.Overview) {
+		t.Errorf("overview bytes=%d, examples=%d, guides=%v, truncated=%v", len(got.Overview), len(got.Examples), got.GuidePaths, got.Truncated)
 	}
 }
 

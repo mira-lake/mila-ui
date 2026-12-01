@@ -15,6 +15,7 @@ type form struct {
 	Module      string   `json:"module"`
 	Package     string   `json:"package"`
 	Topic       string   `json:"topic"`
+	Guide       string   `json:"guide"`
 	DocPath     string   `json:"doc_path"`
 	SourcePath  string   `json:"source_path"`
 	Controls    []string `json:"controls,omitempty"`
@@ -40,6 +41,7 @@ type componentCatalog struct {
 	packages    publicPackages
 	aliases     map[string][]string
 	assetStatus string
+	guides      guideCatalog
 	byCode      map[string]form
 	byID        map[string]string
 	byPage      map[int]string
@@ -77,6 +79,7 @@ func (in catalogInputs) build() (componentCatalog, error) {
 	}
 	catalog := componentCatalog{
 		modules: modules, packages: packages, aliases: aliases, assetStatus: asset.status,
+		guides: buildGuideCatalog(in.guides, modules),
 		byCode: make(map[string]form, len(registrations)),
 		byID:   make(map[string]string, len(registrations)),
 		byPage: make(map[int]string, len(registrations)),
@@ -126,10 +129,13 @@ func (g *gallerySource) registrations() (map[string]bindings, error) {
 				row["Name"] = short
 			}
 		}
-		for _, field := range []string{"Code", "EnglishName", "Name", "Topic", "sourceFile"} {
+		for _, field := range []string{"Code", "EnglishName", "Name", "Topic", "Guide", "sourceFile"} {
 			if asString(row[field]) == "" {
 				return nil, fmt.Errorf("catalogEntries registration %d (%s): cannot resolve %s", len(rows)+1, asString(row["Code"]), field)
 			}
+		}
+		if guide := asString(row["Guide"]); !guideSlugPattern.MatchString(guide) {
+			return nil, fmt.Errorf("catalogEntries registration %d (%s): invalid Guide %q", len(rows)+1, asString(row["Code"]), guide)
 		}
 		code := asString(row["Code"])
 		key := strings.ToLower(code)
@@ -191,7 +197,7 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 			localeKey := "catalog_" + strings.ReplaceAll(id, "-", "_") + "_purpose"
 			f := form{
 				Code: code, EnglishName: asString(row["EnglishName"]), Group: englishGroup, Module: englishName,
-				Topic: asString(row["Topic"]), name: asString(row["Name"]), id: id,
+				Topic: asString(row["Topic"]), Guide: asString(row["Guide"]), name: asString(row["Name"]), id: id,
 				groupLocal: group, moduleLocal: name, slug: slug, page: page, hasPage: hasPage,
 				purpose: g.en[localeKey], purposeLocal: g.zh[localeKey], sources: sources,
 			}

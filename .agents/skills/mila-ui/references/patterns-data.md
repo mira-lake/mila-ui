@@ -1,6 +1,6 @@
 # Lists, Trees, Tables, Badges, Meters & Data Visualization Patterns
 
-Package sources include [list](../../../../ui/list), [reorderlist](../../../../ui/reorderlist), [table](../../../../ui/table), [treetable](../../../../ui/treetable), [filetree](../../../../ui/filetree), [descriptions](../../../../ui/descriptions), [badge](../../../../ui/badge), [tag](../../../../ui/tag), [meter](../../../../ui/meter), [status](../../../../ui/status), [machineview](../../../../ui/machineview), [chart](../../../../ui/chart), [gauge](../../../../ui/gauge), [timer](../../../../ui/timer), [skeleton](../../../../ui/skeleton), [spinner](../../../../ui/spinner), [progressring](../../../../ui/progressring), [scrollprogress](../../../../ui/scrollprogress).
+Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`, `ui/filetree`, `ui/descriptions`, `ui/badge`, `ui/tag`, `ui/meter`, `ui/status`, `ui/machineview`, `ui/chart`, `ui/gauge`, `ui/timer`, `ui/skeleton`, `ui/spinner`, `ui/progressring`, and `ui/scrollprogress`.
 
 ## 1. Choosing Collection & Status Primitives
 

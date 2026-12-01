@@ -47,7 +47,7 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 			summary := strings.Join([]string{f.purpose, f.purposeLocal, catalog.packages.byPath[f.Package].summary, strings.Join(f.Controls, " "), strings.Join(f.usedPackages, " ")}, " ")
 			cols := []string{
 				f.Code, f.EnglishName, f.name, f.Module, f.moduleLocal, f.slug,
-				f.Package, strings.TrimPrefix(f.Package, "ui/"), f.Group, f.groupLocal, f.Topic, summary,
+				f.Package, strings.TrimPrefix(f.Package, "ui/"), f.Group, f.groupLocal, f.Topic, f.Guide, summary,
 			}
 			for i, col := range cols {
 				cols[i] = strings.ToLower(col)

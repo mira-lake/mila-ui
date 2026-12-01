@@ -44,6 +44,8 @@ var toolDefinitions = []toolDefinition{
 			"group": stringProperty("Exact English or Chinese Gallery group name."),
 			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 15},
 		}, "query")},
+	{"get_component_guide", "Read the English component usage guide(s) for a Gallery form code, stable form ID, guide slug, or public Go package.", objectSchema(
+		map[string]any{"target": stringProperty("Gallery form code, stable form ID, guide slug, or public package such as ui/button.")}, "target")},
 	{"get_component_api", "Read the current package documentation and exported Go declarations, including methods and constants.", objectSchema(
 		map[string]any{"pkg": stringProperty("Public package, for example ui/button or button.")}, "pkg")},
 	{"get_component_example", "Read Gallery Go examples and source locations by form code or topic, or find examples using a public Go package.", objectSchema(
@@ -216,6 +218,21 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 		var catalog *componentCatalog
 		if catalog, err = s.catalog.read(s.source); err == nil {
 			result = catalog.search(args)
+		}
+	case "get_component_guide":
+		var args struct {
+			Target string `json:"target"`
+		}
+		if err := decodeObject(raw, &args, true); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		target := strings.TrimSpace(args.Target)
+		if target == "" {
+			return nil, invalidParams("target must be non-empty")
+		}
+		var catalog *componentCatalog
+		if catalog, err = s.catalog.read(s.source); err == nil {
+			result, err = catalog.guide(target)
 		}
 	case "get_component_api":
 		var args struct {

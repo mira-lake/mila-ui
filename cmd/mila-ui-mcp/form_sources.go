@@ -42,14 +42,14 @@ func (g *gallerySource) formSources(registration ast.Expr, fields bindings) []so
 			add("factory", id.Name, g.funcs[id.Name])
 		}
 	}
-	for _, field := range []struct{ name, kind string }{{"render", "render"}, {"sections", "detail"}} {
+	for _, field := range []struct{ name, kind string }{{"render", "render"}, {"sections", "detail"}, {"readingSections", "detail"}} {
 		if expr, ok := fields[field.name].(ast.Expr); ok {
 			add(field.kind, "", expr)
 		}
 	}
 	// Inline render callbacks sometimes live directly in the registration.
 	// Include their named composition entrypoints when they cross files.
-	for _, node := range []ast.Node{factory, fieldExpr(fields, "render"), fieldExpr(fields, "sections")} {
+	for _, node := range []ast.Node{factory, fieldExpr(fields, "render"), fieldExpr(fields, "sections"), fieldExpr(fields, "readingSections")} {
 		if node == nil {
 			continue
 		}

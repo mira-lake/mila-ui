@@ -21,7 +21,8 @@ func TestPublicDocumentationTree(t *testing.T) {
 	}
 	missing := map[string]bool{"docs/README.md": true, "licenses/README.md": true}
 	for _, rel := range files {
-		if rel != "docs" && rel != "licenses" && !strings.HasPrefix(rel, "docs/") && !strings.HasPrefix(rel, "licenses/") {
+		inSkill := strings.HasPrefix(rel, skillDirectory+"/")
+		if rel != "docs" && rel != "licenses" && !strings.HasPrefix(rel, "docs/") && !strings.HasPrefix(rel, "licenses/") && !inSkill {
 			continue
 		}
 		path := filepath.Join(root, filepath.FromSlash(rel))
@@ -48,7 +49,7 @@ func TestPublicDocumentationTree(t *testing.T) {
 		if homePath.Match(data) {
 			t.Errorf("%s contains a local home directory", rel)
 		}
-		if strings.HasPrefix(rel, "docs/") {
+		if strings.HasPrefix(rel, "docs/") || inSkill {
 			for _, raw := range documentURL.FindAllString(string(data), -1) {
 				if !publicDocumentURL(rel, raw) {
 					t.Errorf("%s: external link %q needs a documented API use", rel, raw)

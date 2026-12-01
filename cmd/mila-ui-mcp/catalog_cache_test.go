@@ -13,7 +13,7 @@ func sampleCatalog() fstest.MapFS {
 import "strings"
 
 var catalogEntries = organizeCatalog([]CatalogEntry{
-	{Code: "Sample-01", EnglishName: "Sample", Name: "Sample", Topic: "sample",
+	{Code: "Sample-01", EnglishName: "Sample", Name: "Sample", Topic: "sample", Guide: "sample",
 		ID: "sample", Index: 4, sourceFile: "catalog.go"},
 })
 var browserGroups = []string{"Controls"}
@@ -23,6 +23,9 @@ var catalogModules = []catalogModule{{"Controls", "Samples", "samples", strings.
 		"internal/gallery/locales/zh-Hans.json": {Data: []byte(`{"catalog_sample_name":"样本"}`)},
 		"internal/gallery/locales/en.json":      {Data: []byte(`{"catalog_sample_purpose":"First"}`)},
 		galleryExamplesPath:                     {Data: []byte(`{"Sample-01":["one()"]}`)},
+		componentGuidesDir + "/sample.md": {Data: []byte(
+			"---\npackages: [\"ui/sample\"]\n---\n\n# Sample (`ui/sample`)\n\nInitial guide body.\n",
+		)},
 	}
 }
 
@@ -96,5 +99,18 @@ func TestCatalogCacheReusesOneBuildPerSession(t *testing.T) {
 	}
 	source.MapFS["internal/gallery/catalog.go"] = source.MapFS["internal/gallery/moved.go"]
 	delete(source.MapFS, "internal/gallery/moved.go")
-	read(&a)
+	first = read(&a)
+
+	// Editing only a Markdown guide file invalidates the cached catalog immediately.
+	source.MapFS[componentGuidesDir+"/sample.md"].Data = []byte(
+		"---\npackages: [\"ui/sample\"]\n---\n\n# Sample (`ui/sample`)\n\nUpdated guide body.\n",
+	)
+	updated := read(&a)
+	if updated == first {
+		t.Fatal("editing a guide markdown file did not invalidate the catalog cache")
+	}
+	doc, ok := updated.guides.valid("sample")
+	if !ok || doc.Markdown != "# Sample (`ui/sample`)\n\nUpdated guide body." {
+		t.Fatalf("updated guide = %+v (ok=%v)", doc, ok)
+	}
 }

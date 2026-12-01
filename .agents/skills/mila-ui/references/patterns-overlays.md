@@ -1,6 +1,6 @@
 # Overlay & Popup Patterns
 
-Package sources include [surface](../../../../ui/surface), [floatingpanel](../../../../ui/floatingpanel), [hovercard](../../../../ui/hovercard), [menu](../../../../ui/menu), [notification](../../../../ui/notification), [notificationcenter](../../../../ui/notificationcenter).
+Packages covered include `ui/surface`, `ui/floatingpanel`, `ui/hovercard`, `ui/helptip` ([helptip](components/helptip.md)), `ui/menu`, `ui/notification`, and `ui/notificationcenter`.
 
 ## 1. Choosing the Right Overlay
 

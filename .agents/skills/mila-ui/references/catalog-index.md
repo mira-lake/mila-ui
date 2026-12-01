@@ -4,96 +4,96 @@
 
 ## Public packages (88)
 
-| Import path | Package summary | Selected public API | Package sources |
-| --- | --- | --- | --- |
-| `ui/actioncluster` | Provides a floating circular trigger that expands into a compact cluster of secondary icon actions with continuous liquid metaball adhesion. | `Options`, `Cluster` | [doc.go](../../../../ui/actioncluster/doc.go) |
-| `ui/annotation` | Provides version-bound text annotations, selectable rich paragraphs and a feedback list. | `State`, `NewDocument`, `Reader`, `Review`, `ReaderOptions`, `ReviewOptions` | [doc.go](../../../../ui/annotation/doc.go) |
-| `ui/badge` | Provides numeric count badges, overflow indicators, and status dot overlays. | `Badge`, `Options`, `AccessibleSummary`, `BadgeBox`, `PresenceAvatar`, `PresenceAvatarOptions`, `PresenceText`, `StatusBadge` | [doc.go](../../../../ui/badge/doc.go) |
-| `ui/breadcrumb` | Provides hierarchical path navigation trails with overflow menus and custom separators. | `Breadcrumb`, `Options` | [doc.go](../../../../ui/breadcrumb/doc.go) |
-| `ui/button` | Provides native action buttons, split/dropdown triggers, send and stop actions, hold-to-confirm, slide-to-confirm and undo buttons, copy actions, pixel-field actions, action rows. | `Button`, `Options`, `Style`, `ActionGroup`, `CopyButton`, `ExpandingIconButton`, `CopyButtonOptions`, `HoldButtonOptions` | [doc.go](../../../../ui/button/doc.go) |
-| `ui/calendar` | Provides single-date, multi-date, and date-range calendars, popover date pickers, and cylindrical date-time reels. | `Calendar`, `Options`, `State`, `DatePicker`, `DateRangePicker`, `DateReel`, `DateFieldState`, `DatePickerOptions` | [doc.go](../../../../ui/calendar/doc.go) |
-| `ui/card` | Provides collapsible disclosure cards and flat sections with preserved body state. | `ExpandableCard`, `Recap`, `ToolCall`, `ExpandableCardOptions`, `OverviewStyle`, `ToolCallHeader`, `ToolGroup`, `ToolIconTint` | [doc.go](../../../../ui/card/doc.go) |
-| `ui/chart` | Provides interactive line, area, bar, pie/donut, and compact sparkline charts. | `AreaChart`, `BarChart`, `LineChart`, `AreaChartOptions`, `AreaChartState`, `PieChart`, `Sparkline`, `BarChartOptions` | [doc.go](../../../../ui/chart/doc.go) |
-| `ui/checkbox` | Provides individual checkboxes, descriptive choice rows, select-all groups, and hierarchical checkbox trees. | `Checkbox`, `Options`, `CheckboxGroup`, `CheckboxState`, `IconCheckbox`, `CheckboxGroupOptions`, `IconCheckboxOptions`, `StateColors` | [doc.go](../../../../ui/checkbox/doc.go) |
-| `ui/checkboxcard` | Provides independent native checkbox choices in structured cards. | `CheckboxCards`, `Options` | [doc.go](../../../../ui/checkboxcard/doc.go) |
-| `ui/checklist` | Presents caller-owned task lists and external AI plan popovers with explicit completion counts. | `TaskChecklist`, `TodoList`, `TodoPopover`, `TaskChecklistOptions`, `TodoOptions`, `TodoRail`, `TodoState` | [doc.go](../../../../ui/checklist/doc.go) |
-| `ui/codeblock` | Provides syntax-highlighted read-only code blocks with line numbers, search, and copy controls. | `CodeBlock`, `Options`, `State`, `AppearanceState`, `CodeStyle`, `ApplyFace`, `CodeStyles`, `CodeTheme` | [doc.go](../../../../ui/codeblock/doc.go) |
-| `ui/codeeditor` | Provides editable code views, completion hooks, and versioned document read/save state. | `CodeEditor`, `Options`, `NewFileDocument` | [doc.go](../../../../ui/codeeditor/doc.go) |
-| `ui/colorpicker` | Builds an anchored color well and floating spectrum editor operating in 8-bit sRGB (ui.Color.SRGB), with continuous HSV manipulation. | `ColorPicker`, `Options`, `State`, `Contrast`, `FormatColor`, `ParseColor` | [doc.go](../../../../ui/colorpicker/doc.go) |
-| `ui/commandpalette` | Provides a grouped, searchable native command dialog. | `Options`, `State`, `Palette` | [doc.go](../../../../ui/commandpalette/doc.go) |
-| `ui/compare` | Provides horizontal before/after viewport comparison and automated curtain-wipe transitions for static media and live interactive UI. | `Compare`, `Options`, `Wipe`, `WipeOptions` | [doc.go](../../../../ui/compare/doc.go) |
-| `ui/composer` | Provides a native AI message composer shell with multiline editing, four-symbol trigger completion ('@', '#', '$', '/'), inline variant selection, native TextRanges highlighting. | `Composer`, `Options`, `State`, `NewState`, `CodexLevelRenderer`, `DraftBoxShortcutRows`, `ExecutionPanel`, `AttachmentOptions` | [doc.go](../../../../ui/composer/doc.go) |
-| `ui/descriptions` | Provides structured key-value metadata lists and responsive summary grids. | `Descriptions`, `Options`, `PathValue`, `PathValueOptions` | [doc.go](../../../../ui/descriptions/doc.go) |
-| `ui/diffviewer` | Provides standalone change statistics, turn change summary cards, and split and unified diff viewers with intraline highlights, hunk actions, and review annotations. | `DiffViewer`, `Options`, `DiffStats`, `TurnChanges`, `DiffStatsOptions`, `TurnChangesOptions`, `TurnChangesState` | [doc.go](../../../../ui/diffviewer/doc.go) |
-| `ui/divider` | Provides quiet horizontal section breaks with text or native content slots. | `Divider`, `Options` | [doc.go](../../../../ui/divider/doc.go) |
-| `ui/dropzone` | Renders native file drop targets, validation, and attachment lists. | `Options`, `State`, `NewState`, `NewStateWithItems`, `View`, `ClassifyFile`, `FileIcon`, `FormatFileSize` | [doc.go](../../../../ui/dropzone/doc.go) |
-| `ui/editabletext` | Provides native, object-bound ordinary text editing in place. | `Options`, `State`, `Text` | [doc.go](../../../../ui/editabletext/doc.go) |
-| `ui/enveditor` | Provides a controlled plaintext key/value editor and a deliberately literal .env interchange format. | `Options`, `State`, `Editor`, `Format`, `Parse`, `ValidName`, `Validate` | [doc.go](../../../../ui/enveditor/doc.go) |
-| `ui/expandabletext` | Presents measured plain text with a line preview and an optional disclosure. | `Options`, `Text` | [doc.go](../../../../ui/expandabletext/doc.go) |
-| `ui/filetree` | Provides virtualized workspace file trees with search, inline rename drafts, and drag-and-drop intents. | `FileTree`, `Options`, `State`, `NaturalCompareFiles`, `RetainFileNodes` | [doc.go](../../../../ui/filetree/doc.go) |
-| `ui/filter` | Expresses host-owned flat AND conditions through a finite-choice toolbar. | `Options`, `State`, `Editor`, `MenuStyle`, `Validate` | [doc.go](../../../../ui/filter/doc.go) |
-| `ui/floatingpanel` | Provides anchored, position-aware floating panels and lightweight text-editing surfaces for MyGo. | `State`, `Panel`, `TextPanel`, `Trigger`, `BackdropStyle`, `PanelOptions`, `TextPanelOptions`, `TriggerOptions` | [doc.go](../../../../ui/floatingpanel/doc.go) |
-| `ui/gauge` | Provides radial ring gauges with threshold bands and smooth value retargeting. | `Gauge`, `Options` | [doc.go](../../../../ui/gauge/doc.go) |
-| `ui/heatmap` | Provides calendar activity heatmaps with level filtering and keyboard cell inspection. | `ActivityHeatmap`, `ActivityHeatmapOptions`, `ActivityHeatmapState` | [doc.go](../../../../ui/heatmap/doc.go) |
-| `ui/helptip` | Provides compact contextual help bubbles anchored to a subtle circular help ("?") or information ("i") trigger button. | `HelpTip`, `Options`, `RenderContent` | [doc.go](../../../../ui/helptip/doc.go) |
-| `ui/hovercard` | Provides anchored read-only rich preview overlays opened by pointer hover or keyboard focus without stealing focus or hijacking trigger activation. | `HoverCard`, `Options`, `Summary`, `SummaryOptions` | [doc.go](../../../../ui/hovercard/doc.go) |
-| `ui/iconpicker` | Provides searchable, categorized selection from Mila's embedded icons. | `Options`, `State`, `NewCatalog`, `Picker`, `DefaultCatalog` | [doc.go](../../../../ui/iconpicker/doc.go), [LICENSE](../../../../ui/iconpicker/LICENSE) |
-| `ui/icons` | Provides embedded Lucide SVG glyphs, animated semantic recipes, and two-state geometric morphing icons. | `NewFileTypePalette`, `DrawFileType`, `DrawFolder`, `Morph`, `MorphOptions`, `AArrowDown`, `AArrowUp`, `ALargeSmall` | [doc.go](../../../../ui/icons/doc.go), [LICENSE](../../../../ui/icons/LICENSE) |
-| `ui/icons/brands` | Provides AI model and provider brand SVG marks for nominative identification. | `ByName`, `Claude`, `Codex`, `Gemini`, `Kimi`, `Must`, `NameOf`, `Names` | [doc.go](../../../../ui/icons/brands/doc.go), [LICENSE](../../../../ui/icons/brands/LICENSE) |
-| `ui/imageviewer` | Provides a standard single-image zoom viewer and trigger control for MyGo interfaces. | `Options`, `State`, `Thumbnail`, `Viewer`, `ThumbnailOptions` | [doc.go](../../../../ui/imageviewer/doc.go) |
-| `ui/inlineedit` | Composes native text selection, rewrite controls and prepared textdiff proposals. | `Options`, `State`, `View` | [doc.go](../../../../ui/inlineedit/doc.go) |
-| `ui/input` | Provides styled text inputs, floating-label inputs, password fields, numeric inputs, verification code cells, and form field layouts. | `Input`, `Options`, `NewCodeInput`, `ActionInput`, `CodeInput`, `DecimalInput`, `ActionInputOptions`, `CodeInputOptions` | [doc.go](../../../../ui/input/doc.go) |
-| `ui/link` | Provides keyboard-accessible inline and standalone navigation links. | `Link`, `Options`, `Navigation` | [doc.go](../../../../ui/link/doc.go) |
-| `ui/list` | Provides compact native information lists and timeline rows. | `List`, `Options`, `State`, `Row`, `RowOptions` | [doc.go](../../../../ui/list/doc.go) |
-| `ui/machineview` | Provides collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollups. | `Options`, `State`, `RollupMachine`, `Summarize`, `View` | [doc.go](../../../../ui/machineview/doc.go) |
-| `ui/markdown` | Provides streaming and static Markdown readers, media fallbacks, and verbatim raw source blocks. | `State`, `FocusRail`, `ImagePreviewSurface`, `MarkdownReader`, `FocusRailOptions`, `FocusRailState`, `MediaCard`, `RawBlock` | [doc.go](../../../../ui/markdown/doc.go) |
-| `ui/menu` | Provides dropdown menus, context menus, hold-to-confirm items, and row-owned action menus. | `Options`, `ActionMenu`, `BuildPopup`, `BuildPopupNavigation`, `ActionMenuOptions`, `ActionMenuState`, `ContextMenu`, `DropdownMenu` | [doc.go](../../../../ui/menu/doc.go) |
-| `ui/menubar` | Provides horizontal application menu bars with roving focus and nested submenus. | `MenuBar`, `Options` | [doc.go](../../../../ui/menubar/doc.go) |
-| `ui/messagenav` | Provides conversation turn, chapter and search navigation. | `Options`, `State`, `Directory`, `Navigator`, `Rail`, `DirectoryOptions`, `NavigatorOptions`, `NavigatorState` | [doc.go](../../../../ui/messagenav/doc.go) |
-| `ui/meter` | Provides capacity bars and readings, resource usage meters and token context window breakdowns. | `NewContextCapacityState`, `CapacityBar`, `CapacityReading`, `ContextCapacity`, `CapacityBarOptions`, `CapacityReadingOptions`, `ContextCapacityTrack`, `ContextCapacityWith` | [doc.go](../../../../ui/meter/doc.go) |
-| `ui/motion` | Provides window-scoped paint pacing and reduced-motion preferences. | `Adopt`, `ApplyNumeric`, `BlurOutUp`, `BlurOutUpOptions`, `NumericOptions`, `NumericText`, `PaceOf`, `PanelReveal` | [doc.go](../../../../ui/motion/doc.go) |
-| `ui/notification` | Provides non-modal window toast notifications with expanded and collapsible stack viewports. | `Options`, `State`, `NotificationViewport`, `NotificationViewportWithOptions`, `NotificationViewportOptions` | [doc.go](../../../../ui/notification/doc.go) |
-| `ui/notificationcenter` | Presents a bounded, host-owned notification inbox. | `Options`, `State`, `Center` | [doc.go](../../../../ui/notificationcenter/doc.go) |
-| `ui/pagetransition` | Provides direction-aware transitions between caller-owned pages inside a bounded region. | `Options`, `Region` | [doc.go](../../../../ui/pagetransition/doc.go) |
-| `ui/pathpicker` | Provides filesystem-agnostic directory and file path selection controls driven by asynchronous host directory loaders. | `Options`, `State`, `NewState`, `Browser`, `PathInput`, `PathPickerDialog`, `DialogOptions`, `InputOptions` | [doc.go](../../../../ui/pathpicker/doc.go) |
-| `ui/picker` | Provides single-value and multi-value option pickers with search filtering, grouping, hierarchical single selection, and tag tokens. | `MultiSelect`, `SearchSelect`, `Select`, `MultiSelectOptions`, `SearchOptions`, `TreeMultiSelect`, `TreeSelect`, `MatchOption` | [doc.go](../../../../ui/picker/doc.go) |
-| `ui/progressring` | Renders compact circular progress rings with discrete segments for small task counts and automatic fallback to a continuous arc. | `Options`, `Ring` | [doc.go](../../../../ui/progressring/doc.go) |
-| `ui/quotapool` | Provides compact subscription quota pool indicators, scrollable workbench navigation rails, and anchored multi-window detail cards for MyGo applications. | `DetailCard`, `Indicator`, `Rail`, `DetailCardOptions`, `IndicatorOptions`, `RailOptions`, `RailState` | [doc.go](../../../../ui/quotapool/doc.go) |
-| `ui/radiocard` | Provides single-choice card groups and theme appearance preset selectors. | `RadioCards`, `AppearanceCards`, `AppearanceCardsOptions`, `RadioCardsOptions` | [doc.go](../../../../ui/radiocard/doc.go) |
-| `ui/recorder` | Provides a microphone that expands into a native recording strip. | `Recorder`, `Options` | [doc.go](../../../../ui/recorder/doc.go) |
-| `ui/reorderlist` | Provides native priority-editing lists where users reorder host-owned items via a leading grip handle, optional whole-row surface. | `Options`, `State`, `Groups`, `List`, `GroupOptions`, `ApplyGroupMove`, `MoveSlice`, `MoveToGroup` | [doc.go](../../../../ui/reorderlist/doc.go) |
-| `ui/scrollprogress` | Renders minimal monochrome scroll reading progress indicators in two native forms—an edge-attached hairline Bar and a compact hollow Ring—plus a composable Scroll container… | `Bar`, `Ring`, `Scroll`, `BarOptions`, `RingOptions`, `ScrollOptions` | [doc.go](../../../../ui/scrollprogress/doc.go) |
-| `ui/searchresults` | Presents versioned text matches, selection and a host preview slot. | `Options`, `State`, `NewDocument`, `NewResult`, `FadePreview`, `Panel`, `Find` | [doc.go](../../../../ui/searchresults/doc.go) |
-| `ui/segmented` | Provides single-selection segmented mode controls with keyboard radio navigation. | `Segmented`, `Options`, `StyleChoice` | [doc.go](../../../../ui/segmented/doc.go) |
-| `ui/selectionbar` | Provides a contextual bulk-action bar for a host-owned selection. | `Options`, `Bar` | [doc.go](../../../../ui/selectionbar/doc.go) |
-| `ui/settings` | Provides composable native primitives for structured settings pages: page headers, optional in-page secondary navigation (horizontal tabs or a vertical sub-rail). | `Block`, `DisclosureRow`, `Nested`, `BlockOptions`, `DisclosureRowOptions`, `Page`, `PageHeader`, `PinnedStage` | [doc.go](../../../../ui/settings/doc.go) |
-| `ui/shortcut` | Provides keyboard shortcut keycap displays, chord normalization, and capture-scoped shortcut recorders for MyGo. | `NewChord`, `ConflictBanner`, `Kbd`, `Keys`, `KbdOptions`, `KeysOptions`, `Recorder`, `EventChord` | [doc.go](../../../../ui/shortcut/doc.go) |
-| `ui/sidebar` | Provides grouped and connected navigation trees and collapsible icon rails. | `Sidebar`, `Options`, `RowAction`, `SessionHoverCard`, `SessionHoverCardContent`, `SessionHoverCardOptions`, `WorkspaceJumpOptions`, `StyleNavigationRow` | [doc.go](../../../../ui/sidebar/doc.go) |
-| `ui/skeleton` | Provides decorative loading placeholders and named loading groups for MyGo. | `Style`, `Block`, `Circle`, `Group`, `BlockOptions`, `ParagraphOptions`, `Paragraph` | [doc.go](../../../../ui/skeleton/doc.go) |
-| `ui/slider` | Provides continuous, stepped, range, elastic, and numeric-input synchronized sliders. | `Slider`, `Options`, `BasicReasoningSlider`, `ElasticSlider`, `RangeSlider`, `BasicReasoningSliderOptions`, `ElasticSliderOptions`, `ReasoningSlider` | [doc.go](../../../../ui/slider/doc.go) |
-| `ui/speechbubble` | Provides message surfaces with complete-content disclosure, compact attachment cards, aligned metadata and caller-owned actions for MyGo. | `Options`, `Attachment`, `Bubble`, `AttachmentOptions` | [doc.go](../../../../ui/speechbubble/doc.go) |
-| `ui/spinner` | Draws compact indeterminate arc lights with a trailing glow. | `Spinner`, `Options` | [doc.go](../../../../ui/spinner/doc.go) |
-| `ui/split` | Provides resizable two-pane splits, three-pane workbench layouts, and multi-region application shells. | `Options`, `ShellLayout`, `SplitLayout`, `WorkbenchLayout`, `ShellLayoutOptions`, `WorkbenchLayoutOptions` | [doc.go](../../../../ui/split/doc.go) |
-| `ui/spoiler` | Provides native click-to-reveal text with grain and veil covers. | `Options`, `State`, `Text` | [doc.go](../../../../ui/spoiler/doc.go) |
-| `ui/status` | Provides task status indicators, session state badges, service status history bars, save feedback, and versioned preference field state. | `State`, `Bar`, `BarLegend`, `CompositionBar`, `BarLegendOptions`, `BarOptions`, `CompositionTrack`, `DefaultBarStatuses` | [doc.go](../../../../ui/status/doc.go) |
-| `ui/stepper` | Provides horizontal, vertical, dot, and interactive step progress indicators. | `Stepper`, `Options`, `State`, `Style` | [doc.go](../../../../ui/stepper/doc.go) |
-| `ui/surface` | Provides modal dialogs, anchored popovers, floating panels, and shared card surfaces. | `Surface`, `Options`, `AlertDialog`, `Card`, `Dialog`, `DialogOptions`, `DrawerOptions`, `Drawer` | [doc.go](../../../../ui/surface/doc.go) |
-| `ui/table` | Provides virtualized sortable data tables with retained column visibility layouts, query toolbars, and bounded paginators. | `Table`, `Options`, `ApplyStyle`, `CollectionNotice`, `EmptyState`, `PageNavOptions`, `PageOptions`, `PageNav` | [doc.go](../../../../ui/table/doc.go) |
-| `ui/tableofcontents` | Provides measured hierarchical document navigation. | `Options`, `State`, `Navigation`, `Progress` | [doc.go](../../../../ui/tableofcontents/doc.go) |
-| `ui/tabs` | Provides horizontal, scrollable, and optionally reorderable tab bars with keyboard navigation and tab closing. | `Tabs`, `Options` | [doc.go](../../../../ui/tabs/doc.go) |
-| `ui/tag` | Provides compact status and category tags, link tags, checkable filter pills, host-removable tokens, and dual-zone animated transfer tags. | `Tag`, `Options`, `AnimatedTags`, `CheckableTag`, `LinkTag`, `AnimatedTagsOptions`, `LinkTagOptions` | [doc.go](../../../../ui/tag/doc.go) |
-| `ui/taginput` | Provides native free-text tags with optional local completion. | `Options`, `State`, `Input` | [doc.go](../../../../ui/taginput/doc.go) |
-| `ui/taskcard` | Presents one delegated task attempt in a conversation. | `Options`, `State`, `Card` | [doc.go](../../../../ui/taskcard/doc.go) |
-| `ui/taskmonitor` | Provides background task monitoring popovers and collapsible panels for MyGo. | `Options`, `State`, `Panel`, `Popover` | [doc.go](../../../../ui/taskmonitor/doc.go) |
-| `ui/terrain` | Provides interactive 3D and top-down 7x24 hourly activity terrain visualizations. | `ActivityTerrain`, `ActivityTerrainOptions`, `ActivityTerrainState` | [doc.go](../../../../ui/terrain/doc.go) |
-| `ui/textarea` | Provides single-field multi-line text inputs with fixed or auto-growing height. | `TextArea`, `Options` | [doc.go](../../../../ui/textarea/doc.go) |
-| `ui/textdiff` | Compares plain text and renders selectable inline changes. | `Options`, `View`, `Compare` | [doc.go](../../../../ui/textdiff/doc.go) |
-| `ui/theme` | Defines color palettes, typography scales, spacing tokens, and appearance modes for Mila UI. | `Theme`, `Tokens`, `NewAppearance`, `Adopt`, `AppearanceOf`, `TokensFor`, `AppearanceOptions`, `CornerBracketState` | [doc.go](../../../../ui/theme/doc.go) |
-| `ui/timer` | Provides duration and event-time readouts and caller-controlled timer actions for MyGo. | `Timer`, `Options`, `Controls`, `RelativeTime`, `ControlOptions`, `RelativeTimeOptions`, `FormatDuration`, `FormatRelativeTime` | [doc.go](../../../../ui/timer/doc.go) |
-| `ui/toggle` | Provides binary switch controls, descriptive setting rows, and autosave preference switches. | `AutoSaveSwitch`, `Switch`, `SwitchRow`, `AutoSaveSwitchOptions`, `SwitchOptions`, `SwitchRowOptions` | [doc.go](../../../../ui/toggle/doc.go) |
-| `ui/toolbar` | Provides single-line adaptive action toolbars with deterministic overflow menus, inline switches, and badge preservation. | `Toolbar`, `Options`, `State` | [doc.go](../../../../ui/toolbar/doc.go) |
-| `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | [doc.go](../../../../ui/treetable/doc.go) |
-| `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [doc.go](../../../../ui/working/doc.go) |
+| Import path | Package summary | Selected public API | Guide | Package sources |
+| --- | --- | --- | --- | --- |
+| `ui/actioncluster` | Provides a floating circular trigger that expands into a compact cluster of secondary icon actions with continuous liquid metaball adhesion. | `Options`, `Cluster` | `components/action-cluster.md` | `ui/actioncluster/doc.go` |
+| `ui/annotation` | Provides version-bound text annotations, selectable rich paragraphs and a feedback list. | `State`, `NewDocument`, `Reader`, `Review`, `ReaderOptions`, `ReviewOptions` | `components/annotation.md` | `ui/annotation/doc.go` |
+| `ui/badge` | Provides numeric count badges, overflow indicators, and status dot overlays. | `Badge`, `Options`, `AccessibleSummary`, `BadgeBox`, `PresenceAvatar`, `PresenceAvatarOptions`, `PresenceText`, `StatusBadge` | `components/badge.md` | `ui/badge/doc.go` |
+| `ui/breadcrumb` | Provides hierarchical path navigation trails with overflow menus and custom separators. | `Breadcrumb`, `Options` | `components/breadcrumb.md` | `ui/breadcrumb/doc.go` |
+| `ui/button` | Provides native action buttons, split/dropdown triggers, send and stop actions, hold-to-confirm, slide-to-confirm and undo buttons, copy actions, pixel-field actions, action rows. | `Button`, `Options`, `Style`, `ActionGroup`, `CopyButton`, `ExpandingIconButton`, `CopyButtonOptions`, `HoldButtonOptions` | [button](components/button.md), `components/send-button.md`, `components/toggle-group.md` | `ui/button/doc.go` |
+| `ui/calendar` | Provides single-date, multi-date, and date-range calendars, popover date pickers, and cylindrical date-time reels. | `Calendar`, `Options`, `State`, `DatePicker`, `DateRangePicker`, `DateReel`, `DateFieldState`, `DatePickerOptions` | `components/calendar.md`, `components/date-reel.md` | `ui/calendar/doc.go` |
+| `ui/card` | Provides collapsible disclosure cards and flat sections with preserved body state. | `ExpandableCard`, `Recap`, `ToolCall`, `ExpandableCardOptions`, `OverviewStyle`, `ToolCallHeader`, `ToolGroup`, `ToolIconTint` | `components/expandable-card.md`, `components/tool-call.md` | `ui/card/doc.go` |
+| `ui/chart` | Provides interactive line, area, bar, pie/donut, and compact sparkline charts. | `AreaChart`, `BarChart`, `LineChart`, `AreaChartOptions`, `AreaChartState`, `PieChart`, `Sparkline`, `BarChartOptions` | `components/area-chart.md`, `components/bar-chart.md`, `components/line-chart.md`, `components/pie-chart.md`, `components/sparkline.md` | `ui/chart/doc.go` |
+| `ui/checkbox` | Provides individual checkboxes, descriptive choice rows, select-all groups, and hierarchical checkbox trees. | `Checkbox`, `Options`, `CheckboxGroup`, `CheckboxState`, `IconCheckbox`, `CheckboxGroupOptions`, `IconCheckboxOptions`, `StateColors` | `components/checkbox.md` | `ui/checkbox/doc.go` |
+| `ui/checkboxcard` | Provides independent native checkbox choices in structured cards. | `CheckboxCards`, `Options` | `components/checkbox-cards.md` | `ui/checkboxcard/doc.go` |
+| `ui/checklist` | Presents caller-owned task lists and external AI plan popovers with explicit completion counts. | `TaskChecklist`, `TodoList`, `TodoPopover`, `TaskChecklistOptions`, `TodoOptions`, `TodoRail`, `TodoState` | `components/checklist.md` | `ui/checklist/doc.go` |
+| `ui/codeblock` | Provides syntax-highlighted read-only code blocks with line numbers, search, and copy controls. | `CodeBlock`, `Options`, `State`, `AppearanceState`, `CodeStyle`, `ApplyFace`, `CodeStyles`, `CodeTheme` | `components/code-block.md` | `ui/codeblock/doc.go` |
+| `ui/codeeditor` | Provides editable code views, completion hooks, and versioned document read/save state. | `CodeEditor`, `Options`, `NewFileDocument` | `components/code-editor.md` | `ui/codeeditor/doc.go` |
+| `ui/colorpicker` | Builds an anchored color well and floating spectrum editor operating in 8-bit sRGB (ui.Color.SRGB), with continuous HSV manipulation. | `ColorPicker`, `Options`, `State`, `Contrast`, `FormatColor`, `ParseColor` | `components/color-picker.md` | `ui/colorpicker/doc.go` |
+| `ui/commandpalette` | Provides a grouped, searchable native command dialog. | `Options`, `State`, `Palette` | `components/command-palette.md` | `ui/commandpalette/doc.go` |
+| `ui/compare` | Provides horizontal before/after viewport comparison and automated curtain-wipe transitions for static media and live interactive UI. | `Compare`, `Options`, `Wipe`, `WipeOptions` | `components/compare.md` | `ui/compare/doc.go` |
+| `ui/composer` | Provides a native AI message composer shell with multiline editing, four-symbol trigger completion ('@', '#', '$', '/'), inline variant selection, native TextRanges highlighting. | `Composer`, `Options`, `State`, `NewState`, `CodexLevelRenderer`, `DraftBoxShortcutRows`, `ExecutionPanel`, `AttachmentOptions` | [composer](components/composer.md), `components/model-selector.md` | `ui/composer/doc.go` |
+| `ui/descriptions` | Provides structured key-value metadata lists and responsive summary grids. | `Descriptions`, `Options`, `PathValue`, `PathValueOptions` | `components/descriptions.md` | `ui/descriptions/doc.go` |
+| `ui/diffviewer` | Provides standalone change statistics, turn change summary cards, and split and unified diff viewers with intraline highlights, hunk actions, and review annotations. | `DiffViewer`, `Options`, `DiffStats`, `TurnChanges`, `DiffStatsOptions`, `TurnChangesOptions`, `TurnChangesState` | `components/diff-stats.md`, `components/diff-viewer.md`, `components/turn-changes.md` | `ui/diffviewer/doc.go` |
+| `ui/divider` | Provides quiet horizontal section breaks with text or native content slots. | `Divider`, `Options` | `components/divider.md` | `ui/divider/doc.go` |
+| `ui/dropzone` | Renders native file drop targets, validation, and attachment lists. | `Options`, `State`, `NewState`, `NewStateWithItems`, `View`, `ClassifyFile`, `FileIcon`, `FormatFileSize` | `components/dropzone.md` | `ui/dropzone/doc.go` |
+| `ui/editabletext` | Provides native, object-bound ordinary text editing in place. | `Options`, `State`, `Text` | `components/editable-text.md` | `ui/editabletext/doc.go` |
+| `ui/enveditor` | Provides a controlled plaintext key/value editor and a deliberately literal .env interchange format. | `Options`, `State`, `Editor`, `Format`, `Parse`, `ValidName`, `Validate` | `components/env-editor.md` | `ui/enveditor/doc.go` |
+| `ui/expandabletext` | Presents measured plain text with a line preview and an optional disclosure. | `Options`, `Text` | `components/expandable-text.md` | `ui/expandabletext/doc.go` |
+| `ui/filetree` | Provides virtualized workspace file trees with search, inline rename drafts, and drag-and-drop intents. | `FileTree`, `Options`, `State`, `NaturalCompareFiles`, `RetainFileNodes` | `components/file-tree.md` | `ui/filetree/doc.go` |
+| `ui/filter` | Expresses host-owned flat AND conditions through a finite-choice toolbar. | `Options`, `State`, `Editor`, `MenuStyle`, `Validate` | `components/filter.md` | `ui/filter/doc.go` |
+| `ui/floatingpanel` | Provides anchored, position-aware floating panels and lightweight text-editing surfaces for MyGo. | `State`, `Panel`, `TextPanel`, `Trigger`, `BackdropStyle`, `PanelOptions`, `TextPanelOptions`, `TriggerOptions` | `components/floating-panel.md` | `ui/floatingpanel/doc.go` |
+| `ui/gauge` | Provides radial ring gauges with threshold bands and smooth value retargeting. | `Gauge`, `Options` | `components/gauge.md` | `ui/gauge/doc.go` |
+| `ui/heatmap` | Provides calendar activity heatmaps with level filtering and keyboard cell inspection. | `ActivityHeatmap`, `ActivityHeatmapOptions`, `ActivityHeatmapState` | `components/heatmap.md` | `ui/heatmap/doc.go` |
+| `ui/helptip` | Provides compact contextual help bubbles anchored to a subtle circular help ("?") or information ("i") trigger button. | `HelpTip`, `Options`, `RenderContent` | [helptip](components/helptip.md) | `ui/helptip/doc.go` |
+| `ui/hovercard` | Provides anchored read-only rich preview overlays opened by pointer hover or keyboard focus without stealing focus or hijacking trigger activation. | `HoverCard`, `Options`, `Summary`, `SummaryOptions` | `components/hover-card.md` | `ui/hovercard/doc.go` |
+| `ui/iconpicker` | Provides searchable, categorized selection from Mila's embedded icons. | `Options`, `State`, `NewCatalog`, `Picker`, `DefaultCatalog` | `components/icon-picker.md` | `ui/iconpicker/doc.go`, `ui/iconpicker/LICENSE` |
+| `ui/icons` | Provides embedded Lucide SVG glyphs, animated semantic recipes, and two-state geometric morphing icons. | `NewFileTypePalette`, `DrawFileType`, `DrawFolder`, `Morph`, `MorphOptions`, `AArrowDown`, `AArrowUp`, `ALargeSmall` | — | `ui/icons/doc.go`, `ui/icons/LICENSE` |
+| `ui/icons/brands` | Provides AI model and provider brand SVG marks for nominative identification. | `ByName`, `Claude`, `Codex`, `Gemini`, `Kimi`, `Must`, `NameOf`, `Names` | — | `ui/icons/brands/doc.go`, `ui/icons/brands/LICENSE` |
+| `ui/imageviewer` | Provides a standard single-image zoom viewer and trigger control for MyGo interfaces. | `Options`, `State`, `Thumbnail`, `Viewer`, `ThumbnailOptions` | `components/image-viewer.md` | `ui/imageviewer/doc.go` |
+| `ui/inlineedit` | Composes native text selection, rewrite controls and prepared textdiff proposals. | `Options`, `State`, `View` | `components/inline-edit.md` | `ui/inlineedit/doc.go` |
+| `ui/input` | Provides styled text inputs, floating-label inputs, password fields, numeric inputs, verification code cells, and form field layouts. | `Input`, `Options`, `NewCodeInput`, `ActionInput`, `CodeInput`, `DecimalInput`, `ActionInputOptions`, `CodeInputOptions` | `components/input.md` | `ui/input/doc.go` |
+| `ui/link` | Provides keyboard-accessible inline and standalone navigation links. | `Link`, `Options`, `Navigation` | `components/link.md` | `ui/link/doc.go` |
+| `ui/list` | Provides compact native information lists and timeline rows. | `List`, `Options`, `State`, `Row`, `RowOptions` | `components/list.md` | `ui/list/doc.go` |
+| `ui/machineview` | Provides collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollups. | `Options`, `State`, `RollupMachine`, `Summarize`, `View` | `components/machine-view.md` | `ui/machineview/doc.go` |
+| `ui/markdown` | Provides streaming and static Markdown readers, media fallbacks, and verbatim raw source blocks. | `State`, `FocusRail`, `ImagePreviewSurface`, `MarkdownReader`, `FocusRailOptions`, `FocusRailState`, `MediaCard`, `RawBlock` | `components/markdown.md` | `ui/markdown/doc.go` |
+| `ui/menu` | Provides dropdown menus, context menus, hold-to-confirm items, and row-owned action menus. | `Options`, `ActionMenu`, `BuildPopup`, `BuildPopupNavigation`, `ActionMenuOptions`, `ActionMenuState`, `ContextMenu`, `DropdownMenu` | `components/menu.md` | `ui/menu/doc.go` |
+| `ui/menubar` | Provides horizontal application menu bars with roving focus and nested submenus. | `MenuBar`, `Options` | `components/menubar.md` | `ui/menubar/doc.go` |
+| `ui/messagenav` | Provides conversation turn, chapter and search navigation. | `Options`, `State`, `Directory`, `Navigator`, `Rail`, `DirectoryOptions`, `NavigatorOptions`, `NavigatorState` | `components/message-nav.md` | `ui/messagenav/doc.go` |
+| `ui/meter` | Provides capacity bars and readings, resource usage meters and token context window breakdowns. | `NewContextCapacityState`, `CapacityBar`, `CapacityReading`, `ContextCapacity`, `CapacityBarOptions`, `CapacityReadingOptions`, `ContextCapacityTrack`, `ContextCapacityWith` | `components/context-meter.md`, `components/usage-meter.md` | `ui/meter/doc.go` |
+| `ui/motion` | Provides window-scoped paint pacing and reduced-motion preferences. | `Adopt`, `ApplyNumeric`, `BlurOutUp`, `BlurOutUpOptions`, `NumericOptions`, `NumericText`, `PaceOf`, `PanelReveal` | `components/panel-reveal.md`, `components/text-motion.md` | `ui/motion/doc.go` |
+| `ui/notification` | Provides non-modal window toast notifications with expanded and collapsible stack viewports. | `Options`, `State`, `NotificationViewport`, `NotificationViewportWithOptions`, `NotificationViewportOptions` | `components/notification.md` | `ui/notification/doc.go` |
+| `ui/notificationcenter` | Presents a bounded, host-owned notification inbox. | `Options`, `State`, `Center` | `components/notification-center.md` | `ui/notificationcenter/doc.go` |
+| `ui/pagetransition` | Provides direction-aware transitions between caller-owned pages inside a bounded region. | `Options`, `Region` | `components/page-transition.md` | `ui/pagetransition/doc.go` |
+| `ui/pathpicker` | Provides filesystem-agnostic directory and file path selection controls driven by asynchronous host directory loaders. | `Options`, `State`, `NewState`, `Browser`, `PathInput`, `PathPickerDialog`, `DialogOptions`, `InputOptions` | `components/path-picker.md` | `ui/pathpicker/doc.go` |
+| `ui/picker` | Provides single-value and multi-value option pickers with search filtering, grouping, hierarchical single selection, and tag tokens. | `MultiSelect`, `SearchSelect`, `Select`, `MultiSelectOptions`, `SearchOptions`, `TreeMultiSelect`, `TreeSelect`, `MatchOption` | `components/picker.md` | `ui/picker/doc.go` |
+| `ui/progressring` | Renders compact circular progress rings with discrete segments for small task counts and automatic fallback to a continuous arc. | `Options`, `Ring` | `components/progress-ring.md` | `ui/progressring/doc.go` |
+| `ui/quotapool` | Provides compact subscription quota pool indicators, scrollable workbench navigation rails, and anchored multi-window detail cards for MyGo applications. | `DetailCard`, `Indicator`, `Rail`, `DetailCardOptions`, `IndicatorOptions`, `RailOptions`, `RailState` | `components/quota-pool.md` | `ui/quotapool/doc.go` |
+| `ui/radiocard` | Provides single-choice card groups and theme appearance preset selectors. | `RadioCards`, `AppearanceCards`, `AppearanceCardsOptions`, `RadioCardsOptions` | `components/radio-cards.md` | `ui/radiocard/doc.go` |
+| `ui/recorder` | Provides a microphone that expands into a native recording strip. | `Recorder`, `Options` | `components/recorder.md` | `ui/recorder/doc.go` |
+| `ui/reorderlist` | Provides native priority-editing lists where users reorder host-owned items via a leading grip handle, optional whole-row surface. | `Options`, `State`, `Groups`, `List`, `GroupOptions`, `ApplyGroupMove`, `MoveSlice`, `MoveToGroup` | `components/reorder-list.md` | `ui/reorderlist/doc.go` |
+| `ui/scrollprogress` | Renders minimal monochrome scroll reading progress indicators in two native forms—an edge-attached hairline Bar and a compact hollow Ring—plus a composable Scroll container… | `Bar`, `Ring`, `Scroll`, `BarOptions`, `RingOptions`, `ScrollOptions` | `components/scroll-progress.md` | `ui/scrollprogress/doc.go` |
+| `ui/searchresults` | Presents versioned text matches, selection and a host preview slot. | `Options`, `State`, `NewDocument`, `NewResult`, `FadePreview`, `Panel`, `Find` | `components/search-results.md` | `ui/searchresults/doc.go` |
+| `ui/segmented` | Provides single-selection segmented mode controls with keyboard radio navigation. | `Segmented`, `Options`, `StyleChoice` | `components/design-foundation.md`, `components/segmented.md` | `ui/segmented/doc.go` |
+| `ui/selectionbar` | Provides a contextual bulk-action bar for a host-owned selection. | `Options`, `Bar` | `components/selection-bar.md` | `ui/selectionbar/doc.go` |
+| `ui/settings` | Provides composable native primitives for structured settings pages: page headers, optional in-page secondary navigation (horizontal tabs or a vertical sub-rail). | `Block`, `DisclosureRow`, `Nested`, `BlockOptions`, `DisclosureRowOptions`, `Page`, `PageHeader`, `PinnedStage` | `components/settings.md` | `ui/settings/doc.go` |
+| `ui/shortcut` | Provides keyboard shortcut keycap displays, chord normalization, and capture-scoped shortcut recorders for MyGo. | `NewChord`, `ConflictBanner`, `Kbd`, `Keys`, `KbdOptions`, `KeysOptions`, `Recorder`, `EventChord` | `components/shortcut.md` | `ui/shortcut/doc.go` |
+| `ui/sidebar` | Provides grouped and connected navigation trees and collapsible icon rails. | `Sidebar`, `Options`, `RowAction`, `SessionHoverCard`, `SessionHoverCardContent`, `SessionHoverCardOptions`, `WorkspaceJumpOptions`, `StyleNavigationRow` | `components/project-navigation.md`, `components/sidebar.md` | `ui/sidebar/doc.go` |
+| `ui/skeleton` | Provides decorative loading placeholders and named loading groups for MyGo. | `Style`, `Block`, `Circle`, `Group`, `BlockOptions`, `ParagraphOptions`, `Paragraph` | `components/skeleton.md` | `ui/skeleton/doc.go` |
+| `ui/slider` | Provides continuous, stepped, range, elastic, and numeric-input synchronized sliders. | `Slider`, `Options`, `BasicReasoningSlider`, `ElasticSlider`, `RangeSlider`, `BasicReasoningSliderOptions`, `ElasticSliderOptions`, `ReasoningSlider` | `components/model-selector.md`, `components/slider.md` | `ui/slider/doc.go` |
+| `ui/speechbubble` | Provides message surfaces with complete-content disclosure, compact attachment cards, aligned metadata and caller-owned actions for MyGo. | `Options`, `Attachment`, `Bubble`, `AttachmentOptions` | `components/speech-bubble.md` | `ui/speechbubble/doc.go` |
+| `ui/spinner` | Draws compact indeterminate arc lights with a trailing glow. | `Spinner`, `Options` | `components/spinner.md` | `ui/spinner/doc.go` |
+| `ui/split` | Provides resizable two-pane splits, three-pane workbench layouts, and multi-region application shells. | `Options`, `ShellLayout`, `SplitLayout`, `WorkbenchLayout`, `ShellLayoutOptions`, `WorkbenchLayoutOptions` | `components/split.md` | `ui/split/doc.go` |
+| `ui/spoiler` | Provides native click-to-reveal text with grain and veil covers. | `Options`, `State`, `Text` | `components/spoiler.md` | `ui/spoiler/doc.go` |
+| `ui/status` | Provides task status indicators, session state badges, service status history bars, save feedback, and versioned preference field state. | `State`, `Bar`, `BarLegend`, `CompositionBar`, `BarLegendOptions`, `BarOptions`, `CompositionTrack`, `DefaultBarStatuses` | `components/project-navigation.md`, `components/session-status.md`, `components/status-bar.md`, `components/status-indicator.md` | `ui/status/doc.go` |
+| `ui/stepper` | Provides horizontal, vertical, dot, and interactive step progress indicators. | `Stepper`, `Options`, `State`, `Style` | `components/stepper.md` | `ui/stepper/doc.go` |
+| `ui/surface` | Provides modal dialogs, anchored popovers, floating panels, and shared card surfaces. | `Surface`, `Options`, `AlertDialog`, `Card`, `Dialog`, `DialogOptions`, `DrawerOptions`, `Drawer` | `components/dialog.md`, `components/drawer.md` | `ui/surface/doc.go` |
+| `ui/table` | Provides virtualized sortable data tables with retained column visibility layouts, query toolbars, and bounded paginators. | `Table`, `Options`, `ApplyStyle`, `CollectionNotice`, `EmptyState`, `PageNavOptions`, `PageOptions`, `PageNav` | `components/table.md` | `ui/table/doc.go` |
+| `ui/tableofcontents` | Provides measured hierarchical document navigation. | `Options`, `State`, `Navigation`, `Progress` | `components/table-of-contents.md` | `ui/tableofcontents/doc.go` |
+| `ui/tabs` | Provides horizontal, scrollable, and optionally reorderable tab bars with keyboard navigation and tab closing. | `Tabs`, `Options` | `components/tabs.md` | `ui/tabs/doc.go` |
+| `ui/tag` | Provides compact status and category tags, link tags, checkable filter pills, host-removable tokens, and dual-zone animated transfer tags. | `Tag`, `Options`, `AnimatedTags`, `CheckableTag`, `LinkTag`, `AnimatedTagsOptions`, `LinkTagOptions` | `components/tag.md` | `ui/tag/doc.go` |
+| `ui/taginput` | Provides native free-text tags with optional local completion. | `Options`, `State`, `Input` | `components/tag-input.md` | `ui/taginput/doc.go` |
+| `ui/taskcard` | Presents one delegated task attempt in a conversation. | `Options`, `State`, `Card` | `components/task-card.md` | `ui/taskcard/doc.go` |
+| `ui/taskmonitor` | Provides background task monitoring popovers and collapsible panels for MyGo. | `Options`, `State`, `Panel`, `Popover` | `components/task-monitor.md` | `ui/taskmonitor/doc.go` |
+| `ui/terrain` | Provides interactive 3D and top-down 7x24 hourly activity terrain visualizations. | `ActivityTerrain`, `ActivityTerrainOptions`, `ActivityTerrainState` | `components/terrain.md` | `ui/terrain/doc.go` |
+| `ui/textarea` | Provides single-field multi-line text inputs with fixed or auto-growing height. | `TextArea`, `Options` | `components/textarea.md` | `ui/textarea/doc.go` |
+| `ui/textdiff` | Compares plain text and renders selectable inline changes. | `Options`, `View`, `Compare` | `components/text-diff.md` | `ui/textdiff/doc.go` |
+| `ui/theme` | Defines color palettes, typography scales, spacing tokens, and appearance modes for Mila UI. | `Theme`, `Tokens`, `NewAppearance`, `Adopt`, `AppearanceOf`, `TokensFor`, `AppearanceOptions`, `CornerBracketState` | `components/design-foundation.md` | `ui/theme/doc.go` |
+| `ui/timer` | Provides duration and event-time readouts and caller-controlled timer actions for MyGo. | `Timer`, `Options`, `Controls`, `RelativeTime`, `ControlOptions`, `RelativeTimeOptions`, `FormatDuration`, `FormatRelativeTime` | `components/timer.md` | `ui/timer/doc.go` |
+| `ui/toggle` | Provides binary switch controls, descriptive setting rows, and autosave preference switches. | `AutoSaveSwitch`, `Switch`, `SwitchRow`, `AutoSaveSwitchOptions`, `SwitchOptions`, `SwitchRowOptions` | `components/toggle.md` | `ui/toggle/doc.go` |
+| `ui/toolbar` | Provides single-line adaptive action toolbars with deterministic overflow menus, inline switches, and badge preservation. | `Toolbar`, `Options`, `State` | `components/toolbar.md` | `ui/toolbar/doc.go` |
+| `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `TreeTableLoadState` | `components/tree-table.md` | `ui/treetable/doc.go` |
+| `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | `components/working.md` | `ui/working/doc.go` |
 
 ## Gallery showroom (534 forms, 117 modules)
 
@@ -101,142 +101,147 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 ### Visual Standards
 
-| Module | Catalog codes | Topics | Gallery source |
-| --- | --- | --- | --- |
-| Design Foundations | `DesignFoundation-01..DesignFoundation-04` | `foundation` | [design_foundation.go](../../../../internal/gallery/design_foundation.go), [design_foundation_system.go](../../../../internal/gallery/design_foundation_system.go) |
+| Module | Catalog codes | Topics | Guide | Gallery source |
+| --- | --- | --- | --- | --- |
+| Design Foundations | `DesignFoundation-01..DesignFoundation-04` | `foundation` | `components/design-foundation.md` | `internal/gallery/design_foundation.go`, `internal/gallery/design_foundation_system.go` |
 
 ### Basic Controls
 
-| Module | Catalog codes | Topics | Gallery source |
-| --- | --- | --- | --- |
-| Button | `Button-01..Button-19` | `button` | [button_actions.go](../../../../internal/gallery/button_actions.go), [button_family.go](../../../../internal/gallery/button_family.go), [button_pixel.go](../../../../internal/gallery/button_pixel.go), [button_slide.go](../../../../internal/gallery/button_slide.go), [button_undo.go](../../../../internal/gallery/button_undo.go) |
-| Link | `Link-01..Link-03` | `link` | [link.go](../../../../internal/gallery/link.go) |
-| Menu | `Menu-01..Menu-12`, `ContextMenu-01`, `ActionMenu-01..ActionMenu-02` | `menu` | [menu.go](../../../../internal/gallery/menu.go), [menu_control.go](../../../../internal/gallery/menu_control.go), [menu_descriptive.go](../../../../internal/gallery/menu_descriptive.go), [menu_hold.go](../../../../internal/gallery/menu_hold.go), [menu_identity.go](../../../../internal/gallery/menu_identity.go) |
-| Menu Bar | `MenuBar-01..MenuBar-04` | `menubar` | [menu.go](../../../../internal/gallery/menu.go) |
-| Toolbar | `Toolbar-01..Toolbar-04` | `toolbar` | [toolbar.go](../../../../internal/gallery/toolbar.go) |
-| Command Palette | `CommandPalette-01` | `command-palette` | [command_palette.go](../../../../internal/gallery/command_palette.go) |
-| Search Results | `SearchResults-01` | `search-results` | [search_results.go](../../../../internal/gallery/search_results.go) |
-| Input | `Input-01..Input-10`, `TagInput-01..TagInput-02`, `EditableText-01..EditableText-02`, `EnvEditor-01` | `editable-text`, `env-editor`, `input`, `tag-input` | [editable_text.go](../../../../internal/gallery/editable_text.go), [env_editor.go](../../../../internal/gallery/env_editor.go), [input_family.go](../../../../internal/gallery/input_family.go), [input_float.go](../../../../internal/gallery/input_float.go), [taginput.go](../../../../internal/gallery/taginput.go) |
-| Text Area | `TextArea-01..TextArea-02` | `textarea` | [input_family.go](../../../../internal/gallery/input_family.go) |
-| Input Group | `InputGroup-01..InputGroup-04` | `input` | [input_family.go](../../../../internal/gallery/input_family.go) |
-| Verification Code Input | `CodeInput-01` | `input` | [input_family.go](../../../../internal/gallery/input_family.go) |
-| Number Input | `NumberInput-01` | `input` | [input_family.go](../../../../internal/gallery/input_family.go) |
-| Shortcuts | `ShortcutKeys-01`, `ShortcutRecorder-01..ShortcutRecorder-03` | `shortcut-recorder` | [shortcut.go](../../../../internal/gallery/shortcut.go) |
-| Recorder | `Recorder-01..Recorder-03` | `recorder` | [recorder.go](../../../../internal/gallery/recorder.go) |
-| File Dropzone | `FileDropzone-01..FileDropzone-02` | `file-dropzone` | [dropzone.go](../../../../internal/gallery/dropzone.go) |
-| Checkbox | `Checkbox-01..Checkbox-04`, `CheckboxGroup-01..CheckboxGroup-02` | `checkbox` | [checkbox.go](../../../../internal/gallery/checkbox.go) |
-| Checkbox Cards | `CheckboxCards-01..CheckboxCards-03` | `checkbox-cards` | [checkbox_cards.go](../../../../internal/gallery/checkbox_cards.go) |
-| Radio Cards | `RadioCards-01..RadioCards-06` | `radio-cards` | [radio_cards.go](../../../../internal/gallery/radio_cards.go) |
-| Switch | `Switch-01..Switch-07` | `toggle` | [toggle.go](../../../../internal/gallery/toggle.go) |
-| Segmented | `Segmented-01..Segmented-07` | `segmented` | [segmented.go](../../../../internal/gallery/segmented.go) |
-| Toggle Group | `ToggleGroup-01..ToggleGroup-03` | `toggle-group` | [toggle_group.go](../../../../internal/gallery/toggle_group.go) |
-| Select | `Select-01..Select-13` | `picker` | [metadata.go](../../../../internal/gallery/metadata.go), [picker.go](../../../../internal/gallery/picker.go) |
-| Condition Filter | `Filter-01..Filter-03` | `filter` | [filter.go](../../../../internal/gallery/filter.go) |
-| Icon Picker | `IconPicker-01` | `icon-picker` | [iconpicker.go](../../../../internal/gallery/iconpicker.go) |
-| Color Picker | `ColorPicker-01` | `color-picker` | [colorpicker.go](../../../../internal/gallery/colorpicker.go) |
-| Slider | `Slider-01..Slider-08` | `slider` | [slider.go](../../../../internal/gallery/slider.go) |
-| Breadcrumb | `Breadcrumb-01..Breadcrumb-05` | `breadcrumb` | [breadcrumb.go](../../../../internal/gallery/breadcrumb.go) |
-| Tabs | `Tabs-01..Tabs-08` | `tabs` | [tabs.go](../../../../internal/gallery/tabs.go) |
-| Sidebar | `Sidebar-01..Sidebar-09` | `sidebar` | [sidebar.go](../../../../internal/gallery/sidebar.go) |
-| Stepper | `Stepper-01..Stepper-07` | `stepper` | [stepper.go](../../../../internal/gallery/stepper.go) |
-| Page Transition | `PageTransition-01` | `page-transition` | [page_transition.go](../../../../internal/gallery/page_transition.go) |
-| Compare Viewports | `Compare-01..Compare-03` | `compare` | [compare.go](../../../../internal/gallery/compare.go) |
-| Panel Reveal | `PanelReveal-01` | `panel-reveal` | [panel_reveal.go](../../../../internal/gallery/panel_reveal.go) |
-| Text Motion | `TextMotion-01` | `text-motion` | [text_motion.go](../../../../internal/gallery/text_motion.go) |
-| Morphing Icons | `MorphIcon-01` | `morph-icon` | [morph_icon.go](../../../../internal/gallery/morph_icon.go) |
-| Action Cluster | `ActionCluster-01..ActionCluster-03` | `action-cluster` | [action_cluster.go](../../../../internal/gallery/action_cluster.go) |
-| Task Checklist | `TaskChecklist-01..TaskChecklist-02` | `stepper`, `task-checklist` | [stepper.go](../../../../internal/gallery/stepper.go), [task_checklist.go](../../../../internal/gallery/task_checklist.go) |
-| Lists & Timelines | `List-01..List-03`, `Timeline-01` | `list` | [information_list.go](../../../../internal/gallery/information_list.go) |
-| Reorderable List | `ReorderableList-01..ReorderableList-05` | `reorderable-list` | [reorderable_list.go](../../../../internal/gallery/reorderable_list.go) |
-| Table | `Table-01..Table-03`, `TreeTable-01..TreeTable-03` | `table`, `tree-table` | [table.go](../../../../internal/gallery/table.go), [table_columns.go](../../../../internal/gallery/table_columns.go), [table_value_bars.go](../../../../internal/gallery/table_value_bars.go), [tree_table.go](../../../../internal/gallery/tree_table.go) |
-| Selection Toolbar | `SelectionToolbar-01` | `selection-toolbar` | [selection_toolbar.go](../../../../internal/gallery/selection_toolbar.go) |
-| Pagination | `Pagination-01..Pagination-02` | `pagination` | [pagination.go](../../../../internal/gallery/pagination.go) |
-| Divider | `Divider-01..Divider-06` | `divider` | [divider.go](../../../../internal/gallery/divider.go) |
-| Descriptions | `Descriptions-01..Descriptions-09` | `descriptions` | [compact_descriptions.go](../../../../internal/gallery/compact_descriptions.go), [descriptions.go](../../../../internal/gallery/descriptions.go), [metadata.go](../../../../internal/gallery/metadata.go) |
-| Tag | `Tag-01..Tag-07` | `tag` | [tag.go](../../../../internal/gallery/tag.go) |
-| Badge | `Badge-01..Badge-06` | `badge` | [badge.go](../../../../internal/gallery/badge.go) |
-| Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-02`, `ReadingRow-01..ReadingRow-04` | `usage-meter` | [usage_meter.go](../../../../internal/gallery/usage_meter.go) |
-| Timer | `Timer-01..Timer-07` | `timer` | [timer.go](../../../../internal/gallery/timer.go) |
-| Relative Time | `RelativeTime-01..RelativeTime-02` | `relative-time` | [inline_readouts.go](../../../../internal/gallery/inline_readouts.go) |
-| Status Indicator | `StatusIndicator-01` | `status-indicator` | [status_indicator.go](../../../../internal/gallery/status_indicator.go) |
-| Spinner | `Spinner-01` | `spinner` | [spinner.go](../../../../internal/gallery/spinner.go) |
-| Progress Ring | `ProgressRing-01` | `progress-ring` | [progressring.go](../../../../internal/gallery/progressring.go) |
-| Scroll Progress | `ScrollProgress-01` | `scroll-progress` | [scroll_progress.go](../../../../internal/gallery/scroll_progress.go) |
-| Skeleton | `Skeleton-01..Skeleton-08` | `skeleton` | [skeleton.go](../../../../internal/gallery/skeleton.go) |
-| Notification | `Notification-01..Notification-07` | `notification` | [notification.go](../../../../internal/gallery/notification.go) |
-| Notification Center | `NotificationCenter-01` | `notification-center` | [notificationcenter.go](../../../../internal/gallery/notificationcenter.go) |
-| Expandable Text | `ExpandableText-01..ExpandableText-03` | `expandable-text` | [expandable_text.go](../../../../internal/gallery/expandable_text.go) |
-| Spoiler Text | `Spoiler-01..Spoiler-03` | `spoiler` | [spoiler.go](../../../../internal/gallery/spoiler.go) |
-| Drawer | `Drawer-01..Drawer-02` | `drawer` | [drawer.go](../../../../internal/gallery/drawer.go) |
-| Dialog | `Dialog-01..Dialog-06` | `dialog` | [dialog.go](../../../../internal/gallery/dialog.go) |
-| Floating Panel | `FloatingPanel-01..FloatingPanel-03` | `floating-panel` | [floating_panel.go](../../../../internal/gallery/floating_panel.go) |
-| Hover Card | `HoverCard-01..HoverCard-03` | `hover-card` | [hover_card.go](../../../../internal/gallery/hover_card.go) |
-| Help Tip | `HelpTip-01..HelpTip-03` | `help-tip` | [help_tip.go](../../../../internal/gallery/help_tip.go) |
-| Image Viewer | `ImageViewer-01..ImageViewer-02` | `image-viewer` | [image_viewer.go](../../../../internal/gallery/image_viewer.go) |
-| Collapsible Panels | `ExpandableCard-01..ExpandableCard-08` | `expandable-card` | [expandable_card.go](../../../../internal/gallery/expandable_card.go) |
-| Resizable Panels | `Resizable-01..Resizable-06` | `split` | [split_layout.go](../../../../internal/gallery/split_layout.go) |
-| Settings Primitives | `Settings-01..Settings-03` | `settings` | [appearance_settings.go](../../../../internal/gallery/appearance_settings.go), [settings_primitives.go](../../../../internal/gallery/settings_primitives.go) |
+| Module | Catalog codes | Topics | Guide | Gallery source |
+| --- | --- | --- | --- | --- |
+| Button | `Button-01..Button-19` | `button` | [button](components/button.md) | `internal/gallery/button_actions.go`, `internal/gallery/button_family.go`, `internal/gallery/button_pixel.go`, `internal/gallery/button_slide.go`, `internal/gallery/button_undo.go` |
+| Link | `Link-01..Link-03` | `link` | `components/link.md` | `internal/gallery/link.go` |
+| Menu | `Menu-01..Menu-12`, `ContextMenu-01`, `ActionMenu-01..ActionMenu-02` | `menu` | `components/menu.md` | `internal/gallery/menu.go`, `internal/gallery/menu_control.go`, `internal/gallery/menu_descriptive.go`, `internal/gallery/menu_hold.go`, `internal/gallery/menu_identity.go` |
+| Menu Bar | `MenuBar-01..MenuBar-04` | `menubar` | `components/menubar.md` | `internal/gallery/menu.go` |
+| Toolbar | `Toolbar-01..Toolbar-04` | `toolbar` | `components/toolbar.md` | `internal/gallery/toolbar.go` |
+| Command Palette | `CommandPalette-01` | `command-palette` | `components/command-palette.md` | `internal/gallery/command_palette.go` |
+| Search Results | `SearchResults-01` | `search-results` | `components/search-results.md` | `internal/gallery/search_results.go` |
+| Input | `Input-01..Input-10` | `input` | `components/input.md` | `internal/gallery/input_family.go`, `internal/gallery/input_float.go` |
+| Input | `TagInput-01..TagInput-02` | `tag-input` | `components/tag-input.md` | `internal/gallery/taginput.go` |
+| Input | `EditableText-01..EditableText-02` | `editable-text` | `components/editable-text.md` | `internal/gallery/editable_text.go` |
+| Input | `EnvEditor-01` | `env-editor` | `components/env-editor.md` | `internal/gallery/env_editor.go` |
+| Text Area | `TextArea-01..TextArea-02` | `textarea` | `components/textarea.md` | `internal/gallery/input_family.go` |
+| Input Group | `InputGroup-01..InputGroup-04` | `input` | `components/input.md` | `internal/gallery/input_family.go` |
+| Verification Code Input | `CodeInput-01` | `input` | `components/input.md` | `internal/gallery/input_family.go` |
+| Number Input | `NumberInput-01` | `input` | `components/input.md` | `internal/gallery/input_family.go` |
+| Shortcuts | `ShortcutKeys-01`, `ShortcutRecorder-01..ShortcutRecorder-03` | `shortcut-recorder` | `components/shortcut.md` | `internal/gallery/shortcut.go` |
+| Recorder | `Recorder-01..Recorder-03` | `recorder` | `components/recorder.md` | `internal/gallery/recorder.go` |
+| File Dropzone | `FileDropzone-01..FileDropzone-02` | `file-dropzone` | `components/dropzone.md` | `internal/gallery/dropzone.go` |
+| Checkbox | `Checkbox-01..Checkbox-04`, `CheckboxGroup-01..CheckboxGroup-02` | `checkbox` | `components/checkbox.md` | `internal/gallery/checkbox.go` |
+| Checkbox Cards | `CheckboxCards-01..CheckboxCards-03` | `checkbox-cards` | `components/checkbox-cards.md` | `internal/gallery/checkbox_cards.go` |
+| Radio Cards | `RadioCards-01..RadioCards-06` | `radio-cards` | `components/radio-cards.md` | `internal/gallery/radio_cards.go` |
+| Switch | `Switch-01..Switch-07` | `toggle` | `components/toggle.md` | `internal/gallery/toggle.go` |
+| Segmented | `Segmented-01..Segmented-07` | `segmented` | `components/segmented.md` | `internal/gallery/segmented.go` |
+| Toggle Group | `ToggleGroup-01..ToggleGroup-03` | `toggle-group` | `components/toggle-group.md` | `internal/gallery/toggle_group.go` |
+| Select | `Select-01..Select-13` | `picker` | `components/picker.md` | `internal/gallery/metadata.go`, `internal/gallery/picker.go` |
+| Condition Filter | `Filter-01..Filter-03` | `filter` | `components/filter.md` | `internal/gallery/filter.go` |
+| Icon Picker | `IconPicker-01` | `icon-picker` | `components/icon-picker.md` | `internal/gallery/iconpicker.go` |
+| Color Picker | `ColorPicker-01` | `color-picker` | `components/color-picker.md` | `internal/gallery/colorpicker.go` |
+| Slider | `Slider-01..Slider-08` | `slider` | `components/slider.md` | `internal/gallery/slider.go` |
+| Breadcrumb | `Breadcrumb-01..Breadcrumb-05` | `breadcrumb` | `components/breadcrumb.md` | `internal/gallery/breadcrumb.go` |
+| Tabs | `Tabs-01..Tabs-08` | `tabs` | `components/tabs.md` | `internal/gallery/tabs.go` |
+| Sidebar | `Sidebar-01..Sidebar-09` | `sidebar` | `components/sidebar.md` | `internal/gallery/sidebar.go` |
+| Stepper | `Stepper-01..Stepper-07` | `stepper` | `components/stepper.md` | `internal/gallery/stepper.go` |
+| Page Transition | `PageTransition-01` | `page-transition` | `components/page-transition.md` | `internal/gallery/page_transition.go` |
+| Compare Viewports | `Compare-01..Compare-03` | `compare` | `components/compare.md` | `internal/gallery/compare.go` |
+| Panel Reveal | `PanelReveal-01` | `panel-reveal` | `components/panel-reveal.md` | `internal/gallery/panel_reveal.go` |
+| Text Motion | `TextMotion-01` | `text-motion` | `components/text-motion.md` | `internal/gallery/text_motion.go` |
+| Morphing Icons | `MorphIcon-01` | `morph-icon` | `components/icons.md` | `internal/gallery/morph_icon.go` |
+| Action Cluster | `ActionCluster-01..ActionCluster-03` | `action-cluster` | `components/action-cluster.md` | `internal/gallery/action_cluster.go` |
+| Task Checklist | `TaskChecklist-01` | `task-checklist` | `components/checklist.md` | `internal/gallery/task_checklist.go` |
+| Task Checklist | `TaskChecklist-02` | `stepper` | `components/stepper.md` | `internal/gallery/stepper.go` |
+| Lists & Timelines | `List-01..List-03`, `Timeline-01` | `list` | `components/list.md` | `internal/gallery/information_list.go` |
+| Reorderable List | `ReorderableList-01..ReorderableList-05` | `reorderable-list` | `components/reorder-list.md` | `internal/gallery/reorderable_list.go` |
+| Table | `Table-01..Table-03` | `table` | `components/table.md` | `internal/gallery/table.go`, `internal/gallery/table_columns.go`, `internal/gallery/table_value_bars.go` |
+| Table | `TreeTable-01..TreeTable-03` | `tree-table` | `components/tree-table.md` | `internal/gallery/tree_table.go` |
+| Selection Toolbar | `SelectionToolbar-01` | `selection-toolbar` | `components/selection-bar.md` | `internal/gallery/selection_toolbar.go` |
+| Pagination | `Pagination-01..Pagination-02` | `pagination` | `components/table.md` | `internal/gallery/pagination.go` |
+| Divider | `Divider-01..Divider-06` | `divider` | `components/divider.md` | `internal/gallery/divider.go` |
+| Descriptions | `Descriptions-01..Descriptions-09` | `descriptions` | `components/descriptions.md` | `internal/gallery/compact_descriptions.go`, `internal/gallery/descriptions.go`, `internal/gallery/metadata.go` |
+| Tag | `Tag-01..Tag-07` | `tag` | `components/tag.md` | `internal/gallery/tag.go` |
+| Badge | `Badge-01..Badge-06` | `badge` | `components/badge.md` | `internal/gallery/badge.go` |
+| Usage Meter | `UsageMeter-01..UsageMeter-06`, `CapacityBar-01..CapacityBar-02`, `ReadingRow-01..ReadingRow-04` | `usage-meter` | `components/usage-meter.md` | `internal/gallery/usage_meter.go` |
+| Timer | `Timer-01..Timer-07` | `timer` | `components/timer.md` | `internal/gallery/timer.go` |
+| Relative Time | `RelativeTime-01..RelativeTime-02` | `relative-time` | `components/timer.md` | `internal/gallery/inline_readouts.go` |
+| Status Indicator | `StatusIndicator-01` | `status-indicator` | `components/status-indicator.md` | `internal/gallery/status_indicator.go` |
+| Spinner | `Spinner-01` | `spinner` | `components/spinner.md` | `internal/gallery/spinner.go` |
+| Progress Ring | `ProgressRing-01` | `progress-ring` | `components/progress-ring.md` | `internal/gallery/progressring.go` |
+| Scroll Progress | `ScrollProgress-01` | `scroll-progress` | `components/scroll-progress.md` | `internal/gallery/scroll_progress.go` |
+| Skeleton | `Skeleton-01..Skeleton-08` | `skeleton` | `components/skeleton.md` | `internal/gallery/skeleton.go` |
+| Notification | `Notification-01..Notification-07` | `notification` | `components/notification.md` | `internal/gallery/notification.go` |
+| Notification Center | `NotificationCenter-01` | `notification-center` | `components/notification-center.md` | `internal/gallery/notificationcenter.go` |
+| Expandable Text | `ExpandableText-01..ExpandableText-03` | `expandable-text` | `components/expandable-text.md` | `internal/gallery/expandable_text.go` |
+| Spoiler Text | `Spoiler-01..Spoiler-03` | `spoiler` | `components/spoiler.md` | `internal/gallery/spoiler.go` |
+| Drawer | `Drawer-01..Drawer-02` | `drawer` | `components/drawer.md` | `internal/gallery/drawer.go` |
+| Dialog | `Dialog-01..Dialog-06` | `dialog` | `components/dialog.md` | `internal/gallery/dialog.go` |
+| Floating Panel | `FloatingPanel-01..FloatingPanel-03` | `floating-panel` | `components/floating-panel.md` | `internal/gallery/floating_panel.go` |
+| Hover Card | `HoverCard-01..HoverCard-03` | `hover-card` | `components/hover-card.md` | `internal/gallery/hover_card.go` |
+| Help Tip | `HelpTip-01..HelpTip-03` | `help-tip` | [helptip](components/helptip.md) | `internal/gallery/help_tip.go` |
+| Image Viewer | `ImageViewer-01..ImageViewer-02` | `image-viewer` | `components/image-viewer.md` | `internal/gallery/image_viewer.go` |
+| Collapsible Panels | `ExpandableCard-01..ExpandableCard-08` | `expandable-card` | `components/expandable-card.md` | `internal/gallery/expandable_card.go` |
+| Resizable Panels | `Resizable-01..Resizable-06` | `split` | `components/split.md` | `internal/gallery/split_layout.go` |
+| Settings Primitives | `Settings-01..Settings-03` | `settings` | `components/settings.md` | `internal/gallery/appearance_settings.go`, `internal/gallery/settings_primitives.go` |
 
 ### Specialized
 
-| Module | Catalog codes | Topics | Gallery source |
-| --- | --- | --- | --- |
-| File Tree | `FileTree-01..FileTree-10` | `file-tree` | [file_tree.go](../../../../internal/gallery/file_tree.go), [file_type_icons.go](../../../../internal/gallery/file_type_icons.go) |
-| Path Picker | `PathPicker-01..PathPicker-02` | `path-picker` | [path_picker.go](../../../../internal/gallery/path_picker.go) |
-| Table of Contents | `TableOfContents-01` | `table-of-contents` | [tableofcontents.go](../../../../internal/gallery/tableofcontents.go) |
-| Markdown Reader | `MarkdownReader-01..MarkdownReader-14` | `markdown-reader` | [markdown_reader.go](../../../../internal/gallery/markdown_reader.go) |
-| Code Display | `CodeBlock-01..CodeBlock-11` | `code-block` | [code_block.go](../../../../internal/gallery/code_block.go) |
-| Code Editor | `CodeEditor-01..CodeEditor-13` | `code-editor` | [code_editor.go](../../../../internal/gallery/code_editor.go) |
-| Diff Viewer | `DiffViewer-01..DiffViewer-16` | `diff-viewer` | [diff_viewer.go](../../../../internal/gallery/diff_viewer.go) |
-| Text Diff | `TextDiff-01..TextDiff-06` | `text-diff` | [textdiff.go](../../../../internal/gallery/textdiff.go) |
-| Text Annotation | `TextAnnotation-01..TextAnnotation-06` | `text-annotation` | [annotation.go](../../../../internal/gallery/annotation.go) |
-| Change Statistics | `DiffStats-01..DiffStats-03` | `diff-statistics` | [inline_readouts.go](../../../../internal/gallery/inline_readouts.go) |
-| Calendar | `Calendar-01..Calendar-03` | `calendar` | [calendar.go](../../../../internal/gallery/calendar.go) |
-| Date Picker | `DatePicker-01..DatePicker-08` | `calendar` | [calendar.go](../../../../internal/gallery/calendar.go) |
-| Date Range Picker | `DateRangePicker-01..DateRangePicker-03` | `calendar` | [calendar.go](../../../../internal/gallery/calendar.go) |
-| Date-Time Reels | `DateReel-01..DateReel-04` | `date-reel` | [date_reel.go](../../../../internal/gallery/date_reel.go) |
-| Line Chart | `LineChart-01..LineChart-06` | `line-chart` | [line_chart.go](../../../../internal/gallery/line_chart.go) |
-| Area Chart | `AreaChart-01..AreaChart-05` | `area-chart` | [area_chart.go](../../../../internal/gallery/area_chart.go) |
-| Bar Chart | `BarChart-01..BarChart-09` | `bar-chart` | [bar_chart.go](../../../../internal/gallery/bar_chart.go), [bar_segmented.go](../../../../internal/gallery/bar_segmented.go) |
-| Pie & Donut | `PieChart-01..PieChart-04` | `pie-chart` | [pie_chart.go](../../../../internal/gallery/pie_chart.go) |
-| Sparkline | `Sparkline-01..Sparkline-03` | `sparkline` | [sparkline.go](../../../../internal/gallery/sparkline.go) |
-| Gauge | `Gauge-01..Gauge-05` | `gauge` | [gauge.go](../../../../internal/gallery/gauge.go) |
-| Activity Heatmap | `ActivityHeatmap-01..ActivityHeatmap-06` | `activity-heatmap` | [activity_heatmap.go](../../../../internal/gallery/activity_heatmap.go) |
-| Activity Terrain | `ActivityTerrain-01..ActivityTerrain-04` | `activity-terrain` | [activity_terrain.go](../../../../internal/gallery/activity_terrain.go) |
-| Activity Indicator | `ActivityIndicator-01..ActivityIndicator-02` | `particle-orb`, `particle-ring` | [working_bar.go](../../../../internal/gallery/working_bar.go) |
-| Status Bar | `StatusBar-01` | `status-bar` | [status_bar.go](../../../../internal/gallery/status_bar.go) |
+| Module | Catalog codes | Topics | Guide | Gallery source |
+| --- | --- | --- | --- | --- |
+| File Tree | `FileTree-01..FileTree-10` | `file-tree` | `components/file-tree.md` | `internal/gallery/file_tree.go`, `internal/gallery/file_type_icons.go` |
+| Path Picker | `PathPicker-01..PathPicker-02` | `path-picker` | `components/path-picker.md` | `internal/gallery/path_picker.go` |
+| Table of Contents | `TableOfContents-01` | `table-of-contents` | `components/table-of-contents.md` | `internal/gallery/tableofcontents.go` |
+| Markdown Reader | `MarkdownReader-01..MarkdownReader-14` | `markdown-reader` | `components/markdown.md` | `internal/gallery/markdown_reader.go` |
+| Code Display | `CodeBlock-01..CodeBlock-11` | `code-block` | `components/code-block.md` | `internal/gallery/code_block.go` |
+| Code Editor | `CodeEditor-01..CodeEditor-13` | `code-editor` | `components/code-editor.md` | `internal/gallery/code_editor.go` |
+| Diff Viewer | `DiffViewer-01..DiffViewer-16` | `diff-viewer` | `components/diff-viewer.md` | `internal/gallery/diff_viewer.go` |
+| Text Diff | `TextDiff-01..TextDiff-06` | `text-diff` | `components/text-diff.md` | `internal/gallery/textdiff.go` |
+| Text Annotation | `TextAnnotation-01..TextAnnotation-06` | `text-annotation` | `components/annotation.md` | `internal/gallery/annotation.go` |
+| Change Statistics | `DiffStats-01..DiffStats-03` | `diff-statistics` | `components/diff-stats.md` | `internal/gallery/inline_readouts.go` |
+| Calendar | `Calendar-01..Calendar-03` | `calendar` | `components/calendar.md` | `internal/gallery/calendar.go` |
+| Date Picker | `DatePicker-01..DatePicker-08` | `calendar` | `components/calendar.md` | `internal/gallery/calendar.go` |
+| Date Range Picker | `DateRangePicker-01..DateRangePicker-03` | `calendar` | `components/calendar.md` | `internal/gallery/calendar.go` |
+| Date-Time Reels | `DateReel-01..DateReel-04` | `date-reel` | `components/date-reel.md` | `internal/gallery/date_reel.go` |
+| Line Chart | `LineChart-01..LineChart-06` | `line-chart` | `components/line-chart.md` | `internal/gallery/line_chart.go` |
+| Area Chart | `AreaChart-01..AreaChart-05` | `area-chart` | `components/area-chart.md` | `internal/gallery/area_chart.go` |
+| Bar Chart | `BarChart-01..BarChart-09` | `bar-chart` | `components/bar-chart.md` | `internal/gallery/bar_chart.go`, `internal/gallery/bar_segmented.go` |
+| Pie & Donut | `PieChart-01..PieChart-04` | `pie-chart` | `components/pie-chart.md` | `internal/gallery/pie_chart.go` |
+| Sparkline | `Sparkline-01..Sparkline-03` | `sparkline` | `components/sparkline.md` | `internal/gallery/sparkline.go` |
+| Gauge | `Gauge-01..Gauge-05` | `gauge` | `components/gauge.md` | `internal/gallery/gauge.go` |
+| Activity Heatmap | `ActivityHeatmap-01..ActivityHeatmap-06` | `activity-heatmap` | `components/heatmap.md` | `internal/gallery/activity_heatmap.go` |
+| Activity Terrain | `ActivityTerrain-01..ActivityTerrain-04` | `activity-terrain` | `components/terrain.md` | `internal/gallery/activity_terrain.go` |
+| Activity Indicator | `ActivityIndicator-01..ActivityIndicator-02` | `particle-orb`, `particle-ring` | `components/working.md` | `internal/gallery/working_bar.go` |
+| Status Bar | `StatusBar-01` | `status-bar` | `components/status-bar.md` | `internal/gallery/status_bar.go` |
 
 ### Workbench & Scenarios
 
-| Module | Catalog codes | Topics | Gallery source |
-| --- | --- | --- | --- |
-| Workbench Layout | `ShellLayout-01` | `shell-layout` | [shell_layout.go](../../../../internal/gallery/shell_layout.go) |
-| Session Action Menu | `SessionMenu-01`, `WorktreeMenu-01` | `menu` | [menu.go](../../../../internal/gallery/menu.go), [menu_worktree.go](../../../../internal/gallery/menu_worktree.go) |
-| Session Info Panel | `ThreadInfo-01` | `thread-info` | [threadinfo.go](../../../../internal/gallery/threadinfo.go) |
-| Appearance Settings | `AppearanceCards-01` | `radio-cards` | [radio_cards.go](../../../../internal/gallery/radio_cards.go) |
-| Setting Switch | `SettingSwitch-01..SettingSwitch-03` | `toggle` | [toggle.go](../../../../internal/gallery/toggle.go) |
-| Keyboard Shortcut Settings | `Keybindings-01` | `keybindings-settings` | [keybindings.go](../../../../internal/gallery/keybindings.go) |
-| Reversible Actions | `ReversibleAction-01` | `button` | [button_undo.go](../../../../internal/gallery/button_undo.go) |
+| Module | Catalog codes | Topics | Guide | Gallery source |
+| --- | --- | --- | --- | --- |
+| Workbench Layout | `ShellLayout-01` | `shell-layout` | `components/split.md` | `internal/gallery/shell_layout.go` |
+| Session Action Menu | `SessionMenu-01`, `WorktreeMenu-01` | `menu` | `components/menu.md` | `internal/gallery/menu.go`, `internal/gallery/menu_worktree.go` |
+| Session Info Panel | `ThreadInfo-01` | `thread-info` | `components/thread-info.md` | `internal/gallery/threadinfo.go` |
+| Appearance Settings | `AppearanceCards-01` | `radio-cards` | `components/radio-cards.md` | `internal/gallery/radio_cards.go` |
+| Setting Switch | `SettingSwitch-01..SettingSwitch-03` | `toggle` | `components/toggle.md` | `internal/gallery/toggle.go` |
+| Keyboard Shortcut Settings | `Keybindings-01` | `keybindings-settings` | `components/keybindings-settings.md` | `internal/gallery/keybindings.go` |
+| Reversible Actions | `ReversibleAction-01` | `button` | [button](components/button.md) | `internal/gallery/button_undo.go` |
 
 ### AI Components
 
-| Module | Catalog codes | Topics | Gallery source |
-| --- | --- | --- | --- |
-| Projects & Sessions | `ProjectNavigation-01..ProjectNavigation-05` | `project-navigation`, `project-navigation-hover-cards`, `project-navigation-row-elements`, `project-navigation-settings`, `project-navigation-workbench` | [project_navigation_hover.go](../../../../internal/gallery/project_navigation_hover.go), [project_navigation_rows.go](../../../../internal/gallery/project_navigation_rows.go), [project_navigation_settings.go](../../../../internal/gallery/project_navigation_settings.go), [project_navigation_workbench.go](../../../../internal/gallery/project_navigation_workbench.go), [sidebar.go](../../../../internal/gallery/sidebar.go) |
-| Session Status | `SessionStatus-01..SessionStatus-02` | `session-runtime-badges`, `session-status` | [session_runtime_badges.go](../../../../internal/gallery/session_runtime_badges.go), [session_status.go](../../../../internal/gallery/session_status.go) |
-| Tool Calls | `ToolCall-01..ToolCall-07` | `tool-call` | [tool_call.go](../../../../internal/gallery/tool_call.go), [tool_call_effects.go](../../../../internal/gallery/tool_call_effects.go), [tool_call_group.go](../../../../internal/gallery/tool_call_group.go), [tool_call_narrative.go](../../../../internal/gallery/tool_call_narrative.go), [tool_call_question_story.go](../../../../internal/gallery/tool_call_question_story.go), [tool_call_settings.go](../../../../internal/gallery/tool_call_settings.go), [tool_call_states.go](../../../../internal/gallery/tool_call_states.go) |
-| AI Todo List | `TodoList-01` | `task-checklist` | [todo.go](../../../../internal/gallery/todo.go) |
-| Background Tasks | `TaskMonitor-01` | `task-monitor` | [taskmonitor.go](../../../../internal/gallery/taskmonitor.go) |
-| Task Cards | `TaskCard-01..TaskCard-02` | `task-card` | [taskcard.go](../../../../internal/gallery/taskcard.go) |
-| Speech Bubbles | `SpeechBubble-01..SpeechBubble-05` | `speech-bubble` | [message_images.go](../../../../internal/gallery/message_images.go), [speech_bubble.go](../../../../internal/gallery/speech_bubble.go), [speech_bubble_inline_tags.go](../../../../internal/gallery/speech_bubble_inline_tags.go) |
-| Turns & Chapters | `MessageNavigation-01..MessageNavigation-02` | `message-navigation` | [messagenav.go](../../../../internal/gallery/messagenav.go) |
-| Streaming Replies | `MarkdownStream-01..MarkdownStream-04` | `markdown-reader` | [markdown_reader.go](../../../../internal/gallery/markdown_reader.go) |
-| Send Button | `SendButton-01` | `send-button` | [send_button.go](../../../../internal/gallery/send_button.go) |
-| AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | [inlineedit.go](../../../../internal/gallery/inlineedit.go) |
-| Working State | `Working-01..Working-12` | `working-bar`, `working-state` | [working_bar.go](../../../../internal/gallery/working_bar.go), [working_round_metrics.go](../../../../internal/gallery/working_round_metrics.go), [working_state.go](../../../../internal/gallery/working_state.go) |
-| Turn Changes | `TurnChanges-01` | `turn-changes` | [turn_changes.go](../../../../internal/gallery/turn_changes.go) |
-| Context | `Context-01..Context-03` | `context-percent`, `context-window`, `usage-meter` | [context_percent.go](../../../../internal/gallery/context_percent.go), [context_window.go](../../../../internal/gallery/context_window.go), [usage_meter.go](../../../../internal/gallery/usage_meter.go) |
-| AI Composer | `Composer-01..Composer-08` | `composer` | [composer.go](../../../../internal/gallery/composer.go), [composer_attachments.go](../../../../internal/gallery/composer_attachments.go), [composer_completion.go](../../../../internal/gallery/composer_completion.go), [composer_conversation.go](../../../../internal/gallery/composer_conversation.go), [composer_orchestration.go](../../../../internal/gallery/composer_orchestration.go), [composer_settings.go](../../../../internal/gallery/composer_settings.go), [composer_toolbar.go](../../../../internal/gallery/composer_toolbar.go), [composer_utility_rail.go](../../../../internal/gallery/composer_utility_rail.go) |
-| Model Selector | `ModelSelector-01..ModelSelector-03` | `composer`, `slider` | [model_selector.go](../../../../internal/gallery/model_selector.go) |
-| Quota Pools | `QuotaPool-01..QuotaPool-04` | `quota-pool` | [quotapool.go](../../../../internal/gallery/quotapool.go) |
-| Machine View | `MachineView-01` | `machine-view` | [machine_view.go](../../../../internal/gallery/machine_view.go) |
+| Module | Catalog codes | Topics | Guide | Gallery source |
+| --- | --- | --- | --- | --- |
+| Projects & Sessions | `ProjectNavigation-01..ProjectNavigation-05` | `project-navigation`, `project-navigation-hover-cards`, `project-navigation-row-elements`, `project-navigation-settings`, `project-navigation-workbench` | `components/project-navigation.md` | `internal/gallery/project_navigation_hover.go`, `internal/gallery/project_navigation_rows.go`, `internal/gallery/project_navigation_settings.go`, `internal/gallery/project_navigation_workbench.go`, `internal/gallery/sidebar.go` |
+| Session Status | `SessionStatus-01..SessionStatus-02` | `session-runtime-badges`, `session-status` | `components/session-status.md` | `internal/gallery/session_runtime_badges.go`, `internal/gallery/session_status.go` |
+| Tool Calls | `ToolCall-01..ToolCall-07` | `tool-call` | `components/tool-call.md` | `internal/gallery/tool_call.go`, `internal/gallery/tool_call_effects.go`, `internal/gallery/tool_call_group.go`, `internal/gallery/tool_call_narrative.go`, `internal/gallery/tool_call_question_story.go`, `internal/gallery/tool_call_settings.go`, `internal/gallery/tool_call_states.go` |
+| AI Todo List | `TodoList-01` | `task-checklist` | `components/checklist.md` | `internal/gallery/todo.go` |
+| Background Tasks | `TaskMonitor-01` | `task-monitor` | `components/task-monitor.md` | `internal/gallery/taskmonitor.go` |
+| Task Cards | `TaskCard-01..TaskCard-02` | `task-card` | `components/task-card.md` | `internal/gallery/taskcard.go` |
+| Speech Bubbles | `SpeechBubble-01..SpeechBubble-05` | `speech-bubble` | `components/speech-bubble.md` | `internal/gallery/message_images.go`, `internal/gallery/speech_bubble.go`, `internal/gallery/speech_bubble_inline_tags.go` |
+| Turns & Chapters | `MessageNavigation-01..MessageNavigation-02` | `message-navigation` | `components/message-nav.md` | `internal/gallery/messagenav.go` |
+| Streaming Replies | `MarkdownStream-01..MarkdownStream-04` | `markdown-reader` | `components/markdown.md` | `internal/gallery/markdown_reader.go` |
+| Send Button | `SendButton-01` | `send-button` | `components/send-button.md` | `internal/gallery/send_button.go` |
+| AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | `components/inline-edit.md` | `internal/gallery/inlineedit.go` |
+| Working State | `Working-01..Working-12` | `working-bar`, `working-state` | `components/working.md` | `internal/gallery/working_bar.go`, `internal/gallery/working_round_metrics.go`, `internal/gallery/working_state.go` |
+| Turn Changes | `TurnChanges-01` | `turn-changes` | `components/turn-changes.md` | `internal/gallery/turn_changes.go` |
+| Context | `Context-01..Context-03` | `context-percent`, `context-window`, `usage-meter` | `components/context-meter.md` | `internal/gallery/context_percent.go`, `internal/gallery/context_window.go`, `internal/gallery/usage_meter.go` |
+| AI Composer | `Composer-01..Composer-08` | `composer` | [composer](components/composer.md) | `internal/gallery/composer.go`, `internal/gallery/composer_attachments.go`, `internal/gallery/composer_completion.go`, `internal/gallery/composer_conversation.go`, `internal/gallery/composer_orchestration.go`, `internal/gallery/composer_settings.go`, `internal/gallery/composer_toolbar.go`, `internal/gallery/composer_utility_rail.go` |
+| Model Selector | `ModelSelector-01..ModelSelector-03` | `composer`, `slider` | `components/model-selector.md` | `internal/gallery/model_selector.go` |
+| Quota Pools | `QuotaPool-01..QuotaPool-04` | `quota-pool` | `components/quota-pool.md` | `internal/gallery/quotapool.go` |
+| Machine View | `MachineView-01` | `machine-view` | `components/machine-view.md` | `internal/gallery/machine_view.go` |

@@ -73,13 +73,14 @@ func TestSkillCatalogIndexUpToDate(t *testing.T) {
 	if !foundPackages["ui/icons/brands"] {
 		reportSkillIndexDrift(t, "missing index row for ui/icons/brands")
 	}
-	checkIndexedCatalog(t, string(data))
+	checkIndexedCatalog(t, root, string(data))
 }
 
-func checkIndexedCatalog(t *testing.T, index string) {
+func checkIndexedCatalog(t *testing.T, root, index string) {
 	t.Helper()
 	entries := map[string]gallery.CatalogEntry{}
 	moduleSizes := map[[2]string]int{}
+	moduleSeen := map[[2]string]int{}
 	for _, entry := range gallery.Catalog() {
 		entries[entry.Code] = entry
 		moduleSizes[[2]string{entry.NavigationGroup, entry.NavigationModule}]++
@@ -89,17 +90,19 @@ func checkIndexedCatalog(t *testing.T, index string) {
 		t.Fatal("missing Gallery showroom table")
 	}
 	for line := range strings.Lines(catalog) {
-		cells := strings.SplitN(strings.ReplaceAll(strings.TrimSpace(line), `\|`, "&#124;"), "|", 6)
-		if len(cells) != 6 || !strings.Contains(cells[2], "`") {
+		cells := strings.SplitN(strings.ReplaceAll(strings.TrimSpace(line), `\|`, "&#124;"), "|", 7)
+		if len(cells) != 7 || !strings.Contains(cells[2], "`") {
 			continue
 		}
 		label := strings.TrimSpace(cells[1])
 		var module [2]string
+		var rowGuide string
 		var codes, topics []string
 		for _, item := range strings.Split(cells[2], ",") {
 			codes = append(codes, expandIndexCodes(t, strings.Trim(strings.TrimSpace(item), "`"))...)
 		}
-		for i, code := range codes {
+		lastOrder := 0
+		for _, code := range codes {
 			entry, exists := entries[code]
 			if !exists {
 				reportSkillIndexDrift(t, "index contains unknown or repeated code %s", code)
@@ -115,26 +118,49 @@ func checkIndexedCatalog(t *testing.T, index string) {
 			} else if module != key {
 				reportSkillIndexDrift(t, "row %q mixes Gallery modules at %s", label, code)
 			}
-			if entry.NavigationOrder != i+1 {
-				reportSkillIndexDrift(t, "%s is at position %d in the index and %d in Gallery", code, i+1, entry.NavigationOrder)
+			if rowGuide == "" {
+				rowGuide = entry.Guide
+			} else if rowGuide != entry.Guide {
+				reportSkillIndexDrift(t, "row %q mixes guides %q and %q at %s", label, rowGuide, entry.Guide, code)
 			}
-		}
-		if len(codes) != moduleSizes[module] {
-			reportSkillIndexDrift(t, "row %q has %d forms, Gallery module has %d", label, len(codes), moduleSizes[module])
+			if entry.NavigationOrder <= lastOrder {
+				reportSkillIndexDrift(t, "%s is out of Gallery navigation order in row %q", code, label)
+			}
+			lastOrder = entry.NavigationOrder
+			moduleSeen[module]++
 		}
 		slices.Sort(topics)
 		indexTopics := strings.Split(strings.Trim(strings.TrimSpace(cells[3]), "`"), "`, `")
 		if !slices.Equal(indexTopics, topics) {
 			reportSkillIndexDrift(t, "row %q topics = %v, Gallery topics = %v", label, indexTopics, topics)
 		}
-		links := markdownLinkTargets(cells[4])
-		if len(links) == 0 {
+		guideCell := strings.TrimSpace(cells[4])
+		guideFile := filepath.Join(root, skillDirectory, "references", "components", rowGuide+".md")
+		wantGuide := "`components/" + rowGuide + ".md`"
+		if _, err := os.Stat(guideFile); err == nil {
+			wantGuide = fmt.Sprintf("[%s](components/%s.md)", rowGuide, rowGuide)
+		}
+		if rowGuide != "" && guideCell != wantGuide {
+			reportSkillIndexDrift(t, "row %q guide cell = %q, want %q", label, guideCell, wantGuide)
+		}
+		sourceCell := strings.TrimSpace(cells[5])
+		if len(markdownLinkTargets(sourceCell)) != 0 {
+			reportSkillIndexDrift(t, "row %q Gallery source must use inline code paths, not links: %q", label, sourceCell)
+		}
+		sources := strings.Split(sourceCell, ",")
+		if len(sources) == 0 || sourceCell == "" {
 			reportSkillIndexDrift(t, "row %q has no Gallery source", label)
 		}
-		for _, link := range links {
-			if !strings.HasPrefix(link, "../../../../internal/gallery/") || filepath.Ext(link) != ".go" {
-				reportSkillIndexDrift(t, "row %q has invalid Gallery source %q", label, link)
+		for _, item := range sources {
+			src := strings.Trim(strings.TrimSpace(item), "`")
+			if !strings.HasPrefix(src, "internal/gallery/") || filepath.Ext(src) != ".go" {
+				reportSkillIndexDrift(t, "row %q has invalid Gallery source %q", label, src)
 			}
+		}
+	}
+	for mod, want := range moduleSizes {
+		if got := moduleSeen[mod]; got != want {
+			reportSkillIndexDrift(t, "module %v has %d indexed forms, Gallery has %d", mod, got, want)
 		}
 	}
 	for code := range entries {
@@ -200,11 +226,24 @@ func checkSkillMarkdownFile(t *testing.T, root, path string, exports map[string]
 	}
 	for _, match := range skillPackageReference.FindAllStringSubmatch(text, -1) {
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(match[1])))
-		if err != nil || !info.IsDir() {
+		if err != nil {
+			t.Errorf("%s refers to missing package %q", path, match[1])
+			continue
+		}
+		if strings.HasSuffix(match[1], "/LICENSE") {
+			if !info.Mode().IsRegular() {
+				t.Errorf("%s refers to non-file license %q", path, match[1])
+			}
+			continue
+		}
+		if !info.IsDir() {
 			t.Errorf("%s refers to missing package %q", path, match[1])
 		}
 	}
-	for _, msg := range forms.errorsIn(text) {
+	relPath, _ := filepath.Rel(filepath.Join(root, skillDirectory), path)
+	relSlash := filepath.ToSlash(relPath)
+	requireFamilyMax := relSlash != "references/catalog-index.md" && !strings.HasPrefix(relSlash, "references/components/")
+	for _, msg := range forms.errorsIn(text, requireFamilyMax) {
 		t.Errorf("%s: %s", path, msg)
 	}
 	checkSkillSymbols(t, path, text, exports)
@@ -231,10 +270,11 @@ func newSkillFormCatalog(t *testing.T, entries []gallery.CatalogEntry) skillForm
 	return forms
 }
 
-func (forms skillFormCatalog) errorsIn(text string) []string {
+func (forms skillFormCatalog) errorsIn(text string, requireFamilyMax bool) []string {
 	var errs []string
 	for _, match := range skillFormCode.FindAllStringSubmatch(text, -1) {
-		if _, ok := forms.numberByCode[strings.ToLower(match[1])]; !ok {
+		startNumber, ok := forms.numberByCode[strings.ToLower(match[1])]
+		if !ok {
 			errs = append(errs, fmt.Sprintf("unknown Gallery form %q", match[1]))
 			continue
 		}
@@ -248,8 +288,14 @@ func (forms skillFormCatalog) errorsIn(text string) []string {
 			errs = append(errs, fmt.Sprintf("unknown Gallery form %q in range %q", end, match[0]))
 			continue
 		}
-		if want := forms.maxByName[strings.ToLower(name)]; number != want {
-			errs = append(errs, fmt.Sprintf("Gallery range %q must end at %s-%02d", match[0], name, want))
+		if number <= startNumber {
+			errs = append(errs, fmt.Sprintf("invalid Gallery range %q", match[0]))
+			continue
+		}
+		if requireFamilyMax {
+			if want := forms.maxByName[strings.ToLower(name)]; number != want {
+				errs = append(errs, fmt.Sprintf("Gallery range %q must end at %s-%02d", match[0], name, want))
+			}
 		}
 	}
 	return errs
@@ -259,8 +305,11 @@ func TestSkillFormRanges(t *testing.T) {
 	forms := newSkillFormCatalog(t, []gallery.CatalogEntry{
 		{Code: "Menu-100"}, {Code: "Menu-01"}, {Code: "Menu-99"}, {Code: "Tag-01"}, {Code: "Tag-02"},
 	})
-	if got := forms.errorsIn("`Menu-01`..`100`, Menu-99..100, `Tag-01..02`, `Tag-01`"); len(got) != 0 {
+	if got := forms.errorsIn("`Menu-01`..`100`, Menu-99..100, `Tag-01..02`, `Tag-01`", true); len(got) != 0 {
 		t.Errorf("valid Gallery forms: %v", got)
+	}
+	if got := forms.errorsIn("`Menu-01..99`", false); len(got) != 0 {
+		t.Errorf("split-guide partial range should be allowed when exact parity checks apply: %v", got)
 	}
 	for _, tc := range []struct{ text, wantError string }{
 		{"`Menu-01`..`99`", "must end at Menu-100"},
@@ -270,7 +319,7 @@ func TestSkillFormRanges(t *testing.T) {
 		{"Menu-01..101", "unknown Gallery form \"Menu-101\""},
 		{"Tag-01, Menu-00", "unknown Gallery form \"Menu-00\""},
 	} {
-		got := forms.errorsIn(tc.text)
+		got := forms.errorsIn(tc.text, true)
 		if len(got) != 1 || !strings.Contains(got[0], tc.wantError) {
 			t.Errorf("checking %q: got %v, want %q", tc.text, got, tc.wantError)
 		}
@@ -286,9 +335,9 @@ func checkSkillLink(root, source, target string) error {
 		return relativeMarkdownLink(source, target, nil)
 	}
 	if filepath.IsAbs(parsed.Path) {
-		return fmt.Errorf("expected a repository-relative path")
+		return fmt.Errorf("expected a skill-relative path")
 	}
-	resolvedRoot, err := filepath.EvalSymlinks(root)
+	resolvedSkillRoot, err := filepath.EvalSymlinks(filepath.Join(root, skillDirectory))
 	if err != nil {
 		return err
 	}
@@ -296,9 +345,9 @@ func checkSkillLink(root, source, target string) error {
 	if err != nil {
 		return err
 	}
-	rel, err := filepath.Rel(resolvedRoot, resolved)
+	rel, err := filepath.Rel(resolvedSkillRoot, resolved)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("target is outside the repository")
+		return fmt.Errorf("target escapes %s", skillDirectory)
 	}
 	return relativeMarkdownLink(source, target, nil)
 }

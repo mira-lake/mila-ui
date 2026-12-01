@@ -137,4 +137,29 @@ func TestStdioCatalogUpdatesBetweenCalls(t *testing.T) {
 	}
 	file.Data = original
 	expectExample("Other", "", "two()")
+
+	// Markdown-only guide edits update both get_component_guide and get_component_example guide_paths.
+	expectGuide := func(wantBody string) {
+		t.Helper()
+		result := call("get_component_guide", `{"target":"Sample-01"}`)
+		var got componentGuideResult
+		if result.IsError || json.Unmarshal([]byte(result.Content[0].Text), &got) != nil ||
+			len(got.Guides) != 1 || !strings.Contains(got.Guides[0].Markdown, wantBody) {
+			t.Fatalf("guide %q: %+v", wantBody, result)
+		}
+	}
+	expectGuide("Initial guide body.")
+	source.MapFS[componentGuidesDir+"/sample.md"].Data = []byte(
+		"---\npackages: [\"ui/sample\"]\n---\n\n# Sample (`ui/sample`)\n\nRevised guide body.\n",
+	)
+	expectGuide("Revised guide body.")
+	delete(source.MapFS, componentGuidesDir+"/sample.md")
+	if result := call("get_component_guide", `{"target":"Sample-01"}`); !result.IsError {
+		t.Fatalf("removed guide should fail: %+v", result)
+	}
+	exampleAfterRemove := call("get_component_example", exampleArgs)
+	var gotAfterRemove componentExample
+	if exampleAfterRemove.IsError || json.Unmarshal([]byte(exampleAfterRemove.Content[0].Text), &gotAfterRemove) != nil || len(gotAfterRemove.GuidePaths) != 0 {
+		t.Fatalf("expected empty guide_paths after guide removal: %+v", exampleAfterRemove)
+	}
 }

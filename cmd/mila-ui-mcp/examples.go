@@ -16,6 +16,7 @@ type componentExample struct {
 	Package     string           `json:"package,omitempty"`
 	DocPath     string           `json:"doc_path"`
 	SourcePath  string           `json:"source_path,omitempty"`
+	GuidePaths  []string         `json:"guide_paths,omitempty"`
 	Overview    string           `json:"overview"`
 	Controls    []string         `json:"controls,omitempty"`
 	Examples    []string         `json:"examples"`
@@ -76,14 +77,14 @@ func (catalog componentCatalog) example(target string) (componentExample, error)
 	for _, module := range catalog.modules {
 		for _, f := range module.forms {
 			if strings.EqualFold(f.Code, target) || f.Topic == target || f.SourcePath == target {
-				return f.example(catalog.packages), nil
+				return f.example(catalog.packages, catalog.guides), nil
 			}
 		}
 	}
 	return componentExample{}, fmt.Errorf("no matching Gallery form, topic or public Go package")
 }
 
-func (f form) example(packages publicPackages) componentExample {
+func (f form) example(packages publicPackages, guides guideCatalog) componentExample {
 	overview := f.purpose
 	if overview == "" {
 		overview = packages.byPath[f.Package].doc
@@ -91,8 +92,13 @@ func (f form) example(packages publicPackages) componentExample {
 	if overview == "" {
 		overview = f.EnglishName
 	}
+	var guidePaths []string
+	if doc, ok := guides.valid(f.Guide); ok {
+		guidePaths = []string{doc.Path}
+	}
 	result := componentExample{
-		Topic: f.Topic, Package: f.Package, DocPath: f.DocPath, SourcePath: f.SourcePath, Overview: boundedText(overview, maxExampleOverview), Controls: f.Controls,
+		Topic: f.Topic, Package: f.Package, DocPath: f.DocPath, SourcePath: f.SourcePath, GuidePaths: guidePaths,
+		Overview: boundedText(overview, maxExampleOverview), Controls: f.Controls,
 		Code: f.Code, GalleryPath: "#components/" + f.Code, Sources: f.sources,
 		Examples: []string{}, AssetStatus: f.assetStatus, Truncated: len(overview) > maxExampleOverview,
 	}
@@ -110,7 +116,8 @@ func (f form) example(packages publicPackages) componentExample {
 
 func (c componentCatalog) packageExample(pkg, overview string) componentExample {
 	result := componentExample{
-		Package: pkg, DocPath: pkg + "/doc.go", Overview: boundedText(overview, maxExampleOverview),
+		Package: pkg, DocPath: pkg + "/doc.go", GuidePaths: c.guides.pathsForPackage(pkg),
+		Overview: boundedText(overview, maxExampleOverview),
 		Examples: []string{}, AssetStatus: c.assetStatus, Truncated: len(overview) > maxExampleOverview,
 	}
 	var fallback []sourceLocation

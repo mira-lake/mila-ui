@@ -1,6 +1,6 @@
 # Theme, Semantic Tokens & Syntax Palettes
 
-Package sources include [theme](../../../../ui/theme), [codeblock](../../../../ui/codeblock).
+Packages covered include `ui/theme` and `ui/codeblock`.
 
 ## 1. Three Base Modes and High Contrast
 
