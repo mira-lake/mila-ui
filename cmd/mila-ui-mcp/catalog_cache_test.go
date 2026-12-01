@@ -20,7 +20,7 @@ var browserGroups = []string{"Controls"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls"}
 var catalogModules = []catalogModule{{"Controls", "Samples", "samples", strings.Fields("Sample-01")}}
 `)},
-		"internal/gallery/locales/zh-Hans.json": {Data: []byte(`{"catalog_sample_name":"样本"}`)},
+		"internal/gallery/locales/zh-Hans.json": {Data: []byte(`{"catalog_sample_name":"样本","catalog_sample_purpose":"示意用途"}`)},
 		"internal/gallery/locales/en.json":      {Data: []byte(`{"catalog_sample_purpose":"First"}`)},
 		galleryExamplesPath:                     {Data: []byte(`{"Sample-01":["one()"]}`)},
 		componentGuidesDir + "/sample.md": {Data: []byte(

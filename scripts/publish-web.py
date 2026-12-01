@@ -7,12 +7,14 @@ from datetime import datetime, timezone
 import fcntl
 import gzip
 import hashlib
+import http.client
 import json
 import mimetypes
 import os
 import re
 import shutil
 from pathlib import Path
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -20,10 +22,19 @@ import urllib.request
 import uuid
 import sys
 import tempfile
+from typing import NamedTuple
 sys.dont_write_bytecode = True
 from build_job import active_job, run_owned
 
 ROOT = Path(__file__).resolve().parents[1]
+UPLOAD_BATCH_BYTES = 8 * 1024 * 1024
+UPLOAD_RETRY_DELAYS = (1, 2, 4)
+
+
+class PagesHTTPError(RuntimeError):
+    def __init__(self, status, codes):
+        super().__init__(f'Cloudflare HTTP {status}, codes={codes}')
+        self.status = status
 
 
 def next_build_number(output_root):
@@ -67,9 +78,9 @@ def api(path, token, method='GET', payload=None, content_type=None, timeout=60):
     except urllib.error.HTTPError as error:
         try:
             codes = [x.get('code') for x in json.loads(error.read()).get('errors', [])]
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, OSError, http.client.IncompleteRead):
             codes = []
-        raise RuntimeError(f'Cloudflare HTTP {error.code}, codes={codes}') from None
+        raise PagesHTTPError(error.code, codes) from None
     if not data.get('success'):
         raise RuntimeError('Cloudflare did not accept the request')
     return data.get('result')
@@ -234,7 +245,7 @@ def _stage_public_site(config, build_only, source, commit, dirty):
     assets.mkdir(parents=True)
     print('Building component preview', version, flush=True)
     build_env = dict(env, GOOS='js', GOARCH='wasm')
-    subprocess.run(['python3', str(source/'enhancements/mygo-v0.10.0/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version+' -X main.previewCommit='+commit, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=source, env=build_env, check=True)
+    subprocess.run(['python3', str(source/'enhancements/mygo-v0.10.0/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w', '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=source, env=build_env, check=True)
     wasm = (output/'app.wasm').read_bytes()
     check_wasm_module_paths(wasm)
     # Store gzip to keep the app within Pages' per-file size limit.
@@ -246,7 +257,7 @@ def _stage_public_site(config, build_only, source, commit, dirty):
     runtime_name = 'wasm_exec.' + hashlib.sha256(runtime).hexdigest()[:12] + '.js'
     (assets/runtime_name).write_bytes(runtime)
     typeface_name = copy_typeface_assets(public, source)
-    html = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>
+    html = r'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mila UI · VERSION</title><style>
 :root{color-scheme:light dark;--bg:#f7f5f2;--card:#ffffff;--border:#e5e1d8;--ink:#1c1b19;--muted:#6e6a62;--track:#ebe7df;--accent:#2563eb}
 @media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1b1b1f;--border:#2b2b31;--ink:#ececef;--muted:#9898a2;--track:#27272d;--accent:#60a5fa}}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
@@ -263,49 +274,59 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #error{padding:24px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 </style><body><div id="loading" role="status" aria-live="polite"><div class="loader-card"><div class="loader-head"><span class="loader-title">Mila UI</span><span class="loader-ver">VERSION</span></div><div class="loader-track"><div id="progress-fill" class="loader-fill"></div></div><div class="loader-meta"><span id="loading-stage">正在下载组件展厅…</span><span id="loading-metric">0.0 / WASM_MB MB</span></div><div id="typeface-status">字体：正在检查本机…</div></div></div><script src="assets/RUNTIME"></script><script src="assets/TYPEFACE"></script><script>
 (async () => {
-  const TOTAL_WASM_BYTES = WASM_BYTES;
+  window.milaPreview = PREVIEW_CONFIG;
+  const storedBytes = WASM_BYTES;
   const fillEl = document.getElementById('progress-fill');
   const stageEl = document.getElementById('loading-stage');
   const metricEl = document.getElementById('loading-metric');
   const formatMB = bytes => (bytes / 1048576).toFixed(1);
   const setProgress = (stage, pct, metric) => {
-    if (stageEl && stage) stageEl.textContent = stage;
-    if (fillEl && typeof pct === 'number') fillEl.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + '%';
-    if (metricEl && metric !== undefined) metricEl.textContent = metric;
+    if (stageEl && stageEl.textContent !== stage) stageEl.textContent = stage;
+    const width = pct === null ? '35%' : pct.toFixed(0) + '%';
+    if (fillEl && fillEl.style.width !== width) fillEl.style.width = width;
+    if (metricEl && metric !== undefined && metricEl.textContent !== metric) metricEl.textContent = metric;
   };
   const cleanupLoading = () => {
     const el = document.getElementById('loading');
     if (el && typeof el.remove === 'function') el.remove();
   };
-  if (typeof MutationObserver === 'function' && document.body) {
-    const obs = new MutationObserver(() => {
-      const win = document.querySelector?.('.mygo-window');
-      if (win && win.style?.display !== 'none') {
-        obs.disconnect();
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(cleanupLoading);
-        else cleanupLoading();
-      }
-    });
-    obs.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
-  }
+  let observer, ready = false, observing = true;
+  const stopWatching = () => {
+    if (!observing) return;
+    observing = false;
+    observer?.disconnect();
+    delete window.milaBootReady;
+  };
+  const checkReady = () => {
+    if (!observing) return;
+    const win = document.querySelector('.mygo-window');
+    if (!win || win.style.display === 'none') return;
+    ready = true;
+    stopWatching();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(cleanupLoading);
+    else cleanupLoading();
+  };
+  window.milaBootReady = checkReady;
   async function instantiateGallery(imports) {
     const response = await fetch('assets/WASM');
     if (!response.ok) throw new Error('组件载入失败：' + response.status);
     let streamBody = response.body;
-    const headerLen = Number(response.headers?.get?.('content-length') || 0);
-    const total = headerLen > 0 ? headerLen : TOTAL_WASM_BYTES;
     if (streamBody && typeof TransformStream === 'function' && typeof streamBody.pipeThrough === 'function') {
       let loaded = 0;
+      setProgress('正在下载组件展厅…', storedBytes > 0 ? 0 : null,
+                  storedBytes > 0 ? '0.0 / ' + formatMB(storedBytes) + ' MB' : '0.0 MB');
       streamBody = streamBody.pipeThrough(new TransformStream({
         transform(chunk, controller) {
-          loaded += chunk?.byteLength || 0;
-          const pct = total > 0 ? Math.min(99, (loaded / total) * 100) : 50;
-          const metric = total > 0 ? `${formatMB(loaded)} / ${formatMB(total)} MB · ${Math.round(pct)}%` : `${formatMB(loaded)} MB`;
+          loaded += chunk.byteLength;
+          const pct = storedBytes > 0 && loaded <= storedBytes ? Math.min(99, Math.round(loaded / storedBytes * 100)) : null;
+          const metric = pct === null ? `${formatMB(loaded)} MB` : `${formatMB(loaded)} / ${formatMB(storedBytes)} MB · ${pct}%`;
           setProgress('正在下载组件展厅…', pct, metric);
           controller.enqueue(chunk);
         },
         flush() {
-          setProgress('正在编译组件模块…', 100, total > 0 ? `${formatMB(total)} MB · 100%` : '100%');
+          const complete = storedBytes > 0 && loaded === storedBytes;
+          setProgress('正在编译组件模块…', complete ? 100 : null,
+                      formatMB(loaded) + (complete ? ' MB · 100%' : ' MB'));
         },
       }));
     }
@@ -317,6 +338,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     return compiled;
   }
   try {
+    if (typeof MutationObserver === 'function') {
+      observer = new MutationObserver(checkReady);
+      observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+    }
     const go = new Go();
     const [app] = await Promise.all([
       instantiateGallery(go.importObject),
@@ -324,14 +349,19 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     ]);
     setProgress('正在进入组件展厅…', 100);
     await go.run(app.instance);
+    checkReady();
+    if (!ready) throw new Error('渲染引擎在展厅就绪前退出。');
   } catch (error) {
+    stopWatching();
     const message = document.createElement('div');
     message.id = 'error';
-    message.textContent = '组件展厅暂时未能载入，请刷新重试。\\n' + error;
+    message.textContent = '组件展厅暂时未能载入，请刷新重试。\n' + error;
     document.body.replaceChildren(message);
   }
 })();
 </script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('TYPEFACE', typeface_name).replace('WASM_BYTES', str(len(compressed))).replace('WASM_MB', f'{len(compressed)/1048576:.1f}').replace('WASM', wasm_name)
+    boot_config = json.dumps({'version': version, 'commit': commit}).replace('<', r'\u003c')
+    html = html.replace('PREVIEW_CONFIG', boot_config)
     (public/'index.html').write_text(html)
     info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty, 'interface_font': 'geist-noto-sc'}
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')
@@ -343,30 +373,93 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     return public, record, info
 
 
+class PageAsset(NamedTuple):
+    path: Path
+    mime: str
+    size: int
+
+
+def page_assets(public):
+    assets, manifest = {}, {}
+    for file in sorted(public.rglob('*')):
+        if not file.is_file() or file.name == '_headers':
+            continue
+        size = file.stat().st_size
+        if size > 25*1024*1024:
+            raise RuntimeError('Pages asset exceeds 25 MiB: '+file.name)
+        with file.open('rb') as content:
+            digest = hashlib.blake2b(digest_size=16)
+            for chunk in iter(lambda: content.read(1024*1024), b''):
+                digest.update(chunk)
+        digest.update(file.suffix.encode())
+        key = digest.hexdigest()
+        manifest['/'+file.relative_to(public).as_posix()] = key
+        mime = 'application/gzip' if file.suffix == '.gz' else mimetypes.guess_type(file.name)[0]
+        assets.setdefault(key, PageAsset(file, mime or 'application/octet-stream', size))
+    return assets, manifest
+
+
+def asset_payload(key, asset, value):
+    return {'key': key, 'value': value, 'metadata': {'contentType': asset.mime}, 'base64': True}
+
+
+def upload_batches(assets, missing):
+    batch, size = [], 2  # JSON array brackets.
+    for key, asset in assets.items():
+        if key not in missing:
+            continue
+        # json.dumps uses ", " between items and base64 needs no JSON escaping.
+        item_bytes = len(json.dumps(asset_payload(key, asset, '')).encode()) + 4*((asset.size+2)//3)
+        if batch and size + 2 + item_bytes > UPLOAD_BATCH_BYTES:
+            yield batch
+            batch, size = [], 2
+        size += item_bytes + (2 if batch else 0)
+        batch.append(key)
+    if batch:
+        yield batch
+
+
+def missing_assets(jwt, hashes):
+    return set(api('/pages/assets/check-missing', jwt, 'POST', {'hashes': hashes}))
+
+
+def upload_batch(jwt, batch, assets):
+    for attempt in range(len(UPLOAD_RETRY_DELAYS) + 1):
+        try:
+            payload = [asset_payload(key, assets[key], base64.b64encode(assets[key].path.read_bytes()).decode('ascii'))
+                       for key in batch]
+        except OSError as error:
+            raise RuntimeError(f'Cannot read Pages asset: {error}') from error
+        try:
+            api('/pages/assets/upload', jwt, 'POST', payload, timeout=180)
+            return
+        except (PagesHTTPError, urllib.error.URLError, ConnectionError, TimeoutError,
+                http.client.IncompleteRead) as error:
+            if isinstance(error, PagesHTTPError) and not 500 <= error.status < 600:
+                raise
+            if isinstance(getattr(error, 'reason', error), ssl.SSLCertVerificationError):
+                raise
+            del payload
+            if attempt < len(UPLOAD_RETRY_DELAYS):
+                time.sleep(UPLOAD_RETRY_DELAYS[attempt])
+            missing = missing_assets(jwt, batch)
+            batch = [key for key in batch if key in missing]
+            if not batch:
+                return
+            if attempt == len(UPLOAD_RETRY_DELAYS):
+                raise
+
+
 def _upload_and_deploy(config, publish_main, destination, public, record, info):
     target, token, production, branch = destination
     commit, version, dirty = info["commit"], info["version"], info["working_tree_dirty"]
     project = config['project']
     jwt = api(target+'/upload-token', token)['jwt']
-    uploads, manifest = {}, {}
-    for file in sorted(public.rglob('*')):
-        if not file.is_file() or file.name == '_headers':
-            continue
-        content = file.read_bytes()
-        if len(content) > 25*1024*1024:
-            raise RuntimeError('Pages asset exceeds 25 MiB: '+file.name)
-        key = hashlib.blake2b(content+file.suffix.encode(), digest_size=16).hexdigest()
-        manifest['/'+file.relative_to(public).as_posix()] = key
-        if key not in uploads:
-            content_type = "application/gzip" if file.name.endswith(".gz") else mimetypes.guess_type(file.name)[0]
-            uploads[key] = {"key": key, "value": base64.b64encode(content).decode(),
-                            "metadata": {"contentType": content_type or "application/octet-stream"},
-                            "base64": True}
-    hashes = sorted(set(manifest.values()))
-    missing = set(api("/pages/assets/check-missing", jwt, "POST", {"hashes": hashes}))
-    pending = [upload for key, upload in uploads.items() if key in missing]
-    if pending:
-        api('/pages/assets/upload', jwt, 'POST', pending, timeout=180)
+    assets, manifest = page_assets(public)
+    hashes = sorted(assets)
+    missing = missing_assets(jwt, hashes)
+    for batch in upload_batches(assets, missing):
+        upload_batch(jwt, batch, assets)
     api('/pages/assets/upsert-hashes', jwt, 'POST', {'hashes': hashes})
     boundary = 'mila-'+uuid.uuid4().hex
     fields = {'manifest': json.dumps(manifest), 'branch': branch, 'commit_hash': commit, 'commit_message': 'Component preview '+version, 'commit_dirty': str(dirty).lower()}

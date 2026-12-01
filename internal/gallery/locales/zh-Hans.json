@@ -90,33 +90,6 @@
   "@browserContents01": {
     "description": "internal/gallery/browser_document.go · browserContents; keep API identifiers unchanged."
   },
-  "@buttonAPI01": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
-  "@buttonAPI02": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
-  "@buttonAPI03": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
-  "@buttonAPI04": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
-  "@buttonAPI05": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
-  "@buttonAPI06": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
-  "@buttonAPI07": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
-  "@buttonAPI08": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
-  "@buttonAPI09": {
-    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
-  },
   "@buttonContract01": {
     "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
   },
@@ -4278,15 +4251,6 @@
   "bubbleStartBody": "靠左，适合接收的消息。",
   "bubbleTurn": "第 73 轮",
   "bubbleUsage": "示例",
-  "buttonAPI01": "Variant、Size、Disabled、Busy、ReduceMotion 控制样式与状态。",
-  "buttonAPI02": "Style、Icon、EndIcon、Progress、IconAngle 设置图标与旋转。",
-  "buttonAPI03": "on (*bool) 绑定开关状态，OnChange 监听变化。",
-  "buttonAPI04": "second (*bool) 控制在 first 与 alternate 模式间切换。",
-  "buttonAPI05": "open (*bool) 控制菜单开关，并在当前帧填充 Popup。",
-  "buttonAPI06": "返回主按钮与菜单 parts，分别绑定事件。",
-  "buttonAPI07": "Style.Busy 显示外沿加载环，Style.IconOnly 切换纯图标。",
-  "buttonAPI08": "label 提供名称与提示，纯图标使用方形点击区。",
-  "buttonAPI09": "OnClick 绑定点击；EndIcon 设后置图标，IconAngle 旋转前置图标。",
   "buttonContract01": "点击或按 Space 切换开关，Tab 移动焦点，高亮表示开启。",
   "buttonContract02": "点击或按 Space 原位切换模式，保持焦点和宽度，提示含当前与下一状态。",
   "buttonContract03": "Enter、Space 或下键打开菜单，方向键选定，Esc 关闭并返回焦点；主项与菜单独立。",

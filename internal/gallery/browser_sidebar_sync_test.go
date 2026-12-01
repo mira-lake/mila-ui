@@ -479,6 +479,22 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 	if row, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86))); !ok || !row.Selected {
 		t.Fatalf("Button-01 row missing or unselected in filtered sidebar: ok=%v row=%+v", ok, row)
 	}
+	projection := s.Browser.unscopedFilter
+	if projection == nil {
+		t.Fatal("filtered sidebar did not cache the unscoped projection")
+	}
+	for range 4 {
+		tt.Frame()
+		if s.Browser.unscopedFilter != projection || s.Browser.navPinnedTarget != catalogEntry(86).ID {
+			t.Fatal("detail redraw rebuilt the query projection or lost its pinned route")
+		}
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if s.Browser.unscopedFilter == projection {
+		t.Fatal("locale change did not invalidate the query projection")
+	}
+	tt.SetLocale("zh-Hans")
 
 	// 2. From Button-01?q=Button-01 -> Button module page -> open Button-02 clears the stale query.
 	s.RestoreBrowserLocation("#components/Button-01?q=Button-01")

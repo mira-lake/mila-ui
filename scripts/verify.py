@@ -183,6 +183,7 @@ def verify(commits):
     records = common/'mila-checks'
     records.mkdir(exist_ok=True)
     env = dict(build_env(), GOWORK='off', CGO_ENABLED='0')
+    env.setdefault('MILA_STRICT_SKILL', '1')
     # The full suites own their options and their separate job scratch.
     env.pop('MILA_BUILD_JOB', None)
     env.pop('GOFLAGS', None)

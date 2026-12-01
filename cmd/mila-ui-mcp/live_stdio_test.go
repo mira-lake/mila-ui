@@ -95,7 +95,7 @@ func TestStdioCatalogUpdatesBetweenCalls(t *testing.T) {
 	// MapFile timestamps stay fixed, including for these equal-length edits.
 	copy(source.MapFS["internal/gallery/locales/en.json"].Data, `{"catalog_sample_purpose":"Other"}`)
 	expectExample("Other", "", "one()")
-	copy(source.MapFS["internal/gallery/locales/zh-Hans.json"].Data, `{"catalog_sample_name":"示例"}`)
+	copy(source.MapFS["internal/gallery/locales/zh-Hans.json"].Data, `{"catalog_sample_name":"示例","catalog_sample_purpose":"示意用途"}`)
 	if len(search("示例")) != 1 || len(search("样本")) != 0 {
 		t.Fatal("search did not pick up the new translation")
 	}

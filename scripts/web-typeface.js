@@ -10,7 +10,7 @@ window.prepareMilaTypeface = async function () {
     'Mila UI Noto Sans SC|normal': ['NotoSansSC-Thin', 'Noto Sans SC Thin', 'Noto Sans SC', 'NotoSansSC-Regular'],
   };
   const state = window.milaTypeface = {
-    requested, selected: 'system', ready: false, localHit: false, faces: [], error: null,
+    requested, selected: 'system', ready: false, assetTransferObserved: false, faces: [], error: null,
   };
   const label = document.getElementById('typeface-status');
   const show = text => { if (label) label.textContent = text; };
@@ -27,12 +27,14 @@ window.prepareMilaTypeface = async function () {
     if (!locals.length) return remote;
     return locals.map(name => `local("${name}")`).join(', ') + ', ' + remote;
   };
-  const hadRemoteTransfer = assets => {
-    if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') {
-      return true;
-    }
-    const entries = performance.getEntriesByType('resource') || [];
-    return assets.some(asset => entries.some(entry => typeof entry.name === 'string' && entry.name.endsWith(asset)));
+  const assetTransferObserved = () => {
+    const entries = performance.getEntriesByType?.('resource') || [];
+    const path = name => {
+      const url = new URL(name, document.baseURI);
+      return url.origin + url.pathname;
+    };
+    const assets = new Set(window.milaFontFaces.map(item => path(item.asset)));
+    return entries.some(entry => entry.transferSize > 0 && assets.has(path(entry.name)));
   };
 
   if (requested === 'system') {
@@ -69,8 +71,8 @@ window.prepareMilaTypeface = async function () {
       }
     }
     state.selected = 'geist';
-    state.localHit = allowLocal && !hadRemoteTransfer(window.milaFontFaces.map(item => item.asset));
-    show(state.localHit ? '字体：已命中本机 Geist + Noto Sans SC（0 KB）' : '字体：Geist + Noto Sans SC 已就绪');
+    state.assetTransferObserved = assetTransferObserved();
+    show('字体：Geist + Noto Sans SC 已就绪');
   } catch (error) {
     faces.forEach(face => document.fonts.delete(face));
     state.error = String(error);

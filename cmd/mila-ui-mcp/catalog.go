@@ -194,15 +194,12 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 			sources := row["sources"].([]sourceLocation)
 			page, hasPage := row["Index"].(int)
 			id := asString(row["ID"])
-			localeKey := "catalog_" + strings.ReplaceAll(id, "-", "_") + "_purpose"
+			purpose, purposeLocal := g.purposes(id, row)
 			f := form{
 				Code: code, EnglishName: asString(row["EnglishName"]), Group: englishGroup, Module: englishName,
 				Topic: asString(row["Topic"]), Guide: asString(row["Guide"]), name: asString(row["Name"]), id: id,
 				groupLocal: group, moduleLocal: name, slug: slug, page: page, hasPage: hasPage,
-				purpose: g.en[localeKey], purposeLocal: g.zh[localeKey], sources: sources,
-			}
-			if f.purposeLocal == "" {
-				f.purposeLocal = asString(row["Purpose"])
+				purpose: purpose, purposeLocal: purposeLocal, sources: sources,
 			}
 			f.SourcePath = "internal/gallery/" + asString(row["sourceFile"])
 			if _, ok := g.imports[f.SourcePath]; !ok {

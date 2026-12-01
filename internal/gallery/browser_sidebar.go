@@ -146,11 +146,11 @@ func (s *State) syncNavigationTarget(target string, searchMode bool) {
 
 // browserQueryIncludesTarget reports whether target is present in the sidebar
 // projection for query. An empty query or overview target is always compatible.
-func browserQueryIncludesTarget(query, target string) bool {
-	if strings.TrimSpace(query) == "" || target == "" || target == "catalog-overview" {
+func (s *State) browserQueryIncludesTarget(target string) bool {
+	if strings.TrimSpace(s.Query) == "" || target == "" || target == "catalog-overview" {
 		return true
 	}
-	projection := browserCatalogProjection(query, "")
+	projection := s.catalogProjectionFor("")
 	if slices.Contains(browserGroups, target) {
 		entries, _ := projection.groupSubsections(target)
 		return len(entries) > 0
@@ -202,17 +202,12 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 	routeTarget := s.browserRouteTarget()
 	displayTarget := s.browserDisplayTarget()
 	pinnedTarget := ""
-	if hasQuery && (s.Mode == "" || s.Mode == "module") && !browserQueryIncludesTarget(s.Query, routeTarget) {
+	if hasQuery && (s.Mode == "" || s.Mode == "module") && !s.browserQueryIncludesTarget(routeTarget) {
 		pinnedTarget = routeTarget
 	}
 
 	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || b.navPinnedTarget != pinnedTarget || (!hasQuery && b.Expanded == nil) {
-		var projection catalogProjection
-		if s.Category == "" {
-			projection = s.cachedCatalogProjection()
-		} else {
-			projection = browserCatalogProjection(s.Query, "")
-		}
+		projection := s.catalogProjectionFor("")
 		// Initialize the saved group defaults only in normal browsing so
 		// cold-starting a filtered URL never pollutes normal disclosure state.
 		if !hasQuery {

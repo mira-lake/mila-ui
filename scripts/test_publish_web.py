@@ -58,6 +58,79 @@ class DeploymentVersionTest(unittest.TestCase):
 
 
 class PayloadLifecycleTest(unittest.TestCase):
+    def test_upload_retry_rechecks_failed_batch_before_encoding_remaining_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            record = Path(tmp)
+            public = record/'public'
+            public.mkdir()
+            files = {'a.wasm.gz': b'a'*300, 'b.woff2': b'b'*12,
+                     'c.woff2': b'c'*12, 'd.js': b'already uploaded'}
+            for name, content in files.items():
+                (public/name).write_bytes(content)
+            (public/'_headers').write_text('headers')
+            _, manifest = publisher.page_assets(public)
+            wasm, first_font, second_font, cached = (manifest['/'+name] for name in files)
+            accepted = {cached}
+            sequence = []
+            target = '/projects/example'
+            limit = 300
+
+            def api(path, _token, _method='GET', payload=None, *_args, **_kwargs):
+                if path.endswith('/upload-token'):
+                    return {'jwt': 'fixture'}
+                if path.endswith('/check-missing'):
+                    hashes = payload['hashes']
+                    sequence.append(('check', hashes))
+                    return [key for key in hashes if key not in accepted]
+                if path.endswith('/upload'):
+                    keys = [asset['key'] for asset in payload]
+                    sequence.append(('upload', keys))
+                    self.assertFalse(accepted.intersection(keys))
+                    if keys == [wasm]:
+                        self.assertGreater(len(json.dumps(payload).encode()), limit)
+                    else:
+                        self.assertLessEqual(len(json.dumps(payload).encode()), limit)
+                    accepted.add(keys[0])
+                    if keys == [first_font, second_font]:
+                        raise TimeoutError('response lost after partial acceptance')
+                elif path.endswith('/upsert-hashes'):
+                    sequence.append(('register', payload['hashes']))
+                    self.assertEqual(set(payload['hashes']), accepted)
+                elif path == target:
+                    return {'production_branch': 'main'}
+                elif path.endswith('/deployments'):
+                    sequence.append(('deploy',))
+                return {'id': 'deployment', 'url': 'https://fixed.example',
+                        'latest_stage': {'status': 'success'}}
+
+            hashes = sorted(manifest.values())
+            with (patch.object(publisher, 'api', side_effect=api),
+                  patch.object(publisher, 'UPLOAD_BATCH_BYTES', limit),
+                  patch.object(publisher.time, 'sleep') as backoff,
+                  patch.object(publisher.base64, 'b64encode', wraps=publisher.base64.b64encode) as encode,
+                  patch.object(publisher, 'confirms_version', return_value=True)):
+                publisher._upload_and_deploy({'project': 'example', 'output': tmp}, False,
+                                             (target, 'token', 'main', 'preview'), public, record,
+                                             {'version': 'build-1', 'commit': 'sha', 'working_tree_dirty': False})
+            self.assertEqual(sequence, [
+                ('check', hashes), ('upload', [wasm]), ('upload', [first_font, second_font]),
+                ('check', [first_font, second_font]), ('upload', [second_font]),
+                ('register', hashes), ('deploy',),
+            ])
+            self.assertEqual([call.args[0] for call in encode.call_args_list],
+                             [files[name] for name in ('a.wasm.gz', 'b.woff2', 'c.woff2', 'c.woff2')])
+            backoff.assert_called_once_with(publisher.UPLOAD_RETRY_DELAYS[0])
+
+    def test_upload_auth_error_is_not_retried(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'asset'
+            path.write_bytes(b'asset')
+            assets = {'hash': publisher.PageAsset(path, 'application/octet-stream', 5)}
+            with (patch.object(publisher, 'api', side_effect=publisher.PagesHTTPError(401, [])) as request,
+                  self.assertRaisesRegex(RuntimeError, 'HTTP 401')):
+                publisher.upload_batch('fixture', ['hash'], assets)
+            self.assertEqual(request.call_count, 1)
+
     def test_equal_assets_share_one_upload_and_keep_both_manifest_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             record = Path(tmp)
@@ -286,15 +359,17 @@ class TypefaceAssetsTest(unittest.TestCase):
 
 
 class LocalPreviewTest(unittest.TestCase):
-    def build_local_preview(self, root, custom_output=False):
+    def build_local_preview(self, root, custom_output=False, previous_build=0):
         from build_job import BuildJob
         goroot = root/'go'
-        (goroot/'lib/wasm').mkdir(parents=True)
+        (goroot/'lib/wasm').mkdir(parents=True, exist_ok=True)
         (goroot/'lib/wasm/wasm_exec.js').write_text('runtime')
         output_root = root/'chosen' if custom_output else root/'.cache/mila-ui/web-preview'
         argv = ['publish-web.py', '--build-only']
         if custom_output:
             argv += ['--output', str(output_root)]
+        if previous_build:
+            (output_root/f'build-{previous_build}').mkdir(parents=True, exist_ok=True)
 
         def output(args, **_):
             if args[:2] == ['git', 'rev-parse']:
@@ -305,11 +380,30 @@ class LocalPreviewTest(unittest.TestCase):
 
         def build(args, **_):
             if '-o' in args:
+                self.assertNotIn('main.previewVersion', ' '.join(args))
                 Path(args[args.index('-o')+1]).write_bytes(b'wasm')
 
         with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ, job.env), patch.object(publisher.Path, 'home', return_value=root), patch.object(publisher.sys, 'argv', argv), patch.object(publisher.subprocess, 'run', side_effect=build), patch.object(publisher.subprocess, 'check_output', side_effect=output), patch.object(publisher, 'api', side_effect=AssertionError('local build attempted publication')):
             publisher.main()
-        return output_root/'build-1'
+        return output_root/f'build-{previous_build+1}'
+
+    def test_build_number_changes_metadata_without_changing_wasm_asset(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = self.build_local_preview(root, previous_build=99)/'public'
+            second = self.build_local_preview(root, previous_build=100)/'public'
+            wasm = [next((public/'assets').glob('*.wasm.gz')) for public in (first, second)]
+            self.assertEqual(wasm[0].name, wasm[1].name)
+            self.assertEqual(wasm[0].read_bytes(), wasm[1].read_bytes())
+            metadata = []
+            for public, build in ((first, 'build-100'), (second, 'build-101')):
+                info = json.loads((public/'version.json').read_text())
+                metadata.append(info)
+                self.assertEqual(info['version'], build)
+                html = (public/'index.html').read_text()
+                self.assertIn(f'<title>Mila UI · {build}</title>', html)
+                self.assertIn(f'window.milaPreview = {{"version": "{build}", "commit": "source-sha"}};', html)
+            self.assertEqual(metadata[0]['wasm_sha256'], metadata[1]['wasm_sha256'])
 
     def test_empty_home_builds_without_configuration_or_credentials(self):
         for custom_output in (False, True):

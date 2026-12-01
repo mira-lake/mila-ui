@@ -77,6 +77,8 @@ type browserState struct {
 	CatalogFilterReady                                       bool
 	CatalogFilterQuery, CatalogFilterCategory                string
 	CatalogFilter                                            catalogProjection
+	catalogFilterLocale                                      string
+	unscopedFilter                                           *catalogProjection
 	LastFrameVisiblePreviews                                 int
 	LastFrameHiddenPreviews                                  int
 	PhonePreview                                             bool
@@ -325,7 +327,7 @@ func (s *State) browserNavigateModule(modKey string) {
 	}
 	s.Browser.Module = modKey
 	s.Mode = "module"
-	if !browserQueryIncludesTarget(s.Query, modKey) {
+	if !s.browserQueryIncludesTarget(modKey) {
 		s.Query = ""
 	}
 	s.Browser.CatalogActiveTarget = ""

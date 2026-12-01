@@ -434,16 +434,18 @@ fi
         drift = self.trace.with_suffix('.drift')
         drift.touch()
         self.env.pop('CI', None)
-        self.env.pop('MILA_STRICT_SKILL', None)
+        self.env['MILA_STRICT_SKILL'] = '0'
         advisory = self.check_head()
         self.assertEqual(advisory.returncode, 0, advisory.stderr)
-        self.env['MILA_STRICT_SKILL'] = '1'
+        receipt = self.repo.primary/'.git/mila-checks'/self.sha/'passed.json'
+        self.assertFalse(json.loads(receipt.read_text())['strict_skill_index'])
+        self.env.pop('MILA_STRICT_SKILL')
         strict = self.check_head()
         self.assertNotEqual(strict.returncode, 0, strict.stdout)
         drift.unlink()
         retry = self.check_head()
         self.assertEqual(retry.returncode, 0, retry.stderr)
-        self.env.pop('MILA_STRICT_SKILL')
+        self.assertTrue(json.loads(receipt.read_text())['strict_skill_index'])
         self.env['CI'] = 'true'
         cached = self.check_head()
         self.assertEqual(cached.returncode, 0, cached.stderr)

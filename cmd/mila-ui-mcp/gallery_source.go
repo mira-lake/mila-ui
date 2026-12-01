@@ -15,12 +15,13 @@ import (
 // calls compiled Gallery code or evaluates rendering closures. Missing values
 // matter only when the enclosing registration needs them for its metadata.
 type gallerySource struct {
-	fset    *token.FileSet
-	globals map[string]ast.Expr
-	funcs   map[string]*ast.FuncDecl
-	zh      map[string]string
-	en      map[string]string
-	imports map[string]map[string]string
+	fset        *token.FileSet
+	globals     map[string]ast.Expr
+	funcs       map[string]*ast.FuncDecl
+	zh          map[string]string
+	en          map[string]string
+	imports     map[string]map[string]string
+	purposeKeys map[string]string
 }
 
 type bindings map[string]any
@@ -67,7 +68,43 @@ func (in catalogInputs) parseGallery() (*gallerySource, error) {
 			}
 		}
 	}
+	if decl := g.globals["catalogPurposeKeys"]; decl != nil {
+		literal, ok := decl.(*ast.CompositeLit)
+		if !ok {
+			return nil, fmt.Errorf("catalogPurposeKeys: expected a map literal")
+		}
+		g.purposeKeys = make(map[string]string, len(literal.Elts))
+		for _, elt := range literal.Elts {
+			field, ok := elt.(*ast.KeyValueExpr)
+			if !ok {
+				return nil, fmt.Errorf("catalogPurposeKeys: expected an entry ID and message key")
+			}
+			id, key := asString(g.eval(field.Key, nil, 0)), asString(g.eval(field.Value, nil, 0))
+			if id == "" || key == "" {
+				return nil, fmt.Errorf("catalogPurposeKeys: invalid entry at %s", fset.Position(elt.Pos()))
+			}
+			g.purposeKeys[id] = key
+		}
+	}
 	return g, nil
+}
+
+// purposes follows the Gallery's explicit, derived, then alternative key order.
+// The source locale establishes key presence and supplies untranslated text.
+func (g *gallerySource) purposes(id string, row bindings) (en, zh string) {
+	keys := [...]string{asString(row["PurposeKey"]), "catalog_" + strings.ReplaceAll(id, "-", "_") + "_purpose", g.purposeKeys[id]}
+	for _, key := range keys {
+		local, ok := g.zh[key]
+		if key == "" || !ok {
+			continue
+		}
+		if english, ok := g.en[key]; ok {
+			return english, local
+		}
+		return local, local
+	}
+	raw := asString(row["Purpose"])
+	return raw, raw
 }
 
 func decodeMessages(data []byte, locale string) (map[string]string, error) {
@@ -237,7 +274,7 @@ func (g *gallerySource) entry(literal *ast.CompositeLit, scope evalScope, depth 
 		if field, ok := elt.(*ast.KeyValueExpr); ok {
 			if key, ok := field.Key.(*ast.Ident); ok {
 				switch key.Name {
-				case "Code", "EnglishName", "Topic", "Guide", "sourceFile", "ID", "Index", "Name", "ShortName", "Purpose":
+				case "Code", "EnglishName", "Topic", "Guide", "sourceFile", "ID", "Index", "Name", "ShortName", "Purpose", "PurposeKey":
 					row[key.Name] = g.eval(field.Value, scope, depth+1)
 				case "render", "sections", "readingSections":
 					row[key.Name] = field.Value

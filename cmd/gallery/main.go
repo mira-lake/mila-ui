@@ -35,8 +35,7 @@ func main() {
 	s.ConfigureLanguage(mygo.App.SetLocale)
 	s.ComponentsOnly = *componentsOnly
 	if s.ComponentsOnly {
-		s.PreviewVersion = previewVersion
-		s.PreviewCommit = previewCommit
+		s.PreviewVersion, s.PreviewCommit = previewMetadata()
 	}
 	s.Mode = "catalog"
 	if *buttons || *page >= 0 {
@@ -72,6 +71,7 @@ func main() {
 		configureFilePicker(s, window)
 		closeNavigation := configureNavigation(s, func(fn func()) { window.Update(fn) })
 		window.OnClosed(func() { closeLocale(); closeNavigation(); s.Close() })
+		signalPreviewReady()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

@@ -68,6 +68,7 @@ type documentState struct {
 	copyTarget               string
 	copyResultKey            string
 	copyAttempt              uint64
+	goCode                   exampleCodeCache[documentCodeInputs]
 	agentGuideReader         *uimarkdown.State
 	agentGuideCode           string
 	agentGuideSlug           string
@@ -89,6 +90,58 @@ type moduleSectionState struct {
 
 type deferredCodeEntry struct {
 	ID, Label, Code string
+}
+
+type documentCodeInputs struct {
+	id, locale, flags string
+	indicator         statusIndicatorCodeKey
+}
+
+// documentCodeRevision samples the live settings used by the lazy snippets.
+// Text editing, clocks and animations do not change their generated source.
+func (s *State) documentCodeRevision(entry CatalogEntry, stages []documentStage) (documentCodeInputs, bool) {
+	key := documentCodeInputs{id: entry.ID, locale: s.locale}
+	var flags strings.Builder
+	switch entry.sourceFile {
+	case "status_indicator.go":
+		d := &s.StatusIndicator
+		key.indicator = statusIndicatorCodeKey{state: d.State, reduceMotion: d.ReduceMotion}
+	case "button_family.go":
+		if entry.ID != "button-loading" {
+			return key, false
+		}
+		for _, stage := range stages {
+			d := s.ButtonFamily.Examples[stage.ID]
+			var mask byte
+			if d != nil {
+				mask = documentCodeFlags(d.Disabled, d.Reduced)
+			}
+			flags.WriteByte(mask)
+		}
+	case "input_family.go":
+		for _, stage := range stages {
+			d := s.InputFamily.Examples[stage.ID]
+			var mask byte
+			if d != nil {
+				mask = documentCodeFlags(d.Disabled, d.ReadOnly, d.Invalid, d.Reduced)
+			}
+			flags.WriteByte(mask)
+		}
+	default:
+		return key, false
+	}
+	key.flags = flags.String()
+	return key, true
+}
+
+func documentCodeFlags(values ...bool) byte {
+	var flags byte
+	for i, value := range values {
+		if value {
+			flags |= 1 << i
+		}
+	}
+	return flags
 }
 
 // documentStageProbe is a test-only hook for automated preview centering verification.
@@ -1097,6 +1150,16 @@ func (s *State) renderDocumentFooter(c *ui.Context, entry CatalogEntry, detail d
 		}
 		return
 	}
+	d := s.documentState()
+	resolveCode := func() string {
+		if detail.BuildCode == nil {
+			return detail.Code
+		}
+		if key, ok := s.documentCodeRevision(entry, detail.Stages); ok {
+			return d.goCode.get(key, detail.BuildCode)
+		}
+		return detail.BuildCode()
+	}
 	tok := theme.TokensOf(c)
 	ui.Column(c.Key("document-footer")).FillWidth().Padding(20, 0, 0, 0).Gap(14).
 		BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
@@ -1111,9 +1174,9 @@ func (s *State) renderDocumentFooter(c *ui.Context, entry CatalogEntry, detail d
 				CopyLabelKey:   "documentCodeCopy",
 				ExpandLabelKey: "documentCode01",
 				CollapseKey:    "documentCode02",
-				CopyPayload:    detail.resolveCode,
+				CopyPayload:    resolveCode,
 				ExpandedBody: func(c *ui.Context) {
-					code := detail.resolveCode()
+					code := resolveCode()
 					ui.Column(c.Key("go-code-body")).FillWidth().MinWidth(0).Gap(12).Children(func() {
 						s.renderSyntaxSnippet(c, "go-code", code)
 						s.documentLink(c, entry)

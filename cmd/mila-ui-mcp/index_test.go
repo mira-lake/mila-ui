@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestIndexSummaryOmitsEmptyText(t *testing.T) {
 	for _, summary := range []string{"", "Package sample "} {
@@ -8,4 +11,30 @@ func TestIndexSummaryOmitsEmptyText(t *testing.T) {
 			t.Errorf("indexSummary(%q) = %q, want empty text", summary, got)
 		}
 	}
+}
+
+func TestSkillPackageGuideMatchesMCP(t *testing.T) {
+	source := checkout(t)
+	var index strings.Builder
+	if err := writeSkillIndex(&index, source); err != nil {
+		t.Fatal(err)
+	}
+	const pkg = "ui/segmented"
+	var got componentGuideResult
+	readToolResult(t, source, "get_component_guide", `{"target":"ui/segmented"}`, &got)
+	if len(got.Guides) != 1 || got.Guides[0].Slug != "segmented" {
+		t.Fatalf("unexpected guides for %s: %+v", pkg, got.Guides)
+	}
+	const prefix = "| `" + pkg + "` | "
+	for line := range strings.SplitSeq(index.String(), "\n") {
+		if strings.HasPrefix(line, prefix) {
+			columns := strings.Split(line, " | ")
+			slug := got.Guides[0].Slug
+			if want := "[" + slug + "](components/" + slug + ".md)"; columns[3] != want {
+				t.Errorf("%s guide column = %q, want %q", pkg, columns[3], want)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing public package row for %s", pkg)
 }

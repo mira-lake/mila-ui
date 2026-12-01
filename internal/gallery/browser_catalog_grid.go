@@ -52,7 +52,7 @@ func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 					for i, option := range options {
 						if label == option {
 							group := identities[i]
-							if group != "" && !browserQueryIncludesTarget(s.Query, group) {
+							if group != "" && !s.browserQueryIncludesTarget(group) {
 								s.navigateBrowser(-1, group, true)
 							} else {
 								s.browserNavigate(-1, group)
@@ -401,18 +401,34 @@ func (s *State) renderCatalogCardWithTag(c *ui.Context, e CatalogEntry, cardWidt
 }
 
 func (s *State) cachedCatalogProjection() catalogProjection {
-	category := s.Category
+	return s.catalogProjectionFor(s.Category)
+}
+
+func (s *State) catalogProjectionFor(category string) catalogProjection {
 	if category == "全部组件" || category == "全部分类" {
 		category = ""
+	}
+	b := &s.Browser
+	if !b.CatalogFilterReady || b.CatalogFilterQuery != s.Query || b.catalogFilterLocale != s.locale {
+		b.CatalogFilter = catalogProjection{}
+		b.CatalogFilterCategory = ""
+		b.unscopedFilter = nil
+		b.CatalogFilterReady = true
+		b.CatalogFilterQuery = s.Query
+		b.catalogFilterLocale = s.locale
 	}
 	if strings.TrimSpace(s.Query) == "" && (category == "" || slices.Contains(browserGroups, category)) {
 		return browserCatalogProjection("", category)
 	}
-	b := &s.Browser
-	if !b.CatalogFilterReady || b.CatalogFilterQuery != s.Query || b.CatalogFilterCategory != category {
+	if category == "" {
+		if b.unscopedFilter == nil {
+			projection := browserCatalogProjection(s.Query, "")
+			b.unscopedFilter = &projection
+		}
+		return *b.unscopedFilter
+	}
+	if b.CatalogFilterCategory != category {
 		b.CatalogFilter = browserCatalogProjection(s.Query, category)
-		b.CatalogFilterReady = true
-		b.CatalogFilterQuery = s.Query
 		b.CatalogFilterCategory = category
 	}
 	return b.CatalogFilter
