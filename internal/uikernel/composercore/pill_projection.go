@@ -616,14 +616,27 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 func (p PillProjection) alignChangedPill(oldRunes, newRunes []rune, left, right, searchFrom, start, oldEnd, newEnd int) (int, int) {
 	const contextRunes = 8
 	const maxPayloadDelta = 64
+	const maxFlankGap = 8
 	leftOuter, rightOuter := left, right+1
-	if left > 0 && p.isPad[left-1] {
+	if left > 0 && p.isPad[left-1] && oldRunes[left-1] == PillOuterPad {
 		leftOuter--
 	}
-	if rightOuter < len(oldRunes) && p.isPad[rightOuter] {
+	if rightOuter < len(oldRunes) && p.isPad[rightOuter] && oldRunes[rightOuter] == PillOuterPad {
 		rightOuter++
 	}
 	lo, hi := leftOuter, rightOuter
+	leftGap, rightGap := maxFlankGap, maxFlankGap
+	// Two touching wrappers share an outer pad. Include the neighbor's
+	// inner pad only when backed by its payload edge, and require the whole
+	// flank to match without a gap across that shared boundary.
+	if leftOuter < left && lo >= 2 && p.isPad[lo-1] && oldRunes[lo-1] == PillInnerPad && !p.isPad[lo-2] {
+		lo--
+		leftGap = 0
+	}
+	if rightOuter > right+1 && hi+1 < len(oldRunes) && p.isPad[hi] && oldRunes[hi] == PillInnerPad && !p.isPad[hi+1] {
+		hi++
+		rightGap = 0
+	}
 	for lo > 0 && leftOuter-lo < contextRunes && !p.isPad[lo-1] {
 		lo--
 	}
@@ -638,7 +651,7 @@ func (p PillProjection) alignChangedPill(oldRunes, newRunes []rune, left, right,
 	if left >= start && leftOuter > 0 {
 		leftMin, leftMax = searchFrom, newEnd-1
 	}
-	newLeft := findPillEdge(newRunes, oldRunes[lo:leftOuter], leftOuter < left, true, leftMin, leftMax)
+	newLeft := findPillEdge(newRunes, oldRunes[lo:leftOuter], leftOuter < left, true, leftMin, leftMax, leftGap)
 	if newLeft < 0 {
 		return -1, -1
 	}
@@ -654,15 +667,14 @@ func (p PillProjection) alignChangedPill(oldRunes, newRunes []rune, left, right,
 	} else {
 		maxRight = min(maxRight, newEnd-1)
 	}
-	newRight := findPillEdge(newRunes, oldRunes[rightOuter:hi], right+1 < rightOuter, false, minRight, maxRight)
+	newRight := findPillEdge(newRunes, oldRunes[rightOuter:hi], right+1 < rightOuter, false, minRight, maxRight, rightGap)
 	if newRight < 0 {
 		return -1, -1
 	}
 	return newLeft, newRight
 }
 
-func findPillEdge(runes, context []rune, outerPad, opening bool, first, last int) int {
-	const maxGap = 8
+func findPillEdge(runes, context []rune, outerPad, opening bool, first, last, maxGap int) int {
 	match := -1
 	bestGap := maxGap + 1
 	for i := first; i <= min(last, len(runes)-1); i++ {

@@ -310,17 +310,32 @@ func buildTextTokens(t *ui.Theme, p palette, mode AppearanceMode, highContrast b
 	return text
 }
 
-func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool, surface SurfaceTokens, border BorderTokens, text TextTokens, status StatusTokens) ActionTokens {
+func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast, seededAccent bool, surface SurfaceTokens, border BorderTokens, text TextTokens, status StatusTokens) ActionTokens {
 	white := rgbFFFFFF
 	black := rgb000000
-	// All three fills share the native label ink, even when the host changes
-	// just one interaction state.
 	defaultAccent := spec.action
 	primaryFill := t.Accent
 	primaryHover := t.AccentHover
 	primaryPressed := t.AccentPressed
 	onPrimary := t.AccentText
-	if primaryFill != defaultAccent || primaryHover != spec.native.AccentHover || primaryPressed != spec.native.AccentPressed {
+	customFill := primaryFill != defaultAccent
+	customHover := primaryHover != spec.native.AccentHover
+	customPressed := primaryPressed != spec.native.AccentPressed
+	customInk := onPrimary != spec.native.AccentText
+	if customFill && !seededAccent && (!customHover || !customPressed) {
+		// A resting accent by itself supplies the color for the whole group.
+		if !customHover && !customPressed && !customInk && ContrastRatio(onPrimary, primaryFill) < ContrastNormalText {
+			onPrimary = ContrastInk(primaryFill, white, black)
+		}
+		hover, pressed := actionStates(primaryFill, onPrimary, t.Dark)
+		if !customHover {
+			primaryHover = hover
+		}
+		if !customPressed {
+			primaryPressed = pressed
+		}
+	}
+	if customFill || customHover || customPressed || customInk {
 		for _, fill := range [...]*ui.Color{&primaryFill, &primaryHover, &primaryPressed} {
 			if ContrastRatio(onPrimary, *fill) < ContrastNormalText {
 				lighten := ContrastInk(onPrimary, white, black) == white
@@ -330,7 +345,7 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	}
 
 	inlineText, inlineHover := spec.inlineText, spec.inlineHover
-	if t.Accent != defaultAccent {
+	if customFill {
 		inlineText = adjustContrast(t.Accent, surface.contrastReference(t.Dark), ContrastNormalText+0.2, mode != AppearanceLight)
 		if mode == AppearanceLight {
 			inlineHover = inlineText.Mix(black, .20)

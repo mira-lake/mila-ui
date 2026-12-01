@@ -754,13 +754,19 @@ func TestTokensFollowLiveThemeOverrides(t *testing.T) {
 func TestLivePrimaryActionContrast(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			for state, name := range []string{"resting", "hover", "pressed"} {
+			for _, name := range []string{"ink", "hover", "pressed"} {
 				t.Run(name, func(t *testing.T) {
 					app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 					native := app.Theme
-					want := [3]ui.Color{native.Accent, native.AccentHover, native.AccentPressed}
-					fills := [3]*ui.Color{&native.Accent, &native.AccentHover, &native.AccentPressed}
-					*fills[state] = native.AccentText
+					switch name {
+					case "ink":
+						native.AccentText = native.Accent
+					case "hover":
+						native.AccentHover = native.AccentText
+					case "pressed":
+						native.AccentPressed = native.AccentText
+					}
+					original := [3]ui.Color{native.Accent, native.AccentHover, native.AccentPressed}
 					for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(native)} {
 						action := tok.Action
 						if action.OnPrimary != native.AccentText {
@@ -770,12 +776,46 @@ func TestLivePrimaryActionContrast(t *testing.T) {
 							if ratio := theme.ContrastRatio(action.OnPrimary, fill); ratio < theme.ContrastNormalText {
 								t.Errorf("fill %d has contrast %.3f", i, ratio)
 							}
-							if i != state && fill != want[i] {
-								t.Errorf("passing fill %d changed from %v to %v", i, want[i], fill)
+							if theme.ContrastRatio(native.AccentText, original[i]) >= theme.ContrastNormalText && fill != original[i] {
+								t.Errorf("passing fill %d changed from %v to %v", i, original[i], fill)
 							}
 						}
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestLiveAccentAloneDerivesPrimaryActionStates(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		fill       ui.Color
+		ink        ui.Color
+		hoverMix   float32
+		pressedMix float32
+	}{
+		{"red", ui.Hex("#c42040"), ui.RGB(255, 255, 255), .12, .22},
+		{"pale yellow", ui.Hex("#f5d742"), ui.RGB(0, 0, 0), .10, .18},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{})
+			app.Theme.Accent = tc.fill
+			for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(app.Theme)} {
+				action := tok.Action
+				if action.Primary != tc.fill || action.OnPrimary != tc.ink {
+					t.Errorf("primary fill and ink = %v and %v, want %v and %v", action.Primary, action.OnPrimary, tc.fill, tc.ink)
+				}
+				// Both light-preset examples derive darker shades of the new fill.
+				if action.PrimaryHover != tc.fill.Mix(ui.RGB(0, 0, 0), tc.hoverMix) ||
+					action.PrimaryPressed != tc.fill.Mix(ui.RGB(0, 0, 0), tc.pressedMix) {
+					t.Errorf("unexpected derived hover and pressed fills %v and %v", action.PrimaryHover, action.PrimaryPressed)
+				}
+				for _, fill := range [...]ui.Color{action.Primary, action.PrimaryHover, action.PrimaryPressed} {
+					if ratio := theme.ContrastRatio(action.OnPrimary, fill); ratio < theme.ContrastNormalText {
+						t.Errorf("fill %v has contrast %.3f", fill, ratio)
+					}
+				}
 			}
 		})
 	}

@@ -198,3 +198,33 @@ func TestDecodeBatchedPillLabelEditAcrossCellBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeOverBudgetEditOfAdjacentPill(t *testing.T) {
+	labels := [2]string{"[File 1]", "[File 2]"}
+	left, right := strings.Repeat("甲", 300)+"\u00a0", strings.Repeat("乙", 300)
+	canonical := left + labels[0] + labels[1] + right
+	spans := make([]HighlightSpan, 0, len(labels))
+	atByte, atRune := len(left), utf8.RuneCountInString(left)
+	for i, label := range labels {
+		endByte, endRune := atByte+len(label), atRune+utf8.RuneCountInString(label)
+		spans = append(spans, HighlightSpan{
+			RefIndex: i, ByteStart: atByte, ByteEnd: endByte, RuneStart: atRune, RuneEnd: endRune,
+		})
+		atByte, atRune = endByte, endRune
+	}
+	p := ProjectInlinePills(canonical, spans)
+	for i, label := range labels {
+		t.Run(label, func(t *testing.T) {
+			const edited = "[File 24]"
+			display := "新" + strings.Replace(p.Display, label, edited, 1) + "尾"
+			want := "新" + strings.Replace(canonical, label, edited, 1) + "尾"
+			end := utf8.RuneCountInString(display)
+			got, start, stop := p.DecodeDisplayEdit(display, end-1, end)
+			wantEnd := utf8.RuneCountInString(want)
+			if got != want || start != wantEnd-1 || stop != wantEnd {
+				t.Fatalf("edit of pill %d decoded %q with selection [%d,%d), want %q with selection [%d,%d)",
+					i, got, start, stop, want, wantEnd-1, wantEnd)
+			}
+		})
+	}
+}
