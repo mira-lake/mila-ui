@@ -496,7 +496,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 				btn.Background(bg).Border(theme.BorderWidthBase, edge).OnClick(func() {
 					d.altProfile = !d.altProfile
 				}).Children(func() {
-					ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(profileDot).AccessHidden(true)
+					ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).Background(profileDot).AccessHidden(true)
 					ui.Text(c, profileLabel).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
 					ui.Icon(c, icons.ChevronDown()).Size(11, 11).Shrink(0).TextColor(tok.Text.Tertiary).AccessHidden(true)
 				})

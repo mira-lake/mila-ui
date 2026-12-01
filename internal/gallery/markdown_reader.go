@@ -318,7 +318,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 				ui.Row(c.Key("follow-pill")).Absolute().Left(0).Right(0).Bottom(12).Justify(ui.Center).PassThrough().Children(func() {
 					pill := ui.ButtonBase(c.Key("latest")).Row().AlignItems(ui.Center).Gap(6).Height(28).Padding(0, 12).KeepFocus().Cursor(ui.CursorPointer).
 						TextColor(tok.Text.Primary).Label(label)
-					tok.ApplyFloating(pill).Radius(999)
+					tok.ApplyFloatingMaterial(pill).Border(theme.BorderWidthBase, tok.Border.Floating).Radius(theme.RadiusPill)
 					if pill.Pressed() {
 						pill.Background(tok.Surface.Pressed)
 					} else if pill.Hovered() {

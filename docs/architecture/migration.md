@@ -116,11 +116,13 @@ Terrain's MyGo rectangle adaptation is internal SDK integration in `internal/uis
 | Surface package's `StyleFloating` | Apply the tokens' `ApplyFloating` recipe. Use `ApplyFloatingMaterial` or `ApplyFloatingFill` when the caller owns corner geometry. |
 | Theme package's `Palette`, `Colors`, `PaletteFor`, `FloatingBorderColor`, `PopupHighlightColor`, `EmphasisColor`, `OverlayColor`, `OverlaySurfaceColor` | Use scoped tokens, including `Border.Floating`, `Surface.Hover`, `Focus.Ring` and `Surface.Overlay`. Each preset supplies its own brand color. |
 | `TokensForOptions`, `TokensForAppearance`, `CatalogForAppearance` | Use `NewAppearance` and its `Tokens()` and `Catalog()` methods outside a build. `TokensFor` accepts a bare native theme. |
-| Package-level styling recipes and `ToneFromSeed`, `StatusTone` | Call the corresponding methods on the resolved tokens. Store a `theme.Tone`. |
+| Package-level styling recipes and `ToneFromSeed` | Apply recipes on the resolved tokens and call `tok.ToneFromSeed(seed)`. |
+| `StatusTone` | This was an alias for `theme.Tone`. Use that type and select values from `tok.Status` or `tok.Accent`. |
 | Static radius and font-size constants, mutable Type styles and the TextStyle Apply method | Use the scoped radius ladder, typography role sizes, and typography's `Style`, `Apply` and `ApplyStyle` methods. |
 | `PanelAuto`, `OverlayOpacity` and appearance-level `ReduceTransparency` | Choose solid or translucent panel material. Window preferences can require opacity. |
 | `DefaultTagTintPercent`, `DefaultTagTintAmount`, explicit default argument to tint helpers | Use `theme.DefaultTintPercent` and `theme.DefaultTintAmount`. Call `tok.TintTone(base, local)` or `tok.TintColor(base, neutral, local)`. |
 | Icon helpers `DrawFileTypeTinted` and `DrawFolderTinted`, and the original boolean monochrome arguments | Use `icons.DrawFileType` and `icons.DrawFolder` with a `theme.Tint`. Use `card.ToolIconTint(c, tone, tint)`, the sidebar’s `BadgeTint`, the status badges’ `Tint`, and the filetree and diffviewer options’ `IconTint`. Session status dots retain their saturation enum. |
+| The appearance pointer returned by the codeblock state’s `Resolve` method | The first result is a shallow appearance snapshot. Pass its address to `theme.WithAppearance` when mounting the local code surface. |
 | Fixed default syntax palette and no-argument reading options | Use `codeblock.CodeStyleAuto` for preset pairing and `markdown.ReadingMarkdown(c)` for scoped typography. |
 | Reasoning level's `Warning` field | Remove the field from level declarations. `Ultra` identifies the highest effort treatment. |
 | Local frame-rate hints | Adopt a `motion.Policy`. Set `MaxFPS` for the foreground limit and `NoBackgroundThrottle` to opt out of the inactive-window cap. |

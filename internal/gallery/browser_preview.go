@@ -637,7 +637,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 						if col.A == 0 {
 							col = t.TextMuted
 						}
-						ui.Box(c).Size(10, 10).Radius(5).Background(col).AccessHidden(true)
+						ui.Box(c).Size(10, 10).Radius(theme.RadiusPill).Background(col).AccessHidden(true)
 					}
 				})
 				renderToolCallTileGroup(c, prefs, func() {

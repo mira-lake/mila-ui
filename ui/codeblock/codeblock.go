@@ -165,7 +165,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			height = min(body+12, limit)
 		}
 	}
-	root := theme.WithAppearance(c, app, nil).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Card).Clip()
+	root := theme.WithAppearance(c, &app, nil).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Card).Clip()
 	if o.Compact {
 		root.BorderColor(tok.Border.Subtle)
 	}

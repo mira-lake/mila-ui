@@ -61,19 +61,23 @@ func appearanceAPI(f productionFile, d ast.Decl) []string {
 			if appearancePointer(f, field.Type) {
 				bad = append(bad, "appearance parameter or field")
 			}
+			if fn != "" {
+				low := strings.ToLower(fn)
+				control := strings.Contains(low, "tint") || strings.Contains(low, "monochrome")
+				for _, id := range field.Names {
+					control = control || tintName(id.Name) || strings.Contains(strings.ToLower(id.Name), "monochrome")
+				}
+				if control && (fieldType(f, field.Type, "", "bool") || fieldType(f, field.Type, "", "float32")) {
+					bad = append(bad, fn+" tint parameter")
+				}
+				continue
+			}
 			for _, id := range field.Names {
-				if fn == "" && !id.IsExported() {
+				if !id.IsExported() {
 					continue
 				}
 				low := strings.ToLower(id.Name)
 				mono := strings.Contains(low, "monochrome")
-				if fn != "" {
-					control := tintName(low) || mono || strings.Contains(strings.ToLower(fn), "tint") || strings.Contains(strings.ToLower(fn), "monochrome")
-					if control && (fieldType(f, field.Type, "", "bool") || fieldType(f, field.Type, "", "float32")) {
-						bad = append(bad, id.Name)
-					}
-					continue
-				}
 				if mono && fieldType(f, field.Type, "", "bool") {
 					bad = append(bad, id.Name)
 				}
@@ -87,6 +91,13 @@ func appearanceAPI(f productionFile, d ast.Decl) []string {
 	case *ast.FuncDecl:
 		if v.Name.IsExported() {
 			fields(v.Type.Params, v.Name.Name)
+			if v.Type.Results != nil {
+				for _, r := range v.Type.Results.List {
+					if appearancePointer(f, r.Type) {
+						bad = append(bad, "appearance result")
+					}
+				}
+			}
 		}
 	case *ast.GenDecl:
 		for _, spec := range v.Specs {

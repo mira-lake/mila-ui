@@ -283,7 +283,7 @@ func (s *State) presentation(c *ui.Context, o MarkdownReaderOptions) {
 	face.Background = canvas.Background
 	face.Font, face.FontSize, face.Radius, face.Spacing = codeFace.Font, codeFace.FontSize, codeFace.Radius, codeFace.Spacing
 	face.TooltipDelay, face.ScrollbarWidth, face.ScrollbarStyle = codeFace.TooltipDelay, codeFace.ScrollbarWidth, codeFace.ScrollbarStyle
-	s.local = *app
+	s.local = app
 	s.local.Theme = face
 	tok := s.local.Tokens()
 	th := markdown.DefaultTheme(face)

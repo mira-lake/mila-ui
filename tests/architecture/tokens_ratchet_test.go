@@ -388,6 +388,10 @@ func tokenCounter(file productionFile) func(ast.Node) tokenDebt {
 						total.colorLit++
 					}
 				}
+			case *ast.IncDecStmt:
+				if sel, ok := ast.Unparen(node.X).(*ast.SelectorExpr); ok && isRGBChannel(sel.Sel.Name) && sdkType(info.TypeOf(sel.X), "Color") {
+					total.colorLit++
+				}
 			case *ast.AssignStmt:
 				for i, lhs := range node.Lhs {
 					sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)
@@ -430,6 +434,10 @@ func countSyntaxTokens(root ast.Node, imports map[string]string) tokenDebt {
 		case *ast.Ident:
 			if !selectorNames[node] {
 				constructor = node
+			}
+		case *ast.IncDecStmt:
+			if sel, ok := ast.Unparen(node.X).(*ast.SelectorExpr); ok && isRGBChannel(sel.Sel.Name) && syntaxColor(sel.X, imports, 0) {
+				total.colorLit++
 			}
 		case *ast.AssignStmt:
 			for i, lhs := range node.Lhs {
@@ -537,9 +545,11 @@ func syntaxStaticNumber(expr ast.Expr) bool {
 	case *ast.Ident:
 		return node.Obj != nil && node.Obj.Kind == ast.Con
 	case *ast.CallExpr:
-		if id, ok := ast.Unparen(node.Fun).(*ast.Ident); ok && id.Obj == nil &&
-			(id.Name == "float32" || id.Name == "float64") && len(node.Args) == 1 {
-			return syntaxStaticNumber(node.Args[0])
+		if id, ok := ast.Unparen(node.Fun).(*ast.Ident); ok && id.Obj == nil && len(node.Args) == 1 {
+			if typ, ok := types.Universe.Lookup(id.Name).(*types.TypeName); ok {
+				basic, ok := types.Unalias(typ.Type()).(*types.Basic)
+				return ok && basic.Info()&(types.IsInteger|types.IsFloat) != 0 && syntaxStaticNumber(node.Args[0])
+			}
 		}
 	}
 	return false
@@ -838,6 +848,15 @@ func TestPaletteAndGalleryShell(t *testing.T) {
 			t.Errorf("%s must contain only palette data", name)
 		}
 	}
+	walkGalleryShell(t, func(p string, f productionFile) {
+		if n := tokenCounter(f)(f.file).colorLit; n != 0 {
+			t.Errorf("%s has %d hardcoded colors", p, n)
+		}
+	})
+}
+
+func walkGalleryShell(t *testing.T, visit func(string, productionFile)) {
+	t.Helper()
 	for _, pattern := range galleryShellFiles {
 		paths, err := filepath.Glob(filepath.Join(repoRoot(t), "internal/gallery", pattern))
 		if err != nil || len(paths) == 0 {
@@ -851,9 +870,7 @@ func TestPaletteAndGalleryShell(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n := tokenCounter(productionFile{file: f})(f).colorLit; n != 0 {
-				t.Errorf("%s has %d hardcoded colors", p, n)
-			}
+			visit(p, productionFile{file: f})
 		}
 	}
 }

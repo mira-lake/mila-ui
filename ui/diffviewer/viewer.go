@@ -172,7 +172,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	}
 	var input ui.Element
 	root.Children(func() {
-		theme.WithAppearance(c.Key("frame"), app, nil).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Card).Clip().Children(func() {
+		theme.WithAppearance(c.Key("frame"), &app, nil).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Card).Clip().Children(func() {
 			if !o.HideHeader {
 				diffViewerHeader(c, o, tok.Text.Muted)
 			}

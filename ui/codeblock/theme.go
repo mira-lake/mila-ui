@@ -140,12 +140,12 @@ type AppearanceState struct {
 	theme    *editor.Theme
 }
 
-// Resolve returns palettes scoped to parent, style, mode and custom colors.
+// Resolve returns a shallow appearance snapshot and a syntax palette scoped to parent, style, mode and custom colors.
 // Custom backgrounds determine the local dark/light mode; translucent colors
 // are evaluated over parent.Background. A supplied custom syntax theme is
 // returned unchanged; its chrome colors are cached by value so in-place updates
 // reach native toolbars and find controls.
-func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (*theme.Appearance, *editor.Theme) {
+func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (theme.Appearance, *editor.Theme) {
 	parent := c.Theme()
 	outer := theme.AppearanceOf(c)
 	var options theme.AppearanceOptions
@@ -236,5 +236,5 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 	if custom != nil {
 		s.local.Editor = custom
 	}
-	return &s.local, s.local.Editor
+	return s.local, s.local.Editor
 }

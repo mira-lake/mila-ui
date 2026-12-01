@@ -370,24 +370,67 @@ func checkSymbolFixtures[T comparable](t *testing.T, allowed map[string]T, key s
 	}
 }
 
+// Each prefix has both an official and enhanced implementation.
+var variantPrefixes = []string{
+	"ui/markdown/find",
+	"ui/markdown/layout",
+	"ui/markdown/preview_scroll",
+	"ui/markdown/reveal",
+	"ui/markdown/tracking",
+	"ui/motion/blur",
+	"ui/motion/row",
+	"ui/motion/shimmer",
+	"ui/tableofcontents/layout",
+	"ui/toolbar/layout",
+	"ui/treetable/hook",
+	"ui/working/text",
+}
+
+func inactiveManifest(enhanced, js bool) []string {
+	suffix := enhancedSuffix
+	if enhanced {
+		suffix = officialSuffix
+	}
+	platform := "ui/shortcut/platform_js.go"
+	if js {
+		platform = "ui/shortcut/platform_native.go"
+	}
+	names := []string{platform}
+	for _, prefix := range variantPrefixes {
+		names = append(names, prefix+suffix)
+	}
+	slices.Sort(names)
+	return names
+}
+
+func TestInactiveManifestVariants(t *testing.T) {
+	for _, enhanced := range []bool{false, true} {
+		for _, js := range []bool{false, true} {
+			got := inactiveManifest(enhanced, js)
+			for _, prefix := range variantPrefixes {
+				if slices.Contains(got, prefix+officialSuffix) != enhanced || slices.Contains(got, prefix+enhancedSuffix) == enhanced {
+					t.Fatalf("incorrect track for %s", prefix)
+				}
+			}
+			if slices.Contains(got, "ui/shortcut/platform_native.go") != js || slices.Contains(got, "ui/shortcut/platform_js.go") == js {
+				t.Fatal("incorrect platform")
+			}
+		}
+	}
+}
+
 func TestInactiveProductionManifest(t *testing.T) {
-	want := []string{
-		"ui/markdown/find_enhanced.go",
-		"ui/markdown/layout_enhanced.go",
-		"ui/markdown/preview_scroll_enhanced.go",
-		"ui/markdown/reveal_enhanced.go",
-		"ui/markdown/tracking_enhanced.go",
-		"ui/motion/blur_enhanced.go",
-		"ui/motion/row_enhanced.go",
-		"ui/motion/shimmer_enhanced.go",
-		"ui/shortcut/platform_js.go",
-		"ui/tableofcontents/layout_enhanced.go",
-		"ui/toolbar/layout_enhanced.go",
-		"ui/treetable/hook_enhanced.go",
-		"ui/working/text_enhanced.go",
+	files := productionFiles(t)
+	enhanced := files["ui/markdown/find_enhanced.go"].info != nil
+	js := files["ui/shortcut/platform_js.go"].info != nil
+	want := inactiveManifest(enhanced, js)
+	for _, path := range inactiveManifest(!enhanced, !js) {
+		if files[path].info == nil {
+			t.Errorf("%s: missing active partner", path)
+		}
 	}
 	var got []string
-	for path, f := range productionFiles(t) {
+	for path, f := range files {
 		if f.info == nil {
 			got = append(got, path)
 		}

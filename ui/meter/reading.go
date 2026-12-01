@@ -175,7 +175,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	defer observe()
 	reduced := motion.Reduced(c, o.Bar.ReduceMotion) || disabled || motionPaused(c, root)
 	return root.Children(func() {
-		bg := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(tok.Radius.Small).Background(tok.Surface.Hover).IgnoreInput(true).AccessHidden(true)
+		bg := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(tok.Radius.Control).Background(tok.Surface.Hover).IgnoreInput(true).AccessHidden(true)
 		if reduced {
 			bg.Opacity(1 - fade)
 		} else {
