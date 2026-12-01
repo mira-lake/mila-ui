@@ -1,0 +1,39 @@
+---
+packages: ["ui/link"]
+---
+
+# Link (`ui/link`)
+
+Accessible native hyperlink and inline navigation target wrapping `ui.Link`, supporting standalone decorated links with leading or external indicators as well as plain inline links inside `ui.RichText`.
+
+## Use / Do Not Use
+
+- Use `link.Link` for meaningful navigation destinations (routed in-app pages or external URLs) where native link accessibility and focus apply.
+- Use `link.Navigation` for navigation-styled links that support muted secondary states.
+- Do not use `ui/link` for in-page actions without a destination URL; use `ui/button` instead.
+- Do not set `Options.Icon` or `Options.External` on links embedded inside `ui.RichText`; native inline text ignores element padding and breaks flow wrapping.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/link`.
+- Primary calls: `link.Link(c, label, url, o)` and `link.Navigation(c, label, url, o, muted)` with `link.Options`.
+- `link.Options` fields: `Disabled`, `Underline`, `External`, `Icon` (`*ui.SVG`).
+- Forms: `Link-01..Link-03` (basic standalone link, inline undecorated links inside `ui.RichText`, decorated standalone links with `Icon` and `External`).
+
+## State, Identity & Host Ownership
+
+- Key every `link.Link` and `link.Navigation` call with `c.Key(...)` among siblings.
+- No retained state struct or public `Close()` method exists on `ui/link`; destination URL updates take effect on each build, and returned elements are valid only for that frame.
+- The host owns destination validity, URL policy, authorization, and opening mechanism (`ui.Router` push for relative paths or host URL opener for external resources).
+
+## Key Contracts & Pitfalls
+
+- An empty URL disables the link just like `Options{Disabled: true}`, rendering with disabled text tokens and suppressing activation.
+- `Options{Underline: true}` keeps the underline continuously visible; omitting it still shows the native hover underline.
+- `Options{External: true}` adds a trailing external glyph and localized accessible description without forcing a new browser tab or skipping host URL policy.
+- `Click` and `Enter` activate the destination; `Space` retains native scroll behavior rather than activating links.
+
+## Related & Next Hop
+
+- Inline action triggers vs navigation: [button.md](button.md)
+- Semantic tokens and focus contrast: [theme-and-tokens.md](../theme-and-tokens.md)

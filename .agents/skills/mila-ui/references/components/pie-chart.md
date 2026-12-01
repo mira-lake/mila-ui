@@ -1,0 +1,40 @@
+---
+packages: ["ui/chart"]
+---
+
+# Pie Chart (`ui/chart`)
+
+Interactive pie and donut proportion visualization with clockwise category slices, center totals, interactive legend toggles, and separate hover/keyboard inspection vs click/Enter activation.
+
+## Use / Do Not Use
+
+- Use `chart.PieChart` for part-to-whole proportions across a small set of nonnegative categories, or `PieChartOptions{Donut: true}` with `ShowTotal` / `CenterLabel` for ring totals.
+- Use `chart.BarChart` or `chart.LineChart` when comparing precise magnitudes across many items or time series.
+- Do not confuse inspection with selection: `PieChartOptions.OnInspect` tracks reading focus, while `PieChartOptions.OnActivate` and `PieChartOptions.SelectedID` control host selection or filtering.
+- Do not pass negative or non-finite values other than `math.NaN()`; `PieChartState.Replace` rejects negative or infinite values and keeps prior state intact.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/chart`.
+- Primary call: `chart.PieChart(c, &state, o)` with `chart.PieChartState` and `chart.PieChartOptions`.
+- Data types: `chart.PieChartSnapshot` and `chart.PieChartItem`.
+- State methods: `PieChartState.Replace(snapshot)`, `PieChartState.Inspect(id)`, `PieChartState.InspectedID()`, `PieChartState.SetItemVisible(id, visible)`, `PieChartState.ItemVisible(id)`.
+- Forms: `PieChart-01..PieChart-04` (pie breakdown, donut with center total, interactive selection and filtering, missing-value and empty-state fallback).
+
+## State, Identity & Host Ownership
+
+- Key `chart.PieChart` with `c.Key(...)` and retain one `chart.PieChartState` per chart and window (zero value is ready); update snapshots on the UI thread via `PieChartState.Replace`.
+- Assign every `PieChartItem` a unique, non-empty `ID` so colors, inspection, and legend visibility follow items across reordering.
+- No public `Close()` method exists on `chart.PieChartState`; unmount cleanup runs automatically, and host owns filtering, `SelectedID`, and data fetching.
+
+## Key Contracts & Pitfalls
+
+- `PieChartItem.Value` must be nonnegative; `math.NaN()` represents an unknown observation (never zero), while `PieChartSnapshot` keeps items clockwise from 12 o'clock.
+- Toggling legend items hides or shows slices locally (`SetItemVisible`) without altering the host's data snapshot; `PieChartOptions.HideReadout` and `PieChartOptions.HideLegend` suppress auxiliary readouts when compact.
+- `PieChartOptions.Loading` and `PieChartOptions.Error` report host status while keeping previously accepted slices readable.
+- `PieChartOptions.ReduceMotion` snaps slice and selection transitions immediately.
+
+## Related & Next Hop
+
+- Line and area trend charts: [line-chart.md](line-chart.md)
+- Data visualization and selection patterns: [patterns-data.md](../patterns-data.md)

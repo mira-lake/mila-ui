@@ -1,0 +1,40 @@
+---
+packages: ["ui/searchresults"]
+---
+
+# Search Results (`ui/searchresults`)
+
+Persistent text and code search workspace pairing a query input, grouped literal match list, adaptive split or single-pane layout, and a synchronous host-supplied preview slot.
+
+## Use / Do Not Use
+
+- Use `searchresults.Panel` for persistent find-in-files or workspace search results where users browse matches alongside a live code or document preview.
+- Use `ui/commandpalette` (`components/command-palette.md`) for transient modal command or quick-open pickers.
+- Do not call `State.Apply` with results from an older query or unnormalized disk byte offsets; match against `Document.Text()` and echo the exact `searchresults.Request` from `State.Begin`.
+- Do not launch search workers during rendering; initiate host searches only from `Options.OnSearch` (after calling `State.Begin(query)`).
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/searchresults`.
+- Primary calls: `searchresults.Panel(c, &state, o)`, `searchresults.FadePreview(c, el, reveal, reduceMotion)`.
+- Model constructors & search helpers: `searchresults.NewDocument(id, version, title, path, text)`, `searchresults.NewResult(id, doc, match)`, `searchresults.Find(text, query)`, `searchresults.Range`.
+- State & types: `searchresults.State` (`State.Begin`, `State.Apply`, `State.Select`, `State.Selected`, `State.Results`, `State.RanQuery`, `State.Loading`, `State.FocusQuery`, `State.Close`), `searchresults.Batch`, `searchresults.Request`, `searchresults.Options`, `searchresults.Preview`.
+- Forms: `SearchResults-01` (persistent split/single-column text and code search workspace with literal snippet highlights and read-only preview).
+
+## State, Identity & Host Ownership
+
+- Key `searchresults.Panel` with `c.Key(...)` and retain one `searchresults.State` per window; call `State.Begin(query)` when submitting a search and deliver `Batch` results on the UI thread via `State.Apply(request, batch)`.
+- Call `State.Close()` when permanently retiring the workspace so pending request tokens are invalidated and retained document/result snapshots are released; cancel corresponding host workers as well.
+- Host owns search execution (`Options.OnSearch`), document caching, preview reader state (`Options.Preview` returning the element for focus), and source navigation (`Options.OnOpen`).
+
+## Key Contracts & Pitfalls
+
+- `NewDocument` normalizes CRLF and lone CR to LF; `Range` uses half-open UTF-8 byte offsets in `Document.Text()`, and `Result.Match()` must be used for document navigation (`Result.Snippet()` coordinates are local).
+- Every `Result.ID` must be unique across the `Batch` (multiple hits in one file require distinct IDs); `State.Apply` rejects mismatched documents, duplicate IDs, and stale `Request` tokens.
+- Editing `State.Query` without re-submitting keeps `State.RanQuery()` results visible while disabling selection and `Options.OnOpen` until the query matches the displayed batch.
+- Supply parent content `Options.Width` accurately: widths `< 700` DIP switch from a two-column split to a single-pane results/preview switcher (`Options.Height` defaults to 460 DIP).
+
+## Related & Next Hop
+
+- Code and AI workspace patterns: [patterns-code-and-ai.md](../patterns-code-and-ai.md)
+- Data list selection and keyboard conventions: [list.md](list.md)

@@ -1,0 +1,41 @@
+---
+packages: ["ui/chart"]
+---
+
+# Line Chart (`ui/chart`)
+
+Interactive trend line visualization with multi-series legends, nearest-X pointer and keyboard inspection, threshold rules, gap-preserving missing samples, and animated geometry transitions.
+
+## Use / Do Not Use
+
+- Use `chart.LineChart` for continuous or stepped trends across strictly increasing numeric or time-axis positions (`X`) with one or more series.
+- Use `chart.AreaChart` for filled/stacked bands, `chart.BarChart` for discrete categories, or `chart.Sparkline` for compact inline trends without axes.
+- Do not aggregate, infer time zones, or synthesize missing values inside the chart; pass exact host-prepared `chart.LineChartSnapshot` samples (`math.NaN()` for gaps).
+- Do not call `LineChartState.Replace` inside a render closure or share one `chart.LineChartState` across independent charts or windows.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values passed to `LineChartOptions.Curve`).
+- Primary call: `chart.LineChart(c, &state, o)` with `chart.LineChartState` and `chart.LineChartOptions`.
+- Data & config types: `chart.LineChartSnapshot`, `chart.LineChartPoint`, `chart.LineChartSeries`, `chart.LineChartRange`, `chart.LineChartThreshold`.
+- Forms: `LineChart-01..LineChart-06` (straight, monotone smooth, multi-series, step-after, threshold reference rule, live sliding observation window).
+
+## State, Identity & Host Ownership
+
+- Key each `chart.LineChart` call with `c.Key(...)` and retain one `chart.LineChartState` per chart and window (zero value is usable).
+- No public `Close()` method exists on `chart.LineChartState` (nor elsewhere in `ui/chart`); unmount cleanup is automatic, while the host owns and cancels any background sampling goroutines.
+- Update snapshots on the UI thread via `LineChartState.Replace(snapshot)` (inside `Window.Update` for async streams). Invalid snapshots return an error and retain prior data, inspection, and series visibility.
+- Inspection (`LineChartState.Inspect`, `LineChartState.SelectedID`) and legend visibility (`LineChartState.SetSeriesVisible`, `LineChartState.SeriesVisible`) track stable point and series `ID`s without mutating host data.
+
+## Key Contracts & Pitfalls
+
+- `LineChartSnapshot` requires unique non-empty `ID`s, strictly increasing finite `LineChartPoint.X` values, finite X span, and one `float64` per point per series (`math.NaN()` creates a gap, never zero).
+- Magnitudes above `math.MaxFloat64 / 8` and infinities are rejected by `LineChartState.Replace` to preserve headroom for padded Y domains and round ticks.
+- Hiding series via legend toggles preserves the axis Y domain of the full supplied dataset so toggling series never rescales the plot unexpectedly.
+- `LineChartOptions.OnInspect` fires when the inspected point ID changes (empty string clears); `LineChartOptions.OnActivate` fires distinctly on primary click or `Enter` on the inspected point.
+- Setting `LineChartOptions.Loading` or `LineChartOptions.Error` keeps existing observations readable; `LineChartOptions.ReduceMotion` snaps geometry transitions immediately.
+
+## Related & Next Hop
+
+- Chart, table, and data presentation patterns: [patterns-data.md](../patterns-data.md)
+- Semantic tokens and chart series palette: [theme-and-tokens.md](../theme-and-tokens.md)
