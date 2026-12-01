@@ -1050,7 +1050,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · 独立工作树：feat/cache · 2 个活跃后台子任务 · 空闲、本轮完成或已中断 · 有未读回复 · 队列已暂停"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · Worktree：feat/cache · 2 个活跃后台子任务 · 空闲、本轮完成或已中断 · 有未读回复 · 队列已暂停"); !ok {
 		t.Fatalf("ZH session label mismatch: %v", tt.AccessAll())
 	}
 

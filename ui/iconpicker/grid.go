@@ -2,6 +2,7 @@ package iconpicker
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -55,7 +56,12 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 	list := ui.List(c, &s.list, len(s.rows), func(i int) {
 		r := s.rows[i]
 		if r.header {
-			ui.Text(c, cat.categories[r.group].Label).Role(ui.RoleHeading).Level(3).
+			group := cat.categories[r.group]
+			label := group.Label
+			if cat.derivedOther && group.ID == otherCategoryID {
+				label = i18n.Text(c, "iconPickerOther", nil)
+			}
+			ui.Text(c, label).Role(ui.RoleHeading).Level(3).
 				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(tok.Typography.Caption).FontWeight(600).
 				TextColor(tok.Text.Muted).Background(tok.Surface.Overlay)
 			return

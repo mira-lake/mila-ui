@@ -29,7 +29,7 @@ func TestSearchResultsFollowBoundEdit(t *testing.T) {
 			if s.Query != "star" {
 				t.Fatalf("bound query = %q", s.Query)
 			}
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "1 icons"); !ok {
+			if _, ok := tt.AccessByRole(ui.RoleStatus, "1 个图标"); !ok {
 				t.Fatal("count did not follow the bound edit in the same build")
 			}
 			_, star := tt.AccessByRole(ui.RoleButton, "star")
@@ -39,7 +39,7 @@ func TestSearchResultsFollowBoundEdit(t *testing.T) {
 			}
 		})
 	}, 380, 450)
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "2 icons"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "2 个图标"); !ok {
 		t.Fatal("initial count missing")
 	}
 	check = true
@@ -78,10 +78,10 @@ func TestPickerRetiresStateOnReplacementAndUnmount(t *testing.T) {
 	}
 	state = &first
 	tt.Frame()
-	if _, open := tt.AccessByRole(ui.RolePopup, "Icon"); open {
+	if _, open := tt.AccessByRole(ui.RolePopup, "图标"); open {
 		t.Fatal("remount resurrected the retired popup")
 	}
-	click(t, tt, ui.RolePopUpButton, "Icon")
+	click(t, tt, ui.RolePopUpButton, "图标")
 	click(t, tt, ui.RoleButton, "star")
 	if first.Open || value != "star" || changes != 1 {
 		t.Fatalf("reopened picker: open=%t value=%q changes=%d", first.Open, value, changes)

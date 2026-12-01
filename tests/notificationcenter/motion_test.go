@@ -42,7 +42,7 @@ func cropRGBA(img *image.RGBA, x0, y0, x1, y1 int) []byte {
 // crop starts at trigger.Y+18) so badge motion can never spoof bell movement.
 func bellIconPixels(t *testing.T, tt *ui.Tester, unread int) []byte {
 	t.Helper()
-	trigger, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("Notifications, %d Unread", unread))
+	trigger, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("通知，%d 条未读", unread))
 	if !ok {
 		t.Fatalf("missing trigger for %d unread", unread)
 	}
@@ -243,7 +243,7 @@ func TestBellInitialMountHoverAndOwnerSwapStayIdle(t *testing.T) {
 	rest := bellIconPixels(t, tt, 3)
 
 	// Hovering over the trigger must keep the bell still.
-	trigger, _ := tt.AccessByRole(ui.RoleButton, "Notifications, 3 Unread")
+	trigger, _ := tt.AccessByRole(ui.RoleButton, "通知，3 条未读")
 	tt.Move(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
 	tt.Advance(60 * time.Millisecond)
 	if tt.FramePending() {
@@ -421,7 +421,7 @@ func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 
 	triggerBounds := func(unread int) ui.Rect {
 		t.Helper()
-		tr, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("Notifications, %d Unread", unread))
+		tr, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("通知，%d 条未读", unread))
 		if !ok {
 			t.Fatalf("missing trigger for %d unread", unread)
 		}
@@ -512,7 +512,7 @@ func TestBadgeMidEnterRollAndWidthExitInterruption(t *testing.T) {
 		}, 480, 360)
 
 		trBounds := func(n int) ui.Rect {
-			tr, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("Notifications, %d Unread", n))
+			tr, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("通知，%d 条未读", n))
 			if !ok {
 				t.Fatalf("missing trigger for %d", n)
 			}
@@ -575,7 +575,7 @@ func TestBadgeMidEnterRollAndWidthExitInterruption(t *testing.T) {
 		}, 480, 360)
 
 		trBounds := func(n int) ui.Rect {
-			tr, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("Notifications, %d Unread", n))
+			tr, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("通知，%d 条未读", n))
 			if !ok {
 				t.Fatalf("missing trigger for %d", n)
 			}
@@ -786,7 +786,7 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 		}
 		// Once the follow-up enter frame runs, both bell and badge animate smoothly.
 		tt.Advance(50 * time.Millisecond)
-		tr, _ := tt.AccessByRole(ui.RoleButton, "Notifications, 1 Unread")
+		tr, _ := tt.AccessByRole(ui.RoleButton, "通知，1 条未读")
 		if dark, ink := badgeInteriorPixels(tt.Image(), tr.Bounds, false); dark == 0 || ink == 0 {
 			t.Fatalf("same-frame re-enable 0->1 badge missing: dark=%d ink=%d", dark, ink)
 		}
@@ -814,7 +814,7 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 			route.Disabled(blocked)
 		}, 480, 360)
 
-		tr9, _ := tt.AccessByRole(ui.RoleButton, "Notifications, 9 Unread")
+		tr9, _ := tt.AccessByRole(ui.RoleButton, "通知，9 条未读")
 		_, _, rect9 := detectBadgePill(tt.Image(), tr9.Bounds, false, false)
 
 		// Enter late-disabled state via a suppressed arrival, then stay at 9.
@@ -843,7 +843,7 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 			t.Fatal("same-frame re-enable 9->10 did not schedule animation")
 		}
 		tt.Advance(45 * time.Millisecond)
-		tr10, _ := tt.AccessByRole(ui.RoleButton, "Notifications, 10 Unread")
+		tr10, _ := tt.AccessByRole(ui.RoleButton, "通知，10 条未读")
 		dark, ink, _ := detectBadgePill(tt.Image(), tr10.Bounds, false, false)
 		if dark == 0 || ink == 0 {
 			t.Fatalf("same-frame re-enable 9->10 badge blank: dark=%d ink=%d", dark, ink)
@@ -1024,7 +1024,7 @@ func TestBellAndBadgeMotionAcrossAppearances(t *testing.T) {
 			if bytes.Equal(rest, bellIconPixels(t, tt, 2)) {
 				t.Fatalf("mode %v: bell did not animate", tc.mode)
 			}
-			tr, _ := tt.AccessByRole(ui.RoleButton, "Notifications, 2 Unread")
+			tr, _ := tt.AccessByRole(ui.RoleButton, "通知，2 条未读")
 			pill, ink, _ := detectBadgePill(tt.Image(), tr.Bounds, tc.lightPill, false)
 			if pill == 0 || ink == 0 {
 				t.Fatalf("mode %v: badge not visible during pop (pill=%d ink=%d)", tc.mode, pill, ink)

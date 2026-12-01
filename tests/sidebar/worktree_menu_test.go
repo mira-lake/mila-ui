@@ -196,10 +196,10 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 	if selected {
 		t.Fatal("right-clicking worktree row unexpectedly selected it")
 	}
-	if !state.ContextOpen || !tt.HasText("打开工作树现场") || !tt.HasText("git diff") {
+	if !state.ContextOpen || !tt.HasText("打开 Worktree Workspace") || !tt.HasText("git diff") {
 		t.Fatalf("Chinese context menu failed to open cleanly: contextOpen=%v", state.ContextOpen)
 	}
-	openItem, okOpen := tt.AccessByRole(ui.RoleMenuItem, "打开工作树现场")
+	openItem, okOpen := tt.AccessByRole(ui.RoleMenuItem, "打开 Worktree Workspace")
 	if !okOpen {
 		t.Fatal("missing Open worktree workspace item")
 	}
@@ -255,7 +255,7 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 			if !ok {
 				trig, ok = tt.AccessByRole(ui.RoleMenuButton, "Worktree actions · feat/session-nav")
 				if !ok {
-					trig, ok = tt.AccessByRole(ui.RoleMenuButton, "工作树操作 · feat/session-nav")
+					trig, ok = tt.AccessByRole(ui.RoleMenuButton, "Worktree 操作 · feat/session-nav")
 				}
 			}
 			if !ok {

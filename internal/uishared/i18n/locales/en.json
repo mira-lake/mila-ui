@@ -2212,5 +2212,99 @@
         "type": "String"
       }
     }
+  },
+  "expandableTextMore": "Read more",
+  "expandableTextLess": "Show less",
+  "iconPickerLabel": "Icon",
+  "iconPickerPlaceholder": "Choose icon",
+  "iconPickerSearch": "Search icons",
+  "iconPickerClearSearch": "Clear search",
+  "iconPickerUnavailable": "Current icon is outside this set",
+  "iconPickerEmpty": "No matching icons",
+  "iconPickerCount": "{count} icons",
+  "@iconPickerCount": {
+    "description": "Number of matching icon candidates.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "iconPickerClear": "Clear icon",
+  "iconPickerOther": "Other",
+  "@iconPickerOther": {
+    "description": "Heading for the derived other icon category."
+  },
+  "notificationCenterTitle": "Notifications",
+  "notificationCenterAll": "All",
+  "notificationCenterUnread": "Unread",
+  "notificationCenterMarkRead": "Mark read",
+  "notificationCenterMarkUnread": "Mark unread",
+  "notificationCenterMarkAll": "Mark all read",
+  "notificationCenterClear": "Clear read",
+  "notificationCenterEmpty": "No notifications",
+  "notificationCenterCaughtUp": "You're all caught up",
+  "notificationCenterClose": "Close notifications",
+  "notificationCenterDismiss": "Dismiss notification",
+  "notificationCenterView": "View notification",
+  "notificationCenterSummary": "{count, plural, one {One update waiting for you} other {# updates waiting for you}}",
+  "@notificationCenterSummary": {
+    "description": "Panel summary of unread notifications.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationCenterReadCount": "{count} read",
+  "@notificationCenterReadCount": {
+    "description": "Panel footer count of read notifications.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationCenterTrigger": "{title}, {count} {unread}",
+  "@notificationCenterTrigger": {
+    "description": "Bell label using the resolved title and unread filter label.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "unread": {
+        "type": "String"
+      }
+    }
+  },
+  "taskCardFrom": "From",
+  "taskCardTo": "To",
+  "taskCardCopy": "Copy instructions",
+  "taskCardInstruction": "Original instructions",
+  "taskCardUnread": "Unread update",
+  "taskCardWaiting": "Needs attention",
+  "taskCardUnknown": "Status unconfirmed",
+  "taskCardDispatched": "Dispatched",
+  "taskCardQueued": "Queued",
+  "taskCardRunning": "Running",
+  "taskCardReturned": "Returned",
+  "taskCardFailed": "Failed",
+  "taskCardInterrupted": "Interrupted",
+  "taskCardCanceled": "Canceled",
+  "markdownFenceLabel": "Code",
+  "@markdownFenceLabel": {
+    "description": "Accessible group label for an untagged Markdown code fence."
+  },
+  "markdownFenceLanguage": "Code, {language}",
+  "@markdownFenceLanguage": {
+    "description": "Accessible group label for a Markdown code fence with a language tag.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
   }
 }

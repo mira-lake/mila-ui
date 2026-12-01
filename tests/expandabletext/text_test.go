@@ -11,6 +11,39 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestDisclosureLabelsFollowLocale(t *testing.T) {
+	var expanded bool
+	var options expandabletext.Options
+	options.Lines = 1
+	options.ReduceMotion = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		expandabletext.Text(c, &expanded, "one\ntwo\nthree", options).Width(240)
+	}, 400, 300)
+
+	for _, tc := range []struct{ locale, more, less string }{
+		{"zh-Hans", "展开更多", "收起"},
+		{"en", "Read more", "Show less"},
+	} {
+		tt.SetLocale(tc.locale)
+		for _, label := range []string{tc.more, tc.less} {
+			if err := tt.Click(label); err != nil {
+				t.Fatalf("%s: %v", tc.locale, err)
+			}
+		}
+		if expanded {
+			t.Fatalf("%s: disclosure did not close", tc.locale)
+		}
+	}
+
+	options.MoreLabel, options.LessLabel = "Open transcript", "Fold transcript"
+	tt.SetLocale("zh-Hans")
+	for _, label := range []string{options.MoreLabel, options.LessLabel} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestMeasuredOverflowAndHostState(t *testing.T) {
 	open := false
 	value := strings.Repeat("中文 English text mixed with long instructions. ", 15) + "\n\nhttps://example.org/" + strings.Repeat("long", 60)
@@ -23,10 +56,10 @@ func TestMeasuredOverflowAndHostState(t *testing.T) {
 		})
 	}, 800, 1200)
 	tt.Advance(time.Second)
-	if _, ok := tt.Find("Read more"); !ok {
+	if _, ok := tt.Find("展开更多"); !ok {
 		t.Fatal("missing overflow trigger")
 	}
-	if err := tt.Click("Read more"); err != nil {
+	if err := tt.Click("展开更多"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
@@ -39,7 +72,7 @@ func TestMeasuredOverflowAndHostState(t *testing.T) {
 	value = "Short text."
 	tt.Frame()
 	tt.Advance(time.Second)
-	if _, ok := tt.Find("Show less"); ok {
+	if _, ok := tt.Find("收起"); ok {
 		t.Fatal("short content has toggle")
 	}
 	if !open {
@@ -69,7 +102,7 @@ func TestWidthTypographyAndIndependentIdentity(t *testing.T) {
 		})
 	}, 900, 1000)
 	tt.Frame()
-	if _, ok := tt.Find("Read more"); !ok {
+	if _, ok := tt.Find("展开更多"); !ok {
 		t.Fatal("narrow text should overflow")
 	}
 	a = true
@@ -80,12 +113,12 @@ func TestWidthTypographyAndIndependentIdentity(t *testing.T) {
 	}
 	width = 800
 	tt.Frame()
-	if _, ok := tt.Find("Read more"); ok {
+	if _, ok := tt.Find("展开更多"); ok {
 		t.Fatal("wide short content retained toggle")
 	}
 	size = 64
 	tt.Frame()
-	if _, ok := tt.Find("Read more"); !ok {
+	if _, ok := tt.Find("展开更多"); !ok {
 		t.Fatal("font change did not remeasure")
 	}
 }
@@ -169,11 +202,11 @@ func TestDisclosureMotionPreferences(t *testing.T) {
 				}
 				return end
 			}
-			folded := toggleY("Read more")
+			folded := toggleY("展开更多")
 			open = true
-			expanded := check("Show less", folded, true)
+			expanded := check("收起", folded, true)
 			open = false
-			if got := check("Read more", expanded, false); got != folded {
+			if got := check("展开更多", expanded, false); got != folded {
 				t.Fatalf("collapsed toggle Y=%v, want %v", got, folded)
 			}
 		})
@@ -205,7 +238,7 @@ func TestNativeSelectionAndKeyboard(t *testing.T) {
 	if tt.Clipboard() != value {
 		t.Fatalf("selection changed original value: %q", tt.Clipboard())
 	}
-	if err := tt.Click("Show less"); err != nil {
+	if err := tt.Click("收起"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeySpace)
@@ -219,7 +252,7 @@ func TestEmptyAndUncontrolledStayIdle(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) { expandabletext.Text(c, nil, value, expandabletext.Options{}).Width(280) }, 400, 900)
 		tt.Frame()
 		tt.Advance(time.Second)
-		if _, ok := tt.Find("Read more"); ok {
+		if _, ok := tt.Find("展开更多"); ok {
 			t.Fatal("nil state should display full content")
 		}
 		if tt.FramePending() {
@@ -286,7 +319,7 @@ func TestFoldedTextExcludesInheritedSelection(t *testing.T) {
 			})
 		})
 	}, 400, 500)
-	toggle, ok := tt.Find("Read more")
+	toggle, ok := tt.Find("展开更多")
 	if !ok || toggle.Y != 34 {
 		t.Fatalf("CRLF and trailing Unicode whitespace should leave one visible preview row: %+v", toggle)
 	}
@@ -338,14 +371,14 @@ func TestPreviewTrimsOnlyTrailingEmptyLineBoxes(t *testing.T) {
 			expandabletext.Text(c, &open, value, expandabletext.Options{Lines: tc.lines, FontSize: 20, LineHeight: 1.5, ReduceMotion: true}).Width(500)
 		}, 600, 700)
 		tt.Frame()
-		toggle, ok := tt.Find("Read more")
+		toggle, ok := tt.Find("展开更多")
 		if !ok || toggle.Y != tc.wantY {
 			t.Fatalf("%d-line budget: toggle at %+v, want Y=%v (preserving interior gaps)", tc.lines, toggle, tc.wantY)
 		}
 		if !tt.HasText(value) {
 			t.Fatal("clamp changed full original value")
 		}
-		if err := tt.Click("Read more"); err != nil {
+		if err := tt.Click("展开更多"); err != nil {
 			t.Fatal(err)
 		}
 		r, _ := tt.Find(value)
@@ -369,18 +402,18 @@ func TestConfigurableTransitionDurationAndEasing(t *testing.T) {
 			expandabletext.Text(c, &open, value, expandabletext.Options{Duration: tc.configured, Ease: ui.Linear}).Width(300)
 		}, 500, 1000)
 		tt.Frame()
-		closed, _ := tt.Find("Read more")
+		closed, _ := tt.Find("展开更多")
 		fullOpen := true
 		fullTester := ui.NewTester(func(c *ui.Context) {
 			expandabletext.Text(c, &fullOpen, value, expandabletext.Options{ReduceMotion: true}).Width(300)
 		}, 500, 1000)
 		fullTester.Frame()
-		full, _ := fullTester.Find("Show less")
-		if err := tt.Click("Read more"); err != nil {
+		full, _ := fullTester.Find("收起")
+		if err := tt.Click("展开更多"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Advance(tc.expected / 2)
-		moving, _ := tt.Find("Show less")
+		moving, _ := tt.Find("收起")
 		want := (closed.Y + full.Y) / 2
 		// Native frames quantize sampling; distinguish linear from ease-out
 		// without asserting a sub-frame timestamp.
@@ -405,7 +438,7 @@ func TestMeasuredLineBudgetForTallGlyphs(t *testing.T) {
 		expandabletext.Text(c, &open, value, expandabletext.Options{Lines: 2, FontSize: 32, LineHeight: .2, ReduceMotion: true}).Width(700)
 	}, 800, 600)
 	tt.Frame()
-	if _, ok := tt.Find("Read more"); ok {
+	if _, ok := tt.Find("展开更多"); ok {
 		t.Fatal("exactly two measured rows must not expose a redundant disclosure with small leading")
 	}
 }
@@ -417,7 +450,7 @@ func TestUnicodeWhitespaceAndLeadingBlankPreview(t *testing.T) {
 		expandabletext.Text(c, &open, value, expandabletext.Options{Lines: 3, FontSize: 20, LineHeight: 1.5, ReduceMotion: true}).Width(500)
 	}, 600, 700)
 	tt.Frame()
-	toggle, ok := tt.Find("Read more")
+	toggle, ok := tt.Find("展开更多")
 	if !ok || toggle.Y != 64 {
 		t.Fatalf("retain leading gap, omit trailing Unicode whitespace row: %+v", toggle)
 	}
@@ -449,7 +482,7 @@ func TestDisclosureMountingPreservesSiblingFocus(t *testing.T) {
 			t.Fatal("disclosure mount/unmount changed an unrelated sibling's identity/focus")
 		}
 	}
-	if _, ok := tt.Find("Read more"); ok {
+	if _, ok := tt.Find("展开更多"); ok {
 		t.Fatal("short text kept disclosure subtree")
 	}
 }
@@ -513,7 +546,7 @@ func TestBodyTextMatchesToggleReadingEdge(t *testing.T) {
 	if !ok {
 		t.Fatal("body text not found")
 	}
-	toggle, ok := tt.AccessByRole(ui.RoleButton, "Read more")
+	toggle, ok := tt.AccessByRole(ui.RoleButton, "展开更多")
 	if !ok {
 		t.Fatal("toggle button not found")
 	}

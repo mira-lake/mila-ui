@@ -13,6 +13,47 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestCardLabelsFollowLocale(t *testing.T) {
+	var state taskcard.State
+	const original = "Keep the full instruction."
+	options := taskcard.Options{
+		Attempt:      taskcard.Attempt{Title: "Send report", Instruction: original},
+		Observation:  taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true},
+		ReduceMotion: true,
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		taskcard.Card(c, &state, options)
+	}, 440, 400)
+	if err := tt.Click(options.Attempt.Title); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ locale, summary, copy, instruction string }{
+		{"zh-Hans", "运行中 · 等待处理 · 未读更新", "复制指令", "原始指令"},
+		{"en", "Running · Needs attention · Unread update", "Copy instructions", "Original instructions"},
+	} {
+		tt.SetLocale(tc.locale)
+		tt.SetClipboard("")
+		if _, ok := tt.Find(tc.summary); !ok {
+			t.Fatalf("%s: missing status summary %q", tc.locale, tc.summary)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleScroll, tc.instruction); !ok {
+			t.Fatalf("%s: missing instruction scroll label %q", tc.locale, tc.instruction)
+		}
+		if err := tt.Click(tc.copy); err != nil || tt.Clipboard() != original {
+			t.Fatalf("%s: copy got %q, err=%v", tc.locale, tt.Clipboard(), err)
+		}
+	}
+
+	options.Labels = taskcard.Labels{Copy: "Copy request", Running: "In progress"}
+	tt.SetLocale("zh-Hans")
+	if _, ok := tt.Find("In progress · 等待处理 · 未读更新"); !ok {
+		t.Fatal("status override was not rendered")
+	}
+	if err := tt.Click("Copy request"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestNilReadingStateShowsOriginalWithoutInertDisclosure(t *testing.T) {
 	const title = "Original dispatch"
 	const original = "Keep the entire instruction 中文 🧭."
@@ -25,7 +66,7 @@ func TestNilReadingStateShowsOriginalWithoutInertDisclosure(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, title); ok {
 		t.Fatal("fixed-open reading must not advertise an inert disclosure button")
 	}
-	if err := tt.Click("Copy instructions"); err != nil {
+	if err := tt.Click("复制指令"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.Clipboard() != original || !tt.HasText(original) {
@@ -64,7 +105,7 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 		t.Fatalf("instruction not independently scrollable: %+v", states[0].Scroll)
 	}
 	before := states[0].Scroll.Y
-	if err := tt.Click("Copy instructions"); err != nil {
+	if err := tt.Click("复制指令"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.Clipboard() != original {
@@ -79,7 +120,7 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	if states[1].Expanded || !states[0].Expanded {
 		t.Fatal("navigation toggled disclosure")
 	}
-	if err := tt.Click("Copy instructions"); err != nil {
+	if err := tt.Click("复制指令"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.Clipboard() != original {
@@ -91,7 +132,7 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	if !states[0].Expanded || states[0].Scroll.Y != before || !fact.Unread {
 		t.Fatal("fact update stole reading state or acknowledged unread")
 	}
-	if err := tt.Click("Copy instructions"); err != nil {
+	if err := tt.Click("复制指令"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -151,9 +192,9 @@ func TestAttentionGroupsWithExecutionAndUnreadStaysTrailing(t *testing.T) {
 				})
 			})
 		}, 320, 200)
-		phase, phaseOK := tt.Find("Running · Needs attention · Unread update")
-		attention, attentionOK := tt.Find("Needs attention")
-		unread, unreadOK := tt.Find("Unread update")
+		phase, phaseOK := tt.Find("运行中 · 等待处理 · 未读更新")
+		attention, attentionOK := tt.Find("等待处理")
+		unread, unreadOK := tt.Find("未读更新")
 		if !phaseOK || !attentionOK || !unreadOK {
 			t.Fatal("execution, attention and unread must remain separately named")
 		}
@@ -176,7 +217,7 @@ func TestNarrowAndIdleLifecycle(t *testing.T) {
 					taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "A long but stable task title", Instruction: strings.Repeat("Long text 中文 🧭\n", 30), Source: "Project planning", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}, ReduceMotion: false})
 				})
 			}, width, 800)
-			for _, label := range []string{"Copy instructions", "Open conversation", "View details"} {
+			for _, label := range []string{"复制指令", "Open conversation", "View details"} {
 				r, ok := tt.Find(label)
 				if !ok || r.X < 12 || r.X+r.W > float32(width-12)+1 {
 					t.Fatalf("%d clipped %s: %+v", width, label, r)
@@ -228,7 +269,7 @@ func TestSynchronousContentKeepsIntentAndOriginal(t *testing.T) {
 	if bodyCalls != 1 || !state.Expanded {
 		t.Fatal("content action crossed disclosure")
 	}
-	if err := tt.Click("Copy instructions"); err != nil {
+	if err := tt.Click("复制指令"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.Clipboard() != "完整原文 🧭" {
@@ -290,17 +331,17 @@ func TestSentToolRowWithoutDestinationCanReadAndCopyOriginal(t *testing.T) {
 	o := taskcard.Options{ToolName: "Dispatch", Attempt: taskcard.Attempt{TaskID: "task", ID: "attempt", Title: "Prepare report", Instruction: original},
 		Observation: taskcard.Observation{Phase: taskcard.Dispatched, Unread: true, Attention: true}, Actions: taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) { t.Fatal("unresolved destination") }}}
 	tt := ui.NewTester(func(c *ui.Context) { taskcard.Card(c, &state, o) }, 320, 400)
-	const name = "Dispatch Prepare report Dispatched"
+	const name = "Dispatch Prepare report 已派发"
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Open target"); ok {
 		t.Fatal("unresolved destination was actionable")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "Unread update"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "未读更新"); !ok {
 		t.Fatal("missing independent unread mark")
 	}
 	if err := tt.Click(name); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Copy instructions"); err != nil || tt.Clipboard() != original {
+	if err := tt.Click("复制指令"); err != nil || tt.Clipboard() != original {
 		t.Fatal("original copy", err)
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -361,10 +402,10 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 
 	// Running sent card hides redundant status text while keeping it in the disclosure label.
 	runningTT, _ := renderStyle(dark, card.ToolCallOutlined, taskcard.Running)
-	if _, ok := runningTT.AccessByRole(ui.RoleDisclosure, "Dispatch Audit styling Running"); !ok {
+	if _, ok := runningTT.AccessByRole(ui.RoleDisclosure, "Dispatch Audit styling 运行中"); !ok {
 		t.Fatal("running sent card lost accessible status in disclosure name")
 	}
-	if r, ok := runningTT.Find("Running"); ok && r.W > 16 {
+	if r, ok := runningTT.Find("运行中"); ok && r.W > 16 {
 		t.Fatalf("running sent card should use the spinner alone instead of visible text: %+v", r)
 	}
 
@@ -498,8 +539,8 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 					}, 460, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 					tt.Frame()
 
-					if !tt.HasText("Needs attention") {
-						t.Fatalf("%s attention card must visibly render Needs attention text", tc.name)
+					if !tt.HasText("等待处理") {
+						t.Fatalf("%s attention card must visibly render attention text", tc.name)
 					}
 					img := tt.Image()
 					wantFace := tok.Surface.Canvas
@@ -597,8 +638,8 @@ func TestReceivedFailedAvoidsFullRedFrame(t *testing.T) {
 			failedTT, failedBounds := renderReceived(taskcard.Failed)
 			returnedTT, returnedBounds := renderReceived(taskcard.Returned)
 
-			if !failedTT.HasText("Failed") {
-				t.Fatal("received failed card should show concise Failed label")
+			if !failedTT.HasText("失败") {
+				t.Fatal("received failed card should show concise failure label")
 			}
 
 			failedBorder := failedTT.Image().RGBAAt(int(failedBounds.X+failedBounds.W/2), int(failedBounds.Y))

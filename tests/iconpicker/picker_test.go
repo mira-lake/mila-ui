@@ -304,7 +304,7 @@ func TestFullDirectoryEndAndViewport(t *testing.T) {
 		ui.Column(c).Width(180).Children(func() { c.Key("picker"); iconpicker.Picker(c, &v, &s, iconpicker.Options{Label: "Icon"}) })
 	}, 240, 240)
 	click(t, tt, ui.RolePopUpButton, "Icon")
-	input, ok := tt.AccessByRole(ui.RoleTextField, "Search icons")
+	input, ok := tt.AccessByRole(ui.RoleTextField, "搜索图标")
 	if !ok || input.Bounds.Y < 0 || input.Bounds.Y+input.Bounds.H > 240 {
 		t.Fatal("search outside viewport")
 	}
@@ -332,10 +332,10 @@ func TestShortViewportFitsWrappedUnavailableNotice(t *testing.T) {
 			}, width, height)
 			tt.SetDirection(direction)
 			click(t, tt, ui.RolePopUpButton, "Icon")
-			search, searchOK := tt.AccessByRole(ui.RoleTextField, "Search icons")
+			search, searchOK := tt.AccessByRole(ui.RoleTextField, "搜索图标")
 			message, noticeOK := tt.Find(notice)
 			grid, gridOK := tt.AccessByRole(ui.RoleList, "Icon")
-			clear, clearOK := tt.AccessByRole(ui.RoleButton, "Clear icon")
+			clear, clearOK := tt.AccessByRole(ui.RoleButton, "清除图标")
 			if !searchOK || !noticeOK || !gridOK || !clearOK {
 				t.Fatalf("missing search, notice, grid or clear action: %t %t %t %t", searchOK, noticeOK, gridOK, clearOK)
 			}
@@ -350,7 +350,7 @@ func TestShortViewportFitsWrappedUnavailableNotice(t *testing.T) {
 			tt.SetSize(width, shorterHeight)
 			message, noticeOK = tt.Find(notice)
 			grid, gridOK = tt.AccessByRole(ui.RoleList, "Icon")
-			clear, clearOK = tt.AccessByRole(ui.RoleButton, "Clear icon")
+			clear, clearOK = tt.AccessByRole(ui.RoleButton, "清除图标")
 			if !noticeOK || !gridOK || !clearOK || message.H <= 0 || grid.Bounds.H < 65 ||
 				grid.Bounds.Y < message.Y+message.H || clear.Bounds.Y < grid.Bounds.Y+grid.Bounds.H ||
 				clear.Offscreen || clear.Bounds.Y+clear.Bounds.H > shorterHeight-11 {
@@ -484,19 +484,19 @@ func TestSearchClearAndValueClearAreDistinct(t *testing.T) {
 	}, 380, 450)
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	tt.Type("zzzzzz")
-	empty, ok := tt.AccessByRole(ui.RoleStatus, "No matching icons")
+	empty, ok := tt.AccessByRole(ui.RoleStatus, "没有匹配的图标")
 	if !ok {
 		t.Fatal("empty status missing")
 	}
-	search, _ := tt.AccessByRole(ui.RoleTextField, "Search icons")
+	search, _ := tt.AccessByRole(ui.RoleTextField, "搜索图标")
 	if empty.Bounds.Y > search.Bounds.Y+150 {
 		t.Fatal("empty status dropped below blank grid")
 	}
-	click(t, tt, ui.RoleButton, "Clear search")
+	click(t, tt, ui.RoleButton, "清除搜索")
 	if s.Query != "" || value != "folder" || changes != 0 || !s.Open {
 		t.Fatal("clearing query changed value or closed picker")
 	}
-	click(t, tt, ui.RoleButton, "Clear icon")
+	click(t, tt, ui.RoleButton, "清除图标")
 	if value != "" || changes != 1 || s.Open {
 		t.Fatal("value clear failed")
 	}
@@ -517,8 +517,8 @@ func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
 	}
 	tt.Move(tile.Bounds.X+tile.Bounds.W/2, tile.Bounds.Y+tile.Bounds.H/2)
 	tt.Advance(700 * time.Millisecond)
-	if !tt.HasText("2017 icons") {
-		t.Fatal("count lacks unit")
+	if !tt.HasText("2,017 个图标") {
+		t.Fatalf("missing localized count: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyRight)
@@ -533,6 +533,59 @@ func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
 	}
 }
 
+func TestPickerLabelsFollowLocale(t *testing.T) {
+	catalog := makeCatalog(t, iconpicker.Entry{Name: "heart"}, iconpicker.Entry{Name: "star"})
+	var state iconpicker.State
+	var value string
+	options := iconpicker.Options{Catalog: catalog, Clearable: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		iconpicker.Picker(c, &value, &state, options)
+	}, 380, 450)
+	for _, tc := range []struct {
+		locale, label, placeholder, search, other, count, empty, clearSearch, clearIcon, unavailable string
+	}{
+		{"zh-Hans", "图标", "选择图标", "搜索图标", "其他", "2 个图标", "没有匹配的图标", "清除搜索", "清除图标", "当前图标不在此集合中"},
+		{"en", "Icon", "Choose icon", "Search icons", "Other", "2 icons", "No matching icons", "Clear search", "Clear icon", "Current icon is outside this set"},
+	} {
+		tt.SetLocale(tc.locale)
+		if !tt.HasText(tc.placeholder) {
+			t.Fatalf("%s: missing placeholder %q", tc.locale, tc.placeholder)
+		}
+		click(t, tt, ui.RolePopUpButton, tc.label)
+		if !tt.Focused(tc.search) || !tt.HasText(tc.other) || !tt.HasText(tc.count) {
+			t.Fatalf("%s: missing search focus, category, or count: %q", tc.locale, tt.Texts())
+		}
+		tt.Type("no-such-icon")
+		if !tt.HasText(tc.empty) {
+			t.Fatalf("%s: missing empty message %q", tc.locale, tc.empty)
+		}
+		click(t, tt, ui.RoleButton, tc.clearSearch)
+		value = "folder"
+		tt.Frame()
+		if !tt.HasText(tc.unavailable) {
+			t.Fatalf("%s: missing unavailable notice %q", tc.locale, tc.unavailable)
+		}
+		click(t, tt, ui.RoleButton, tc.clearIcon)
+		if value != "" || state.Open {
+			t.Fatalf("%s: clearing icon left value=%q open=%t", tc.locale, value, state.Open)
+		}
+	}
+
+	host, err := iconpicker.NewCatalog(
+		[]iconpicker.Entry{{Name: "heart"}},
+		[]iconpicker.Category{{ID: "other", Label: "Other"}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options.Catalog, options.CountText, options.Label = host, "choices", "Symbol"
+	tt.SetLocale("zh-Hans")
+	click(t, tt, ui.RolePopUpButton, options.Label)
+	if !tt.HasText("Other") || !tt.HasText("1 choices") {
+		t.Fatalf("missing host category or count unit: %q", tt.Texts())
+	}
+}
+
 func TestUncategorizedIconCanBeSearchedAndFilteredAsOther(t *testing.T) {
 	cat, err := iconpicker.NewCatalog([]iconpicker.Entry{{Name: "heart"}}, nil)
 	if err != nil {
@@ -543,7 +596,7 @@ func TestUncategorizedIconCanBeSearchedAndFilteredAsOther(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		iconpicker.Picker(c, &value, &s, iconpicker.Options{Catalog: cat})
 	}, 380, 450)
-	click(t, tt, ui.RolePopUpButton, "Icon")
+	click(t, tt, ui.RolePopUpButton, "图标")
 	s.Query = "other"
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "heart"); !ok {
@@ -564,7 +617,7 @@ func TestSearchCompositionKeepsFocusAndPanel(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			iconpicker.Picker(c, &value, &s, iconpicker.Options{})
 		}, 380, 450)
-		click(t, tt, ui.RolePopUpButton, "Icon")
+		click(t, tt, ui.RolePopUpButton, "图标")
 		tt.Type("heart")
 		tt.Compose("心", 1)
 		tt.Key(0, key)
@@ -579,7 +632,7 @@ func TestSearchCompositionKeepsFocusAndPanel(t *testing.T) {
 			t.Errorf("key %v lost the composition commit: %q", key, s.Query)
 		}
 		tt.Key(0, ui.KeyEscape)
-		if s.Open || !tt.Focused("Icon") {
+		if s.Open || !tt.Focused("图标") {
 			t.Errorf("Escape after composition did not close and focus the trigger")
 		}
 	}

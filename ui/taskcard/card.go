@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -22,7 +23,7 @@ type State struct {
 	signal   dispatchSignal
 }
 
-// Labels contains caller-localized UI copy. Zero values use English defaults.
+// Labels contains caller-localized UI copy. Empty fields use the current locale.
 // From and To precede the host-resolved identity. Status labels name phases;
 // Waiting names the independent attention mark and never changes execution.
 type Labels struct {
@@ -67,7 +68,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 		return sentCall(c, state, o)
 	}
 	tok := theme.TokensOf(c)
-	l := defaults(o.Labels)
+	l := defaults(c, o.Labels)
 	open := state == nil || state.Expanded
 	width := o.MaxWidth
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
@@ -288,14 +289,28 @@ func phaseLabel(o Observation, l Labels) string {
 	}
 }
 
-func defaults(l Labels) Labels {
-	pairs := []struct {
-		p *string
-		v string
-	}{{&l.From, "From"}, {&l.To, "To"}, {&l.Copy, "Copy instructions"}, {&l.Instruction, "Original instructions"}, {&l.Unread, "Unread update"}, {&l.Waiting, "Needs attention"}, {&l.Unknown, "Status unconfirmed"}, {&l.Dispatched, "Dispatched"}, {&l.Queued, "Queued"}, {&l.Running, "Running"}, {&l.Returned, "Returned"}, {&l.Failed, "Failed"}, {&l.Interrupted, "Interrupted"}, {&l.Canceled, "Canceled"}}
-	for _, p := range pairs {
-		if *p.p == "" {
-			*p.p = p.v
+func defaults(c *ui.Context, l Labels) Labels {
+	for _, field := range []struct {
+		value *string
+		key   string
+	}{
+		{&l.From, "taskCardFrom"},
+		{&l.To, "taskCardTo"},
+		{&l.Copy, "taskCardCopy"},
+		{&l.Instruction, "taskCardInstruction"},
+		{&l.Unread, "taskCardUnread"},
+		{&l.Waiting, "taskCardWaiting"},
+		{&l.Unknown, "taskCardUnknown"},
+		{&l.Dispatched, "taskCardDispatched"},
+		{&l.Queued, "taskCardQueued"},
+		{&l.Running, "taskCardRunning"},
+		{&l.Returned, "taskCardReturned"},
+		{&l.Failed, "taskCardFailed"},
+		{&l.Interrupted, "taskCardInterrupted"},
+		{&l.Canceled, "taskCardCanceled"},
+	} {
+		if *field.value == "" {
+			*field.value = i18n.Text(c, field.key, nil)
 		}
 	}
 	return l

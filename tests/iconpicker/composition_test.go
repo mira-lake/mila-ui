@@ -71,15 +71,15 @@ func TestSearchPreeditKeysBetweenBuilds(t *testing.T) {
 			batch = func() { tt.Key(0, tc.key); tt.Compose("", 0) }
 			tt.Frame()
 			tt.Frame()
-			if markOnKey || !s.Open || !tt.Focused("Search icons") || s.Query != "s" || changes != 0 || value != "folder" {
+			if markOnKey || !s.Open || !tt.Focused("搜索图标") || s.Query != "s" || changes != 0 || value != "folder" {
 				t.Fatalf("candidate key delivered=%t open=%t editing=%t query=%q changes=%d value=%q",
-					!markOnKey, s.Open, tt.Focused("Search icons"), s.Query, changes, value)
+					!markOnKey, s.Open, tt.Focused("搜索图标"), s.Query, changes, value)
 			}
 			batch = func() { tt.Type("ta"); tt.Key(0, ui.KeyDown) }
 			tt.Frame()
 			tt.Frame()
 			tt.Key(0, ui.KeyEnter)
-			if s.Open || s.Query != "sta" || value != "star" || changes != 1 || !tt.Focused("Icon") {
+			if s.Open || s.Query != "sta" || value != "star" || changes != 1 || !tt.Focused("图标") {
 				t.Fatalf("ordinary confirmation: open=%t query=%q value=%q changes=%d", s.Open, s.Query, value, changes)
 			}
 		})

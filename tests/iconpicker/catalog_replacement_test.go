@@ -48,7 +48,7 @@ func TestCatalogReplacementReleasesSnapshot(t *testing.T) {
 				iconpicker.Picker(c.Key("icon"), &value, &s, iconpicker.Options{Catalog: cat, Disabled: disabled})
 			}, 400, 450)
 			if tc.open {
-				click(t, tt, ui.RolePopUpButton, "Icon")
+				click(t, tt, ui.RolePopUpButton, "图标")
 				if !tc.close {
 					tt.Key(0, ui.KeyDown)
 				}
@@ -110,7 +110,7 @@ func TestReplacedCatalogReleasesGroupKeysAndLabels(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				iconpicker.Picker(c.Key("icon"), &value, &s, iconpicker.Options{Catalog: cat})
 			}, 400, 450)
-			click(t, tt, ui.RolePopUpButton, "Icon")
+			click(t, tt, ui.RolePopUpButton, "图标")
 			tt.Key(0, ui.KeyDown)
 			if _, ok := tt.AccessByRole(ui.RoleHeading, "Saved"); !ok {
 				t.Fatal("original group heading missing")
@@ -159,7 +159,7 @@ func TestReplacementKeepsHighlightByNameUntilConfirmation(t *testing.T) {
 			})
 		})
 	}, 400, 450)
-	click(t, tt, ui.RolePopUpButton, "Icon")
+	click(t, tt, ui.RolePopUpButton, "图标")
 	tt.Type("pin")
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnd)
@@ -184,7 +184,7 @@ func TestReplacementKeepsHighlightByNameUntilConfirmation(t *testing.T) {
 	}
 	cat = makeCatalog(t, iconpicker.Entry{Name: "heart", Categories: []string{"saved"}})
 	tt.Frame()
-	if editing, _ := tt.TextInputActive(); !editing || !s.Open || !tt.HasText("No matching icons") {
+	if editing, _ := tt.TextInputActive(); !editing || !s.Open || !tt.HasText("没有匹配的图标") {
 		t.Fatal("filtering away the focused grid did not return focus to search")
 	}
 	cat = original
@@ -196,7 +196,7 @@ func TestReplacementKeepsHighlightByNameUntilConfirmation(t *testing.T) {
 	if s.Open {
 		t.Fatal("restoring the hidden anchor reopened the picker")
 	}
-	click(t, tt, ui.RolePopUpButton, "Icon")
+	click(t, tt, ui.RolePopUpButton, "图标")
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
 	if s.Open || s.Query != "pin" || s.Category != "saved" || value != "star" || changes != 1 {
@@ -204,7 +204,7 @@ func TestReplacementKeepsHighlightByNameUntilConfirmation(t *testing.T) {
 			s.Open, s.Query, s.Category, value, changes)
 	}
 	cat = next
-	click(t, tt, ui.RolePopUpButton, "Icon")
+	click(t, tt, ui.RolePopUpButton, "图标")
 	click(t, tt, ui.RoleButton, "heart")
 	if s.Open || value != "heart" || changes != 2 {
 		t.Fatalf("pointer confirmation after replacement: open=%t, value=%q, changes=%d", s.Open, value, changes)

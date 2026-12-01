@@ -37,7 +37,7 @@ func (w *centerWindow) open(t *testing.T) *ui.Tester {
 
 func panelBounds(t *testing.T, tt *ui.Tester) ui.Rect {
 	t.Helper()
-	popup, ok := tt.AccessByRole(ui.RolePopup, "Notifications")
+	popup, ok := tt.AccessByRole(ui.RolePopup, "通知")
 	if !ok {
 		t.Fatal("missing open notification center")
 	}
@@ -90,9 +90,9 @@ func TestCenterIgnoresMismatchedAppearance(t *testing.T) {
 				button                     string
 				readVisible, detailVisible bool
 			}{
-				{"Unread", false, false},
+				{"未读", false, false},
 				{"New update", false, true},
-				{"All", true, true},
+				{"全部", true, true},
 			} {
 				click(t, tt, step.button)
 				click(t, control, step.button)

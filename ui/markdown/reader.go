@@ -342,7 +342,13 @@ func finiteMarkdownTheme(th markdown.Theme) markdown.Theme {
 
 func (s *State) fence(c *ui.Context, b *markdown.CodeBlockView) {
 	th := s.theme
-	ui.Column(c).Role(ui.RoleGroup).Label("Code, "+b.Language).FillWidth().MinWidth(0).Background(th.CodeBlockBackground).Border(1, th.CodeBlockBorder).Radius(th.CodeBlockRadius).Clip().Children(func() {
+	var label string
+	if b.Language == "" {
+		label = i18n.Text(c, "markdownFenceLabel", nil)
+	} else {
+		label = i18n.Text(c, "markdownFenceLanguage", map[string]any{"language": b.Language})
+	}
+	ui.Column(c).Role(ui.RoleGroup).Label(label).FillWidth().MinWidth(0).Background(th.CodeBlockBackground).Border(1, th.CodeBlockBorder).Radius(th.CodeBlockRadius).Clip().Children(func() {
 		if b.Language != "" || s.copyCode {
 			ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Padding(2, 12, 0).Gap(6).AlignItems(ui.Center).Children(func() {
 				label := b.Language

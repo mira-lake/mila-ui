@@ -292,7 +292,7 @@ func TestPinnedStageToggleBetweenPinnedAndFlow(t *testing.T) {
 	// Chinese locale exposes localized pin tooltip/label.
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	pinBtn, ok := tt.AccessByRole(ui.RoleButton, "取消固定，随页面滚动")
+	pinBtn, ok := tt.AccessByRole(ui.RoleButton, "取消 Pin，随页面滚动")
 	if !ok {
 		t.Fatalf("missing zh-Hans unpin button; texts=%v", tt.Texts())
 	}
@@ -316,9 +316,9 @@ func TestPinnedStageReportsAutomaticScrolling(t *testing.T) {
 	}, 360, 720, ui.TesterOptions{})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	label := "当前随页面滚动，点击取消自动固定"
+	label := "当前随页面滚动，点击取消自动 Pin"
 	before, ok := tt.AccessByRole(ui.RoleButton, label)
-	if !ok || !tt.HasText("随页滚动") || tt.HasText("已固定") || !pinned {
+	if !ok || !tt.HasText("随页滚动") || tt.HasText("已 Pin") || !pinned {
 		t.Fatal("short viewport should report scrolling and retain the pin preference")
 	}
 	scroll.Y = 40
@@ -330,7 +330,7 @@ func TestPinnedStageReportsAutomaticScrolling(t *testing.T) {
 	height = 620
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "取消固定，随页面滚动"); !ok || !tt.HasText("已固定") || !pinned {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "取消 Pin，随页面滚动"); !ok || !tt.HasText("已 Pin") || !pinned {
 		t.Fatal("the existing pin preference should take effect at the taller height")
 	}
 	height = 360

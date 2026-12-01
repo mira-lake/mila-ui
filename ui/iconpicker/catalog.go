@@ -24,11 +24,12 @@ type Entry struct {
 // Catalog is an immutable candidate snapshot. Construct another snapshot when
 // candidates change; the picker never changes a selected value to fit it.
 type Catalog struct {
-	entries    []Entry
-	categories []Category
-	index      map[string]int
-	search     []string
-	members    [][]int
+	entries      []Entry
+	categories   []Category
+	index        map[string]int
+	search       []string
+	members      [][]int
+	derivedOther bool
 }
 
 //go:embed catalog.json
@@ -100,6 +101,9 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 			_, n := utf8.DecodeRuneInString(id)
 			label := strings.ToUpper(id[:n]) + strings.ReplaceAll(id[n:], "-", " ")
 			c.categories = append(c.categories, Category{id, label})
+			if id == otherCategoryID {
+				c.derivedOther = true
+			}
 		}
 		slices.SortFunc(c.categories, func(a, b Category) int { return strings.Compare(a.ID, b.ID) })
 	} else {
@@ -131,6 +135,7 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 			if _, ok := groupIndex[otherCategoryID]; !ok {
 				groupIndex[otherCategoryID] = len(c.categories)
 				c.categories = append(c.categories, Category{otherCategoryID, "Other"})
+				c.derivedOther = true
 			}
 			break
 		}

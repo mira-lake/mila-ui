@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -14,8 +15,9 @@ import (
 
 // Options configures the field and localized tool labels. Nil Catalog uses the
 // full embedded vocabulary. OnChange fires once for a changed explicit choice
-// or clear, never for browsing. ClearSearchLabel names query-only clearing;
-// CountText is the localized count unit (default "icons").
+// or clear, never for browsing. Empty labels use the current locale.
+// ClearSearchLabel names query-only clearing. A non-empty CountText is a
+// caller-supplied unit appended after the result count.
 // The host owns adoption and persistence.
 type Options struct {
 	Label, Placeholder, SearchLabel, EmptyText, ClearLabel, UnavailableText string
@@ -50,13 +52,13 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		// Retire it with its projection, keeping the grid's window focus identity.
 		s.catalogGrid = catalogGrid{list: ui.ListState{Handle: s.list.Handle}, cursor: -1}
 	}
-	text := func(v, f string) string {
+	text := func(v, key string) string {
 		if v != "" {
 			return v
 		}
-		return f
+		return i18n.Text(c, key, nil)
 	}
-	label := text(o.Label, "Icon")
+	label := text(o.Label, "iconPickerLabel")
 	display := s.displayName(*value)
 	t := c.Theme()
 	tok := theme.TokensOf(c)
@@ -113,7 +115,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		if !o.IconOnly {
 			v := display
 			if v == "" {
-				v = text(o.Placeholder, "Choose icon")
+				v = text(o.Placeholder, "iconPickerPlaceholder")
 			}
 			ui.Text(c, v).SingleLine().MinWidth(0).Grow(1).AccessHidden(true)
 			ui.Icon(c, icons.ChevronsUpDown()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
@@ -163,7 +165,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			theme.TokensOf(c).ApplyFloating(panel).Bind(&s.panel).Column().
 				Padding(panelPadding).Gap(panelGap).
 				AttachEdgeMargin(edgeMargin).Label(label)
-			edit := searchHeader(c, s, searchHeight, text(o.SearchLabel, "Search icons"), text(o.ClearSearchLabel, "Clear search"), act)
+			edit := searchHeader(c, s, searchHeight, text(o.SearchLabel, "iconPickerSearch"), text(o.ClearSearchLabel, "iconPickerClearSearch"), act)
 			keys := overlay.TrackPreedit(edit)
 			down := keys.Shortcut(edit, 0, ui.KeyDown)
 			if keys.Shortcut(edit, 0, ui.KeyEscape) && act() {
@@ -180,7 +182,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			var notice string
 			var noticeHeight float32
 			if _, ok := cat.index[*value]; *value != "" && !ok {
-				notice = text(o.UnavailableText, "Current icon is outside this set")
+				notice = text(o.UnavailableText, "iconPickerUnavailable")
 				_, noticeHeight = c.MeasureText(max(1, innerWidth), ui.Span{Text: notice, Size: tok.Typography.Micro})
 				chromeHeight += panelGap
 			}
@@ -219,7 +221,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				}
 				c.Key("empty")
 				ui.Box(c).FillWidth().Grow(1).MinHeight(0).Clip().Center().Children(func() {
-					ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+					ui.Text(c, text(o.EmptyText, "iconPickerEmpty")).Role(ui.RoleStatus).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 				})
 			} else {
 				groupedGrid(c, s, display, innerWidth, label, tok, confirm)
@@ -229,13 +231,17 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			}
 			c.Key("footer")
 			ui.Row(c).FillWidth().Height(footerHeight).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				reading := fmt.Sprintf("%d %s", len(s.results), text(o.CountText, "icons"))
+				var reading string
 				if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
 					reading = cat.entries[s.results[s.cursor]].Name
+				} else if o.CountText != "" {
+					reading = fmt.Sprintf("%d %s", len(s.results), o.CountText)
+				} else {
+					reading = i18n.Text(c, "iconPickerCount", map[string]any{"count": len(s.results)})
 				}
 				ui.Text(c, reading).Role(ui.RoleStatus).FontSize(tok.Typography.Micro).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
 				if o.Clearable && *value != "" {
-					clear := text(o.ClearLabel, "Clear icon")
+					clear := text(o.ClearLabel, "iconPickerClear")
 					ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(tok.Typography.Micro).SingleLine() })
 				}
 			})

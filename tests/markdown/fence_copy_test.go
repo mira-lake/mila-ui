@@ -70,3 +70,22 @@ func TestMarkdownFenceKeyboardCopy(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownFenceAccessibleLabelFollowsLocale(t *testing.T) {
+	var state markdown.State
+	const source = "```go\nrun()\n```\n\n```\nplain\n```\n"
+	tt := ui.NewTester(func(c *ui.Context) {
+		markdown.MarkdownReader(c, &state, source, markdown.MarkdownReaderOptions{})
+	}, 540, 320)
+	for _, tc := range []struct{ locale, tagged, untagged string }{
+		{"zh-Hans", "代码，go", "代码"},
+		{"en", "Code, go", "Code"},
+	} {
+		tt.SetLocale(tc.locale)
+		for _, label := range []string{tc.tagged, tc.untagged} {
+			if _, ok := tt.AccessByRole(ui.RoleGroup, label); !ok {
+				t.Errorf("%s: missing code group %q", tc.locale, label)
+			}
+		}
+	}
+}

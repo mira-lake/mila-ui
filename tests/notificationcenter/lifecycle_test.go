@@ -25,7 +25,7 @@ func TestProjectionChangeReturnsFocusToAll(t *testing.T) {
 	click(t, tt, "Read item")
 	s.UnreadOnly = true
 	tt.Frame()
-	if all, _ := tt.AccessByRole(ui.RoleButton, "All"); !all.Focused {
+	if all, _ := tt.AccessByRole(ui.RoleButton, "全部"); !all.Focused {
 		t.Fatal("externally filtered row lost focus without a fallback")
 	}
 	labels.All = "Everything"
@@ -132,7 +132,7 @@ func TestHiddenWindowClosesCenterWithoutReopening(t *testing.T) {
 	}
 	tt.SetWindowHidden(false)
 	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RolePopup, "Notifications"); s.Open || ok || tt.FramePending() {
+	if _, ok := tt.AccessByRole(ui.RolePopup, "通知"); s.Open || ok || tt.FramePending() {
 		t.Fatal("shown window reopened the panel or retained animation work")
 	}
 }
@@ -233,13 +233,13 @@ func TestCenterRetiresUnavailableTrigger(t *testing.T) {
 				t.Fatal("unavailable trigger retained open state")
 			}
 			if cause != "hidden" {
-				if trigger, ok := tt.AccessByRole(ui.RoleButton, "Notifications, 0 Unread"); !ok || trigger.Expanded {
+				if trigger, ok := tt.AccessByRole(ui.RoleButton, "通知，0 条未读"); !ok || trigger.Expanded {
 					t.Fatal("disabled notification trigger must be present and collapsed")
 				}
 			}
 			unavailable = false
 			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RolePopup, "Notifications"); s.Open || ok {
+			if _, ok := tt.AccessByRole(ui.RolePopup, "通知"); s.Open || ok {
 				t.Fatal("restoring the trigger reopened the discarded popup")
 			}
 		})

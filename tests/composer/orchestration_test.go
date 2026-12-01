@@ -1272,7 +1272,7 @@ func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 		want   string
 	}{
 		{"en", "100t · 101m"},
-		{"zh-Hans", "100轮·101条"},
+		{"zh-Hans", "100t · 101m"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			state := composer.NewState()

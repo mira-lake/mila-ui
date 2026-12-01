@@ -20,7 +20,7 @@ type dispatchSignal struct {
 }
 
 func sentCall(c *ui.Context, state *State, o Options) ui.Element {
-	t, l := c.Theme(), defaults(o.Labels)
+	t, l := c.Theme(), defaults(c, o.Labels)
 	tok := theme.TokensOf(c)
 	var expanded *bool
 	if state != nil {

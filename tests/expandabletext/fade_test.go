@@ -86,15 +86,15 @@ func TestFoldedFadeRemeasuresAfterResize(t *testing.T) {
 					Lines: 2, ReduceMotion: true, FadeBackground: tc.background,
 				}).MaxWidthPercent(100)
 			}, 180, 500)
-			if _, ok := tt.Find("Read more"); !ok {
+			if _, ok := tt.Find("展开更多"); !ok {
 				t.Fatal("narrow text should overflow")
 			}
 			tt.SetSize(900, 500)
-			if _, ok := tt.Find("Read more"); ok {
+			if _, ok := tt.Find("展开更多"); ok {
 				t.Fatal("widened text kept the folded disclosure")
 			}
 			tt.SetSize(180, 500)
-			if _, ok := tt.Find("Read more"); !ok {
+			if _, ok := tt.Find("展开更多"); !ok {
 				t.Fatal("narrowed text did not restore the disclosure")
 			}
 			if open || tt.FramePending() {

@@ -38,7 +38,7 @@ func TestDocumentReadOnlyMessages(t *testing.T) {
 		{"UnknownVersion", "读取版本未知，无法安全保存", "The file version is unknown. Saving is unavailable.", func(s *codeeditor.FileSnapshot) { s.Version = "" }},
 		{"Incomplete", "正文未完整读取", "The file content is incomplete.", func(s *codeeditor.FileSnapshot) { s.State = codeeditor.FilePartial }},
 		{"Unsupported", "此格式不支持文本编辑", "This format does not support text editing.", func(s *codeeditor.FileSnapshot) { s.Kind = "image" }},
-		{"Outside", "工作区外文件仅可只读", "Files outside the workspace are read-only.", func(s *codeeditor.FileSnapshot) { s.Outside = true }},
+		{"Outside", "Workspace 外文件仅可只读", "Files outside the workspace are read-only.", func(s *codeeditor.FileSnapshot) { s.Outside = true }},
 		{"ReadOnly", "当前文件为只读，不可写入", "This file is read-only.", func(s *codeeditor.FileSnapshot) { s.Writable = false }},
 		{"Encoding", "仅支持无损 UTF-8 文本；此编码或二进制内容只读", "Only lossless UTF-8 text can be edited. This encoding or binary content is read-only.", func(s *codeeditor.FileSnapshot) { s.Encoding = "UTF-16" }},
 		{"LineEndings", "混合或独立 CR 换行只读，避免静默改写", "Mixed or CR-only line endings are read-only to preserve the original text.", func(s *codeeditor.FileSnapshot) { s.Text = "one\rtwo" }},

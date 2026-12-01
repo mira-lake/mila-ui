@@ -35,7 +35,7 @@ func newActionCenter(t *testing.T, a, b notificationcenter.Item) *actionCenter {
 			update()
 		}
 	}, 640, 720)
-	click(t, f.tester, "Notifications, 1 Unread")
+	click(t, f.tester, "通知，1 条未读")
 	return f
 }
 
@@ -91,23 +91,23 @@ func TestRowActionsAtActivation(t *testing.T) {
 		intents      []notificationcenter.Intent
 		focus        string
 	}{
-		{name: "removed view", button: a.Action, items: []notificationcenter.Item{b}, focus: "All"},
-		{name: "removed dismiss", button: "Dismiss notification", items: []notificationcenter.Item{b}, focus: "All"},
-		{name: "removed mark read", button: "Mark read", items: []notificationcenter.Item{b}, focus: "All"},
+		{name: "removed view", button: a.Action, items: []notificationcenter.Item{b}, focus: "全部"},
+		{name: "removed dismiss", button: "移除通知", items: []notificationcenter.Item{b}, focus: "全部"},
+		{name: "removed mark read", button: "标为已读", items: []notificationcenter.Item{b}, focus: "全部"},
 		{name: "view withdrawn", button: a.Action, items: []notificationcenter.Item{noView, b}, focus: a.Title},
-		{name: "already read", button: "Mark read", items: []notificationcenter.Item{read, b}, focus: "Mark unread"},
-		{name: "view filtered", button: a.Action, unreadOnly: true, items: []notificationcenter.Item{read, b}, focus: "All"},
-		{name: "dismiss filtered", button: "Dismiss notification", unreadOnly: true, items: []notificationcenter.Item{read, b}, focus: "All"},
+		{name: "already read", button: "标为已读", items: []notificationcenter.Item{read, b}, focus: "标为未读"},
+		{name: "view filtered", button: a.Action, unreadOnly: true, items: []notificationcenter.Item{read, b}, focus: "全部"},
+		{name: "dismiss filtered", button: "移除通知", unreadOnly: true, items: []notificationcenter.Item{read, b}, focus: "全部"},
 		{name: "view moved", button: a.Action, items: []notificationcenter.Item{b, renamed}, actions: []string{"a"}, focus: renamed.Action},
-		{name: "dismiss now read", button: "Dismiss notification", items: []notificationcenter.Item{read, b},
-			intents: []notificationcenter.Intent{{IDs: []string{"a"}, Remove: true}}, focus: "Dismiss notification"},
-		{name: "mark moved", button: "Mark read", items: []notificationcenter.Item{b, renamed},
-			intents: []notificationcenter.Intent{{IDs: []string{"a"}, Read: true}}, focus: "Mark read"},
+		{name: "dismiss now read", button: "移除通知", items: []notificationcenter.Item{read, b},
+			intents: []notificationcenter.Intent{{IDs: []string{"a"}, Remove: true}}, focus: "移除通知"},
+		{name: "mark moved", button: "标为已读", items: []notificationcenter.Item{b, renamed},
+			intents: []notificationcenter.Intent{{IDs: []string{"a"}, Read: true}}, focus: "标为已读"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newActionCenter(t, a, b)
 			if tc.unreadOnly {
-				click(t, f.tester, "Unread")
+				click(t, f.tester, "未读")
 			}
 			click(t, f.tester, a.Title)
 			f.releaseWith(t, tc.button, tc.items, afterCenter)
@@ -133,7 +133,7 @@ func TestHeldReadActionKeepsItsDirection(t *testing.T) {
 	for _, startRead := range []bool{false, true} {
 		a := notificationcenter.Item{ID: "a", Title: "Alpha", Read: startRead}
 		b := notificationcenter.Item{ID: "b", Title: "Beta", Read: !startRead}
-		before, after := "Mark read", "Mark unread"
+		before, after := "标为已读", "标为未读"
 		if startRead {
 			before, after = after, before
 		}
@@ -172,13 +172,13 @@ func TestFilteredDisclosureKeepsItsExpansion(t *testing.T) {
 	for _, when := range []adoptionTime{whileHeld, afterCenter} {
 		t.Run(string(when), func(t *testing.T) {
 			f := newActionCenter(t, a, b)
-			click(t, f.tester, "Unread")
+			click(t, f.tester, "未读")
 			click(t, f.tester, a.Title)
 			f.releaseWith(t, a.Title, []notificationcenter.Item{read, b}, when)
 			if _, ok := f.tester.AccessByRole(ui.RoleButton, a.Title); ok {
 				t.Fatal("read item still visible in the unread view")
 			}
-			click(t, f.tester, "All")
+			click(t, f.tester, "全部")
 			if row, ok := f.tester.AccessByRole(ui.RoleButton, a.Title); !ok || !row.Expanded || !f.tester.HasText(a.Detail) {
 				t.Fatal("activation after the row left the view collapsed its details")
 			}
@@ -195,10 +195,10 @@ func TestBatchActionsAtActivation(t *testing.T) {
 		items        []notificationcenter.Item
 		want         []notificationcenter.Intent
 	}{
-		{"last unread removed", "Mark all read", []notificationcenter.Item{b}, nil},
-		{"last read removed", "Clear read", []notificationcenter.Item{a}, nil},
-		{"current unread", "Mark all read", []notificationcenter.Item{c, a, b}, []notificationcenter.Intent{{IDs: []string{"c", "a"}, Read: true}}},
-		{"current read", "Clear read", []notificationcenter.Item{{ID: c.ID, Read: true}, a}, []notificationcenter.Intent{{IDs: []string{"c"}, Remove: true}}},
+		{"last unread removed", "全部标为已读", []notificationcenter.Item{b}, nil},
+		{"last read removed", "清除已读", []notificationcenter.Item{a}, nil},
+		{"current unread", "全部标为已读", []notificationcenter.Item{c, a, b}, []notificationcenter.Intent{{IDs: []string{"c", "a"}, Read: true}}},
+		{"current read", "清除已读", []notificationcenter.Item{{ID: c.ID, Read: true}, a}, []notificationcenter.Intent{{IDs: []string{"c"}, Remove: true}}},
 	} {
 		for _, when := range []adoptionTime{whileHeld, afterCenter} {
 			t.Run(tc.name+"/"+string(when), func(t *testing.T) {
@@ -208,7 +208,7 @@ func TestBatchActionsAtActivation(t *testing.T) {
 					t.Fatalf("actions %v, intents %+v, want intents %+v", f.actions, f.intents, tc.want)
 				}
 				if len(tc.want) == 0 {
-					if all, _ := f.tester.AccessByRole(ui.RoleButton, "All"); !all.Focused {
+					if all, _ := f.tester.AccessByRole(ui.RoleButton, "全部"); !all.Focused {
 						t.Error("disabled batch action lost focus fallback")
 					}
 					return

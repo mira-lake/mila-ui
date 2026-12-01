@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -21,7 +22,7 @@ type (
 	triggerLateStateKey struct{}
 )
 
-// Labels supplies localized interface copy. Empty fields use English defaults.
+// Labels supplies localized interface copy. Empty fields use the current locale.
 type Labels struct {
 	Title, All, Unread, MarkRead, MarkUnread, MarkAll, Clear, Empty, CaughtUp, Close string
 	// Summary and ReadCount accept a {count} placeholder for accepted facts.
@@ -39,15 +40,36 @@ type Options struct {
 	OnAction               func(string)
 }
 
-func labels(l Labels) Labels {
-	dst := []*string{&l.Title, &l.All, &l.Unread, &l.MarkRead, &l.MarkUnread, &l.MarkAll, &l.Clear, &l.Empty, &l.CaughtUp, &l.Close}
-	defaults := []string{"Notifications", "All", "Unread", "Mark read", "Mark unread", "Mark all read", "Clear read", "No notifications", "You're all caught up", "Close notifications"}
-	for i, p := range dst {
-		if *p == "" {
-			*p = defaults[i]
+func labels(c *ui.Context, l Labels) Labels {
+	for _, field := range []struct {
+		value *string
+		key   string
+	}{
+		{&l.Title, "notificationCenterTitle"},
+		{&l.All, "notificationCenterAll"},
+		{&l.Unread, "notificationCenterUnread"},
+		{&l.MarkRead, "notificationCenterMarkRead"},
+		{&l.MarkUnread, "notificationCenterMarkUnread"},
+		{&l.MarkAll, "notificationCenterMarkAll"},
+		{&l.Clear, "notificationCenterClear"},
+		{&l.Empty, "notificationCenterEmpty"},
+		{&l.CaughtUp, "notificationCenterCaughtUp"},
+		{&l.Close, "notificationCenterClose"},
+		{&l.Dismiss, "notificationCenterDismiss"},
+		{&l.View, "notificationCenterView"},
+	} {
+		if *field.value == "" {
+			*field.value = i18n.Text(c, field.key, nil)
 		}
 	}
 	return l
+}
+
+func countLabel(c *ui.Context, label, key string, count int) string {
+	if label != "" {
+		return strings.ReplaceAll(label, "{count}", fmt.Sprint(count))
+	}
+	return i18n.Text(c, key, map[string]any{"count": count})
 }
 
 // Center builds a bell with unread badge and an anchored, internally scrolling
@@ -58,22 +80,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	if s == nil {
 		return ui.Element{}
 	}
-	l := labels(o.Labels)
-	if l.Dismiss == "" {
-		l.Dismiss = "Dismiss notification"
-	}
-	if l.View == "" {
-		l.View = "View notification"
-	}
-	if l.Summary == "" {
-		l.Summary = "{count} updates waiting for you"
-		if s.UnreadCount() == 1 {
-			l.Summary = "One update waiting for you"
-		}
-	}
-	if l.ReadCount == "" {
-		l.ReadCount = "{count} read"
-	}
+	l := labels(c, o.Labels)
 	tok := theme.TokensOf(c)
 
 	var anchor ui.Element
@@ -82,7 +89,9 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	lateDisabled := ui.Local(wrap, triggerLateStateKey{}, func() bool { return false })
 	mount.Bind(c, wrap, "mount", s, (*State).resetPresentation)
 	wrap.Children(func() {
-		label := fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread)
+		label := i18n.Text(c, "notificationCenterTrigger", map[string]any{
+			"title": l.Title, "count": s.UnreadCount(), "unread": l.Unread,
+		})
 		style := button.Style{IconOnly: true, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}
 		anchor = button.StyleButton(c, ui.ButtonBase(c), style).Label(label).Bind(&s.trigger).Size(40, 40).Radius(tok.Radius.Control)
 		available = overlay.WatchAnchor(c, anchor, &s.Open, s.resetPresentation)
@@ -182,9 +191,9 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, l.Title).FontSize(tok.Typography.Subheading).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
-					summary := strings.ReplaceAll(l.Summary, "{count}", fmt.Sprint(s.UnreadCount()))
-					if s.UnreadCount() == 0 {
-						summary = l.CaughtUp
+					summary := l.CaughtUp
+					if count := s.UnreadCount(); count > 0 {
+						summary = countLabel(c, l.Summary, "notificationCenterSummary", count)
 					}
 					ui.Text(c, summary).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 				})
@@ -268,7 +277,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 
 		ui.Row(c).Bind(&s.footer).FillWidth().Shrink(0).Padding(8, 14, 8, 16).AlignItems(ui.Center).
 			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			ui.Text(c, strings.ReplaceAll(l.ReadCount, "{count}", fmt.Sprint(len(s.readIDs)))).
+			ui.Text(c, countLabel(c, l.ReadCount, "notificationCenterReadCount", len(s.readIDs))).
 				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Grow(1)
 			clear := button.Button(c, l.Clear, button.Options{
 				Style: button.Style{

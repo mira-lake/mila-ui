@@ -22,6 +22,62 @@ func click(t *testing.T, tt *ui.Tester, label string) {
 	tt.Advance(time.Second)
 }
 
+func TestCenterLabelsFollowLocale(t *testing.T) {
+	var state notificationcenter.State
+	options := notificationcenter.Options{ReduceMotion: true}
+	items := []notificationcenter.Item{
+		{ID: "a", Title: "First update"},
+		{ID: "b", Title: "Second update", Read: true},
+		{ID: "c", Title: "Third update"},
+	}
+	setItems := func(items []notificationcenter.Item) {
+		t.Helper()
+		if err := state.SetItems(items); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setItems(items[:2])
+	tt := ui.NewTester(func(c *ui.Context) {
+		notificationcenter.Center(c, &state, options)
+	}, 640, 720)
+
+	for _, tc := range []struct {
+		locale, title, trigger, one, many, read, caughtUp, empty, close string
+	}{
+		{"zh-Hans", "通知", "通知，1 条未读", "1 条未读更新", "2 条未读更新", "1 条已读", "已全部处理", "暂无通知", "关闭通知"},
+		{"en", "Notifications", "Notifications, 1 Unread", "One update waiting for you", "2 updates waiting for you", "1 read", "You're all caught up", "No notifications", "Close notifications"},
+	} {
+		setItems(items[:2])
+		tt.SetLocale(tc.locale)
+		click(t, tt, tc.trigger)
+		if _, ok := tt.AccessByRole(ui.RolePopup, tc.title); !ok || !tt.HasText(tc.one) || !tt.HasText(tc.read) {
+			t.Fatalf("%s: missing panel title, summary or read count: %q", tc.locale, tt.Texts())
+		}
+		setItems(items)
+		tt.Frame()
+		if !tt.HasText(tc.many) {
+			t.Fatalf("%s: missing plural summary %q", tc.locale, tc.many)
+		}
+		setItems(nil)
+		tt.Frame()
+		tt.Advance(time.Second)
+		if !tt.HasText(tc.caughtUp) || !tt.HasText(tc.empty) {
+			t.Fatalf("%s: missing empty state: %q", tc.locale, tt.Texts())
+		}
+		click(t, tt, tc.close)
+	}
+
+	setItems(items)
+	options.Labels = notificationcenter.Labels{
+		Title: "收件箱", Unread: "待处理消息", Summary: "待复核 {count} 条（共 {count} 条）", ReadCount: "归档 {count} 条",
+	}
+	tt.SetLocale("zh-Hans")
+	click(t, tt, "收件箱，2 条待处理消息")
+	if !tt.HasText("待复核 2 条（共 2 条）") || !tt.HasText("归档 1 条") {
+		t.Fatalf("custom counts were not rendered: %q", tt.Texts())
+	}
+}
+
 func TestHostAdoptionAndIntentSnapshots(t *testing.T) {
 	var s notificationcenter.State
 	items := []notificationcenter.Item{{ID: "a", Title: "Alpha", Preview: "Preview", Detail: "Full detail", Action: "View object"}, {ID: "b", Title: "Beta", Read: true}}
@@ -36,17 +92,17 @@ func TestHostAdoptionAndIntentSnapshots(t *testing.T) {
 			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true, OnIntent: func(i notificationcenter.Intent) { intents = append(intents, i) }, OnAction: func(id string) { target = id }})
 		})
 	}, 640, 720)
-	click(t, tt, "Notifications, 1 Unread")
+	click(t, tt, "通知，1 条未读")
 	click(t, tt, "Alpha")
 	click(t, tt, "View object")
 	if target != "a" || s.UnreadCount() != 1 {
 		t.Fatal("navigation changed read facts")
 	}
-	click(t, tt, "Mark read")
+	click(t, tt, "标为已读")
 	if len(intents) != 1 || !slices.Equal(intents[0].IDs, []string{"a"}) || !intents[0].Read || s.UnreadCount() != 1 {
 		t.Fatal("unadopted intent changed facts")
 	}
-	click(t, tt, "Mark all read")
+	click(t, tt, "全部标为已读")
 	snapshot := intents[len(intents)-1]
 	items = append([]notificationcenter.Item{{ID: "new", Title: "New"}}, items...)
 	if err := s.SetItems(items); err != nil {
@@ -65,24 +121,24 @@ func TestHostAdoptionAndIntentSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	click(t, tt, "Unread")
+	click(t, tt, "未读")
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Alpha"); ok {
 		t.Fatal("read row remained in unread projection")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "New"); !ok {
 		t.Fatal("new unread row absent")
 	}
-	click(t, tt, "All")
+	click(t, tt, "全部")
 	if a, ok := tt.AccessByRole(ui.RoleButton, "Alpha"); !ok || !a.Expanded {
 		t.Fatal("same-ID adoption lost expansion")
 	}
-	click(t, tt, "Clear read")
+	click(t, tt, "清除已读")
 	clear := intents[len(intents)-1]
 	if !clear.Remove || !slices.Equal(clear.IDs, []string{"a", "b"}) {
 		t.Fatalf("clear: %+v", clear)
 	}
 	clear.IDs[0] = "edited by host"
-	click(t, tt, "Clear read")
+	click(t, tt, "清除已读")
 	if next := intents[len(intents)-1]; !next.Remove || !slices.Equal(next.IDs, []string{"a", "b"}) {
 		t.Fatalf("editing returned intent changed the accepted read projection: %+v", next)
 	}
@@ -148,14 +204,14 @@ func TestFocusRemovalDisableUnmountAndMultipleInstances(t *testing.T) {
 			notificationcenter.Center(c, &b, notificationcenter.Options{Labels: notificationcenter.Labels{Title: "Second"}, ReduceMotion: true})
 		})
 	}, 640, 720)
-	click(t, tt, "First, 1 Unread")
+	click(t, tt, "First，1 条未读")
 	click(t, tt, "Alpha")
 	if err := a.SetItems(nil); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Advance(time.Second)
-	if f, ok := tt.AccessByRole(ui.RoleButton, "All"); !ok || !f.Focused {
+	if f, ok := tt.AccessByRole(ui.RoleButton, "全部"); !ok || !f.Focused {
 		t.Fatal("removing focused row did not focus view switch")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -163,20 +219,20 @@ func TestFocusRemovalDisableUnmountAndMultipleInstances(t *testing.T) {
 	if a.Open || b.Open {
 		t.Fatal("Escape leaked instance state")
 	}
-	if f, ok := tt.AccessByRole(ui.RoleButton, "First, 0 Unread"); !ok || !f.Focused {
+	if f, ok := tt.AccessByRole(ui.RoleButton, "First，0 条未读"); !ok || !f.Focused {
 		t.Fatal("Escape failed to return focus")
 	}
-	click(t, tt, "Second, 1 Unread")
+	click(t, tt, "Second，1 条未读")
 	if a.Open || !b.Open {
 		t.Fatal("instances share open state")
 	}
 	b.Open = false
 	tt.Frame()
 	tt.Advance(time.Second)
-	if f, _ := tt.AccessByRole(ui.RoleButton, "Second, 1 Unread"); !f.Focused {
+	if f, _ := tt.AccessByRole(ui.RoleButton, "Second，1 条未读"); !f.Focused {
 		t.Fatal("external close lost trigger focus")
 	}
-	click(t, tt, "First, 0 Unread")
+	click(t, tt, "First，0 条未读")
 	disabled = true
 	tt.Frame()
 	if a.Open {
@@ -184,7 +240,7 @@ func TestFocusRemovalDisableUnmountAndMultipleInstances(t *testing.T) {
 	}
 	disabled = false
 	tt.Frame()
-	click(t, tt, "First, 0 Unread")
+	click(t, tt, "First，0 条未读")
 	visible = false
 	tt.Frame()
 	tt.Advance(time.Second)
@@ -219,8 +275,8 @@ func TestMotionSettlesAndPanelFitsShortWindow(t *testing.T) {
 					}})
 				})
 			}, size[0], size[1])
-			click(t, tt, "Notifications, 2 Unread")
-			popup, ok := tt.AccessByRole(ui.RolePopup, "Notifications")
+			click(t, tt, "通知，2 条未读")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "通知")
 			if !ok {
 				t.Fatal("missing popup")
 			}
@@ -231,7 +287,7 @@ func TestMotionSettlesAndPanelFitsShortWindow(t *testing.T) {
 			tt.ClickAt(a.Bounds.X+12, a.Bounds.Y+a.Bounds.H/2)
 			tt.Advance(time.Second)
 			if !tt.HasText(items[0].Detail) {
-				viewport, _ := tt.AccessByRole(ui.RoleScroll, "Notifications")
+				viewport, _ := tt.AccessByRole(ui.RoleScroll, "通知")
 				tt.Wheel(viewport.Bounds.X+viewport.Bounds.W/2, viewport.Bounds.Y+viewport.Bounds.H/2, 0, 400)
 				if !tt.HasText(items[0].Detail) {
 					t.Fatal("long details cannot be reached by inner scrolling")
@@ -259,7 +315,7 @@ func TestEscapeDoesNotCloseParentDialog(t *testing.T) {
 			panel.Column().Size(500, 400).Children(func() { notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true}) })
 		})
 	}, 640, 720)
-	click(t, tt, "Notifications, 0 Unread")
+	click(t, tt, "通知，0 条未读")
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
 	if s.Open || !dialog {
@@ -281,7 +337,7 @@ func TestRowActionsRemainAvailableAfterCollapse(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(16).Children(func() { notificationcenter.Center(c, &s, notificationcenter.Options{OnAction: func(string) {}}) })
 	}, 640, 720)
-	click(t, tt, "Notifications, 1 Unread")
+	click(t, tt, "通知，1 条未读")
 	click(t, tt, "Alpha")
 	if _, ok := tt.AccessByRole(ui.RoleButton, "View object"); !ok {
 		t.Fatal("expanded action absent")
@@ -291,7 +347,7 @@ func TestRowActionsRemainAvailableAfterCollapse(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "View object"); !ok {
 		t.Fatal("collapsing detail hid the independent row action")
 	}
-	click(t, tt, "All")
+	click(t, tt, "全部")
 	if _, ok := tt.AccessByRole(ui.RoleButton, "View object"); ok {
 		t.Fatal("inactive row exposes hidden toolbar")
 	}
@@ -310,7 +366,7 @@ func TestExpandingDetailsDoesNotOverlapNextRow(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(16).Children(func() { notificationcenter.Center(c, &s, notificationcenter.Options{OnAction: func(string) {}}) })
 	}, 640, 720)
-	click(t, tt, "Notifications, 2 Unread")
+	click(t, tt, "通知，2 条未读")
 	a, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
 	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
 	for i := 0; i < 12; i++ {
@@ -350,13 +406,13 @@ func TestCompletedBulkActionReturnsFocusToViewSwitch(t *testing.T) {
 			}})
 		})
 	}, 640, 720)
-	click(t, tt, "Notifications, 1 Unread")
-	click(t, tt, "Mark all read")
-	if a, _ := tt.AccessByRole(ui.RoleButton, "All"); !a.Focused {
+	click(t, tt, "通知，1 条未读")
+	click(t, tt, "全部标为已读")
+	if a, _ := tt.AccessByRole(ui.RoleButton, "全部"); !a.Focused {
 		t.Fatal("completed mark-all left focus on disabled action")
 	}
-	click(t, tt, "Clear read")
-	if a, _ := tt.AccessByRole(ui.RoleButton, "All"); !a.Focused {
+	click(t, tt, "清除已读")
+	if a, _ := tt.AccessByRole(ui.RoleButton, "全部"); !a.Focused {
 		t.Fatal("completed clear left focus on disabled action")
 	}
 }
@@ -378,13 +434,13 @@ func TestExpansionRevealsDetailsOnlyInsidePanel(t *testing.T) {
 					})
 				})
 			}, 640, 420)
-			click(t, tt, "Notifications, 4 Unread")
-			viewport, _ := tt.AccessByRole(ui.RoleScroll, "Notifications")
+			click(t, tt, "通知，4 条未读")
+			viewport, _ := tt.AccessByRole(ui.RoleScroll, "通知")
 			if hostScroll.Y != 0 {
 				t.Fatal("opening scrolled host")
 			}
 			click(t, tt, "Beta")
-			viewport, _ = tt.AccessByRole(ui.RoleScroll, "Notifications")
+			viewport, _ = tt.AccessByRole(ui.RoleScroll, "通知")
 			action, ok := tt.AccessByRole(ui.RoleButton, "View Beta")
 			if !ok || action.Bounds.Y < viewport.Bounds.Y || action.Bounds.Y+action.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H+1 {
 				t.Fatalf("expanded action remains clipped: action %+v viewport %+v", action.Bounds, viewport.Bounds)
@@ -428,7 +484,7 @@ func TestRollingUnreadBadgeNeverHasBlankFrame(t *testing.T) {
 		}
 		for frame := 0; frame < 22; frame++ {
 			tt.Advance(8 * time.Millisecond)
-			trigger, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("Notifications, %d Unread", n))
+			trigger, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("通知，%d 条未读", n))
 			if !ok {
 				t.Fatal("latest accepted count missing from accessible name")
 			}
@@ -459,13 +515,13 @@ func TestHoverIconsEmitIndependentIntentsAndCenterTime(t *testing.T) {
 			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true, OnIntent: func(i notificationcenter.Intent) { intents = append(intents, i) }, OnAction: func(id string) { target = id }})
 		})
 	}, 640, 720)
-	click(t, tt, "Notifications, 1 Unread")
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Mark read"); ok {
+	click(t, tt, "通知，1 条未读")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "标为已读"); ok {
 		t.Fatal("idle toolbar is accessible")
 	}
 	row, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
 	tt.Move(row.Bounds.X+12, row.Bounds.Y+row.Bounds.H/2)
-	for _, label := range []string{"Mark read", "Dismiss notification", "View object"} {
+	for _, label := range []string{"标为已读", "移除通知", "View object"} {
 		if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
 			t.Fatalf("hover action missing: %s", label)
 		}
@@ -478,7 +534,7 @@ func TestHoverIconsEmitIndependentIntentsAndCenterTime(t *testing.T) {
 	if delta > 1 || delta < -1 {
 		t.Fatalf("time is not centered on row: delta %f", delta)
 	}
-	click(t, tt, "Mark read")
+	click(t, tt, "标为已读")
 	if len(intents) != 1 || !intents[0].Read || !slices.Equal(intents[0].IDs, []string{"a"}) || s.UnreadCount() != 1 {
 		t.Fatal("read intent bypassed host adoption")
 	}
@@ -490,7 +546,7 @@ func TestHoverIconsEmitIndependentIntentsAndCenterTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	click(t, tt, "Mark unread")
+	click(t, tt, "标为未读")
 	if intents[len(intents)-1].Read {
 		t.Fatal("read fact did not switch icon intent")
 	}
@@ -498,7 +554,7 @@ func TestHoverIconsEmitIndependentIntentsAndCenterTime(t *testing.T) {
 	if target != "a" {
 		t.Fatal("view icon lost stable object ID")
 	}
-	click(t, tt, "Dismiss notification")
+	click(t, tt, "移除通知")
 	last := intents[len(intents)-1]
 	if !last.Remove || !slices.Equal(last.IDs, []string{"a"}) {
 		t.Fatal("dismiss emitted wrong intent")
@@ -510,7 +566,7 @@ func TestHoverIconsEmitIndependentIntentsAndCenterTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a, _ := tt.AccessByRole(ui.RoleButton, "All"); !a.Focused {
+	if a, _ := tt.AccessByRole(ui.RoleButton, "全部"); !a.Focused {
 		t.Fatal("accepted dismissal lost focus fallback")
 	}
 }
@@ -526,7 +582,7 @@ func TestKeyboardFocusRevealsRowIconsWithoutExpanding(t *testing.T) {
 			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true, OnIntent: func(notificationcenter.Intent) {}, OnAction: func(string) {}})
 		})
 	}, 640, 720)
-	click(t, tt, "Notifications, 1 Unread")
+	click(t, tt, "通知，1 条未读")
 	found := false
 	for i := 0; i < 12; i++ {
 		tt.Key(0, ui.KeyTab)
@@ -539,7 +595,7 @@ func TestKeyboardFocusRevealsRowIconsWithoutExpanding(t *testing.T) {
 	if !found {
 		t.Fatal("row cannot be reached by Tab")
 	}
-	for _, label := range []string{"Mark read", "Dismiss notification", "View object"} {
+	for _, label := range []string{"标为已读", "移除通知", "View object"} {
 		tt.Key(0, ui.KeyTab)
 		a, ok := tt.AccessByRole(ui.RoleButton, label)
 		if !ok || !a.Focused {
@@ -569,11 +625,11 @@ func TestGroupHeadersFollowVisibleProjectionAndTones(t *testing.T) {
 			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true})
 		})
 	}, 640, 720)
-	click(t, tt, "Notifications, 2 Unread")
+	click(t, tt, "通知，2 条未读")
 	if !tt.HasText("Today") || !tt.HasText("Earlier") {
 		t.Fatal("missing section group headers in All projection")
 	}
-	click(t, tt, "Unread")
+	click(t, tt, "未读")
 	if !tt.HasText("Today") {
 		t.Fatal("Today group with unread items disappeared")
 	}
@@ -588,7 +644,7 @@ func TestGroupHeadersFollowVisibleProjectionAndTones(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("Today") || !tt.HasText("You're all caught up") {
+	if tt.HasText("Today") || !tt.HasText("已全部处理") {
 		t.Fatal("caught-up Unread projection retained stale group header or missed caught-up message")
 	}
 	if tt.FramePending() {
@@ -622,9 +678,9 @@ func TestNotificationCenterSemanticColors(t *testing.T) {
 					})
 				}, 640, 560)
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: mode != theme.AppearanceBlack})
-				click(t, tt, "Notifications, 4 Unread")
+				click(t, tt, "通知，4 条未读")
 				tt.Move(1, 1)
-				popup, ok := tt.AccessByRole(ui.RolePopup, "Notifications")
+				popup, ok := tt.AccessByRole(ui.RolePopup, "通知")
 				if !ok {
 					t.Fatal("missing native popover")
 				}
@@ -662,7 +718,7 @@ func TestNotificationCenterSemanticColors(t *testing.T) {
 				if !tt.HasText("File is ready") {
 					t.Fatal("opening the themed row did not reveal its detail")
 				}
-				click(t, tt, "Unread")
+				click(t, tt, "未读")
 				for i := range items {
 					items[i].Read = true
 				}
@@ -670,7 +726,7 @@ func TestNotificationCenterSemanticColors(t *testing.T) {
 					t.Fatal(err)
 				}
 				tt.Frame()
-				if !tt.HasText("You're all caught up") || tt.HasText("Export complete") {
+				if !tt.HasText("已全部处理") || tt.HasText("Export complete") {
 					t.Fatal("Unread did not update to the caught-up state")
 				}
 			})

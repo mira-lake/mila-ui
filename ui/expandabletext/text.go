@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,8 +13,8 @@ import (
 
 // Options configures a plain-text preview. Lines defaults to three. FontSize
 // defaults to the current theme; LineHeight is a multiplier, defaulting to 1.6.
-// Font defaults to the theme family. MoreLabel and LessLabel are host-localized
-// and default to Read more and Show less. ReduceMotion also honors the system.
+// Font defaults to the theme family. Empty MoreLabel and LessLabel use the
+// current locale. ReduceMotion also honors the system.
 // Lines is a maximum line-box budget; trailing empty preview lines are omitted.
 // The component has no content slot: links are literal, never hidden controls.
 type Options struct {
@@ -62,10 +63,10 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	font := ui.Font{Family: family, Size: size, Weight: 400, LineHeight: leading, Lang: c.Locale()}
 	more, less := o.MoreLabel, o.LessLabel
 	if more == "" {
-		more = "Read more"
+		more = i18n.Text(c, "expandableTextMore", nil)
 	}
 	if less == "" {
-		less = "Show less"
+		less = i18n.Text(c, "expandableTextLess", nil)
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4)
 	cache := ui.Local(root, "measurement", func() measurement { return measurement{} })

@@ -499,7 +499,7 @@
   "diffReadOnly": "只读比较",
   "diffRevert": "还原",
   "diffRevertHint": "将旧内容放回新版本，仅修改内存文稿",
-  "diffTitle": "差异对比",
+  "diffTitle": "Diff 查看器",
   "diffUnified": "统一视图",
   "dropzoneAccepted": "支持格式：{accept}",
   "dropzoneAnnounceAddedMany": "已添加 {count} 个文件。",
@@ -551,7 +551,7 @@
   "fileDocumentLocationChanged": "原定位版本已变化；请显式重新定位",
   "fileDocumentLocationInvalid": "定位失效或正文不完整",
   "fileDocumentLocationRange": "行列超出已读原文",
-  "fileDocumentOutside": "工作区外文件仅可只读",
+  "fileDocumentOutside": "Workspace 外文件仅可只读",
   "fileDocumentReadOnly": "当前文件为只读，不可写入",
   "fileDocumentReading": "阅读",
   "fileDocumentSource": "源码",
@@ -592,7 +592,7 @@
   "heatmapMore": "多",
   "heatmapSelected": "已选择的日期",
   "holdConfirmed": "已确认",
-  "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
+  "holdHint": "按住 {seconds} 秒确认；也可持续按住 Space 或 Enter，松开或按 Esc 取消。",
   "indicatorAccessible": "{label}，{state}",
   "indicatorDone": "已完成",
   "indicatorFailed": "失败",
@@ -804,7 +804,7 @@
   "treeTableRetry": "重试读取",
   "treeTableSelectRow": "选择 {name}",
   "undoAction": "撤销{action}",
-  "undoBusy": "正在执行",
+  "undoBusy": "Working",
   "undoFailure": "失败，重试",
   "undoHint": "将在 {seconds} 秒后执行；再次点击或聚焦时按 Esc 撤销。",
   "undoSuccess": "已完成",
@@ -1176,7 +1176,7 @@
   "speechBubbleMoreContent": "展开全部",
   "speechBubbleQueued": "排队待发",
   "messageNavSearch": "搜索会话",
-  "messageNavPlaceholder": "查找原话、章节，或输入 #轮次",
+  "messageNavPlaceholder": "查找原话、章节，或输入 #Turn",
   "messageNavCount": "{count} 个条目",
   "messageNavPartial": "{count} 个条目 · 仅已载入历史",
   "messageNavEmpty": "还没有目录条目",
@@ -1205,17 +1205,17 @@
       }
     }
   },
-  "messageNavTitle": "轮次与章节",
-  "messageNavOpen": "打开轮次目录",
-  "messageNavClose": "关闭轮次目录",
+  "messageNavTitle": "Turn 与章节",
+  "messageNavOpen": "打开 Turn 目录",
+  "messageNavClose": "关闭 Turn 目录",
   "messageNavRefresh": "刷新目录",
   "messageNavRefreshing": "正在刷新目录…",
-  "messageNavPin": "固定目录",
+  "messageNavPin": "Pin 目录",
   "messageNavIncludeReverted": "包含回退记录",
   "messageNavLatest": "回到最新",
-  "messageNavIndex": "{indexed} / {total} 轮 · 已保存 {saved} 轮",
-  "messageNavIndexed": "已索引 {indexed} 轮",
-  "messageNavPartialIndex": "已索引 {indexed} 轮 · 部分历史尚未载入",
+  "messageNavIndex": "{indexed} / {total} 个 Turn · 已保存 {saved} 个 Turn",
+  "messageNavIndexed": "已索引 {indexed} 个 Turn",
+  "messageNavPartialIndex": "已索引 {indexed} 个 Turn · 部分历史尚未载入",
   "floatingPanelClose": "关闭面板",
   "floatingPanelCancel": "取消",
   "floatingPanelBack": "返回",
@@ -1284,12 +1284,12 @@
   "settingsReset": "恢复默认",
   "settingsResetShort": "恢复",
   "settingsResetCount": "恢复默认 ({count})",
-  "settingsPin": "固定预览到顶部",
-  "settingsUnpin": "取消固定，随页面滚动",
-  "settingsPinShort": "固定",
-  "settingsPinnedShort": "已固定",
+  "settingsPin": "Pin 预览到顶部",
+  "settingsUnpin": "取消 Pin，随页面滚动",
+  "settingsPinShort": "Pin",
+  "settingsPinnedShort": "已 Pin",
   "settingsPinInFlow": "随页滚动",
-  "settingsCancelAutoPin": "当前随页面滚动，点击取消自动固定",
+  "settingsCancelAutoPin": "当前随页面滚动，点击取消自动 Pin",
   "settingsModified": "已修改",
   "settingsExpand": "展开",
   "settingsCollapse": "收起",
@@ -1338,7 +1338,7 @@
   "composerCompletionFileCategory": "文件",
   "composerCompletionFolderCategory": "文件夹",
   "composerCompletionEntities": "实体引用",
-  "composerCompletionSkills": "技能",
+  "composerCompletionSkills": "Skill",
   "composerCompletionCommands": "斜杠命令",
   "composerCompletionModels": "模型与通道",
   "composerCompletionSessions": "最近会话",
@@ -1421,8 +1421,8 @@
     }
   },
   "composerPlusMenuLabel": "更多操作",
-  "composerPinAction": "将 {label} 钉选到工具栏",
-  "composerUnpinAction": "取消钉选 {label}",
+  "composerPinAction": "将 {label} Pin 到工具栏",
+  "composerUnpinAction": "取消 Pin {label}",
   "composerPermissionLabel": "权限模式",
   "composerModelLabel": "模型",
   "composerModelSearch": "搜索模型…",
@@ -1468,7 +1468,7 @@
   "composerExecSpeedUltrafast": "Ultrafast",
   "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度",
   "composerOrchLabel": "编排",
-  "composerOrchSummary": "{turns}轮·{messages}条",
+  "composerOrchSummary": "{turns}t · {messages}m",
   "@composerOrchSummary": {
     "placeholders": {
       "turns": {
@@ -1484,9 +1484,9 @@
   "composerOrchSteerBarrier": "立即触发压缩",
   "composerOrchCheckout": "撤回至输入框修改",
   "composerOrchCancelCheckout": "取消修改并归位",
-  "composerOrchSplit": "拆分为独立方块",
+  "composerOrchSplit": "拆分已合并的 Turn",
   "composerOrchRemove": "删除方块",
-  "composerOrchTurnTitle": "第 {index} 轮待发内容",
+  "composerOrchTurnTitle": "Turn #{index}",
   "@composerOrchTurnTitle": {
     "placeholders": {
       "index": {
@@ -1495,7 +1495,7 @@
     }
   },
   "composerOrchSingleBadge": "独立待发",
-  "composerOrchMergedBadge": "同轮合并 · {count}条",
+  "composerOrchMergedBadge": "同一 Turn 合并 · {count} 条",
   "@composerOrchMergedBadge": {
     "placeholders": {
       "count": {
@@ -1505,7 +1505,7 @@
   },
   "composerOrchBarrierTitle": "上下文压缩闸门",
   "composerOrchBarrierBadge": "硬屏障",
-  "composerOrchBarrierDesc": "左侧轮次全部完成后自动执行 {label}，前后轮次不会跨闸门合并。",
+  "composerOrchBarrierDesc": "左侧 Turn 全部完成后自动执行 {label}，前后 Turn 不会跨闸门合并。",
   "@composerOrchBarrierDesc": {
     "placeholders": {
       "label": {
@@ -1513,7 +1513,7 @@
       }
     }
   },
-  "composerOrchMergedSeam": "同轮合并发送",
+  "composerOrchMergedSeam": "在同一 Turn 内合并发送",
   "composerOrchEditingPill": "编辑中 #{index}",
   "@composerOrchEditingPill": {
     "placeholders": {
@@ -1522,7 +1522,7 @@
       }
     }
   },
-  "composerOrchEditingBanner": "正在修改第 {index} 轮",
+  "composerOrchEditingBanner": "正在修改 Turn #{index}",
   "@composerOrchEditingBanner": {
     "placeholders": {
       "index": {
@@ -1623,7 +1623,7 @@
   "taskMonitorStatusFailed": "失败",
   "taskMonitorStatusCanceled": "已取消",
   "taskMonitorKindCommand": "命令",
-  "taskMonitorKindAgent": "子代理",
+  "taskMonitorKindAgent": "子 Agent",
   "taskMonitorKindBuild": "构建",
   "taskMonitorKindSchedule": "定时任务",
   "taskMonitorActionOpen": "查看输出：{title}",
@@ -1811,7 +1811,7 @@
       }
     }
   },
-  "composerOrchSummaryWithBatches": "{turns}轮·{batches}批",
+  "composerOrchSummaryWithBatches": "{turns}t · {batches}b",
   "@composerOrchSummaryWithBatches": {
     "placeholders": {
       "turns": {
@@ -1824,7 +1824,7 @@
   },
   "composerOrchCallbackBadge": "系统回调",
   "composerOrchSystemBadge": "程序编排",
-  "composerOrchCallbackTitle": "程序回调 · 自动编排",
+  "composerOrchCallbackTitle": "Agent 回调 · 自动编排",
   "composerOrchCallbackProtectedBadge": "系统保护 · 不可删除",
   "composerOrchSteerBatch": "立即汇总此批次",
   "composerOrchRemoveItem": "移除 {label}",
@@ -1975,11 +1975,11 @@
   "pathPickerBreadcrumbLabel": "当前路径导航",
   "pathPickerClearFilter": "清空筛选",
   "pathPickerHelpTitle": "路径导航与快捷键",
-  "pathPickerHelpSummary": "支持实时模糊过滤与快速钻入，**左右方向键**始终保留给文本光标。",
+  "pathPickerHelpSummary": "支持实时模糊筛选与快速钻入，**左右方向键**始终保留给文本光标。",
   "pathPickerHelpGroupNav": "浏览导航",
   "pathPickerHelpMove": "移动高亮项",
   "pathPickerHelpDrill": "钻入高亮目录",
-  "pathPickerHelpUp": "返回上级（空过滤时）",
+  "pathPickerHelpUp": "返回上级（空筛选时）",
   "pathPickerHelpGroupConfirm": "确认与技巧",
   "pathPickerHelpConfirm": "确认当前目标",
   "pathPickerHelpHidden": "临时显示隐藏项",
@@ -2010,10 +2010,10 @@
     }
   },
   "slideConfirmArmed": "松开立即确认",
-  "slideConfirmKeyArmed": "按回车或空格确认",
+  "slideConfirmKeyArmed": "按 Enter 或 Space 确认",
   "slideConfirmConfirmed": "已确认",
   "slideConfirmBusy": "执行中…",
-  "slideConfirmHint": "拖动滑块至终点并松开以确认；键盘可按方向键或 End 抵达确认位，再按回车或空格确认，按 Esc 取消。",
+  "slideConfirmHint": "拖动滑块至终点并松开以确认；键盘可按方向键或 End 抵达确认位，再按 Enter 或 Space 确认，按 Esc 取消。",
   "@sessionHoverWorkersMore": {
     "placeholders": {
       "count": {
@@ -2092,11 +2092,11 @@
   "sessionWithQueuePaused": "{status} · 队列已暂停",
   "sessionWorkersActive": "{count} 个活跃后台子任务",
   "sessionWorkersFamily": "家族累计 {count} 个子任务",
-  "sessionWorktree": "独立工作树会话",
-  "sessionWorktreeBranch": "独立工作树：{branch}",
+  "sessionWorktree": "独立 Worktree 会话",
+  "sessionWorktreeBranch": "Worktree：{branch}",
   "worktreeHoverChangesLabel": "目录状态",
   "worktreeHoverClean": "干净",
-  "worktreeHoverCleanText": "工作区目录干净",
+  "worktreeHoverCleanText": "工作目录干净",
   "worktreeHoverDirty": "有改动",
   "worktreeHoverPathLabel": "节点与路径",
   "worktreeHoverSessionsEmpty": "暂无 AI 会话",
@@ -2115,23 +2115,23 @@
   "worktreeMenuDetailPrimary": "主仓",
   "worktreeMenuMerge": "本地合回主线",
   "worktreeMenuMergeDirtyReason": "存在未提交改动，请先提交或交给 AI 收口",
-  "worktreeMenuNewSession": "在此工作树新建会话",
+  "worktreeMenuNewSession": "在此 Worktree 新建会话",
   "worktreeMenuOpenExternal": "在外部打开",
   "worktreeMenuOpenTerminal": "打开终端",
-  "worktreeMenuOpenWorkspace": "打开工作树现场",
+  "worktreeMenuOpenWorkspace": "打开 Worktree Workspace",
   "worktreeMenuPR": "创建 / 查看 PR",
   "worktreeMenuPRNoUpstreamReason": "请先发布分支以配置远程上游",
   "worktreeMenuPublish": "发布分支",
   "worktreeMenuPush": "推送分支",
   "worktreeMenuRemove": "长按移除",
   "worktreeMenuRemoveDirtyReason": "存在 {count} 处未提交改动，请先提交或交给 AI 收口",
-  "worktreeMenuRemoveLockedReason": "工作树已锁定，请先解锁再移除",
+  "worktreeMenuRemoveLockedReason": "Worktree 已锁定，请先解锁再移除",
   "worktreeMenuRemoveRunningReason": "仍有 {count} 个运行中会话，请先停止后再移除",
   "worktreeMenuRemoveUnmergedReason": "尚有 {count} 笔未合入提交，请先合回主线或推送",
   "worktreeMenuRename": "重命名分支",
   "worktreeMenuSync": "同步主线最新进度",
   "worktreeMenuSyncDirtyReason": "存在未提交改动，请先提交后再同步",
-  "worktreeMenuTrigger": "工作树操作 · {branch}",
+  "worktreeMenuTrigger": "Worktree 操作 · {branch}",
   "scrollProgressLabel": "阅读进度",
   "@scrollProgressLabel": {
     "description": "Default accessible label for a scroll reading progress bar or ring."
@@ -2140,7 +2140,7 @@
   "@compareLabel": {
     "description": "Default accessible label for a horizontal before/after comparison slider."
   },
-  "worktreeMenuViewDiff": "查看改动",
+  "worktreeMenuViewDiff": "查看 Diff",
   "statusBarLabel": "服务状态历史",
   "@statusBarLabel": {
     "description": "Default accessible label for a discrete service status history bar."
@@ -2301,7 +2301,7 @@
   "@turnChangesTitleSingle": {
     "description": "Default summary heading for a turn changes card with one changed file."
   },
-  "turnChangesEmpty": "本轮没有文件变更",
+  "turnChangesEmpty": "当前 Turn 没有文件变更",
   "@turnChangesEmpty": {
     "description": "Default summary heading when a turn changes card has no files."
   },
@@ -2317,7 +2317,7 @@
   "@turnChangesRenamed": {
     "description": "Short status badge label for a renamed file row."
   },
-  "turnChangesOpenDiff": "打开详细差异",
+  "turnChangesOpenDiff": "打开完整 Diff",
   "@turnChangesOpenDiff": {
     "description": "Action label to open the host full diff view for a changed file."
   },
@@ -2325,7 +2325,7 @@
   "@turnChangesOpenFile": {
     "description": "Action label to open the host source file view for a changed file."
   },
-  "turnChangesOpenAll": "查看全部详细差异",
+  "turnChangesOpenAll": "查看全部 Diff",
   "@turnChangesOpenAll": {
     "description": "Footer action label to open the full diff view for the whole turn."
   },
@@ -2351,6 +2351,100 @@
     "description": "Accessible description noting the prior path of a renamed file.",
     "placeholders": {
       "path": {
+        "type": "String"
+      }
+    }
+  },
+  "expandableTextMore": "展开更多",
+  "expandableTextLess": "收起",
+  "iconPickerLabel": "图标",
+  "iconPickerPlaceholder": "选择图标",
+  "iconPickerSearch": "搜索图标",
+  "iconPickerClearSearch": "清除搜索",
+  "iconPickerUnavailable": "当前图标不在此集合中",
+  "iconPickerEmpty": "没有匹配的图标",
+  "iconPickerCount": "{count} 个图标",
+  "@iconPickerCount": {
+    "description": "Number of matching icon candidates.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "iconPickerClear": "清除图标",
+  "iconPickerOther": "其他",
+  "@iconPickerOther": {
+    "description": "Heading for the derived other icon category."
+  },
+  "notificationCenterTitle": "通知",
+  "notificationCenterAll": "全部",
+  "notificationCenterUnread": "未读",
+  "notificationCenterMarkRead": "标为已读",
+  "notificationCenterMarkUnread": "标为未读",
+  "notificationCenterMarkAll": "全部标为已读",
+  "notificationCenterClear": "清除已读",
+  "notificationCenterEmpty": "暂无通知",
+  "notificationCenterCaughtUp": "已全部处理",
+  "notificationCenterClose": "关闭通知",
+  "notificationCenterDismiss": "移除通知",
+  "notificationCenterView": "查看通知",
+  "notificationCenterSummary": "{count} 条未读更新",
+  "@notificationCenterSummary": {
+    "description": "Panel summary of unread notifications.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationCenterReadCount": "{count} 条已读",
+  "@notificationCenterReadCount": {
+    "description": "Panel footer count of read notifications.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationCenterTrigger": "{title}，{count} 条{unread}",
+  "@notificationCenterTrigger": {
+    "description": "Bell label using the resolved title and unread filter label.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "unread": {
+        "type": "String"
+      }
+    }
+  },
+  "taskCardFrom": "来自",
+  "taskCardTo": "发往",
+  "taskCardCopy": "复制指令",
+  "taskCardInstruction": "原始指令",
+  "taskCardUnread": "未读更新",
+  "taskCardWaiting": "等待处理",
+  "taskCardUnknown": "状态未确认",
+  "taskCardDispatched": "已派发",
+  "taskCardQueued": "排队中",
+  "taskCardRunning": "运行中",
+  "taskCardReturned": "已返回",
+  "taskCardFailed": "失败",
+  "taskCardInterrupted": "已中断",
+  "taskCardCanceled": "已取消",
+  "markdownFenceLabel": "代码",
+  "@markdownFenceLabel": {
+    "description": "Accessible group label for an untagged Markdown code fence."
+  },
+  "markdownFenceLanguage": "代码，{language}",
+  "@markdownFenceLanguage": {
+    "description": "Accessible group label for a Markdown code fence with a language tag.",
+    "placeholders": {
+      "language": {
         "type": "String"
       }
     }
