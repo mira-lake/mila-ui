@@ -24,7 +24,7 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/hc=%v/cells=%v", options.Mode, options.HighContrast, cells), func(t *testing.T) {
 				app := theme.NewAppearance(options)
 				palette := app.Theme
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				var selection ui.Selection[int]
 				sort := ui.SortOrder{Column: "name"}
 				state := ui.ListState{

@@ -102,7 +102,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				s.RestoreBrowserLocation("#components/ReversibleAction-01")
 				tt := ui.NewTester(s.View, 1280, 844)
 				tt.SetLocale("zh-Hans")
-				tok := theme.TokensForAppearance(s.Appearance)
+				tok := s.Appearance.Tokens()
 
 				label := galleryText("zh-Hans", "undoArchive")
 				btn, ok := tt.AccessByRole(ui.RoleButton, label)

@@ -73,7 +73,7 @@ func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 func TestHoldButtonDangerRestrainedFillAcrossThemes(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		tok := theme.TokensForAppearance(a)
+		tok := a.Tokens()
 		for _, pointer := range []bool{false, true} {
 			input := "keyboard"
 			if pointer {

@@ -104,8 +104,8 @@ func renderWorkingRoundMetrics(c *ui.Context, d *workingRoundMetricsDemo, compac
 	wrap.Children(func() {
 		if !compactPreview {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-				ui.Text(c, roundMetricsCopy(locale, "ReplyLead")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(tok.Text.Primary)
-				ui.Text(c, roundMetricsCopy(locale, "ReplyBody")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(tok.Text.Secondary)
+				ui.Text(c, roundMetricsCopy(locale, "ReplyLead")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Primary)
+				ui.Text(c, roundMetricsCopy(locale, "ReplyBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Secondary)
 			})
 		}
 		replyText := roundMetricsCopy(locale, "ReplyLead") + "\n" + roundMetricsCopy(locale, "ReplyBody")
@@ -126,7 +126,7 @@ func renderWorkingRoundMetrics(c *ui.Context, d *workingRoundMetricsDemo, compac
 			},
 		})
 		if !compactPreview && d.Feedback != "" {
-			ui.Text(c, d.Feedback).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+			ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 		}
 	})
 }
@@ -209,7 +209,7 @@ func (s *State) workingRoundMetricsSections() []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: roundMetricsCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, roundMetricsCopy(c.Locale(), "Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(c.Theme().Dark).Secondary)
+				ui.Text(c, roundMetricsCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    workingRoundMetricsID,
@@ -222,7 +222,7 @@ func (s *State) workingRoundMetricsSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: workCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, roundMetricsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, roundMetricsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -248,7 +248,7 @@ func workingRoundMetricsCatalogEntry() CatalogEntry {
 			for _, section := range s.workingRoundMetricsSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

@@ -11,13 +11,13 @@ app := theme.NewAppearance(theme.AppearanceOptions{
     Mode:             theme.AppearanceBlack, // AppearanceLight | AppearanceDark | AppearanceBlack
     HighContrast:     false,                 // Boosts text/border contrast & sets Focus.Width = 3
     HighContrastDiff: false,                 // High-contrast diff foregrounds
-    OverlayOpacity:   0.92,                  // 0 -> opaque; explicit values clamp to 0.5..1.0
+    PanelMaterial:    theme.PanelTranslucent, // OLED stays opaque
 })
-c.SetTheme(app.Theme)
-tok := theme.TokensForAppearance(app)
+theme.Adopt(c, app)
+tok := theme.TokensOf(c)
 ```
 
-Resolving tokens from the appearance preserves its overlay opacity and editor diff colors. Child builds that receive only the window theme can use `theme.TokensFor(c.Theme())`. When the appearance changes, adopt the new theme on the context and resolve tokens again before building child controls.
+Child controls inherit the window’s material, tint and editor colors through `theme.TokensOf(c)`. Use `theme.WithAppearance(c, app, build)` for a subtree.
 
 | Configuration | Canvas | Surface Hierarchy |
 | --- | --- | --- |
@@ -31,10 +31,10 @@ Resolving tokens from the appearance preserves its overlay opacity and editor di
 - **`tok.Surface`**: `Canvas`, `Subtle`, `Base`, `Inset`, `Raised`, `Hover`, `Pressed`, `Overlay`, `Scrim`, `ScrimSubtle` (dims anchored panel backdrops while keeping triggers legible), `Inverse`.
 - **`tok.Border`**: `Hairline`, `Subtle`, `Base`, `Control` (WCAG >= 3:1 input boundary), `Strong`, `Floating`.
 - **`tok.Text` & `tok.Disabled`**: `Primary`, `Secondary`, `Tertiary`, `Muted` (>= 4.5:1 on resting surfaces), `OnAccent`, `OnInverse`, `OnDestructive`. Use `tok.Disabled` (`Text`, `Icon`, `Surface`, `Border`) for unavailable controls instead of `Alpha`.
-- **`tok.Action`, `tok.Status` & `tok.Accent`**: Coordinated 10-role `theme.Tone` families (`Status`: `Neutral`, `Info`, `Success`, `Warning`, `Danger`; `Accent`: `Brand`, `Blue`, `Indigo`, `Purple`, `Teal`, `Green`, `Amber`, `Rose`). Custom seeds use `theme.ToneFromSeed(seed, tok.Mode, tok.HighContrast)`.
+- **`tok.Action`, `tok.Status` & `tok.Accent`**: Coordinated 10-role `theme.Tone` families (`Status`: `Neutral`, `Info`, `Success`, `Warning`, `Danger`; `Accent`: `Brand`, `Blue`, `Indigo`, `Purple`, `Teal`, `Green`, `Amber`, `Rose`). Custom seeds use `tok.ToneFromSeed(seed)`.
 - **`tok.Selection`, `tok.Focus`, `tok.Progress`, `tok.Chart`, `tok.Diff`**: `Selection.TextSurface` vs row selection (`Surface`, `Border`, `Mark`); `Progress` (`Track`, `Active`, `Complete` for rings/loaders); `Shadow` (`None`, `Subtle`, `Card`, `Floating`, `Modal`).
 
-The zero value of `theme.Tint` uses the caller’s default concentration. Use `theme.TintPercent` for percentages (0–100) or `theme.TintAmount` for ratios (0–1). Both constructors select neutral monochrome at explicit zero. `Tokens.TintTone` scales a semantic tone from neutral and keeps its resting surface pure black on OLED. `Tokens.TintColor` blends a foreground or icon from the supplied neutral color toward its base color.
+The zero value of `theme.Tint` inherits the appearance’s default concentration (40% when unset). Use `theme.TintPercent` for percentages (0–100) or `theme.TintAmount` for ratios (0–1). Both constructors select neutral monochrome at explicit zero. `Tokens.TintTone` scales a semantic tone from neutral and keeps its resting surface pure black on OLED. `Tokens.TintColor` blends a foreground or icon from the supplied neutral color toward its base color.
 
 ## 3. Surface, Floating & Focus-Ring Helpers
 
@@ -46,20 +46,20 @@ tok.ApplyInset(wellEl)                                // Recessed decorative wel
 tok.ApplyControl(inputFrameEl)                        // Interactive field with Border.Control
 tok.ApplyInteractive(rowEl, selected, hovered, press) // Selection pill + leading Selection.Mark bar
 tok.ApplyDisabled(el)                                 // Dedicated Disabled surface & border
-tok.ApplyFloating(popupEl, app)                       // Floating fill + Shadow + Border.Floating + RadiusPanel
-tok.ApplyFloatingMaterial(customEl, app)              // Translucent blur (Light/Dark) or opaque #000000 (Black)
+tok.ApplyFloating(popupEl)                       // Floating fill + Shadow + Border.Floating + tok.Radius.Panel
+tok.ApplyFloatingMaterial(customEl)              // Translucent blur (Light/Dark) or opaque #000000 (Black)
 tok.ConfigureFocusRing(nativeInputEl, invalid)        // Native focus ring on focusable controls
-tok.ApplyFocusRingRadius(customEl, theme.RadiusCard, invalid) // Outer DrawOver ring w/ custom radius
+tok.ApplyFocusRingRadius(customEl, tok.Radius.Card, invalid) // Outer DrawOver ring w/ custom radius
 // Inside custom Draw/DrawOver painters:
-tok.PaintFocusRing(p, rect, theme.RadiusControl, invalid)
+tok.PaintFocusRing(p, rect, tok.Radius.Control, invalid)
 ```
 
 `ApplyFloatingMaterial` honors system `ReduceTransparency` automatically and strips stale shadows on OLED Black.
 
 ## 4. Typography, Spacing & Radius Scales
 
-- **Text styles (`theme.Type*.Apply(el)`)**: `TypeDisplay` (32), `TypeTitle` (28), `TypeHeading` (20), `TypeSection` (18), `TypeSubheading` (16/600), `TypeReading` (16/1.7), `TypeBody` (14/1.6), `TypeLabel` (13/500), `TypeCaption` (12), `TypeCode` (12 mono), `TypeMono` (11 mono).
-- **Spacing & Radii**: `SpaceHairline` (2), `SpaceMicro` (4), `SpaceInline` (6), `SpaceTight` (8), `SpaceControl` (12), `SpaceGroup` (16), `SpacePanel` (20), `SpaceSection` (24), `SpacePage` (32); `RadiusMicro` (2), `RadiusSmall` (3), `RadiusControl` (4), `RadiusCard` (5), `RadiusPanel` (6), `RadiusPill` (999). Compute concentric inner corners with `theme.NestedRadius(outer, inset)`.
+- **Text styles (`tok.Typography.Apply(el, role)`)**: `TextDisplay` (32), `TextTitle` (28), `TextHeading` (20), `TextSection` (18), `TextSubheading` (16/600), `TextReading` (16/1.7), `TextBody` (14/1.6), `TextLabel` (13/500), `TextCaption` (12), `TextCode` (12 mono), `TextMono` (11 mono).
+- **Spacing & Radii**: `SpaceHairline` (2), `SpaceMicro` (4), `SpaceInline` (6), `SpaceTight` (8), `SpaceControl` (12), `SpaceGroup` (16), `SpacePanel` (20), `SpaceSection` (24), `SpacePage` (32); `tok.Radius.Micro` (2), `tok.Radius.Small` (3), `tok.Radius.Control` (4), `tok.Radius.Card` (5), `tok.Radius.Panel` (6), `RadiusPill` (999). Compute concentric inner corners with `theme.NestedRadius(outer, inset)`.
 
 ## 5. Built-In IDE Syntax Palettes (`ui/codeblock`)
 

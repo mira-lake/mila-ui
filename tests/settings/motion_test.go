@@ -139,7 +139,7 @@ func TestSubNavPillStopsInFlight(t *testing.T) {
 			items := []settings.SubNavItem{{ID: "one", Label: "General"}, {ID: "two", Label: "Appearance"}}
 			active := items[0].ID
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-			edge := theme.TokensForAppearance(appearance).Selection.Border
+			edge := appearance.Tokens().Selection.Border
 			outline := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(appearance.Theme)

@@ -151,10 +151,10 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 		for _, session := range h.Sessions {
 			c.Key(session.ID)
 			ui.Column(c).FillWidth().MinWidth(0).Gap(12).Hidden(h.Session != session.ID).Children(func() {
-				ui.Text(c, session.Name).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, session.Name).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				if session.ID == planningSession {
 					speechbubble.Bubble(c, speechbubble.Options{Text: text("Message"), Metadata: "14:31", MaxWidth: 520})
-					ui.Text(c, text("Reply")).FontSize(theme.FontBody).LineHeight(1.6)
+					ui.Text(c, text("Reply")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 				}
 				for i := range h.Records {
 					r := &h.Records[i]
@@ -185,7 +185,7 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 					if session.ID == iconsSession {
 						reply = text("IconsReply")
 					}
-					ui.Text(c, reply).FontSize(theme.FontBody).LineHeight(1.6)
+					ui.Text(c, reply).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 				}
 			})
 		}
@@ -198,22 +198,22 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 func (h *dispatchHost) detailView(c *ui.Context, r *dispatchRecord) {
 	text := func(key string) string { return taskCopy(c.Locale(), key) }
 	c.Key("details")
-	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(12).Radius(theme.RadiusPanel).Background(c.Theme().Background).Border(1, c.Theme().Border.Alpha(.4))
+	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(12).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Background).Border(1, c.Theme().Border.Alpha(.4))
 	if h.Reveal {
 		panel.ScrollIntoView()
 		h.Reveal = false
 	}
 	panel.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, r.Envelope.Title).Grow(1).MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
+			ui.Text(c, r.Envelope.Title).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
 			button.IconButton(c, text("Close"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { h.Detail = "" })
 		})
-		ui.Text(c, r.Envelope.Source+" → "+r.Envelope.Target).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+		ui.Text(c, r.Envelope.Source+" → "+r.Envelope.Target).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
 		meta := strings.Join([]string{r.Envelope.Model, r.Envelope.Effort, r.Envelope.DispatchedAt}, " · ")
-		ui.Text(c, meta).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, meta).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		c.Key(r.Envelope.ID)
 		ui.Scroll(c).FillWidth().MaxHeight(224).Label(text("Instruction")).Children(func() {
-			ui.Text(c, r.Envelope.Instruction).FillWidth().MinWidth(0).FontSize(theme.FontBody).LineHeight(1.6).PreserveSpaces().Selectable()
+			ui.Text(c, r.Envelope.Instruction).FillWidth().MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).PreserveSpaces().Selectable()
 		})
 		button.CopyButton(c, text("Copy"), r.Envelope.Instruction, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 	})
@@ -230,7 +230,7 @@ func (h *dispatchHost) controls(c *ui.Context) {
 	}
 
 	ui.Column(c.Key("layout-group")).FillWidth().MinWidth(0).Gap(6).Children(func() {
-		ui.Text(c, groupTitle).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted)
+		ui.Text(c, groupTitle).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			if side == taskcard.Sent {
 				var tasks []picker.SelectOption
@@ -264,7 +264,7 @@ func (h *dispatchHost) controls(c *ui.Context) {
 		choices = append(choices, picker.SelectOption{ID: strconv.Itoa(phase), Label: text(key)})
 	}
 	ui.Column(c.Key("observation-group")).FillWidth().MinWidth(0).Gap(6).Children(func() {
-		ui.Text(c, text("GroupObservation")).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted)
+		ui.Text(c, text("GroupObservation")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			c.Key("task-status")
 			picker.Select(c, &h.PhaseChoice, choices, picker.SelectOptions{Label: text("Status"), OnChange: func() {
@@ -314,7 +314,7 @@ func (s *State) taskcardSections(index int) []documentSection {
 			s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("taskcard-%d", index), Label: taskCopy(c.Locale(), usageKey), Code: taskcardSource(host.Narrow, host.side()), Preview: func() { renderDispatchHost(c, host) }, Settings: func() { host.controls(c) }})
 		})
 	}}, {ID: "contract", Title: taskCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-		ui.Text(c, taskCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.6)
+		ui.Text(c, taskCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 	}}}
 }
 func taskcardCatalogEntry(index int) CatalogEntry {

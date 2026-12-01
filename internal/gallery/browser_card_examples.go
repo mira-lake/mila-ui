@@ -78,8 +78,8 @@ func renderMessageRailCard(c *ui.Context, selection *string, chapters bool) {
 			Label: messageNavText(c, "Label"), Height: 132, ActiveID: active.ID, OnNavigate: func(id string) { *selection = id },
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, active.Meta).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-			ui.Text(c, active.Label).FontSize(theme.FontBody).MaxLines(3)
+			ui.Text(c, active.Meta).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, active.Label).FontSize(theme.TokensOf(c).Typography.Body).MaxLines(3)
 		})
 	})
 }
@@ -110,13 +110,13 @@ func renderProgressRingCard(_ *State, c *ui.Context) {
 func renderFileIconsCard(_ *State, c *ui.Context) {
 	ui.Column(c).Gap(theme.SpaceTight).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-			icons.DrawFolder(c, true, theme.IconDefault, false)
-			ui.Text(c, "src/").FontSize(theme.FontBody).FontWeight(600)
+			icons.DrawFolder(c, true, theme.IconDefault, theme.Tint{})
+			ui.Text(c, "src/").FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 		})
 		for _, name := range []string{"main.go", "app.tsx", "README.md"} {
 			ui.Row(c.Key(name)).Padding(0, theme.SpaceGroup).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-				icons.DrawFileType(c, name, theme.IconDefault, false)
-				ui.Text(c, name).FontSize(theme.FontBody)
+				icons.DrawFileType(c, name, theme.IconDefault, theme.Tint{})
+				ui.Text(c, name).FontSize(theme.TokensOf(c).Typography.Body)
 			})
 		}
 	})
@@ -145,8 +145,8 @@ func (s *State) settingsSubnavCard(c *ui.Context) {
 			title, description = "settingsDemoAccountSec", "settingsDemoAccountSecDesc"
 		}
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, galleryText(locale, title)).FontSize(theme.FontBody).FontWeight(600)
-			ui.Text(c, galleryText(locale, description)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, galleryText(locale, title)).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+			ui.Text(c, galleryText(locale, description)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		})
 	})
 }

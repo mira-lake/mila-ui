@@ -1,7 +1,6 @@
 package helptip
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -11,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -59,7 +59,7 @@ func (s *clickState) retire() {
 // structured contextual help bubble with lightweight Markdown, hairline
 // dividers, grouped shortcut rows, and optional footer actions. Key before calling.
 func HelpTip(c *ui.Context, o Options) ui.Element {
-	tok := resolveTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	reduced := motion.Reduced(c, o.ReduceMotion)
 
@@ -120,12 +120,12 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 		width := finitePositive(o.Width, defaultWidth)
 		maxH := finitePositive(o.MaxHeight, defaultMaxHeight)
 		hovercard.HoverCard(c, btn, hovercard.Options{
-			Placement:    o.Placement.toHoverCard(),
-			Width:        width,
-			MaxHeight:    maxH,
-			Scope:        o.Scope,
-			OpenDelay:    o.OpenDelay,
-			Appearance:   o.Appearance,
+			Placement: o.Placement.toHoverCard(),
+			Width:     width,
+			MaxHeight: maxH,
+			Scope:     o.Scope,
+			OpenDelay: o.OpenDelay,
+
 			Disabled:     disabled,
 			ReduceMotion: reduced,
 			OnOpenChange: o.OnOpenChange,
@@ -226,11 +226,10 @@ func renderClickPopover(
 	// HelpTip instances never collide even if they reference a shared pointer.
 	c.Key(popoverIdentityKey(anchor.ID()))
 	panel := surface.PopoverWith(c, anchor, openPtr, surface.PopoverOptions{
-		Placement:  o.Placement.toPopover(),
-		Width:      wantW,
-		MaxHeight:  maxH,
-		NoPadding:  true,
-		Appearance: o.Appearance,
+		Placement: o.Placement.toPopover(),
+		Width:     wantW,
+		MaxHeight: maxH,
+		NoPadding: true,
 	}, func() {
 		renderCardBody(c, o, func() { emitOpen(false) }, popupAvailable, contentMaxH)
 	})
@@ -266,14 +265,6 @@ func popoverContentMaxHeight(c *ui.Context, anchor ui.Element, placement Placeme
 	clampedW := min(width, availW)
 	border := min(float32(1), clampedW/2, room/2)
 	return max(float32(0), room-2*border)
-}
-
-func resolveTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	t := c.Theme()
-	if appearance != nil && appearance.Theme == t {
-		return theme.TokensForAppearance(appearance)
-	}
-	return theme.TokensOf(c)
 }
 
 func finitePositive(v, fallback float32) float32 {

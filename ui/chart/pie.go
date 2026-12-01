@@ -2,7 +2,6 @@ package chart
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"slices"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -212,7 +212,7 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, activ
 				ui.Box(c).Width(8).Height(8).Radius(theme.RadiusPill).Background(color)
 				ui.Text(c, item.Label).FontSize(t.Typography.Caption).FontWeight(500).TextColor(t.Text.Primary)
 				ui.Text(c, value).FontSize(t.Typography.Caption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
-				tone := theme.ToneFromSeed(color, t.Mode, t.HighContrast)
+				tone := t.ToneFromSeed(color)
 				ui.Text(c, share).
 					FontSize(t.Typography.Micro).
 					FontWeight(600).

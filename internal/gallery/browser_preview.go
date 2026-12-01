@@ -212,7 +212,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	}
 	if index := floatingPanelIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
-			renderFloatingPanel(c, index, &s.FloatingPanels.Previews[index], true, s.Appearance)
+			renderFloatingPanel(c, index, &s.FloatingPanels.Previews[index], true)
 		}
 	}
 	if index := segmentedIndex(id); index >= 0 {
@@ -298,17 +298,17 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	}
 	if index := hoverCardIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
-			renderHoverCardPreview(c, index, &s.HoverCards.Previews[index], s.Appearance)
+			renderHoverCardPreview(c, index, &s.HoverCards.Previews[index])
 		}
 	}
 	if index := toolbarIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
-			renderToolbarPreview(c, index, &s.Toolbars.Previews[index], s.Appearance)
+			renderToolbarPreview(c, index, &s.Toolbars.Previews[index])
 		}
 	}
 	if index := imageViewerIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {
-			renderImageViewerPreview(c, index, &s.ImageViewers.Previews[index], s.Appearance)
+			renderImageViewerPreview(c, index, &s.ImageViewers.Previews[index])
 		}
 	}
 	if index := expandableCardIndex(id); index >= 0 {
@@ -463,23 +463,23 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		}
 	case pathPickerDialogID:
 		return func(s *State, c *ui.Context) {
-			renderPathPickerBrowserShowcase(c, &s.PathPickers.BrowserPreview, s.Appearance, true)
+			renderPathPickerBrowserShowcase(c, &s.PathPickers.BrowserPreview, true)
 		}
 	case pathPickerInputID:
 		return func(s *State, c *ui.Context) {
-			renderPathPickerInputShowcase(c, &s.PathPickers.InputPreview, s.Appearance, true)
+			renderPathPickerInputShowcase(c, &s.PathPickers.InputPreview, true)
 		}
 	case helpTipBasicID:
 		return func(s *State, c *ui.Context) {
-			renderHelpTipBasicShowcase(c, &s.HelpTips.BasicPreview, s.Appearance, true)
+			renderHelpTipBasicShowcase(c, &s.HelpTips.BasicPreview, true)
 		}
 	case helpTipShortcutsID:
 		return func(s *State, c *ui.Context) {
-			renderHelpTipShortcutsShowcase(c, &s.HelpTips.ShortcutsPreview, s.Appearance, true)
+			renderHelpTipShortcutsShowcase(c, &s.HelpTips.ShortcutsPreview, true)
 		}
 	case helpTipSectionsID:
 		return func(s *State, c *ui.Context) {
-			renderHelpTipSectionsShowcase(c, &s.HelpTips.SectionsPreview, s.Appearance, true)
+			renderHelpTipSectionsShowcase(c, &s.HelpTips.SectionsPreview, true)
 		}
 	case "env-editor":
 		return func(s *State, c *ui.Context) { renderEnvEditor(c, &s.EnvEditors.Preview) }
@@ -546,15 +546,15 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderNavRowsPreview(c, &s.NavRows.Preview, true) }
 	case projectNavigationHoverID:
 		return func(s *State, c *ui.Context) {
-			renderSessionHoverTriggers(c, &s.SessionHoverCards.Preview, s.Appearance, true)
+			renderSessionHoverTriggers(c, &s.SessionHoverCards.Preview, true)
 		}
 	case projectNavigationWorkbenchID:
 		return func(s *State, c *ui.Context) {
-			renderNavWorkbenchPane(c, &s.NavWorkbench.Preview, s.Appearance, nil, true)
+			renderNavWorkbenchPane(c, &s.NavWorkbench.Preview, nil, true)
 		}
 	case projectNavigationSettingsID:
 		return func(s *State, c *ui.Context) {
-			renderNavSettingsOverview(c, &s.NavSettings.Preview, s.Appearance, nil, true)
+			renderNavSettingsOverview(c, &s.NavSettings.Preview, nil, true)
 		}
 	case sendButtonID:
 		return func(s *State, c *ui.Context) { renderSendButtonPreview(c) }
@@ -563,19 +563,19 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	case "tag-input":
 		return func(s *State, c *ui.Context) { renderTagInput(c, &s.TagInputs.Preview) }
 	case "icon-picker":
-		return func(s *State, c *ui.Context) { s.IconPickers.Preview.render(c, s.Appearance) }
+		return func(s *State, c *ui.Context) { s.IconPickers.Preview.render(c) }
 	case colorPickerID:
-		return func(s *State, c *ui.Context) { renderColorPickerPreview(c, &s.ColorPickers.Preview, s.Appearance) }
+		return func(s *State, c *ui.Context) { renderColorPickerPreview(c, &s.ColorPickers.Preview) }
 	case contextPercentID:
 		return func(s *State, c *ui.Context) { renderContextPercent(c, &s.ContextPercents.Preview, "percent-preview") }
 	case holdMenuID:
 		return func(s *State, c *ui.Context) { renderHoldMenu(c, &s.HoldMenus.Preview) }
 	case worktreeMenuID:
-		return func(s *State, c *ui.Context) { renderWorktreeMenu(c, &s.WorktreeMenus.Preview, s.Appearance, true) }
+		return func(s *State, c *ui.Context) { renderWorktreeMenu(c, &s.WorktreeMenus.Preview, true) }
 	case descriptiveMenuID:
 		return func(s *State, c *ui.Context) { renderDescriptiveMenu(c, &s.DescriptiveMenus.Preview) }
 	case controlMenuID:
-		return func(s *State, c *ui.Context) { renderControlMenu(c, &s.ControlMenus.Preview, s.Appearance, true) }
+		return func(s *State, c *ui.Context) { renderControlMenu(c, &s.ControlMenus.Preview, true) }
 	case keybindingsSettingsID:
 		return func(s *State, c *ui.Context) { renderKeybindingsPreview(c, s.Keybindings.owner(true, false)) }
 	case "tool-call":
@@ -585,7 +585,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 				if entry.Item.Type == "CommandExecution" {
 					head := entry.header(c.Locale())
 					head.Style = prefs.selectedCardStyle()
-					head.IconColor = entry.iconColor(c.Theme(), prefs)
+					head.IconColor = entry.iconColor(c, prefs)
 					renderToolCallTileGroup(c, prefs, func() { card.ToolCall(c.Key("read"), nil, head) })
 					break
 				}
@@ -616,7 +616,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) {
 			prefs := &s.toolCall.iconSettings
 			renderToolCallTileGroup(c, prefs, func() {
-				card.ToolCall(c.Key("outline"), nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c.Theme(), "command"), BusyIconAccent: prefs.busyIconAccentEnabled(),
+				card.ToolCall(c.Key("outline"), nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c, "command"), BusyIconAccent: prefs.busyIconAccentEnabled(),
 					Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
 			})
 		}
@@ -627,7 +627,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					for _, tone := range card.ToolIconTones() {
-						col := prefs.colorForKind(t, tone)
+						col := prefs.colorForKind(c, tone)
 						if col.A == 0 {
 							col = t.TextMuted
 						}
@@ -636,7 +636,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 				})
 				renderToolCallTileGroup(c, prefs, func() {
 					card.ToolCall(c.Key("edit"), nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: galleryText(c.Locale(), "callHeadEditName"), Icon: icons.FilePenLine(),
-						IconColor: prefs.colorForCategory(t, "edit"), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
+						IconColor: prefs.colorForCategory(c, "edit"), Summary: "ui/card/tool_call.go", Status: galleryText(c.Locale(), "callDone"), Succeeded: true})
 				})
 			})
 		}
@@ -654,7 +654,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 			}
 			ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.End).Children(func() {
-					ui.Row(c).MaxWidthPercent(88).Padding(5, 10).Radius(theme.RadiusPanel, theme.RadiusPanel, theme.RadiusMicro, theme.RadiusPanel).
+					ui.Row(c).MaxWidthPercent(88).Padding(5, 10).Radius(theme.TokensOf(c).Radius.Panel, theme.TokensOf(c).Radius.Panel, theme.TokensOf(c).Radius.Micro, theme.TokensOf(c).Radius.Panel).
 						Background(bubbleBg).Border(1, bubbleEdge).Children(func() {
 						ui.Text(c, galleryText(locale, "callStoryPreviewPrompt")).FontSize(11.5).LineHeight(1.35).
 							MinWidth(0).SingleLine().Ellipsis("\u2026")
@@ -666,7 +666,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 						NameWidth:      nameWidth,
 						Name:           galleryText(locale, "callHeadApproachName"),
 						Icon:           icons.Sparkles(),
-						IconColor:      prefs.colorForCategory(t, "think"),
+						IconColor:      prefs.colorForCategory(c, "think"),
 						Summary:        "Refining chart variant taxonomy",
 						Status:         galleryText(locale, "callHeadApproachStatus"),
 						HideStatusText: true,
@@ -676,7 +676,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 						NameWidth: nameWidth,
 						Name:      galleryText(locale, "callHeadEditName"),
 						Icon:      icons.FilePenLine(),
-						IconColor: prefs.colorForCategory(t, "edit"),
+						IconColor: prefs.colorForCategory(c, "edit"),
 						Summary:   "pie_chart.go  +6 \u22128",
 						Status:    galleryText(locale, "callDone"),
 						Elapsed:   "0.1 s",
@@ -688,7 +688,6 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	case "tool-call-question-story":
 		return func(s *State, c *ui.Context) {
 			prefs := &s.toolCall.iconSettings
-			t := c.Theme()
 			locale := c.Locale()
 			cardStyle := prefs.selectedCardStyle()
 			nameWidth := s.toolCall.questionStory.measureNameWidth(c)
@@ -698,7 +697,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 					NameWidth:      nameWidth,
 					Name:           galleryText(locale, "callHeadAskName"),
 					Icon:           icons.MessageCircle(),
-					IconColor:      prefs.colorForCategory(t, "interaction"),
+					IconColor:      prefs.colorForCategory(c, "interaction"),
 					Summary:        galleryText(locale, "callQuestionStoryBlockingTopic"),
 					Status:         galleryText(locale, "callAskOriginal"),
 					Succeeded:      true,
@@ -709,7 +708,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 					NameWidth:      nameWidth,
 					Name:           galleryText(locale, "callAskReceiptName"),
 					Icon:           icons.CornerDownRight(),
-					IconColor:      prefs.colorForCategory(t, "interaction"),
+					IconColor:      prefs.colorForCategory(c, "interaction"),
 					Summary:        galleryText(locale, "callQuestionStoryQueueOpt1"),
 					Status:         galleryText(locale, "callAskTurnReceipt", map[string]any{"asked": 1, "answered": 2}),
 					Succeeded:      true,
@@ -729,15 +728,15 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 	case "ai-todo-popover":
 		return func(s *State, c *ui.Context) {
 			ui.Column(c).FillWidth().Center().Gap(12).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				checklist.TodoPopover(c, &s.AITodoPreview.popup, s.AITodoPreview.options(c.Locale()))
 			})
 		}
 	case "task-monitor":
 		return func(s *State, c *ui.Context) {
 			ui.Column(c).FillWidth().Center().Gap(10).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "taskMonitorBarLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				taskmonitor.Popover(c, &s.TaskMonitorPreview.popover, s.TaskMonitorPreview.options(c.Locale(), s.Appearance))
+				ui.Text(c, galleryText(c.Locale(), "taskMonitorBarLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				taskmonitor.Popover(c, &s.TaskMonitorPreview.popover, s.TaskMonitorPreview.options(c.Locale()))
 			})
 		}
 	case "task-checklist":
@@ -782,7 +781,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
 				tok := theme.TokensOf(c)
 				scaleLine := fmt.Sprintf("%g / %g / %g / %g / %g / %g",
-					theme.FontDisplay, theme.FontTitle, theme.FontHeading, theme.FontReading, theme.FontBody, theme.FontCaption)
+					theme.TokensOf(c).Typography.Display, theme.TokensOf(c).Typography.Title, theme.TokensOf(c).Typography.Heading, theme.TokensOf(c).Typography.ReadingSize, theme.TokensOf(c).Typography.Body, theme.TokensOf(c).Typography.Caption)
 				heightsLine := fmt.Sprintf("%g / %g / %g DIP",
 					theme.ControlHeightSmall, theme.ControlHeightMedium, theme.ControlHeightLarge)
 				ui.Text(c, scaleLine).Font("monospace").FontSize(13).FixedLineHeight(18).FontWeight(600).TextColor(tok.Text.Primary)

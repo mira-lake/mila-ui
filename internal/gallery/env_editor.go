@@ -78,7 +78,7 @@ func (m *Example) View(c *ui.Context) {
 			})
 		}})
 	}}, {ID: "contract", Title: envCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-		ui.Text(c, envCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.6)
+		ui.Text(c, envCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 	}}}
 }
 func envEditorCatalogEntry() CatalogEntry {
@@ -87,7 +87,7 @@ func envEditorCatalogEntry() CatalogEntry {
 			for _, section := range s.envEditorSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

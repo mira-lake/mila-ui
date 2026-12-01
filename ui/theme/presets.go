@@ -195,8 +195,8 @@ func specForTheme(t *ui.Theme) *paletteSpec {
 	return resolveSpec(mode, PresetMoon)
 }
 
-func (p *paletteSpec) palette(t *ui.Theme) Palette {
-	col := Colors(t != nil && t.Dark)
+func (p *paletteSpec) palette(t *ui.Theme) palette {
+	col := colors(t != nil && t.Dark)
 	if ModeOf(t) == AppearanceBlack {
 		col.Secondary = rgbC6C6C6
 		col.Tertiary = rgbA8A8A8

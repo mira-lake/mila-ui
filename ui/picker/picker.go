@@ -81,7 +81,6 @@ type SelectOptions struct {
 	Clearable, Disabled, Invalid, Loading bool
 	Error                                 string
 	MissingLabels                         map[string]string
-	Appearance                            *theme.Appearance
 }
 
 // MultiSelectOptions adds compact selected chips to the shared trigger field

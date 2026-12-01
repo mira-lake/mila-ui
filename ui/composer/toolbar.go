@@ -107,9 +107,6 @@ func buildToolbar(
 				if narrow {
 					execOpts.CompactTrigger = true
 				}
-				if execOpts.Appearance == nil {
-					execOpts.Appearance = o.Appearance
-				}
 				c.Key("execution-picker")
 				ExecutionPicker(c, &state.execState, execOpts)
 			} else {
@@ -160,7 +157,6 @@ func renderContextCapacity(c *ui.Context, o Options, reduced bool) {
 			ReduceMotion:    reduced || o.Toolbar.Context.ReduceMotion,
 			Compact:         true,
 			Placement:       surface.PopoverAboveEnd,
-			Appearance:      o.Appearance,
 		})
 	})
 }
@@ -252,10 +248,10 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens
 	activeLabel := sendModeLabel(c, mode)
 	c.Key("send-mode")
 	trigger := menu.DropdownMenu(c, &state.sendMenuOpen, groups, menu.Options{
-		Label:      activeLabel,
-		Placement:  menu.MenuAboveEnd,
-		Width:      256,
-		Appearance: o.Appearance,
+		Label:     activeLabel,
+		Placement: menu.MenuAboveEnd,
+		Width:     256,
+
 		Trigger: button.Options{
 			Icon: sendModeIcon(mode),
 			Style: button.Style{

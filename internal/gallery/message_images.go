@@ -193,9 +193,9 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 		c.Key("assistant-reply")
 		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).AlignSelf(ui.Start).Gap(8).Children(func() {
 			body := messageCopy(c.Locale(), "Body1")
-			markdown.MarkdownReader(c, &d.ReplyReader, body, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: theme.FontBody})
+			markdown.MarkdownReader(c, &d.ReplyReader, body, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: theme.TokensOf(c).Typography.Body})
 			ui.Row(c).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, messageCopy(c.Locale(), "Meta1")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, messageCopy(c.Locale(), "Meta1")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				button.CopyButton(c, messageCopy(c.Locale(), "CopyReply"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 			})
 		})

@@ -112,7 +112,7 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 		case 0:
 			o.Color = c.Theme().Focus
 		case 1:
-			o.Color = theme.Colors(c.Theme().Dark).Brand
+			o.Color = theme.TokensOf(c).Brand.Primary
 		case 2:
 			o.Color = ui.Hex("#9671c9")
 		}
@@ -153,7 +153,7 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 			summary := d.Chart.Summary()
 			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
 				for _, text := range []string{fmt.Sprintf("%s %d", heatmapCopy(c.Locale(), "ActiveDays"), summary.ActiveDays), fmt.Sprintf("%s %d", heatmapCopy(c.Locale(), "Streak"), summary.LongestStreak), fmt.Sprintf("%s %s", heatmapCopy(c.Locale(), "Peak"), heatmapNumber(summary.Peak.Value))} {
-					ui.Text(c, text).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 			})
 		}
@@ -180,7 +180,7 @@ for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
 		case 2:
 			extra += "    Thresholds: [3]float64{3, 6, 10}, WeekStartsOn: time.Monday,\n"
 		case 3:
-			extra += []string{"    Color: c.Theme().Focus,\n", "    Color: theme.Colors(c.Theme().Dark).Brand,\n", "    Color: ui.Hex(\"#9671c9\"),\n"}[d.Tone]
+			extra += []string{"    Color: c.Theme().Focus,\n", "    Color: theme.TokensOf(c).Brand.Primary,\n", "    Color: ui.Hex(\"#9671c9\"),\n"}[d.Tone]
 		case 5:
 			extra += fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status == 1, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status == 2])
 		}
@@ -240,12 +240,12 @@ func (s *State) heatmapSections(index int) []documentSection {
 		}}
 		if d.Chart.Selected != "" {
 			o.Feedback = func() {
-				ui.Text(c, heatmapCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, heatmapCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: heatmapCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, heatmapCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, heatmapCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func heatmapCatalogEntry(index int) CatalogEntry {

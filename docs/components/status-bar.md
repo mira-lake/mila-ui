@@ -79,7 +79,7 @@ Black, and High Contrast:
 
 Custom `BarStatus` entries resolve color via `status.ResolveBarTone`: when
 `Color` is non-transparent (`Color.A > 0`), `Color` takes precedence and maps
-through `theme.ToneFromSeed` for contrast-checked tokens; when `Color` is zero
+through `tok.ToneFromSeed` for contrast-checked tokens; when `Color` is zero
 (transparent), `Tone` selects `tok.Status.*` (with the zero value
 `BarToneNeutral` mapping to `tok.Status.Neutral`). If a custom `Statuses` slice
 omits `BarUnknown`, unrecognized segment status IDs still fall back to a

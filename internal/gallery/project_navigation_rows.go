@@ -83,11 +83,11 @@ func renderWorktreeElementRow(c *ui.Context, branch string, expanded bool, runni
 		chevron = icons.ChevronDown()
 	}
 	row := ui.Row(c).FillWidth().Height(30).Padding(0, theme.SpaceTight).
-		Radius(theme.RadiusControl).AlignItems(ui.Center).Gap(theme.SpaceMicro)
+		Radius(theme.TokensOf(c).Radius.Control).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 	row.Children(func() {
 		if onToggle != nil {
 			c.Key("toggle")
-			btn := ui.ButtonBase(c).Size(16, 16).Shrink(0).Center().Radius(theme.RadiusSmall).
+			btn := ui.ButtonBase(c).Size(16, 16).Shrink(0).Center().Radius(theme.TokensOf(c).Radius.Small).
 				Label(branch).OnClick(onToggle)
 			btn.Children(func() {
 				ui.Icon(c, chevron).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
@@ -99,7 +99,7 @@ func renderWorktreeElementRow(c *ui.Context, branch string, expanded bool, runni
 		}
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, branch).Grow(1).MinWidth(0).Font("monospace").FontSize(theme.FontCaption).
+			ui.Text(c, branch).Grow(1).MinWidth(0).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
 				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
 		})
 		// Information-conservation summary ordered left-to-right across three
@@ -159,13 +159,13 @@ func renderSessionElementRow(c *ui.Context, icon *ui.SVG, worktreeBranch, title 
 		leftPad = 24
 	}
 	ui.Row(c).FillWidth().Height(34).Padding(0, theme.SpaceTight).PaddingStart(leftPad).
-		Radius(theme.RadiusControl).AlignItems(ui.Center).Gap(theme.SpaceInline).
+		Radius(theme.TokensOf(c).Radius.Control).AlignItems(ui.Center).Gap(theme.SpaceInline).
 		Children(func() {
 			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconColor).AccessHidden(true)
 			if worktreeBranch != "" {
 				status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: worktreeBranch})
 			}
-			ui.Text(c, title).Grow(1).MinWidth(0).FontSize(theme.FontLabel).
+			ui.Text(c, title).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Label).
 				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 			status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: runtime})
 			ui.Row(c).MinWidth(navRowsWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
@@ -202,7 +202,7 @@ func renderNavRowsPreview(c *ui.Context, d *navRowsDemo, compact bool) {
 		paneW = 290
 	}
 	ui.Column(c).Width(paneW).MaxWidthPercent(100).Padding(12).Gap(theme.SpaceMicro).
-		Background(paneBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Radius(theme.RadiusPanel).
+		Background(paneBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Radius(theme.TokensOf(c).Radius.Panel).
 		Children(func() {
 			// Quiet idle main worktree: always clean on trailing edge.
 			c.Key("wt-main-clean")
@@ -278,21 +278,21 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 				Preview: func() {
 					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						renderNavRowsPreview(c, d, false)
-						ui.Text(c, navRowsCopy(locale, "WorktreeHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
+						ui.Text(c, navRowsCopy(locale, "WorktreeHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
 				Settings: func() {
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 							label := navRowsCopy(locale, "ExpandedToggle")
-							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+							ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 							c.Key("rows-expanded")
 							toggle.Switch(c, &d.Expanded, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 						})
 						ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
 							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
 								label := navRowsCopy(locale, "RunningLabel")
-								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 								c.Key("rows-running")
 								picker.Select(c, &d.Running, []picker.SelectOption{
 									{ID: "0", Label: "0"},
@@ -302,7 +302,7 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 							})
 							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
 								label := navRowsCopy(locale, "WorkersLabel")
-								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 								c.Key("rows-workers")
 								picker.Select(c, &d.Workers, []picker.SelectOption{
 									{ID: "0", Label: "0"},
@@ -312,7 +312,7 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 							})
 							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
 								label := navRowsCopy(locale, "ShellsLabel")
-								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 								c.Key("rows-shells")
 								picker.Select(c, &d.Shells, []picker.SelectOption{
 									{ID: "0", Label: "0"},
@@ -348,7 +348,7 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 				Preview: func() {
 					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 						ui.Column(c).Width(340).MaxWidthPercent(100).Padding(12).Gap(theme.SpaceMicro).
-							Background(paneBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Radius(theme.RadiusPanel).
+							Background(paneBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Radius(theme.TokensOf(c).Radius.Panel).
 							Children(func() {
 								c.Key("align-wt")
 								renderWorktreeElementRow(c, "feat/session-nav", false, 1, 3, 1, nil)
@@ -367,13 +367,13 @@ func (s *State) projectNavigationRowsSections() []documentSection {
 									ReduceMotion:     true,
 								}, false)
 							})
-						ui.Text(c, navRowsCopy(locale, "AlignmentDesc")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
+						ui.Text(c, navRowsCopy(locale, "AlignmentDesc")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
 			})
 		}},
 		{ID: "contract", Title: navRowsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, navRowsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, navRowsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -397,7 +397,7 @@ func projectNavigationRowsCatalogEntry() CatalogEntry {
 			for _, section := range s.projectNavigationRowsSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

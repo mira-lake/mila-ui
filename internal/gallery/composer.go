@@ -307,7 +307,7 @@ func (s *State) composerSections() []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				code = d.source()
 				ui.Text(c, composerCopy(c.Locale(), "Description")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    composerShellID,
@@ -363,7 +363,7 @@ func (s *State) composerSections() []documentSection {
 						c.Key(setting.key)
 						ui.Column(c).FillWidth().Gap(6).Children(func() {
 							ui.Text(c, composerCopy(locale, setting.key)).
-								FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 							segmented.Segmented(c, setting.value, setting.choices, segmented.Options{
 								Label:    composerCopy(locale, setting.key),
 								Size:     button.Small,
@@ -380,7 +380,7 @@ func (s *State) composerSections() []documentSection {
 								Label: composerCopy(locale, "DraftBoxToggle"),
 							})
 							ui.Text(c, composerCopy(locale, "DraftBoxToggle")).
-								FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						})
 						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 							toggle.Switch(c, &d.DraftPreview, toggle.SwitchOptions{
@@ -388,18 +388,18 @@ func (s *State) composerSections() []documentSection {
 								Disabled: !d.DraftBoxEnabled,
 							})
 							ui.Text(c, composerCopy(locale, "DraftPreviewToggle")).
-								FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						})
 					})
 				},
 				Feedback: func() {
 					ui.Text(c, d.feedback(c.Locale())).
-						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				},
 			})
 		}},
 		{ID: "contract", Title: composerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, composerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -424,7 +424,7 @@ func composerCatalogEntry() CatalogEntry {
 			for _, section := range s.composerSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

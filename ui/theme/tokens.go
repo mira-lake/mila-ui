@@ -119,9 +119,6 @@ type Tone struct {
 	OnFill         ui.Color
 }
 
-// StatusTone is a backward-compatible alias for Tone.
-type StatusTone = Tone
-
 // StatusTokens hold the five coordinated semantic status families used by
 // badges, callouts, notifications, validation feedback and outcome banners.
 type StatusTokens struct {
@@ -215,28 +212,27 @@ type DiffTokens struct {
 // Tokens contains the semantic colors, sizes and material settings for an appearance.
 // Use TokensOf to share a resolved set throughout a window build pass.
 type Tokens struct {
-	Mode               AppearanceMode
-	Preset             PresetID
-	Radius             RadiusTokens
-	Typography         TypographyTokens
-	DefaultTint        Tint
-	PanelMaterial      PanelMaterial
-	ReduceTransparency bool
-	HighContrast       bool
-	Surface            SurfaceTokens
-	Border             BorderTokens
-	Text               TextTokens
-	Disabled           DisabledTokens
-	Brand              BrandTokens
-	Action             ActionTokens
-	Status             StatusTokens
-	Accent             AccentTokens
-	Focus              FocusTokens
-	Selection          SelectionTokens
-	Shadow             ShadowTokens
-	Chart              ChartTokens
-	Diff               DiffTokens
-	Progress           ProgressTokens
+	Mode          AppearanceMode
+	Preset        PresetID
+	Radius        RadiusTokens
+	Typography    TypographyTokens
+	DefaultTint   Tint
+	PanelMaterial PanelMaterial
+	HighContrast  bool
+	Surface       SurfaceTokens
+	Border        BorderTokens
+	Text          TextTokens
+	Disabled      DisabledTokens
+	Brand         BrandTokens
+	Action        ActionTokens
+	Status        StatusTokens
+	Accent        AccentTokens
+	Focus         FocusTokens
+	Selection     SelectionTokens
+	Shadow        ShadowTokens
+	Chart         ChartTokens
+	Diff          DiffTokens
+	Progress      ProgressTokens
 }
 
 var fallbackLightTheme = Theme(false)
@@ -268,10 +264,4 @@ func (a *Appearance) Tokens() Tokens {
 	mode := ModeOf(t)
 	highContrast := a.Options.HighContrast
 	return buildTokens(t, a.Options.preset(mode), mode, highContrast, a.Overlay, a.Editor, a.Options)
-}
-
-// TokensForOptions constructs an Appearance from o and returns its resolved Tokens.
-// Reuse an adopted Appearance or a window theme to resolve tokens without allocation.
-func TokensForOptions(o AppearanceOptions) Tokens {
-	return NewAppearance(o).Tokens()
 }

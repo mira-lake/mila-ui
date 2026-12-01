@@ -23,17 +23,17 @@ const (
 )
 
 // Corner radius scale shared across indicators, controls, cards, floating panels
-// and capsule pills. RadiusPanel (6) remains defined in theme.go. All three
+// and capsule pills. radiusPanel (6) remains defined in theme.go. All three
 // appearances share this exact small-radius ladder with zero shape shift.
 const (
-	// RadiusMicro is a 2 DIP corner radius for compact status bars and ticks.
-	RadiusMicro float32 = 2
-	// RadiusSmall is a 3 DIP corner radius for tags, compact chips and inner controls.
-	RadiusSmall float32 = 3
-	// RadiusControl is the standard 4 DIP corner radius for buttons, inputs and rows.
-	RadiusControl float32 = 4
-	// RadiusCard is a 5 DIP corner radius for cards, callouts and grouped sections.
-	RadiusCard float32 = 5
+	// radiusMicro is a 2 DIP corner radius for compact status bars and ticks.
+	radiusMicro float32 = 2
+	// radiusSmall is a 3 DIP corner radius for tags, compact chips and inner controls.
+	radiusSmall float32 = 3
+	// radiusControl is the standard 4 DIP corner radius for buttons, inputs and rows.
+	radiusControl float32 = 4
+	// radiusCard is a 5 DIP corner radius for cards, callouts and grouped sections.
+	radiusCard float32 = 5
 	// RadiusPill produces a full-capsule corner radius on bounded controls and badges.
 	RadiusPill float32 = 999
 )
@@ -115,6 +115,13 @@ type ShadowSpec struct {
 	Blur   float32
 	Spread float32
 	Color  ui.Color
+}
+
+// Paint draws the shadow around box using radius for each corner.
+func (s ShadowSpec) Paint(p *ui.Painter, box ui.Rect, radius float32) {
+	if s.Color.A != 0 {
+		p.Shadow(box, radius, s.X, s.Y, s.Blur, s.Spread, s.Color)
+	}
 }
 
 // Apply replaces any previously attached shadow on el with s. When s.Color has

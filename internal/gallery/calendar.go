@@ -148,7 +148,7 @@ func (s *State) calendarSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: calCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, calCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(c.Theme().Dark).Secondary)
+				ui.Text(c, calCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}
 			s.documentExample(c, documentExampleOptions{ID: calendarIDs[index], Label: calCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderCalendarForm(c, index, d) }, Settings: func() {
 				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
@@ -162,7 +162,7 @@ func (s *State) calendarSections(index int) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: calCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, calCopy(c.Locale(), calContractKey(index))).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, calCopy(c.Locale(), calContractKey(index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -190,7 +190,7 @@ func calendarCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.calendarSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

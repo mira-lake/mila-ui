@@ -95,7 +95,7 @@ func renderExecutionModels(c *ui.Context, state *ExecutionState, o ExecutionOpti
 }
 
 func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOptions, placeholder string, submit func()) (step int, escape bool) {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	c.Key("exec-search-row")
 	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
@@ -151,7 +151,7 @@ func (s *ExecutionState) collapseSearch(c *ui.Context) {
 }
 
 func renderExecutionScopeHeader(c *ui.Context, state *ExecutionState, o ExecutionOptions, scope executionScope, count int, placeholder string) {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 
 	title := i18n.Text(c, "composerModelLabel", nil)
 	if len(o.Providers) > 0 {
@@ -227,7 +227,7 @@ func renderExecutionModelList(
 	var focusedModel string
 	focusModel := state.focusNextModel
 	state.focusNextModel = ""
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	toggleFavorite := o.OnToggleFavorite
 	canStar := toggleFavorite != nil && !o.Disabled
 

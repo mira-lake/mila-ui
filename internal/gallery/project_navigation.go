@@ -134,7 +134,7 @@ func (s *State) projectNavigationSections() []documentSection {
 			var feedback func()
 			if d.Last != "" {
 				feedback = func() {
-					ui.Text(c, projectNavigationFeedback(c.Locale(), d.Last)).FontSize(theme.FontCaption).Role(ui.RoleStatus)
+					ui.Text(c, projectNavigationFeedback(c.Locale(), d.Last)).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
 				}
 			}
 			s.documentExample(c, documentExampleOptions{

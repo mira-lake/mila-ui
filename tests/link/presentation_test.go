@@ -120,7 +120,7 @@ func TestNavigationUsesCurrentThemeAfterRebuild(t *testing.T) {
 			for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark, themeui.AppearanceBlack, themeui.AppearanceLight} {
 				for _, highContrast := range []bool{false, true} {
 					a := themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-					tok := themeui.TokensForAppearance(a)
+					tok := a.Tokens()
 					current = a.Theme
 					tt.Frame()
 					want := tok.Action.InlineText

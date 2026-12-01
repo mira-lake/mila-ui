@@ -81,7 +81,7 @@ func signInventory(d *signingDraft) (*inventorySignature, string) {
 
 func (r *secretRequestReplay) render(c *ui.Context, width float32, m inventoryMaterial, prefs *toolCallIconSettings) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(m))}
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColor: prefs.colorForCategory(c, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(m))}
 	applyToolCallOutcome(c, &o, m.Status)
 	o.Detail = func() {
 		secretRequestTimes(c, m)
@@ -111,7 +111,7 @@ func (r *signingRequest) render(c *ui.Context, width float32, prefs *toolCallIco
 	} else if r.phase == "denied" {
 		status = "callDenied"
 	}
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Summary: "inventory.json · Ed25519", Status: text(status)}
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColor: prefs.colorForCategory(c, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Summary: "inventory.json · Ed25519", Status: text(status)}
 	applyToolCallOutcome(c, &o, r.phase)
 	o.Detail = func() {
 		switch r.phase {
@@ -127,7 +127,7 @@ func (r *signingRequest) render(c *ui.Context, width float32, prefs *toolCallIco
 	if r.signature != nil {
 		card.ToolCall(c.Key(&r.execution), &r.execution.open, card.ToolCallOptions{
 			Style: prefs.selectedCardStyle(),
-			Name:  text("callSecretSign"), NameWidth: width, Summary: r.signature.File, Icon: icons.FileCheck(), IconColor: prefs.colorForCategory(c.Theme(), "command"), Succeeded: true, Status: text("callDone"),
+			Name:  text("callSecretSign"), NameWidth: width, Summary: r.signature.File, Icon: icons.FileCheck(), IconColor: prefs.colorForCategory(c, "command"), Succeeded: true, Status: text("callDone"),
 			Detail: func() {
 				r.execution.feedback(c, "signature", "json", r.signature.formatted)
 			},

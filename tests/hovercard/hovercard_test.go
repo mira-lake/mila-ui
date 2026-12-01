@@ -1167,15 +1167,15 @@ func TestMountedPreviewKeepsOpaqueFaceAndNormalFade(t *testing.T) {
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		t.Run(fmt.Sprintf("%s/highContrast=%t", options.Mode, options.HighContrast), func(t *testing.T) {
-			options.OverlayOpacity = .5
+			options.PanelMaterial = theme.PanelTranslucent
 			app := theme.NewAppearance(options)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			backdrop := color.RGBA{R: 95, G: 126, B: 152, A: 255}
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).Fill().Background(ui.RGB(backdrop.R, backdrop.G, backdrop.B)).Padding(24).Children(func() {
 					anchor := ui.Button(c.Key("ref"), "reference")
-					hovercard.HoverCard(c, anchor, hovercard.Options{OpenDelay: -1, Appearance: app, Label: "Preview"},
+					hovercard.HoverCard(c, anchor, hovercard.Options{OpenDelay: -1, Label: "Preview"},
 						func() { ui.Box(c).Size(80, 40) })
 				})
 			}, 500, 320)
@@ -1228,16 +1228,16 @@ func TestHoverCardFloatingPerimeterAndIconWellAppearance(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).Fill().Background(tok.Surface.Base).Padding(24).Children(func() {
 					anchor := ui.Button(c.Key("ref"), "router.go")
 					hovercard.HoverCard(c, anchor, hovercard.Options{
 						OpenDelay:    -1,
 						ReduceMotion: true,
-						Appearance:   app,
-						Label:        "Router preview",
+
+						Label: "Router preview",
 					}, func() {
 						hovercard.Summary(c, hovercard.SummaryOptions{
 							Icon:      icons.Must("file-code"),
@@ -1370,15 +1370,14 @@ func TestWarmSwitchDuringPriorExitFadeNeverGhosts(t *testing.T) {
 				var scope hovercard.Scope
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					buildA := func() {
 						c.Key("a")
 						b := button.Button(c, "item-a", button.Options{})
 						hovercard.HoverCard(c, b, hovercard.Options{
-							ID:         "a",
-							Scope:      &scope,
-							Width:      180,
-							Appearance: app,
+							ID:    "a",
+							Scope: &scope,
+							Width: 180,
 						}, func() {
 							hovercard.Summary(c, hovercard.SummaryOptions{Title: "Preview A", Body: "First card body"})
 						})
@@ -1387,10 +1386,9 @@ func TestWarmSwitchDuringPriorExitFadeNeverGhosts(t *testing.T) {
 						c.Key("b")
 						b := button.Button(c, "item-b", button.Options{})
 						hovercard.HoverCard(c, b, hovercard.Options{
-							ID:         "b",
-							Scope:      &scope,
-							Width:      180,
-							Appearance: app,
+							ID:    "b",
+							Scope: &scope,
+							Width: 180,
 						}, func() {
 							hovercard.Summary(c, hovercard.SummaryOptions{Title: "Preview B", Body: "Second card body"})
 						})
@@ -1452,16 +1450,15 @@ func TestWarmHandoffNormalExitUsesFull110msFade(t *testing.T) {
 	var scope hovercard.Scope
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Row(c).Fill().Padding(24).Gap(220).AlignItems(ui.Start).Background(app.Theme.Background).Children(func() {
 			for _, name := range []string{"first", "second"} {
 				c.Key(name)
 				b := button.Button(c, name, button.Options{})
 				hovercard.HoverCard(c, b, hovercard.Options{
-					ID:         name,
-					Scope:      &scope,
-					Width:      180,
-					Appearance: app,
+					ID:    name,
+					Scope: &scope,
+					Width: 180,
 				}, func() {
 					hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card " + name, Body: "Exit timing probe"})
 				})

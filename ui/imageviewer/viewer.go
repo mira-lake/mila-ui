@@ -1,7 +1,6 @@
 package imageviewer
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -9,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,9 +21,6 @@ type Options struct {
 	Actions      func()
 	HideCaption  bool
 	ReduceMotion bool
-	// Appearance styles the viewer when its Theme is the same pointer returned
-	// by c.Theme(). With a nil or mismatched Appearance, Viewer uses the window theme.
-	Appearance *theme.Appearance
 }
 
 // ThumbnailOptions configures a clickable single-image Thumbnail trigger.
@@ -43,9 +40,9 @@ const flightExitDuration = 210 * time.Millisecond
 // Media backing and the over-image badge use dark roles in light windows.
 var (
 	darkMediaTokens         = theme.TokensFor(theme.Theme(true))
-	darkMediaContrastTokens = theme.TokensForOptions(theme.AppearanceOptions{
+	darkMediaContrastTokens = theme.NewAppearance(theme.AppearanceOptions{
 		Mode: theme.AppearanceDark, HighContrast: true,
-	})
+	}).Tokens()
 )
 
 func mediaTokens(window *theme.Tokens) *theme.Tokens {
@@ -191,11 +188,6 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	viewport := stageViewport{state: state, width: stageW, height: stageH, centerX: stageCX, centerY: stageCY}
 
 	tok := theme.TokensOf(c)
-	if theme.AppearanceOf(c) == nil && o.Appearance != nil && overlay.MatchTheme(c.Theme(), o.Appearance.Theme) == overlay.WindowTheme {
-		tok = o.Appearance.Tokens()
-		tok.ReduceTransparency = c.Preferences().ReduceTransparency
-	}
-	o.Appearance = nil
 	media := mediaTokens(&tok)
 	matteBorder := media.Border.Subtle
 	if media.HighContrast {
@@ -485,7 +477,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				MaxWidth(min(float32(360), max(float32(160), w-32))).
 				Padding(16, 20).
 				AlignItems(ui.Center).Gap(6)
-			styleViewerFloating(card, &tok, o.Appearance)
+			styleViewerFloating(card, &tok)
 			card.Children(func() {
 				ui.Icon(c, icons.Must("image")).Size(20, 20).TextColor(tok.Text.Muted)
 				ui.Text(c, emptyMsg).FontSize(tok.Typography.Body).TextColor(tok.Text.Primary).LineHeight(1.5)
@@ -499,14 +491,14 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 		// Quiet bottom caption / metadata pill when caller provides descriptive text.
 		if hasFooter {
-			renderViewerFooter(c, w, item, title, caption, metadata, hasImage, &tok, o.Appearance)
+			renderViewerFooter(c, w, item, title, caption, metadata, hasImage, &tok)
 		}
 
 	})
 }
 
-func styleViewerFloating(panel ui.Element, tok *theme.Tokens, appearance *theme.Appearance) ui.Element {
-	tok.ApplyFloating(panel, appearance)
+func styleViewerFloating(panel ui.Element, tok *theme.Tokens) ui.Element {
+	tok.ApplyFloating(panel)
 	if tok.HighContrast && tok.Mode != theme.AppearanceBlack {
 		panel.BorderColor(tok.Border.Control)
 	}

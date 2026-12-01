@@ -166,14 +166,14 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Box(c).Fill().Padding(16).Children(func() {
 			row := ui.Row(c).Width(260).Height(32).OnClick(func() { selected = true }).Label("feat/nav")
 			row.Children(func() {
 				ui.Text(c, "feat/nav").SingleLine()
 			})
 			sidebar.WorktreeActionMenu(c, &state, sidebar.WorktreeMenuOptions{
-				Appearance:  app,
+
 				ObjectID:    "wt-ctx",
 				Branch:      "feat/nav",
 				BaseBranch:  "main",

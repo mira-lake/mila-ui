@@ -125,7 +125,7 @@ func renderTextDiff(c *ui.Context, d *textDiffDemo, preview bool) {
 			ui.Text(c, galleryText(c.Locale(), "textDiffEmpty")).TextColor(c.Theme().TextMuted)
 		}
 		if d.Comparison.Coarse() {
-			ui.Text(c, galleryText(c.Locale(), "textDiffCoarse")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, galleryText(c.Locale(), "textDiffCoarse")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}
 	})
 }
@@ -184,7 +184,7 @@ func (s *State) textDiffSections(i int) []documentSection {
 				button.Button(c.Key("compare"), galleryText(c.Locale(), "textDiffCompare"), button.Options{}).AlignSelf(ui.Start).OnClick(d.compare)
 			})
 		}, Feedback: func() {
-			ui.Text(c, galleryText(c.Locale(), "textDiffContract")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			ui.Text(c, galleryText(c.Locale(), "textDiffContract")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 		}})
 	}}}
 }

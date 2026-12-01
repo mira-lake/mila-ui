@@ -180,8 +180,8 @@ func renderTextMotionPreview(c *ui.Context, d *textMotionDemo) {
 			})
 			ui.Box(c).Grow(1).MinWidth(0)
 			status, _, _, tone := textMotionSwapEntry(locale, d.SwapIndex, tok)
-			pill := ui.Row(c).Padding(2, 7).Radius(theme.RadiusMicro).AlignItems(ui.Center)
-			theme.ApplyToneSurface(pill, tone, false)
+			pill := ui.Row(c).Padding(2, 7).Radius(theme.TokensOf(c).Radius.Micro).AlignItems(ui.Center)
+			theme.TokensOf(c).ApplyToneSurface(pill, tone, false)
 			pill.Children(func() {
 				motion.TextSwap(c.Key("preview-swap"), status, motion.TextSwapOptions{
 					Color:        tone.Text,
@@ -205,8 +205,8 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 		tok.ApplyPanel(ui.Column(c.Key("blur-panel")).FillWidth().MinWidth(0).Padding(16, 18).Gap(12)).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-					theme.TypeLabel.Apply(ui.Text(c, "BlurOutUp")).FontWeight(600).TextColor(tok.Text.Primary)
-					theme.TypeCaption.Apply(ui.Text(c, textMotionCopy(locale, "BlurHint"))).TextColor(tok.Text.Muted)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, "BlurOutUp"), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, textMotionCopy(locale, "BlurHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 				})
 				c.Key("blur-replay")
 				button.Button(c, textMotionCopy(locale, "Replay"), button.Options{
@@ -215,7 +215,7 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 				}).OnClick(func() { d.BlurKey++ })
 			})
 
-			stage := ui.Column(c).FillWidth().MinWidth(0).Padding(18, 16).Gap(6).Radius(theme.RadiusControl).
+			stage := ui.Column(c).FillWidth().MinWidth(0).Padding(18, 16).Gap(6).Radius(theme.TokensOf(c).Radius.Control).
 				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 			if tok.Mode == theme.AppearanceBlack {
 				stage.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Subtle)
@@ -263,8 +263,8 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 		tok.ApplyPanel(ui.Column(c.Key("shimmer-panel")).FillWidth().MinWidth(0).Padding(16, 18).Gap(12)).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-					theme.TypeLabel.Apply(ui.Text(c, "TextShimmer")).FontWeight(600).TextColor(tok.Text.Primary)
-					theme.TypeCaption.Apply(ui.Text(c, textMotionCopy(locale, "ShimmerHint"))).TextColor(tok.Text.Muted)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, "TextShimmer"), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, textMotionCopy(locale, "ShimmerHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 				})
 				c.Key("shimmer-active")
 				checkbox.Checkbox(c, &d.ShimmerActive, checkbox.Options{Label: textMotionCopy(locale, "ShimmerActive")})
@@ -274,7 +274,7 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 			if d.ShimmerCadence == "fast" {
 				period = motion.ShimmerPeriodFast
 			}
-			stage := ui.Column(c).FillWidth().MinWidth(0).Padding(16, 16).Gap(10).Radius(theme.RadiusControl).
+			stage := ui.Column(c).FillWidth().MinWidth(0).Padding(16, 16).Gap(10).Radius(theme.TokensOf(c).Radius.Control).
 				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 			if tok.Mode == theme.AppearanceBlack {
 				stage.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Subtle)
@@ -333,8 +333,8 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 		tok.ApplyPanel(ui.Column(c.Key("swap-panel")).FillWidth().MinWidth(0).Padding(16, 18).Gap(12)).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-					theme.TypeLabel.Apply(ui.Text(c, "TextSwap")).FontWeight(600).TextColor(tok.Text.Primary)
-					theme.TypeCaption.Apply(ui.Text(c, textMotionCopy(locale, "SwapHint"))).TextColor(tok.Text.Muted)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, "TextSwap"), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, textMotionCopy(locale, "SwapHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 				})
 				ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 					c.Key("swap-next")
@@ -359,14 +359,14 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 				swapDir = motion.TextSwapDown
 			}
 			status, summary, elapsed, tone := textMotionSwapEntry(locale, d.SwapIndex, tok)
-			stage := ui.Row(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).AlignItems(ui.Center).Radius(theme.RadiusControl).
+			stage := ui.Row(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).AlignItems(ui.Center).Radius(theme.TokensOf(c).Radius.Control).
 				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 			if tok.Mode == theme.AppearanceBlack {
 				stage.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Subtle)
 			}
 			stage.Children(func() {
-				pill := ui.Row(c.Key("swap-pill")).Padding(2, 8).Radius(theme.RadiusMicro).AlignItems(ui.Center).Shrink(0)
-				theme.ApplyToneSurface(pill, tone, false)
+				pill := ui.Row(c.Key("swap-pill")).Padding(2, 8).Radius(theme.TokensOf(c).Radius.Micro).AlignItems(ui.Center).Shrink(0)
+				theme.TokensOf(c).ApplyToneSurface(pill, tone, false)
 				if tok.Mode == theme.AppearanceBlack {
 					pill.Background(tok.Surface.Canvas)
 				}
@@ -396,8 +396,8 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 		tok.ApplyPanel(ui.Column(c.Key("numeric-panel")).FillWidth().MinWidth(0).Padding(16, 18).Gap(12)).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-					theme.TypeLabel.Apply(ui.Text(c, "NumericText")).FontWeight(600).TextColor(tok.Text.Primary)
-					theme.TypeCaption.Apply(ui.Text(c, textMotionCopy(locale, "NumericHint"))).TextColor(tok.Text.Muted)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, "NumericText"), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, textMotionCopy(locale, "NumericHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 				})
 				ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 					for _, step := range []struct {
@@ -421,7 +421,7 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 				})
 			})
 
-			stage := ui.Row(c).FillWidth().MinWidth(0).Padding(14, 16).Gap(16).AlignItems(ui.Center).Radius(theme.RadiusControl).
+			stage := ui.Row(c).FillWidth().MinWidth(0).Padding(14, 16).Gap(16).AlignItems(ui.Center).Radius(theme.TokensOf(c).Radius.Control).
 				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 			if tok.Mode == theme.AppearanceBlack {
 				stage.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Subtle)
@@ -432,7 +432,7 @@ func renderTextMotion(c *ui.Context, d *textMotionDemo) {
 					ReduceMotion: d.Reduced,
 				}).FontSize(24).FontWeight(600).TextColor(tok.Text.Primary)
 				pill := ui.Row(c).Padding(2, 8).Radius(theme.RadiusPill).AlignItems(ui.Center)
-				theme.ApplyToneSurface(pill, tok.Accent.Blue, false)
+				theme.TokensOf(c).ApplyToneSurface(pill, tok.Accent.Blue, false)
 				pill.Children(func() {
 					motion.NumericText(c.Key("num-compact"), strconv.Itoa(d.NumericBadge), float64(d.NumericBadge), motion.NumericOptions{
 						Tempo:        motion.NumericCompact,
@@ -503,7 +503,7 @@ func (s *State) textMotionSections() []documentSection {
 			code := ""
 			if !s.Browser.ModuleStageOnly {
 				code = d.source()
-				ui.Text(c, textMotionCopy(c.Locale(), "Description")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, textMotionCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:      textMotionID,
@@ -519,7 +519,7 @@ func (s *State) textMotionSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: textMotionCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, textMotionCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, textMotionCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -545,7 +545,7 @@ func textMotionCatalogEntry() CatalogEntry {
 			for _, section := range s.textMotionSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

@@ -63,7 +63,7 @@ func (p *paletteSpec) initialize() {
 	}
 	t.InactiveAccent = t.Accent
 	t.FocusRingWidth, t.FocusRingOffset = 2, 2
-	t.Spacing, t.Radius, t.FontSize = 4, RadiusControl, FontBody
+	t.Spacing, t.Radius, t.FontSize = 4, radiusControl, fontBody
 	t.Scrollbar, t.ScrollbarWidth = t.Text.Alpha(.16), 4
 	p.shadow = buildShadowTokens(p.Mode, rgb000000)
 	surfaces := SurfaceTokens{Canvas: p.canvas, Base: p.base, Inset: p.inset, Raised: p.raised, Overlay: p.overlay, Subtle: p.subtle}

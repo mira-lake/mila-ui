@@ -22,7 +22,6 @@ type Options struct {
 	ClearSearchLabel, CountText                                             string
 	Catalog                                                                 *Catalog
 	Disabled, Clearable, IconOnly                                           bool
-	Appearance                                                              *theme.Appearance
 	OnChange                                                                func(string)
 }
 

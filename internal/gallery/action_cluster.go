@@ -156,7 +156,7 @@ func renderActionClusterPreview(c *ui.Context, index int) {
 		surface = tok.Surface.Canvas
 		border = tok.Border.Control
 	}
-	box := ui.Box(c).FillWidth().Height(84).Radius(theme.RadiusControl).
+	box := ui.Box(c).FillWidth().Height(84).Radius(theme.TokensOf(c).Radius.Control).
 		Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 	box.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		cx := r.X + r.W*0.5
@@ -205,7 +205,7 @@ func renderActionClusterPreview(c *ui.Context, index int) {
 	})
 }
 
-func renderActionClusterFan(c *ui.Context, d *actionClusterDemo, appearance *theme.Appearance) {
+func renderActionClusterFan(c *ui.Context, d *actionClusterDemo) {
 	tok := theme.TokensFor(c.Theme())
 	locale := c.Locale()
 
@@ -232,7 +232,7 @@ func renderActionClusterFan(c *ui.Context, d *actionClusterDemo, appearance *the
 				Size:         actionClusterSizeValue(d.SizeKey),
 				HoverOpen:    d.HoverOpen,
 				ReduceMotion: d.ReduceMotion,
-				Appearance:   appearance,
+
 				OnSelect: func(id string) {
 					d.FanCount++
 					d.FanLast = id
@@ -245,7 +245,7 @@ func renderActionClusterFan(c *ui.Context, d *actionClusterDemo, appearance *the
 			status = fmt.Sprintf("%s: %s (%d)", actionClusterCopy(locale, "LastAction"), d.FanLast, d.FanCount)
 		}
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().Gap(8).Children(func() {
-			theme.TypeCaption.Apply(ui.Text(c, status)).TextColor(tok.Text.Secondary)
+			theme.TokensOf(c).Typography.Apply(ui.Text(c, status), theme.TextCaption).TextColor(tok.Text.Secondary)
 			c.Key("fan-toggle")
 			toggleLabel := actionClusterCopy(locale, "ExpandBtn")
 			if d.FanOpen {
@@ -260,7 +260,7 @@ func renderActionClusterFan(c *ui.Context, d *actionClusterDemo, appearance *the
 	})
 }
 
-func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo, appearance *theme.Appearance) {
+func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo) {
 	tok := theme.TokensFor(c.Theme())
 	locale := c.Locale()
 
@@ -293,8 +293,8 @@ func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo, appearance *
 	tok.ApplyPanel(ui.Column(c.Key("corner-card")).FillWidth().Padding(16).Gap(12)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().Gap(8).Children(func() {
 			ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-				theme.TypeLabel.Apply(ui.Text(c, actionClusterCopy(locale, "CornerTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
-				theme.TypeCaption.Apply(ui.Text(c, actionClusterCopy(locale, "CornerHint"))).TextColor(tok.Text.Muted)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "CornerTitle")), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "CornerHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 			})
 			// Controlled press-and-hold preview button demonstrating how a host
 			// shortcut can pop the cluster open while held and retract on release.
@@ -317,17 +317,17 @@ func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo, appearance *
 		canvas.Children(func() {
 			ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
 				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					theme.TypeCaption.Apply(ui.Text(c, fmt.Sprintf("%s: %d", actionClusterCopy(locale, "TaskCounter"), d.TaskCount))).
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %d", actionClusterCopy(locale, "TaskCounter"), d.TaskCount)), theme.TextCaption).
 						Font("monospace").TextColor(tok.Text.Primary)
 					if d.NoteVisible {
-						theme.TypeCaption.Apply(ui.Text(c, "· "+actionClusterCopy(locale, "NoteOpen"))).TextColor(tok.Brand.Text)
+						theme.TokensOf(c).Typography.Apply(ui.Text(c, "· "+actionClusterCopy(locale, "NoteOpen")), theme.TextCaption).TextColor(tok.Brand.Text)
 					}
 					if d.TermVisible {
-						theme.TypeCaption.Apply(ui.Text(c, "· "+actionClusterCopy(locale, "TermOpen"))).TextColor(tok.Status.Info.Text)
+						theme.TokensOf(c).Typography.Apply(ui.Text(c, "· "+actionClusterCopy(locale, "TermOpen")), theme.TextCaption).TextColor(tok.Status.Info.Text)
 					}
 				})
 				if d.CornerLast != "" {
-					theme.TypeCaption.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.CornerLast))).
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.CornerLast)), theme.TextCaption).
 						TextColor(tok.Text.Muted)
 				}
 			})
@@ -340,7 +340,7 @@ func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo, appearance *
 					Layout:       actioncluster.LayoutCornerTopLeft,
 					Size:         actioncluster.SizeMedium,
 					ReduceMotion: d.ReduceMotion,
-					Appearance:   appearance,
+
 					OnSelect: func(id string) {
 						d.CornerLast = id
 					},
@@ -350,7 +350,7 @@ func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo, appearance *
 	})
 }
 
-func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32, appearance *theme.Appearance) {
+func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32) {
 	tok := theme.TokensFor(c.Theme())
 	locale := c.Locale()
 
@@ -430,8 +430,8 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32,
 		tok.ApplyPanel(ui.Column(c.Key("header-rail-card")).FillWidth().Padding(16).Gap(12)).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-					theme.TypeLabel.Apply(ui.Text(c, actionClusterCopy(locale, "HeaderTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
-					theme.TypeCaption.Apply(ui.Text(c, actionClusterCopy(locale, "HeaderHint"))).TextColor(tok.Text.Muted)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "HeaderTitle")), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "HeaderHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 				})
 				c.Key("header-cluster")
 				actioncluster.Cluster(c, &d.HeaderOpen, headerItems, actioncluster.Options{
@@ -441,7 +441,7 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32,
 					Layout:       actioncluster.LayoutLineDown,
 					Size:         actioncluster.SizeSmall,
 					ReduceMotion: d.ReduceMotion,
-					Appearance:   appearance,
+
 					OnSelect: func(id string) {
 						d.HeaderLast = id
 					},
@@ -463,10 +463,10 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32,
 				if len(activeModes) > 0 {
 					summary = strings.Join(activeModes, " · ")
 				}
-				theme.TypeCaption.Apply(ui.Text(c, actionClusterCopy(locale, "ActiveModesLabel"))).TextColor(tok.Text.Muted)
-				theme.TypeLabel.Apply(ui.Text(c, summary)).TextColor(tok.Text.Primary)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "ActiveModesLabel")), theme.TextCaption).TextColor(tok.Text.Muted)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, summary), theme.TextLabel).TextColor(tok.Text.Primary)
 				if d.HeaderLast != "" {
-					theme.TypeCaption.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.HeaderLast))).
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.HeaderLast)), theme.TextCaption).
 						TextColor(tok.Text.Tertiary)
 				}
 			})
@@ -475,8 +475,8 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32,
 		// Card B: Floating guard bot vertical stack with live status dots & pulse.
 		tok.ApplyPanel(ui.Column(c.Key("bot-rail-card")).FillWidth().Padding(16).Gap(12)).Children(func() {
 			ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-				theme.TypeLabel.Apply(ui.Text(c, actionClusterCopy(locale, "BotTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
-				theme.TypeCaption.Apply(ui.Text(c, actionClusterCopy(locale, "BotHint"))).TextColor(tok.Text.Muted)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "BotTitle")), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "BotHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 			})
 
 			stage := tok.ApplyInset(ui.Box(c).FillWidth().Height(176))
@@ -492,10 +492,10 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32,
 					running++
 				}
 				ui.Column(c).Padding(14).Gap(6).Children(func() {
-					theme.TypeCaption.Apply(ui.Text(c, fmt.Sprintf("%s: %d / 3", actionClusterCopy(locale, "BotsRunning"), running))).
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %d / 3", actionClusterCopy(locale, "BotsRunning"), running)), theme.TextCaption).
 						Font("monospace").TextColor(tok.Text.Primary)
 					if d.BotLast != "" {
-						theme.TypeCaption.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.BotLast))).
+						theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.BotLast)), theme.TextCaption).
 							TextColor(tok.Text.Muted)
 					}
 				})
@@ -510,7 +510,7 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32,
 						Size:         actioncluster.SizeSmall,
 						HoverOpen:    d.HoverOpen,
 						ReduceMotion: d.ReduceMotion,
-						Appearance:   appearance,
+
 						OnSelect: func(id string) {
 							d.BotLast = id
 						},
@@ -620,7 +620,6 @@ func (s *State) actionClusterSections(index int) []documentSection {
 	if s.Browser.ModuleStageOnly {
 		d = &s.ActionClusters.Modules[index]
 	}
-	appearance := s.Appearance
 	return []documentSection{
 		{
 			ID:    "usage",
@@ -630,7 +629,7 @@ func (s *State) actionClusterSections(index int) []documentSection {
 				if !s.Browser.ModuleStageOnly {
 					code = d.source(index)
 					descKey := [...]string{"FanDesc", "CornerDesc", "RailDesc"}[index]
-					ui.Text(c, actionClusterCopy(c.Locale(), descKey)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					ui.Text(c, actionClusterCopy(c.Locale(), descKey)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				}
 				var settings func()
 				if index == 0 {
@@ -678,11 +677,11 @@ func (s *State) actionClusterSections(index int) []documentSection {
 					Preview: func() {
 						switch index {
 						case 1:
-							renderActionClusterCorner(c, d, appearance)
+							renderActionClusterCorner(c, d)
 						case 2:
-							renderActionClusterRail(c, d, width, appearance)
+							renderActionClusterRail(c, d, width)
 						default:
-							renderActionClusterFan(c, d, appearance)
+							renderActionClusterFan(c, d)
 						}
 					},
 				})
@@ -692,7 +691,7 @@ func (s *State) actionClusterSections(index int) []documentSection {
 			ID:    "contract",
 			Title: actionClusterCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, actionClusterCopy(c.Locale(), "ContractBody")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, actionClusterCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -729,7 +728,7 @@ func actionClusterCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.actionClusterSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

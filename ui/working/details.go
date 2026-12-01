@@ -177,7 +177,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 
 	// 1. Header: round title + model/thinking subtitle on left, outcome + close button on right.
 	var subtitleParts []string
-	for _, id := range []string{"model", "thinking"} {
+	for _, id := range []string{MetricIDModel, MetricIDThinking} {
 		if m := lookup.find(id); m != nil && m.Known && m.Value != "" {
 			subtitleParts = append(subtitleParts, m.Value)
 			consumed[id] = true
@@ -211,7 +211,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 
 	// 2. Hero KPI trio: total / elapsed / speed.
 	var heroes []Metric
-	for _, id := range []string{"total", "elapsed", "speed"} {
+	for _, id := range []string{MetricIDTotal, MetricIDElapsed, MetricIDSpeed} {
 		if m := lookup.find(id); m != nil {
 			heroes = append(heroes, *m)
 			consumed[id] = true
@@ -229,7 +229,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 						valColor = tok.Text.Muted
 					case hasTone:
 						valColor = palette.Text
-					case m.ID == "speed":
+					case m.ID == MetricIDSpeed:
 						valColor = tok.Accent.Brand.Text
 					}
 					ui.Column(c).Basis(0).Grow(1).MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
@@ -268,11 +268,11 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 		id     string
 		indent bool
 	}{
-		{"input", false},
-		{"read", true},
-		{"write", true},
-		{"output", false},
-		{"reasoning", true},
+		{MetricIDInput, false},
+		{MetricIDRead, true},
+		{MetricIDWrite, true},
+		{MetricIDOutput, false},
+		{MetricIDReasoning, true},
 	}
 	var tokenRows []struct {
 		metric Metric
@@ -297,8 +297,8 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 	}
 
 	// 4. Cache hit bar with semantic emphasis and diagnostic callout.
-	if hit := lookup.find("hit"); hit != nil {
-		consumed["hit"] = true
+	if hit := lookup.find(MetricIDHit); hit != nil {
+		consumed[MetricIDHit] = true
 		palette, hasTone := metricTonePalette(tok, hit.effectiveTone())
 		valColor := tok.Text.Primary
 		barColor := tok.Accent.Brand.Mark

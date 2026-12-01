@@ -56,7 +56,7 @@ func (s *State) statusIndicatorSections() []documentSection {
 			}
 		}
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, galleryText(c.Locale(), "indicatorChangesDescription")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			ui.Text(c, galleryText(c.Locale(), "indicatorChangesDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 		}
 		currentCode := d.code.get(statusIndicatorCodeKey{language: c.Locale(), state: d.State, reduceMotion: d.ReduceMotion}, func() string {
 			return indicatorCode(symbol, label, d.ReduceMotion)
@@ -85,7 +85,7 @@ func (s *State) statusIndicatorSections() []documentSection {
 				d.phaseCode[i] = indicatorCode(spec.Symbol, "", false)
 			}
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), spec.DescriptionKey)).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), spec.DescriptionKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: spec.ID, Label: galleryText(c.Locale(), spec.TitleKey), Code: d.phaseCode[i], Preview: func() {
 				status.StatusIndicator(c, status.StatusIndicatorOptions{State: spec.State})
@@ -93,7 +93,7 @@ func (s *State) statusIndicatorSections() []documentSection {
 		}})
 	}
 	return append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "indicatorContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, galleryText(c.Locale(), "indicatorContract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, galleryText(c.Locale(), "indicatorContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}})
 }
 
@@ -107,7 +107,7 @@ func statusIndicatorCatalogEntry() CatalogEntry {
 			for _, section := range s.statusIndicatorSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

@@ -37,7 +37,7 @@ on the next build. Returned elements are valid only for that build.
 ## Within a paragraph
 
 ```go
-ui.RichText(c).FontSize(theme.FontBody).LineHeight(1.7).Children(func() {
+ui.RichText(c).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7).Children(func() {
     ui.Text(c, "Read ")
     c.Key("guide")
     link.Link(c, "the project guide", guideURL, link.Options{Underline: true})

@@ -131,7 +131,7 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 		}
 		standalone.Children(func() {
 			if !compact {
-				ui.Text(c, inlineCopy(c.Locale(), "Standalone")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
+				ui.Text(c, inlineCopy(c.Locale(), "Standalone")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
 			}
 			readout(c.Key("reading"), "").AlignSelf(ui.Center)
 		})
@@ -200,11 +200,11 @@ func inlineReadoutRow(c *ui.Context, name string, action func(), trailing func(*
 			b := button.StyleButton(c, ui.ButtonBase(c.Key("original-item")), button.Style{Variant: button.Quiet, Size: button.Small}).
 				Width(0).Grow(1).MinWidth(0).Padding(0).Justify(ui.Start).Label(name).Tooltip(name)
 			b.Children(func() {
-				ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).FontWeight(400).AccessHidden(true)
+				ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.TokensOf(c).Typography.Body).FontWeight(400).AccessHidden(true)
 			})
 			b.OnClick(action)
 		} else {
-			ui.Text(c, name).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).Tooltip(name)
+			ui.Text(c, name).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.TokensOf(c).Typography.Body).Tooltip(name)
 		}
 		trailing(c.Key("trailing"))
 	})
@@ -214,10 +214,10 @@ func renderInlineReadoutSettings(c *ui.Context, index int, d *inlineReadoutDemo)
 	frame := c.Now()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 		if index < 3 {
-			ui.Text(c, inlineCopy(c.Locale(), "Data")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, inlineCopy(c.Locale(), "Data")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			segmented.Segmented(c.Key("data"), &d.Sample, inlineStatsChoices(c.Locale()), segmented.Options{Label: inlineCopy(c.Locale(), "Data"), Size: button.Small, ReduceMotion: true})
 		} else {
-			ui.Text(c, inlineCopy(c.Locale(), "TimeData")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, inlineCopy(c.Locale(), "TimeData")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			segmented.Segmented(c.Key("time-data"), &d.TimeSample, inlineTimeChoices(c.Locale(), index), segmented.Options{Label: inlineCopy(c.Locale(), "TimeData"), Size: button.Small, ReduceMotion: true})
 		}
 		if index == 3 {
@@ -252,7 +252,7 @@ func (s *State) inlineReadoutSections(index int) []documentSection {
 			if index >= 3 {
 				helpKey = "TimeHelp"
 			}
-			ui.Text(c, inlineCopy(c.Locale(), helpKey)).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			ui.Text(c, inlineCopy(c.Locale(), helpKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 		}
 		code := ""
 		if index < 3 {
@@ -273,7 +273,7 @@ func (s *State) inlineReadoutSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: inlineReadoutIDs[index], Label: inlineCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: code, Preview: func() {
 			renderInlineReadout(c, index, d, false, s.stageActive(c))
 		}, Settings: func() { renderInlineReadoutSettings(c, index, d) }, Feedback: func() {
-			ui.Text(c, fmt.Sprintf(inlineCopy(c.Locale(), "Feedback"), d.Inspected)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, fmt.Sprintf(inlineCopy(c.Locale(), "Feedback"), d.Inspected)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}})
 	}}}
 }

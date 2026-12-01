@@ -16,7 +16,7 @@ func TestContextWindowPercentBackgroundSharesOccupancyTone(t *testing.T) {
 		{Mode: themeui.AppearanceLight, HighContrast: true}, {Mode: themeui.AppearanceBlack, HighContrast: true},
 	} {
 		a := themeui.NewAppearance(opts)
-		tok := themeui.TokensForAppearance(a)
+		tok := a.Tokens()
 		for _, tc := range []struct {
 			used  float64
 			known bool

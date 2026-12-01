@@ -159,7 +159,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tableCopy(locale, "Caption")).FontSize(theme.FontBody).FontWeight(600)
+			ui.Text(c, tableCopy(locale, "Caption")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 			ui.Box(c).Grow(1)
 			if d.Managed {
 				renderColumnMenu(c, d, catalog)
@@ -182,7 +182,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 			if d.Hidden[d.Sort.Column] {
 				label += tableCopy(locale, "Hidden")
 			}
-			ui.Text(c, tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			ui.Text(c, tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 		}
 		c.Key("projects")
 		table.Table(c, &d.List, columns, count, func(i, col int) {
@@ -217,7 +217,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 			})
 		}, table.Options{HeaderCell: headerCell, Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			ui.Text(c, tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()})).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 			ui.Box(c).Grow(1)
 			c.Key("clear-selection")
 			button.StyleButton(c, ui.Button(c, tableCopy(locale, "Clear")), button.Style{Size: button.Small}).Disabled(d.Selected.Len() == 0).OnClick(func() { d.Selected.Clear() })
@@ -314,7 +314,7 @@ func (s *State) tableSectionsFor(d *tableDemo) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: tableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, tableCopy(c.Locale(), contract)).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, tableCopy(c.Locale(), contract)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -325,7 +325,7 @@ func tableCatalogEntry() CatalogEntry {
 			for _, section := range s.tableSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

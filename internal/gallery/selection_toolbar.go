@@ -272,7 +272,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 	}
 	renderTable := func(height float32) {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, selectionToolbarCopy(locale, "Caption")).FontSize(theme.FontBody).FontWeight(600)
+			ui.Text(c, selectionToolbarCopy(locale, "Caption")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 			all := d.allState()
 			headerCell := func(_ ui.Element, col int) {
 				if col != 0 {
@@ -340,7 +340,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 	bottomInset := float32(12) + selectionToolbarFloatingClearance(d.Selected.Len() > 0 || barH > 0, barH)
 	services := c.Services()
 	ui.Box(c).FillWidth().Height(304).Clip().MinWidth(0).Background(t.Background).
-		Border(1, t.Border).Radius(theme.RadiusPanel).Children(func() {
+		Border(1, t.Border).Radius(theme.TokensOf(c).Radius.Panel).Children(func() {
 		ui.Scroll(c).Fill().MinWidth(0).TrackScroll(&d.Scroll).Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 12, bottomInset, 12).Children(func() {
 				renderTable(tableHeight)
@@ -393,7 +393,7 @@ func renderSelectionToolbarPreview(c *ui.Context, d *selectionToolbarDemo) {
 
 func selectionToolbarFeedback(c *ui.Context, d *selectionToolbarDemo) {
 	ui.Text(c, selectionToolbarResultText(c.Locale(), d.Result)).
-		Role(ui.RoleStatus).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+		Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
 }
 
 func (s *State) selectionToolbarSections() []documentSection {
@@ -422,7 +422,7 @@ func (s *State) selectionToolbarSections() []documentSection {
 			usage(c, "floating", selectionToolbarCopy(c.Locale(), "Floating"), true, floating)
 		}},
 		{ID: "contract", Title: selectionToolbarCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, selectionToolbarCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, selectionToolbarCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -498,7 +498,7 @@ func selectionToolbarCatalogEntry() CatalogEntry {
 			for _, section := range s.selectionToolbarSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

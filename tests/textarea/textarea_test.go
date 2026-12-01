@@ -28,7 +28,7 @@ func TestTextAreaKeepsInsetsClearWhileScrolled(t *testing.T) {
 		if scroll.Y <= 0 {
 			t.Fatal("expected an internally scrolled draft")
 		}
-		inset := theme.Colors(dark).Inset
+		inset := theme.TokensFor(theme.Theme(dark)).Surface.Inset
 		want := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
 		img := tt.Image()
 		for dy := 1; dy <= 8; dy++ {
@@ -450,7 +450,7 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 	if scroll.Y <= 0 {
 		t.Fatal("wheel did not scroll borderless editor")
 	}
-	inset := theme.Colors(true).Inset
+	inset := theme.TokensFor(theme.Theme(true)).Surface.Inset
 	insetRGBA := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
 	img = tt.Image()
 	for x := int(capped.X) + 12; x < int(capped.X+capped.W)-12; x++ {
@@ -525,7 +525,7 @@ func TestTextAreaStandaloneInvalidBorderUsesDangerColor(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			app := theme.NewAppearance(ao)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			value := "draft"
 			refVal := "draft"
 			invalid := false
@@ -590,7 +590,7 @@ func TestTextAreaExplicitAndInheritedDisabledUseSharedDisabledFace(t *testing.T)
 		}
 		t.Run(name, func(t *testing.T) {
 			app := theme.NewAppearance(ao)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			explicitVal, inheritedVal, refVal := "", "", ""
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)

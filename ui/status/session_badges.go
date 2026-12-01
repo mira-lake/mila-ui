@@ -30,15 +30,12 @@ const (
 // SessionRuntimeOptions configures a compact runtime-kind badge.
 // Profile supplies the shell short name when Kind is RuntimeShell and falls
 // back to "Shell" when empty. Label optionally replaces the accessible name
-// and tooltip. TintIntensity scales semantic color saturation from neutral
-// monochrome toward full accent color in (0, 1] (zero keeps full saturation);
-// Monochrome forces 0% neutral monochrome styling.
+// and tooltip. Tint follows the scoped appearance by default.
 type SessionRuntimeOptions struct {
-	Kind          SessionRuntimeKind
-	Profile       string
-	Label         string
-	TintIntensity float32
-	Monochrome    bool
+	Kind    SessionRuntimeKind
+	Profile string
+	Label   string
+	Tint    theme.Tint
 }
 
 // SessionRuntimeText returns the universal English short label for kind and
@@ -74,16 +71,6 @@ func sessionRuntimeTone(tok theme.Tokens, kind SessionRuntimeKind) theme.Tone {
 	}
 }
 
-func sessionBadgeTone(tok theme.Tokens, base theme.Tone, intensity float32, monochrome bool) theme.Tone {
-	if monochrome {
-		return tok.TintTone(base, theme.TintAmount(0), 0)
-	}
-	if !(intensity > 0) {
-		return tok.TintTone(base, theme.TintAmount(1), 1)
-	}
-	return tok.TintTone(base, theme.TintAmount(intensity), 1)
-}
-
 func styleSessionMicroBadge(box ui.Element, tok theme.Tokens, tone theme.Tone) {
 	box.Radius(tok.Radius.Control).Background(tone.Surface).Border(theme.BorderWidthBase, tone.Border)
 }
@@ -97,7 +84,7 @@ func SessionRuntimeTag(c *ui.Context, o SessionRuntimeOptions) ui.Element {
 		return ui.Element{}
 	}
 	tok := theme.TokensOf(c)
-	tone := sessionBadgeTone(tok, sessionRuntimeTone(tok, o.Kind), o.TintIntensity, o.Monochrome)
+	tone := tok.TintTone(sessionRuntimeTone(tok, o.Kind), o.Tint)
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "sessionRuntimeAccessible", map[string]any{"kind": text})
@@ -128,16 +115,13 @@ const (
 // Non-positive counts render a zero ui.Element with no layout footprint.
 // Max caps displayed counts above the threshold (default 99, shown as "99+");
 // accessible labels always report the exact Count. Label optionally replaces
-// the localized accessible name and tooltip. TintIntensity scales active purple
-// saturation from neutral monochrome toward full accent in (0, 1] (zero keeps
-// full saturation); Monochrome forces 0% neutral monochrome styling.
+// the localized accessible name and tooltip. Tint follows the scoped appearance by default.
 type SessionWorkerBadgeOptions struct {
-	Count         int
-	Tone          SessionWorkerBadgeTone
-	Max           int
-	Label         string
-	TintIntensity float32
-	Monochrome    bool
+	Count int
+	Tone  SessionWorkerBadgeTone
+	Max   int
+	Label string
+	Tint  theme.Tint
 }
 
 func formatSessionBadgeCount(count, maxVal int) string {
@@ -174,7 +158,7 @@ func SessionWorkerBadge(c *ui.Context, o SessionWorkerBadgeOptions) ui.Element {
 		labelKey = "sessionWorkersFamily"
 		glyph = icons.Network()
 	} else {
-		tone = sessionBadgeTone(tok, tok.Accent.Purple, o.TintIntensity, o.Monochrome)
+		tone = tok.TintTone(tok.Accent.Purple, o.Tint)
 	}
 	return renderSessionCountBadge(c, tok, o.Count, o.Max, o.Label, labelKey, tone, glyph)
 }
@@ -201,15 +185,12 @@ func renderSessionCountBadge(c *ui.Context, tok theme.Tokens, count, maxCount in
 
 // SessionRunningBadgeOptions configures a compact blue running-session count
 // badge used on collapsed worktree or group rows. Non-positive counts return a
-// zero ui.Element with no layout footprint. TintIntensity scales blue saturation
-// from neutral monochrome toward full accent in (0, 1] (zero keeps full
-// saturation); Monochrome forces 0% neutral monochrome styling.
+// zero ui.Element with no layout footprint. Tint follows the scoped appearance by default.
 type SessionRunningBadgeOptions struct {
-	Count         int
-	Max           int
-	Label         string
-	TintIntensity float32
-	Monochrome    bool
+	Count int
+	Max   int
+	Label string
+	Tint  theme.Tint
 }
 
 // SessionRunningBadge renders an 18-DIP blue running-session count badge.
@@ -219,7 +200,7 @@ func SessionRunningBadge(c *ui.Context, o SessionRunningBadgeOptions) ui.Element
 		return ui.Element{}
 	}
 	tok := theme.TokensOf(c)
-	tone := sessionBadgeTone(tok, tok.Status.Info, o.TintIntensity, o.Monochrome)
+	tone := tok.TintTone(tok.Status.Info, o.Tint)
 	return renderSessionCountBadge(c, tok, o.Count, o.Max, o.Label, "sessionRunningCount", tone, nil)
 }
 

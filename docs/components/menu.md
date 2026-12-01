@@ -243,7 +243,7 @@ shortcut bindings as its displayed hints. It remains a local intent example.
 
 Menus use the shared floating surface and a restrained shadow. In pure black,
 a full-strength perimeter separates the menu from the canvas. An explicit
-`Appearance` sets overlay transparency and material only when its theme matches `c.Theme()`.
+Panels inherit the material of the appearance bound with `theme.Adopt` or `theme.WithAppearance`.
 
 ## Hold-to-confirm object actions
 
@@ -291,7 +291,7 @@ original session row, button and context-menu entries, normal rename/pin and a
 
 `Menu-09` (Workspace Identity Menu) and `Menu-10` (Account Switcher Menu)
 use the same native popup as ordinary actions. Menus use 6 DIP panel padding,
-a 6 DIP outer radius (`RadiusPanel`) and the theme item radius (4 DIP by default); 2 DIP row gaps and quiet dividers
+a 6 DIP outer radius (`tok.Radius.Panel`) and the theme item radius (4 DIP by default); 2 DIP row gaps and quiet dividers
 separate groups without turning every row into a card. Primary labels use
 14 DIP semibold text (600), headings use 12 DIP muted text, and icons are muted at rest, reaching primary ink when their native row
 is highlighted. Existing theme and explicit overlay appearance remain owners

@@ -62,7 +62,7 @@ func searchResultsCopy(locale, key string) string { return galleryText(locale, "
 func newSearchResultsDemo() *searchResultsDemo {
 	d := &searchResultsDemo{
 		Readers: map[*searchresults.Document]*searchResultsReader{},
-		TintPct: float64(theme.DefaultTagTintPercent),
+		TintPct: float64(theme.DefaultTintPercent),
 	}
 	copyText := "package motion\n\nimport \"github.com/egoist/mygo/ui\"\n\n// CopyFeedback keeps the clipboard action in place.\nfunc CopyFeedback(c *ui.Context, copied bool) {\n    fade := float32(0)\n    if copied { fade = 1 }\n    ui.Text(c, \"Copy\").AnimatePose(ui.Pose{Fade: fade}, ui.Snappy)\n}\n\n// CopyOffset moves a label to its destination.\nfunc CopyOffset(c *ui.Context, target float32) {\n    offset := ui.AnimateTo(c, \"offset\", target, ui.Snappy)\n    ui.Text(c, \"Copied\").Translate(offset, 0)\n}\n"
 	expandText := "package motion\n\nimport \"github.com/egoist/mygo/ui\"\n\n// ExpandHeight follows the current content height.\nfunc ExpandHeight(c *ui.Context, height float32) {\n    shown := ui.AnimateTo(c, \"height\", height, ui.Smooth)\n    ui.Box(c).Height(shown).Clip()\n}\n\n// ExpandWidth follows the available parent width.\nfunc ExpandWidth(c *ui.Context, width float32) {\n    shown := ui.AnimateTo(c, \"width\", width, ui.Smooth)\n    ui.Box(c).Width(shown).Clip()\n}\n"
@@ -147,7 +147,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 			paletteBtn := button.StyleButton(c, ui.ButtonBase(c.Key("palette-entry")).Label(text("Palette")), button.Style{Variant: button.Neutral, Size: button.Small}).OnClick(func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
 			paletteBtn.Children(func() {
 				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
-				ui.Text(c, text("Palette")).FontSize(theme.FontCaption).SingleLine()
+				ui.Text(c, text("Palette")).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine()
 			})
 			ui.Row(c.Key("palette-keys")).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
 				shortcut.Kbd(c.Key("ctrl"), "Ctrl", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
@@ -205,7 +205,7 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 					sep = c.Theme().Border
 				}
 				ui.Box(c).Size(1, 14).Shrink(0).Background(sep)
-				ui.Text(c, doc.Path()).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(doc.Path())
+				ui.Text(c, doc.Path()).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(doc.Path())
 			})
 			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.Options{Title: doc.Title(), Label: text("Source"), Height: 380, Controls: true, Copy: true})
 			if d.FocusSource {

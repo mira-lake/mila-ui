@@ -88,7 +88,7 @@ func (d *turnChangesDemo) ensureInit(preview bool) {
 	}
 	d.seeded = true
 	d.FoldLimit = true
-	d.BadgeTintPct = float64(theme.DefaultTagTintPercent)
+	d.BadgeTintPct = float64(theme.DefaultTintPercent)
 	d.inlineDiffs = make(map[string]*editor.DiffState)
 	if preview {
 		d.Card.Expanded = true
@@ -379,8 +379,8 @@ func renderTurnChanges(c *ui.Context, d *turnChangesDemo, compactPreview bool) {
 	wrap.Children(func() {
 		if !compactPreview {
 			ui.Column(c.Key("reply")).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-				ui.Text(c, turnChangesCopy(locale, "ReplyLead")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(tok.Text.Primary)
-				ui.Text(c, turnChangesCopy(locale, "ReplyBody")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(tok.Text.Secondary)
+				ui.Text(c, turnChangesCopy(locale, "ReplyLead")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Primary)
+				ui.Text(c, turnChangesCopy(locale, "ReplyBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Secondary)
 			})
 		}
 
@@ -427,7 +427,7 @@ func renderTurnChanges(c *ui.Context, d *turnChangesDemo, compactPreview bool) {
 				},
 			})
 			if d.Feedback != "" {
-				ui.Text(c, d.Feedback).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+				ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 			}
 			d.renderDrawer(c, locale, samples)
 		}
@@ -493,12 +493,12 @@ func (d *turnChangesDemo) renderDrawer(c *ui.Context, locale string, samples []t
 					{ID: "source", Label: turnChangesCopy(locale, "DrawerSource")},
 				}, segmented.Options{Size: button.Small, Label: desc})
 			} else {
-				ui.Text(c, desc).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted)
+				ui.Text(c, desc).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted)
 			}
 			ui.Spacer(c)
 			diffviewer.DiffStats(c.Key("drawer-stats"), d.Drawer.stats)
 		})
-		ui.Text(c, turnChangesCopy(locale, "DrawerHint")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.5)
+		ui.Text(c, turnChangesCopy(locale, "DrawerHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.5)
 		if d.Drawer.mode == "diff" && hasDiff {
 			diffviewer.DiffViewer(c.Key("drawer-diff"), d.Drawer.diffState, diffviewer.Options{
 				Title:    d.Drawer.path,
@@ -517,7 +517,7 @@ func (d *turnChangesDemo) renderDrawer(c *ui.Context, locale string, samples []t
 				MaxHeight: 440,
 			})
 		} else {
-			ui.Text(c, turnChangesCopy(locale, "PreviewFallback")).FontSize(theme.FontBody).TextColor(tok.Text.Muted)
+			ui.Text(c, turnChangesCopy(locale, "PreviewFallback")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(tok.Text.Muted)
 		}
 	}, nil, &d.Drawer.scroll)
 }
@@ -558,7 +558,7 @@ func (d *turnChangesDemo) settings(c *ui.Context) {
 				workingChoice(c, turnChangesCopy(locale, "BadgeHide"), d.HideKindBadges, func() { d.HideKindBadges = true })
 			})
 		})
-		defaultTint := float64(theme.DefaultTagTintPercent)
+		defaultTint := float64(theme.DefaultTintPercent)
 		liveTint := d.TintEdit.Preview(d.BadgeTintPct)
 		modified := math.Round(d.BadgeTintPct) != defaultTint
 		modCount := 0
@@ -585,9 +585,9 @@ func (d *turnChangesDemo) settings(c *ui.Context) {
 				}).Disabled(d.HideKindBadges)
 				scaleInk := theme.TokensFor(c.Theme()).Text.Muted
 				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
 				})
 			})
 		})
@@ -675,7 +675,7 @@ func (s *State) turnChangesSections() []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: turnChangesCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, turnChangesCopy(c.Locale(), "Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(c.Theme().Dark).Secondary)
+				ui.Text(c, turnChangesCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    turnChangesID,
@@ -688,7 +688,7 @@ func (s *State) turnChangesSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: workCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, turnChangesCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, turnChangesCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -714,7 +714,7 @@ func turnChangesCatalogEntry() CatalogEntry {
 			for _, section := range s.turnChangesSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

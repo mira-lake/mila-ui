@@ -306,7 +306,7 @@ func (s *State) switchSections(index int) []documentSection {
 	if index == 3 {
 		sections = append(sections, documentSection{ID: "icon-row", Title: galleryText(s.locale, "switchIconSectionTitle"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "switchIconSectionDescription")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "switchIconSectionDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: "icon-row", Label: galleryText(c.Locale(), "switchIconSectionTitle"), Code: switchIconCode(d, c.Locale()), Preview: func() {
 				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() {
@@ -326,7 +326,7 @@ func (s *State) switchSections(index int) []documentSection {
 		if index == 7 {
 			key = "switchAutoContract"
 		}
-		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}})
 }
 func switchCatalogEntry(index int, id string) CatalogEntry {
@@ -340,7 +340,7 @@ func switchCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.switchSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

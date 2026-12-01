@@ -626,7 +626,7 @@
       },
       "tests/menu/highlight_test.go": {
         "type": "update",
-        "body": "@@ -17,2 +17,3 @@\n \ta := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, OverlayOpacity: .5})\n+\tbright := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Surface.Canvas\n \topen, selected := false, true\n"
+        "body": "@@ -17,2 +17,3 @@\n \ta := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent})\n+\tbright := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens().Surface.Canvas\n \topen, selected := false, true\n"
       }
     },
     "turnNumber": 8,

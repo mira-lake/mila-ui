@@ -30,10 +30,10 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	state := composer.NewState()
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(appearance.Theme)
+		theme.Adopt(c, appearance)
 		ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
 			composer.Composer(c, state, composer.Options{
-				Appearance: appearance,
+
 				Completion: composer.CompletionOptions{Items: []composer.CompletionItem{
 					{ID: "first", Trigger: composer.TriggerMention, Label: "first.go", RecentRank: 2},
 					{ID: "next", Trigger: composer.TriggerMention, Label: "next.go", RecentRank: 1},
@@ -152,9 +152,9 @@ func TestBlackExecutionChoices(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	state := &composer.ExecutionState{}
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(a.Theme)
+		theme.Adopt(c, a)
 		composer.ExecutionPanel(c, state, composer.ExecutionOptions{
-			Appearance:   a,
+
 			Providers:    []composer.ExecutionProvider{{ID: "local", Label: "Local"}},
 			Models:       []composer.ExecutionModel{{ID: "model", Label: "Standard", ProviderID: "local"}},
 			ProviderID:   "local",
@@ -187,8 +187,8 @@ func TestBlackAttachmentScope(t *testing.T) {
 	state := composer.NewState()
 	state.AddDraftAttachment(composer.QueuedAttachment{ID: "doc", Kind: "file", Name: "draft.md"})
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(a.Theme)
-		composer.Composer(c, state, composer.Options{Appearance: a})
+		theme.Adopt(c, a)
+		composer.Composer(c, state, composer.Options{})
 	}, 760, 480)
 	tt.SetLocale("en")
 	chip, ok := tt.AccessByRole(ui.RoleButton, "draft.md")
@@ -228,14 +228,14 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			appearance := theme.NewAppearance(tc.options)
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			state := composer.NewState()
 			var editorBounds ui.Rect
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
+				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-						Appearance:   appearance,
+
 						ReduceMotion: true,
 						OnEditor:     func(editor ui.Element) { editorBounds = editor.Bounds() },
 						Voice: composer.VoiceOptions{
@@ -318,16 +318,16 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			appearance := theme.NewAppearance(tc.options)
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			state := composer.NewState()
 			state.PlanMode = true
 			state.Text = "Plan this change carefully"
 
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
+				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-						Appearance:   appearance,
+
 						ReduceMotion: true,
 						OnSubmit:     func(composer.SubmitEvent) {},
 						Toolbar: composer.ToolbarOptions{
@@ -420,7 +420,7 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 
 func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(appearance)
+	tok := appearance.Tokens()
 
 	closeColor := func(got color.RGBA, want ui.Color) bool {
 		diff := func(a, b uint8) int {
@@ -456,10 +456,10 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 				state.PinnedActions = []string{"plan"}
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
+				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-						Appearance:   appearance,
+
 						ReduceMotion: true,
 						OnSubmit:     func(composer.SubmitEvent) {},
 						Toolbar: composer.ToolbarOptions{
@@ -595,13 +595,13 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 				Mode:         theme.AppearanceBlack,
 				HighContrast: tc.hc,
 			})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			state := newMergedState()
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
+				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-						Appearance:   appearance,
+
 						ReduceMotion: true,
 						Orchestration: composer.OrchestrationOptions{
 							Enabled:   true,
@@ -670,13 +670,13 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 	// 2. OLED RTL: offset stroke mirrors to visual left (-2 DIP) instead of right.
 	t.Run("OLEDRTL", func(t *testing.T) {
 		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-		tok := theme.TokensForAppearance(appearance)
+		tok := appearance.Tokens()
 		state := newMergedState()
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(appearance.Theme)
+			theme.Adopt(c, appearance)
 			ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
 				composer.Composer(c, state, composer.Options{
-					Appearance:   appearance,
+
 					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,
@@ -723,13 +723,13 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 	// while the merged pill is lifted for dragging.
 	t.Run("OLEDGhostRailAndDrag", func(t *testing.T) {
 		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-		tok := theme.TokensForAppearance(appearance)
+		tok := appearance.Tokens()
 		state := newMergedState()
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(appearance.Theme)
+			theme.Adopt(c, appearance)
 			ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
 				composer.Composer(c, state, composer.Options{
-					Appearance:   appearance,
+
 					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,
@@ -793,10 +793,10 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
 			state := newMergedState()
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
+				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-						Appearance:   appearance,
+
 						ReduceMotion: true,
 						Orchestration: composer.OrchestrationOptions{
 							Enabled:   true,

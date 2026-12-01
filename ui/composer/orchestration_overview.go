@@ -56,12 +56,11 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 
 	c.Key("orch-more-popover")
 	surface.PopoverWith(c, btn, &state.orchMoreOpen, surface.PopoverOptions{
-		Placement:  surface.PopoverAboveEnd,
-		Width:      popW,
-		MaxHeight:  260,
-		Padding:    10,
-		Gap:        6,
-		Appearance: o.Appearance,
+		Placement: surface.PopoverAboveEnd,
+		Width:     popW,
+		MaxHeight: 260,
+		Padding:   10,
+		Gap:       6,
 	}, func() {
 		renderOrchOverview(c, state, o, tok, available, act)
 	})

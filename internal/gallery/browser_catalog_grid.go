@@ -34,7 +34,7 @@ func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 			})
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				s.browserPaletteButton(c)
-				ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.FontCaption).TextColor(tok.Text.Tertiary)
+				ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
 				identities := append([]string{""}, browserGroups...)
 				options := make([]string, len(identities))
 				label := ""

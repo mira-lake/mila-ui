@@ -3,7 +3,6 @@ package taskmonitor
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TaskStatus describes the caller-reported lifecycle phase of a background task.
@@ -131,7 +130,6 @@ type Options struct {
 	HideWhenEmpty    bool
 	Flat             bool
 	CompactMaxHeight float32
-	Appearance       *theme.Appearance
 	ReduceMotion     bool
 	OnOpen           func(id string)
 	OnStop           func(id string)

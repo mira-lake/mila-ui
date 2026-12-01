@@ -192,7 +192,7 @@ func TestCheckboxMarkAndFocusAcrossAppearances(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				checked, invalid, disabled := false, false, false
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)

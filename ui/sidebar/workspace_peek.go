@@ -10,10 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// DefaultWorkspaceBadgeTint is the restrained default saturation applied to
-// session and worktree pill badges when BadgeTintIntensity is left zero.
-const DefaultWorkspaceBadgeTint float32 = 0.60
-
 const (
 	workspaceJumpDimOpacity     float32 = 0.22
 	workspaceWorktreeDimSession float32 = 0.26
@@ -69,8 +65,7 @@ type workspaceJumpTarget struct {
 type workspaceSpotlightFrame struct {
 	mode        workspaceSpotlightMode
 	jumpMod     ui.Modifiers
-	badgeTint   float32
-	badgeMono   bool
+	badgeTint   theme.Tint
 	jumpCount   int
 	jumpTargets [9]workspaceJumpTarget
 	labels      workspaceLabelTemplates
@@ -90,18 +85,10 @@ func resolveWorkspaceSpotlight(c *ui.Context, motion *workspaceMotionState, o Wo
 	if wtMod == 0 {
 		wtMod = ui.Alt | ui.Shift
 	}
-	tint := o.BadgeTintIntensity
-	if !o.MonochromeBadges && tint <= 0 {
-		tint = DefaultWorkspaceBadgeTint
-	}
-	if tint > 1 {
-		tint = 1
-	}
 
 	f := workspaceSpotlightFrame{
 		jumpMod:   jumpMod,
-		badgeTint: tint,
-		badgeMono: o.MonochromeBadges,
+		badgeTint: o.BadgeTint,
 		labels:    workspaceLabelTemplates{locale: c.Locale()},
 	}
 	if disabled || c.WindowHidden() {
@@ -186,9 +173,12 @@ func renderWorkspaceRollupBadges(
 	c *ui.Context,
 	shells, workers, running int,
 	showFoldedStats, hideWorkerBadges bool,
-	tint float32,
-	monochrome, dimSpotlight, fadeOut bool,
+	tint theme.Tint,
+	dimSpotlight, fadeOut bool,
 ) {
+	if dimSpotlight {
+		tint = theme.TintPercent(0)
+	}
 	showWorkers := showFoldedStats && !hideWorkerBadges && workers > 0
 	showRunning := showFoldedStats && running > 0
 	if shells <= 0 && !showWorkers && !showRunning {
@@ -214,11 +204,10 @@ func renderWorkspaceRollupBadges(
 			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				if showWorkers {
 					if wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
-						Count:         workers,
-						Tone:          status.SessionWorkerActive,
-						Max:           workspaceBadgeCountMax,
-						TintIntensity: tint,
-						Monochrome:    monochrome || dimSpotlight,
+						Count: workers,
+						Tone:  status.SessionWorkerActive,
+						Max:   workspaceBadgeCountMax,
+						Tint:  tint,
 					}); wb.Valid() {
 						wb.MinWidth(workspaceWorkerSlotWidth)
 					}
@@ -228,10 +217,9 @@ func renderWorkspaceRollupBadges(
 		ui.Row(c).MinWidth(workspaceTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 			if showRunning {
 				if rb := status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
-					Count:         running,
-					Max:           workspaceBadgeCountMax,
-					TintIntensity: tint,
-					Monochrome:    monochrome || dimSpotlight,
+					Count: running,
+					Max:   workspaceBadgeCountMax,
+					Tint:  tint,
 				}); rb.Valid() {
 					rb.MinWidth(workspaceTailSlotWidth)
 				}

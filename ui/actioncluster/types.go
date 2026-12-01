@@ -217,9 +217,6 @@ type Options struct {
 	// ReduceMotion snaps transitions immediately in addition to system
 	// Preferences.ReduceMotion.
 	ReduceMotion bool
-	// Appearance optionally overrides theme tokens when non-nil and
-	// Appearance.Theme matches c.Theme(); otherwise tokens come from c.Theme().
-	Appearance *theme.Appearance
 	// OnSelect runs whenever an enabled item is activated, before Item.OnAction.
 	OnSelect func(id string)
 }

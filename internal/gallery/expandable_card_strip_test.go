@@ -138,7 +138,7 @@ func TestSummaryStripLegendSingleRowWithoutTruncation(t *testing.T) {
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 
-			font := ui.Font{Family: fontFamily, Size: theme.FontCaption, Weight: 400, Lang: tc.locale}
+			font := ui.Font{Family: fontFamily, Size: theme.TokensFor(nil).Typography.Caption, Weight: 400, Lang: tc.locale}
 			var rowY float32
 			for i, label := range tc.labels {
 				bounds, ok := tt.Find(label)

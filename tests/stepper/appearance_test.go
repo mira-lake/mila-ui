@@ -153,7 +153,7 @@ func TestStepperDotStatusColors(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			a := theme.NewAppearance(o)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(a.Theme)
 				ui.Column(c).Fill().Padding(16).Children(func() {

@@ -15,13 +15,13 @@ func TestTodoPopoverSemanticSurface(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				host := ui.RGB(93, 87, 80)
 				state := checklist.TodoState{Open: true}
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
+					theme.Adopt(c, appearance)
 					ui.Column(c).Fill().Background(host).Padding(16).Justify(ui.End).Children(func() {
-						checklist.TodoPopover(c, &state, checklist.TodoOptions{Appearance: appearance, ReduceMotion: true})
+						checklist.TodoPopover(c, &state, checklist.TodoOptions{ReduceMotion: true})
 					})
 				}, 440, 440)
 				tt.SetLocale("en")

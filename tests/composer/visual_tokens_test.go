@@ -237,12 +237,12 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			state := composer.NewState()
 
 			var refControlBounds, refLegacyBounds ui.Rect
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Justify(ui.SpaceBetween).Children(func() {
 					// Reference swatches rendered on the exact same popover overlay
 					// surface so top-right corner pixels compare 1:1 against theme
@@ -261,7 +261,7 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 
 					c.Key("composer")
 					composer.Composer(c, state, composer.Options{
-						Appearance:   app,
+
 						ReduceMotion: true,
 						Completion: composer.CompletionOptions{
 							Items: []composer.CompletionItem{
@@ -363,7 +363,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 	hc.Options.HighContrast = true
 
 	baseTok := theme.TokensFor(base.Theme)
-	hcTok := theme.TokensForAppearance(&hc)
+	hcTok := hc.Tokens()
 	if baseTok.HighContrast || !hcTok.HighContrast {
 		t.Fatalf("precondition failed: baseTok.HC=%v hcTok.HC=%v", baseTok.HighContrast, hcTok.HighContrast)
 	}
@@ -426,10 +426,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		state := composer.NewState()
 		state.AddDraftAttachment(composer.QueuedAttachment{ID: "doc", Kind: "file", Name: "draft.md"})
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(base.Theme)
+			theme.Adopt(c, &hc)
 			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Justify(ui.End).Children(func() {
 				composer.Composer(c, state, composer.Options{
-					Appearance:   &hc,
+
 					ReduceMotion: true,
 				})
 			})
@@ -484,10 +484,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		var svc ui.Services
 		tt := ui.NewTester(func(c *ui.Context) {
 			svc = c.Services()
-			c.SetTheme(base.Theme)
+			theme.Adopt(c, &hc)
 			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Justify(ui.End).Children(func() {
 				composer.Composer(c, state, composer.Options{
-					Appearance:   &hc,
+
 					ReduceMotion: true,
 					Attachments: composer.AttachmentOptions{
 						Enabled: true,
@@ -522,10 +522,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			{ID: "att1", Kind: "file", Name: "spec.md"},
 		})
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(base.Theme)
+			theme.Adopt(c, &hc)
 			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Justify(ui.End).Children(func() {
 				composer.Composer(c, state, composer.Options{
-					Appearance:   &hc,
+
 					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled: true,
@@ -590,10 +590,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				execState := &composer.ExecutionState{}
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(base.Theme)
+					theme.Adopt(c, &hc)
 					ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Children(func() {
 						composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
-							Appearance:   &hc,
+
 							ReduceMotion: true,
 							RenderLevel:  tc.renderer,
 							Models: []composer.ExecutionModel{
@@ -623,14 +623,14 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 	t.Run("goal-metrics", func(t *testing.T) {
 		goalState := composer.GoalState{Open: true}
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(base.Theme)
+			theme.Adopt(c, &hc)
 			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(24).Justify(ui.End).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 					composer.GoalPopover(c, &goalState, composer.GoalOptions{
-						Status:       composer.GoalActive,
-						Title:        "HC Metric Check",
-						Elapsed:      "4m 18s",
-						Appearance:   &hc,
+						Status:  composer.GoalActive,
+						Title:   "HC Metric Check",
+						Elapsed: "4m 18s",
+
 						ReduceMotion: true,
 					})
 				})
@@ -654,10 +654,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 	t.Run("armed-escape-hint", func(t *testing.T) {
 		state := composer.NewState()
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(base.Theme)
+			theme.Adopt(c, &hc)
 			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Justify(ui.End).Children(func() {
 				composer.Composer(c, state, composer.Options{
-					Appearance:   &hc,
+
 					Status:       composer.StatusStreaming,
 					EscapeStop:   composer.EscapeStopDouble,
 					ReduceMotion: true,

@@ -64,13 +64,13 @@ func renderCommandPalette(c *ui.Context, d *commandPaletteDemo, compact bool) {
 	open := func() { d.Palette.Query = ""; d.Palette.Open = true }
 	ui.Column(c).MinWidth(0).MaxWidth(520).AlignItems(ui.Center).Gap(12).Children(func() {
 		if !compact {
-			ui.Text(c, paletteCopy(language, "Hint")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
+			ui.Text(c, paletteCopy(language, "Hint")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.55)
 		}
 		ui.Row(c).Children(func() {
 			button.StyleButton(c, ui.Button(c, paletteCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(open)
 		})
 		if !compact && d.Receipt != "" {
-			ui.Text(c, d.Receipt).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, d.Receipt).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}
 	})
 	// The shortcut belongs to this visible demonstration's scope.
@@ -110,7 +110,7 @@ func (s *State) commandPaletteSections() []documentSection {
 					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: paletteCopy(c.Locale(), "Failed")})
 					checkbox.Checkbox(c, &d.NoSearch, checkbox.Options{Label: paletteCopy(c.Locale(), "NoSearch")})
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, galleryText(c.Locale(), "dialogWidth")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, galleryText(c.Locale(), "dialogWidth")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						for _, width := range []float32{400, 640} {
 							c.Key(width)
 							active := d.Width == width || (d.Width == 0 && width == 640)
@@ -125,7 +125,7 @@ func (s *State) commandPaletteSections() []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: paletteCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, paletteCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, paletteCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -136,7 +136,7 @@ func commandPaletteCatalogEntry() CatalogEntry {
 			for _, section := range s.commandPaletteSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

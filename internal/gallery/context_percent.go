@@ -214,7 +214,7 @@ func renderContextPercent(c *ui.Context, d *contextPercentDemo, window string) {
 	d.locale = locale
 	ui.Row(c).Wrap().Gap(theme.SpaceSection).AlignItems(ui.Center).Children(func() {
 		c.Key("number")
-		meter.ContextPercent(c, v).FontSize(theme.FontSection).FontWeight(600)
+		meter.ContextPercent(c, v).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 		c.Key("circle")
 		meter.ContextCapacityWith(c, d.capacity, meter.ContextCapacityOptions{
 			Buffer:          d.buffer(),
@@ -293,12 +293,12 @@ func (s *State) contextPercentSections() []documentSection {
 	}
 	return []documentSection{{ID: "usage", Title: percentCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, percentCopy(c.Locale(), "Description")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+			ui.Text(c, percentCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
 		}
 		var feedback func()
 		if d.lastFeedback != "" {
 			feedback = func() {
-				ui.Text(c, d.lastFeedback).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, d.lastFeedback).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, documentExampleOptions{ID: contextPercentID, Label: percentCopy(c.Locale(), "Name"), Code: contextPercentSource(d, c.Locale()), Preview: func() {
@@ -326,10 +326,10 @@ func (s *State) contextPercentSections() []documentSection {
 			checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: percentCopy(c.Locale(), "Unknown")})
 			checkbox.Checkbox(c, &d.Categories, checkbox.Options{Label: percentCopy(c.Locale(), "Categories")})
 			checkbox.Checkbox(c, &d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
-			ui.Text(c, percentCopy(c.Locale(), "Bands")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, percentCopy(c.Locale(), "Bands")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}, Feedback: feedback})
 	}}, {ID: "contract", Title: percentCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, percentCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, percentCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 
@@ -338,7 +338,7 @@ func contextPercentCatalogEntry() CatalogEntry {
 		for _, section := range s.contextPercentSections() {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 				section.Body(c, size.ContentWidth)
 			})
 		}

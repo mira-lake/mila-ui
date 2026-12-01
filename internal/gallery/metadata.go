@@ -157,7 +157,7 @@ func (s *State) metadataSections(index int) []documentSection {
 		var feedback func()
 		if index > 0 && d.Changes > 0 {
 			feedback = func() {
-				ui.Text(c, metadataText(c.Locale(), "Changed")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, metadataText(c.Locale(), "Changed")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, documentExampleOptions{ID: metadataIDs[index], Label: metadataText(c.Locale(), "Usage"), Code: metadataCode(index, d, c.Locale()), Preview: func() { renderMetadata(c, index, d) }, Settings: func() {
@@ -174,7 +174,7 @@ func (s *State) metadataSections(index int) []documentSection {
 			})
 		}, Feedback: feedback})
 	}}, {ID: "contract", Title: metadataText(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-		ui.Text(c, metadataText(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, metadataText(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 

@@ -1,7 +1,6 @@
 package floatingpanel
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"slices"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -47,8 +47,7 @@ type TriggerOptions struct {
 // Width defaults to 360 DIP and clamps to the viewport with 12 DIP edge margins.
 // Backdrop defaults to BackdropScrim. ReduceMotion disables entrance/exit
 // motion in addition to the system preference.
-// A matching Appearance supplies the panel palette. An Appearance with a nil
-// Theme overrides only the overlay color. Other windows' appearances are ignored.
+// Floating surfaces inherit the current appearance.
 //
 // FallbackFocus optionally supplies a mounted handle to receive focus on close
 // if the active anchor is unmounted or disabled (otherwise Panel falls back to
@@ -68,7 +67,6 @@ type PanelOptions struct {
 	Backdrop        BackdropStyle
 	ShowCloseButton bool
 	ReduceMotion    bool
-	Appearance      *theme.Appearance
 	FallbackFocus   *ui.Handle
 	OnClose         func()
 }
@@ -241,7 +239,7 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	rtl := c.Direction() == ui.RightToLeft
 	layout := resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH, anchorRect, o.Placement, rtl)
 
-	tok := panelTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	scrim := tok.Surface.Scrim
 	if layout.hasAnchor {
 		scrim = tok.Surface.ScrimSubtle
@@ -469,21 +467,6 @@ func requestCloseFocus(c *ui.Context, state *State, o PanelOptions, first int) {
 		c.Invalidate()
 		return
 	}
-}
-
-func panelTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	t := c.Theme()
-	if appearance != nil {
-		switch overlay.MatchTheme(t, appearance.Theme) {
-		case overlay.MaterialOnly:
-			tok := theme.TokensOf(c)
-			tok.Surface.Overlay = appearance.Overlay
-			return tok
-		case overlay.WindowTheme:
-			return theme.TokensForAppearance(appearance)
-		}
-	}
-	return theme.TokensOf(c)
 }
 
 func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color, closeKey any, dismiss func()) {

@@ -62,8 +62,8 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 	lightApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	darkApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 
-	lightColor := theme.TokensForAppearance(lightApp).Accent.Purple.Mark
-	darkColor := theme.TokensForAppearance(darkApp).Accent.Purple.Mark
+	lightColor := lightApp.Tokens().Accent.Purple.Mark
+	darkColor := darkApp.Tokens().Accent.Purple.Mark
 
 	segsLight, statusesLight := d.customFixture("en", lightColor)
 	if len(segsLight) != 48 || len(statusesLight) != 3 || statusesLight[1].Color != lightColor {
@@ -87,17 +87,17 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 	}
 
 	// Render custom section with opaque vs translucent matched Appearance and verify
-	// all 3 bars forward Appearance to their tooltip surface.
-	opaqueApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, OverlayOpacity: 1.0})
-	translucentApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, OverlayOpacity: 0.5})
+	// all 3 bars inherit the window material in their tooltip.
+	opaqueApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, PanelMaterial: theme.PanelSolid})
+	translucentApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, PanelMaterial: theme.PanelTranslucent})
 	sampleTooltipBg := func(app *theme.Appearance, barLabel string) color.RGBA {
 		var local statusBarDemo
 		local.init("en")
 		local.ReduceMotion = true
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Column(c).Fill().Background(ui.RGB(230, 80, 40)).Padding(64, 24).Children(func() {
-				renderStatusBarCustomAndModes(c, &local, app)
+				renderStatusBarCustomAndModes(c, &local)
 			})
 		}, 900, 720)
 		tt.SetLocale("en")
@@ -124,7 +124,7 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 		opaqueBg := sampleTooltipBg(opaqueApp, barLabel)
 		translucentBg := sampleTooltipBg(translucentApp, barLabel)
 		if opaqueBg == translucentBg {
-			t.Fatalf("bar %q tooltip interior background did not reflect Appearance OverlayOpacity (opaque=%+v translucent=%+v)",
+			t.Fatalf("bar %q tooltip interior background did not reflect Appearance PanelMaterial (opaque=%+v translucent=%+v)",
 				barLabel, opaqueBg, translucentBg)
 		}
 	}

@@ -22,8 +22,8 @@ func (f *accentFamilies) forMode(mode AppearanceMode, hc bool) AccentTokens {
 var moonAccents = func() accentFamilies {
 	var f accentFamilies
 	for i, hc := range [2]bool{false, true} {
-		f.light[i] = buildMoonAccents(Colors(false), AppearanceLight, hc, rgbFFFFFF)
-		f.dark[i] = buildMoonAccents(Colors(true), AppearanceDark, hc, rgbFFFFFF)
+		f.light[i] = buildMoonAccents(colors(false), AppearanceLight, hc, rgbFFFFFF)
+		f.dark[i] = buildMoonAccents(colors(true), AppearanceDark, hc, rgbFFFFFF)
 	}
 	return f
 }()

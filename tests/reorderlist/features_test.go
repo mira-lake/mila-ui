@@ -34,7 +34,7 @@ func TestSurfaceVariantsAndCompactIconInAllAppearances(t *testing.T) {
 		for _, app := range appearances {
 			t.Run(fmt.Sprintf("%s/%s/contrast=%t", surf.name, app.Mode, app.HighContrast), func(t *testing.T) {
 				appearance := theme.NewAppearance(app)
-				mark := theme.TokensForAppearance(appearance).Selection.Mark
+				mark := appearance.Tokens().Selection.Mark
 				wantMark := color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: 255}
 				var state reorderlist.State
 				entries := []modelEntry{
@@ -76,7 +76,7 @@ func TestSurfaceVariantsAndCompactIconInAllAppearances(t *testing.T) {
 				}
 				_, gy2, _ := gripCenter(t, tt, "Gamma", 3, 3)
 				if app.Mode == theme.AppearanceBlack {
-					sel := theme.TokensForAppearance(appearance).Selection.Surface
+					sel := appearance.Tokens().Selection.Surface
 					wantSel := color.RGBA{R: sel.R, G: sel.G, B: sel.B, A: 255}
 					if px := img.RGBAAt(300, int(gy0)); px != wantSel {
 						t.Fatalf("OLED selected row interior = %v, want %v", px, wantSel)
@@ -867,7 +867,7 @@ func TestFlatSurfaceDragKeepsSelectionMark(t *testing.T) {
 		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 			t.Run(fmt.Sprintf("surface=%d/direction=%d", surface, direction), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-				mark := theme.TokensForAppearance(a).Selection.Mark
+				mark := a.Tokens().Selection.Mark
 				ink := color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: mark.A}
 				var state reorderlist.State
 				selected := "a"

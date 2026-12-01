@@ -13,7 +13,7 @@ import (
 )
 
 func markColor(a *theme.Appearance) color.RGBA {
-	mark := theme.TokensForAppearance(a).Selection.Mark
+	mark := a.Tokens().Selection.Mark
 	return color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: mark.A}
 }
 

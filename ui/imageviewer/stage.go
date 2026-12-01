@@ -18,7 +18,7 @@ func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float
 	return 1
 }
 
-func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, metadata string, hasImage bool, tok *theme.Tokens, appearance *theme.Appearance) {
+func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, metadata string, hasImage bool, tok *theme.Tokens) {
 	padX, padY := viewerChromePadding(w)
 	c.Key("viewer-footer")
 	pill := ui.Column(c).
@@ -28,7 +28,7 @@ func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, met
 		Padding(6, 12).Gap(2).
 		AlignItems(ui.Center).
 		IgnoreInput(true)
-	styleViewerFloating(pill, tok, appearance)
+	styleViewerFloating(pill, tok)
 	pill.Children(func() {
 		if title != "" || metadata != "" {
 			ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {

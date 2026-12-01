@@ -35,12 +35,8 @@ type Labels struct {
 type Options struct {
 	Labels                 Labels
 	Disabled, ReduceMotion bool
-	// Appearance supplies tokens and panel fill when its Theme is the current
-	// window theme. A nil Theme overrides only the fill. A nil or mismatched
-	// Appearance uses the window defaults. OLED Black always uses opaque black.
-	Appearance *theme.Appearance
-	OnIntent   func(Intent)
-	OnAction   func(string)
+	OnIntent               func(Intent)
+	OnAction               func(string)
 }
 
 func labels(l Labels) Labels {
@@ -78,22 +74,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	if l.ReadCount == "" {
 		l.ReadCount = "{count} read"
 	}
-	t := c.Theme()
-	var appearances []*theme.Appearance
-	app := o.Appearance
-	match := overlay.ForeignTheme
-	if app != nil {
-		match = overlay.MatchTheme(t, app.Theme)
-	}
-	var tok theme.Tokens
-	if match == overlay.WindowTheme {
-		tok = theme.TokensForAppearance(app)
-	} else {
-		tok = theme.TokensOf(c)
-	}
-	if match != overlay.ForeignTheme {
-		appearances = []*theme.Appearance{app}
-	}
+	tok := theme.TokensOf(c)
 
 	var anchor ui.Element
 	var available func() bool
@@ -191,7 +172,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			MinWidth(0).Padding(0).Gap(0).
 			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).
 			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		tok.ApplyFloating(panel, appearances...)
+		tok.ApplyFloating(panel)
 		if tok.Mode != theme.AppearanceBlack && (tok.HighContrast || c.Preferences().HighContrast) {
 			panel.BorderColor(tok.Border.Strong)
 		}
@@ -383,7 +364,7 @@ func renderEmptyState(c *ui.Context, s *State, tok *theme.Tokens, l Labels) {
 	}
 	ui.Column(c).FillWidth().Padding(32, 20).AlignItems(ui.Center).Gap(10).Children(func() {
 		well := ui.Box(c).Size(36, 36).Center().AccessHidden(true)
-		theme.ApplyToneSurface(well, tone, false).Radius(tok.Radius.Card).Children(func() {
+		theme.TokensOf(c).ApplyToneSurface(well, tone, false).Radius(tok.Radius.Card).Children(func() {
 			ui.Icon(c, glyph).Size(18, 18).TextColor(tone.Mark)
 		})
 		ui.Text(c, text).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Secondary).TextAlign(ui.Center)

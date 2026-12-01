@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TextPanelOptions configures a focused text-editing floating panel suitable
@@ -92,7 +93,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 		generation: state.openGeneration, epoch: state.epoch,
 	}
 	return buildPanel(c, state, o.PanelOptions, func() {
-		tok := panelTokens(c, o.Appearance)
+		tok := theme.TokensOf(c)
 		var editor ui.Element
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 			c.Key(actions.epoch)

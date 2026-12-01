@@ -281,9 +281,9 @@ func renderKeybindingsPreview(c *ui.Context, d *keybindingsDemo) {
 			Padding(6, 10).Radius(t.Radius).Background(tok.Surface.Inset).Border(1, tok.Border.Base).
 			Children(func() {
 				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
-				ui.Text(c, txt("SearchPlaceholder")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+				ui.Text(c, txt("SearchPlaceholder")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 			})
-		ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, tok.Border.Base).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Base).Border(1, tok.Border.Base).Children(func() {
 			limit := min(3, len(d.Items))
 			for idx := range limit {
 				it := d.Items[idx]
@@ -294,12 +294,12 @@ func renderKeybindingsPreview(c *ui.Context, d *keybindingsDemo) {
 				}
 				row.Children(func() {
 					ui.Row(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Text(c, it.title(locale)).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).FontWeight(500).SingleLine().Ellipsis("…")
-						ui.Box(c).Shrink(0).Padding(1, 5).Radius(theme.RadiusSmall).
+						ui.Text(c, it.title(locale)).MinWidth(0).Shrink(1).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).SingleLine().Ellipsis("…")
+						ui.Box(c).Shrink(0).Padding(1, 5).Radius(theme.TokensOf(c).Radius.Small).
 							Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).
 							Tooltip(txt("WhenLabel") + ": " + it.Scope).
 							Children(func() {
-								ui.Text(c, it.Scope).Font("monospace").FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+								ui.Text(c, it.Scope).Font("monospace").FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
 							})
 					})
 					shortcut.Keys(c, it.Chord, shortcut.KeysOptions{Platform: plat, Size: shortcut.CapSmall})
@@ -336,7 +336,7 @@ func (d *keybindingsDemo) renderSettingsHeaderAndToolbar(c *ui.Context, matchedT
 	// Section heading + live count / reset summary
 	c.Key("kb-header")
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, txt("PageHeading")).FontSize(theme.FontSection).FontWeight(600)
+		ui.Text(c, txt("PageHeading")).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			var summary string
 			if strings.TrimSpace(d.Query) != "" {
@@ -347,7 +347,7 @@ func (d *keybindingsDemo) renderSettingsHeaderAndToolbar(c *ui.Context, matchedT
 			if modifiedCount > 0 {
 				summary += " · " + fmt.Sprintf(txt("ModifiedCount"), modifiedCount)
 			}
-			ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, summary).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine()
 			if modifiedCount > 0 {
 				c.Key("reset-modified")
 				resetLabel := txt("ResetModified")
@@ -369,12 +369,12 @@ func (d *keybindingsDemo) renderSettingsHeaderAndToolbar(c *ui.Context, matchedT
 	// Top search & actions toolbar card
 	c.Key("kb-toolbar")
 	ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Gap(8).
-		Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).
+		Radius(theme.TokensOf(c).Radius.Panel).Background(t.Surface).Border(1, t.Border).
 		Children(func() {
 			renderSearchInput := func() {
 				c.Key("search-box")
 				searchFrame := ui.Row(c).MinWidth(0).Height(button.Medium.Height()).AlignItems(ui.Center).Gap(0).
-					Background(theme.PaletteFor(t).Inset).Radius(t.Radius).Border(1, t.Border)
+					Background(theme.TokensOf(c).Surface.Inset).Radius(t.Radius).Border(1, t.Border)
 				if isNarrow {
 					searchFrame.FillWidth()
 				} else {
@@ -386,7 +386,7 @@ func (d *keybindingsDemo) renderSettingsHeaderAndToolbar(c *ui.Context, matchedT
 					})
 					c.Key("field")
 					searchEditor := ui.TextInputBase(c, &d.Query).Bind(&d.searchFocus).Grow(1).MinWidth(0).Height(button.Medium.Height()-2).
-						Padding(0, 8, 0, 0).FontSize(theme.FontBody).Label(txt("SearchLabel")).
+						Padding(0, 8, 0, 0).FontSize(theme.TokensOf(c).Typography.Body).Label(txt("SearchLabel")).
 						Placeholder(txt("SearchPlaceholder")).FocusRing(false)
 					if d.Query != "" {
 						searchEditor.OnShortcut(0, ui.KeyEscape, func() { d.Query = "" })
@@ -465,11 +465,11 @@ func (d *keybindingsDemo) renderSettingsList(c *ui.Context, matchedTotal int, is
 	if matchedTotal == 0 {
 		c.Key("kb-empty")
 		ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Padding(36, 20).
-			Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).
+			Radius(theme.TokensOf(c).Radius.Panel).Background(t.Surface).Border(1, t.Border).
 			Children(func() {
 				ui.Icon(c, icons.Keyboard()).Size(24, 24).TextColor(t.TextMuted).AccessHidden(true)
-				ui.Text(c, txt("EmptyTitle")).FontSize(theme.FontBody).FontWeight(500)
-				ui.Text(c, txt("EmptyHint")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, txt("EmptyTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
+				ui.Text(c, txt("EmptyHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 				c.Key("empty-clear")
 				button.Button(c, txt("ClearSearch"), button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
@@ -500,12 +500,12 @@ func (d *keybindingsDemo) renderSettingsList(c *ui.Context, matchedTotal int, is
 			c.Key("group-" + groupID)
 			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Padding(0, padX).Children(func() {
-					ui.Text(c, keybindingGroupTitle(locale, groupID)).FontSize(theme.FontReading).FontWeight(600)
-					ui.Text(c, fmt.Sprint(len(items))).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, keybindingGroupTitle(locale, groupID)).FontSize(theme.TokensOf(c).Typography.ReadingSize).FontWeight(600)
+					ui.Text(c, fmt.Sprint(len(items))).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 				})
 
 				ui.Column(c).FillWidth().MinWidth(0).
-					Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).Clip().
+					Radius(theme.TokensOf(c).Radius.Panel).Background(t.Surface).Border(1, t.Border).Clip().
 					Children(func() {
 						for pos, item := range items {
 							d.renderKeybindingRow(c, tok, item, pos, padX, padY, rowGap, isNarrow, plat, whenChoices, bindingIndex)
@@ -558,12 +558,12 @@ func (d *keybindingsDemo) renderKeybindingRow(c *ui.Context, tok theme.Tokens, i
 
 	row.Children(func() {
 		renderTitleContent := func() {
-			ui.Text(c, itemTitle).FontSize(theme.FontBody).FontWeight(500).MinWidth(0)
+			ui.Text(c, itemTitle).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).MinWidth(0)
 			if item.Custom {
-				ui.Box(c).Shrink(0).Padding(1, 6).Radius(theme.RadiusSmall).
+				ui.Box(c).Shrink(0).Padding(1, 6).Radius(theme.TokensOf(c).Radius.Small).
 					Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).
 					Children(func() {
-						ui.Text(c, txt("CustomBadge")).FontSize(theme.FontMicro).TextColor(tok.Text.Muted).SingleLine()
+						ui.Text(c, txt("CustomBadge")).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
 					})
 			}
 		}
@@ -578,7 +578,7 @@ func (d *keybindingsDemo) renderKeybindingRow(c *ui.Context, tok theme.Tokens, i
 				OnChange: func() {
 					d.changeScope(locale, item, scope)
 				},
-			}).Font("monospace").FontSize(theme.FontMicro).Radius(theme.RadiusSmall).Tooltip(whenTip)
+			}).Font("monospace").FontSize(theme.TokensOf(c).Typography.Micro).Radius(theme.TokensOf(c).Radius.Small).Tooltip(whenTip)
 			if !sel.Hovered() && !sel.FocusWithin() {
 				sel.Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).TextColor(tok.Text.Muted)
 			} else {
@@ -666,7 +666,7 @@ func (d *keybindingsDemo) renderAddDialog(c *ui.Context, plat shortcut.Platform,
 		groupChoices := keybindingGroupOptions(locale)
 		ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, txt("FieldCommand")).FontSize(theme.FontCaption).FontWeight(500)
+				ui.Text(c, txt("FieldCommand")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500)
 				c.Key("add-title")
 				ed := input.Input(c, &d.AddTitle, input.Options{
 					Label:       txt("FieldCommand"),
@@ -685,7 +685,7 @@ func (d *keybindingsDemo) renderAddDialog(c *ui.Context, plat shortcut.Platform,
 			})
 
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, txt("FieldGroup")).FontSize(theme.FontCaption).FontWeight(500)
+				ui.Text(c, txt("FieldGroup")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500)
 				c.Key("add-group")
 				picker.Select(c, &d.AddGroup, groupChoices, picker.SelectOptions{
 					Label: txt("FieldGroup"),
@@ -693,7 +693,7 @@ func (d *keybindingsDemo) renderAddDialog(c *ui.Context, plat shortcut.Platform,
 			})
 
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, txt("WhenLabel")).FontSize(theme.FontCaption).FontWeight(500)
+				ui.Text(c, txt("WhenLabel")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500)
 				c.Key("add-scope")
 				scope := d.AddScope
 				picker.Select(c, &scope, whenChoices, picker.SelectOptions{
@@ -703,7 +703,7 @@ func (d *keybindingsDemo) renderAddDialog(c *ui.Context, plat shortcut.Platform,
 			})
 
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, txt("FieldShortcut")).FontSize(theme.FontCaption).FontWeight(500)
+				ui.Text(c, txt("FieldShortcut")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500)
 				c.Key("add-recorder")
 				shortcut.Recorder(c, &d.AddChord, &d.AddRecorder, shortcut.RecorderOptions{
 					BindingID:    "__new_custom_binding__",
@@ -722,7 +722,7 @@ func (d *keybindingsDemo) renderAddDialog(c *ui.Context, plat shortcut.Platform,
 						d.AddError = ""
 					},
 				})
-				ui.Text(c, txt("ShortcutHint")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, txt("ShortcutHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			})
 
 			addError := d.AddError
@@ -732,7 +732,7 @@ func (d *keybindingsDemo) renderAddDialog(c *ui.Context, plat shortcut.Platform,
 				addError = txt("AddErrorResolveConflict")
 			}
 			if addError != "" {
-				ui.Text(c, addError).FontSize(theme.FontCaption).TextColor(t.Danger).Role(ui.RoleAlert)
+				ui.Text(c, addError).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.Danger).Role(ui.RoleAlert)
 			}
 		})
 	}, func() {
@@ -771,12 +771,12 @@ func (d *keybindingsDemo) renderJSONDialog(c *ui.Context, modifiedCount int) {
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 			if modifiedCount == 0 {
-				ui.Text(c, txt("JSONEmptyHint")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, txt("JSONEmptyHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			}
 			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).
-				Radius(t.Radius).Background(theme.PaletteFor(t).Inset).Border(1, t.Border).
+				Radius(t.Radius).Background(theme.TokensOf(c).Surface.Inset).Border(1, t.Border).
 				Children(func() {
-					ui.Text(c, jsonText).Font("monospace").FontSize(theme.FontCaption).LineHeight(1.55)
+					ui.Text(c, jsonText).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.55)
 				})
 		})
 	}, func() {
@@ -846,7 +846,7 @@ func (s *State) keybindingsSections() []documentSection {
 			if d.LastChange != "" {
 				msg := d.LastChange
 				feedback = func() {
-					ui.Text(c, msg).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 			}
 			s.documentExample(c, documentExampleOptions{
@@ -872,7 +872,7 @@ func (s *State) keybindingsSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: keybindingsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, keybindingsCopy(c.Locale(), "ContractBody")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, keybindingsCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

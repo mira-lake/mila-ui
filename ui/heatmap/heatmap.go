@@ -495,7 +495,7 @@ func (motion *heatmapMotion) renderReadout(c *ui.Context, ownerID uint64, snapsh
 		ownerKey := heatmapReadoutKey{id: ownerID, state: motion.owner, reduced: reduced}
 		layer := overlay.Owner(c, ownerKey)
 		layer.Children(func() {
-			readout := ui.Text(c.Key("readout"), day.Label).Role(ui.RoleTooltip).Width(tooltipWidth).MinWidth(0).MaxLines(2).FontSize(tok.Typography.Caption).TextColor(t.Text).Background(theme.OverlaySurfaceColor(t)).Padding(theme.SpaceInline, theme.SpaceControl).Radius(tok.Radius.Control).Border(1, t.Border).PassThrough()
+			readout := ui.Text(c.Key("readout"), day.Label).Role(ui.RoleTooltip).Width(tooltipWidth).MinWidth(0).MaxLines(2).FontSize(tok.Typography.Caption).TextColor(t.Text).Background(theme.TokensFor(t).Surface.Overlay).Padding(theme.SpaceInline, theme.SpaceControl).Radius(tok.Radius.Control).Border(1, t.Border).PassThrough()
 			readout.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 18+2*theme.SpaceInline, 0)
 			if !reduced {
 				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: theme.DurationNormal}})

@@ -150,7 +150,7 @@ func (s *State) resizableSections(index int) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: layoutCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, layoutCopy(c.Locale(), "SplitContract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, layoutCopy(c.Locale(), "SplitContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

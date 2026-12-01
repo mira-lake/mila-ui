@@ -227,17 +227,17 @@ func floatingPanelIndex(id string) int {
 	return -1
 }
 
-func renderFloatingPanel(c *ui.Context, index int, d *floatingPanelDemo, preview bool, appearance *theme.Appearance) {
+func renderFloatingPanel(c *ui.Context, index int, d *floatingPanelDemo, preview bool) {
 	locale := c.Locale()
 	d.ensure(locale)
 
 	switch index {
 	case 0:
-		renderFloatingRename(c, d, preview, appearance)
+		renderFloatingRename(c, d, preview)
 	case 1:
-		renderFloatingNote(c, d, preview, appearance)
+		renderFloatingNote(c, d, preview)
 	case 2:
-		renderFloatingForm(c, d, preview, appearance)
+		renderFloatingForm(c, d, preview)
 	}
 }
 
@@ -249,7 +249,7 @@ func floatingPanelBadge(c *ui.Context, fill ui.Color) ui.Element {
 	return badge.Background(fill)
 }
 
-func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, appearance *theme.Appearance) {
+func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool) {
 	locale := c.Locale()
 	t := c.Theme()
 	now := c.Now()
@@ -302,12 +302,12 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 	}
 
 	ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).
-		Padding(10).Gap(6).Radius(theme.RadiusPanel).
+		Padding(10).Gap(6).Radius(theme.TokensOf(c).Radius.Panel).
 		Background(t.Surface).Border(1, t.Border).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Padding(0, 4, 4, 4).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).MinWidth(0).Children(func() {
 				ui.Icon(c, icons.Must("folder")).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
-				ui.Text(c, "Atlas Workspace").FontSize(theme.FontCaption).FontWeight(600).SingleLine().MinWidth(0)
+				ui.Text(c, "Atlas Workspace").FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).SingleLine().MinWidth(0)
 			})
 			floatingPanelBadge(c, t.Text.Alpha(0.06)).Children(func() {
 				ui.Text(c, d.ProjectPrefix).FontSize(11).TextColor(t.TextMuted).SingleLine()
@@ -339,7 +339,7 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 					dotColor = t.Success
 				}
 				ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(dotColor).AccessHidden(true)
-				ui.Text(c, item.Title).Grow(1).MinWidth(0).FontSize(theme.FontBody).SingleLine()
+				ui.Text(c, item.Title).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).SingleLine()
 				c.Key("rename-btn")
 				button.IconButton(c, floatingPanelCopy(locale, "RenameAction")+": "+item.Title, icons.Pencil(), button.Style{
 					Variant:      button.Quiet,
@@ -369,7 +369,7 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 			Placement:    floatingPanelPlacement(d.Placement),
 			Backdrop:     floatingPanelBackdrop(d.Backdrop),
 			ReduceMotion: d.ReduceMotion,
-			Appearance:   appearance,
+
 			OnClose: func() {
 				d.AIBusy = false
 				d.AIDue = time.Time{}
@@ -451,7 +451,7 @@ func renderFloatingRename(c *ui.Context, d *floatingPanelDemo, preview bool, app
 	})
 }
 
-func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool, appearance *theme.Appearance) {
+func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool) {
 	locale := c.Locale()
 	t := c.Theme()
 
@@ -470,7 +470,7 @@ func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 				},
 			})
 			ui.Text(c, fmt.Sprintf("%d %s", len(d.Notes), floatingPanelCopy(locale, "NoteCountUnit"))).
-				FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+				FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine()
 		})
 
 		limit := len(d.Notes)
@@ -482,7 +482,7 @@ func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 			ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).Gap(8).AlignItems(ui.Start).
 				Radius(8).Background(t.Surface).Border(1, t.Border).Children(func() {
 				ui.Box(c).Size(6, 6).Shrink(0).Margin(6, 0, 0, 0).Radius(3).Background(t.Accent.Alpha(0.7)).AccessHidden(true)
-				ui.Text(c, d.Notes[i]).Grow(1).MinWidth(0).FontSize(theme.FontBody).LineHeight(1.45)
+				ui.Text(c, d.Notes[i]).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.45)
 			})
 		}
 	})
@@ -496,7 +496,6 @@ func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 			Placement:    floatingPanelPlacement(d.Placement),
 			Backdrop:     floatingPanelBackdrop(d.Backdrop),
 			ReduceMotion: d.ReduceMotion,
-			Appearance:   appearance,
 		},
 		Label:            floatingPanelCopy(locale, "NoteFieldLabel"),
 		Placeholder:      floatingPanelCopy(locale, "NotePlaceholder"),
@@ -531,7 +530,7 @@ func renderFloatingNote(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 	})
 }
 
-func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appearance *theme.Appearance) {
+func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool) {
 	locale := c.Locale()
 	t := c.Theme()
 
@@ -544,12 +543,12 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 	}
 
 	ui.Column(c).FillWidth().MaxWidth(400).MinWidth(0).
-		Padding(12, 14).Gap(8).Radius(theme.RadiusPanel).
+		Padding(12, 14).Gap(8).Radius(theme.TokensOf(c).Radius.Panel).
 		Background(t.Surface).Border(1, t.Border).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(8).MinWidth(0).Children(func() {
-					ui.Text(c, d.ProjectName).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
+					ui.Text(c, d.ProjectName).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).SingleLine().MinWidth(0)
 					if d.ProjectTag != "" {
 						floatingPanelBadge(c, t.Accent.Alpha(0.12)).Children(func() {
 							ink := t.Accent
@@ -561,7 +560,7 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 					}
 				})
 				if !preview {
-					ui.Text(c, d.ProjectSummary).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.45)
+					ui.Text(c, d.ProjectSummary).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).LineHeight(1.45)
 				}
 			})
 			c.Key("form-trigger")
@@ -600,7 +599,6 @@ func renderFloatingForm(c *ui.Context, d *floatingPanelDemo, preview bool, appea
 		Backdrop:        floatingPanelBackdrop(d.Backdrop),
 		ShowCloseButton: true,
 		ReduceMotion:    d.ReduceMotion,
-		Appearance:      appearance,
 	}, func() {
 		renderCompactField(c, "field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), &d.DraftName, d.FormError, false, func() {
 			d.FormError = ""
@@ -625,7 +623,7 @@ func renderCompactField(c *ui.Context, key, label, placeholder string, value *st
 	c.Key(key)
 	var inp ui.Element
 	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted)
+		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(t.TextMuted)
 		restBorder := t.Border
 		highContrast := t.FocusRingWidth >= 3 || c.Preferences().HighContrast
 		if theme.ModeOf(t) != theme.AppearanceBlack && !highContrast {
@@ -634,21 +632,21 @@ func renderCompactField(c *ui.Context, key, label, placeholder string, value *st
 		if multiline {
 			inp = ui.TextAreaBase(c, value).Lines(2, 3).
 				FillWidth().MinWidth(0).Padding(7, 11).
-				FontSize(theme.FontBody).LineHeight(1.45).Label(label).Placeholder(placeholder).
-				Radius(8).Background(theme.PaletteFor(t).Inset).Border(1, restBorder).
+				FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.45).Label(label).Placeholder(placeholder).
+				Radius(8).Background(theme.TokensOf(c).Surface.Inset).Border(1, restBorder).
 				FocusRing(false)
 		} else {
 			inp = ui.TextInputBase(c, value).
 				FillWidth().MinWidth(0).MinHeight(36).Padding(7, 11).
-				FontSize(theme.FontBody).Label(label).Placeholder(placeholder).
-				Radius(8).Background(theme.PaletteFor(t).Inset).Border(1, restBorder).
+				FontSize(theme.TokensOf(c).Typography.Body).Label(label).Placeholder(placeholder).
+				Radius(8).Background(theme.TokensOf(c).Surface.Inset).Border(1, restBorder).
 				FocusRing(false)
 		}
 		if validationMessage != "" {
 			var message ui.Element
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
 				ui.Icon(c, icons.AlertCircle()).Size(13, 13).Shrink(0).TextColor(t.Danger).AccessHidden(true)
-				message = ui.Text(c, validationMessage).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.Danger).LineHeight(1.4).Role(ui.RoleAlert)
+				message = ui.Text(c, validationMessage).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.Danger).LineHeight(1.4).Role(ui.RoleAlert)
 			})
 			inp.BorderColor(t.Danger).Invalid(true).ErrorMessage(message)
 		} else if inp.Focused() {
@@ -678,7 +676,7 @@ func floatingPanelSettings(c *ui.Context, d *floatingPanelDemo) {
 	locale := c.Locale()
 	ui.Row(c).Wrap().Gap(12).AlignItems(ui.End).Children(func() {
 		ui.Column(c).Gap(5).MinWidth(0).Children(func() {
-			ui.Text(c, floatingPanelCopy(locale, "PlacementLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, floatingPanelCopy(locale, "PlacementLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			segmented.Segmented(c, &d.Placement, []segmented.SegmentOption{
 				{ID: "auto", Label: floatingPanelCopy(locale, "PlacementAuto")},
 				{ID: "right", Label: floatingPanelCopy(locale, "PlacementRight")},
@@ -686,7 +684,7 @@ func floatingPanelSettings(c *ui.Context, d *floatingPanelDemo) {
 			}, segmented.Options{Label: floatingPanelCopy(locale, "PlacementLabel"), Size: button.Small})
 		})
 		ui.Column(c).Gap(5).MinWidth(0).Children(func() {
-			ui.Text(c, floatingPanelCopy(locale, "BackdropLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, floatingPanelCopy(locale, "BackdropLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			segmented.Segmented(c, &d.Backdrop, []segmented.SegmentOption{
 				{ID: "scrim", Label: floatingPanelCopy(locale, "BackdropScrim")},
 				{ID: "none", Label: floatingPanelCopy(locale, "BackdropNone")},
@@ -813,7 +811,7 @@ func (s *State) floatingPanelSections(index int) []documentSection {
 					ID:       floatingPanelIDs[index],
 					Label:    floatingPanelCopy(locale, fmt.Sprintf("Title%d", index)),
 					Code:     floatingPanelCode(index, locale, d),
-					Preview:  func() { renderFloatingPanel(c, index, d, false, s.Appearance) },
+					Preview:  func() { renderFloatingPanel(c, index, d, false) },
 					Settings: func() { floatingPanelSettings(c, d) },
 				})
 			},
@@ -822,7 +820,7 @@ func (s *State) floatingPanelSections(index int) []documentSection {
 			ID:    "contract",
 			Title: floatingPanelCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, floatingPanelCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, floatingPanelCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -849,7 +847,7 @@ func floatingPanelCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.floatingPanelSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

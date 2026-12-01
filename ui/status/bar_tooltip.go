@@ -83,20 +83,9 @@ func barSegmentLabel(c *ui.Context, seg BarSegment, index int) string {
 	return i18n.Text(c, "statusBarSegmentFallback", map[string]any{"index": index + 1})
 }
 
-func barMatchedAppearance(c *ui.Context, a *theme.Appearance) *theme.Appearance {
-	if a == nil {
-		return nil
-	}
-	if overlay.MatchTheme(c.Theme(), a.Theme) == overlay.ForeignTheme {
-		return nil
-	}
-	return a
-}
-
 func (s *barTooltipState) render(
 	c *ui.Context,
 	tok theme.Tokens,
-	appearance *theme.Appearance,
 	ownerID uint64,
 	plot ui.Element,
 	geom barGeometry,
@@ -191,11 +180,7 @@ func (s *barTooltipState) render(
 			panel := ui.Column(c).Role(ui.RoleTooltip).PassThrough().
 				MinWidth(136).MaxWidth(260).
 				Padding(theme.SpaceTight, theme.SpaceControl).Gap(theme.SpaceMicro)
-			if app := barMatchedAppearance(c, appearance); app != nil {
-				tok.ApplyFloating(panel, app)
-			} else {
-				tok.ApplyFloating(panel)
-			}
+			tok.ApplyFloating(panel)
 			panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).
 				AttachEdgeMargin(theme.SpaceTight).
 				Margin(0, 0, theme.SpaceInline, 0)

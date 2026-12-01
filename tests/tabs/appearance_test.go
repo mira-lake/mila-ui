@@ -22,10 +22,10 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 			for _, variant := range variants {
 				t.Run(fmt.Sprintf("%v/highContrast=%t/%s", mode, highContrast, variant.name), func(t *testing.T) {
 					appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-					tok := theme.TokensForAppearance(appearance)
+					tok := appearance.Tokens()
 					host := tok.Surface.Canvas
 					if mode == theme.AppearanceBlack {
-						host = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Surface.Base
+						host = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 					}
 					selected := "first"
 					tt := ui.NewTester(func(c *ui.Context) {

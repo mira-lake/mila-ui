@@ -265,7 +265,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 		history := func(index int, name, summary string, icon *ui.SVG, catID string, elapsed time.Duration, detail string) {
 			card.ToolCall(c.Key(summary), &d.history[index].open, card.ToolCallOptions{
 				Style:     prefs.selectedCardStyle(),
-				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, IconColor: prefs.colorForCategory(t, catID), Succeeded: true, Status: text("callDone"), Elapsed: toolCallElapsed(elapsed),
+				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, IconColor: prefs.colorForCategory(c, catID), Succeeded: true, Status: text("callDone"), Elapsed: toolCallElapsed(elapsed),
 				Detail: func() {
 					var language string
 					if name == "callCommand" {
@@ -286,7 +286,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 			}
 			card.ToolCall(c.Key(fmt.Sprintf("plan-%d", index)), &d.planOpen[index], card.ToolCallOptions{
 				Style:     prefs.selectedCardStyle(),
-				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), IconColor: prefs.colorForCategory(t, "plan"), Summary: steps.summary(c.Locale(), previous),
+				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), IconColor: prefs.colorForCategory(c, "plan"), Summary: steps.summary(c.Locale(), previous),
 				Status: text("callPlanRecorded"), Succeeded: true, ResultMark: toolCallPlanMark(c, steps.completed(), len(steps)),
 				Detail: func() { steps.render(c) },
 			})
@@ -309,7 +309,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 				duration = 12 * time.Second
 			}
 			running := !record.started.IsZero() && elapsed < duration
-			o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), IconColor: prefs.colorForCategory(t, "command"), BusyIconAccent: prefs.busyIconAccentEnabled(), Status: text("callDone"), Elapsed: toolCallElapsed(duration)}
+			o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), IconColor: prefs.colorForCategory(c, "command"), BusyIconAccent: prefs.busyIconAccentEnabled(), Status: text("callDone"), Elapsed: toolCallElapsed(duration)}
 			preface, result := "callCheckIntro", "callCheckOutput"
 			switch record.kind {
 			case callFail:
@@ -317,7 +317,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 				o.Status, o.Failed = text("callError"), true
 			case callWrite:
 				result = "callWriteOutput"
-				o.Name, o.Icon, o.IconColor, o.Summary = text("callWriteName"), icons.FilePenLine(), prefs.colorForCategory(t, "edit"), "notes/review.md"
+				o.Name, o.Icon, o.IconColor, o.Summary = text("callWriteName"), icons.FilePenLine(), prefs.colorForCategory(c, "edit"), "notes/review.md"
 			}
 			if running {
 				o.Busy, o.Failed, o.Status, o.Elapsed = true, false, text("callBusy"), toolCallElapsed(elapsed)
@@ -400,7 +400,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context, active bool) {
 						outcome = "denied"
 					}
 					options := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
-						Icon: icons.Shield(), IconColor: prefs.colorForCategory(t, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Status: text(label), CompactStatus: toolCallCompactStatus(c.Locale(), label),
+						Icon: icons.Shield(), IconColor: prefs.colorForCategory(c, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Status: text(label), CompactStatus: toolCallCompactStatus(c.Locale(), label),
 						Detail: func() {
 							proposal := permissionProposal{
 								description: text("callWriteContent"), targetLabel: text("callApprovalFile"), target: "notes/review.md",

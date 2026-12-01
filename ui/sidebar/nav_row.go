@@ -120,7 +120,8 @@ func renderNavigationBadges(c *ui.Context, n *SidebarNode, tok *theme.Tokens, se
 		ui.Text(c, n.Badge).FontSize(11.5).FontFeatures("tnum").TextColor(badgeColor).Shrink(0).AccessHidden(true)
 	}
 	if n.Status != "" {
-		statusText, statusBg := tok.Accent.Blue.Text, tok.Accent.Blue.Surface
+		tone := tok.TintTone(tok.Accent.Blue, theme.Tint{})
+		statusText, statusBg := tone.Text, tone.Surface
 		if black {
 			statusText = tok.Text.Secondary
 			statusBg = tok.Surface.Canvas

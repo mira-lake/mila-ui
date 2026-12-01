@@ -77,7 +77,7 @@ func pageTransitionOptions(d *pageTransitionDemo) pagetransition.Options {
 
 func pageTransitionLabel(c *ui.Context, label string, control func()) {
 	ui.Column(c).Gap(5).MinWidth(0).Children(func() {
-		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		control()
 	})
 }
@@ -259,7 +259,7 @@ func renderPageTransition(c *ui.Context, d *pageTransitionDemo, preview bool) {
 			pageTransitionSettings(c, d)
 		}
 		t := c.Theme()
-		ui.Column(c).FillWidth().Border(1, t.Border).Radius(theme.RadiusPanel).Clip().Children(func() {
+		ui.Column(c).FillWidth().Border(1, t.Border).Radius(theme.TokensOf(c).Radius.Panel).Clip().Children(func() {
 			ui.Row(c).FillWidth().Padding(6, 10).Background(t.Background).Children(func() {
 				pageTransitionNavigation(c, d)
 			})
@@ -308,7 +308,7 @@ func (s *State) pageTransitionSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: pageTransitionCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, pageTransitionCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, pageTransitionCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -327,7 +327,7 @@ func pageTransitionCatalogEntry() CatalogEntry {
 			for _, section := range s.pageTransitionSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

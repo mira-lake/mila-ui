@@ -224,9 +224,9 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 	hc.Theme.FocusRingWidth = 1
 	open := true
 	ttHC := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(hc.Theme)
+		theme.Adopt(c, hc)
 		ui.Box(c).Fill().Background(hc.Theme.Background)
-		surface.Dialog(c, &open, surface.DialogOptions{Title: "HC Dialog", Appearance: hc}, func() {
+		surface.Dialog(c, &open, surface.DialogOptions{Title: "HC Dialog"}, func() {
 			ui.Text(c, "Body")
 		}, nil, nil)
 	}, 520, 360)
@@ -249,14 +249,14 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 			dlg.Bounds.Y, imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)), imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)+1), wantEdge)
 	}
 
-	// Translucent OverlayOpacity values must produce visibly distinct surfaces.
-	sampleSurface := func(opacity float32) color.RGBA {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, OverlayOpacity: opacity})
+	// Translucent PanelMaterial values must produce visibly distinct surfaces.
+	sampleSurface := func(material theme.PanelMaterial) color.RGBA {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, PanelMaterial: material})
 		shown := true
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Box(c).Fill().Background(ui.RGB(20, 80, 180))
-			surface.Dialog(c, &shown, surface.DialogOptions{Title: "Glass", Appearance: app}, func() {
+			surface.Dialog(c, &shown, surface.DialogOptions{Title: "Glass"}, func() {
 				ui.Box(c).Size(120, 80)
 			}, nil, nil)
 		}, 520, 360)
@@ -266,8 +266,8 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 		}
 		return tt.Image().RGBAAt(int(panel.Bounds.X+panel.Bounds.W/2), int(panel.Bounds.Y+panel.Bounds.H-20))
 	}
-	if low, high := sampleSurface(0.5), sampleSurface(0.9); low == high {
-		t.Fatalf("translucent dialog ignored OverlayOpacity: 0.5=%v 0.9=%v", low, high)
+	if low, high := sampleSurface(theme.PanelTranslucent), sampleSurface(theme.PanelSolid); low == high {
+		t.Fatalf("translucent dialog ignored PanelMaterial: theme.PanelTranslucent=%v 0.9=%v", low, high)
 	}
 
 	// Scrolling with nil scroll state keeps body geometry unchanged (paint-only divider).

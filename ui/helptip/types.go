@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Variant selects the semantic trigger glyph and default accessible label.
@@ -166,7 +165,6 @@ type Options struct {
 	// Scope optionally coordinates [TriggerHover] previews across sibling
 	// triggers for shared warm handoff and single-open exclusion.
 	Scope        *hovercard.Scope
-	Appearance   *theme.Appearance
 	Disabled     bool
 	ReduceMotion bool
 	// OnOpenChange reports user- or component-initiated open-state transitions

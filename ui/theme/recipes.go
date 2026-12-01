@@ -42,11 +42,6 @@ func (tok Tokens) ApplyPanel(el ui.Element) ui.Element {
 	return el.Background(tok.Surface.Base).Border(BorderWidthBase, border).Radius(tok.Radius.Card)
 }
 
-// ApplyPanel is the theme-resolved shorthand for TokensFor(t).ApplyPanel(el).
-func ApplyPanel(el ui.Element, t *ui.Theme) ui.Element {
-	return TokensFor(t).ApplyPanel(el)
-}
-
 // ApplyInset styles el as a recessed decorative well or code cavity using
 // Surface.Inset and a quiet perimeter border. For interactive inputs whose
 // border is the sole visible boundary, use ApplyControl instead.
@@ -58,11 +53,6 @@ func (tok Tokens) ApplyInset(el ui.Element) ui.Element {
 	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, border).Radius(tok.Radius.Control)
 }
 
-// ApplyInset is the theme-resolved shorthand for TokensFor(t).ApplyInset(el).
-func ApplyInset(el ui.Element, t *ui.Theme) ui.Element {
-	return TokensFor(t).ApplyInset(el)
-}
-
 // ApplyControl styles el as an interactive input, field, or control container
 // whose border serves as its primary visual boundary. It uses Border.Control
 // (WCAG 1.4.11 >= 3.0:1 against Canvas, Base, and Inset across all appearances).
@@ -70,26 +60,14 @@ func (tok Tokens) ApplyControl(el ui.Element) ui.Element {
 	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, tok.Border.Control).Radius(tok.Radius.Control)
 }
 
-// ApplyControl is the theme-resolved shorthand for TokensFor(t).ApplyControl(el).
-func ApplyControl(el ui.Element, t *ui.Theme) ui.Element {
-	return TokensFor(t).ApplyControl(el)
-}
-
 // ApplyFloating styles el as a floating popover, menu or dialog surface.
 //
 // Elevation (Light dual-layer shadows, Dark 1-DIP top inner highlight +
 // directional shadow, and OLED NoShadow) is delegated to ApplyFloatingElevation.
 // In OLED Pure Black, resting floating panels always render opaque #000000 with
-// dark-gray perimeter hairline and white corner brackets, even if OverlayOpacity
-// is configured below 1.0.
-//
-// In Moon Light and Moon Dark, optional Appearance overlay opacity uses a
-// ReduceTransparency-aware frosted material when translucent and an opaque
-// Surface.Overlay background otherwise. Only the first appearance is consulted.
-// A missing or nil first appearance uses the token overlay. Otherwise its overlay
-// is used even if its mode differs from the tokens, so pass the window’s appearance.
-func (tok Tokens) ApplyFloating(el ui.Element, appearances ...*Appearance) ui.Element {
-	styled := tok.ApplyFloatingMaterial(el, appearances...)
+// dark-gray perimeter hairline and white corner brackets. Other modes follow PanelMaterial.
+func (tok Tokens) ApplyFloating(el ui.Element) ui.Element {
+	styled := tok.ApplyFloatingMaterial(el)
 	if tok.Mode == AppearanceBlack {
 		spec := tok.OLEDCornerSpec(true, CornerBracketRest)
 		return ApplyCornerBrackets(styled, tok.Radius.Panel, spec)
@@ -101,8 +79,8 @@ func (tok Tokens) ApplyFloating(el ui.Element, appearances ...*Appearance) ui.El
 // the caller's border and corner geometry. Translucent Light and Dark fills
 // use a ReduceTransparency-aware blur. OLED Black uses opaque #000000 and
 // clears stale shadows.
-func (tok Tokens) ApplyFloatingMaterial(el ui.Element, appearances ...*Appearance) ui.Element {
-	tok.ApplyFloatingFill(el, OverlayColor(tok.Surface.Overlay, appearances))
+func (tok Tokens) ApplyFloatingMaterial(el ui.Element) ui.Element {
+	tok.ApplyFloatingFill(el, tok.Surface.Overlay)
 	return tok.ApplyFloatingElevation(el)
 }
 
@@ -112,9 +90,6 @@ func (tok Tokens) ApplyFloatingMaterial(el ui.Element, appearances ...*Appearanc
 func (tok Tokens) ApplyFloatingFill(el ui.Element, bg ui.Color) ui.Element {
 	if tok.Mode == AppearanceBlack {
 		bg = rgb000000
-	}
-	if tok.ReduceTransparency {
-		bg.A = 255
 	}
 	if bg.A < 255 {
 		return el.Material(floatingBlurMaterial{radius: 12, tint: bg})
@@ -143,12 +118,6 @@ func (tok Tokens) ApplyFloatingElevation(el ui.Element) ui.Element {
 			Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, .04)).
 			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, .09))
 	}
-}
-
-// ApplyFloatingElevation is the theme-resolved shorthand for
-// TokensFor(t).ApplyFloatingElevation.
-func ApplyFloatingElevation(el ui.Element, t *ui.Theme) ui.Element {
-	return TokensFor(t).ApplyFloatingElevation(el)
 }
 
 func (tok Tokens) iconWellSurface(tint ui.Color) (bg, border, opaque, overlayRef ui.Color) {
@@ -211,59 +180,6 @@ func (tok Tokens) IconWellGlyph(tint ui.Color) ui.Color {
 	return adjustContrast(opaque, wellSurface, target, tok.Mode != AppearanceLight)
 }
 
-// ApplyIconWell is the theme-resolved shorthand for TokensFor(t).ApplyIconWell.
-func ApplyIconWell(el ui.Element, t *ui.Theme, tint ui.Color) ui.Element {
-	return TokensFor(t).ApplyIconWell(el, tint)
-}
-
-// IconWellGlyph is the theme-resolved shorthand for TokensFor(t).IconWellGlyph.
-func IconWellGlyph(t *ui.Theme, tint ui.Color) ui.Color {
-	return TokensFor(t).IconWellGlyph(tint)
-}
-
-// ApplyFloating styles el as a floating surface for t. Only the first
-// appearance is considered. A non-nil Theme matching t supplies the tokens
-// and overlay. A nil Theme supplies only the overlay. A missing, nil or
-// mismatched appearance uses the window's defaults from [TokensFor].
-func ApplyFloating(el ui.Element, t *ui.Theme, appearances ...*Appearance) ui.Element {
-	tok, accepted := resolveFloating(t, appearances)
-	return tok.ApplyFloating(el, accepted...)
-}
-
-// ApplyFloatingMaterial applies the floating fill and shadow for t, preserving
-// the caller's border and corner geometry. It accepts the first appearance
-// under the same theme-matching rules as [ApplyFloating].
-func ApplyFloatingMaterial(el ui.Element, t *ui.Theme, appearances ...*Appearance) ui.Element {
-	tok, accepted := resolveFloating(t, appearances)
-	return tok.ApplyFloatingMaterial(el, accepted...)
-}
-
-func resolveFloating(t *ui.Theme, appearances []*Appearance) (Tokens, []*Appearance) {
-	if len(appearances) > 0 && appearances[0] != nil {
-		switch app := appearances[0]; app.Theme {
-		case nil:
-			return TokensFor(t), appearances[:1]
-		case t:
-			return TokensForAppearance(app), appearances[:1]
-		}
-	}
-	return TokensFor(t), nil
-}
-
-// ApplyToneSurface styles el with a coordinated resting semantic Tone face and
-// border. When solid is true it uses the high-emphasis Fill; otherwise it uses
-// the quiet Surface + Border pairing.
-func ApplyToneSurface(el ui.Element, tone Tone, solid bool) ui.Element {
-	return ApplyToneInteractive(el, tone, solid, false, false)
-}
-
-// ApplyToneInteractive styles el with a coordinated semantic Tone across resting,
-// hovered, and pressed states for both quiet (Surface/SurfaceHover/SurfacePressed)
-// and solid (Fill/FillHover/FillPressed) emphasis levels.
-func ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered, pressed bool) ui.Element {
-	return (Tokens{Radius: RadiusTokensFor(RadiusCompact)}).ApplyToneInteractive(el, tone, solid, hovered, pressed)
-}
-
 // ApplyToneSurface applies a resting semantic face with the current small radius.
 func (tok Tokens) ApplyToneSurface(el ui.Element, tone Tone, solid bool) ui.Element {
 	return tok.ApplyToneInteractive(el, tone, solid, false, false)
@@ -305,11 +221,6 @@ func (tok Tokens) ConfigureFocusRing(el ui.Element, invalid bool) ui.Element {
 		ring = tok.Focus.InvalidRing
 	}
 	return el.FocusRing(true).FocusRingColor(ring).FocusRingOffset(tok.Focus.Offset)
-}
-
-// ConfigureFocusRing is the theme-resolved shorthand for TokensFor(t).ConfigureFocusRing.
-func ConfigureFocusRing(el ui.Element, t *ui.Theme, invalid bool) ui.Element {
-	return TokensFor(t).ConfigureFocusRing(el, invalid)
 }
 
 // ApplyFocusRing paints an outer keyboard focus or invalid-field ring around el
@@ -373,11 +284,6 @@ func paintFocusRing(p *ui.Painter, r ui.Rect, radius, width, offset float32, rin
 		p.Stroke(haloRect, halo, ringRadius+haloWidth, haloWidth)
 	}
 	p.Stroke(outer, ring, ringRadius, width)
-}
-
-// ApplyFocusRing is the theme-resolved shorthand for TokensFor(t).ApplyFocusRing.
-func ApplyFocusRing(el ui.Element, t *ui.Theme, invalid bool) ui.Element {
-	return TokensFor(t).ApplyFocusRing(el, invalid)
 }
 
 // InteractiveSurface returns the fill for a selectable row. A press takes
@@ -445,20 +351,8 @@ func (tok Tokens) applyInteractive(el ui.Element, selected, hovered, pressed boo
 	return el
 }
 
-// ApplyInteractive is the theme-resolved shorthand for [Tokens.ApplyInteractive].
-// Its selection mark is on the left. Use [Tokens.ApplyInteractiveIn] in
-// bidirectional layouts.
-func ApplyInteractive(el ui.Element, t *ui.Theme, selected, hovered, pressed bool) ui.Element {
-	return TokensFor(t).ApplyInteractive(el, selected, hovered, pressed)
-}
-
 // ApplyDisabled styles an unavailable control container using the dedicated
 // Disabled surface and border tokens across all three appearances.
 func (tok Tokens) ApplyDisabled(el ui.Element) ui.Element {
 	return el.Background(tok.Disabled.Surface).Border(BorderWidthBase, tok.Disabled.Border).Radius(tok.Radius.Control)
-}
-
-// ApplyDisabled is the theme-resolved shorthand for TokensFor(t).ApplyDisabled.
-func ApplyDisabled(el ui.Element, t *ui.Theme) ui.Element {
-	return TokensFor(t).ApplyDisabled(el)
 }

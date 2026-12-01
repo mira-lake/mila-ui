@@ -29,16 +29,16 @@ type conditionIssue struct {
 
 // Keep existing catalog keys fixed when editing the English validation text.
 var (
-	issueConditionID         = &conditionIssue{"Condition ID is missing or duplicated", "filterCondition ID is missing or duplicated"}
-	issueDuplicateField      = &conditionIssue{"Multiple conditions for one field", "filterMultiple conditions for one field"}
-	issueUnavailableField    = &conditionIssue{"Field unavailable", "filterField unavailable"}
-	issueUnavailableOperator = &conditionIssue{"Choose an available operator", "filterChoose an available operator"}
-	issueUnaryValue          = &conditionIssue{"This operator takes no value", "filterThis operator takes no value"}
-	issueMissingText         = &conditionIssue{"Enter a value", "filterEnter a value"}
-	issueInvalidDate         = &conditionIssue{"Use YYYY-MM-DD", "filterUse YYYY-MM-DD"}
-	issueMissingChoice       = &conditionIssue{"Choose a value", "filterChoose a value"}
-	issueUnavailableValue    = &conditionIssue{"Value unavailable", "filterValue unavailable"}
-	issueUnsupportedKind     = &conditionIssue{"Value editor unavailable", "filterValue editor unavailable"}
+	issueConditionID         = &conditionIssue{"Condition ID is missing or duplicated", "filterConditionIDIsMissingOrDuplicated"}
+	issueDuplicateField      = &conditionIssue{"Multiple conditions for one field", "filterMultipleConditionsForOneField"}
+	issueUnavailableField    = &conditionIssue{"Field unavailable", "filterFieldUnavailable"}
+	issueUnavailableOperator = &conditionIssue{"Choose an available operator", "filterChooseAnAvailableOperator"}
+	issueUnaryValue          = &conditionIssue{"This operator takes no value", "filterThisOperatorTakesNoValue"}
+	issueMissingText         = &conditionIssue{"Enter a value", "filterEnterAValue"}
+	issueInvalidDate         = &conditionIssue{"Use YYYY-MM-DD", "filterUseDateFormat"}
+	issueMissingChoice       = &conditionIssue{"Choose a value", "filterChooseAValue"}
+	issueUnavailableValue    = &conditionIssue{"Value unavailable", "filterValueUnavailable"}
+	issueUnsupportedKind     = &conditionIssue{"Value editor unavailable", "filterValueEditorUnavailable"}
 )
 
 func validateConditions(fields []Field, conditions []Condition, report func(int, *conditionIssue)) {

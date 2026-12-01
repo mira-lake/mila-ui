@@ -54,7 +54,7 @@ func buttonCatalogEntry(index int, id, name, purpose string) CatalogEntry {
 			for _, section := range s.buttonSections(id) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}
@@ -67,7 +67,7 @@ func (s *State) buttonSpecimen(id, title, description, snippet string, preview f
 	return documentSection{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
 		d := buttonExampleState(&s.ButtonFamily.Examples, id)
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, description).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
+			ui.Text(c, description).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
 		}
 		o := documentExampleOptions{ID: id, Label: title, Code: snippet, Preview: func() {
 			uibutton.ActionGroup(c).Gap(12).Children(func() { preview(c, d) })
@@ -86,7 +86,7 @@ func (s *State) buttonSpecimen(id, title, description, snippet string, preview f
 				if d.LastActionKey != "" {
 					args = map[string]any{"action": galleryText(c.Locale(), d.LastActionKey)}
 				}
-				ui.Text(c, galleryText(c.Locale(), d.Last, args)).Role(ui.RoleStatus).FontSize(theme.FontBody).LineHeight(1.5)
+				ui.Text(c, galleryText(c.Locale(), d.Last, args)).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5)
 			}
 		}
 		s.documentExample(c, o)
@@ -165,7 +165,7 @@ func (s *State) buttonSections(kind string) []documentSection {
 				action, menu := uibutton.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonSections41"), galleryText(c.Locale(), "buttonSections42"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Download()})
 				action.OnClick(func() { d.Last, d.LastActionKey = "buttonSections43", "" })
 				menu.Popup(func(panel ui.Element) {
-					uimenu.StyleMenuPanel(c, panel, s.Appearance).AttachTo(menu.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+					uimenu.StyleMenuPanel(c, panel).AttachTo(menu.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 					for i, key := range []string{"buttonSections44", "buttonSections45"} {
 						label := galleryText(c.Locale(), key)
 						c.Key(i)
@@ -197,7 +197,7 @@ func (s *State) buttonSections(kind string) []documentSection {
 		}
 	}
 	sections = append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "buttonSections60"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, buttonContract(kind, c.Locale())).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, buttonContract(kind, c.Locale())).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}})
 	sections = append(sections, documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 		rows := buttonAPI(kind, c.Locale())
@@ -208,7 +208,7 @@ func (s *State) buttonSections(kind string) []documentSection {
 			}
 			item.Children(func() {
 				ui.Text(c, row[0]).Font("monospace").FontSize(13).Selectable()
-				ui.Text(c, row[1]).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
+				ui.Text(c, row[1]).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			})
 		}
 	}})
@@ -275,7 +275,7 @@ func renderButtonSizes(c *ui.Context, d *buttonExample) {
 
 func (s *State) buttonMenu(c *ui.Context, menu ui.MenuParts, d *buttonExample) {
 	menu.Popup(func(panel ui.Element) {
-		uimenu.StyleMenuPanel(c, panel, s.Appearance)
+		uimenu.StyleMenuPanel(c, panel)
 		for i, key := range []string{"buttonMenu01", "buttonMenu02", "buttonMenu03"} {
 			label := galleryText(c.Locale(), key)
 			c.Key(i)
@@ -291,7 +291,7 @@ func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG,
 		d := buttonExampleState(&s.ButtonFamily.Examples, id)
 		code := ""
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, description).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
+			ui.Text(c, description).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
 			code = loadingButtonCode(codeID, d, c.Locale())
 		}
 		s.documentExample(c, documentExampleOptions{ID: id, Label: title, Code: code, Preview: func() {

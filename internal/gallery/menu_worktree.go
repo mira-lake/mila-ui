@@ -105,9 +105,9 @@ func (d *worktreeMenuDemo) applyPreset(p worktreeMenuPreset) {
 	}
 }
 
-func (d *worktreeMenuDemo) menuOptions(locale string, app *theme.Appearance) sidebar.WorktreeMenuOptions {
+func (d *worktreeMenuDemo) menuOptions(locale string) sidebar.WorktreeMenuOptions {
 	opts := sidebar.WorktreeMenuOptions{
-		Appearance:      app,
+
 		ObjectID:        "wt-" + string(d.Preset),
 		Branch:          "feat/session-nav",
 		BaseBranch:      "main",
@@ -210,28 +210,28 @@ func worktreeMenuActionFeedback(locale, branch string, action sidebar.WorktreeMe
 	return fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, key), branch)
 }
 
-func renderWorktreeMenu(c *ui.Context, d *worktreeMenuDemo, app *theme.Appearance, compact bool) {
+func renderWorktreeMenu(c *ui.Context, d *worktreeMenuDemo, compact bool) {
 	locale := c.Locale()
-	opts := d.menuOptions(locale, app)
+	opts := d.menuOptions(locale)
 	tok := theme.TokensFor(c.Theme())
 	detail := sidebar.WorktreeMenuHeaderDetail(c, opts)
 
 	row := ui.Row(c).FillWidth().MinWidth(0).MaxWidth(480).MinHeight(52).
 		Padding(8, 12).AlignItems(ui.Center).Gap(12).
-		Radius(theme.RadiusPanel).Background(tok.Surface.Base).
+		Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Base).
 		Border(theme.BorderWidthBase, tok.Border.Subtle)
 	if compact {
 		row.MaxWidth(280).MinHeight(46).Padding(6, 10)
 	}
 	row.Children(func() {
-		ui.Box(c).Size(34, 34).Shrink(0).Radius(theme.RadiusCard).Background(tok.Surface.Subtle).
+		ui.Box(c).Size(34, 34).Shrink(0).Radius(theme.TokensOf(c).Radius.Card).Background(tok.Surface.Subtle).
 			Border(theme.BorderWidthBase, tok.Border.Subtle).Center().Children(func() {
 			ui.Icon(c, icons.GitBranch()).Size(17, 17).TextColor(tok.Text.Secondary).AccessHidden(true)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, opts.Branch).Font("monospace").FontSize(theme.FontBody).FontWeight(600).
+			ui.Text(c, opts.Branch).Font("monospace").FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).
 				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0)
-			ui.Text(c, detail).FontSize(theme.FontCaption).
+			ui.Text(c, detail).FontSize(theme.TokensOf(c).Typography.Caption).
 				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…").MinWidth(0)
 		})
 		if compact {
@@ -252,7 +252,7 @@ func (d *worktreeMenuDemo) source() string {
 		external:    d.ExternalApps,
 	}
 	return d.code.get(key, func() string {
-		opts := d.menuOptions("en", nil)
+		opts := d.menuOptions("en")
 		var b strings.Builder
 		b.WriteString("// Retain one *menu.ActionMenuState per worktree ID and window.\n")
 		b.WriteString("c.Key(wt.ID)\n")
@@ -302,7 +302,7 @@ func (s *State) worktreeMenuSections() []documentSection {
 		{ID: "usage", Title: worktreeMenuCopy(s.locale, "UsageTitle"), Body: func(c *ui.Context, width float32) {
 			locale := c.Locale()
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, worktreeMenuCopy(locale, "Description")).FontSize(theme.FontBody).LineHeight(1.6).
+				ui.Text(c, worktreeMenuCopy(locale, "Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).
 					TextColor(theme.TokensFor(c.Theme()).Text.Secondary)
 			}
 			presets := []struct {
@@ -321,14 +321,14 @@ func (s *State) worktreeMenuSections() []documentSection {
 				Code:  d.source(),
 				Preview: func() {
 					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-						renderWorktreeMenu(c, d, s.Appearance, false)
-						ui.Text(c, worktreeMenuCopy(locale, "Hint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
+						renderWorktreeMenu(c, d, false)
+						ui.Text(c, worktreeMenuCopy(locale, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
 				Settings: func() {
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-							ui.Text(c, worktreeMenuCopy(locale, "ScenarioHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+							ui.Text(c, worktreeMenuCopy(locale, "ScenarioHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
 							ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
 								for _, p := range presets {
 									presetID := p.id
@@ -359,13 +359,13 @@ func (s *State) worktreeMenuSections() []documentSection {
 					if d.Last != "" {
 						text = galleryText(locale, "menuIntent", map[string]any{"action": d.Last})
 					}
-					ui.Text(c, text).FontSize(theme.FontCaption).LineHeight(1.6).
+					ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.6).
 						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
 				},
 			})
 		}},
 		{ID: "contract", Title: menuCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, worktreeMenuCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, worktreeMenuCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -389,7 +389,7 @@ func worktreeMenuCatalogEntry() CatalogEntry {
 			for _, section := range s.worktreeMenuSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

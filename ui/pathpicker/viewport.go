@@ -109,7 +109,7 @@ func renderDirectoryViewport(
 			}
 		}
 
-		iconPalette := icons.NewFileTypePalette(tok, c.Theme().TextMuted)
+		iconPalette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 		var hoveredPath string
 		for i := startIdx; i < endIdx; i++ {
 			item := sess.items[i]

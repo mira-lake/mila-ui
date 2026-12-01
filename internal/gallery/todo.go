@@ -68,12 +68,12 @@ func (s *State) todoSections() []documentSection {
 	}
 	return []documentSection{{ID: "popover", Title: galleryText(s.locale, "aiTodoExample"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: "todo-popover", Label: galleryText(c.Locale(), "aiTodoExample"), Code: d.snippet(c.Locale()), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(560).MinWidth(0).MinHeight(270).Padding(20).Gap(8).Radius(theme.RadiusPanel).Background(c.Theme().Text.Alpha(.025)).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspace")).FontSize(theme.FontBody).FontWeight(600)
-				ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspaceBody")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Column(c).FillWidth().MaxWidth(560).MinWidth(0).MinHeight(270).Padding(20).Gap(8).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Text.Alpha(.025)).Children(func() {
+				ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspace")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+				ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspaceBody")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				ui.Box(c).Grow(1).MinHeight(140)
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1)
+					ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1)
 					c.Key("todo")
 					checklist.TodoPopover(c, &d.popup, d.options(c.Locale()))
 				})

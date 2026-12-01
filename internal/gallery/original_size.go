@@ -40,7 +40,7 @@ func (s *State) originalSizeHeader(c *ui.Context, key string, w, h float32) {
 			Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).AutoFocus().OnClick(s.closeOriginalSize)
 		ui.Spacer(c)
-		ui.Text(c, fmt.Sprintf("%.0f × %.0f DIP", w, h)).FontSize(theme.FontCaption).
+		ui.Text(c, fmt.Sprintf("%.0f × %.0f DIP", w, h)).FontSize(theme.TokensOf(c).Typography.Caption).
 			FontFeatures("tnum").TextColor(c.Theme().TextMuted).SingleLine()
 	})
 }

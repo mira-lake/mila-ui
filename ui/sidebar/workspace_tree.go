@@ -1,12 +1,12 @@
 package sidebar
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -90,14 +90,8 @@ type WorkspaceTreeOptions struct {
 	// slot 2 collapses to zero footprint so runtime tags sit flush beside the
 	// trailing status/archive slot.
 	HideWorkerBadges bool
-	// BadgeTintIntensity scales color saturation of pill badges ([• N],
-	// [Agent]/[CLI], [● N]) between neutral monochrome and full accent in
-	// (0, 1]. Zero uses [DefaultWorkspaceBadgeTint] (0.60). Semantic status
-	// dots are unaffected.
-	BadgeTintIntensity float32
-	// MonochromeBadges renders pill badges in 0% neutral monochrome regardless
-	// of BadgeTintIntensity. Semantic status dots keep their independent setting.
-	MonochromeBadges bool
+	// BadgeTint controls decorative badge color. Its zero value follows the appearance.
+	BadgeTint theme.Tint
 	// StatusDotSemantics controls whether trailing session status dots render
 	// the full ten-tone set (zero value) or simplified focus semantics that
 	// quiet resting idle and hibernated rows.

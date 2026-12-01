@@ -257,7 +257,7 @@ func text(c *ui.Context, s string, size float32, color ui.Color) {
 // componentView builds the non-browser fallback shell.
 func (s *State) componentView(c *ui.Context) {
 	t := c.Theme()
-	p := theme.Colors(s.Dark)
+	p := theme.TokensOf(c)
 	width, _ := c.Size()
 	narrow := width < 720
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
@@ -292,7 +292,7 @@ func (s *State) componentView(c *ui.Context) {
 					return
 				}
 				if !narrow {
-					text(c, "组件目录", 12, p.Tertiary)
+					text(c, "组件目录", 12, p.Text.Tertiary)
 				}
 				input.StyleInput(c, ui.TextInput(c, &s.Query)).Label("搜索名称或用途").FillWidth()
 				categories := append([]string{"全部分类"}, catalogCategories...)
@@ -343,7 +343,7 @@ func (s *State) componentBody(c *ui.Context, viewportWidth, pad float32, narrow 
 		}
 		entry.render(s, c, size)
 		if entry.frame == scrollFrame {
-			text(c, "mila-ui · MyGo 0.10.0 · 本地组件示例", 12, theme.Colors(s.Dark).Tertiary)
+			text(c, "mila-ui · MyGo 0.10.0 · 本地组件示例", 12, theme.TokensOf(c).Text.Tertiary)
 		}
 	})
 }
@@ -353,7 +353,7 @@ func (s *State) foundation(c *ui.Context) {
 	for _, section := range s.designFoundationSections() {
 		c.Key(section.ID)
 		ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-			ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+			ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 			section.Body(c, width)
 		})
 	}

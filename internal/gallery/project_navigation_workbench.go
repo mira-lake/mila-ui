@@ -17,7 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *theme.Appearance, openSettings func(), compact bool) {
+func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings func(), compact bool) {
 	locale := c.Locale()
 	d.init(locale)
 	d.pruneSettledArchives()
@@ -28,13 +28,12 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 	}
 	projects, filtering := d.visibleProjects()
 	liveTint := d.BadgeTintEdit.Preview(d.BadgeTint)
-	monochromeBadges := liveTint <= 0
-	badgeTint := float32(liveTint / 100)
+	badgeTint := theme.TintPercent(float32(liveTint))
 
 	var headerFn func(*ui.Context)
 	if !compact {
 		headerFn = func(c *ui.Context) {
-			renderNavWorkbenchTopBar(c, d, appearance, openSettings)
+			renderNavWorkbenchTopBar(c, d, openSettings)
 		}
 	}
 	var footerFn func(*ui.Context)
@@ -42,7 +41,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 		footerFn = func(c *ui.Context) {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, navWorkbenchCopy(locale, "EmptyFilterMessage")).
-					FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary)
 				c.Key("wb-empty-clear")
 				button.Button(c, navWorkbenchCopy(locale, "TopClearFilter"), button.Options{
 					Icon:  icons.RotateCcw(),
@@ -58,8 +57,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 		ShowWorktrees:       d.ShowWorktrees,
 		RuntimeTagMode:      d.runtimeTagMode(),
 		HideWorkerBadges:    !d.ShowWorkerBadges,
-		BadgeTintIntensity:  badgeTint,
-		MonochromeBadges:    monochromeBadges,
+		BadgeTint:           badgeTint,
 		StatusDotSemantics:  d.dotSemantics(),
 		StatusDotSaturation: d.dotSaturation(),
 		HideWorktreeGuides:  !d.ShowWorktreeGuides,
@@ -174,8 +172,8 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 				WarmDelay:    d.hoverWarmDelay(),
 				Disabled:     !d.HoverEnabled || menuOpen,
 				ReduceMotion: d.Reduced,
-				Appearance:   appearance,
-				Branch:       origWT.Branch,
+
+				Branch: origWT.Branch,
 			}
 			if d.HoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == origWT.ID || hoveredOrFocused) {
 				meta := d.ensureWorktreeMeta(*origWT)
@@ -199,7 +197,6 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 				menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
 					ObjectID:    origWT.ID,
 					ContextOnly: true,
-					Appearance:  appearance,
 				}, row)
 				return
 			}
@@ -219,7 +216,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 				PullRequestLabel: meta.PRURL,
 				Locked:           meta.Locked,
 				ContextOnly:      true,
-				Appearance:       appearance,
+
 				OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
 					d.handleWorktreeAction(locale, proj.ID, *origWT, action)
 				},
@@ -237,14 +234,14 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 				wtID, branch = wt.ID, wt.Branch
 			}
 			hoverOpts := sidebar.SessionHoverCardOptions{
-				ID:             sess.ID,
-				Scope:          &d.HoverScope,
-				Placement:      sidebar.HoverPlacementEndStart,
-				OpenDelay:      hovercard.SlowOpenDelay,
-				WarmDelay:      d.hoverWarmDelay(),
-				Disabled:       !d.HoverEnabled || menuOpen,
-				ReduceMotion:   d.Reduced,
-				Appearance:     appearance,
+				ID:           sess.ID,
+				Scope:        &d.HoverScope,
+				Placement:    sidebar.HoverPlacementEndStart,
+				OpenDelay:    hovercard.SlowOpenDelay,
+				WarmDelay:    d.hoverWarmDelay(),
+				Disabled:     !d.HoverEnabled || menuOpen,
+				ReduceMotion: d.Reduced,
+
 				ProgramIcon:    sess.ProviderIcon,
 				Title:          sess.Title,
 				Runtime:        sess.Runtime,
@@ -272,7 +269,6 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 				menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
 					ObjectID:    sess.ID,
 					ContextOnly: true,
-					Appearance:  appearance,
 				}, row)
 				return
 			}
@@ -308,8 +304,8 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 				Detail:      status.SessionStatusText(c, sess.Status.Tone),
 				HeaderIcon:  sess.ProviderIcon,
 				ContextOnly: true,
-				Appearance:  appearance,
-				Actions:     actions,
+
+				Actions: actions,
 			}, row)
 		},
 	}).Width(paneW).MaxWidthPercent(100).Height(paneH)
@@ -317,7 +313,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, appearance *them
 	if tok.Mode != theme.AppearanceBlack {
 		paneBG = c.Theme().Background
 	}
-	pane.Background(paneBG).Radius(theme.RadiusPanel).Border(theme.BorderWidthBase, tok.Border.Subtle)
+	pane.Background(paneBG).Radius(theme.TokensOf(c).Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Subtle)
 }
 
 func navSortOptions(locale string) []segmented.SegmentOption {
@@ -361,10 +357,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 		case sidebar.RuntimeTagHidden:
 			modeExpr = "sidebar.RuntimeTagHidden"
 		}
-		tintLine := fmt.Sprintf("    BadgeTintIntensity:  %.2f,", float32(tintPct)/100)
-		if tintPct <= 0 {
-			tintLine = "    MonochromeBadges:    true,"
-		}
+		tintLine := fmt.Sprintf("    BadgeTint: theme.TintPercent(%d),", tintPct)
 		dotSemExpr := "status.SessionDotFull"
 		if dotSem == status.SessionDotFocused {
 			dotSemExpr = "status.SessionDotFocused"
@@ -444,7 +437,7 @@ func (s *State) projectNavigationWorkbenchSections() []documentSection {
 			var feedback func()
 			if d.LastEvent != "" {
 				feedback = func() {
-					ui.Text(c, d.LastEvent).FontSize(theme.FontCaption).
+					ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).
 						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
 				}
 			}
@@ -455,8 +448,8 @@ func (s *State) projectNavigationWorkbenchSections() []documentSection {
 				Code:  navWorkbenchSource(d),
 				Preview: func() {
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-						renderNavWorkbenchPane(c, d, s.Appearance, openFullSettings, false)
-						ui.Text(c, navWorkbenchCopy(locale, "Hint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						renderNavWorkbenchPane(c, d, openFullSettings, false)
+						ui.Text(c, navWorkbenchCopy(locale, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					})
 				},
 				Settings: func() {
@@ -466,7 +459,7 @@ func (s *State) projectNavigationWorkbenchSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: navWorkbenchCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, navWorkbenchCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, navWorkbenchCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -476,21 +469,21 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			label := navWorkbenchCopy(locale, "ShowWorktreesToggle")
-			ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 			c.Key("wb-show-worktrees")
 			toggle.Switch(c, &d.ShowWorktrees, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 		})
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			label := navWorkbenchCopy(locale, "ShowWorkerBadgesToggle")
-			ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 			c.Key("wb-show-worker-badges")
 			toggle.Switch(c, &d.ShowWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 		})
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			label := navWorkbenchCopy(locale, "BadgeTintLabel")
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-				ui.Text(c, navWorkbenchTintReadout(locale, d.BadgeTint)).FontSize(theme.FontCaption).
+				ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+				ui.Text(c, navWorkbenchTintReadout(locale, d.BadgeTint)).FontSize(theme.TokensOf(c).Typography.Caption).
 					TextColor(theme.TokensFor(c.Theme()).Text.Secondary).SingleLine().AccessHidden(true)
 			})
 			c.Key("wb-badge-tint")
@@ -498,7 +491,7 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 		})
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")
-			ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 			c.Key("wb-show-runtime-tag")
 			toggle.Switch(c, &d.ShowRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 		})
@@ -508,7 +501,7 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 			if !d.ShowRuntimeTag {
 				textColor = theme.TokensFor(c.Theme()).Disabled.Text
 			}
-			ui.Text(c, label).FontSize(theme.FontLabel).TextColor(textColor).SingleLine().AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
 			c.Key("wb-always-runtime-tag")
 			toggle.Switch(c, &d.AlwaysShowRuntimeTag, toggle.SwitchOptions{
 				Label:        label,
@@ -518,7 +511,7 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 		})
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			label := navWorkbenchCopy(locale, "DotSemanticsLabel")
-			ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 			ui.Box(c).Width(188).Shrink(0).Children(func() {
 				c.Key("wb-dot-sem")
 				segmented.Segmented(c, &d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
@@ -528,7 +521,7 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 		})
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			label := navWorkbenchCopy(locale, "DotSaturationLabel")
-			ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 			ui.Box(c).Width(220).Shrink(0).Children(func() {
 				c.Key("wb-dot-sat")
 				segmented.Segmented(c, &d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
@@ -538,7 +531,7 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 		})
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			label := navWorkbenchCopy(locale, "JumpEnabledToggle")
-			ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 			c.Key("wb-jump-enabled")
 			toggle.Switch(c, &d.JumpEnabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 		})
@@ -548,7 +541,7 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 			if !d.ShowWorktrees {
 				textColor = theme.TokensFor(c.Theme()).Disabled.Text
 			}
-			ui.Text(c, label).FontSize(theme.FontLabel).TextColor(textColor).SingleLine().AccessHidden(true)
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
 			c.Key("wb-wt-peek-enabled")
 			toggle.Switch(c, &d.WorktreePeekEnabled, toggle.SwitchOptions{
 				Label:        label,
@@ -560,7 +553,7 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 		checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
 
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-			ui.Text(c, navWorkbenchCopy(locale, "LabTitle")).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+			ui.Text(c, navWorkbenchCopy(locale, "LabTitle")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
 				c.Key("lab-sim-jump")
 				jumpVariant := button.Neutral
@@ -662,7 +655,7 @@ func projectNavigationWorkbenchCatalogEntry() CatalogEntry {
 			for _, section := range s.projectNavigationWorkbenchSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

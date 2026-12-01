@@ -43,7 +43,7 @@ func TestCalendarRangeSelectionColors(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			a := theme.NewAppearance(o)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			today := calDay(2026, time.November, 20)
 			start := calDay(2026, time.November, 10)
 			value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: start, End: start.AddDate(0, 0, 2)}}
@@ -119,7 +119,7 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			today := calDay(2026, time.November, 12)
 			value := calendar.CalendarValue{}
 			var state calendar.State
@@ -217,7 +217,7 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 	// picker must preview cleanly across month boundaries.
 	t.Run("popover-dismiss-and-cross-month-preview", func(t *testing.T) {
 		a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tok := theme.TokensForAppearance(a)
+		tok := a.Tokens()
 		today := calDay(2026, time.November, 12)
 		value := calendar.DateRange{Start: calDay(2026, time.November, 10)}
 		var field calendar.DateFieldState
@@ -278,7 +278,7 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 	// Hover preview must resolve in the same build pass without a second build or duplicate candidate range scan.
 	t.Run("single-pass-preview-avoids-extra-build", func(t *testing.T) {
 		a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tok := theme.TokensForAppearance(a)
+		tok := a.Tokens()
 		today := calDay(2026, time.November, 12)
 		value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: calDay(2026, time.November, 10)}}
 		var state calendar.State
@@ -344,7 +344,7 @@ func TestCalendarCurrentUnitIndicators(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			today := calDay(2026, time.November, 12)
 			value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.valueDate, End: tc.valueDate}}
 			var state calendar.State
@@ -396,7 +396,7 @@ func TestCalendarKeyboardFocusSuppressesStationaryHover(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			today := calDay(2026, time.November, 12)
 			value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}}
 			var state calendar.State

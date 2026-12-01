@@ -27,7 +27,7 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: tc.hc})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			ids, changes := []string{"beta"}, 0
 			choices := []picker.SelectOption{{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}}
 			tt := ui.NewTester(func(c *ui.Context) {

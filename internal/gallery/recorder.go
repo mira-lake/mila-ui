@@ -119,7 +119,7 @@ func (d *recorderDemo) options(c *ui.Context) recorder.Options {
 	}
 	return recorder.Options{
 		Phase: d.Phase, Elapsed: d.Elapsed, Samples: samples,
-		Expansion: expansion, Appearance: appearance, Size: size,
+		Appearance: appearance, Expansion: expansion, Size: size,
 		Disabled: d.Disabled || d.input != nil && d.input.pending, ReduceMotion: d.Reduced,
 		OnStart: func() {
 			if d.Microphone && d.input != nil {
@@ -420,7 +420,7 @@ func (s *State) recorderSections(index int) []documentSection {
 			code := ""
 			if !s.Browser.ModuleStageOnly {
 				code = d.source()
-				ui.Text(c, recorderFormCopy(c.Locale(), index, "Description")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, recorderFormCopy(c.Locale(), index, "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{ID: recorderIDs[index], Label: recorderFormCopy(c.Locale(), index, "Title"), Code: code,
 				Preview: func() { renderRecorder(c, d) },
@@ -436,7 +436,7 @@ func (s *State) recorderSections(index int) []documentSection {
 						} {
 							c.Key(setting.key)
 							ui.Column(c).FillWidth().Gap(6).Children(func() {
-								ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+								ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 								segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
 							})
 						}
@@ -459,7 +459,7 @@ func (s *State) recorderSections(index int) []documentSection {
 						} {
 							c.Key(setting.key)
 							ui.Column(c).FillWidth().Gap(6).Children(func() {
-								ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+								ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 								segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
 							})
 						}
@@ -499,7 +499,7 @@ func (s *State) recorderSections(index int) []documentSection {
 						}
 						statusText = recorderCopy(c.Locale(), key)
 					}
-					ui.Text(c, statusText).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, statusText).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					if d.input != nil && d.input.pending {
 						button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
 					} else if d.InPlace && d.Phase != recorder.Idle {
@@ -518,7 +518,7 @@ func (s *State) recorderSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: recorderCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, recorderCopy(c.Locale(), contractKey)).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, recorderCopy(c.Locale(), contractKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -531,7 +531,7 @@ func recorderCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.recorderSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

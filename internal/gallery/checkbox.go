@@ -214,7 +214,7 @@ func (s *State) checkboxSections(index int) []documentSection {
 		if index >= 4 {
 			key = "checkGroupContract"
 		}
-		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}})
 }
 func checkboxCatalogEntry(index int, id string) CatalogEntry {
@@ -222,7 +222,7 @@ func checkboxCatalogEntry(index int, id string) CatalogEntry {
 		for _, section := range s.checkboxSections(index) {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 				section.Body(c, d.ContentWidth)
 			})
 		}

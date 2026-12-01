@@ -94,7 +94,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		Radius:        radiusFromControl(t.Radius),
 		Typography:    typ.tokens(),
 		PanelMaterial: o.PanelMaterial,
-		DefaultTint:   TintAmount(o.Tint.Amount(DefaultTagTintAmount)),
+		DefaultTint:   TintAmount(o.Tint.Amount(DefaultTintAmount)),
 		Mode:          mode,
 		HighContrast:  highContrast,
 		Surface:       surface,

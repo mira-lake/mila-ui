@@ -107,7 +107,7 @@ func renderPieChart(c *ui.Context, index int, d *pieChartDemo, compact bool) {
 	chart.PieChart(c, state, o)
 	if index == 3 && !compact && d.Mode != 3 {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, pieCopy(c.Locale(), "Details")).FontSize(theme.FontBody).FontWeight(600).Grow(1)
+			ui.Text(c, pieCopy(c.Locale(), "Details")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).Grow(1)
 			button.Button(c, pieCopy(c.Locale(), "Clear"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).Disabled(d.Disabled || d.SelectedID == "").OnClick(func() { d.SelectedID = "" })
 		})
 		for _, item := range d.snapshot.Items {
@@ -120,8 +120,8 @@ func renderPieChart(c *ui.Context, index int, d *pieChartDemo, compact bool) {
 			}
 			c.Key("detail-" + item.ID)
 			ui.Row(c).FillWidth().Padding(6, 0).Children(func() {
-				ui.Text(c, item.Label).FontSize(theme.FontBody).Grow(1)
-				ui.Text(c, value).FontSize(theme.FontBody).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+				ui.Text(c, item.Label).FontSize(theme.TokensOf(c).Typography.Body).Grow(1)
+				ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Body).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 			})
 		}
 	}
@@ -189,7 +189,7 @@ func (s *State) pieChartSections(index int) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, pieCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, pieCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

@@ -1,7 +1,6 @@
 package notification
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -10,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -396,7 +396,7 @@ func styleNotificationSurface(root ui.Element, tok theme.Tokens, face notificati
 
 func renderNotificationIcon(c *ui.Context, icon *ui.SVG, tone theme.Tone) {
 	well := ui.Box(c).Size(26, 26).Shrink(0).Center().AccessHidden(true)
-	theme.ApplyToneSurface(well, tone, false).Radius(theme.TokensOf(c).Radius.Control).Children(func() {
+	theme.TokensOf(c).ApplyToneSurface(well, tone, false).Radius(theme.TokensOf(c).Radius.Control).Children(func() {
 		ui.Icon(c, icon).Size(15, 15).TextColor(tone.Mark)
 	})
 }

@@ -31,7 +31,7 @@ func renderBrowserSurface(
 	autoFocusOmnibar bool,
 	onDismiss func(),
 ) ui.Element {
-	tok := resolveTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	reduced := motion.Reduced(c, o.ReduceMotion)
 

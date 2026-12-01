@@ -46,7 +46,7 @@ func renderProgressRingShowcase(c *ui.Context, d *progressRingDemo) {
 						Center:       center,
 						ReduceMotion: d.reduced,
 					})
-					ui.Text(c, fmt.Sprintf("%d", int(size))).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+					ui.Text(c, fmt.Sprintf("%d", int(size))).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 				})
 			}
 		})
@@ -67,7 +67,7 @@ func renderProgressRingShowcase(c *ui.Context, d *progressRingDemo) {
 						Center:       fmt.Sprint(done),
 						ReduceMotion: d.reduced,
 					}).AccessHidden(true)
-					ui.Text(c, fmt.Sprintf("%d / %d", done, count)).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+					ui.Text(c, fmt.Sprintf("%d / %d", done, count)).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 				})
 			}
 		})

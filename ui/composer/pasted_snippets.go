@@ -175,12 +175,11 @@ func renderPastedSnippetChip(
 	}
 	c.Key(&state.expandedSnippetID)
 	panel := surface.PopoverWith(c, chip, &open, surface.PopoverOptions{
-		Placement:  dockPopoverPlacement(c, chip, 328),
-		Width:      420,
-		MaxWidth:   460,
-		MaxHeight:  328,
-		NoPadding:  true,
-		Appearance: o.Appearance,
+		Placement: dockPopoverPlacement(c, chip, 328),
+		Width:     420,
+		MaxWidth:  460,
+		MaxHeight: 328,
+		NoPadding: true,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 			c.Key("paste-popover-header")

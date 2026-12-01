@@ -14,7 +14,7 @@ import (
 // Internal instance slots are independent of presentation order and component codes.
 var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
 var workingVariants = [...]string{"working.WorkingCodex", "working.WorkingKimi", "working.WorkingClaude", "working.WorkingGemini", "working.WorkingCodex", "working.WorkingCodex", "working.WorkingRaster", "working.WorkingOrb", "", "working.WorkingParticles", "working.WorkingParticles", "working.WorkingParticleRing", "working.WorkingParticleRing"}
-var workingMetricIDs = []string{"model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
+var workingMetricIDs = []string{working.MetricIDModel, working.MetricIDThinking, working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed, working.MetricIDHit, "first", working.MetricIDInput, working.MetricIDRead, working.MetricIDWrite, working.MetricIDOutput, working.MetricIDReasoning}
 var workingMetricGroupKeys = [...]string{
 	"GroupIdentity", "GroupIdentity",
 	"GroupReadings", "GroupReadings", "GroupReadings",
@@ -200,7 +200,7 @@ func renderWorkingBar(c *ui.Context, index int, d *workingBarDemo) {
 			} else {
 				working.ParticleOrb(c, opts)
 			}
-			ui.Text(c, o.Status).FontSize(theme.FontBody).FontWeight(500).TextColor(theme.Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
+			ui.Text(c, o.Status).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).TextColor(theme.TokensOf(c).Text.Secondary).Role(ui.RoleStatus)
 		})
 		return
 	}
@@ -221,7 +221,7 @@ func (d *workingBarDemo) source(index int, language string) string {
 			if index == 12 {
 				callName, optsName = "working.ParticleRing", "working.ParticleRingOptions"
 			}
-			return fmt.Sprintf("ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Padding(16, 0).Children(func() {\n    %s(c, %s{\n        Size: 144, Phase: %s, Active: %t, ReduceMotion: %t,\n    })\n    ui.Text(c, %q).FontSize(theme.FontBody).FontWeight(500).TextColor(theme.Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)\n})", callName, optsName, phase, o.AnimateActivity, o.ReduceMotion, o.Status)
+			return fmt.Sprintf("ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Padding(16, 0).Children(func() {\n    %s(c, %s{\n        Size: 144, Phase: %s, Active: %t, ReduceMotion: %t,\n    })\n    ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).TextColor(theme.TokensOf(c).Text.Secondary).Role(ui.RoleStatus)\n})", callName, optsName, phase, o.AnimateActivity, o.ReduceMotion, o.Status)
 		}
 		var source strings.Builder
 		if workingHasReadings(index) {
@@ -259,7 +259,7 @@ func (s *State) workingBarSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: workCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, workCopy(c.Locale(), "Description"+fmt.Sprint(index))).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(c.Theme().Dark).Secondary)
+				ui.Text(c, workCopy(c.Locale(), "Description"+fmt.Sprint(index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID: workingIDs[index], Label: workCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()),
@@ -274,7 +274,7 @@ func (s *State) workingBarSections(index int) []documentSection {
 			if index == 10 || index == 12 {
 				key = "ParticleContract"
 			}
-			ui.Text(c, workCopy(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, workCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -301,7 +301,7 @@ func workingBarCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.workingBarSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

@@ -35,7 +35,7 @@ func TestBlackCodeBlockHighlightsUseNativeGutter(t *testing.T) {
 			t.Errorf("mark %d = %v", i, mark)
 		}
 	}
-	inset := theme.PaletteFor(parent).Inset
+	inset := theme.TokensFor(parent).Surface.Inset
 	surface := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
 	img := tt.Image()
 	for _, p := range [][2]int{{200, 19}, {340, 68}, {340, 86}} {

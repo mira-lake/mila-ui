@@ -284,11 +284,9 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 				OnClose:        func() { closes++ },
 			})
 		}
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, OverlayOpacity: .85})
 		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
-			Stack:      notification.NotificationStackCollapsible,
-			Placement:  notification.NotificationTopEnd,
-			Appearance: app,
+			Stack:     notification.NotificationStackCollapsible,
+			Placement: notification.NotificationTopEnd,
 		})
 	}, 640, 420)
 

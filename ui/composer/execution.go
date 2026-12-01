@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ExecutionProviderFavorites is the reserved provider rail ID representing
@@ -101,8 +100,6 @@ type ExecutionLevelContext struct {
 	OnSelect        func(id string)
 	OnSpeedChange   func(id string)
 	OnFastChange    func(fast bool)
-
-	appearance *theme.Appearance
 }
 
 // ExecutionLevelRenderer builds the replaceable level control inside the
@@ -238,5 +235,4 @@ type ExecutionOptions struct {
 	Disabled                bool
 	ReduceMotion            bool
 	Placement               surface.PopoverPlacement
-	Appearance              *theme.Appearance
 }

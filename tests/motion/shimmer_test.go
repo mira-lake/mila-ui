@@ -41,7 +41,7 @@ func TestTextShimmerAnimatesWithoutRebuildAcrossModesAndCJK(t *testing.T) {
 					builds++
 					app := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode})
 					c.SetTheme(app.Theme)
-					tok := theme.TokensForAppearance(app)
+					tok := app.Tokens()
 					ui.Row(c).Fill().Direction(ph.dir).Background(tok.Surface.Canvas).Padding(16).AlignItems(ui.Center).Children(func() {
 						c.Key("shimmer")
 						motion.TextShimmer(c, ph.text, motion.TextShimmerOptions{
@@ -300,7 +300,7 @@ func TestTextShimmerSingleLineTruncationNewlineAndReduceMotionParity(t *testing.
 			tt := ui.NewTester(func(c *ui.Context) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 				c.SetTheme(app.Theme)
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				ui.Row(c).Fill().Direction(tc.dir).Background(tok.Surface.Canvas).Padding(12).Children(func() {
 					highlight := tok.Text.Primary
 					if distinct {
@@ -391,7 +391,7 @@ func TestTextShimmerPaddingAndBorderContentInsetParity(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 				c.SetTheme(app.Theme)
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				ui.Row(c).Fill().Direction(tc.dir).Background(tok.Surface.Canvas).Padding(8).Children(func() {
 					c.Key("padded")
 					el := motion.TextShimmer(c, tc.text, motion.TextShimmerOptions{
@@ -436,7 +436,7 @@ func TestTextShimmerExactWidthCacheAndTransformedLoop(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 					c.SetTheme(app.Theme)
-					tok := theme.TokensForAppearance(app)
+					tok := app.Tokens()
 					ui.Row(c).Fill().Background(tok.Surface.Canvas).Padding(8).Children(func() {
 						c.Key("subdip")
 						motion.TextShimmer(c, tc.text, motion.TextShimmerOptions{
@@ -473,7 +473,7 @@ func TestTextShimmerExactWidthCacheAndTransformedLoop(t *testing.T) {
 			builds++
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 			c.SetTheme(app.Theme)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			ui.Row(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
 				ui.Box(c).Translate(12, 4).Scale(1.05, 1.05).Children(func() {
 					c.Key("xform")

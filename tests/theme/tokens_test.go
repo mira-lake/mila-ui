@@ -99,7 +99,7 @@ func TestCatalogCoversEveryTokensColorField(t *testing.T) {
 	sort.Strings(want)
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	specs := theme.CatalogForAppearance(app)
+	specs := app.Catalog()
 	got := make([]string, 0, len(specs))
 	seen := make(map[string]bool, len(specs))
 	for _, spec := range specs {
@@ -132,7 +132,7 @@ func TestCatalogPassesWCAGAcrossAllAppearances(t *testing.T) {
 	for _, opts := range allPresetCombos() {
 		t.Run(comboName(opts), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
-			specs := theme.CatalogForAppearance(app)
+			specs := app.Catalog()
 			seen := make(map[string]bool, len(specs))
 			for _, spec := range specs {
 				if spec.Name == "" || spec.GoExpr == "" {
@@ -179,7 +179,7 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 	for _, opts := range combos {
 		t.Run(fmt.Sprintf("%s/material=%d", comboName(opts), opts.PanelMaterial), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 
 			backdrops := []struct {
 				name string
@@ -299,8 +299,8 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 }
 
 func TestHighContrastDiffPaletteMatchesGroundTruth(t *testing.T) {
-	lightStd := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-	lightHCD := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrastDiff: true}))
+	lightStd := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
+	lightHCD := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrastDiff: true}).Tokens()
 	if lightHCD.Diff.AddedText != ui.Hex("#125a2b") || lightHCD.Diff.DeletedText != ui.Hex("#92232f") || lightHCD.Diff.ModifiedText != ui.Hex("#064c8e") {
 		t.Fatalf("Light HighContrastDiff ink mismatch: got %+v", lightHCD.Diff)
 	}
@@ -309,7 +309,7 @@ func TestHighContrastDiffPaletteMatchesGroundTruth(t *testing.T) {
 	}
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceBlack} {
-		hcd := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrastDiff: true}))
+		hcd := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrastDiff: true}).Tokens()
 		if hcd.Diff.AddedText != ui.Hex("#8ee6a1") || hcd.Diff.DeletedText != ui.Hex("#ffaaaa") || hcd.Diff.ModifiedText != ui.Hex("#a5cfff") {
 			t.Fatalf("%s HighContrastDiff ink mismatch: got %+v", mode, hcd.Diff)
 		}
@@ -319,7 +319,7 @@ func TestHighContrastDiffPaletteMatchesGroundTruth(t *testing.T) {
 func TestSubtleScrimPreservesMoreBackdrop(t *testing.T) {
 	for _, opts := range allAppearanceCombos() {
 		t.Run(comboName(opts), func(t *testing.T) {
-			surface := theme.TokensForOptions(opts).Surface
+			surface := theme.NewAppearance(opts).Tokens().Surface
 			if surface.ScrimSubtle.A == 0 || surface.ScrimSubtle.A >= surface.Scrim.A {
 				t.Errorf("ScrimSubtle alpha = %d, want between 0 and modal scrim alpha %d", surface.ScrimSubtle.A, surface.Scrim.A)
 			}
@@ -330,7 +330,7 @@ func TestSubtleScrimPreservesMoreBackdrop(t *testing.T) {
 func TestProgressContrastAcrossAllAppearances(t *testing.T) {
 	for _, opts := range allPresetCombos() {
 		t.Run(comboName(opts), func(t *testing.T) {
-			tok := theme.TokensForOptions(opts)
+			tok := theme.NewAppearance(opts).Tokens()
 			arcs := []struct {
 				name  string
 				color ui.Color
@@ -385,9 +385,9 @@ func TestHighContrastFloatingBorder(t *testing.T) {
 			continue
 		}
 		t.Run(comboName(opts), func(t *testing.T) {
-			tok := theme.TokensForOptions(opts)
+			tok := theme.NewAppearance(opts).Tokens()
 			opts.HighContrast = false
-			standard := theme.TokensForOptions(opts)
+			standard := theme.NewAppearance(opts).Tokens()
 			for _, bg := range []struct {
 				name     string
 				high     ui.Color
@@ -408,7 +408,7 @@ func TestHighContrastFloatingBorder(t *testing.T) {
 
 func TestSurfaceElevationMonotonicity(t *testing.T) {
 	// Moon Light: Inset <= Base < Subtle < Canvas < Raised < Overlay
-	light := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
 	lInset := theme.RelativeLuminance(light.Surface.Inset)
 	lBase := theme.RelativeLuminance(light.Surface.Base)
 	lSubtle := theme.RelativeLuminance(light.Surface.Subtle)
@@ -421,7 +421,7 @@ func TestSurfaceElevationMonotonicity(t *testing.T) {
 	}
 
 	// Moon Dark: Inset < Canvas < Subtle < Base < Raised <= Overlay
-	dark := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
 	dInset := theme.RelativeLuminance(dark.Surface.Inset)
 	dCanvas := theme.RelativeLuminance(dark.Surface.Canvas)
 	dSubtle := theme.RelativeLuminance(dark.Surface.Subtle)
@@ -437,10 +437,10 @@ func TestSurfaceElevationMonotonicity(t *testing.T) {
 func TestTokensOLEDBlackSurfaceContract(t *testing.T) {
 	black := ui.RGB(0, 0, 0)
 	for _, hc := range []bool{false, true} {
-		tok := theme.TokensForOptions(theme.AppearanceOptions{
+		tok := theme.NewAppearance(theme.AppearanceOptions{
 			Mode:         theme.AppearanceBlack,
 			HighContrast: hc,
-		})
+		}).Tokens()
 		for name, col := range map[string]ui.Color{
 			"Surface.Canvas":         tok.Surface.Canvas,
 			"Surface.Subtle":         tok.Surface.Subtle,
@@ -533,14 +533,14 @@ func TestTokensForDoesNotGuessHighContrastFromFocusRingWidth(t *testing.T) {
 	// Explicit HighContrast appearance stays HighContrast even if FocusRingWidth is customized to 2.
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true})
 	app.Theme.FocusRingWidth = 2
-	if tok := theme.TokensForAppearance(app); !tok.HighContrast {
+	if tok := app.Tokens(); !tok.HighContrast {
 		t.Errorf("TokensForAppearance lost HighContrast=true when FocusRingWidth was customized")
 	}
 
 	// HighContrast must visibly strengthen borders compared to standard.
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		lo := theme.TokensForOptions(theme.AppearanceOptions{Mode: mode, HighContrast: false})
-		hi := theme.TokensForOptions(theme.AppearanceOptions{Mode: mode, HighContrast: true})
+		lo := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: false}).Tokens()
+		hi := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true}).Tokens()
 		if theme.ContrastRatio(hi.Border.Base, hi.Surface.Canvas) <= theme.ContrastRatio(lo.Border.Base, lo.Surface.Canvas) {
 			t.Errorf("%s HighContrast Border.Base did not strengthen over standard", mode)
 		}
@@ -557,7 +557,7 @@ func TestTokensForZeroAlloc(t *testing.T) {
 				t.Errorf("TokensFor allocated %.1f times per call, want 0", allocs)
 			}
 			if allocs := testing.AllocsPerRun(100, func() {
-				_ = theme.TokensForAppearance(app)
+				_ = app.Tokens()
 			}); allocs != 0 {
 				t.Errorf("TokensForAppearance allocated %.1f times per call, want 0", allocs)
 			}
@@ -566,7 +566,7 @@ func TestTokensForZeroAlloc(t *testing.T) {
 }
 
 func TestShadowAndDisabledContracts(t *testing.T) {
-	blackTok := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	blackTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
 	for name, sh := range map[string]theme.ShadowSpec{
 		"None":     blackTok.Shadow.None,
 		"Subtle":   blackTok.Shadow.Subtle,
@@ -580,7 +580,7 @@ func TestShadowAndDisabledContracts(t *testing.T) {
 	}
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		tok := theme.TokensForOptions(theme.AppearanceOptions{Mode: mode})
+		tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
 		levels := []theme.ShadowSpec{tok.Shadow.Subtle, tok.Shadow.Card, tok.Shadow.Floating, tok.Shadow.Modal}
 		for i := 1; i < len(levels); i++ {
 			if levels[i].Blur <= levels[i-1].Blur || levels[i].Color.A <= levels[i-1].Color.A {
@@ -593,7 +593,7 @@ func TestShadowAndDisabledContracts(t *testing.T) {
 	// Disabled text & icon must remain distinct from Text.Muted and quieter than Primary.
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
-			tok := theme.TokensForOptions(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc}).Tokens()
 			if tok.Disabled.Text == tok.Text.Muted {
 				t.Errorf("%s/hc=%t Disabled.Text must not equal readable Text.Muted", mode, hc)
 			}
@@ -611,16 +611,16 @@ func TestShadowAndDisabledContracts(t *testing.T) {
 }
 
 func TestNestedRadiusConcentricFormula(t *testing.T) {
-	if got := theme.NestedRadius(theme.RadiusPanel, theme.SpaceMicro); got != theme.RadiusMicro {
+	if got := theme.NestedRadius(theme.TokensFor(nil).Radius.Panel, theme.SpaceMicro); got != theme.TokensFor(nil).Radius.Micro {
 		t.Errorf("NestedRadius(6, 4) = %v, want 2", got)
 	}
-	if got := theme.NestedRadius(theme.RadiusCard, theme.SpaceHairline); got != theme.RadiusSmall {
+	if got := theme.NestedRadius(theme.TokensFor(nil).Radius.Card, theme.SpaceHairline); got != theme.TokensFor(nil).Radius.Small {
 		t.Errorf("NestedRadius(5, 2) = %v, want 3", got)
 	}
-	if got := theme.NestedRadius(theme.RadiusSmall, theme.SpaceControl); got != 0 {
+	if got := theme.NestedRadius(theme.TokensFor(nil).Radius.Small, theme.SpaceControl); got != 0 {
 		t.Errorf("NestedRadius(3, 12) = %v, want 0 (strict concentric)", got)
 	}
-	if got := theme.NestedRadius(theme.RadiusCard, theme.RadiusCard); got != 0 {
+	if got := theme.NestedRadius(theme.TokensFor(nil).Radius.Card, theme.TokensFor(nil).Radius.Card); got != 0 {
 		t.Errorf("NestedRadius(5, 5) = %v, want 0", got)
 	}
 	if got := theme.NestedRadius(theme.RadiusPill, theme.SpaceMicro); got != theme.RadiusPill {
@@ -648,20 +648,20 @@ func TestTypographyPresetsTable(t *testing.T) {
 		weight int
 		mono   bool
 	}{
-		{"TypeDisplay", theme.TypeDisplay, 32, 1.2, 600, false},
-		{"TypeTitle", theme.TypeTitle, 28, 1.3, 600, false},
-		{"TypeHeading", theme.TypeHeading, 20, 1.3, 600, false},
-		{"TypeSection", theme.TypeSection, 18, 1.3, 600, false},
-		{"TypeSubheading", theme.TypeSubheading, 16, 1.4, 600, false},
-		{"TypeReading", theme.TypeReading, 16, 1.7, 400, false},
-		{"TypeBody", theme.TypeBody, 14, 1.6, 400, false},
-		{"TypeLabel", theme.TypeLabel, 13, 1.5, 500, false},
-		{"TypeCaption", theme.TypeCaption, 12, 1.5, 400, false},
-		{"TypeCode", theme.TypeCode, 12, 1.4, 400, true},
-		{"TypeMono", theme.TypeMono, 11, 1.4, 400, true},
+		{"TextDisplay", theme.TokensFor(nil).Typography.Style(theme.TextDisplay), 32, 1.2, 600, false},
+		{"TypeTitle", theme.TokensFor(nil).Typography.Style(theme.TextTitle), 28, 1.3, 600, false},
+		{"TextHeading", theme.TokensFor(nil).Typography.Style(theme.TextHeading), 20, 1.3, 600, false},
+		{"TypeSection", theme.TokensFor(nil).Typography.Style(theme.TextSection), 18, 1.3, 600, false},
+		{"TypeSubheading", theme.TokensFor(nil).Typography.Style(theme.TextSubheading), 16, 1.4, 600, false},
+		{"TypeReading", theme.TokensFor(nil).Typography.Style(theme.TextReading), 16, 1.7, 400, false},
+		{"TypeBody", theme.TokensFor(nil).Typography.Style(theme.TextBody), 14, 1.6, 400, false},
+		{"TypeLabel", theme.TokensFor(nil).Typography.Style(theme.TextLabel), 13, 1.5, 500, false},
+		{"TypeCaption", theme.TokensFor(nil).Typography.Style(theme.TextCaption), 12, 1.5, 400, false},
+		{"TypeCode", theme.TokensFor(nil).Typography.Style(theme.TextCode), 12, 1.4, 400, true},
+		{"TypeMono", theme.TokensFor(nil).Typography.Style(theme.TextMono), 11, 1.4, 400, true},
 	}
 	for _, tc := range want {
-		if tc.got.Size != tc.size || tc.got.LineHeight != tc.lh || tc.got.Weight != tc.weight || tc.got.Mono != tc.mono {
+		if tc.got.Size != tc.size || tc.got.LineHeight != tc.lh || tc.got.Weight != tc.weight || (tc.got.Font != "") != tc.mono {
 			t.Errorf("%s = %+v, want {Size:%v LineHeight:%v Weight:%v Mono:%v}",
 				tc.name, tc.got, tc.size, tc.lh, tc.weight, tc.mono)
 		}
@@ -697,9 +697,9 @@ func TestTokensFollowLiveThemeOverrides(t *testing.T) {
 	}
 	// ToneFromSeed across all 3 appearances must clear WCAG for extreme seeds.
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		base := theme.TokensForOptions(theme.AppearanceOptions{Mode: mode}).Surface.Base
+		base := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens().Surface.Base
 		for _, seed := range []ui.Color{ui.Hex("#ffee33"), ui.Hex("#123456"), ui.Hex("#ff3399"), ui.Hex("#00cc88")} {
-			tone := theme.ToneFromSeed(seed, mode, false)
+			tone := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: false}).Tokens().ToneFromSeed(seed)
 			for label, bg := range map[string]ui.Color{
 				"Surface":        theme.Composite(tone.Surface, base),
 				"SurfaceHover":   theme.Composite(tone.SurfaceHover, base),
@@ -730,7 +730,7 @@ func TestTokensFollowLiveThemeOverrides(t *testing.T) {
 
 func TestDiffTokensForPartialCustomEditorTheme(t *testing.T) {
 	partial := &editor.Theme{Added: ui.Hex("#116633")}
-	tok := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
 	diff := theme.DiffTokensFor(tok.Surface.Base, theme.AppearanceLight, partial)
 	if diff.AddedText != ui.Hex("#116633") {
 		t.Errorf("DiffTokensFor did not honor custom Added: got %s", theme.FormatHex(diff.AddedText))
@@ -753,16 +753,16 @@ func TestDiffTokensForPartialCustomEditorTheme(t *testing.T) {
 
 func TestOLEDFloatingOpaqueAndStripsStaleShadow(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{
-		Mode:           theme.AppearanceBlack,
-		OverlayOpacity: 0.5,
+		Mode:          theme.AppearanceBlack,
+		PanelMaterial: theme.PanelTranslucent,
 	})
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		// Bright white backdrop to catch any alpha bleed from OverlayOpacity=0.5.
+		theme.Adopt(c, app)
+		// Bright white backdrop to catch any alpha bleed from a translucent panel.
 		ui.Box(c).Fill().Background(ui.Hex("#ffffff")).Padding(32).Children(func() {
 			el := ui.Box(c).Width(120).Height(80).
 				Shadow(0, 0, 14, 8, ui.Hex("#ff0000")) // pre-attached stale red shadow
-			theme.ApplyFloating(el, c.Theme(), app)
+			app.Tokens().ApplyFloating(el)
 		})
 	}, 200, 160)
 	tt.Frame()
@@ -780,15 +780,15 @@ func TestOLEDFloatingOpaqueAndStripsStaleShadow(t *testing.T) {
 
 	// Translucent Light floating panel must become opaque when ReduceTransparency is enabled.
 	lightApp := theme.NewAppearance(theme.AppearanceOptions{
-		Mode:           theme.AppearanceLight,
-		OverlayOpacity: 0.5,
+		Mode:          theme.AppearanceLight,
+		PanelMaterial: theme.PanelTranslucent,
 	})
 	renderLight := func(reduceTransparency bool) image.RGBA {
 		lt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(lightApp.Theme)
+			theme.Adopt(c, lightApp)
 			ui.Box(c).Fill().Background(ui.Hex("#ff0000")).Padding(24).Children(func() {
 				el := ui.Box(c).Width(100).Height(60)
-				theme.ApplyFloating(el, c.Theme(), lightApp)
+				lightApp.Tokens().ApplyFloating(el)
 			})
 		}, 160, 120)
 		lt.SetPreferences(ui.Preferences{ReduceTransparency: reduceTransparency})
@@ -808,11 +808,11 @@ func TestOLEDFloatingOpaqueAndStripsStaleShadow(t *testing.T) {
 }
 
 func TestApplyFloatingMaterialPreservesCallerChrome(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, OverlayOpacity: .5})
-	tok := theme.TokensForAppearance(app)
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent})
+	tok := app.Tokens()
 	render := func(apply func(ui.Element)) *image.RGBA {
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Box(c).Fill().Background(ui.Hex("#ffffff")).Padding(24).Children(func() {
 				apply(ui.Box(c).Size(100, 60).Border(3, ui.Hex("#00ff00")).Radius(22))
 			})
@@ -825,7 +825,7 @@ func TestApplyFloatingMaterialPreservesCallerChrome(t *testing.T) {
 	})
 	got := render(func(el ui.Element) {
 		el.Shadow(0, 0, 14, 8, ui.Hex("#ff0000")).Material(glass.Blur{Radius: 12})
-		tok.ApplyFloatingMaterial(el, app)
+		tok.ApplyFloatingMaterial(el)
 	})
 	if !bytes.Equal(got.Pix, want.Pix) {
 		t.Error("OLED floating material differs from the opaque black reference with caller border and corners")
@@ -835,13 +835,13 @@ func TestApplyFloatingMaterialPreservesCallerChrome(t *testing.T) {
 func TestApplyFloatingMaterialReduceTransparency(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent})
 			render := func(reduceTransparency bool) color.RGBA {
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Box(c).Fill().Background(ui.Hex("#ff0000")).Padding(24).Children(func() {
 						el := ui.Box(c).Size(100, 60)
-						theme.ApplyFloatingMaterial(el, c.Theme(), app)
+						app.Tokens().ApplyFloatingMaterial(el)
 					})
 				}, 148, 108)
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: reduceTransparency})
@@ -878,7 +878,7 @@ func TestFloatingFillReplacesTranslucentMaterialOnSameElement(t *testing.T) {
 
 func TestDefaultFocusHalo(t *testing.T) {
 	for _, opts := range allAppearanceCombos() {
-		focus := theme.TokensForOptions(opts).Focus
+		focus := theme.NewAppearance(opts).Tokens().Focus
 		halo, invalid := ui.Transparent, ui.Transparent
 		if opts.HighContrast {
 			halo, invalid = focus.Ring.Alpha(.22), focus.InvalidRing.Alpha(.22)
@@ -894,7 +894,7 @@ func TestPaintFocusRingAndApplyFocusRingRadius(t *testing.T) {
 		for _, invalid := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/invalid=%t", mode, invalid), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				tok.Focus.Width = 4
 				tok.Focus.Offset = 7
 				// Use a visible halo on both appearances to exercise OLED suppression.
@@ -902,7 +902,7 @@ func TestPaintFocusRingAndApplyFocusRingRadius(t *testing.T) {
 				tok.Focus.InvalidHalo = ui.Hex("#ff0000").Alpha(.5)
 				render := func(apply func(ui.Element)) *image.RGBA {
 					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(app.Theme)
+						theme.Adopt(c, app)
 						ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
 							apply(ui.Box(c).Size(64, 32).Radius(16))
 						})
@@ -944,12 +944,12 @@ func TestPaintFocusRingAndApplyFocusRingRadius(t *testing.T) {
 func TestInteractiveAndFocusRingCoexistence(t *testing.T) {
 	renderRow := func(mode theme.AppearanceMode, selected, hovered, pressed, focused bool, ringOffset float32) []byte {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		if ringOffset >= 0 {
 			tok.Focus.Offset = ringOffset
 		}
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
 				row := ui.Box(c).Width(160).Height(36)
 				tok.ApplyInteractive(row, selected, hovered, pressed)
@@ -995,7 +995,7 @@ func TestInteractiveAndFocusRingCoexistence(t *testing.T) {
 
 func TestInteractiveSurfacePriority(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		tok := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+		tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
 		idle := ui.Transparent
 		if mode == theme.AppearanceBlack {
 			idle = tok.Surface.Canvas
@@ -1044,10 +1044,10 @@ func TestInteractiveMarkFollowsRowDirection(t *testing.T) {
 
 func checkInteractiveMark(t *testing.T, app *theme.Appearance, window, dir ui.Direction, scope string) {
 	t.Helper()
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	legacy := true
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		host := ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20)
 		if scope == "container" {
 			host.Direction(dir)
@@ -1145,20 +1145,20 @@ func TestScaleAndRecipesRenderCleanly(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
-			tok := theme.TokensForAppearance(app)
+			theme.Adopt(c, app)
+			tok := app.Tokens()
 			ui.Column(c).Fill().Gap(theme.SpaceTight).Padding(theme.SpaceGroup).Children(func() {
 				panel := tok.ApplyPanel(ui.Column(c).FillWidth().Padding(theme.SpaceControl))
 				panel.Children(func() {
-					theme.TypeSection.Apply(ui.Text(c, "Panel"))
-					theme.TypeBody.Apply(ui.Text(c, "Body copy"))
-					theme.TypeMono.Apply(ui.Text(c, "tok.Surface.Base"))
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, "Panel"), theme.TextSection)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, "Body copy"), theme.TextBody)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, "tok.Surface.Base"), theme.TextMono)
 				})
 				tok.ApplyInset(ui.Box(c).FillWidth().Height(theme.ControlHeightMedium))
 				tok.ApplyControl(ui.Box(c).FillWidth().Height(theme.ControlHeightMedium))
-				tok.ApplyFloating(ui.Box(c).FillWidth().Height(theme.ControlHeightSmall), app)
-				theme.ApplyToneSurface(ui.Box(c).FillWidth().Height(theme.ControlHeightCompact), tok.Status.Success, false)
-				theme.ApplyToneInteractive(ui.Box(c).FillWidth().Height(theme.ControlHeightCompact), tok.Accent.Purple, true, true, false)
+				tok.ApplyFloating(ui.Box(c).FillWidth().Height(theme.ControlHeightSmall))
+				theme.TokensOf(c).ApplyToneSurface(ui.Box(c).FillWidth().Height(theme.ControlHeightCompact), tok.Status.Success, false)
+				theme.TokensOf(c).ApplyToneInteractive(ui.Box(c).FillWidth().Height(theme.ControlHeightCompact), tok.Accent.Purple, true, true, false)
 				tok.ConfigureFocusRing(ui.Box(c).FillWidth().Height(theme.ControlHeightSmall), false)
 				tok.ApplyFocusRing(ui.Box(c).FillWidth().Height(theme.ControlHeightSmall), false)
 				tok.ApplyFocusRing(ui.Box(c).FillWidth().Height(theme.ControlHeightSmall), true)
@@ -1178,19 +1178,19 @@ func TestApplyFloatingElevationAndIconWell(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Gap(12).Children(func() {
 						card := ui.Box(c).Size(120, 60).
 							Background(tok.Surface.Overlay).
 							Border(theme.BorderWidthBase, tok.Border.Floating).
-							Radius(theme.RadiusPanel).
+							Radius(theme.TokensFor(nil).Radius.Panel).
 							Shadow(0, 0, 14, 8, ui.Hex("#ff0000"))
-						theme.ApplyFloatingElevation(card, c.Theme())
+						theme.TokensOf(c).ApplyFloatingElevation(card)
 
 						well := ui.Box(c).Size(36, 36).Radius(9)
-						theme.ApplyIconWell(well, c.Theme(), tok.Brand.Primary)
+						theme.TokensOf(c).ApplyIconWell(well, tok.Brand.Primary)
 					})
 				}, 200, 180)
 				tt.Frame()

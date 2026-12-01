@@ -37,7 +37,7 @@ func renderNavDotLiveSampleStrip(c *ui.Context, sem status.SessionDotSemantics, 
 		{status.SessionUnknown, false, false},
 	}
 	strip := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(10, 12).Gap(12).
-		Radius(theme.RadiusControl).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
+		Radius(theme.TokensOf(c).Radius.Control).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 	strip.Children(func() {
 		for i, item := range samples {
 			c.Key(i)
@@ -58,13 +58,13 @@ func renderNavDotLiveSampleStrip(c *ui.Context, sem status.SessionDotSemantics, 
 				if item.paused {
 					label = navSettingsCopy(locale, "DotSamplePaused")
 				}
-				ui.Text(c, label).FontSize(theme.FontMicro).TextColor(tok.Text.Secondary).SingleLine()
+				ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Secondary).SingleLine()
 			})
 		}
 	})
 }
 
-func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, appearance *theme.Appearance, openWorkbench func(), compactPreview bool) {
+func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, openWorkbench func(), compactPreview bool) {
 	locale := c.Locale()
 	d.init(locale)
 	if compactPreview {
@@ -89,13 +89,13 @@ func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, appearance *t
 						button.Button(c, navSettingsCopy(locale, "OpenWorkbench"), button.Options{
 							Icon:  icons.ExternalLink(),
 							Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
-						}).FontSize(theme.FontCaption).OnClick(openWorkbench)
+						}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(openWorkbench)
 					}
 					c.Key("reset-all")
 					button.Button(c, navSettingsCopy(locale, "ResetAll"), button.Options{
 						Icon:  icons.RotateCcw(),
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isPrefsDefault(), ReduceMotion: d.Reduced},
-					}).FontSize(theme.FontCaption).OnClick(func() { d.resetPrefs() })
+					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() { d.resetPrefs() })
 				},
 			})
 		})
@@ -107,7 +107,7 @@ func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, appearance *t
 		stage.Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, navSettingsCopy(locale, "LiveStageTitle")).
-					FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
+					FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
 				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
 					jumpVar := button.Neutral
 					if d.JumpSimulated && d.JumpEnabled {
@@ -117,7 +117,7 @@ func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, appearance *t
 					button.Button(c, navWorkbenchCopy(locale, "ActSimulateJump"), button.Options{
 						Icon:  icons.Hash(),
 						Style: button.Style{Variant: jumpVar, Size: button.Small, Disabled: !d.JumpEnabled, ReduceMotion: d.Reduced},
-					}).FontSize(theme.FontCaption).OnClick(func() {
+					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
 						d.JumpSimulated = !d.JumpSimulated
 						if d.JumpSimulated {
 							d.WorktreePeekSimulated = false
@@ -131,7 +131,7 @@ func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, appearance *t
 					button.Button(c, navWorkbenchCopy(locale, "ActSimulateWorktreePeek"), button.Options{
 						Icon:  icons.Eye(),
 						Style: button.Style{Variant: wtVar, Size: button.Small, Disabled: !d.WorktreePeekEnabled || !d.ShowWorktrees, ReduceMotion: d.Reduced},
-					}).FontSize(theme.FontCaption).OnClick(func() {
+					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
 						d.WorktreePeekSimulated = !d.WorktreePeekSimulated
 						if d.WorktreePeekSimulated {
 							d.JumpSimulated = false
@@ -140,13 +140,13 @@ func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, appearance *t
 				})
 			})
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
-				renderNavWorkbenchPane(c, d, appearance, nil, false)
+				renderNavWorkbenchPane(c, d, nil, false)
 				ui.Column(c).Basis(260).Grow(1).MinWidth(0).Gap(10).Children(func() {
 					ui.Text(c, navSettingsCopy(locale, "LiveStageNote")).
-						FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).LineHeight(1.55)
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).LineHeight(1.55)
 					renderNavDotLiveSampleStrip(c, d.dotSemantics(), d.dotSaturation(), d.Reduced)
 					if d.LastEvent != "" {
-						ui.Text(c, d.LastEvent).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
+						ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
 					}
 				})
 			})
@@ -286,9 +286,9 @@ func renderNavBadgesSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 				})
 				scaleInk := theme.TokensFor(c.Theme()).Text.Muted
 				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "callIconIntensityStandard")+" 60%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "callIconIntensityStandard")+" 40%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
 				})
 			})
 		})
@@ -504,12 +504,12 @@ func (s *State) projectNavigationSettingsSections() []documentSection {
 				Label: navSettingsCopy(c.Locale(), "Title"),
 				Code:  code,
 				Preview: func() {
-					renderNavSettingsOverview(c, d, s.Appearance, openWB, false)
+					renderNavSettingsOverview(c, d, openWB, false)
 				},
 			})
 		}},
 		{ID: "contract", Title: navSettingsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, navSettingsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, navSettingsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -533,7 +533,7 @@ func projectNavigationSettingsCatalogEntry() CatalogEntry {
 			for _, section := range s.projectNavigationSettingsSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

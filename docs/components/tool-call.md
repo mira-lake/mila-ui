@@ -26,4 +26,4 @@ The [group implementation](../../ui/card/tool_group.go) renders related calls in
 
 ## Icon color
 
-`ToolIconColor` and `ToolIconTint` resolve a semantic icon tone through the active theme. A zero `IconColor` uses monochrome resting icons. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)
+`ToolIconColor` and `ToolIconTint` resolve a semantic icon tone through the active theme. Set `ToolCallOptions.IconTone` to a category and optionally override the appearance tint with `IconTint`. A nontransparent `IconColor` takes precedence over the category. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)

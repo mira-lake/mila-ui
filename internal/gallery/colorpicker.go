@@ -70,7 +70,7 @@ func (d *colorPickerDemo) backdropColor() (*ui.Color, string) {
 	}
 }
 
-func (d *colorPickerDemo) options(c *ui.Context, app *theme.Appearance) colorpicker.Options {
+func (d *colorPickerDemo) options(c *ui.Context) colorpicker.Options {
 	d.ensureSeeded()
 	bg, _ := d.backdropColor()
 	return colorpicker.Options{
@@ -79,7 +79,7 @@ func (d *colorPickerDemo) options(c *ui.Context, app *theme.Appearance) colorpic
 		ShowContrast: true,
 		Swatches:     d.Swatches,
 		MaxSwatches:  7,
-		Appearance:   app,
+
 		ReadOnly:     d.ReadOnly,
 		Disabled:     d.Disabled,
 		ReduceMotion: d.Reduced,
@@ -89,15 +89,15 @@ func (d *colorPickerDemo) options(c *ui.Context, app *theme.Appearance) colorpic
 	}
 }
 
-func renderColorPickerPreview(c *ui.Context, d *colorPickerDemo, app *theme.Appearance) {
+func renderColorPickerPreview(c *ui.Context, d *colorPickerDemo) {
 	d.ensureSeeded()
 	ui.Row(c).FillWidth().MinWidth(0).MinHeight(72).Center().Children(func() {
 		c.Key("accent-color")
-		colorpicker.ColorPicker(c, &d.State, &d.Color, d.options(c, app))
+		colorpicker.ColorPicker(c, &d.State, &d.Color, d.options(c))
 	})
 }
 
-func renderColorPicker(c *ui.Context, d *colorPickerDemo, app *theme.Appearance) {
+func renderColorPicker(c *ui.Context, d *colorPickerDemo) {
 	d.ensureSeeded()
 	t := c.Theme()
 	bgPtr, _ := d.backdropColor()
@@ -113,7 +113,7 @@ func renderColorPicker(c *ui.Context, d *colorPickerDemo, app *theme.Appearance)
 			c.Key("picker-col")
 			ui.Column(c).Shrink(0).MinWidth(0).Gap(10).Children(func() {
 				c.Key("accent-color")
-				colorpicker.ColorPicker(c, &d.State, &d.Color, d.options(c, app))
+				colorpicker.ColorPicker(c, &d.State, &d.Color, d.options(c))
 
 				c.Key("host-actions")
 				button.ActionGroup(c).Children(func() {
@@ -200,10 +200,10 @@ func renderColorPicker(c *ui.Context, d *colorPickerDemo, app *theme.Appearance)
 					reading := colorpicker.Contrast(d.Color, *bgPtr)
 					ratio := float64(int(reading.Ratio*100+1e-9)) / 100
 					ui.Text(c, fmt.Sprintf("%s · %.2f:1", colorPickerCopy(c.Locale(), "ContrastNote"), ratio)).
-						FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(cardMuted).LineHeight(1.45)
+						FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(cardMuted).LineHeight(1.45)
 				} else {
 					ui.Text(c, colorPickerCopy(c.Locale(), "UnknownBackdropNote")).
-						FontSize(theme.FontCaption).TextColor(cardMuted).LineHeight(1.45)
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(cardMuted).LineHeight(1.45)
 				}
 			})
 		})
@@ -244,21 +244,21 @@ func (s *State) colorPickerSections() []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				code = d.source()
 				ui.Text(c, colorPickerCopy(c.Locale(), "Description")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
-			app := s.Appearance
+
 			s.documentExample(c, documentExampleOptions{
 				ID:    colorPickerID,
 				Label: colorPickerCopy(c.Locale(), "Title"),
 				Code:  code,
 				Preview: func() {
-					renderColorPicker(c, d, app)
+					renderColorPicker(c, d)
 				},
 				Settings: func() {
 					c.Key("backdrop-setting")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, colorPickerCopy(c.Locale(), "BackdropLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.Backdrop, []segmented.SegmentOption{
 							{ID: "paper", Label: colorPickerCopy(c.Locale(), "BackdropPaper")},
 							{ID: "dark", Label: colorPickerCopy(c.Locale(), "BackdropDark")},
@@ -280,12 +280,12 @@ func (s *State) colorPickerSections() []documentSection {
 						colorpicker.FormatColor(d.Color, d.State.Format),
 						len(d.Swatches),
 						colorPickerCopy(c.Locale(), "SwatchesSuffix"))
-					ui.Text(c, summary).Role(ui.RoleStatus).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+					ui.Text(c, summary).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 				},
 			})
 		}},
 		{ID: "contract", Title: colorPickerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, colorPickerCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, colorPickerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -310,7 +310,7 @@ func colorPickerCatalogEntry() CatalogEntry {
 			for _, section := range s.colorPickerSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

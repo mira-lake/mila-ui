@@ -451,7 +451,7 @@ func (s *State) composerCompletionSections() []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				code = d.source()
 				ui.Text(c, composerCompletionCopy(c.Locale(), "Description")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    composerCompletionID,
@@ -465,7 +465,7 @@ func (s *State) composerCompletionSections() []documentSection {
 					c.Key("quick-triggers")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, composerCompletionCopy(locale, "QuickLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 							triggers := []struct {
 								key, labelKey, sym string
@@ -491,7 +491,7 @@ func (s *State) composerCompletionSections() []documentSection {
 					c.Key("loading-mode")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, composerCompletionCopy(locale, "LoadingLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.LoadingKey, []segmented.SegmentOption{
 							{ID: "ready", Label: composerCompletionCopy(locale, "LoadingReady")},
 							{ID: "loading", Label: composerCompletionCopy(locale, "LoadingActive")},
@@ -524,7 +524,7 @@ func (s *State) composerCompletionSections() []documentSection {
 
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, statusText).Role(ui.RoleStatus).
-							FontSize(theme.FontCaption).TextColor(t.TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 
 						activeRefs := d.Composer.References()
 						if len(activeRefs) > 0 {
@@ -565,7 +565,7 @@ func (s *State) composerCompletionSections() []documentSection {
 		ID:    "contract",
 		Title: composerCompletionCopy(s.locale, "ContractTitle"),
 		Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerCompletionCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, composerCompletionCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		},
 	})
 }
@@ -590,7 +590,7 @@ func composerCompletionCatalogEntry() CatalogEntry {
 			for _, section := range s.composerCompletionSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

@@ -181,7 +181,7 @@ func renderPanelRevealInspector(c *ui.Context, d *panelRevealDemo, tok theme.Tok
 		ui.Row(c).FillWidth().Padding(8, 10).Gap(8).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Text(c, panelRevealCopy(locale, "InspectorTitle")).
-				FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine()
+				FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine()
 			c.Key("panel-close")
 			button.IconButton(c, panelRevealCopy(locale, "ClosePanel"), icons.X(), button.Style{
 				Variant:      button.Quiet,
@@ -205,16 +205,16 @@ func renderPanelRevealInspector(c *ui.Context, d *panelRevealDemo, tok theme.Tok
 			renderItem := func(it panelRevealItem) {
 				matched++
 				c.Key(it.name)
-				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 8).Gap(8).Radius(theme.RadiusControl).
+				row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 8).Gap(8).Radius(theme.TokensOf(c).Radius.Control).
 					AlignItems(ui.Center).Background(tok.Surface.Canvas)
 				if tok.Mode == theme.AppearanceBlack {
 					row.Border(1, tok.Border.Hairline)
 				}
 				row.Children(func() {
 					ui.Icon(c, icons.FileCode()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-					ui.Text(c, it.name).FontSize(theme.FontCaption).TextColor(tok.Text.Primary).
+					ui.Text(c, it.name).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Primary).
 						Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					ui.Text(c, it.meta).FontSize(theme.FontCaption).TextColor(tok.Status.Success.Text).Shrink(0)
+					ui.Text(c, it.meta).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Status.Success.Text).Shrink(0)
 				})
 			}
 			if horizontal {
@@ -240,7 +240,7 @@ func renderPanelRevealInspector(c *ui.Context, d *panelRevealDemo, tok theme.Tok
 			}
 			if matched == 0 {
 				ui.Text(c, panelRevealCopy(locale, "FilterEmpty")).
-					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Padding(4, 2)
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).Padding(4, 2)
 			}
 		})
 	})
@@ -252,30 +252,30 @@ func renderPanelRevealMain(c *ui.Context, d *panelRevealDemo, tok theme.Tokens, 
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, panelRevealCopy(locale, "WorkspaceTitle")).
-					FontSize(theme.FontSection).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+					FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 				hintKey := "WorkspaceHintPush"
 				if mode == motion.PanelRevealOverlay {
 					hintKey = "WorkspaceHintOverlay"
 				}
 				ui.Text(c, panelRevealCopy(locale, hintKey)).
-					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).LineHeight(1.45)
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.45)
 			})
 		})
 
-		card := ui.Column(c).FillWidth().Padding(12, 14).Gap(8).Radius(theme.RadiusCard).
+		card := ui.Column(c).FillWidth().Padding(12, 14).Gap(8).Radius(theme.TokensOf(c).Radius.Card).
 			Background(tok.Surface.Subtle).Border(1, tok.Border.Hairline)
 		card.Children(func() {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Text(c, panelRevealCopy(locale, "CardTitle")).
-					FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine()
+					FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine()
 				pill := ui.Row(c).Padding(2, 8).Radius(theme.RadiusPill).Background(tok.Status.Info.Surface)
 				pill.Children(func() {
 					ui.Text(c, fmt.Sprintf("%s %d", panelRevealCopy(locale, "CheckpointCount"), d.Checkpoints)).
-						FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Status.Info.Text)
+						FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Status.Info.Text)
 				})
 			})
 			ui.Text(c, panelRevealCopy(locale, "CardBody")).
-				FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).LineHeight(1.5)
+				FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).LineHeight(1.5)
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("main-checkpoint-action")
 				button.Button(c, panelRevealCopy(locale, "CheckpointAction"), button.Options{
@@ -288,7 +288,7 @@ func renderPanelRevealMain(c *ui.Context, d *panelRevealDemo, tok theme.Tokens, 
 					d.Checkpoints++
 				})
 				ui.Text(c, panelRevealCopy(locale, "RetainNote")).
-					FontSize(theme.FontCaption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 			})
 		})
 	})
@@ -309,7 +309,7 @@ func renderPanelReveal(c *ui.Context, d *panelRevealDemo) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		panelRevealSettings(c, d)
 		ui.Column(c).FillWidth().Height(396).MinWidth(0).
-			Border(1, tok.Border.Base).Radius(theme.RadiusPanel).Clip().
+			Border(1, tok.Border.Base).Radius(theme.TokensOf(c).Radius.Panel).Clip().
 			Background(tok.Surface.Canvas).Children(func() {
 			// Workbench header bar with persistent toggle button.
 			ui.Row(c).FillWidth().Height(42).Shrink(0).Padding(0, 12).Gap(8).
@@ -318,14 +318,14 @@ func renderPanelReveal(c *ui.Context, d *panelRevealDemo) {
 				Background(tok.Surface.Canvas).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).MinWidth(0).Children(func() {
 					ui.Text(c, panelRevealCopy(locale, "HeaderTitle")).
-						FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
+						FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
 					badgeText := panelRevealCopy(locale, "ModePush")
 					if mode == motion.PanelRevealOverlay {
 						badgeText = panelRevealCopy(locale, "ModeOverlay")
 					}
 					ui.Row(c).Padding(2, 7).Radius(theme.RadiusPill).
 						Background(tok.Surface.Inset).Children(func() {
-						ui.Text(c, badgeText).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+						ui.Text(c, badgeText).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 					})
 				})
 				c.Key("panel-toggle")
@@ -398,11 +398,11 @@ func renderPanelRevealPreview(c *ui.Context, d *panelRevealDemo) {
 	locale := c.Locale()
 	tok := theme.TokensFor(c.Theme())
 	ui.Column(c).FillWidth().Height(112).MinWidth(0).
-		Border(1, tok.Border.Base).Radius(theme.RadiusCard).Clip().
+		Border(1, tok.Border.Base).Radius(theme.TokensOf(c).Radius.Card).Clip().
 		Background(tok.Surface.Canvas).Children(func() {
 		ui.Row(c).FillWidth().Height(30).Shrink(0).Padding(0, 8).AlignItems(ui.Center).
 			Justify(ui.SpaceBetween).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			ui.Text(c, panelRevealCopy(locale, "HeaderTitle")).FontSize(theme.FontCaption).FontWeight(600)
+			ui.Text(c, panelRevealCopy(locale, "HeaderTitle")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600)
 			c.Key("preview-toggle")
 			btn := button.IconButton(c, panelRevealCopy(locale, "TogglePanel"), icons.PanelRight(), button.Style{
 				Variant: button.Quiet,
@@ -417,7 +417,7 @@ func renderPanelRevealPreview(c *ui.Context, d *panelRevealDemo) {
 		})
 		ui.Row(c).FillWidth().Grow(1).MinHeight(0).Gap(0).AlignItems(ui.Stretch).Direction(ui.LeftToRight).Children(func() {
 			ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).Padding(8, 10).Gap(4).Children(func() {
-				ui.Text(c, panelRevealCopy(locale, "WorkspaceTitle")).FontSize(theme.FontCaption).FontWeight(500).SingleLine().Ellipsis("…")
+				ui.Text(c, panelRevealCopy(locale, "WorkspaceTitle")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).SingleLine().Ellipsis("…")
 				ui.Box(c).FillWidth().Height(6).Radius(3).Background(tok.Surface.Inset)
 				ui.Box(c).WidthPercent(70).Height(6).Radius(3).Background(tok.Surface.Inset)
 			})
@@ -429,7 +429,7 @@ func renderPanelRevealPreview(c *ui.Context, d *panelRevealDemo) {
 			}, func() {
 				ui.Column(c).Fill().Padding(8).Gap(4).Background(tok.Surface.Subtle).
 					BorderWidth(0, 0, 0, 1).BorderColor(tok.Border.Hairline).Children(func() {
-					ui.Text(c, panelRevealCopy(locale, "InspectorTitle")).FontSize(theme.FontCaption).FontWeight(600).SingleLine()
+					ui.Text(c, panelRevealCopy(locale, "InspectorTitle")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).SingleLine()
 					ui.Box(c).FillWidth().Height(5).Radius(2.5).Background(tok.Border.Subtle)
 					ui.Box(c).WidthPercent(75).Height(5).Radius(2.5).Background(tok.Border.Subtle)
 				})
@@ -503,7 +503,7 @@ func (s *State) panelRevealSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: panelRevealCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, panelRevealCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, panelRevealCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -529,7 +529,7 @@ func panelRevealCatalogEntry() CatalogEntry {
 			for _, section := range s.panelRevealSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

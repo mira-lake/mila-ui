@@ -602,11 +602,11 @@ func TestAllThreeAppearancesAndReduceMotion(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 		open := true
 		tt := newEnTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			c.Key("dlg")
 			pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
 				Options: pathpicker.Options{
-					Appearance:      app,
+
 					ContextSubtitle: "Remote · ~/workspaces",
 					HomePath:        "~",
 					Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},

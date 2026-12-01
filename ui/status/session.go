@@ -143,7 +143,7 @@ func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
 	tone := tok.Status.Neutral
 	label := program
 	if unread {
-		tone = tok.Accent.Green
+		tone = tok.TintTone(tok.Accent.Green, theme.Tint{})
 		label = i18n.Text(c, "sessionProgramUnread", map[string]any{"program": program})
 	}
 	return ui.Row(c).MinHeight(18).MinWidth(0).MaxWidth(80).Padding(0, theme.SpaceMicro).Radius(tok.Radius.Control).

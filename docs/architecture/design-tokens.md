@@ -14,7 +14,7 @@ Every semantic token in `ui/theme` is resolved live for three distinct visual ph
 | --- | --- | --- | --- |
 | **Moon Light** (`月之亮面`) | `theme.AppearanceLight` | `#f7f6f2` warm stone | Strictly monotonic surface stepping toward the viewer (`Inset #eeece6` ≤ `Base #eeede8` < `Subtle #f3f2ed` < `Canvas #f7f6f2` < `Raised #fcfbf9` < `Overlay #ffffff`) with subtle hairline borders and soft elevation shadows. |
 | **Moon Dark** (`月之暗面`) | `theme.AppearanceDark` | `#1e1e1c` moonlit charcoal | Strictly monotonic upward surface stepping (`Inset #191918` < `Canvas #1e1e1c` < `Subtle #232320` < `Base #272725` < `Raised #2a2a27` ≤ `Overlay #2a2a27`) with grounded dark shadows and crisp separation. |
-| **OLED Pure Black** (`OLED 纯黑`) | `theme.AppearanceBlack` | `#000000` true black | **Zero gray fills and zero shadows** on resting windows, panels, inputs, ordinary buttons, selected rows, and floating overlays (even when `OverlayOpacity < 1.0`). Hierarchy relies strictly on spacing, neutral strokes (`Border.Base` / `Border.Control` / `Border.Floating`), brighter outer keyboard focus rings (`Focus.Ring`), and leading selection bars (`Selection.Mark`). |
+| **OLED Pure Black** (`OLED 纯黑`) | `theme.AppearanceBlack` | `#000000` true black | **Zero gray fills and zero shadows** on resting windows, panels, inputs, ordinary buttons, selected rows, and floating overlays (even when `PanelMaterial < 1.0`). Hierarchy relies strictly on spacing, neutral strokes (`Border.Base` / `Border.Control` / `Border.Floating`), brighter outer keyboard focus rings (`Focus.Ring`), and leading selection bars (`Selection.Mark`). |
 
 Two orthogonal modifiers compose cleanly onto all three appearances (12 tested combinations total):
 
@@ -25,13 +25,13 @@ Two orthogonal modifiers compose cleanly onto all three appearances (12 tested c
 
 ## 2. Semantic Token Taxonomy (`ui/theme`)
 
-Component styling resolves with **zero heap allocations** through [`TokensForAppearance`](../../ui/theme/tokens.go) when a window has an adopted `*theme.Appearance` or [`TokensFor`](../../ui/theme/tokens.go) when it has a `*ui.Theme`. The options-only convenience function [`TokensForOptions`](../../ui/theme/tokens.go) constructs a new appearance and its native and editor themes. It measured three heap allocations per call.
+Component styling resolves with **zero heap allocations** through [`TokensOf`](../../ui/theme/tokens.go) when a window has an adopted `*theme.Appearance` or [`TokensFor`](../../ui/theme/tokens.go) when it has a `*ui.Theme`. To resolve standalone options, use `theme.NewAppearance(options).Tokens()`.
 
 ```go
-tok := theme.TokensForAppearance(appearance)
+tok := appearance.Tokens()
 ```
 
-Both live resolvers use the window's current theme fields. `TokensForAppearance` reads High Contrast from the adopted options. Host changes to `Accent` supply the primary action seed, and changes to `Danger`, `Success`, and `Warning` supply status seeds. `ToneFromSeed` derives its contrast pairs using the standard backdrops for the selected appearance.
+Both live resolvers use the window's current theme fields. `TokensOf` reads High Contrast from the adopted options. Host changes to `Accent` supply the primary action seed, and changes to `Danger`, `Success`, and `Warning` supply status seeds. `ToneFromSeed` derives its contrast pairs using the standard backdrops for the selected appearance.
 
 The `theme.Tokens` structure organizes **223 reflection-verified color fields** plus shadows and focus geometry into 14 semantic families:
 
@@ -44,7 +44,7 @@ The `theme.Tokens` structure organizes **223 reflection-verified color fields** 
 | **Brand** | `BrandTokens` | `Primary`, `Surface`, `Border`, `Text` (restrained clay identity; shares the clay palette with `Accent.Brand` while staying distinct from primary action emphasis) |
 | **Action** | `ActionTokens` | Primary (`Primary`, `PrimaryHover`, `PrimaryPressed`, `OnPrimary`), Inline (`InlineText`, `InlineHover`), Secondary (`Secondary`, `SecondaryHover`, `SecondaryPressed`, `SecondaryBorder`, `SecondaryBorderHover`, `SecondaryBorderPressed`, `OnSecondary`), Ghost (`GhostHover`, `GhostPressed`, `GhostBorderHover`, `GhostBorderPressed`, `OnGhost`), Danger (`DangerSurface`, `DangerSurfaceHover`, `DangerSurfacePressed`, `DangerBorder`, `DangerText`, `DangerFill`, `OnDangerFill`) |
 | **Status** | `StatusTokens` | Five coordinated **10-role** `Tone` families (`Neutral`, `Info`, `Success`, `Warning`, `Danger`), each exposing quiet (`Text`, `Mark`, `Surface`, `SurfaceHover`, `SurfacePressed`, `Border`) and solid (`Fill`, `FillHover`, `FillPressed`, `OnFill`) states |
-| **Accent** | `AccentTokens` | Eight non-status categorical/role **10-role** `Tone` families (`Brand`, `Blue`, `Indigo`, `Purple`, `Teal`, `Green`, `Amber`, `Rose`); custom content seeds use `theme.ToneFromSeed(seed, mode, highContrast)` |
+| **Accent** | `AccentTokens` | Eight non-status categorical/role **10-role** `Tone` families (`Brand`, `Blue`, `Indigo`, `Purple`, `Teal`, `Green`, `Amber`, `Rose`); custom content seeds use `tok.ToneFromSeed(seed)` |
 | **Focus** | `FocusTokens` | `Ring`, `Halo`, `InvalidRing`, `InvalidHalo`, `Width`, `Offset` |
 | **Selection** | `SelectionTokens` | Decoupled inline text highlight (`TextSurface`) vs persistent row/item selection (`Surface`, `SurfaceHover`, `SurfacePressed`, `Border`, `Mark`, `Text`, `Track`) |
 | **Shadow** | `ShadowTokens` | Five elevation `ShadowSpec` layers (`None`, `Subtle`, `Card`, `Floating`, `Modal`) with `.Apply(el)` — always strips stale shadows via `el.NoShadow()` first, and collapses to zero alpha on OLED Pure Black |
@@ -92,7 +92,7 @@ does. Use a coherent group of host surfaces to keep shared inks readable.
 
 ### Live Introspection (`Catalog`)
 
-[`theme.Catalog`](../../ui/theme/catalog.go) and [`theme.CatalogForAppearance`](../../ui/theme/catalog.go) enumerate all **223** semantic color tokens across 13 color groups with their Go expression, resolved `ui.Color`, comparison backdrop (`Against` / `AgainstName`), stroke flag (`IsStroke`), and WCAG requirement (`ContrastKind`). Reflection tests guarantee zero drift between `Tokens` fields and `Catalog`.
+[`theme.Catalog`](../../ui/theme/catalog.go) and [`theme.Appearance.Catalog`](../../ui/theme/catalog.go) enumerate all **223** semantic color tokens across 13 color groups with their Go expression, resolved `ui.Color`, comparison backdrop (`Against` / `AgainstName`), stroke flag (`IsStroke`), and WCAG requirement (`ContrastKind`). Reflection tests guarantee zero drift between `Tokens` fields and `Catalog`.
 
 ---
 
@@ -107,7 +107,7 @@ Automated tests in [`tests/theme/tokens_test.go`](../../tests/theme/tokens_test.
 
 - **`TestCatalogCoversEveryTokensColorField`**: recursively reflects `theme.Tokens` (excluding `Shadow`) and fails if even one `ui.Color` field is missing from `theme.Catalog`.
 - **`TestIndependentWCAGMatrixAcrossAllAppearances`**: enforces a test-owned WCAG 2.1 matrix (independent of production `Catalog.Contrast`) across all **12 combinations** (`Light / Dark / Black × HighContrast × HighContrastDiff`) over `Canvas`, `Base`, `Inset`, `Hover`, `Pressed`, and solid fills — including all 13 `Tone` families across quiet rest/hover/pressed and solid rest/hover/pressed, `Border.Control`, `Selection.Border`, `Chart.Axis`, `Action.DangerText/DangerSurfacePressed`, and `Diff`.
-- **`TestOLEDFloatingOpaqueAndStripsStaleShadow`**: renders real pixels via MyGo Tester to prove OLED `ApplyFloating` stays exact `#000000` over bright white backdrops even with `OverlayOpacity: 0.5`, strips pre-attached red shadows, and honors `ReduceTransparency` in Light/Dark.
+- **`TestOLEDFloatingOpaqueAndStripsStaleShadow`**: renders real pixels via MyGo Tester to prove OLED `ApplyFloating` stays exact `#000000` over bright white backdrops even with `PanelMaterial: 0.5`, strips pre-attached red shadows, and honors `ReduceTransparency` in Light/Dark.
 - **`TestInteractiveAndFocusRingCoexistence`**: verifies in rendered pixels across all 3 appearances that Focused-only, Selected-only, Focused+Selected, Selected+Hovered, and Selected+Pressed all differ, and that changing `Focus.Offset` visibly moves the outer ring.
 - **V3.1 theme regressions** cover subtle scrim opacity, progress and floating-border contrast independently of the catalog, floating material with caller-owned border and corners, and exact custom focus-ring geometry and halo behavior.
 - **`TestTokensForZeroAlloc`**, **`TestCustomNeutralInkZeroAlloc`**, and **`TestTokensForDoesNotGuessHighContrastFromFocusRingWidth`** cover allocation-free window resolution and High Contrast provenance.
@@ -120,26 +120,26 @@ Automated tests in [`tests/theme/tokens_test.go`](../../tests/theme/tokens_test.
 
 ### Named Text Styles ([typography.go](../../ui/theme/typography.go))
 
-Treat package-level `theme.Type*` vars as read-only presets (copy to a local `theme.TextStyle` before customizing). Use `theme.Type*.Apply(ui.Text(c, ...))` instead of repeating ad-hoc `FontSize` / `FontWeight` / `LineHeight` chains:
+Use `tok.Typography.Style(role)` to inspect a resolved style or `tok.Typography.Apply(el, role)` to apply it.
 
 | Role | Size (DIP) | Weight | Line Height | Font | Use |
 | --- | --- | --- | --- | --- | --- |
-| `TypeDisplay` | `32` (`FontDisplay`) | `600` | `1.2` (`LineHeightDisplay`) | UI | KPI figures and hero numbers |
-| `TypeTitle` | `28` (`FontTitle`) | `600` | `1.3` (`LineHeightHeading`) | UI | Page titles |
-| `TypeHeading` | `20` (`FontHeading`) | `600` | `1.3` (`LineHeightHeading`) | UI | Settings and prominent subsection headings |
-| `TypeSection` | `18` (`FontSection`) | `600` | `1.3` (`LineHeightHeading`) | UI | Section and panel headings |
-| `TypeSubheading` | `16` (`FontSubheading`) | `600` | `1.4` (`LineHeightCompact`) | UI | Card titles, drawer headers |
-| `TypeReading` | `16` (`FontReading`) | `400` | `1.7` (`LineHeightReading`) | UI | Continuous prose / Markdown |
-| `TypeBody` | `14` (`FontBody`) | `400` | `1.6` (`LineHeightBody`) | UI | Default interface prose |
-| `TypeLabel` | `13` (`FontLabel`) | `500` | `1.5` (`LineHeightCaption`) | UI | Field labels, tabs, compact controls |
-| `TypeCaption` | `12` (`FontCaption`) | `400` | `1.5` (`LineHeightCaption`) | UI | Metadata, timestamps, helper text |
-| `TypeCode` | `12` (`FontCaption`) | `400` | `1.4` (`LineHeightCompact`) | `monospace` | Inline code, paths, shortcuts |
-| `TypeMono` | `11` (`FontMicro`) | `400` | `1.4` (`LineHeightCompact`) | `monospace` | Dense badges, hex readouts, tabular telemetry |
+| `TextDisplay` | `32` | `600` | `1.2` (`LineHeightDisplay`) | UI | KPI figures and hero numbers |
+| `TextTitle` | `28` | `600` | `1.3` (`LineHeightHeading`) | UI | Page titles |
+| `TextHeading` | `20` | `600` | `1.3` (`LineHeightHeading`) | UI | Settings and prominent subsection headings |
+| `TextSection` | `18` | `600` | `1.3` (`LineHeightHeading`) | UI | Section and panel headings |
+| `TextSubheading` | `16` | `600` | `1.4` (`LineHeightCompact`) | UI | Card titles, drawer headers |
+| `TextReading` | `16` | `400` | `1.7` (`LineHeightReading`) | UI | Continuous prose / Markdown |
+| `TextBody` | `14` | `400` | `1.6` (`LineHeightBody`) | UI | Default interface prose |
+| `TextLabel` | `13` | `500` | `1.5` (`LineHeightCaption`) | UI | Field labels, tabs, compact controls |
+| `TextCaption` | `12` | `400` | `1.5` (`LineHeightCaption`) | UI | Metadata, timestamps, helper text |
+| `TextCode` | `12` | `400` | `1.4` (`LineHeightCompact`) | `monospace` | Inline code, paths, shortcuts |
+| `TextMono` | `11` | `400` | `1.4` (`LineHeightCompact`) | `monospace` | Dense badges, hex readouts, tabular telemetry |
 
 ### Spacing, Radii, Concentric Corners, Control Heights, Shadows & Motion ([scale.go](../../ui/theme/scale.go))
 
 - **Spacing (9 steps)**: `SpaceHairline = 2`, `SpaceMicro = 4`, `SpaceInline = 6`, `SpaceTight = 8`, `SpaceControl = 12`, `SpaceGroup = 16`, `SpacePanel = 20`, `SpaceSection = 24`, `SpacePage = 32`.
-- **Corner Radii (6 steps + Strict Concentric Helper)**: `RadiusMicro = 2`, `RadiusSmall = 3`, `RadiusControl = 4` (`Theme.Radius = 4`), `RadiusCard = 5`, `RadiusPanel = 6`, `RadiusPill = 999` (shared uniformly across Moon Light, Moon Dark, and OLED Pure Black). `theme.NestedRadius(outer, inset)` computes strict concentric `max(0, outer - inset)` (preserving `RadiusPill`, returning `0` for non-finite inputs or when `outer <= inset`). Include the outer border width in `inset` (`padding + BorderWidthBase`) when the container is bordered.
+- **Corner Radii (6 steps + Strict Concentric Helper)**: `tok.Radius.Micro = 2`, `tok.Radius.Small = 3`, `tok.Radius.Control = 4` (`Theme.Radius = 4`), `tok.Radius.Card = 5`, `tok.Radius.Panel = 6`, `RadiusPill = 999` (shared uniformly across Moon Light, Moon Dark, and OLED Pure Black). `theme.NestedRadius(outer, inset)` computes strict concentric `max(0, outer - inset)` (preserving `RadiusPill`, returning `0` for non-finite inputs or when `outer <= inset`). Include the outer border width in `inset` (`padding + BorderWidthBase`) when the container is bordered.
 - **Control Heights (4 steps)**: `ControlHeightCompact = 24`, `ControlHeightSmall = 28`, `ControlHeightMedium = 36`, `ControlHeightLarge = 44`. Buttons and inputs use these exact heights; framed controls like `segmented` use them for inner items while adding outer track padding.
 - **Elevation Shadows (5 steps)**: `tok.Shadow.None / Subtle / Card / Floating / Modal` via `ShadowSpec.Apply(el)`. Always strips stale shadows first; zero-alpha on OLED Pure Black.
 - **Border Widths**: `BorderWidthBase = 1`, `BorderWidthStrong = 2`.
@@ -149,15 +149,14 @@ Treat package-level `theme.Type*` vars as read-only presets (copy to a local `th
 
 ## 5. Shared Surface & State Recipes ([recipes.go](../../ui/theme/recipes.go))
 
-Use a resolved `Tokens` value to style related elements consistently. Package-level
-helpers such as `theme.ApplyPanel(el, t)` resolve tokens as part of the call.
+Use a resolved `Tokens` value to style related elements consistently. For example, call `tok.ApplyPanel(el)`.
 
-- `ApplyPanel` — resting card/panel container (`Surface.Base`, `Border.Subtle` or `Border.Base` in HC, `RadiusCard`; in OLED Pure Black renders opaque `#000000` with dark-gray mid-edge hairline and white L-corner brackets via `ApplyCornerBrackets`).
-- `ApplyInset` — decorative recessed well or code cavity (`Surface.Inset`, `Border.Subtle` or `Border.Base` in OLED/HC, `RadiusControl`).
-- `ApplyControl` — interactive input or control container whose border is its sole visible boundary (`Surface.Inset`, **`Border.Control`** >= 3:1, `RadiusControl`).
-- `ApplyFloating` — floating popover, menu, or dialog surface (`ReduceTransparency`-aware frosted blur in translucent Light/Dark; opaque `#000000` with explicit `el.NoShadow()`, dark-gray mid-edge hairline, and white L-corner brackets on OLED Pure Black regardless of `OverlayOpacity`).
+- `ApplyPanel` — resting card/panel container (`Surface.Base`, `Border.Subtle` or `Border.Base` in HC, `tok.Radius.Card`; in OLED Pure Black renders opaque `#000000` with dark-gray mid-edge hairline and white L-corner brackets via `ApplyCornerBrackets`).
+- `ApplyInset` — decorative recessed well or code cavity (`Surface.Inset`, `Border.Subtle` or `Border.Base` in OLED/HC, `tok.Radius.Control`).
+- `ApplyControl` — interactive input or control container whose border is its sole visible boundary (`Surface.Inset`, **`Border.Control`** >= 3:1, `tok.Radius.Control`).
+- `ApplyFloating` — floating popover, menu, or dialog surface (`ReduceTransparency`-aware frosted blur in translucent Light/Dark; opaque `#000000` with explicit `el.NoShadow()`, dark-gray mid-edge hairline, and white L-corner brackets on OLED Pure Black regardless of `PanelMaterial`).
 - `OLEDCornerSpec` / `PaintCornerBrackets` / `ApplyCornerBrackets` ([brackets.go](../../ui/theme/brackets.go)) — constant `1.0 DIP` stroke width across Rest / Hover / Focus (`14 DIP` card arm, `18 DIP` panel/floating arm; standard OLED midline `#2E2E2E/#454545/#5C5C5C` + brackets `#BDBDBD/#E6E6E6/#FFFFFF`, HC OLED midline `Border.Base/Border.Strong/Focus.Ring` + `#FFFFFF`). High-density chat stream cards (`ToolCall`, `ToolGroup`) intentionally omit corner brackets and share the OLED midline baseline.
-- `ApplyFloatingMaterial` — uses the same floating fill and shadow with the caller's border and corner geometry. Available as a `Tokens` method and a package-level helper.
+- `ApplyFloatingMaterial` — uses the same floating fill and shadow with the caller's border and corner geometry.
 - `ApplyToneSurface` / `ApplyToneInteractive` — quiet (`Surface/SurfaceHover/SurfacePressed` + `Border`) and solid (`Fill/FillHover/FillPressed`) status or accent badges/chips.
 - `ConfigureFocusRing` — configures MyGo's native keyboard focus ring (`FocusRing`, `FocusRingColor`, `FocusRingOffset`) without modifying borders.
 - `ApplyFocusRing` — paints an outer focus or invalid ring at exact `Focus.Width` and `Focus.Offset` via `DrawOver`, composing cleanly with `ApplyInteractive`, `ApplyControl`, and underlined inputs without erasing borders or selection marks.
@@ -195,5 +194,5 @@ The Gallery's **Visual Standards → Design Foundations** (`#components/module/d
 
 - **`DesignFoundation-01`** (*Design Foundations*): appearances & OLED contract, neutral/surface swatch copier, emphasis, interaction states, composed toolbar, interface & Markdown reading typography, and core geometry.
 - **`DesignFoundation-02`** (*Semantic Color System*): Moon Light / Moon Dark / OLED Pure Black side-by-side miniature comparison, five 10-role `Status` families & eight 10-role `Accent` families with real `Surface.Base` WCAG readouts, cached 13-group filterable live token catalog (accessible toggle buttons, High Contrast & High Contrast Diff toggles, 3-mode hexes, click-to-copy with failure receipts, and `ContrastGradeFor` + backing badges), plus the 8-series chart palette.
-- **`DesignFoundation-03`** (*Typography & Scales*): 11-step named `TextStyle` ramp (with live `TypeMono` sample), complete 9-step spacing, 6-step radius & border-aware concentric `NestedRadius` rulers, 5-step elevation shadow ladder, cross-control height alignment bench (`28 / 36 / 44` DIP), and responsive 7-step motion duration scale.
+- **`DesignFoundation-03`** (*Typography & Scales*): 11-step named `TextStyle` ramp (with live `TextMono` sample), complete 9-step spacing, 6-step radius & border-aware concentric `NestedRadius` rulers, 5-step elevation shadow ladder, cross-control height alignment bench (`28 / 36 / 44` DIP), and responsive 7-step motion duration scale.
 - **`DesignFoundation-04`** (*States & Governance*): Variant × State matrix, deterministic 9-state interactive row matrix (`ApplyInteractive × ApplyFocusRing × ApplyDisabled`), Focus & Invalid rings on `ApplyControl`, shared recipes (`ApplyPanel`, `ApplyInset`, `ApplyControl`, `ApplyFloating`, `ApplyInteractive`, `ApplyDisabled`), and the 4-point `go/types` Semantic Token Ratchet contract.

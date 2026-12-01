@@ -472,7 +472,7 @@ func (d *controlMenuDemo) handleAction(locale, id string) {
 	}
 }
 
-func renderControlMenu(c *ui.Context, d *controlMenuDemo, appearance *theme.Appearance, compact bool) {
+func renderControlMenu(c *ui.Context, d *controlMenuDemo, compact bool) {
 	locale := c.Locale()
 	d.init()
 	tok := theme.TokensFor(c.Theme())
@@ -482,10 +482,10 @@ func renderControlMenu(c *ui.Context, d *controlMenuDemo, appearance *theme.Appe
 		ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 			c.Key("ctrl-menu-preview")
 			menu.DropdownMenu(c, &d.Open, d.groups(locale), menu.Options{
-				Label:      controlMenuCopy(locale, "TriggerLabel"),
-				Width:      264,
-				MaxHeight:  460,
-				Appearance: appearance,
+				Label:     controlMenuCopy(locale, "TriggerLabel"),
+				Width:     264,
+				MaxHeight: 460,
+
 				Trigger: button.Options{
 					Icon:  icons.SlidersHorizontal(),
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
@@ -501,10 +501,10 @@ func renderControlMenu(c *ui.Context, d *controlMenuDemo, appearance *theme.Appe
 			ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 				c.Key("ctrl-menu-trigger")
 				menu.DropdownMenu(c, &d.Open, d.groups(locale), menu.Options{
-					Label:      controlMenuCopy(locale, "TriggerLabel"),
-					Width:      264,
-					MaxHeight:  480,
-					Appearance: appearance,
+					Label:     controlMenuCopy(locale, "TriggerLabel"),
+					Width:     264,
+					MaxHeight: 480,
+
 					Trigger: button.Options{
 						Icon:  icons.SlidersHorizontal(),
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
@@ -520,16 +520,16 @@ func renderControlMenu(c *ui.Context, d *controlMenuDemo, appearance *theme.Appe
 				}
 			})
 			ui.Text(c, fmt.Sprintf("%d / %d", len(items), len(controlMenuSampleItems()))).
-				FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+				FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted)
 		})
 
 		// Live synchronized compact result list reacting immediately while the menu stays open.
 		panel := ui.Column(c.Key("live-list")).FillWidth().MinWidth(0).Padding(8).Gap(4).
-			Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle)
+			Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle)
 		panel.Children(func() {
 			if len(items) == 0 {
 				ui.Text(c, controlMenuCopy(locale, "EmptyList")).
-					Padding(16, 12).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+					Padding(16, 12).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 				return
 			}
 			rowH := float32(34)
@@ -548,26 +548,26 @@ func renderControlMenu(c *ui.Context, d *controlMenuDemo, appearance *theme.Appe
 				if groupHeading != "" && groupHeading != lastGroup {
 					lastGroup = groupHeading
 					ui.Text(c, groupHeading).Padding(4, 6, 2).
-						FontSize(theme.FontMicro).FontWeight(600).TextColor(tok.Text.Muted)
+						FontSize(theme.TokensOf(c).Typography.Micro).FontWeight(600).TextColor(tok.Text.Muted)
 				}
 				c.Key(it.ID)
 				ui.Row(c).FillWidth().MinWidth(0).Height(rowH).Padding(0, 8).Gap(8).
-					Radius(theme.RadiusControl).AlignItems(ui.Center).Children(func() {
+					Radius(theme.TokensOf(c).Radius.Control).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, controlMenuCopy(locale, it.TitleKey)).
-						Grow(1).MinWidth(0).FontSize(theme.FontLabel).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+						Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Label).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 					if d.ShowAgentKind {
 						kindLabel := strings.ToUpper(it.Kind)
-						ui.Text(c, kindLabel).FontSize(theme.FontMicro).TextColor(tok.Text.Tertiary).SingleLine()
+						ui.Text(c, kindLabel).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Tertiary).SingleLine()
 					}
 					if d.ShowPR && it.HasPR {
 						ui.Icon(c, icons.GitPullRequest()).Size(12, 12).TextColor(tok.Status.Info.Text).AccessHidden(true)
 					}
 					if d.ShowSubtasks && d.ShowSubBadge && it.Subtasks > 0 {
-						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: it.Subtasks, TintIntensity: 0.60})
+						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: it.Subtasks, Tint: theme.TintPercent(60)})
 					}
 					if d.ShowUpdated {
 						ui.Text(c, fmt.Sprintf("%dm", it.UpdatedMin)).
-							FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+							FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 					}
 					if d.ShowStatus {
 						status.SessionStatusDot(c, status.SessionStatusOptions{Tone: it.Tone, ReduceMotion: true})
@@ -622,7 +622,7 @@ func (s *State) controlMenuSections() []documentSection {
 			var feedback func()
 			if d.LastEvent != "" {
 				feedback = func() {
-					ui.Text(c, d.LastEvent).FontSize(theme.FontCaption).
+					ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).
 						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
 				}
 			}
@@ -631,13 +631,13 @@ func (s *State) controlMenuSections() []documentSection {
 				Label: controlMenuCopy(locale, "UsageTitle"),
 				Code:  d.source(),
 				Preview: func() {
-					renderControlMenu(c, d, s.Appearance, false)
+					renderControlMenu(c, d, false)
 				},
 				Feedback: feedback,
 			})
 		}},
 		{ID: "contract", Title: controlMenuCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, controlMenuCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, controlMenuCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -661,7 +661,7 @@ func controlMenuCatalogEntry() CatalogEntry {
 			for _, section := range s.controlMenuSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

@@ -1,13 +1,14 @@
 package tableofcontents
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -55,7 +56,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 	}
 	label := o.Label
 	if label == "" {
-		label = "Contents"
+		label = i18n.Text(c, "contentsTitle", nil)
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleNavigation).Label(label)
 	if s == nil {

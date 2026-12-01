@@ -218,18 +218,18 @@ func (d *sessionHoverCardsDemo) buildFields(locale string, values map[string]str
 	return buildSessionHoverFields(locale, d.Fields, values)
 }
 
-func (d *sessionHoverCardsDemo) sessionCardOptions(locale string, appearance *theme.Appearance) sidebar.SessionHoverCardOptions {
+func (d *sessionHoverCardsDemo) sessionCardOptions(locale string) sidebar.SessionHoverCardOptions {
 	sample, _ := d.ensureSample(locale)
 	title := navHoverCopy(locale, sample.titleKey)
 	return sidebar.SessionHoverCardOptions{
-		ID:             sample.id,
-		Scope:          &d.Scope,
-		Placement:      sidebar.HoverPlacementBottomStart,
-		OpenDelay:      hovercard.SlowOpenDelay,
-		WarmDelay:      d.warmDelay(),
-		Disabled:       !d.Enabled,
-		ReduceMotion:   d.Reduced,
-		Appearance:     appearance,
+		ID:           sample.id,
+		Scope:        &d.Scope,
+		Placement:    sidebar.HoverPlacementBottomStart,
+		OpenDelay:    hovercard.SlowOpenDelay,
+		WarmDelay:    d.warmDelay(),
+		Disabled:     !d.Enabled,
+		ReduceMotion: d.Reduced,
+
 		Program:        sample.program,
 		ProgramIcon:    sample.icon,
 		Title:          title,
@@ -247,7 +247,7 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string, appearance *th
 	}
 }
 
-func (d *sessionHoverCardsDemo) worktreeCardOptions(locale string, appearance *theme.Appearance) sidebar.WorktreeHoverCardOptions {
+func (d *sessionHoverCardsDemo) worktreeCardOptions(locale string) sidebar.WorktreeHoverCardOptions {
 	_, wt := d.ensureSample(locale)
 	wt.Scope = &d.Scope
 	wt.Placement = sidebar.HoverPlacementBottomStart
@@ -255,11 +255,11 @@ func (d *sessionHoverCardsDemo) worktreeCardOptions(locale string, appearance *t
 	wt.WarmDelay = d.warmDelay()
 	wt.Disabled = !d.Enabled
 	wt.ReduceMotion = d.Reduced
-	wt.Appearance = appearance
+
 	return wt
 }
 
-func renderSessionHoverTriggers(c *ui.Context, d *sessionHoverCardsDemo, appearance *theme.Appearance, compact bool) {
+func renderSessionHoverTriggers(c *ui.Context, d *sessionHoverCardsDemo, compact bool) {
 	d.init()
 	locale := c.Locale()
 	size := button.Medium
@@ -273,7 +273,7 @@ func renderSessionHoverTriggers(c *ui.Context, d *sessionHoverCardsDemo, appeara
 			Icon:  icons.Sparkles(),
 		})
 		if !compact {
-			sidebar.SessionHoverCard(c, sessBtn, d.sessionCardOptions(locale, appearance))
+			sidebar.SessionHoverCard(c, sessBtn, d.sessionCardOptions(locale))
 		}
 
 		c.Key("trigger-worktree")
@@ -282,7 +282,7 @@ func renderSessionHoverTriggers(c *ui.Context, d *sessionHoverCardsDemo, appeara
 			Icon:  icons.GitBranch(),
 		})
 		if !compact {
-			sidebar.WorktreeHoverCard(c, wtBtn, d.worktreeCardOptions(locale, appearance))
+			sidebar.WorktreeHoverCard(c, wtBtn, d.worktreeCardOptions(locale))
 		}
 	})
 }
@@ -331,7 +331,7 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 			var feedback func()
 			if d.LastEvent != "" {
 				feedback = func() {
-					ui.Text(c, d.LastEvent).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
+					ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
 				}
 			}
 			s.documentExample(c, documentExampleOptions{
@@ -340,21 +340,21 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 				Code:  sessionHoverSource(d),
 				Preview: func() {
 					ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-						renderSessionHoverTriggers(c, d, s.Appearance, false)
-						ui.Text(c, navHoverCopy(locale, "HoverHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
+						renderSessionHoverTriggers(c, d, false)
+						ui.Text(c, navHoverCopy(locale, "HoverHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
 					})
 				},
 				Settings: func() {
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 							label := navHoverCopy(locale, "EnableSlowHover")
-							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+							ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 							c.Key("enable-slow-hover")
 							toggle.Switch(c, &d.Enabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 						})
 						ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 							label := navHoverCopy(locale, "WarmLabel")
-							ui.Text(c, label).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+							ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 							ui.Box(c).Width(220).MaxWidthPercent(100).Shrink(0).Children(func() {
 								c.Key("warm-mode")
 								segmented.Segmented(c, &d.WarmMode, []segmented.SegmentOption{
@@ -368,7 +368,7 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 
 						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
 							fieldLabel := navHoverCopy(locale, "FieldOrderTitle")
-							ui.Text(c, fieldLabel).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+							ui.Text(c, fieldLabel).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
 							items := make([]reorderlist.Item, len(d.Fields))
 							for i := range d.Fields {
 								row := &d.Fields[i]
@@ -420,23 +420,23 @@ func (s *State) projectNavigationHoverSections() []documentSection {
 					ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceGroup).AlignItems(ui.Start).Children(func() {
 						c.Key("session-card-frame")
 						sFrame := ui.Box(c).Width(352).MaxWidthPercent(100).Padding(16).
-							Border(theme.BorderWidthBase, border).Radius(theme.RadiusPanel)
+							Border(theme.BorderWidthBase, border).Radius(theme.TokensOf(c).Radius.Panel)
 						tok.ApplyFloatingMaterial(sFrame).Children(func() {
-							sidebar.SessionHoverCardContent(c, d.sessionCardOptions(locale, s.Appearance))
+							sidebar.SessionHoverCardContent(c, d.sessionCardOptions(locale))
 						})
 
 						c.Key("worktree-card-frame")
 						wFrame := ui.Box(c).Width(352).MaxWidthPercent(100).Padding(16).
-							Border(theme.BorderWidthBase, border).Radius(theme.RadiusPanel)
+							Border(theme.BorderWidthBase, border).Radius(theme.TokensOf(c).Radius.Panel)
 						tok.ApplyFloatingMaterial(wFrame).Children(func() {
-							sidebar.WorktreeHoverCardContent(c, d.worktreeCardOptions(locale, s.Appearance))
+							sidebar.WorktreeHoverCardContent(c, d.worktreeCardOptions(locale))
 						})
 					})
 				},
 			})
 		}},
 		{ID: "contract", Title: navHoverCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, navHoverCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, navHoverCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -460,7 +460,7 @@ func projectNavigationHoverCatalogEntry() CatalogEntry {
 			for _, section := range s.projectNavigationHoverSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

@@ -117,7 +117,7 @@ func (d *fileHistoryReader) render(c *ui.Context, prefs *toolCallIconSettings) {
 		filters := []card.ToolGroupFilter{{ID: "read", Label: text("callGroupFilter_read"), Count: len(indices) - edits}, {ID: "edit", Label: text("callGroupFilter_edit"), Count: edits}}
 		card.ToolGroup(c.Key("history"), &d.group, card.ToolGroupOptions{
 			Style:   prefs.selectedGroupStyle(),
-			Header:  card.ToolCallOptions{Name: text("callFileTimeline"), Icon: icons.History(), IconColor: prefs.colorForCategory(c.Theme(), "read"), Summary: text("callGroupCount", map[string]any{"count": len(indices)}), Status: text("callDone"), HideStatusText: true, Succeeded: true},
+			Header:  card.ToolCallOptions{Name: text("callFileTimeline"), Icon: icons.History(), IconColor: prefs.colorForCategory(c, "read"), Summary: text("callGroupCount", map[string]any{"count": len(indices)}), Status: text("callDone"), HideStatusText: true, Succeeded: true},
 			Filters: filters, FilterLabel: text("callGroupCategories"), MoreLabel: text("callGroupMore"), Rows: func() {
 				width := sessionToolNameWidth(c)
 				for _, n := range indices {
@@ -139,10 +139,10 @@ func (d *fileHistoryReader) render(c *ui.Context, prefs *toolCallIconSettings) {
 					entry := sessionEntry{Item: sessionItem{Type: "CommandExecution", Status: event.Status, Exit: event.Exit}}
 					o := entry.header(c.Locale())
 					o.Style = prefs.selectedCardStyle()
-					o.Name, o.Icon, o.IconColor, o.NameWidth = text("callTraceRead"), icons.FileText(), prefs.colorForCategory(c.Theme(), "read"), width
+					o.Name, o.Icon, o.IconColor, o.NameWidth = text("callTraceRead"), icons.FileText(), prefs.colorForCategory(c, "read"), width
 					o.Summary = text("callFilePosition", map[string]any{"turn": event.TurnNumber, "line": strconv.Itoa(event.Line)})
 					if edited {
-						o.Name, o.Icon, o.IconColor = text("callHeadEditName"), icons.FilePenLine(), prefs.colorForCategory(c.Theme(), "edit")
+						o.Name, o.Icon, o.IconColor = text("callHeadEditName"), icons.FilePenLine(), prefs.colorForCategory(c, "edit")
 						if preview := change.preview(); preview != "" {
 							o.Summary += " · " + preview
 						}

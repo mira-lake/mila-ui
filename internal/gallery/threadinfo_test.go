@@ -365,8 +365,8 @@ func TestThreadInfoDropdownBaselineAndRightEdgeAlignment(t *testing.T) {
 				if !ok {
 					t.Fatal("missing −74 total")
 				}
-				titleLines := ui.ShapeText(titleText, ui.Font{Family: fontFamily, Size: theme.FontLabel, Weight: 600, Lang: language}, 0).Lines()
-				statsLines := ui.ShapeText("+318", ui.Font{Family: fontFamily, Size: theme.FontCaption, Weight: 400, Lang: language}, 0).Lines()
+				titleLines := ui.ShapeText(titleText, ui.Font{Family: fontFamily, Size: theme.TokensFor(nil).Typography.Label, Weight: 600, Lang: language}, 0).Lines()
+				statsLines := ui.ShapeText("+318", ui.Font{Family: fontFamily, Size: theme.TokensFor(nil).Typography.Caption, Weight: 400, Lang: language}, 0).Lines()
 				if len(titleLines) == 0 || len(statsLines) == 0 {
 					t.Fatal("failed to shape header title or stats baseline")
 				}

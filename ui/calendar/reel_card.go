@@ -2,7 +2,6 @@ package calendar
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -142,7 +142,7 @@ func (v *reelCard) render(c *ui.Context, root ui.Element, width, fixedWidth floa
 		SurfacePressed: tok.Selection.SurfacePressed, Border: tok.Selection.Border, Text: tok.Selection.Text,
 	}
 	if o.Accent != (ui.Color{}) {
-		presetTone = theme.ToneFromSeed(o.Accent, tok.Mode, tok.HighContrast)
+		presetTone = tok.ToneFromSeed(o.Accent)
 		focusInk = presetTone.Text
 	}
 

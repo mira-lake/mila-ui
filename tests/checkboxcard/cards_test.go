@@ -340,7 +340,7 @@ func TestCheckboxCardSelectionColors(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			a := theme.NewAppearance(o)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			checked, other := true, false
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(a.Theme)

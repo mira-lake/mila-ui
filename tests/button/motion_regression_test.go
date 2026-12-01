@@ -17,7 +17,7 @@ func TestHoldButtonDangerRetractNoFlashAndConfirmSettle(t *testing.T) {
 		for _, reduced := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/reduced=%t", mode, reduced), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				confirmed, calls, builds := false, 0, 0
 				tt := ui.NewTester(func(c *ui.Context) {
 					builds++
@@ -156,7 +156,7 @@ func TestUndoButtonSmoothstepMeniscusContinuityAcrossThemes(t *testing.T) {
 		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 			t.Run(fmt.Sprintf("%s/%s", cfg.name, mode), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				var state button.UndoButtonState
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)

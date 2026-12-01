@@ -91,7 +91,7 @@ var markdownPartial = []struct{ ID, Open, Closed string }{
 }
 
 func newMarkdownReaderDemo(i int) *markdownReaderDemo {
-	d := &markdownReaderDemo{Source: markdownBasic, Style: "mila", Mode: "auto", Body: strconv.Itoa(int(theme.FontReading)), Choice: "emphasis", Reveal: "word", Done: true}
+	d := &markdownReaderDemo{Source: markdownBasic, Style: "mila", Mode: "auto", Body: strconv.Itoa(int(theme.TokensFor(nil).Typography.ReadingSize)), Choice: "emphasis", Reveal: "word", Done: true}
 	samples := []string{markdownBasic, markdownInline, markdownLists, markdownQuotes, markdownTables, markdownLinks, markdownCode, markdownLongCode, markdownCode, "# 原始文稿\r\n\r\n保留尾空格。  \r\n\t原有制表符\r\n\r\n```go\r\nvalue := 42\r\n```\r\n", "## 图片与透明回退\n\n![未提供图像字节时显示的替代文字](https://example.test/image.png)\n\n## 原始HTML\n\n<div data-example=\"raw\">原始 HTML 块按文本展示。</div>\n\n## 公式与图表源码\n\n\\[E = mc^2\\]\n\n```mermaid\nflowchart LR\n  Read --> Understand\n```\n\n本示例未配置图片加载器、公式或图表服务。\n"}
 	if i < len(samples) {
 		d.Source = samples[i]
@@ -311,7 +311,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 				ui.Row(c.Key("follow-pill")).Absolute().Left(0).Right(0).Bottom(12).Justify(ui.Center).PassThrough().Children(func() {
 					pill := ui.ButtonBase(c.Key("latest")).Row().AlignItems(ui.Center).Gap(6).Height(28).Padding(0, 12).KeepFocus().Cursor(ui.CursorPointer).
 						TextColor(tok.Text.Primary).Label(label)
-					tok.ApplyFloating(pill, nil).Radius(999)
+					tok.ApplyFloating(pill).Radius(999)
 					if pill.Pressed() {
 						pill.Background(tok.Surface.Pressed)
 					} else if pill.Hovered() {
@@ -320,7 +320,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 					pill.OnClick(func() { d.jumpToLatest(reduced) })
 					pill.Children(func() {
 						ui.Icon(c, icons.ArrowDown()).Size(13, 13).TextColor(tok.Text.Secondary).Shrink(0).AccessHidden(true)
-						ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).SingleLine()
+						ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).SingleLine()
 					})
 				})
 			}
@@ -716,9 +716,9 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 						key = "StreamHint"
 					}
 				}
-				ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				if i == 5 && d.Feedback != "" {
-					ui.Text(c, d.Feedback).FontSize(theme.FontCaption).Selectable()
+					ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).Selectable()
 				}
 				if i >= 12 && i <= 15 {
 					key := "Waiting"
@@ -731,13 +731,13 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 							key = "VisibleDone"
 						}
 					}
-					ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.FontCaption).Role(ui.RoleStatus)
+					ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
 				}
 			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: markdownCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, markdownCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, markdownCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func markdownReaderPage(i int) int {
@@ -770,7 +770,7 @@ func renderFocusRailConversation(c *ui.Context, d *markdownReaderDemo, active bo
 	thread := focusRailThreadFor(c.Locale())
 	bodySize, _ := strconv.ParseFloat(d.Body, 32)
 	if bodySize <= 0 {
-		bodySize = float64(theme.FontReading)
+		bodySize = float64(theme.TokensOf(c).Typography.ReadingSize)
 	}
 	replyOpts := func() uimarkdown.MarkdownReaderOptions {
 		return uimarkdown.MarkdownReaderOptions{
@@ -786,17 +786,17 @@ func renderFocusRailConversation(c *ui.Context, d *markdownReaderDemo, active bo
 	toolRow := func(key, text string) {
 		ui.Row(c.Key(key)).FillWidth().MinWidth(0).Padding(4, 0).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.Wrench()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			ui.Text(c, text).FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
+			ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
 		})
 	}
 	userBubble := func(key, text string, bind *ui.Handle) {
 		ui.Row(c.Key(key)).FillWidth().MinWidth(0).Justify(ui.End).Padding(4, 0).Children(func() {
-			card := ui.Column(c).MaxWidth(540).Background(tok.Surface.Inset).Border(1, tok.Border.Subtle).Radius(theme.RadiusCard).Padding(10, 14)
+			card := ui.Column(c).MaxWidth(540).Background(tok.Surface.Inset).Border(1, tok.Border.Subtle).Radius(theme.TokensOf(c).Radius.Card).Padding(10, 14)
 			if bind != nil {
 				card.Bind(bind)
 			}
 			card.Children(func() {
-				ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).TextColor(tok.Text.Primary).Selectable()
+				ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Primary).Selectable()
 			})
 		})
 	}

@@ -190,7 +190,7 @@ func toolCallNotice(c *ui.Context, title, message string) {
 		edge = t.Border.Alpha(.22)
 	}
 	ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Padding(4, 8).Gap(10).AlignItems(ui.Center).
-		Background(theme.PaletteFor(t).Inset).Border(1, edge).Radius(6).Children(func() {
+		Background(theme.TokensOf(c).Surface.Inset).Border(1, edge).Radius(6).Children(func() {
 		ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 		ui.Text(c, message).FontSize(12).TextColor(t.TextMuted).MinWidth(0)
 	})
@@ -482,8 +482,8 @@ func (entry *sessionEntry) categoryID() string {
 	}
 }
 
-func (entry *sessionEntry) iconColor(t *ui.Theme, prefs *toolCallIconSettings) ui.Color {
-	return prefs.colorForCategory(t, entry.categoryID())
+func (entry *sessionEntry) iconColor(c *ui.Context, prefs *toolCallIconSettings) ui.Color {
+	return prefs.colorForCategory(c, entry.categoryID())
 }
 
 func (entry *sessionEntry) renderRowWithFileOpener(c *ui.Context, row *sessionRowState, width float32, prefs *toolCallIconSettings, openFile func(toolCallFileTarget)) ui.Element {
@@ -492,7 +492,7 @@ func (entry *sessionEntry) renderRowWithFileOpener(c *ui.Context, row *sessionRo
 	o := entry.header(locale)
 	o.Style = prefs.selectedCardStyle()
 	o.NameWidth = width
-	o.IconColor = entry.iconColor(c.Theme(), prefs)
+	o.IconColor = entry.iconColor(c, prefs)
 	o.BusyIconAccent = prefs.busyIconAccentEnabled()
 	if openFile != nil {
 		switch i.Type {

@@ -190,7 +190,7 @@ func TestSpinnerTrackUsesAppearanceBorder(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				o := spinner.Options{Size: spinner.XLarge, Label: "Loading", Color: ui.Hex("#bb3577")}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)

@@ -50,7 +50,7 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 	ui.Column(c).FillWidth().MinWidth(0).Gap(18).Children(func() {
 		// 1. Real 36 DIP rail-scale lineup.
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, quotaPoolCopy(locale, "Scale36Heading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+			ui.Text(c, quotaPoolCopy(locale, "Scale36Heading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(14).AlignItems(ui.Center).Children(func() {
 				for i, item := range items {
 					c.Key("s36-" + item.ID)
@@ -61,7 +61,7 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 							HidePercent: !d.ShowPercent,
 							Interactive: true,
 						})
-						ui.Text(c, stateNames[i]).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+						ui.Text(c, stateNames[i]).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine()
 					})
 				}
 			})
@@ -102,7 +102,7 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 			ui.Column(c).Grow(1).Basis(240).MinWidth(220).Gap(10).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 					ui.Text(c, fmt.Sprintf("%s · %d%%", quotaPoolCopy(locale, "PrimaryLevel"), int(math.Round(d.Primary)))).
-						Width(128).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum")
+						Width(128).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).FontFeatures("tnum")
 					c.Key("sl-primary")
 					slider.ElasticSlider(c, &d.Primary, 0, 100, slider.ElasticSliderOptions{
 						Label: quotaPoolCopy(locale, "PrimaryLevel"), Step: 1, Slim: true,
@@ -110,7 +110,7 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 				})
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 					ui.Text(c, fmt.Sprintf("%s · %d%%", quotaPoolCopy(locale, "SecondaryLevel"), int(math.Round(d.Secondary)))).
-						Width(128).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum")
+						Width(128).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).FontFeatures("tnum")
 					c.Key("sl-secondary")
 					slider.ElasticSlider(c, &d.Secondary, 0, 100, slider.ElasticSliderOptions{
 						Label: quotaPoolCopy(locale, "SecondaryLevel"), Step: 1, Slim: true, Disabled: !d.HasSecondary,
@@ -138,18 +138,18 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 							c.Key("sw-pct")
 							toggle.Switch(c, &d.ShowPercent, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldShowPercent")})
-							ui.Text(c, quotaPoolCopy(locale, "FieldShowPercent")).FontSize(theme.FontCaption)
+							ui.Text(c, quotaPoolCopy(locale, "FieldShowPercent")).FontSize(theme.TokensOf(c).Typography.Caption)
 						})
 					}
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						c.Key("sw-sec")
 						toggle.Switch(c, &d.HasSecondary, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldSecondaryRing")})
-						ui.Text(c, quotaPoolCopy(locale, "FieldSecondaryRing")).FontSize(theme.FontCaption)
+						ui.Text(c, quotaPoolCopy(locale, "FieldSecondaryRing")).FontSize(theme.TokensOf(c).Typography.Caption)
 					})
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						c.Key("sw-tint")
 						toggle.Switch(c, &d.CustomTint, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldCustomTint")})
-						ui.Text(c, quotaPoolCopy(locale, "FieldCustomTint")).FontSize(theme.FontCaption)
+						ui.Text(c, quotaPoolCopy(locale, "FieldCustomTint")).FontSize(theme.TokensOf(c).Typography.Caption)
 					})
 				})
 			})
@@ -205,7 +205,7 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 		ui.Row(c).FillWidth().Height(440).Radius(10).Clip().
 			Background(t.Background).Border(1, t.Border.Alpha(0.65)).
 			Children(func() {
-				railBg := theme.PaletteFor(t).Inset
+				railBg := theme.TokensOf(c).Surface.Inset
 				ui.Column(c).Width(52).FillHeight().Shrink(0).
 					Background(railBg).
 					BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.55)).
@@ -229,7 +229,7 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 				ui.Column(c).Grow(1).FillHeight().Padding(20).Justify(ui.End).Gap(6).Children(func() {
 					renderQuotaPoolRailHint(c, &d.Rail)
 					if d.LastAction != "" {
-						ui.Text(c, d.LastAction).FontSize(theme.FontCaption).TextColor(t.TextMuted).Role(ui.RoleStatus)
+						ui.Text(c, d.LastAction).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).Role(ui.RoleStatus)
 					}
 				})
 			})
@@ -279,14 +279,14 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					c.Key("sw-rail-pct")
 					toggle.Switch(c, &d.ShowPercent, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldShowPercent")})
-					ui.Text(c, quotaPoolCopy(locale, "FieldShowPercent")).FontSize(theme.FontCaption)
+					ui.Text(c, quotaPoolCopy(locale, "FieldShowPercent")).FontSize(theme.TokensOf(c).Typography.Caption)
 				})
 			}
 
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				c.Key("sw-rail-hover")
 				toggle.Switch(c, &d.OpenOnHover, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldHoverOpen")})
-				ui.Text(c, quotaPoolCopy(locale, "FieldHoverOpen")).FontSize(theme.FontCaption)
+				ui.Text(c, quotaPoolCopy(locale, "FieldHoverOpen")).FontSize(theme.TokensOf(c).Typography.Caption)
 			})
 		})
 	})
@@ -300,5 +300,5 @@ func renderQuotaPoolRailHint(c *ui.Context, rail *quotapool.RailState) {
 			key = "RailHintOpen"
 		}
 	}
-	ui.Text(c, quotaPoolCopy(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+	ui.Text(c, quotaPoolCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 }

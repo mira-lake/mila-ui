@@ -157,7 +157,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 			t.Errorf("pixel (%d,%d) = %v, want %v", x, y, got, want)
 		}
 	}
-	tok := theme.TokensForAppearance(s.Appearance)
+	tok := s.Appearance.Tokens()
 	pixel := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 	border := color.RGBA{107, 107, 107, 255}
 	oledFloatingMid := pixel(tok.OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder)
@@ -237,7 +237,7 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 			s.ComponentsOnly = true
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			s.AdoptAppearance(a)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			s.RestoreBrowserLocation("#components/Menu-01")
 			tt := ui.NewTester(s.View, 1440, 900)
 			tt.SetLocale("en")
@@ -290,7 +290,7 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 func TestCompatibilityModeSwitchRetainsAppearanceOptions(t *testing.T) {
 	s := New()
 	defer s.Close()
-	opts := theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true, HighContrastDiff: true, OverlayOpacity: .72}
+	opts := theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true, HighContrastDiff: true, PanelMaterial: theme.PanelTranslucent}
 	s.AdoptAppearance(theme.NewAppearance(opts))
 	s.Dark = false
 	ui.NewTester(s.View, 900, 600)

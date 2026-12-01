@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -150,7 +149,7 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 				}
 				popup := ui.PopoverBase(c, anchor, &state.Open, func(panel ui.Element) {
 					width, _ := c.Size()
-					surface.StyleFloating(c, panel, nil).Column().Width(min(360, width-24)).MaxWidthPercent(100).MinWidth(0).
+					theme.TokensOf(c).ApplyFloating(panel).Column().Width(min(360, width-24)).MaxWidthPercent(100).MinWidth(0).
 						Padding(12).Gap(8).Radius(8).AttachEdgeMargin(12).Label(t("ArtifactDetails")).TabStop(true).FocusRing(false)
 					// Focus belongs to the open overlay, so Escape does not also
 					// reach the expandable section under the original title.

@@ -120,14 +120,14 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 				} {
 					c.Key(i)
 					card := ui.Column(c).Grow(1).MinWidth(0).Padding(10, 12).Gap(4).
-						Radius(theme.RadiusCard).Background(cardBg).Border(theme.BorderWidthBase, cardBorder)
+						Radius(theme.TokensOf(c).Radius.Card).Background(cardBg).Border(theme.BorderWidthBase, cardBorder)
 					if rendered && !isBlack {
 						tok.Shadow.Subtle.Apply(card)
 					}
 					card.Children(func() {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 							ui.Text(c, compareCopy(locale, metric.titleKey)).
-								FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 							dotCol := tok.Border.Strong
 							if rendered {
 								dotCol = metric.accent.Mark
@@ -139,7 +139,7 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 							valCol = tok.Text.Primary
 						}
 						ui.Text(c, metric.value).
-							FontSize(theme.FontSection).FontWeight(600).
+							FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600).
 							FontFeatures("tnum").TextColor(valCol).SingleLine()
 					})
 				}
@@ -153,7 +153,7 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 						noteKey = "SceneRenderedNote"
 					}
 					ui.Text(c, compareCopy(locale, noteKey)).
-						FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine()
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 					badgeBg := tok.Surface.Subtle
 					badgeText := tok.Text.Muted
 					badgeKey := "SceneDraft"
@@ -162,9 +162,9 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 						badgeText = tok.Status.Success.Text
 						badgeKey = "SceneFinal"
 					}
-					ui.Box(c).Padding(3, 8).Radius(theme.RadiusSmall).Background(badgeBg).Children(func() {
+					ui.Box(c).Padding(3, 8).Radius(theme.TokensOf(c).Radius.Small).Background(badgeBg).Children(func() {
 						ui.Text(c, compareCopy(locale, badgeKey)).
-							FontSize(theme.FontCaption).FontWeight(500).TextColor(badgeText).SingleLine()
+							FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(badgeText).SingleLine()
 					})
 				})
 			}
@@ -190,7 +190,7 @@ func renderCompareStructuredPane(c *ui.Context, tasks *[3]bool, runs *int, scrol
 			ui.Row(c).Gap(8).AlignItems(ui.Center).MinWidth(0).Children(func() {
 				ui.Icon(c, icons.Sparkles()).Size(15, 15).TextColor(tok.Accent.Brand.Mark).AccessHidden(true)
 				ui.Text(c, compareCopy(locale, "StructuredTitle")).
-					FontSize(theme.FontBody).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+					FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 			})
 			if !compact {
 				button.Button(c.Key("run-check"), fmt.Sprintf("%s (%d)", compareCopy(locale, "RunCheck"), *runs), button.Options{
@@ -206,7 +206,7 @@ func renderCompareStructuredPane(c *ui.Context, tasks *[3]bool, runs *int, scrol
 			}
 		}
 		ui.Text(c, fmt.Sprintf("%d / 3 · %s", doneCount, compareCopy(locale, "StructuredSummary"))).
-			FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+			FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 
 		itemKeys := [3]string{"Task1", "Task2", "Task3"}
 		limit := 3
@@ -220,7 +220,7 @@ func renderCompareStructuredPane(c *ui.Context, tasks *[3]bool, runs *int, scrol
 				rowBg = tok.Surface.Canvas
 			}
 			ui.Row(c).FillWidth().Padding(8, 10).Gap(10).AlignItems(ui.Center).
-				Radius(theme.RadiusCard).Background(rowBg).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
+				Radius(theme.TokensOf(c).Radius.Card).Background(rowBg).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
 				checkbox.Checkbox(c.Key("chk"), &tasks[i], checkbox.Options{
 					Label: compareCopy(locale, itemKeys[i]),
 				})
@@ -231,9 +231,9 @@ func renderCompareStructuredPane(c *ui.Context, tasks *[3]bool, runs *int, scrol
 					statusKey = "StatusDone"
 					tone = tok.Status.Success
 				}
-				ui.Box(c).Padding(2, 7).Radius(theme.RadiusSmall).Background(tone.Surface).Children(func() {
+				ui.Box(c).Padding(2, 7).Radius(theme.TokensOf(c).Radius.Small).Background(tone.Surface).Children(func() {
 					ui.Text(c, compareCopy(locale, statusKey)).
-						FontSize(theme.FontCaption).TextColor(tone.Text).SingleLine()
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tone.Text).SingleLine()
 				})
 			})
 		}
@@ -266,13 +266,13 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 			ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
 				ui.Icon(c, icons.Terminal()).Size(14, 14).TextColor(tok.Text.Secondary).AccessHidden(true)
 				ui.Text(c, compareCopy(locale, "ConsoleTitle")).
-					Font("monospace").FontSize(theme.FontCaption).FontWeight(600).
+					Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
 					TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 			})
 			if !compact {
-				ui.Box(c).Padding(2, 8).Radius(theme.RadiusSmall).Background(tok.Status.Success.Surface).Children(func() {
+				ui.Box(c).Padding(2, 8).Radius(theme.TokensOf(c).Radius.Small).Background(tok.Status.Success.Surface).Children(func() {
 					ui.Text(c, fmt.Sprintf("127.0.0.1:8080 · %s", compareCopy(locale, "ConsoleLive"))).
-						Font("monospace").FontSize(theme.FontCaption).FontFeatures("tnum").
+						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Status.Success.Text).SingleLine()
 				})
 			}
@@ -281,9 +281,9 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 		if !compact {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, "$ dev-server --port 8080 --watch").
-					Font("monospace").FontSize(theme.FontCaption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
+					Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
 				ui.Text(c, compareCopy(locale, "ConsoleEvents")).
-					Font("monospace").FontSize(theme.FontCaption).FontFeatures("tnum").
+					Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 					TextColor(tok.Text.Muted).SingleLine()
 			})
 		}
@@ -306,30 +306,30 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 				tone = tok.Status.Success
 			}
 			ui.Row(c).FillWidth().Padding(rowPadV, 10).Gap(10).AlignItems(ui.Center).
-				Radius(theme.RadiusSmall).Background(rowBg).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
+				Radius(theme.TokensOf(c).Radius.Small).Background(rowBg).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
 				ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, entry.tag).
-						Font("monospace").FontSize(theme.FontCaption).FontWeight(600).
+						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
 						TextColor(tone.Text).SingleLine()
 					ui.Text(c, entry.line).
-						Font("monospace").FontSize(theme.FontCaption).
+						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
 						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 				})
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 					if !compact {
 						ui.Text(c, entry.target).
-							Font("monospace").FontSize(theme.FontCaption).
+							Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
 							TextColor(tok.Text.Secondary).SingleLine()
 						ui.Text(c, entry.metric).
-							Font("monospace").FontSize(theme.FontCaption).FontFeatures("tnum").
+							Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 							TextColor(tok.Text.Muted).SingleLine()
 					}
 					ui.Text(c, entry.stamp).
-						Font("monospace").FontSize(theme.FontCaption).FontFeatures("tnum").
+						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Text.Muted).SingleLine()
-					ui.Box(c).Padding(1, 6).Radius(theme.RadiusSmall).Background(tone.Surface).Children(func() {
+					ui.Box(c).Padding(1, 6).Radius(theme.TokensOf(c).Radius.Small).Background(tone.Surface).Children(func() {
 						ui.Text(c, entry.tag).
-							Font("monospace").FontSize(theme.FontCaption).TextColor(tone.Text).SingleLine()
+							Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tone.Text).SingleLine()
 					})
 				})
 			})

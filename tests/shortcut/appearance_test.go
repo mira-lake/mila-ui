@@ -17,7 +17,7 @@ func TestKeycapUsesSemanticSurfaceAndEdge(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%v", mode, hc), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				pressed := false
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)
@@ -86,7 +86,7 @@ func TestRecorderFocusRingSurvivesStatusBorders(t *testing.T) {
 							continue
 						}
 						b := node.Bounds
-						ink := theme.TokensForAppearance(a).Focus.Ring
+						ink := a.Tokens().Focus.Ring
 						x := int(b.X + b.W/2)
 						img := tt.Image()
 						for y := int(b.Y) - 9; y < int(b.Y); y++ {

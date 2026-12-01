@@ -144,7 +144,7 @@ func renderModelSelectorSession(c *ui.Context, d *modelSelectorSessionDemo, comp
 			Padding(8, 12).Radius(10).Background(c.Theme().Surface.Alpha(0.6)).Border(1, c.Theme().Border.Alpha(0.5)).
 			Children(func() {
 				ui.Text(c, composerToolbarCopy(locale, "ExecTriggerLabel")).
-					Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine()
+					Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine()
 				c.Key("standalone-trigger")
 				composer.ExecutionPicker(c, &d.Trigger, execOpts)
 			})
@@ -208,7 +208,7 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 					c.Key("exec-panel-layout")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.PanelWidthKey, []segmented.SegmentOption{
 							{ID: "wide", Label: composerToolbarCopy(locale, "ExecLayoutWide")},
 							{ID: "narrow", Label: composerToolbarCopy(locale, "ExecLayoutNarrow")},
@@ -222,7 +222,7 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 					c.Key("exec-level-slot-mode")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, composerToolbarCopy(locale, "ExecLevelSlot")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.LevelSlotKey, []segmented.SegmentOption{
 							{ID: "default", Label: composerToolbarCopy(locale, "ExecLevelDefault")},
 							{ID: "custom", Label: composerToolbarCopy(locale, "ExecLevelCustom")},
@@ -271,7 +271,7 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 				},
 				Feedback: func() {
 					ui.Text(c, d.feedback(c.Locale())).
-						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				},
 			})
 		},
@@ -282,7 +282,7 @@ func (s *State) modelSelectorSessionSections() []documentSection {
 			ID:    "contract",
 			Title: modelSelectorCopy(s.locale, "SessionContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, modelSelectorCopy(c.Locale(), "SessionContract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, modelSelectorCopy(c.Locale(), "SessionContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		})
 	}
@@ -310,7 +310,7 @@ func modelSelectorSessionCatalogEntry() CatalogEntry {
 			for _, section := range s.modelSelectorSessionSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}
@@ -338,7 +338,7 @@ func modelSelectorBasicCatalogEntry() CatalogEntry {
 			for _, section := range s.modelSelectorBasicSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}
@@ -366,7 +366,7 @@ func modelSelectorCodexCatalogEntry() CatalogEntry {
 			for _, section := range s.modelSelectorCodexSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

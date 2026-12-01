@@ -74,7 +74,7 @@ func (d *pathPickerBrowserDemo) seed() {
 	d.ScenarioKey = "ready"
 	d.ShowFiles = true
 	d.ShowContext = true
-	d.TintPct = float64(theme.DefaultTagTintPercent)
+	d.TintPct = float64(theme.DefaultTintPercent)
 	d.resetTree(false)
 }
 
@@ -125,7 +125,7 @@ func (d *pathPickerBrowserDemo) pumpDelayedLoad(c *ui.Context) {
 	target.ApplyDirectoryResult(d.Tree.resultFor(req))
 }
 
-func (d *pathPickerBrowserDemo) buildOptions(c *ui.Context, appearance *theme.Appearance, target *pathpicker.State, locale string) pathpicker.Options {
+func (d *pathPickerBrowserDemo) buildOptions(c *ui.Context, target *pathpicker.State, locale string) pathpicker.Options {
 	var exts []string
 	if d.mode() == pathpicker.ModeFile {
 		exts = []string{".go", ".md", ".json", ".yaml", ".toml"}
@@ -139,7 +139,7 @@ func (d *pathPickerBrowserDemo) buildOptions(c *ui.Context, appearance *theme.Ap
 		}
 	}
 	return pathpicker.Options{
-		Appearance:               appearance,
+
 		Mode:                     d.mode(),
 		ShowFilesInDirectoryMode: d.ShowFiles,
 		AllowedExtensions:        exts,
@@ -231,14 +231,14 @@ func (d *pathPickerBrowserDemo) applyScenario(scenario string) {
 
 func pathPickerCopy(language, key string) string { return galleryText(language, "pathPicker"+key) }
 
-func renderPathPickerBrowserShowcase(c *ui.Context, d *pathPickerBrowserDemo, appearance *theme.Appearance, compact bool) {
+func renderPathPickerBrowserShowcase(c *ui.Context, d *pathPickerBrowserDemo, compact bool) {
 	d.seed()
 	d.pumpDelayedLoad(c)
 	locale := c.Locale()
 	tok := theme.TokensFor(c.Theme())
 
 	if compact {
-		opts := d.buildOptions(c, appearance, &d.Picker, locale)
+		opts := d.buildOptions(c, &d.Picker, locale)
 		opts.Width = 340
 		opts.Height = 220
 		opts.HideFooter = true
@@ -271,12 +271,12 @@ func renderPathPickerBrowserShowcase(c *ui.Context, d *pathPickerBrowserDemo, ap
 
 			if d.Receipt != "" {
 				ui.Text(c, d.Receipt).Role(ui.RoleStatus).
-					Font("monospace").FontSize(theme.FontCaption).
+					Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
 					TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 			}
 		})
 
-		browserOpts := d.buildOptions(c, appearance, &d.Picker, locale)
+		browserOpts := d.buildOptions(c, &d.Picker, locale)
 		browserOpts.Width = width
 		browserOpts.Height = 496
 		browserOpts.Title = pathPickerCopy(locale, "BrowserTitle")
@@ -285,7 +285,7 @@ func renderPathPickerBrowserShowcase(c *ui.Context, d *pathPickerBrowserDemo, ap
 	})
 
 	dialogOpts := pathpicker.DialogOptions{
-		Options:   d.buildOptions(c, appearance, &d.DialogPicker, locale),
+		Options:   d.buildOptions(c, &d.DialogPicker, locale),
 		MaxHeight: 540,
 	}
 	c.Key("modal-browser-dialog")
@@ -323,7 +323,7 @@ func (d *pathPickerInputDemo) seed() {
 	d.Seeded = true
 	d.PolicyKey = "auto"
 	d.StyleKey = "posix"
-	d.TintPct = float64(theme.DefaultTagTintPercent)
+	d.TintPct = float64(theme.DefaultTintPercent)
 	d.resetTree(false)
 }
 
@@ -357,20 +357,20 @@ func (d *pathPickerInputDemo) policy() pathpicker.CreatePolicy {
 	}
 }
 
-func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appearance *theme.Appearance, compact bool) {
+func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, compact bool) {
 	d.seed()
 	locale := c.Locale()
 	tok := theme.TokensFor(c.Theme())
 
 	if compact {
 		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(320).Gap(8).Children(func() {
-			ui.Text(c, pathPickerCopy(locale, "WorkspaceField")).FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Secondary)
+			ui.Text(c, pathPickerCopy(locale, "WorkspaceField")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Secondary)
 			c.Key("path-input-preview")
 			pathpicker.PathInput(c, &d.DirValue, &d.DirState, pathpicker.InputOptions{
 				Label:   pathPickerCopy(locale, "WorkspaceField"),
 				Compact: true,
 				Options: pathpicker.Options{
-					Appearance:      appearance,
+
 					CreatePolicy:    d.policy(),
 					PathStyle:       d.Tree.style,
 					HomePath:        d.Tree.homePath,
@@ -390,8 +390,8 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 	card.Children(func() {
 		// Field 1: Directory PathInput.
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-			ui.Text(c, pathPickerCopy(locale, "WorkspaceField")).FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary)
-			ui.Text(c, pathPickerCopy(locale, "WorkspaceHint")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			ui.Text(c, pathPickerCopy(locale, "WorkspaceField")).FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary)
+			ui.Text(c, pathPickerCopy(locale, "WorkspaceHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 			c.Key("dir-path-input")
 			pathpicker.PathInput(c, &d.DirValue, &d.DirState, pathpicker.InputOptions{
 				Label:            pathPickerCopy(locale, "WorkspaceField"),
@@ -399,7 +399,7 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 				ReadOnly:         d.ReadOnly,
 				HideBrowseButton: d.HideBrowse,
 				Options: pathpicker.Options{
-					Appearance:               appearance,
+
 					Mode:                     pathpicker.ModeDirectory,
 					ShowFilesInDirectoryMode: true,
 					CreatePolicy:             d.policy(),
@@ -435,8 +435,8 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 
 		// Field 2: Single-file PathInput with extension filter.
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-			ui.Text(c, pathPickerCopy(locale, "ConfigField")).FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary)
-			ui.Text(c, pathPickerCopy(locale, "ConfigHint")).FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+			ui.Text(c, pathPickerCopy(locale, "ConfigField")).FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary)
+			ui.Text(c, pathPickerCopy(locale, "ConfigHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 			c.Key("file-path-input")
 			pathpicker.PathInput(c, &d.FileValue, &d.FileState, pathpicker.InputOptions{
 				Label:            pathPickerCopy(locale, "ConfigField"),
@@ -444,7 +444,7 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 				ReadOnly:         d.ReadOnly,
 				HideBrowseButton: d.HideBrowse,
 				Options: pathpicker.Options{
-					Appearance:        appearance,
+
 					Mode:              pathpicker.ModeFile,
 					AllowedExtensions: []string{".json", ".yaml", ".toml"},
 					PathStyle:         d.Tree.style,
@@ -466,11 +466,11 @@ func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, appear
 		})
 
 		if d.Receipt != "" {
-			ui.Row(c).FillWidth().Padding(8, 10).Radius(theme.RadiusControl).
+			ui.Row(c).FillWidth().Padding(8, 10).Radius(theme.TokensOf(c).Radius.Control).
 				Background(tok.Surface.Subtle).Border(theme.BorderWidthBase, tok.Border.Subtle).
 				AlignItems(ui.Center).Gap(6).Children(func() {
 				ui.Icon(c, icons.Check()).Size(13, 13).TextColor(tok.Status.Success.Mark).Shrink(0).AccessHidden(true)
-				ui.Text(c, d.Receipt).Role(ui.RoleStatus).Font("monospace").FontSize(theme.FontCaption).
+				ui.Text(c, d.Receipt).Role(ui.RoleStatus).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).
 					TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 			})
 		}
@@ -521,11 +521,11 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 				ID:      pathPickerDialogID,
 				Label:   pathPickerCopy(locale, "BrowserTitle"),
 				Code:    code,
-				Preview: func() { renderPathPickerBrowserShowcase(c, d, s.Appearance, false) },
+				Preview: func() { renderPathPickerBrowserShowcase(c, d, false) },
 				Settings: func() {
 					ui.Column(c).Gap(12).Children(func() {
 						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-							ui.Text(c, pathPickerCopy(locale, "ModeLabel")).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+							ui.Text(c, pathPickerCopy(locale, "ModeLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 							c.Key("mode-seg")
 							segmented.Segmented(c, &d.ModeKey, []segmented.SegmentOption{
 								{ID: "dir", Label: pathPickerCopy(locale, "ModeDir")},
@@ -534,7 +534,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 						})
 
 						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-							ui.Text(c, pathPickerCopy(locale, "PolicyLabel")).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+							ui.Text(c, pathPickerCopy(locale, "PolicyLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 							c.Key("policy-seg")
 							segmented.Segmented(c, &d.PolicyKey, []segmented.SegmentOption{
 								{ID: "forbidden", Label: pathPickerCopy(locale, "PolicyForbidden")},
@@ -544,7 +544,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 						})
 
 						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-							ui.Text(c, pathPickerCopy(locale, "StyleLabel")).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+							ui.Text(c, pathPickerCopy(locale, "StyleLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 							c.Key("style-seg")
 							segmented.Segmented(c, &d.StyleKey, []segmented.SegmentOption{
 								{ID: "posix", Label: "POSIX (~/)"},
@@ -559,7 +559,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 						})
 
 						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, pathPickerCopy(locale, "ScenarioLabel")).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+							ui.Text(c, pathPickerCopy(locale, "ScenarioLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 							for _, sc := range []struct{ id, key string }{
 								{"ready", "ScenarioReady"},
 								{"slow", "ScenarioSlow"},
@@ -593,7 +593,7 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 			})
 		}},
 		{ID: "contract", Title: pathPickerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, pathPickerCopy(c.Locale(), "BrowserContract")).FontSize(theme.FontBody).LineHeight(theme.LineHeightBody)
+			ui.Text(c, pathPickerCopy(c.Locale(), "BrowserContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(theme.LineHeightBody)
 		}},
 	}
 }
@@ -640,11 +640,11 @@ func (m *SettingsForm) View(c *ui.Context) {
 				ID:      pathPickerInputID,
 				Label:   pathPickerCopy(locale, "InputTitle"),
 				Code:    code,
-				Preview: func() { renderPathPickerInputShowcase(c, d, s.Appearance, false) },
+				Preview: func() { renderPathPickerInputShowcase(c, d, false) },
 				Settings: func() {
 					ui.Column(c).Gap(12).Children(func() {
 						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-							ui.Text(c, pathPickerCopy(locale, "PolicyLabel")).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+							ui.Text(c, pathPickerCopy(locale, "PolicyLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 							c.Key("in-policy-seg")
 							segmented.Segmented(c, &d.PolicyKey, []segmented.SegmentOption{
 								{ID: "forbidden", Label: pathPickerCopy(locale, "PolicyForbidden")},
@@ -654,7 +654,7 @@ func (m *SettingsForm) View(c *ui.Context) {
 						})
 
 						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-							ui.Text(c, pathPickerCopy(locale, "StyleLabel")).FontSize(theme.FontCaption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+							ui.Text(c, pathPickerCopy(locale, "StyleLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
 							c.Key("in-style-seg")
 							segmented.Segmented(c, &d.StyleKey, []segmented.SegmentOption{
 								{ID: "posix", Label: "POSIX (~/)"},
@@ -682,7 +682,7 @@ func (m *SettingsForm) View(c *ui.Context) {
 			})
 		}},
 		{ID: "contract", Title: pathPickerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, pathPickerCopy(c.Locale(), "InputContract")).FontSize(theme.FontBody).LineHeight(theme.LineHeightBody)
+			ui.Text(c, pathPickerCopy(c.Locale(), "InputContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(theme.LineHeightBody)
 		}},
 	}
 }
@@ -726,7 +726,7 @@ func pathPickerCatalogEntry(form int) CatalogEntry {
 				for _, section := range s.pathPickerInputSections() {
 					c.Key(section.ID)
 					ui.Column(c).FillWidth().Gap(14).Children(func() {
-						ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+						ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 						section.Body(c, d.ContentWidth)
 					})
 				}
@@ -752,7 +752,7 @@ func pathPickerCatalogEntry(form int) CatalogEntry {
 			for _, section := range s.pathPickerBrowserSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

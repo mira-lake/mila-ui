@@ -24,8 +24,8 @@ var pickerOverlays = []pickerOverlay{
 }
 
 type pickerHost struct {
-	window     *ui.Theme
 	appearance *theme.Appearance
+	window     *ui.Theme
 }
 
 func (p pickerOverlay) open(t *testing.T, host *pickerHost) *ui.Tester {
@@ -35,9 +35,10 @@ func (p pickerOverlay) open(t *testing.T, host *pickerHost) *ui.Tester {
 	load := newFakeFS().load(state)
 	value, open := "~/workspaces/", true
 	tt := newEnTester(func(c *ui.Context) {
+		theme.Adopt(c, host.appearance)
 		c.SetTheme(host.window)
 		ui.Column(c).Fill().Padding(24).Background(ui.RGB(47, 104, 156)).Children(func() {
-			opts := pathpicker.Options{Appearance: host.appearance, OnLoadDirectory: load, HomePath: "~", ReduceMotion: true}
+			opts := pathpicker.Options{OnLoadDirectory: load, HomePath: "~", ReduceMotion: true}
 			c.Key("picker")
 			if p.role == ui.RoleDialog {
 				pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{Options: opts})
@@ -86,7 +87,7 @@ func opaquePixel(tint ui.Color) color.RGBA {
 func TestOpenPickerIgnoresForeignAppearance(t *testing.T) {
 	for _, p := range pickerOverlays {
 		t.Run(p.name, func(t *testing.T) {
-			light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, OverlayOpacity: .5, HighContrast: true})
+			light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
 			dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 			black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 			otherLight := *light.Theme
@@ -128,11 +129,11 @@ func TestOpenPickerIgnoresForeignAppearance(t *testing.T) {
 func TestPickerOverlayMaterial(t *testing.T) {
 	for _, p := range pickerOverlays {
 		t.Run(p.name, func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, OverlayOpacity: .5})
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, PanelMaterial: theme.PanelTranslucent})
 			host := pickerHost{window: app.Theme, appearance: app}
 			tt := p.open(t, &host)
 			face, _ := p.pixels(t, tt)
-			app.Overlay = ui.RGB(30, 153, 82).Alpha(app.Options.OverlayOpacity)
+			app.Overlay = ui.RGB(30, 153, 82).Alpha(float32(app.Overlay.A) / 255)
 			tt.Frame()
 			tinted, _ := p.pixels(t, tt)
 			if tinted == face {
@@ -145,7 +146,7 @@ func TestPickerOverlayMaterial(t *testing.T) {
 				t.Errorf("reduced transparency face = %v, want %v", opaque, want)
 			}
 			if (tinted == want) != (p.name == "HoverHelp") {
-				t.Errorf("half-opacity face = %v, opaque tint = %v", tinted, want)
+				t.Errorf("translucent face = %v, opaque tint = %v", tinted, want)
 			}
 			options := app.Options
 			options.HighContrast = true
@@ -155,9 +156,6 @@ func TestPickerOverlayMaterial(t *testing.T) {
 			tt.Frame()
 			_, edge := p.pixels(t, tt)
 			border := hc.Tokens().Border.Floating
-			if p.name == "HoverHelp" {
-				border = hc.Tokens().Border.Base
-			}
 			if edge == normalEdge || edge != opaquePixel(border) {
 				t.Errorf("normal edge = %v, high contrast = %v, want %v", normalEdge, edge, border)
 			}
@@ -174,7 +172,7 @@ func TestPickerOverlayMaterial(t *testing.T) {
 	}
 }
 
-func TestPickerOverlayOnlyTint(t *testing.T) {
+func TestPickerScopedOverlayTint(t *testing.T) {
 	for _, p := range pickerOverlays {
 		t.Run(p.name, func(t *testing.T) {
 			host := pickerHost{window: theme.Theme(false)}
@@ -182,7 +180,7 @@ func TestPickerOverlayOnlyTint(t *testing.T) {
 			tint := ui.RGB(24, 145, 96)
 			for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 				host.window = theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
-				host.appearance = &theme.Appearance{Overlay: tint}
+				host.appearance = &theme.Appearance{Theme: host.window, Overlay: tint}
 				tt.Frame()
 				face, _ := p.pixels(t, tt)
 				want := opaquePixel(tint)
@@ -190,18 +188,14 @@ func TestPickerOverlayOnlyTint(t *testing.T) {
 					want = color.RGBA{A: 255}
 				}
 				if face != want {
-					t.Errorf("%s overlay-only face = %v, want %v", mode, face, want)
+					t.Errorf("%s scoped overlay face = %v, want %v", mode, face, want)
 				}
 
-				plain := bytes.Clone(tt.Image().Pix)
-				other := theme.AppearanceLight
-				if mode == theme.AppearanceLight {
-					other = theme.AppearanceDark
-				}
-				host.appearance.Options = theme.AppearanceOptions{Mode: other, HighContrast: true, OverlayOpacity: .5}
+				host.appearance = nil
 				tt.Frame()
-				if !bytes.Equal(plain, tt.Image().Pix) {
-					t.Errorf("%s used appearance options from a tint with no theme", mode)
+				face, _ = p.pixels(t, tt)
+				if face != opaquePixel(theme.TokensFor(host.window).Surface.Overlay) {
+					t.Fatalf("%s retained a discarded overlay", mode)
 				}
 			}
 		})

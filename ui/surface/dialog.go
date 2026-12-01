@@ -9,13 +9,11 @@ import (
 
 // DialogOptions describes a short, focused task. Width defaults to 440 DIP and
 // is clamped to the viewport. Title names the native dialog; Description is
-// optional supporting text. Icon is decorative. Appearance follows the package's
-// overlay appearance rules.
+// optional supporting text. Icon is decorative.
 type DialogOptions struct {
 	Title, Description string
 	Icon               *ui.SVG
 	Width              float32
-	Appearance         *theme.Appearance
 }
 
 // Dialog presents a content-sized modal with a scrolling body and a stationary,
@@ -58,7 +56,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	height := h - 2*min(12, h/4)
 	border := min(1, width/2, height/2)
 	innerWidth, innerHeight := width-2*border, height-2*border
-	tok, appearance := resolveOverlay(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	dialogRadius := tok.Radius.Panel
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	borderColor := tok.Border.Floating
@@ -83,7 +81,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			panel.Role(ui.RoleAlertDialog).TabStop(false)
 		}
 		back.Background(tok.Surface.Scrim)
-		tok.ApplyFloatingFill(panel, theme.OverlayColor(tok.Surface.Overlay, appearance)).
+		tok.ApplyFloatingFill(panel, tok.Surface.Overlay).
 			Column().Width(width).MaxHeight(height).MinWidth(0).
 			Label(o.Title).Description(o.Description).Radius(dialogRadius).
 			Border(border, borderColor).

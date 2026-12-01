@@ -106,7 +106,7 @@ func renderPixelButtonState(c *ui.Context, d *pixelButtonDemo) {
 		if hint := d.hint(c.Locale()); hint != "" {
 			// The status sentence is the live region the guide asks hosts to
 			// provide; the field itself carries no text.
-			ui.Text(c, hint).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			ui.Text(c, hint).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 	})
 }
@@ -115,7 +115,7 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 	t := c.Theme()
 	ui.Column(c).AlignItems(ui.Center).Gap(14).Children(func() {
 		ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, pixelButtonCopy(c.Locale(), "Motion")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, pixelButtonCopy(c.Locale(), "Motion")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).Children(func() {
 				for _, item := range []struct {
 					name   string
@@ -131,7 +131,7 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 			})
 		})
 		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, pixelButtonCopy(c.Locale(), "Sizes")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, pixelButtonCopy(c.Locale(), "Sizes")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.End).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 					c.Key(size)
@@ -142,7 +142,7 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 			})
 		})
 		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, pixelButtonCopy(c.Locale(), "Faces")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, pixelButtonCopy(c.Locale(), "Faces")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				c.Key("primary")
 				button.PixelButton(c, pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
@@ -173,7 +173,7 @@ func (s *State) pixelButtonSections() []documentSection {
 	return []documentSection{
 		{ID: "pixel-button-example", Title: pixelButtonCopy(s.locale, "ExampleTitle"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, pixelButtonCopy(c.Locale(), "Description")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, pixelButtonCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID: pixelButtonID, Label: pixelButtonCopy(c.Locale(), "Name"),
@@ -194,14 +194,14 @@ func (s *State) pixelButtonSections() []documentSection {
 						button.Button(c, pixelButtonCopy(c.Locale(), "Reset"), button.Options{
 							Style: button.Style{Size: button.Small, Variant: button.Quiet},
 						}).OnClick(d.reset)
-						ui.Text(c, pixelButtonCopy(c.Locale(), "SettingsNote")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, pixelButtonCopy(c.Locale(), "SettingsNote")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					})
 				},
 			})
 		}},
 		{ID: "pixel-button-variants", Title: pixelButtonCopy(s.locale, "VariantsTitle"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, pixelButtonCopy(c.Locale(), "VariantsDescription")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, pixelButtonCopy(c.Locale(), "VariantsDescription")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID: "pixel-button-sizes", Label: pixelButtonCopy(c.Locale(), "VariantsTitle"),
@@ -214,7 +214,7 @@ func (s *State) pixelButtonSections() []documentSection {
 			})
 		}},
 		{ID: "pixel-button-contract", Title: pixelButtonCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, pixelButtonCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, pixelButtonCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -232,7 +232,7 @@ func pixelButtonCatalogEntry() CatalogEntry {
 		for _, section := range s.pixelButtonSections() {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 				section.Body(c, size.ContentWidth)
 			})
 		}

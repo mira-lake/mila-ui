@@ -882,10 +882,10 @@ func TestBasicReasoningSliderHighContrastTickAndRimContrast(t *testing.T) {
 	}
 	for _, tc := range modes {
 		t.Run(tc.name, func(t *testing.T) {
-			tok := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{
+			tok := theme.NewAppearance(theme.AppearanceOptions{
 				Mode:         tc.mode,
 				HighContrast: true,
-			}))
+			}).Tokens()
 			trackBg := theme.Composite(tok.Surface.Inset, tok.Surface.Canvas)
 			fillBg := theme.Composite(tok.Status.Neutral.SurfacePressed, trackBg)
 			rim := theme.Composite(tok.Border.Control, trackBg)

@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -210,7 +211,7 @@ func (d *navWorkbenchDemo) applyDefaultPrefs() {
 	d.ShowWorktreeGuides = true
 	d.SortMode = "recent"
 	d.ShowWorkerBadges = true
-	d.BadgeTint = float64(sidebar.DefaultWorkspaceBadgeTint * 100)
+	d.BadgeTint = float64(theme.DefaultTintAmount * 100)
 	d.ShowRuntimeTag = true
 	d.AlwaysShowRuntimeTag = false
 	d.DotSemantics = "full"
@@ -792,7 +793,7 @@ func (d *navWorkbenchDemo) resetHierarchy() {
 }
 
 func defaultWorkbenchBadgeTintPct() int {
-	return int(math.Round(float64(sidebar.DefaultWorkspaceBadgeTint) * 100))
+	return int(theme.DefaultTintPercent)
 }
 
 func (d *navWorkbenchDemo) badgesModifiedCount() int {

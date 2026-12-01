@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -31,7 +32,7 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 			panelW = execPopoverWithProviderWidth
 		}
 	}
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	// Keep the caller's key on the card. When its host limits the height,
 	// the card scrolls to controls below the model viewport.
 	card := ui.Scroll(c).Width(panelW).MaxWidthPercent(100).Clip().Disabled(o.Disabled)
@@ -60,7 +61,7 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 }
 
 func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o ExecutionOptions, narrow, inPopover bool) ui.Element {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	scope := state.executionScope(o)
 	c.Key("exec-root")
 	var container ui.Element
@@ -190,7 +191,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 }
 
 func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool) {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
 	if hasModel {
 		renderExecutionModelSettings(c, activeModel, o, tok)

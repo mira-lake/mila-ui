@@ -96,7 +96,7 @@ func StateColors(c *ui.Context, color ui.Color) (ui.Color, ui.Color) {
 
 // The public custom-color contract uses absolute light and dark ink endpoints.
 var checkLightInk, checkDarkInk = func() (ui.Color, ui.Color) {
-	tok := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true})
+	tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}).Tokens()
 	return tok.Text.Primary, tok.Surface.Canvas
 }()
 

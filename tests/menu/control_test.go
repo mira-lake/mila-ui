@@ -202,7 +202,7 @@ func TestControlMenuActiveAndVisibilityAppearances(t *testing.T) {
 			cbOn, cbOff := true, false
 			render := func(active bool) []byte {
 				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					groups := []menu.MenuGroup{{
 						ID: "g", Label: "Properties", ActionLabel: "Reset", OnAction: func() {},
 						Items: []menu.Entry{
@@ -216,7 +216,7 @@ func TestControlMenuActiveAndVisibilityAppearances(t *testing.T) {
 						},
 					}}
 					ui.Box(c).Fill().Padding(16).Children(func() {
-						menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Options", Width: 264, Appearance: app, OnAction: func(string) {}})
+						menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Options", Width: 264, OnAction: func(string) {}})
 					})
 				}, 360, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale("en")
@@ -497,11 +497,11 @@ func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run("visibility-"+string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			openVis := true
 			shown, hidden := true, false
 			vt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				groups := []menu.MenuGroup{{
 					ID: "g",
 					Items: []menu.Entry{
@@ -511,7 +511,7 @@ func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.
 					},
 				}}
 				ui.Box(c).Fill().Padding(16).Children(func() {
-					menu.DropdownMenu(c, &openVis, groups, menu.Options{Label: "Vis", Width: 260, Appearance: app, OnAction: func(string) {}})
+					menu.DropdownMenu(c, &openVis, groups, menu.Options{Label: "Vis", Width: 260, OnAction: func(string) {}})
 				})
 			}, 360, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			vt.Frame()
@@ -671,11 +671,11 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run("active-hidden-"+string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			openVis := true
 			hidden := false
 			vt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				groups := []menu.MenuGroup{{
 					ID: "g",
 					Items: []menu.Entry{
@@ -685,7 +685,7 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 					},
 				}}
 				ui.Box(c).Fill().Padding(16).Children(func() {
-					menu.DropdownMenu(c, &openVis, groups, menu.Options{Label: "Vis", Width: 260, Appearance: app, OnAction: func(string) {}})
+					menu.DropdownMenu(c, &openVis, groups, menu.Options{Label: "Vis", Width: 260, OnAction: func(string) {}})
 				})
 			}, 360, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			vt.Frame()

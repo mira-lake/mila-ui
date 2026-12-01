@@ -255,7 +255,7 @@ func (s *State) menuSections(index int) []documentSection {
 		var feedback func()
 		if d.Last != "" {
 			feedback = func() {
-				ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus).FontSize(theme.FontBody)
+				ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body)
 			}
 		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: menuCopy(c.Locale(), "Usage"), Code: menuCode(c, index, d), Preview: func() {
@@ -307,7 +307,7 @@ func (s *State) menuSections(index int) []documentSection {
 		if index == 8 {
 			key = "SessionContract"
 		}
-		ui.Text(c, menuCopy(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, menuCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func menuCatalogEntry(index int, id string) CatalogEntry {
@@ -328,7 +328,7 @@ func menuCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.menuSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

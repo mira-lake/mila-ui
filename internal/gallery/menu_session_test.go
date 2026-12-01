@@ -72,8 +72,8 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") || !strings.Contains(source, `LeadingIcon: icons.Must("trash")`) || strings.Contains(source, "ConfirmLabel:") {
 							t.Fatal("usage does not match the typed-icon hold interaction")
 						}
-						if !strings.Contains(source, "Radius(theme.RadiusCard)") || strings.Contains(source, "Radius(10)") {
-							t.Fatal("session menu avatar usage snippet must use theme.RadiusCard")
+						if !strings.Contains(source, "Radius(theme.TokensOf(c).Radius.Card)") || strings.Contains(source, "Radius(10)") {
+							t.Fatal("session menu avatar usage snippet must use theme.TokensOf(c).Radius.Card")
 						}
 					})
 				}
@@ -124,7 +124,7 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				s.RestoreBrowserLocation("#components/" + entry.id)
 				tt := ui.NewTester(s.View, 1280, 900)
 				tt.SetLocale("zh-Hans")
-				tok := theme.TokensForAppearance(s.Appearance)
+				tok := s.Appearance.Tokens()
 
 				entry.open(t, tt)
 				row, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "HoldDelete"))

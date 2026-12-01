@@ -78,7 +78,7 @@ func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCa
 	entry := sessionEntry{Item: item}
 	o := entry.header(c.Locale())
 	o.Style = prefs.selectedCardStyle()
-	o.IconColor = entry.iconColor(c.Theme(), prefs)
+	o.IconColor = entry.iconColor(c, prefs)
 	o.BusyIconAccent = prefs.busyIconAccentEnabled()
 	o.NameWidth, o.Summary, o.Elapsed = width, text("callStreamCommand"), toolCallElapsed(elapsed)
 	o.Detail = func() {

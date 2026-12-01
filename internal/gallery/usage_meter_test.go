@@ -395,8 +395,8 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 		index    int
 		fontSize float32
 	}{
-		{"ReadingRow-01", 8, theme.FontBody},
-		{"ReadingRow-02", 11, theme.FontCaption},
+		{"ReadingRow-01", 8, theme.TokensFor(nil).Typography.Body},
+		{"ReadingRow-02", 11, theme.TokensFor(nil).Typography.Caption},
 	} {
 		t.Run(tc.route, func(t *testing.T) {
 			label := usageCopy("en", "Storage")

@@ -41,10 +41,9 @@ type notificationFamily struct {
 	Forms       [7]notificationDemo
 }
 
-func (f *notificationFamily) viewportOptions(app *theme.Appearance, toolbarHeight, width, height float32) notification.NotificationViewportOptions {
+func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float32) notification.NotificationViewportOptions {
 	options := notification.NotificationViewportOptions{
-		Margin:     notification.NotificationInsets{Top: toolbarHeight},
-		Appearance: app,
+		Margin: notification.NotificationInsets{Top: toolbarHeight},
 	}
 	if f.Collapsible {
 		options.Stack = notification.NotificationStackCollapsible
@@ -304,13 +303,13 @@ func (s *State) notificationSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: noticeCopy(s.locale, kind+"Heading"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, noticeCopy(c.Locale(), kind+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(c.Theme().Dark).Secondary)
+				ui.Text(c, noticeCopy(c.Locale(), kind+"Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}
 			o := documentExampleOptions{ID: notificationIDs[index], Label: noticeCopy(c.Locale(), kind+"Heading"), Code: d.source(index, c.Locale(), s.NoticeFamily.TopEnd), Preview: func() { s.renderNotification(c, index) }}
 			if index == 2 || index == 6 {
 				o.Feedback = func() {
 					if d.feedback != "" {
-						ui.Text(c, d.feedback).FontSize(theme.FontBody).LineHeight(1.6)
+						ui.Text(c, d.feedback).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 					}
 				}
 			}
@@ -321,7 +320,7 @@ func (s *State) notificationSections(index int) []documentSection {
 			if index == 6 {
 				contractKey = "FoldedContract"
 			}
-			ui.Text(c, noticeCopy(c.Locale(), contractKey)).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, noticeCopy(c.Locale(), contractKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -336,7 +335,7 @@ func notificationCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.notificationSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

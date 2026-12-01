@@ -45,7 +45,7 @@ func (s *State) holdButtonSections(id string) []documentSection {
 		{ID: "hold", Title: holdCopy(s.locale, kind+"Title"), Body: func(c *ui.Context, width float32) {
 			d := buttonExampleState(&s.ButtonFamily.Examples, id)
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, holdCopy(c.Locale(), kind+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
+				ui.Text(c, holdCopy(c.Locale(), kind+"Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}
 			s.documentExample(c, documentExampleOptions{ID: id, Label: holdCopy(c.Locale(), kind+"Title"), Code: d.holdCode(id, c.Locale()),
 				Preview: func() { renderHoldButton(c, id, d) },
@@ -70,16 +70,16 @@ func (s *State) holdButtonSections(id string) []documentSection {
 					if d.Confirmed {
 						message = "Feedback"
 					}
-					ui.Text(c, holdCopy(c.Locale(), message)).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
+					ui.Text(c, holdCopy(c.Locale(), message)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
 				},
 			})
 		}},
 		{ID: "contract", Title: holdCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, holdCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, holdCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 			ui.Text(c, "HoldButton(c, confirmed *bool, label string, HoldButtonOptions) → ui.Element").Font("monospace").FontSize(13).Selectable()
-			ui.Text(c, holdCopy(c.Locale(), "API")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, holdCopy(c.Locale(), "API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

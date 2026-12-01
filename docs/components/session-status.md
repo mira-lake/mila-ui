@@ -118,9 +118,7 @@ All three count badges return a zero `ui.Element` for non-positive counts.
 Counts above `Max` display `<Max>+` (by default, `99+`). The accessible name and
 tooltip report the exact count by default. A custom `Label` replaces both.
 
-`TintIntensity` on runtime tags, active worker badges and running-session
-badges scales their semantic color toward full saturation over (0, 1]. Its
-zero value keeps full color. Set `Monochrome` to force a neutral tone.
+The `Tint` option on runtime, worker and running-session badges inherits the current appearance’s default tint (40% by default). Use `theme.TintPercent(0)` for neutral or `theme.TintPercent(100)` for full color.
 
 The ten tones and navigation badges describe compact conversation navigation.
 Detailed tasks, requests, native Working indicators and authoritative outcomes

@@ -83,7 +83,7 @@ func compactionOptions(c *ui.Context, width float32, before, after int, elapsed 
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	o := card.ToolCallOptions{
 		Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadCompactName"),
-		Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), BusyIconAccent: prefs.busyIconAccentEnabled(), CompactionField: true,
+		Icon: icons.Layers(), IconColor: prefs.colorForCategory(c, "system"), BusyIconAccent: prefs.busyIconAccentEnabled(), CompactionField: true,
 		Summary: compactionShort(before) + " → " + compactionShort(after), Status: text("callDone"), Succeeded: !running,
 		Elapsed: toolCallElapsed(elapsed), Busy: running, HideStatusText: true,
 	}

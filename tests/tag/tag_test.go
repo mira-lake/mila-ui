@@ -431,7 +431,7 @@ func TestTagInkContrastAcrossAppearances(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
 					ui.Column(c).Fill().Padding(8).Gap(4).Background(tok.Surface.Inset).Children(func() {
@@ -480,7 +480,7 @@ func TestTagInkContrastAcrossAppearances(t *testing.T) {
 							t.Errorf("%s rest = %v, want pure black", name, rest)
 						}
 						if tc.seed.A > 0 && variant == tag.TagSolid {
-							want := theme.ToneFromSeed(tc.seed, mode, hc).Fill
+							want := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc}).Tokens().ToneFromSeed(tc.seed).Fill
 							if rest != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
 								t.Errorf("%s rest = %v, want custom fill %v", name, rest, want)
 							}
@@ -509,7 +509,7 @@ func TestOutlineTagInkOnRestingAndPressedParents(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				parent := tok.Surface.Canvas
 				checked := true
 				cases := []struct {

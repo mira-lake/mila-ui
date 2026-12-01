@@ -897,7 +897,7 @@ func TestTagInputFocusRingAcrossAppearancesAndInvalid(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			var state taginput.State
 			values := []string{"release"}
 			invalid := false

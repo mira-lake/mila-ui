@@ -221,7 +221,7 @@ func (s *State) usageMeterSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: usageCopy(s.locale, exampleKey), Reuse: reuse, Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly && index < 7 {
-				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeterAtWidth(c, index, d, width) }, Settings: func() {
 				if index >= 7 {
@@ -248,7 +248,7 @@ func (s *State) usageMeterSections(index int) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: usageCopy(s.locale, contractTitleKey), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, usageCopy(c.Locale(), contractKey)).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, usageCopy(c.Locale(), contractKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -267,7 +267,7 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 		for _, section := range s.usageMeterSections(index) {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 				section.Body(c, size.ContentWidth)
 			})
 		}

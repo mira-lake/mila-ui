@@ -261,7 +261,7 @@ func TestSegmentedRestingFaceFollowsAppearance(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
 			a := theme.NewAppearance(options)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			selected := "day"
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(a.Theme)

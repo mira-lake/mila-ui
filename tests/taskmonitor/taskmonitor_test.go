@@ -425,26 +425,26 @@ func TestPanelDefaultExpandedCollapseAndFlatVariants(t *testing.T) {
 func TestNarrowAndAppearancesRenderCleanly(t *testing.T) {
 	for _, opts := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark},
-		{Mode: theme.AppearanceBlack, OverlayOpacity: .5},
-		{Mode: theme.AppearanceBlack, HighContrast: true, OverlayOpacity: .5},
+		{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent},
+		{Mode: theme.AppearanceBlack, HighContrast: true, PanelMaterial: theme.PanelTranslucent},
 	} {
 		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			var popState, panelState taskmonitor.State
 			popState.Open = true
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).Fill().Background(ui.Hex("#ffffff")).Padding(12).Gap(12).Children(func() {
 					c.Key("panel")
 					taskmonitor.Panel(c, &panelState, taskmonitor.Options{
-						Title: "Inspector", Tasks: sampleTasks(), Flat: true, Appearance: app, ReduceMotion: true,
+						Title: "Inspector", Tasks: sampleTasks(), Flat: true, ReduceMotion: true,
 					})
 					ui.Box(c).Grow(1)
 					ui.Row(c).FillWidth().Children(func() {
 						ui.Box(c).Grow(1)
 						c.Key("pop")
 						taskmonitor.Popover(c, &popState, taskmonitor.Options{
-							Tasks: sampleTasks(), Appearance: app, ReduceMotion: true,
+							Tasks: sampleTasks(), ReduceMotion: true,
 						})
 					})
 				})
@@ -454,7 +454,7 @@ func TestNarrowAndAppearancesRenderCleanly(t *testing.T) {
 			if !ok || !tt.HasText("后台任务") {
 				t.Fatal("missing localized popover heading or accessible list")
 			}
-			want := theme.TokensForAppearance(app).Surface.Overlay
+			want := app.Tokens().Surface.Overlay
 			got := tt.Image().RGBAAt(int(list.Bounds.X)+1, int(list.Bounds.Y)+12)
 			if got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
 				t.Fatalf("popover face over a white backdrop = %v, want opaque %v", got, want)
@@ -940,5 +940,23 @@ func TestUnknownStatusUsesCanceledMarkLabel(t *testing.T) {
 	tt.SetLocale("en")
 	if _, ok := tt.AccessByRole(ui.RoleListItem, "Compile, Command, Canceled"); !ok {
 		t.Fatalf("missing fallback label: %v", tt.AccessAll())
+	}
+}
+
+func TestTaskSummaryVisibleOnHover(t *testing.T) {
+	tasks := sampleTasks()[:1]
+	var state taskmonitor.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		taskmonitor.Panel(c, &state, taskmonitor.Options{Tasks: tasks, Flat: true, ReduceMotion: true})
+	}, 420, 240)
+	tt.SetLocale("en")
+	row, ok := tt.AccessByRole(ui.RoleListItem, "Format workspace, Command, Completed")
+	if !ok || row.Description != tasks[0].Summary {
+		t.Fatalf("row summary = %q", row.Description)
+	}
+	tt.Move(row.Bounds.X+8, row.Bounds.Y+row.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText(tasks[0].Summary) {
+		t.Fatal("hover did not show task summary")
 	}
 }

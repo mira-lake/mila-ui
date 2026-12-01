@@ -2,7 +2,6 @@ package machineview
 
 import (
 	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Service describes one monitored service, daemon, or worker pool belonging to
@@ -226,9 +225,6 @@ type Options struct {
 	// HeaderActions optionally renders custom trailing controls beside the fleet
 	// health pill when HideHeader is false.
 	HeaderActions func()
-	// Appearance optionally forwards a theme appearance override to each child
-	// [status.Bar].
-	Appearance *theme.Appearance
 	// Disabled makes disclosure triggers, shared legend items, and status bars
 	// non-interactive.
 	Disabled bool

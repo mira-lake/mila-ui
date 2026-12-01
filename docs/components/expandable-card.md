@@ -64,7 +64,7 @@ control—for example, `ExpandableCard-03` renders `progressring.Ring` in
 always-visible region below the header for readouts that must remain visible
 while folded, such as `ContextUsage`'s actual percentage and usage track. The
 details use a softer surface and a painted divider; the divider does not add a
-layout gap. The shared appearance uses Mila typography, a 5-DIP radius (`theme.RadiusCard`),
+layout gap. The shared appearance uses Mila typography, a 5-DIP radius (`theme.TokensOf(c).Radius.Card`),
 softened edge and weak shadow. Card header icons leave 12 DIP before the
 title/description group, keeping single-line and two-line headings comfortably
 separated from their leading mark.
@@ -175,7 +175,7 @@ objects in the content. `Icon` remains available for sections that need one.
 ```go
 // Count styling belongs to the caller; Summary also accepts plain metadata.
 count := func(value string) {
-    ui.Text(c, value).FontSize(theme.FontCaption).
+    ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Caption).
         FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 }
 ui.Column(c).FillWidth().MinWidth(0).MaxWidth(360).Gap(0).Children(func() {

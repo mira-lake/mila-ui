@@ -373,7 +373,7 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 		{Mode: theme.AppearanceBlack}, {Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		app := theme.NewAppearance(opts)
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			for _, phase := range []taskcard.Phase{taskcard.Dispatched, taskcard.Failed} {
 				tt, _ := renderStyle(app.Theme, card.ToolCallSoft, phase)
@@ -470,7 +470,7 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		app := theme.NewAppearance(opts)
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			for _, tc := range []struct {
 				name     string
@@ -575,7 +575,7 @@ func TestReceivedFailedAvoidsFullRedFrame(t *testing.T) {
 		{Mode: theme.AppearanceBlack},
 	} {
 		app := theme.NewAppearance(opts)
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		t.Run(string(opts.Mode), func(t *testing.T) {
 			renderReceived := func(phase taskcard.Phase) (*ui.Tester, ui.Rect) {
 				var st taskcard.State

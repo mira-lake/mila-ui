@@ -15,26 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 GALLERY = Path('internal/gallery/locales')
 SHARED = Path('internal/uishared/i18n/locales')
 
-# These keys predate MyGo's strict identifier rules. Both runtime catalog
-# resolution and placeholder parity still cover them.
-LEGACY_SHARED_SDK_SKIP_KEYS = frozenset({
-    'filterAdd condition',
-    'filterClear all',
-    'filterMatch all conditions',
-    'filterNo conditions',
-    'filterNeeds attention',
-    'filterField unavailable',
-    'filterChoose an available operator',
-    'filterThis operator takes no value',
-    'filterEnter a value',
-    'filterUse YYYY-MM-DD',
-    'filterChoose a value',
-    'filterValue unavailable',
-    'filterValue editor unavailable',
-    'filterMultiple conditions for one field',
-    'filterCondition ID is missing or duplicated',
-})
-
 # NewCatalog parses messages lazily. Resolve every key in both languages before
 # comparing names so fallback cannot hide a malformed English message.
 RUNTIME_CHECK = r'''package main
@@ -115,23 +95,17 @@ def message_keys(path):
     return keys
 
 
-def check_sdk(directory, skip_keys=()):
+def check_sdk(directory):
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         locales = project / 'locales'
         locales.mkdir()
         config = {'i18n': {'dir': 'locales', 'source': 'zh-Hans'}}
         (project / 'mygo.json').write_text(json.dumps(config), encoding='utf-8')
-        omitted = set(skip_keys) | {f'@{key}' for key in skip_keys}
         for filename in ('zh-Hans.json', 'en.json'):
             source = ROOT / directory / filename
             target = locales / filename
-            if omitted:
-                catalog = json.loads(source.read_text(encoding='utf-8'))
-                filtered = {key: value for key, value in catalog.items() if key not in omitted}
-                target.write_text(json.dumps(filtered, ensure_ascii=False, indent=2), encoding='utf-8')
-            else:
-                shutil.copyfile(source, target)
+            shutil.copyfile(source, target)
         result = subprocess.run(['go', 'tool', 'mygo', 'i18n', 'check', str(project)], cwd=ROOT)
         return result.returncode
 
@@ -160,15 +134,7 @@ def main(gallery=GALLERY, shared=SHARED):
         checker.write_text(RUNTIME_CHECK, encoding='utf-8')
         for directory, messages in keys.items():
             print(f'Checking {directory}', flush=True)
-            if Path(directory) == SHARED:
-                stale = LEGACY_SHARED_SDK_SKIP_KEYS - messages
-                if stale:
-                    print(f'{directory}: remove stale legacy SDK key exceptions:',
-                          *sorted(stale), sep='\n  ', file=sys.stderr)
-                    return 1
-                sdk_status = check_sdk(directory, skip_keys=LEGACY_SHARED_SDK_SKIP_KEYS)
-            else:
-                sdk_status = check_sdk(directory)
+            sdk_status = check_sdk(directory)
             result = subprocess.run(['go', 'run', str(checker), str(directory)], cwd=ROOT,
                                     text=True, input=json.dumps(sorted(messages)))
             status = status or sdk_status or result.returncode

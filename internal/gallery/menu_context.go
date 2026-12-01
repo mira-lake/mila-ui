@@ -2,8 +2,8 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -26,8 +26,8 @@ func renderContextMenu(c *ui.Context, d *menuDemo) {
 	c.Key("context-target")
 	target := surface.InfoCard(c).FillWidth().MinWidth(0).MinHeight(120).Focusable().Role(ui.RoleGroup).Label(menuCopy(c.Locale(), "ContextTarget"))
 	target.Children(func() {
-		ui.Text(c, menuCopy(c.Locale(), "ContextTarget")).FontSize(theme.FontBody).FontWeight(500)
-		ui.Text(c, menuCopy(c.Locale(), "ContextHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+		ui.Text(c, menuCopy(c.Locale(), "ContextTarget")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
+		ui.Text(c, menuCopy(c.Locale(), "ContextHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 	})
 	c.Key("context-menu")
 	menu.ContextMenu(c, target, &d.Open, groups, menu.ContextMenuOptions{Label: menuCopy(c.Locale(), "ContextLabel"), Disabled: d.Disabled, OnAction: func(id string) { d.Last = menuIntentLabel(groups, id) }})
@@ -35,7 +35,7 @@ func renderContextMenu(c *ui.Context, d *menuDemo) {
 func renderSessionContextMenu(c *ui.Context, d *menuDemo) {
 	language := c.Locale()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-		ui.Text(c, galleryText(language, "menuContextCurrent", map[string]any{"name": contextSessionName(language, d.Current)})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, galleryText(language, "menuContextCurrent", map[string]any{"name": contextSessionName(language, d.Current)})).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Role(ui.RoleList).Label(menuCopy(language, "ContextSessionList")).Children(func() {
 			for index, id := range contextSessionIDs {
 				c.Key(id)

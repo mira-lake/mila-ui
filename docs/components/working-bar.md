@@ -136,7 +136,7 @@ motion.
 
 ## Layout and observations
 
-The bar reserves 28 DIP when minimal, otherwise 32 DIP when docked or 36 DIP by default, even when hidden. The default face uses a 1-DIP border, 5-DIP radius (`theme.RadiusCard`) and 9-DIP horizontal padding.
+The bar reserves 28 DIP when minimal, otherwise 32 DIP when docked or 36 DIP by default, even when hidden. The default face uses a 1-DIP border, 5-DIP radius (`theme.TokensOf(c).Radius.Card`) and 9-DIP horizontal padding.
 Supplied active phases lift faintly from the quiet neutral surface with a restrained slate-accent border, subtle cool tint and a hairline top inner sheen in dark mode;
 waiting uses a very faint cool tint — noticeably subtler than active work — to set user-reply pauses apart from neutral terminal states, failure uses a whisper-muted danger hairline, disconnection uses a whisper-muted warning hairline, and completed, stopped, paused or ready observations rest on the quiet neutral face.
 The default Codex dot follows the same restrained semantic ink inside `WorkingBar` while preserving standalone `WorkingActivity` appearance.

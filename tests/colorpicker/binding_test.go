@@ -108,15 +108,13 @@ func TestRebindingRetiresFocusedDraft(t *testing.T) {
 
 func TestPickerUsesWindowAppearanceForTriggerPopupAndMenu(t *testing.T) {
 	adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	foreign := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true, OverlayOpacity: .4})
 	state := colorpicker.State{}
 	value := ui.Oklch(.75, .35, 145).Alpha(.5)
 	original := value
-	appearance := foreign
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(adopted.Theme)
+		theme.Adopt(c, adopted)
 		colorpicker.ColorPicker(c, &state, &value, colorpicker.Options{
-			Label: "Accent", Appearance: appearance, ReduceMotion: true,
+			Label: "Accent", ReduceMotion: true,
 			Swatches: []ui.Color{value}, OnSwatchesChange: func([]ui.Color) {},
 		})
 	}, 420, 560)
@@ -149,12 +147,11 @@ func TestPickerUsesWindowAppearanceForTriggerPopupAndMenu(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	adopted = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true})
 	adopted.Overlay = ui.RGB(75, 55, 78)
-	appearance = adopted
 	tt.Frame()
 	checkFace(ui.RolePopup, "Accent", 4, adopted.Overlay)
 	openMenu()
 	checkFace(ui.RoleMenu, "", 3, adopted.Overlay)
-	checkFace(ui.RoleMenu, "", 1, theme.TokensForAppearance(adopted).Border.Control)
+	checkFace(ui.RoleMenu, "", 1, adopted.Tokens().Border.Control)
 	if opacity := pickerPart(t, tt, ui.RoleSlider, "Opacity").Value; value != original || opacity != "50%" {
 		t.Fatalf("rendering translucent wide-gamut color: value=%v opacity=%s", value, opacity)
 	}

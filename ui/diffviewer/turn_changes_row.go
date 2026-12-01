@@ -53,7 +53,7 @@ func changeKindBadgeInfo(c *ui.Context, f FileChange, tok theme.Tokens, tint the
 	default:
 		return "", "", ui.Color{}, false
 	}
-	return glyph, tip, tok.TintTone(base, tint, theme.DefaultTagTintAmount).Text, true
+	return glyph, tip, tok.TintTone(base, tint).Text, true
 }
 
 func fileChangeTooltip(c *ui.Context, f FileChange) string {
@@ -192,6 +192,7 @@ func renderTurnChangesRow(
 	fontKey turnChangesFontKey,
 	o TurnChangesOptions,
 	tok theme.Tokens,
+	iconPalette icons.FileTypePalette,
 	reduced bool,
 	disabled bool,
 ) bool {
@@ -325,7 +326,7 @@ func renderTurnChangesRow(
 
 				if !o.HideFileIcons {
 					ui.Box(c.Key("file-icon")).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
-						icons.DrawFileType(c, f.Path, 14, o.MonochromeIcons)
+						iconPalette.DrawFile(c, f.Path, 14, o.IconTint)
 					})
 				}
 

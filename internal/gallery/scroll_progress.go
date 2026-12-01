@@ -126,10 +126,10 @@ func renderScrollProgressShowcase(c *ui.Context, d *scrollProgressDemo, compact 
 		card.Children(func() {
 			ui.Column(c).Fill().Padding(16, 44, 14, 16).Gap(6).Children(func() {
 				ui.Text(c, scrollProgressCopy(locale, "ArticleTitle")).
-					FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary).
+					FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).
 					SingleLine().Ellipsis("…")
 				ui.Text(c, scrollProgressCopy(locale, "Para1Body")).
-					FontSize(theme.FontCaption).LineHeight(1.5).TextColor(tok.Text.Muted).
+					FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Muted).
 					MaxLines(3).Ellipsis("…")
 			})
 			scrollprogress.Bar(c.Key("sp-card-bar"), scrollprogress.BarOptions{
@@ -176,9 +176,9 @@ func renderScrollProgressShowcase(c *ui.Context, d *scrollProgressDemo, compact 
 			ui.Column(c).FillWidth().MinWidth(0).Padding(22, 52, 26, 22).Gap(14).Children(func() {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 					ui.Text(c, scrollProgressCopy(locale, "ArticleEyebrow")).
-						FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
 					ui.Text(c, scrollProgressCopy(locale, "ArticleTitle")).
-						FontSize(theme.FontHeading).FontWeight(600).TextColor(tok.Text.Primary)
+						FontSize(theme.TokensOf(c).Typography.Heading).FontWeight(600).TextColor(tok.Text.Primary)
 				})
 				for i := 1; i <= 5; i++ {
 					c.Key(i)
@@ -187,9 +187,9 @@ func renderScrollProgressShowcase(c *ui.Context, d *scrollProgressDemo, compact 
 					}
 					ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 						ui.Text(c, scrollProgressCopy(locale, fmt.Sprintf("Para%dTitle", i))).
-							FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary)
+							FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary)
 						ui.Text(c, scrollProgressCopy(locale, fmt.Sprintf("Para%dBody", i))).
-							FontSize(theme.FontBody).LineHeight(1.65).TextColor(tok.Text.Secondary)
+							FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.65).TextColor(tok.Text.Secondary)
 					})
 				}
 			})
@@ -198,7 +198,7 @@ func renderScrollProgressShowcase(c *ui.Context, d *scrollProgressDemo, compact 
 
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Text(c, scrollProgressCopy(locale, "Hint")).
-				FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+				FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 				button.Button(c.Key("sp-jump-top"), scrollProgressCopy(locale, "JumpTop"), button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
@@ -232,19 +232,19 @@ func renderScrollProgressAppearances(c *ui.Context, d *scrollProgressDemo) {
 		for i, item := range modes {
 			c.Key(item.mode)
 			app := d.appearancePreset(i, item.mode)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			ui.Themed(c, app.Theme).Grow(1).MinWidth(168).Background(ui.Transparent).Children(func() {
 				card := ui.Box(c).FillWidth().Height(136).Clip()
 				tok.ApplyPanel(card)
 				card.Children(func() {
 					ui.Column(c).Fill().Padding(16, 48, 14, 16).Gap(6).Children(func() {
 						ui.Text(c, item.label).
-							FontSize(theme.FontLabel).FontWeight(600).TextColor(tok.Text.Primary)
+							FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary)
 						ui.Text(c, scrollProgressCopy(locale, "AppearanceSample")).
-							FontSize(theme.FontCaption).LineHeight(1.5).TextColor(tok.Text.Secondary).
+							FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary).
 							MaxLines(2).Ellipsis("…")
 						ui.Text(c, "tok.Text.Primary").
-							Font("monospace").FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+							Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
 					})
 					scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
 						Progress: 0.64,
@@ -368,7 +368,7 @@ func (s *State) scrollProgressSections() []documentSection {
 							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
 								ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 									ui.Text(c, scrollProgressCopy(locale, "SettingPosition")).
-										FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+										FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 									c.Key("sp-pos")
 									segmented.Segmented(c, &d.PositionKey, []segmented.SegmentOption{
 										{ID: "top", Label: scrollProgressCopy(locale, "PosTop")},
@@ -379,7 +379,7 @@ func (s *State) scrollProgressSections() []documentSection {
 								})
 								ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 									ui.Text(c, scrollProgressCopy(locale, "SettingRingSize")).
-										FontSize(theme.FontCaption).TextColor(tok.Text.Muted)
+										FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 									c.Key("sp-ring-size")
 									segmented.Segmented(c, &d.RingSizeKey, []segmented.SegmentOption{
 										{ID: "18", Label: "18"},
@@ -412,7 +412,7 @@ func (s *State) scrollProgressSections() []documentSection {
 			Title: scrollProgressCopy(s.locale, "SectionContract"),
 			Body: func(c *ui.Context, _ float32) {
 				ui.Text(c, scrollProgressCopy(c.Locale(), "ContractBody")).
-					FontSize(theme.FontBody).LineHeight(1.7)
+					FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -438,7 +438,7 @@ func scrollProgressCatalogEntry() CatalogEntry {
 			for _, section := range s.scrollProgressSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

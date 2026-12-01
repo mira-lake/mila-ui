@@ -41,11 +41,11 @@ type Options struct {
 }
 
 func labels(c *ui.Context, l Labels) Labels {
-	defaults := [7]string{"Add condition", "Clear all", "Remove", "Field", "Match all conditions", "No conditions", "Needs attention"}
+	defaults := [7]string{"filterAddCondition", "filterClearAll", "filterRemove", "filterField", "filterMatchAllConditions", "filterNoConditions", "filterNeedsAttention"}
 	ptrs := [7]*string{&l.Add, &l.Clear, &l.Remove, &l.Field, &l.All, &l.Empty, &l.Invalid}
 	for i, p := range ptrs {
 		if *p == "" {
-			*p = i18n.Text(c, "filter"+defaults[i], nil)
+			*p = i18n.Text(c, defaults[i], nil)
 		}
 	}
 	return l

@@ -82,7 +82,7 @@ func (s *State) compactDescriptionsSections() []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: descCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, galleryText(c.Locale(), "compactBorderedDescriptionsContract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, galleryText(c.Locale(), "compactBorderedDescriptionsContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

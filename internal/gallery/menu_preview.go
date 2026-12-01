@@ -101,7 +101,7 @@ func renderMenuPreview(c *ui.Context, index int, d *menuDemo) {
 }
 
 func menuPreviewPanel(c *ui.Context, tok theme.Tokens) ui.Element {
-	panel := ui.Column(c).FillWidth().MinWidth(0).Padding(5, 6).Gap(2).Radius(theme.RadiusCard).
+	panel := ui.Column(c).FillWidth().MinWidth(0).Padding(5, 6).Gap(2).Radius(theme.TokensOf(c).Radius.Card).
 		Background(tok.Surface.Overlay).Border(theme.BorderWidthBase, tok.Border.Base)
 	if tok.Mode == theme.AppearanceBlack {
 		panel.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Floating)
@@ -111,7 +111,7 @@ func menuPreviewPanel(c *ui.Context, tok theme.Tokens) ui.Element {
 
 func menuPreviewBadge(c *ui.Context, tok theme.Tokens, text string, selected bool) {
 	black := tok.Mode == theme.AppearanceBlack
-	pill := ui.Row(c).Padding(2, 6).Radius(theme.RadiusSmall).AlignItems(ui.Center).Shrink(0).
+	pill := ui.Row(c).Padding(2, 6).Radius(theme.TokensOf(c).Radius.Small).AlignItems(ui.Center).Shrink(0).
 		Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Subtle)
 	fg := tok.Text.Secondary
 	if selected {
@@ -134,7 +134,7 @@ func renderMenuPreviewRow(c *ui.Context, tok theme.Tokens, item menu.Entry, sele
 	c.Key(item.ID)
 	fg := tok.Text.Primary
 	weight := 400
-	row := ui.Row(c).FillWidth().MinWidth(0).Padding(2, 6).Gap(6).Radius(theme.RadiusSmall).AlignItems(ui.Center)
+	row := ui.Row(c).FillWidth().MinWidth(0).Padding(2, 6).Gap(6).Radius(theme.TokensOf(c).Radius.Small).AlignItems(ui.Center)
 	switch {
 	case item.Disabled:
 		fg = tok.Disabled.Text
@@ -170,7 +170,7 @@ func renderMenuPreviewRow(c *ui.Context, tok theme.Tokens, item menu.Entry, sele
 			if *item.Checked {
 				ui.Icon(c, icons.Check()).Size(12, 12).TextColor(tok.Selection.Mark).Shrink(0)
 			} else {
-				ui.Box(c).Size(10, 10).Radius(theme.RadiusMicro).Border(theme.BorderWidthBase, tok.Border.Control).Shrink(0)
+				ui.Box(c).Size(10, 10).Radius(theme.TokensOf(c).Radius.Micro).Border(theme.BorderWidthBase, tok.Border.Control).Shrink(0)
 			}
 		}
 		if item.Shortcut != nil && item.Shortcut.Hint != "" {

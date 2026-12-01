@@ -601,9 +601,9 @@ func TestNotificationCenterSemanticColors(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, highContrast), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{
-					Mode: mode, HighContrast: highContrast, OverlayOpacity: .5,
+					Mode: mode, HighContrast: highContrast, PanelMaterial: theme.PanelTranslucent,
 				})
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				var s notificationcenter.State
 				items := []notificationcenter.Item{
 					{ID: "neutral", Title: "New update"},
@@ -616,9 +616,9 @@ func TestNotificationCenterSemanticColors(t *testing.T) {
 				}
 				backdrop := ui.RGB(190, 212, 232)
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Column(c).Fill().Padding(24).AlignItems(ui.End).Background(backdrop).Children(func() {
-						notificationcenter.Center(c, &s, notificationcenter.Options{Appearance: app, ReduceMotion: true})
+						notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true})
 					})
 				}, 640, 560)
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: mode != theme.AppearanceBlack})

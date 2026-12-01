@@ -112,7 +112,7 @@ func (s *State) breadcrumbSections(index int) []documentSection {
 			checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: breadcrumbCopy(c.Locale(), "Disabled")})
 		}})
 	}}, {ID: "contract", Title: breadcrumbCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, breadcrumbCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, breadcrumbCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func breadcrumbCatalogEntry(index int, id string) CatalogEntry {
@@ -122,7 +122,7 @@ func breadcrumbCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.breadcrumbSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

@@ -33,7 +33,7 @@ type foundationTokenSwatch struct {
 
 func foundationSwatchCard(c *ui.Context, item foundationTokenSwatch, copied *string) {
 	t := c.Theme()
-	p := uitheme.PaletteFor(t)
+	p := uitheme.TokensOf(c)
 	hex := foundationColorHex(item.color)
 	label := foundationCopy(c.Locale(), item.key)
 	c.Key(item.key)
@@ -65,8 +65,8 @@ func foundationSwatchCard(c *ui.Context, item foundationTokenSwatch, copied *str
 			} else {
 				chip.Background(item.color).Border(1, t.Border.Alpha(.55))
 			}
-			ui.Text(c, label).FontSize(uitheme.FontCaption).FontWeight(500).TextColor(t.Text).SingleLine()
-			ui.Text(c, item.token).Font("monospace").FontSize(11).TextColor(p.Secondary).SingleLine()
+			ui.Text(c, label).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(t.Text).SingleLine()
+			ui.Text(c, item.token).Font("monospace").FontSize(11).TextColor(p.Text.Secondary).SingleLine()
 			ui.Text(c, hex).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
 		})
 	})
@@ -76,14 +76,14 @@ func (s *State) designFoundationSections() []documentSection {
 	return []documentSection{
 		{ID: "surfaces", Title: foundationCopy(s.locale, "Surfaces"), Body: func(c *ui.Context, width float32) {
 			t := c.Theme()
-			p := uitheme.PaletteFor(t)
-			ui.Text(c, foundationCopy(c.Locale(), "SurfacesMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
+			p := uitheme.TokensOf(c)
+			ui.Text(c, foundationCopy(c.Locale(), "SurfacesMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(uitheme.LineHeightBody)
 			ui.Column(c).FillWidth().Padding(14, 16).Gap(uitheme.SpaceInline).Radius(t.Radius).
 				Background(t.Background).Border(1, t.Border).Children(func() {
-				ui.Text(c, foundationCopy(c.Locale(), "OLEDContractTitle")).FontSize(uitheme.FontBody).FontWeight(600).TextColor(t.Text)
+				ui.Text(c, foundationCopy(c.Locale(), "OLEDContractTitle")).FontSize(uitheme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(t.Text)
 				for _, ruleKey := range []string{"OLEDRuleCanvas", "OLEDRuleLines", "OLEDRuleSelection", "OLEDRuleActions", "OLEDRuleInverse"} {
 					c.Key(ruleKey)
-					ui.Text(c, "• "+foundationCopy(c.Locale(), ruleKey)).FontSize(uitheme.FontCaption).TextColor(p.Secondary).LineHeight(uitheme.LineHeightCaption)
+					ui.Text(c, "• "+foundationCopy(c.Locale(), ruleKey)).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(p.Text.Secondary).LineHeight(uitheme.LineHeightCaption)
 				}
 			})
 			owner := ui.Column(c).FillWidth()
@@ -102,7 +102,7 @@ func (s *State) designFoundationSections() []documentSection {
 							ui.Column(c).FillWidth().Padding(16).Gap(12).Radius(tok.Radius.Panel).
 								Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
 								ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-									ui.Text(c, foundationCopy(c.Locale(), "SurfaceSpecimenTitle")).FontSize(uitheme.FontBody).FontWeight(600).TextColor(tok.Text.Primary)
+									ui.Text(c, foundationCopy(c.Locale(), "SurfaceSpecimenTitle")).FontSize(uitheme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(tok.Text.Primary)
 									modeName := galleryText(c.Locale(), "shellDark")
 									switch tok.Mode {
 									case uitheme.AppearanceLight:
@@ -122,7 +122,7 @@ func (s *State) designFoundationSections() []documentSection {
 									// Panel card surface
 									ui.Column(c).Grow(1).MinWidth(160).Padding(12).Gap(8).Radius(tok.Radius.Control).
 										Background(tok.Surface.Base).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
-										ui.Text(c, foundationCopy(c.Locale(), "SurfaceCard")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary)
+										ui.Text(c, foundationCopy(c.Locale(), "SurfaceCard")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
 										ui.Text(c, foundationColorHex(tok.Surface.Base)).Font("monospace").FontSize(11).TextColor(tok.Text.Tertiary)
 										ui.Column(c).FillWidth().Padding(8, 10).Radius(max(float32(2), tok.Radius.Control-2)).
 											Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Subtle).Children(func() {
@@ -132,7 +132,7 @@ func (s *State) designFoundationSections() []documentSection {
 									// Floating panel surface with selection & focus cues
 									ui.Column(c).Grow(1).MinWidth(180).Padding(12).Gap(8).Radius(tok.Radius.Control).
 										Background(tok.Surface.Overlay).Border(uitheme.BorderWidthBase, tok.Border.Floating).Children(func() {
-										ui.Text(c, foundationCopy(c.Locale(), "SurfaceOverlay")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary)
+										ui.Text(c, foundationCopy(c.Locale(), "SurfaceOverlay")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
 										// Selected row specimen
 										selRow := ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), tok.Radius.Control-2)).AlignItems(ui.Center).Gap(8)
 										if black {
@@ -143,12 +143,12 @@ func (s *State) designFoundationSections() []documentSection {
 											selRow.Background(tok.Selection.TextSurface)
 										}
 										selRow.Children(func() {
-											ui.Text(c, foundationCopy(c.Locale(), "SurfaceSelectedItem")).FontSize(uitheme.FontCaption).FontWeight(500).TextColor(tok.Text.Primary)
+											ui.Text(c, foundationCopy(c.Locale(), "SurfaceSelectedItem")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Primary)
 										})
 										// Focused outline specimen
 										ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), tok.Radius.Control-2)).
 											Background(tok.Surface.Canvas).Border(tok.Focus.Width, tok.Focus.Ring).Children(func() {
-											ui.Text(c, foundationCopy(c.Locale(), "SurfaceFocusedItem")).FontSize(uitheme.FontCaption).TextColor(tok.Text.Primary)
+											ui.Text(c, foundationCopy(c.Locale(), "SurfaceFocusedItem")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Primary)
 										})
 									})
 								})
@@ -190,33 +190,33 @@ func (s *State) designFoundationSections() []documentSection {
 							}).OnChange(func() {
 								s.setHighContrast(s.HighContrast)
 							})
-							ui.Text(c, foundationCopy(c.Locale(), "HighContrastHint")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(uitheme.LineHeightCaption)
+							ui.Text(c, foundationCopy(c.Locale(), "HighContrastHint")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(uitheme.LineHeightCaption)
 						})
 					},
 					Feedback: func() {
 						if *copied != "" {
-							ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+*copied).Font("monospace").FontSize(uitheme.FontCaption).TextColor(c.Theme().Success)
+							ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+*copied).Font("monospace").FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().Success)
 						} else {
-							ui.Text(c, foundationCopy(c.Locale(), "CopyHint")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+							ui.Text(c, foundationCopy(c.Locale(), "CopyHint")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						}
 					},
 				})
 			})
 		}},
 		{ID: "colors", Title: foundationCopy(s.locale, "Colors"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, foundationCopy(c.Locale(), "ColorMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
+			ui.Text(c, foundationCopy(c.Locale(), "ColorMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(1.6)
 			owner := ui.Column(c).FillWidth()
 			copied := ui.Local(owner, "foundation-color-copied", func() string { return "" })
 			owner.Children(func() {
 				s.documentExample(c, documentExampleOptions{ID: "foundation-colors", Label: foundationCopy(c.Locale(), "Colors"), Code: foundationColorsCode, Preview: func() {
-					palette, t := uitheme.PaletteFor(c.Theme()), c.Theme()
+					palette, t := uitheme.TokensOf(c), c.Theme()
 					ui.Column(c).FillWidth().Gap(20).Children(func() {
 						ui.Row(c).FillWidth().Wrap().Gap(10).Children(func() {
 							for _, item := range []foundationTokenSwatch{
-								{key: "Brand", token: "p.Brand", color: palette.Brand},
+								{key: "Brand", token: "p.Brand.Primary", color: palette.Brand.Primary},
 								{key: "Accent", token: "t.Accent", color: t.Accent},
 								{key: "Danger", token: "t.Danger", color: t.Danger},
-								{key: "DestructiveFill", token: "p.DestructiveFill", color: palette.DestructiveFill},
+								{key: "DestructiveFill", token: "p.Action.DangerFill", color: palette.Action.DangerFill},
 								{key: "Success", token: "t.Success", color: t.Success},
 								{key: "Warning", token: "t.Warning", color: t.Warning},
 							} {
@@ -226,25 +226,25 @@ func (s *State) designFoundationSections() []documentSection {
 						// Text hierarchy with live WCAG contrast ratio against canvas
 						ui.Column(c).FillWidth().Padding(14, 16).Gap(8).Radius(t.Radius).
 							Background(t.Background).Border(1, t.Border).Children(func() {
-							ui.Text(c, foundationCopy(c.Locale(), "TextContrastTitle")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+							ui.Text(c, foundationCopy(c.Locale(), "TextContrastTitle")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
 							for _, row := range []struct {
 								key   string
 								token string
 								color ui.Color
 							}{
 								{"TextPrimary", "t.Text", t.Text},
-								{"TextSecondary", "p.Secondary", palette.Secondary},
+								{"TextSecondary", "p.Text.Secondary", palette.Text.Secondary},
 								{"TextTertiary", "t.TextMuted", t.TextMuted},
-								{"TextMuted", "p.Muted", palette.Muted},
+								{"TextMuted", "p.Text.Muted", palette.Text.Muted},
 							} {
 								c.Key(row.key)
 								ratio := foundationContrastRatio(row.color, t.Background)
 								ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-									ui.Text(c, foundationCopy(c.Locale(), row.key)).FontSize(uitheme.FontBody).TextColor(row.color)
+									ui.Text(c, foundationCopy(c.Locale(), row.key)).FontSize(uitheme.TokensOf(c).Typography.Body).TextColor(row.color)
 									ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-										ui.Text(c, row.token).Font("monospace").FontSize(11).TextColor(palette.Secondary)
+										ui.Text(c, row.token).Font("monospace").FontSize(11).TextColor(palette.Text.Secondary)
 										ui.Text(c, foundationColorHex(row.color)).Font("monospace").FontSize(11).TextColor(t.TextMuted)
-										ui.Text(c, foundationContrastLabel(ratio)).Font("monospace").FontSize(11).TextColor(palette.Secondary)
+										ui.Text(c, foundationContrastLabel(ratio)).Font("monospace").FontSize(11).TextColor(palette.Text.Secondary)
 									})
 								})
 							}
@@ -252,15 +252,15 @@ func (s *State) designFoundationSections() []documentSection {
 					})
 				}, Feedback: func() {
 					if *copied != "" {
-						ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+*copied).Font("monospace").FontSize(uitheme.FontCaption).TextColor(c.Theme().Success)
+						ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+*copied).Font("monospace").FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().Success)
 					} else {
-						ui.Text(c, foundationCopy(c.Locale(), "CopyHint")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, foundationCopy(c.Locale(), "CopyHint")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					}
 				}})
 			})
 		}},
 		{ID: "emphasis", Title: foundationCopy(s.locale, "Emphasis"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, foundationCopy(c.Locale(), "EmphasisMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
+			ui.Text(c, foundationCopy(c.Locale(), "EmphasisMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(1.6)
 			s.documentExample(c, documentExampleOptions{ID: "foundation-emphasis", Label: foundationCopy(c.Locale(), "Emphasis"), Code: foundationEmphasisCode, Preview: func() {
 				ui.Row(c).Wrap().Gap(uitheme.SpaceSection).Children(func() {
 					for _, item := range []struct {
@@ -269,7 +269,7 @@ func (s *State) designFoundationSections() []documentSection {
 					}{{"MainAction", button.Primary}, {"RegularAction", button.Neutral}, {"QuietAction", button.Quiet}, {"RiskAction", button.Danger}} {
 						c.Key(item.key)
 						ui.Column(c).Gap(uitheme.SpaceInline).AlignItems(ui.Start).Children(func() {
-							ui.Text(c, foundationCopy(c.Locale(), item.key+"Role")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+							ui.Text(c, foundationCopy(c.Locale(), item.key+"Role")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 							button.Button(c, foundationCopy(c.Locale(), item.key), button.Options{Style: button.Style{Variant: item.variant}})
 						})
 					}
@@ -277,7 +277,7 @@ func (s *State) designFoundationSections() []documentSection {
 			}})
 		}},
 		{ID: "states", Title: foundationCopy(s.locale, "States"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, foundationCopy(c.Locale(), "StatesMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
+			ui.Text(c, foundationCopy(c.Locale(), "StatesMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(1.6)
 			s.documentExample(c, documentExampleOptions{ID: "foundation-states", Label: foundationCopy(c.Locale(), "States"), Code: foundationStatesCode, Preview: func() {
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
 					button.ActionGroup(c).Gap(12).Children(func() {
@@ -292,18 +292,18 @@ func (s *State) designFoundationSections() []documentSection {
 					selected := ui.Local(owner, "foundation-selected", func() bool { return true })
 					owner.Children(func() {
 						button.ToggleButton(c, selected, foundationCopy(c.Locale(), "Selected"), button.Options{Icon: icons.Zap()}).AlignSelf(ui.Start)
-						ui.Text(c, foundationCopy(c.Locale(), "StatesHint")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
+						ui.Text(c, foundationCopy(c.Locale(), "StatesHint")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
 					})
 				})
 			}})
 		}},
 		{ID: "composition", Title: foundationCopy(s.locale, "Composition"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, foundationCopy(c.Locale(), "CompositionMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
+			ui.Text(c, foundationCopy(c.Locale(), "CompositionMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(1.6)
 			s.documentExample(c, documentExampleOptions{ID: "foundation-composition", Label: foundationCopy(c.Locale(), "Composition"), Code: foundationCompositionCode, Preview: func() {
 				owner := ui.Column(c).FillWidth().Gap(16)
 				d := ui.Local(owner, "foundation-toolbar", func() foundationToolbar { return foundationToolbar{Fast: true} })
 				owner.Children(func() {
-					ui.Text(c, foundationCopy(c.Locale(), "Workspace")).FontSize(uitheme.FontBody).FontWeight(600)
+					ui.Text(c, foundationCopy(c.Locale(), "Workspace")).FontSize(uitheme.TokensOf(c).Typography.Body).FontWeight(600)
 					button.ActionGroup(c).Gap(12).Children(func() {
 						c.Key("mode")
 						button.ModeButton(c, &d.Edit,
@@ -318,41 +318,41 @@ func (s *State) designFoundationSections() []documentSection {
 					if d.Applied {
 						key = "ApplyFeedback"
 					}
-					ui.Text(c, foundationCopy(c.Locale(), key)).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
+					ui.Text(c, foundationCopy(c.Locale(), key)).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
 				})
 			}})
 		}},
 		{ID: "type", Title: foundationCopy(s.locale, "Typography"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, foundationCopy(c.Locale(), "TypeMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
+			ui.Text(c, foundationCopy(c.Locale(), "TypeMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(uitheme.LineHeightBody)
 			s.documentExample(c, documentExampleOptions{ID: "foundation-type", Label: foundationCopy(c.Locale(), "Typography"), Code: foundationTypeCode, Preview: func() {
-				palette := uitheme.PaletteFor(c.Theme())
+				palette := uitheme.TokensOf(c)
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
-						ui.Text(c, foundationCopy(c.Locale(), "UIRole")).FontSize(uitheme.FontCaption).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightCaption)
-						ui.Text(c, foundationCopy(c.Locale(), "TitleSample")).FontSize(uitheme.FontTitle).FontWeight(600).LineHeight(uitheme.LineHeightHeading)
+						ui.Text(c, foundationCopy(c.Locale(), "UIRole")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(palette.Text.Secondary).LineHeight(uitheme.LineHeightCaption)
+						ui.Text(c, foundationCopy(c.Locale(), "TitleSample")).FontSize(uitheme.TokensOf(c).Typography.Title).FontWeight(600).LineHeight(uitheme.LineHeightHeading)
 					})
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
-						ui.Text(c, foundationCopy(c.Locale(), "SectionSample")).FontSize(uitheme.FontSection).FontWeight(600).LineHeight(uitheme.LineHeightHeading)
+						ui.Text(c, foundationCopy(c.Locale(), "SectionSample")).FontSize(uitheme.TokensOf(c).Typography.Section).FontWeight(600).LineHeight(uitheme.LineHeightHeading)
 						ui.Column(c).FillWidth().Gap(4).Children(func() {
-							ui.Text(c, foundationCopy(c.Locale(), "BodySample")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
-							ui.Text(c, foundationCopy(c.Locale(), "SecondarySample")).FontSize(uitheme.FontBody).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightBody)
+							ui.Text(c, foundationCopy(c.Locale(), "BodySample")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(uitheme.LineHeightBody)
+							ui.Text(c, foundationCopy(c.Locale(), "SecondarySample")).FontSize(uitheme.TokensOf(c).Typography.Body).TextColor(palette.Text.Secondary).LineHeight(uitheme.LineHeightBody)
 						})
 					})
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
 						tok := uitheme.TokensOf(c)
-						ui.Text(c, foundationCopy(c.Locale(), "MetadataSample")).FontSize(uitheme.FontCaption).TextColor(tok.Text.Tertiary).LineHeight(uitheme.LineHeightCaption)
-						ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.FontCaption).TextColor(tok.Disabled.Text).LineHeight(uitheme.LineHeightCaption)
+						ui.Text(c, foundationCopy(c.Locale(), "MetadataSample")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary).LineHeight(uitheme.LineHeightCaption)
+						ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Disabled.Text).LineHeight(uitheme.LineHeightCaption)
 						spaces := fmt.Sprintf("%g / %g / %g / %g / %g",
 							uitheme.SpaceMicro, uitheme.SpaceInline, uitheme.SpaceControl, uitheme.SpaceSection, uitheme.SpacePage)
-						radii := fmt.Sprintf("%g / %g", c.Theme().Radius, uitheme.RadiusPanel)
+						radii := fmt.Sprintf("%g / %g", c.Theme().Radius, uitheme.TokensOf(c).Radius.Panel)
 						ui.Text(c, galleryText(c.Locale(), "foundationSpacingSample", map[string]any{"spaces": spaces, "radii": radii})).
-							FontSize(uitheme.FontCaption).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightCaption)
+							FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(palette.Text.Secondary).LineHeight(uitheme.LineHeightCaption)
 					})
 				})
 			}})
 		}},
 		{ID: "reading-type", Title: foundationCopy(s.locale, "ReadingTypography"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, foundationCopy(c.Locale(), "ReadingMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
+			ui.Text(c, foundationCopy(c.Locale(), "ReadingMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(uitheme.LineHeightBody)
 			available := width - 2
 			if !s.Browser.ModuleStageOnly {
 				available -= 2 * documentExampleInset
@@ -362,15 +362,15 @@ func (s *State) designFoundationSections() []documentSection {
 					Padding(20).Background(c.Theme().Background).Radius(8)
 				reader := ui.Local(owner, "foundation-reading", func() uimarkdown.State { return uimarkdown.State{} })
 				owner.Children(func() {
-					uimarkdown.MarkdownReader(c, reader, foundationCopy(c.Locale(), "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: uitheme.FontReading, HideHeader: true})
+					uimarkdown.MarkdownReader(c, reader, foundationCopy(c.Locale(), "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: uitheme.TokensOf(c).Typography.ReadingSize, HideHeader: true})
 				})
 			}})
 		}},
 		{ID: "geometry", Title: foundationCopy(s.locale, "Geometry"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, foundationCopy(c.Locale(), "GeometryMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
+			ui.Text(c, foundationCopy(c.Locale(), "GeometryMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(uitheme.LineHeightBody)
 			s.documentExample(c, documentExampleOptions{ID: "foundation-geometry", Label: foundationCopy(c.Locale(), "Geometry"), Code: foundationGeometryCode, Preview: func() {
 				t := c.Theme()
-				p := uitheme.PaletteFor(t)
+				p := uitheme.TokensOf(c)
 				barColor := t.Accent
 				if uitheme.ModeOf(t) == uitheme.AppearanceBlack {
 					barColor = t.Text
@@ -378,7 +378,7 @@ func (s *State) designFoundationSections() []documentSection {
 				ui.Column(c).FillWidth().Gap(20).Children(func() {
 					// Spacing scale
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
-						ui.Text(c, foundationCopy(c.Locale(), "SpacingScaleTitle")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+						ui.Text(c, foundationCopy(c.Locale(), "SpacingScaleTitle")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
 						for _, sp := range []struct {
 							name string
 							val  float32
@@ -391,7 +391,7 @@ func (s *State) designFoundationSections() []documentSection {
 						} {
 							c.Key(sp.name)
 							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, fmt.Sprintf("%s · %g", sp.name, sp.val)).Font("monospace").FontSize(11).TextColor(p.Secondary).Width(136)
+								ui.Text(c, fmt.Sprintf("%s · %g", sp.name, sp.val)).Font("monospace").FontSize(11).TextColor(p.Text.Secondary).Width(136)
 								ui.Box(c).Width(sp.val * 4).Height(10).Radius(2).Background(barColor)
 							})
 						}
@@ -399,7 +399,7 @@ func (s *State) designFoundationSections() []documentSection {
 					// Radii and icons
 					ui.Row(c).FillWidth().Wrap().Gap(24).AlignItems(ui.Start).Children(func() {
 						ui.Column(c).Gap(8).Children(func() {
-							ui.Text(c, foundationCopy(c.Locale(), "RadiiTitle")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+							ui.Text(c, foundationCopy(c.Locale(), "RadiiTitle")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
 							ui.Row(c).Wrap().Gap(12).Children(func() {
 								for _, rad := range []struct {
 									name string
@@ -407,18 +407,18 @@ func (s *State) designFoundationSections() []documentSection {
 								}{
 									{"CapacityTrackRadius", uitheme.CapacityTrackRadius},
 									{"t.Radius", t.Radius},
-									{"RadiusPanel", uitheme.RadiusPanel},
+									{"RadiusPanel", uitheme.TokensOf(c).Radius.Panel},
 								} {
 									c.Key(rad.name)
 									ui.Column(c).Gap(uitheme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 										ui.Box(c).Size(44, 32).Radius(rad.val).Background(t.Surface).Border(1, t.Border)
-										ui.Text(c, fmt.Sprintf("%s · %g", rad.name, rad.val)).Font("monospace").FontSize(11).TextColor(p.Secondary)
+										ui.Text(c, fmt.Sprintf("%s · %g", rad.name, rad.val)).Font("monospace").FontSize(11).TextColor(p.Text.Secondary)
 									})
 								}
 							})
 						})
 						ui.Column(c).Gap(8).Children(func() {
-							ui.Text(c, foundationCopy(c.Locale(), "IconsTitle")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+							ui.Text(c, foundationCopy(c.Locale(), "IconsTitle")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
 							ui.Row(c).Wrap().Gap(16).AlignItems(ui.End).Children(func() {
 								for _, ic := range []struct {
 									name string
@@ -431,7 +431,7 @@ func (s *State) designFoundationSections() []documentSection {
 									c.Key(ic.name)
 									ui.Column(c).Gap(uitheme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 										ui.Icon(c, icons.Sparkles()).Size(ic.val, ic.val).TextColor(t.Text)
-										ui.Text(c, fmt.Sprintf("%s · %g", ic.name, ic.val)).Font("monospace").FontSize(11).TextColor(p.Secondary)
+										ui.Text(c, fmt.Sprintf("%s · %g", ic.name, ic.val)).Font("monospace").FontSize(11).TextColor(p.Text.Secondary)
 									})
 								}
 							})
@@ -439,7 +439,7 @@ func (s *State) designFoundationSections() []documentSection {
 					})
 					// Capacity rails
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
-						ui.Text(c, foundationCopy(c.Locale(), "CapacityRailTitle")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+						ui.Text(c, foundationCopy(c.Locale(), "CapacityRailTitle")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
 						for _, rail := range []struct {
 							name string
 							h    float32
@@ -450,8 +450,8 @@ func (s *State) designFoundationSections() []documentSection {
 							c.Key(rail.name)
 							r := min(uitheme.CapacityTrackRadius, rail.h/2)
 							ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, fmt.Sprintf("%s · %g", rail.name, rail.h)).Font("monospace").FontSize(11).TextColor(p.Secondary).Width(210)
-								ui.Row(c).Width(160).Height(rail.h).Radius(r).Background(p.Inset).Border(1, t.Border).Clip().Children(func() {
+								ui.Text(c, fmt.Sprintf("%s · %g", rail.name, rail.h)).Font("monospace").FontSize(11).TextColor(p.Text.Secondary).Width(210)
+								ui.Row(c).Width(160).Height(rail.h).Radius(r).Background(p.Surface.Inset).Border(1, t.Border).Clip().Children(func() {
 									ui.Box(c).Width(104).Height(rail.h).Background(t.Accent)
 								})
 							})
@@ -461,7 +461,7 @@ func (s *State) designFoundationSections() []documentSection {
 			}})
 		}},
 		{ID: "sizes", Title: foundationCopy(s.locale, "Sizes"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, foundationCopy(c.Locale(), "SizesMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
+			ui.Text(c, foundationCopy(c.Locale(), "SizesMeaning")).FontSize(uitheme.TokensOf(c).Typography.Body).LineHeight(uitheme.LineHeightBody)
 			owner := ui.Column(c).FillWidth()
 			last := ui.Local(owner, "size-sample", func() string { return "" })
 			owner.Children(func() {
@@ -491,17 +491,17 @@ func (s *State) designFoundationSections() []documentSection {
 								label := galleryText(c.Locale(), "foundation"+item.key, map[string]any{"height": fmt.Sprintf("%g", item.size.Height())})
 								tok.ApplyPanel(ui.Column(c).Grow(1).MinWidth(176).Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
 									ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(uitheme.SpaceInline).Children(func() {
-										uitheme.TypeLabel.Apply(ui.Text(c, label)).FontWeight(600).TextColor(tok.Text.Primary)
-										uitheme.TypeMono.Apply(ui.Text(c, item.token)).TextColor(tok.Text.Tertiary)
+										uitheme.TokensOf(c).Typography.Apply(ui.Text(c, label), uitheme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+										uitheme.TokensOf(c).Typography.Apply(ui.Text(c, item.token), uitheme.TextMono).TextColor(tok.Text.Tertiary)
 									})
-									uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), item.guideKey))).TextColor(tok.Text.Secondary)
+									uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), item.guideKey)), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 								})
 							}
 						})
 					})
 				}, Feedback: func() {
 					if *last != "" {
-						ui.Text(c, *last).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, *last).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					}
 				}})
 			})
@@ -521,51 +521,51 @@ appearance := theme.NewAppearance(theme.AppearanceOptions{
 theme.Adopt(c, appearance)
 
 tok := theme.TokensOf(c)
-tok.ApplyFloating(ui.Column(c), appearance).
+tok.ApplyFloating(ui.Column(c)).
     Padding(theme.SpaceControl).Children(func() {
     ui.Text(c, "OLED panel").TextColor(tok.Text.Primary)
     ui.Text(c, "Zero gray fill; boundaries rely on space and strokes.").TextColor(tok.Text.Secondary)
 })`
 
-const foundationColorsCode = `p, t := theme.PaletteFor(c.Theme()), c.Theme()
+const foundationColorsCode = `p, t := theme.TokensOf(c), c.Theme()
 for _, color := range []ui.Color{
-    p.Brand, t.Accent, t.Danger, p.DestructiveFill, t.Success, t.Warning,
+    p.Brand.Primary, t.Accent, t.Danger, p.Action.DangerFill, t.Success, t.Warning,
 } {
     ui.Box(c).Size(44, 24).Radius(t.Radius).Background(color)
 }
-// Text hierarchy on the window canvas: t.Text, p.Secondary, p.Tertiary, p.Muted.`
+// Text hierarchy on the window canvas: t.Text, p.Text.Secondary, p.Text.Tertiary, p.Muted.`
 
 const foundationGeometryCode = `// Shared spacing, radius, icon and capacity-rail tokens from ui/theme.
 ui.Column(c).Gap(theme.SpaceControl).Padding(theme.SpaceSection).
-    Radius(theme.RadiusPanel).Children(func() {
+    Radius(theme.TokensOf(c).Radius.Panel).Children(func() {
     ui.Icon(c, icons.Sparkles()).Size(theme.IconDefault, theme.IconDefault)
     ui.Box(c).Height(theme.CapacityTrackHeight).Radius(theme.CapacityTrackRadius)
 })`
 
 const foundationTypeCode = `ui.Column(c).FillWidth().Gap(16).Children(func() {
     ui.Column(c).FillWidth().Gap(8).Children(func() {
-        ui.Text(c, role).FontSize(theme.FontCaption).
+        ui.Text(c, role).FontSize(theme.TokensOf(c).Typography.Caption).
             LineHeight(theme.LineHeightCaption)
-        ui.Text(c, title).FontSize(theme.FontTitle).FontWeight(600).
+        ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Title).FontWeight(600).
             LineHeight(theme.LineHeightHeading)
     })
     ui.Column(c).FillWidth().Gap(8).Children(func() {
-        ui.Text(c, section).FontSize(theme.FontSection).FontWeight(600).
+        ui.Text(c, section).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600).
             LineHeight(theme.LineHeightHeading)
         ui.Column(c).FillWidth().Gap(4).Children(func() {
-            ui.Text(c, body).FontSize(theme.FontBody).LineHeight(theme.LineHeightBody)
-            ui.Text(c, help).FontSize(theme.FontBody).LineHeight(theme.LineHeightBody)
+            ui.Text(c, body).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(theme.LineHeightBody)
+            ui.Text(c, help).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(theme.LineHeightBody)
         })
     })
     // Supporting metadata forms a separate group, not another heading level.
-    ui.Text(c, metadata).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption)
+    ui.Text(c, metadata).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(theme.LineHeightCaption)
 })`
 
 const foundationReadingCode = `// Retain one reader per original document/window, outside View.
 // The host bounds its surface to the available width, up to 760 DIP,
 // and supplies 20 DIP inner padding, as in the Markdown gallery.
 markdown.MarkdownReader(c.Key("reading"), &reader, source,
-    markdown.MarkdownReaderOptions{BodySize: theme.FontReading, HideHeader: true},
+    markdown.MarkdownReaderOptions{BodySize: theme.TokensOf(c).Typography.ReadingSize, HideHeader: true},
 )
 // Body 16 / line height 1.7; the heading and spacing ratios scale together.
 // Omit BodySize for the compact 14 DIP reader baseline.`

@@ -108,6 +108,8 @@ type Group struct {
 // Options configures layout, sizing, overflow summarization, and shared
 // action dispatch for a Toolbar.
 type Options struct {
+	// FontSize sets the label size used for layout and rendering. Zero uses the body size.
+	FontSize        float32
 	Label           string
 	MoreLabel       string
 	MoreIcon        *ui.SVG
@@ -122,7 +124,6 @@ type Options struct {
 	Width         float32
 	MenuWidth     float32
 	MenuMaxHeight float32
-	Appearance    *theme.Appearance
 	OnAction      func(id string)
 }
 
@@ -161,6 +162,9 @@ type toolbarFallbackKey struct {
 // caller-owned state and callbacks without index-based aliasing.
 func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element {
 	tok := theme.TokensOf(c)
+	if !(o.FontSize > 0) {
+		o.FontSize = tok.Typography.Body
+	}
 	barLabel := o.Label
 	if barLabel == "" {
 		barLabel = i18n.Text(c, "toolbarLabel", nil)
@@ -168,7 +172,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 
 	windowHidden := c.WindowHidden()
 	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(toolbarItemGap).
-		Role(ui.RoleToolbar).Label(barLabel).FocusGroup(ui.Horizontal).Disabled(o.Disabled || windowHidden)
+		FontSize(o.FontSize).Role(ui.RoleToolbar).Label(barLabel).FocusGroup(ui.Horizontal).Disabled(o.Disabled || windowHidden)
 	if o.Width > 0 {
 		if o.Chrome && o.Align == AlignStart {
 			root.MaxWidth(o.Width).AlignSelf(ui.Start).Shrink(0)

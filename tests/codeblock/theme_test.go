@@ -253,7 +253,7 @@ func TestCodeBlockUnknownStyleAndPartialNativeTheme(t *testing.T) {
 		codeblock.CodeBlock(c, &s, "plain", codeblock.Options{Theme: custom, Style: "unknown", ColorMode: "unknown"})
 	}, 400, 220)
 	tt.Frame()
-	if s.ResolvedTheme().Background != themeui.Colors(false).Inset || s.ResolvedTheme().Dark || s.Editor().Theme != custom {
+	if s.ResolvedTheme().Background != themeui.TokensFor(themeui.Theme(false)).Surface.Inset || s.ResolvedTheme().Dark || s.Editor().Theme != custom {
 		t.Fatal("unknown preset or partial native palette lost fallback")
 	}
 }

@@ -165,7 +165,7 @@ diffviewer.TurnChanges(c.Key("turn-summary"), &summaryState, files, diffviewer.T
   toggle.
 - **Row layout, icons, and tint concentration**: each row shows a disclosure
   chevron slot, an optional file-type icon (`HideFileIcons` hides it;
-  `MonochromeIcons` mutes it), bold filename, narrow-safe muted directory path,
+  `IconTint: theme.TintPercent(0)` mutes it), bold filename, narrow-safe muted directory path,
   right-aligned tabular `DiffStats`, a fixed 18-DIP borderless single-letter
   status column (`A` for `FileAdded`, `D` for `FileDeleted`, `R` for
   `FileRenamed`, with hover tooltips carrying full localized semantics and

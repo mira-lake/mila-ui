@@ -17,13 +17,13 @@ import (
 func (s *State) foundationScalesSections() []documentSection {
 	return []documentSection{
 		{ID: "type-ramp", Title: foundationCopy(s.locale, "TypeRampTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "TypeRampMeaning")))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "TypeRampMeaning")), uitheme.TextBody)
 			s.documentExample(c, documentExampleOptions{
 				ID:    "foundation-type-ramp",
 				Label: foundationCopy(c.Locale(), "TypeRampTitle"),
 				Code:  foundationTypeRampCode,
 				Preview: func() {
-					tok := uitheme.TokensForAppearance(s.Appearance)
+					tok := s.Appearance.Tokens()
 					warnBg := uitheme.Composite(tok.Status.Warning.Surface, tok.Surface.Base)
 					warnRatio := uitheme.ContrastRatio(tok.Status.Warning.Text, warnBg)
 					liveMonoSample := fmt.Sprintf("Status.Warning.Text · %s · %.1f:1 %s",
@@ -34,41 +34,41 @@ func (s *State) foundationScalesSections() []documentSection {
 						style  uitheme.TextStyle
 						sample string
 					}{
-						{"TypeDisplay", uitheme.TypeDisplay, foundationCopy(c.Locale(), "RampSampleDisplay")},
-						{"TypeTitle", uitheme.TypeTitle, foundationCopy(c.Locale(), "RampSampleTitle")},
-						{"TypeHeading", uitheme.TypeHeading, foundationCopy(c.Locale(), "RampSampleHeading")},
-						{"TypeSection", uitheme.TypeSection, foundationCopy(c.Locale(), "RampSampleSection")},
-						{"TypeSubheading", uitheme.TypeSubheading, foundationCopy(c.Locale(), "RampSampleSubheading")},
-						{"TypeReading", uitheme.TypeReading, foundationCopy(c.Locale(), "RampSampleReading")},
-						{"TypeBody", uitheme.TypeBody, foundationCopy(c.Locale(), "RampSampleBody")},
-						{"TypeLabel", uitheme.TypeLabel, foundationCopy(c.Locale(), "RampSampleLabel")},
-						{"TypeCaption", uitheme.TypeCaption, foundationCopy(c.Locale(), "RampSampleCaption")},
-						{"TypeCode", uitheme.TypeCode, "tok := theme.TokensForAppearance(app)"},
-						{"TypeMono", uitheme.TypeMono, liveMonoSample},
+						{"TextDisplay", tok.Typography.Style(uitheme.TextDisplay), foundationCopy(c.Locale(), "RampSampleDisplay")},
+						{"TextTitle", tok.Typography.Style(uitheme.TextTitle), foundationCopy(c.Locale(), "RampSampleTitle")},
+						{"TextHeading", tok.Typography.Style(uitheme.TextHeading), foundationCopy(c.Locale(), "RampSampleHeading")},
+						{"TextSection", tok.Typography.Style(uitheme.TextSection), foundationCopy(c.Locale(), "RampSampleSection")},
+						{"TextSubheading", tok.Typography.Style(uitheme.TextSubheading), foundationCopy(c.Locale(), "RampSampleSubheading")},
+						{"TextReading", tok.Typography.Style(uitheme.TextReading), foundationCopy(c.Locale(), "RampSampleReading")},
+						{"TextBody", tok.Typography.Style(uitheme.TextBody), foundationCopy(c.Locale(), "RampSampleBody")},
+						{"TextLabel", tok.Typography.Style(uitheme.TextLabel), foundationCopy(c.Locale(), "RampSampleLabel")},
+						{"TextCaption", tok.Typography.Style(uitheme.TextCaption), foundationCopy(c.Locale(), "RampSampleCaption")},
+						{"TextCode", tok.Typography.Style(uitheme.TextCode), "tok := app.Tokens()"},
+						{"TextMono", tok.Typography.Style(uitheme.TextMono), liveMonoSample},
 					}
 					ui.Column(c).FillWidth().Gap(uitheme.SpaceTight).Children(func() {
 						// Typeface specimen banner
 						tok.ApplyInset(ui.Column(c).FillWidth().Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
-							uitheme.TypeMono.Apply(ui.Text(c, "Geist + Noto Sans SC")).TextColor(tok.Text.Tertiary)
-							uitheme.TypeTitle.Apply(ui.Text(c, "Aa 永 0123456789")).TextColor(tok.Text.Primary)
-							uitheme.TypeCaption.Apply(ui.Text(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ  abcdefghijklmnopqrstuvwxyz  0123456789")).TextColor(tok.Text.Secondary)
+							tok.Typography.Apply(ui.Text(c, "Geist + Noto Sans SC"), uitheme.TextMono).TextColor(tok.Text.Tertiary)
+							tok.Typography.Apply(ui.Text(c, "Aa 永 0123456789"), uitheme.TextTitle).TextColor(tok.Text.Primary)
+							tok.Typography.Apply(ui.Text(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ  abcdefghijklmnopqrstuvwxyz  0123456789"), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 						})
 						for _, item := range ramp {
 							c.Key(item.name)
 							tok.ApplyPanel(ui.Column(c).FillWidth().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
 								ui.Row(c).FillWidth().Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-									uitheme.TypeMono.Apply(ui.Text(c, "theme."+item.name)).TextColor(tok.Brand.Text)
+									tok.Typography.Apply(ui.Text(c, "theme."+item.name), uitheme.TextMono).TextColor(tok.Brand.Text)
 									specText := fmt.Sprintf("%g DIP · lh %g · w%d", item.style.Size, item.style.LineHeight, item.style.Weight)
-									if item.style.Mono {
-										specText += " · mono"
+									if item.style.Font != "" {
+										specText += " · " + item.style.Font
 									}
-									uitheme.TypeMono.Apply(ui.Text(c, specText)).TextColor(tok.Text.Tertiary)
+									tok.Typography.Apply(ui.Text(c, specText), uitheme.TextMono).TextColor(tok.Text.Tertiary)
 								})
 								sampleText := item.sample
-								if !item.style.Mono {
+								if item.style.Font == "" {
 									sampleText = fmt.Sprintf("%g · %s", item.style.Size, item.sample)
 								}
-								item.style.Apply(ui.Text(c, sampleText)).TextColor(tok.Text.Primary)
+								tok.Typography.ApplyStyle(ui.Text(c, sampleText), item.style).TextColor(tok.Text.Primary)
 							})
 						}
 					})
@@ -76,13 +76,13 @@ func (s *State) foundationScalesSections() []documentSection {
 			})
 		}},
 		{ID: "space-radius", Title: foundationCopy(s.locale, "SpaceRadiusTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "SpaceRadiusMeaning")))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "SpaceRadiusMeaning")), uitheme.TextBody)
 			s.documentExample(c, documentExampleOptions{
 				ID:    "foundation-space-radius",
 				Label: foundationCopy(c.Locale(), "SpaceRadiusTitle"),
 				Code:  foundationSpaceRadiusCode,
 				Preview: func() {
-					tok := uitheme.TokensForAppearance(s.Appearance)
+					tok := s.Appearance.Tokens()
 					barColor := tok.Action.Primary
 					if tok.Mode == uitheme.AppearanceBlack {
 						barColor = tok.Text.Primary
@@ -105,46 +105,46 @@ func (s *State) foundationScalesSections() []documentSection {
 						name string
 						val  float32
 					}{
-						{"RadiusMicro", uitheme.RadiusMicro},
-						{"RadiusSmall", uitheme.RadiusSmall},
-						{"RadiusControl", uitheme.RadiusControl},
-						{"RadiusCard", uitheme.RadiusCard},
-						{"RadiusPanel", uitheme.RadiusPanel},
+						{"tok.Radius.Micro", tok.Radius.Micro},
+						{"tok.Radius.Small", tok.Radius.Small},
+						{"tok.Radius.Control", tok.Radius.Control},
+						{"tok.Radius.Card", tok.Radius.Card},
+						{"tok.Radius.Panel", tok.Radius.Panel},
 						{"RadiusPill", uitheme.RadiusPill},
 					}
 					ui.Column(c).FillWidth().Gap(uitheme.SpacePanel).Children(func() {
 						ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
-							uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "FullSpacingScaleTitle"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+							tok.Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "FullSpacingScaleTitle")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 							for _, sp := range spaces {
 								c.Key(sp.name)
 								ui.Row(c).FillWidth().Gap(uitheme.SpaceControl).AlignItems(ui.Center).Children(func() {
-									uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("%s · %g", sp.name, sp.val))).TextColor(tok.Text.Secondary).Width(148)
-									ui.Box(c).Width(sp.val * 4).Height(10).Radius(uitheme.RadiusMicro).Background(barColor)
+									tok.Typography.Apply(ui.Text(c, fmt.Sprintf("%s · %g", sp.name, sp.val)), uitheme.TextMono).TextColor(tok.Text.Secondary).Width(148)
+									ui.Box(c).Width(sp.val * 4).Height(10).Radius(uitheme.TokensOf(c).Radius.Micro).Background(barColor)
 								})
 							}
 						})
 						ui.Column(c).FillWidth().Gap(uitheme.SpaceTight).Children(func() {
-							uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RadiiTitle"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+							tok.Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RadiiTitle")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 							ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).Children(func() {
 								for _, rad := range radii {
 									c.Key(rad.name)
 									ui.Column(c).Gap(uitheme.SpaceMicro).AlignItems(ui.Start).Children(func() {
 										ui.Box(c).Size(52, 32).Radius(rad.val).Background(tok.Surface.Base).Border(uitheme.BorderWidthBase, tok.Border.Base)
-										uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("%s · %g", rad.name, rad.val))).TextColor(tok.Text.Secondary)
+										tok.Typography.Apply(ui.Text(c, fmt.Sprintf("%s · %g", rad.name, rad.val)), uitheme.TextMono).TextColor(tok.Text.Secondary)
 									})
 								}
 							})
 						})
 						// Concentric nested radius specimen accounting for outer 1 DIP border.
 						ui.Column(c).FillWidth().Gap(uitheme.SpaceTight).Children(func() {
-							uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "ConcentricRadiusTitle"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+							tok.Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ConcentricRadiusTitle")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 							ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).Children(func() {
 								pairs := []struct {
 									label      string
 									outer, pad float32
 								}{
-									{"Panel", uitheme.RadiusPanel, uitheme.SpaceHairline},
-									{"Card", uitheme.RadiusCard, uitheme.SpaceHairline},
+									{"Panel", tok.Radius.Panel, uitheme.SpaceHairline},
+									{"Card", tok.Radius.Card, uitheme.SpaceHairline},
 								}
 								for _, p := range pairs {
 									c.Key(p.label)
@@ -152,7 +152,7 @@ func (s *State) foundationScalesSections() []documentSection {
 									formula := fmt.Sprintf("%s %g - (pad %g + border %g) -> %g", p.label, p.outer, p.pad, uitheme.BorderWidthBase, inner)
 									ui.Box(c).Padding(p.pad).Radius(p.outer).Background(tok.Surface.Base).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
 										ui.Box(c).Padding(uitheme.SpaceTight, uitheme.SpaceControl).Radius(inner).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-											uitheme.TypeMono.Apply(ui.Text(c, formula)).TextColor(tok.Text.Secondary)
+											tok.Typography.Apply(ui.Text(c, formula), uitheme.TextMono).TextColor(tok.Text.Secondary)
 										})
 									})
 								}
@@ -163,13 +163,13 @@ func (s *State) foundationScalesSections() []documentSection {
 			})
 		}},
 		{ID: "elevation-shadows", Title: foundationCopy(s.locale, "ElevationShadowsTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "ElevationShadowsMeaning")))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ElevationShadowsMeaning")), uitheme.TextBody)
 			s.documentExample(c, documentExampleOptions{
 				ID:    "foundation-elevation-shadows",
 				Label: foundationCopy(c.Locale(), "ElevationShadowsTitle"),
 				Code:  foundationElevationShadowsCode,
 				Preview: func() {
-					tok := uitheme.TokensForAppearance(s.Appearance)
+					tok := s.Appearance.Tokens()
 					levels := []struct {
 						name    string
 						surface ui.Color
@@ -192,10 +192,10 @@ func (s *State) foundationScalesSections() []documentSection {
 								spec = "y:0 blur:0"
 							}
 							card := ui.Column(c).MinWidth(148).Grow(1).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro).
-								Radius(uitheme.RadiusCard).Background(lv.surface).Border(uitheme.BorderWidthBase, lv.border)
+								Radius(uitheme.TokensOf(c).Radius.Card).Background(lv.surface).Border(uitheme.BorderWidthBase, lv.border)
 							lv.shadow.Apply(card).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, lv.name)).TextColor(tok.Text.Primary)
-								uitheme.TypeMono.Apply(ui.Text(c, spec)).TextColor(tok.Text.Tertiary)
+								tok.Typography.Apply(ui.Text(c, lv.name), uitheme.TextMono).TextColor(tok.Text.Primary)
+								tok.Typography.Apply(ui.Text(c, spec), uitheme.TextMono).TextColor(tok.Text.Tertiary)
 							})
 						}
 					})
@@ -203,7 +203,7 @@ func (s *State) foundationScalesSections() []documentSection {
 			})
 		}},
 		{ID: "control-alignment", Title: foundationCopy(s.locale, "ControlAlignmentTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "ControlAlignmentMeaning")))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ControlAlignmentMeaning")), uitheme.TextBody)
 			owner := ui.Column(c).FillWidth()
 			bench := ui.Local(owner, "foundation-align-bench", func() foundationAlignBench {
 				return foundationAlignBench{
@@ -221,7 +221,7 @@ func (s *State) foundationScalesSections() []documentSection {
 					Label: foundationCopy(c.Locale(), "ControlAlignmentTitle"),
 					Code:  foundationControlAlignmentCode,
 					Preview: func() {
-						tok := uitheme.TokensForAppearance(s.Appearance)
+						tok := s.Appearance.Tokens()
 						rows := []struct {
 							id       string
 							token    string
@@ -255,7 +255,7 @@ func (s *State) foundationScalesSections() []documentSection {
 									"height": fmt.Sprintf("%g", r.height),
 								})
 								ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
-									uitheme.TypeMono.Apply(ui.Text(c, rowLabel)).TextColor(tok.Text.Tertiary)
+									tok.Typography.Apply(ui.Text(c, rowLabel), uitheme.TextMono).TextColor(tok.Text.Tertiary)
 									ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
 										c.Key("btn")
 										button.Button(c, foundationCopy(c.Locale(), "MainAction"), button.Options{
@@ -288,13 +288,13 @@ func (s *State) foundationScalesSections() []documentSection {
 			})
 		}},
 		{ID: "motion-scale", Title: foundationCopy(s.locale, "MotionScaleTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "MotionScaleMeaning")))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "MotionScaleMeaning")), uitheme.TextBody)
 			s.documentExample(c, documentExampleOptions{
 				ID:    "foundation-motion-scale",
 				Label: foundationCopy(c.Locale(), "MotionScaleTitle"),
 				Code:  foundationMotionScaleCode,
 				Preview: func() {
-					tok := uitheme.TokensForAppearance(s.Appearance)
+					tok := s.Appearance.Tokens()
 					items := []struct {
 						name    string
 						dur     time.Duration
@@ -320,10 +320,10 @@ func (s *State) foundationScalesSections() []documentSection {
 							}
 							tok.ApplyPanel(ui.Row(c).FillWidth().Wrap().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceTight).AlignItems(ui.Center).Justify(ui.SpaceBetween)).Children(func() {
 								ui.Row(c).Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
-									uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("%s · %dms", item.name, ms))).TextColor(tok.Text.Primary).MinWidth(156)
+									tok.Typography.Apply(ui.Text(c, fmt.Sprintf("%s · %dms", item.name, ms)), uitheme.TextMono).TextColor(tok.Text.Primary).MinWidth(156)
 									ui.Box(c).Width(barW).Height(8).Radius(uitheme.RadiusPill).Background(tok.Action.Primary)
 								})
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), item.roleKey))).TextColor(tok.Text.Secondary)
+								tok.Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), item.roleKey)), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 							})
 						}
 					})
@@ -338,21 +338,21 @@ type foundationAlignBench struct {
 	smallSeg, mediumSeg, largeSeg    string
 }
 
-const foundationTypeRampCode = `theme.TypeTitle.Apply(ui.Text(c, "Page title"))
-theme.TypeHeading.Apply(ui.Text(c, "Subsection heading"))
-theme.TypeSection.Apply(ui.Text(c, "Section heading"))
-theme.TypeBody.Apply(ui.Text(c, "Explanatory copy with 1.6 line height."))
-theme.TypeMono.Apply(ui.Text(c, "tok.Surface.Canvas"))`
+const foundationTypeRampCode = `theme.TokensOf(c).Typography.Apply(ui.Text(c, "Page title"),theme.TextTitle)
+theme.TokensOf(c).Typography.Apply(ui.Text(c, "Subsection heading"),theme.TextHeading)
+theme.TokensOf(c).Typography.Apply(ui.Text(c, "Section heading"),theme.TextSection)
+theme.TokensOf(c).Typography.Apply(ui.Text(c, "Explanatory copy with 1.6 line height."),theme.TextBody)
+theme.TokensOf(c).Typography.Apply(ui.Text(c, "tok.Surface.Canvas"),theme.TextMono)`
 
-const foundationSpaceRadiusCode = `inner := theme.NestedRadius(theme.RadiusPanel, theme.SpaceHairline+theme.BorderWidthBase) // 3 DIP
-ui.Column(c).Gap(theme.SpaceTight).Padding(theme.SpaceMicro).Border(theme.BorderWidthBase, tok.Border.Base).Radius(theme.RadiusPanel).Children(func() {
+const foundationSpaceRadiusCode = `inner := theme.NestedRadius(theme.TokensOf(c).Radius.Panel, theme.SpaceHairline+theme.BorderWidthBase) // 3 DIP
+ui.Column(c).Gap(theme.SpaceTight).Padding(theme.SpaceMicro).Border(theme.BorderWidthBase, tok.Border.Base).Radius(theme.TokensOf(c).Radius.Panel).Children(func() {
     ui.Box(c).Height(theme.ControlHeightSmall).Radius(inner)
     ui.Box(c).Height(theme.ControlHeightCompact).Radius(theme.RadiusPill)
 })`
 
 const foundationElevationShadowsCode = `tok := theme.TokensFor(c.Theme())
-tok.Shadow.Card.Apply(ui.Box(c).Background(tok.Surface.Raised).Border(theme.BorderWidthBase, tok.Border.Base).Radius(theme.RadiusCard))
-tok.Shadow.Modal.Apply(ui.Box(c).Background(tok.Surface.Overlay).Border(theme.BorderWidthBase, tok.Border.Floating).Radius(theme.RadiusPanel))`
+tok.Shadow.Card.Apply(ui.Box(c).Background(tok.Surface.Raised).Border(theme.BorderWidthBase, tok.Border.Base).Radius(theme.TokensOf(c).Radius.Card))
+tok.Shadow.Modal.Apply(ui.Box(c).Background(tok.Surface.Overlay).Border(theme.BorderWidthBase, tok.Border.Floating).Radius(theme.TokensOf(c).Radius.Panel))`
 
 const foundationControlAlignmentCode = `// Buttons, inputs and segmented inner items share theme.ControlHeightSmall/Medium/Large.
 ui.Row(c).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {

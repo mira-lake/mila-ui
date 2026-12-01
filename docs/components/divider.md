@@ -74,7 +74,7 @@ divider.Divider(c.Key("review-point"), divider.Options{
     Action: func() {
         anchor := button.Button(c.Key("summary-action"), "View summary", button.Options{
             Style: button.Style{Size: button.Small, Variant: button.Quiet},
-        }).FontSize(theme.FontCaption).FontWeight(400)
+        }).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(400)
         open := ui.Local(anchor, "summary-open", func() bool { return false })
         if *open && !anchor.InView() { *open = false }
         anchor.HasPopup(ui.PopupDialog).Expanded(*open).OnClick(func() { *open = !*open })

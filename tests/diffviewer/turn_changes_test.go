@@ -500,7 +500,7 @@ func TestTurnChangesFullBleedRowHoverAndConditionalTooltip(t *testing.T) {
 	}
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Themed(c.Key("dark"), app.Theme).FillWidth().Children(func() {
 			diffviewer.TurnChanges(c.Key("hover-card"), &state, files, diffviewer.TurnChangesOptions{

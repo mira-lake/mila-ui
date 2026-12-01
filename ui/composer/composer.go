@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -139,7 +139,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 
 	focused := state.editorHandle.Focused(c)
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	palette := resolveComposerPalette(tok, state.PlanMode, o.TagTint)
 
 	expandedHeight := o.ExpandedHeight
@@ -295,7 +295,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		if !o.Disabled && state.ownsViewer(viewer) {
 			c.Key("attachment-image-viewer")
 			imageviewer.Viewer(c, viewer, imageviewer.Options{
-				Appearance:   o.Appearance,
+
 				ReduceMotion: reduced,
 			})
 		}

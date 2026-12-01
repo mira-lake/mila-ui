@@ -192,18 +192,18 @@ func TestMachineViewEmptyFlatAndOLEDAppearances(t *testing.T) {
 		app := theme.NewAppearance(mode)
 		var state machineview.State
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Column(c).FillWidth().Padding(12).Gap(12).Children(func() {
 				c.Key("empty")
-				machineview.View(c, nil, machineview.Options{Appearance: app})
+				machineview.View(c, nil, machineview.Options{})
 				c.Key("flat-collapsed")
 				machineview.View(c, &state, machineview.Options{
 					Machines:         machines,
 					DefaultCollapsed: true,
 					Flat:             true,
 					HideHeader:       true,
-					Appearance:       app,
-					ReduceMotion:     true,
+
+					ReduceMotion: true,
 				})
 			})
 		}, 420, 480)

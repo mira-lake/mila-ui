@@ -79,7 +79,7 @@ func renderSessionRuntimeBadges(c *ui.Context, d *sessionRuntimeBadgesDemo) {
 		if d.Worktree {
 			status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: "feat/session-nav"})
 		}
-		ui.Text(c, sessionRuntimeCopy(c.Locale(), "Sample")).FontSize(theme.FontBody).FontWeight(500).
+		ui.Text(c, sessionRuntimeCopy(c.Locale(), "Sample")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).
 			SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: kind, Profile: d.Profile})
 		status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: workerCount, Tone: workerTone})
@@ -140,7 +140,7 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 						ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
 							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
 								label := sessionRuntimeCopy(locale, "KindLabel")
-								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 								kindOptions := make([]picker.SelectOption, 0, len(sessionRuntimeKinds))
 								for _, kind := range sessionRuntimeKinds {
 									kindOptions = append(kindOptions, picker.SelectOption{ID: string(kind), Label: status.SessionRuntimeText(kind, "")})
@@ -151,7 +151,7 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 							if status.SessionRuntimeKind(d.Kind) == status.RuntimeShell {
 								ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
 									label := sessionRuntimeCopy(locale, "ProfileLabel")
-									ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+									ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 									profileOptions := make([]picker.SelectOption, 0, len(sessionShellProfiles))
 									for _, profile := range sessionShellProfiles {
 										profileOptions = append(profileOptions, picker.SelectOption{ID: profile, Label: profile})
@@ -162,7 +162,7 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 							}
 							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
 								label := sessionRuntimeCopy(locale, "WorkerToneLabel")
-								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 								c.Key("runtime-worker-tone")
 								picker.Select(c, &d.WorkerTone, []picker.SelectOption{
 									{ID: string(status.SessionWorkerActive), Label: sessionRuntimeCopy(locale, "WorkerActiveOption")},
@@ -171,7 +171,7 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 							})
 							ui.Column(c).Grow(1).MinWidth(140).Gap(theme.SpaceMicro).Children(func() {
 								label := sessionRuntimeCopy(locale, "WorkerCountLabel")
-								ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+								ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 								c.Key("runtime-worker-count")
 								picker.Select(c, &d.WorkerCount, []picker.SelectOption{
 									{ID: "0", Label: sessionRuntimeCopy(locale, "WorkerCountZero")},
@@ -183,7 +183,7 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 						})
 						c.Key("runtime-worktree")
 						checkbox.Checkbox(c, &d.Worktree, checkbox.Options{Label: sessionRuntimeCopy(locale, "WorktreeToggle")})
-						ui.Text(c, sessionRuntimeCopy(locale, "TermRule")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, sessionRuntimeCopy(locale, "TermRule")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					})
 				},
 			})
@@ -208,7 +208,7 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 								ui.Row(c).Width(64).Shrink(0).Padding(2, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 									status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: item.kind})
 								})
-								ui.Text(c, sessionRuntimeCopy(c.Locale(), item.key)).FontSize(theme.FontBody).LineHeight(1.5).MinWidth(0).Grow(1)
+								ui.Text(c, sessionRuntimeCopy(c.Locale(), item.key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).MinWidth(0).Grow(1)
 							})
 						}
 						c.Key("shell-profiles")
@@ -217,7 +217,7 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 								status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: "zsh"})
 							})
 							ui.Column(c).MinWidth(0).Grow(1).Gap(theme.SpaceInline).Children(func() {
-								ui.Text(c, sessionRuntimeCopy(c.Locale(), "KindShell")).FontSize(theme.FontBody).LineHeight(1.5).MinWidth(0)
+								ui.Text(c, sessionRuntimeCopy(c.Locale(), "KindShell")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).MinWidth(0)
 								ui.Row(c).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 									for _, profile := range sessionShellProfiles {
 										c.Key(profile)
@@ -242,28 +242,28 @@ func (s *State) sessionRuntimeBadgesSections() []documentSection {
 							ui.Row(c).Width(64).Shrink(0).Padding(2, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 								status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive})
 							})
-							ui.Text(c, sessionRuntimeCopy(c.Locale(), "BadgeActiveDesc")).FontSize(theme.FontBody).LineHeight(1.5).MinWidth(0).Grow(1)
+							ui.Text(c, sessionRuntimeCopy(c.Locale(), "BadgeActiveDesc")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).MinWidth(0).Grow(1)
 						})
 						c.Key("worker-family")
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 							ui.Row(c).Width(64).Shrink(0).Padding(2, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 								status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 12, Tone: status.SessionWorkerFamily})
 							})
-							ui.Text(c, sessionRuntimeCopy(c.Locale(), "BadgeFamilyDesc")).FontSize(theme.FontBody).LineHeight(1.5).MinWidth(0).Grow(1)
+							ui.Text(c, sessionRuntimeCopy(c.Locale(), "BadgeFamilyDesc")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).MinWidth(0).Grow(1)
 						})
 						c.Key("worktree")
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 							ui.Row(c).Width(64).Shrink(0).Padding(2, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 								status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: "feat/session-nav"})
 							})
-							ui.Text(c, sessionRuntimeCopy(c.Locale(), "BadgeWorktreeDesc")).FontSize(theme.FontBody).LineHeight(1.5).MinWidth(0).Grow(1)
+							ui.Text(c, sessionRuntimeCopy(c.Locale(), "BadgeWorktreeDesc")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).MinWidth(0).Grow(1)
 						})
 					})
 				},
 			})
 		}},
 		{ID: "contract", Title: sessionRuntimeCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, sessionRuntimeCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, sessionRuntimeCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -287,7 +287,7 @@ func sessionRuntimeBadgesCatalogEntry() CatalogEntry {
 			for _, section := range s.sessionRuntimeBadgesSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

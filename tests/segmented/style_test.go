@@ -11,7 +11,7 @@ import (
 
 func TestStyleChoiceMovesMarkWithRTLSelection(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	ink := theme.TokensForAppearance(app).Selection.Mark
+	ink := app.Tokens().Selection.Mark
 	mark := color.RGBA{R: ink.R, G: ink.G, B: ink.B, A: ink.A}
 	current := 0
 	tt := ui.NewTester(func(c *ui.Context) {

@@ -168,7 +168,7 @@ func groupHeader(c *ui.Context, events []sessionEntry, settled bool, prefs *tool
 	} else if settled {
 		status = "callDone"
 	}
-	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c.Theme(), "system"), BusyIconAccent: prefs.busyIconAccentEnabled(),
+	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c, "system"), BusyIconAccent: prefs.busyIconAccentEnabled(),
 		Summary: countText, ExpandedSummary: countText, Status: galleryText(c.Locale(), status),
 		Succeeded: settled && running == 0, HideStatusText: true, Busy: running > 0}, failureText
 }

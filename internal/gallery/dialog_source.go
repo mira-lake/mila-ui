@@ -15,7 +15,7 @@ func (d *dialogDemo) source(index int, language string) string {
 		if index == 4 {
 			icon = ", Icon: icons.TriangleAlert()"
 		}
-		body := fmt.Sprintf("ui.Text(c, %q).FontSize(theme.FontBody).LineHeight(1.6)", dialogCopy(language, fmt.Sprintf("Body%d", index)))
+		body := fmt.Sprintf("ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)", dialogCopy(language, fmt.Sprintf("Body%d", index)))
 		switch index {
 		case 2:
 			body = fmt.Sprintf(`errorText := ""
@@ -30,7 +30,7 @@ func (d *dialogDemo) source(index int, language string) string {
             c.Key(i)
             ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
                 ui.Text(c, fmt.Sprintf("%%02d · %%s", i+1, %q)).FontWeight(500)
-                ui.Text(c, %q).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+                ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
             })
         }`, dialogCopy(language, "Section"), dialogCopy(language, "Paragraph"))
 		case 5:

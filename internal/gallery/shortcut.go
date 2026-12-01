@@ -159,8 +159,8 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 		live := d.LivePressed && !preview
 		ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Gap(14).Children(func() {
 			c.Key("single-caps")
-			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(14, 16).Radius(theme.RadiusPanel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-				ui.Text(c, t("SingleCapsHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(14, 16).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
+				ui.Text(c, t("SingleCapsHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
 				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 					for i, item := range []struct {
 						capText, spoken string
@@ -185,8 +185,8 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 			})
 
 			c.Key("chords")
-			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(14, 16).Radius(theme.RadiusPanel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-				ui.Text(c, t("ChordCapsHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(c.Theme().TextMuted)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(14, 16).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
+				ui.Text(c, t("ChordCapsHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
 				chords := []struct {
 					label string
 					chord shortcut.Chord
@@ -207,7 +207,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 						ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(0.65))
 					}
 					ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(10).Padding(4, 0).Children(func() {
-						ui.Text(c, row.label).FontSize(theme.FontBody).MinWidth(0)
+						ui.Text(c, row.label).FontSize(theme.TokensOf(c).Typography.Body).MinWidth(0)
 						shortcut.Keys(c, row.chord, shortcut.KeysOptions{
 							Platform:    plat,
 							Size:        capSize,
@@ -221,11 +221,11 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 		})
 
 	case 1:
-		ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Gap(10).Padding(16).Radius(theme.RadiusPanel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Gap(10).Padding(16).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Children(func() {
 				ui.Column(c).MinWidth(0).Gap(4).Grow(1).Children(func() {
-					ui.Text(c, t("PrimaryActionTitle")).FontSize(theme.FontBody).FontWeight(600)
-					ui.Text(c, t("PrimaryActionHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, t("PrimaryActionTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+					ui.Text(c, t("PrimaryActionHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				})
 				ui.Column(c).MinWidth(0).Width(240).MaxWidthPercent(100).Children(func() {
 					c.Key("primary-recorder")
@@ -249,8 +249,8 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 
 	case 2:
 		th := c.Theme()
-		pal := theme.PaletteFor(th)
-		emphasis := theme.EmphasisColor(c, ui.Color{})
+		pal := theme.TokensOf(c)
+		emphasis := theme.TokensOf(c).Action.InlineText
 		scopeFill := th.Text.Alpha(0.055)
 		alwaysFill := th.Text.Alpha(0.03)
 		if theme.ModeOf(th) == theme.AppearanceBlack {
@@ -263,7 +263,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 		if preview {
 			rowsShown = activeRows[:3]
 		}
-		ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Radius(theme.RadiusPanel).Background(th.Surface).Border(1, th.Border).Clip().Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Radius(theme.TokensOf(c).Radius.Panel).Background(th.Surface).Border(1, th.Border).Clip().Children(func() {
 			for i := range rowsShown {
 				row := &rowsShown[i]
 				c.Key(row.ID)
@@ -300,12 +300,12 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 				rowBox.Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Children(func() {
 						ui.Column(c).MinWidth(140).Grow(1).Gap(3).Children(func() {
-							ui.Text(c, t(row.Title)).FontSize(theme.FontBody).FontWeight(500).TextColor(th.Text)
+							ui.Text(c, t(row.Title)).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).TextColor(th.Text)
 							ui.Row(c).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-								ui.Text(c, t("WhenLabel")).FontSize(11).TextColor(pal.Muted)
+								ui.Text(c, t("WhenLabel")).FontSize(11).TextColor(pal.Text.Muted)
 								scopeChip := ui.Text(c, row.Scope).Font("monospace").FontSize(11).Padding(1, 6).Radius(4)
 								if row.Scope == "Always" {
-									scopeChip.TextColor(pal.Muted).Background(alwaysFill)
+									scopeChip.TextColor(pal.Text.Muted).Background(alwaysFill)
 								} else {
 									scopeChip.TextColor(th.TextMuted).Background(scopeFill)
 								}
@@ -324,8 +324,8 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 
 	case 3:
 		th := c.Theme()
-		pal := theme.PaletteFor(th)
-		emphasis := theme.EmphasisColor(c, ui.Color{})
+		pal := theme.TokensOf(c)
+		emphasis := theme.TokensOf(c).Action.InlineText
 		scopeFill := th.Text.Alpha(0.055)
 		if theme.ModeOf(th) == theme.AppearanceBlack {
 			scopeFill = th.Text.Alpha(0.085)
@@ -336,7 +336,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 		if preview {
 			rowsShown = d.Rows[:4]
 		}
-		panel := ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Radius(theme.RadiusPanel).Background(th.Surface).Border(1, th.Border).Clip()
+		panel := ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Radius(theme.TokensOf(c).Radius.Panel).Background(th.Surface).Border(1, th.Border).Clip()
 		panelWidth := panel.LayoutBounds().W
 		if panelWidth <= 0 {
 			panelWidth, _ = c.Size()
@@ -387,7 +387,7 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 							if row.Scope != "Always" {
 								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(th.TextMuted).Padding(1, 5).Radius(4).Background(scopeFill).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0).Tooltip(row.Scope)
 							} else if showGlobalScope {
-								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(pal.Muted).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0)
+								ui.Text(c, row.Scope).Font("monospace").FontSize(11).TextColor(pal.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0)
 							}
 						})
 						c.Key("recorder")
@@ -427,7 +427,7 @@ func (s *State) shortcutSections(index int) []documentSection {
 			var feedback func()
 			if index > 0 && d.LastChange != "" {
 				feedback = func() {
-					ui.Text(c, d.LastChange).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, d.LastChange).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 			}
 			s.documentExample(c, documentExampleOptions{
@@ -466,7 +466,7 @@ func (s *State) shortcutSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: shortcutCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, shortcutCopy(c.Locale(), fmt.Sprintf("Contract%d", index))).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, shortcutCopy(c.Locale(), fmt.Sprintf("Contract%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

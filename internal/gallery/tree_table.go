@@ -177,7 +177,7 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 	locale := c.Locale()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, treeTableCopy(locale, "Caption")).FontSize(theme.FontBody).FontWeight(600)
+			ui.Text(c, treeTableCopy(locale, "Caption")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 			ui.Box(c).Grow(1)
 			if !compact {
 				c.Key("reset-sort")
@@ -221,7 +221,7 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			case 1:
 				label := ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
 				if d.Model.CurrentID() != id {
-					label.TextColor(theme.Colors(c.Theme().Dark).Secondary)
+					label.TextColor(theme.TokensOf(c).Text.Secondary)
 				}
 			case 2:
 				ui.Text(c, fmt.Sprint(row.Resources)).FontFeatures("tnum").SingleLine()
@@ -234,9 +234,9 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 				c.Key("all")
 				checkbox.CheckboxState(c, &all, checkbox.Options{Label: treeTableCopy(locale, "SelectAll"), Disabled: !d.Model.HasSelectableRows()}).OnClick(func() { d.Model.SetAllChecked(all == ui.CheckOn); d.summarize() })
-				ui.Text(c, treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.SelectedMonthly)})).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+				ui.Text(c, treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.SelectedMonthly)})).FontFeatures("tnum").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 				if d.Model.PendingBranchCount() > 0 {
-					ui.Text(c, treeTableCopy(locale, "PendingSelection")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, treeTableCopy(locale, "PendingSelection")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 			})
 		}
@@ -303,7 +303,7 @@ func (s *State) treeTableSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: treeTableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, treeTableCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, treeTableCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -314,7 +314,7 @@ func treeTableCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.treeTableSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

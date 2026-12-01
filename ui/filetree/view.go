@@ -48,13 +48,11 @@ type Options struct {
 	// The zero value (FileTreeFolderClickToggle) toggles directory expansion on
 	// row click; FileTreeFolderClickSelectOnly restricts disclosure to the arrow
 	// and keyboard arrows.
-	FolderClick     FileTreeFolderClick
-	HideGuides      bool
-	MonochromeIcons bool
+	FolderClick FileTreeFolderClick
+	HideGuides  bool
 	// IconTint scales the semantic color concentration of file and folder icons
 	// from 0% neutral monochrome to 100% vivid semantic tint. The zero value
-	// uses theme.DefaultTagTintPercent (40%). MonochromeIcons overrides this to
-	// 0%, and ignored nodes always remain monochrome.
+	// inherits the appearance tint (40% by default). Ignored nodes stay neutral.
 	IconTint     theme.Tint
 	HideIgnored  bool
 	HideDotFiles bool
@@ -90,7 +88,6 @@ func fileTreeText(c *ui.Context, key string) string {
 // Retain State and use Replace/Apply/Invalidate when host snapshots change.
 func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 	m := s.prepareView(o)
-	t := c.Theme()
 	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, tok.Border.Base).Radius(tok.Radius.Card).Clip().Gap(0)
 	v := treeView{
@@ -98,7 +95,7 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 		m:           m,
 		o:           o,
 		tok:         tok,
-		iconPalette: icons.NewFileTypePalette(tok, t.TextMuted),
+		iconPalette: icons.NewFileTypePalette(tok, tok.Text.Muted),
 		editor:      handlepool.Local(c, root, "editor"),
 	}
 	v.bind(c, root)

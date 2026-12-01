@@ -55,7 +55,7 @@ func fileTreeRowHeight(d FileTreeDensity) float32 {
 }
 
 func fileTreeIconTint(o Options, ignored bool) theme.Tint {
-	if o.MonochromeIcons || ignored {
+	if ignored {
 		return theme.TintPercent(0)
 	}
 	return o.IconTint

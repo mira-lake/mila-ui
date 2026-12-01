@@ -14,8 +14,8 @@ import (
 )
 
 func TestOLEDCornerSpecZeroAllocs(t *testing.T) {
-	std := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-	hc := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}))
+	std := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
+	hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}).Tokens()
 	var sink theme.CornerBracketSpec
 	allocs := testing.AllocsPerRun(200, func() {
 		sink = std.OLEDCornerSpec(false, theme.CornerBracketRest)
@@ -33,7 +33,7 @@ func TestOLEDCornerSpecZeroAllocs(t *testing.T) {
 }
 
 func TestOLEDCornerSpecStandardAndHighContrast(t *testing.T) {
-	std := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	std := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
 	restCard := std.OLEDCornerSpec(false, theme.CornerBracketRest)
 	hoverPanel := std.OLEDCornerSpec(true, theme.CornerBracketHover)
 	focusPanel := std.OLEDCornerSpec(true, theme.CornerBracketFocus)
@@ -53,7 +53,7 @@ func TestOLEDCornerSpecStandardAndHighContrast(t *testing.T) {
 		t.Errorf("focused bracket = %v, want pure white", focusPanel.Bracket)
 	}
 
-	hc := theme.TokensForAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}))
+	hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}).Tokens()
 	hcRest := hc.OLEDCornerSpec(false, theme.CornerBracketRest)
 	hcFocus := hc.OLEDCornerSpec(true, theme.CornerBracketFocus)
 	if hcRest.MidBorder != hc.Border.Base {
@@ -72,7 +72,7 @@ func TestOLEDCornerSpecStandardAndHighContrast(t *testing.T) {
 
 func TestPaintCornerBracketsExtremeGeometry(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	spec := tok.OLEDCornerSpec(false, theme.CornerBracketFocus)
 	nan := float32(math.NaN())
 	inf := float32(math.Inf(1))
@@ -82,7 +82,7 @@ func TestPaintCornerBracketsExtremeGeometry(t *testing.T) {
 
 	var smallBounds ui.Rect
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Column(c).Fill().Padding(12).Background(tok.Surface.Canvas).Children(func() {
 			// Tiny box triggers the single-stroke fast path (W <= 2*Arm && H <= 2*Arm).
 			box := ui.Box(c).Size(20, 20).Background(tok.Surface.Canvas).DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -109,7 +109,7 @@ func TestPaintCornerBracketsExtremeGeometry(t *testing.T) {
 
 func TestTableOLEDKeepsKeyboardFocusRing(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	var list ui.ListState
 	cols := []ui.TableColumn{
 		{ID: "name", Title: "Name", Width: 160},
@@ -117,7 +117,7 @@ func TestTableOLEDKeepsKeyboardFocusRing(t *testing.T) {
 	}
 	var tblBounds ui.Rect
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
 			tbl := ui.Table(c, &list, cols, 2, func(row, col int) {
 				ui.Text(c, "Cell")
@@ -169,15 +169,14 @@ func TestTableOLEDKeepsKeyboardFocusRing(t *testing.T) {
 
 func TestDialogOLEDCornerBrackets(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	open := true
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Box(c).Fill().Background(tok.Surface.Canvas)
 		surface.Dialog(c, &open, surface.DialogOptions{
 			Title:       "OLED Dialog",
 			Description: "Corner bracket regression",
-			Appearance:  app,
 		}, func() {
 			ui.Text(c, "Body")
 		}, nil, nil)
@@ -208,12 +207,12 @@ func TestDialogOLEDCornerBrackets(t *testing.T) {
 
 func TestToolbarSelectedOLEDKeepsFocusRing(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	var bar toolbar.State
 	checkedAll := true
 	checkedOpen := false
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
 			toolbar.Toolbar(c, &bar, []toolbar.Group{
 				{

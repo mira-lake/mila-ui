@@ -36,7 +36,7 @@ func actionStates(primary, ink ui.Color, dark bool) (ui.Color, ui.Color) {
 
 func applyAccent(t *ui.Theme, seed ui.Color, spec *paletteSpec, hc bool) {
 	seed = ui.RGB(seed.R, seed.G, seed.B)
-	surface := buildSurfaceTokens(t, spec, spec.palette(t), ModeOf(t), OverlaySurfaceColor(t))
+	surface := buildSurfaceTokens(t, spec, spec.palette(t), ModeOf(t), overlaySurfaceColor(t))
 	ref := surface.contrastReference(t.Dark)
 	minSurf := ContrastNonText
 	if hc {

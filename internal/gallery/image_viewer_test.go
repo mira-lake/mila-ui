@@ -186,7 +186,7 @@ func TestImageViewerPinDuringHostUpdate(t *testing.T) {
 				req := d.Viewer.Open(item)
 				label := imageViewerCopy("en", "PinAction")
 				tt := releaseGalleryViewerAction(t, label, timing == "after-two-frames", func(c *ui.Context) {
-					renderImageViewerStage(c, 0, &d, nil, "standard")
+					renderImageViewerStage(c, 0, &d, "standard")
 				}, func() {
 					switch change {
 					case "apply":
@@ -255,7 +255,6 @@ import (
 
 func TestCopiedImageViewerSnippet%d(t *testing.T) {
 	var viewerState imageviewer.State
-	var app *theme.Appearance
 	windowID := "win-1"
 	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 320, 200)))
 	schematicBitmap := bmp

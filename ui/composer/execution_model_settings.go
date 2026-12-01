@@ -1,12 +1,12 @@
 package composer
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -30,9 +30,7 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 
 	c.Key("exec-stage-header")
 	heroMeta := formatExecutionCompactMeta(activeModel.Meta)
-	// Lock header height to 19 DIP (matching the effort pill height) so
-	// models with and without an effort badge keep the reasoning and
-	// permission sections at the exact same Y without growing the popover.
+	// Reserve the effort pill height while allowing larger text to grow.
 	ui.Row(c).FillWidth().MinWidth(0).MinHeight(19).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(7).Children(func() {
 			if activeModel.Icon != nil {
@@ -100,7 +98,6 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 				o.OnFastChange(on)
 			}
 		},
-		appearance: o.Appearance,
 	}
 
 	c.Key("exec-level-slot")
@@ -144,7 +141,7 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 // during dragging.
 func CodexLevelRenderer(c *ui.Context, ctx ExecutionLevelContext) {
 	if len(ctx.Levels) == 0 {
-		renderExecutionEffortUnsupported(c, composerTokens(c, ctx.appearance))
+		renderExecutionEffortUnsupported(c, theme.TokensOf(c))
 		return
 	}
 	label := ctx.Label
@@ -203,7 +200,7 @@ func renderExecutionEffortUnsupported(c *ui.Context, tok theme.Tokens) {
 // row. Turning one booster on automatically deactivates the other; clicking the
 // active booster returns to Standard when that tier is available.
 func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, selectedID string, isUltra bool, o ExecutionOptions) {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 
 	// Resolve an enabled Standard fallback ID returned when toggling an active booster off.
 	stdMode, hasStandard := findEnabledExecutionStandardSpeed(modes)
@@ -312,7 +309,7 @@ func executionSpeedSwitchKey(key string, disabled bool) string {
 }
 
 func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isUltra bool) {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	fastLabel := o.FastLabel
 	if fastLabel == "" {
 		fastLabel = i18n.Text(c, "composerExecFast", nil)

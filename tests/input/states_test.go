@@ -16,10 +16,10 @@ func TestDisabledInputUsesTokenInkAndRetainsItsValue(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				value, disabled := "MMMM", false
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
+					theme.Adopt(c, a)
 					ui.Column(c).Fill().Padding(20).Children(func() {
 						input.Input(c, &value, input.Options{Label: "Draft", Disabled: disabled})
 					})
@@ -68,10 +68,10 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 			for _, face := range []input.InputAppearance{input.InputOutlined, input.InputFilled, input.InputUnderlined} {
 				t.Run(fmt.Sprintf("%s/highContrast=%t/face=%d", mode, highContrast, face), func(t *testing.T) {
 					a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-					tok := theme.TokensForAppearance(a)
+					tok := a.Tokens()
 					value, invalid := "", false
 					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(a.Theme)
+						theme.Adopt(c, a)
 						ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
 							input.Input(c, &value, input.Options{Label: "Draft", Appearance: face, Invalid: invalid})
 						})

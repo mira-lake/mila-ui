@@ -21,9 +21,7 @@ func drawReelLens(stage ui.Element, rowH float32, tok *theme.Tokens) {
 			H: rowH,
 		}
 		lensRadius := tok.Radius.Control
-		if shadow.Color.A > 0 {
-			painter.Shadow(lens, lensRadius, shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
-		}
+		shadow.Paint(painter, lens, lensRadius)
 		painter.Fill(lens, tok.Surface.Inset, lensRadius)
 		painter.Stroke(lens, tok.Border.Control, lensRadius, 1)
 		if lens.W > 20 && tok.Mode != theme.AppearanceBlack {

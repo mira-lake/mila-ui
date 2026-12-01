@@ -1,13 +1,13 @@
 package speechbubble
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"path"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -19,6 +19,7 @@ import (
 // action's native disabled semantics. Unavailable marks Metadata as an error.
 type AttachmentOptions struct {
 	Name, Metadata string
+	IconTint       theme.Tint
 	Image          ui.ImageSource
 	OnOpen         func()
 	Disabled       bool
@@ -85,8 +86,10 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 			case ".zip", ".tar", ".gz", ".7z":
 				glyph = icons.FileArchive()
 			}
+			tone = tok.TintTone(tone, o.IconTint)
 			ink := tone.Text
-			if card.IsDisabled() {
+			if o.Disabled || card.IsDisabled() {
+				tone.Surface = tok.Disabled.Surface
 				ink = tok.Disabled.Icon
 			}
 			ui.Column(c).Size(40, 40).Shrink(0).Radius(tok.Radius.Control).Center().Gap(2).

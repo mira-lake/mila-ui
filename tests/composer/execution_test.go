@@ -21,13 +21,13 @@ func sampleExecutionModels() []composer.ExecutionModel {
 		{ID: "low", Label: "Low"},
 		{ID: "medium", Label: "Medium"},
 		{ID: "high", Label: "High"},
-		{ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true, Warning: "Higher latency & token usage"},
+		{ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true},
 	}
 	claudeEfforts := []slider.ReasoningLevel{
 		{ID: "low", Label: "Low"},
 		{ID: "medium", Label: "Medium"},
 		{ID: "high", Label: "High"},
-		{ID: "max", Label: "Max", Ultra: true, Warning: "Extended thinking budget"},
+		{ID: "max", Label: "Max", Ultra: true},
 	}
 	return []composer.ExecutionModel{
 		{

@@ -43,11 +43,7 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 		}
 
 		p.Transform(ui.Scaling(puckScale, puckScale), thumbCX, thumbCY, func() {
-			// Direct puck elevation shadow separates the sculpted stadium thumb
-			// physically above the recessed rail in Light and Dark (omitted in OLED).
-			if pal.shadow.A > 0 {
-				p.Shadow(thumbRect, innerR, 0, 2, 8, 0, pal.shadow)
-			}
+			pal.shadow.Paint(p, thumbRect, innerR)
 
 			// Sculpted anodized thumb body transitions smoothly into armed/confirmed saturation.
 			puckTop := pal.puckTop.Mix(pal.puckArmedTop, snap.armedBlend)

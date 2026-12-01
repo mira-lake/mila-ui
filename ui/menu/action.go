@@ -86,8 +86,6 @@ func (s *ActionMenuState) close() {
 // HeaderIcon decorates Title; positive MaxHeight caps the native scrolling panel.
 // Zero retains the existing viewport-constrained height.
 type ActionMenuOptions struct {
-	// Appearance supplies menu colors and material only when Appearance.Theme == c.Theme().
-	Appearance                                                  *theme.Appearance
 	ObjectID, Title, Detail, TriggerLabel, CancelLabel, Outcome string
 	Actions                                                     []ActionItem
 	HeaderIcon                                                  *ui.SVG
@@ -183,8 +181,8 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			}
 			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions)
 			width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, true), nested)
-			appearance := resolveMenuAppearance(c, o.Appearance)
-			appearance.stylePopup(c, panel, width, height).Label(o.TriggerLabel)
+			tok := theme.TokensOf(c)
+			stylePopup(c, &tok, panel, width, height).Label(o.TriggerLabel)
 			if isButton {
 				r := m.Trigger.Bounds()
 				track := ui.Local(panel, "action-menu-track", func() menuPopupTrack { return menuPopupTrack{} })
@@ -202,7 +200,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 					}
 				}
 			}
-			menuHeader(c, panel, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
+			menuHeader(c, panel, &tok, o.Title, o.Detail, o.HeaderIcon)
 			var actions func([]ActionItem, ui.Element, float32)
 			actions = func(list []ActionItem, panel ui.Element, prefixWidth float32) {
 				shown := false
@@ -217,7 +215,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 						continue
 					}
 					if shown {
-						menuSeparator(c, &appearance.tokens)
+						menuSeparator(c, &tok)
 					}
 					shown = true
 					for _, a := range list {
@@ -239,17 +237,17 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.dispatched == a.ID)
-						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth, "", &appearance.tokens)
+						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth, "", &tok)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
 								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children)
 								width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, true), true)
-								appearance.stylePopup(c, p, width, height)
+								stylePopup(c, &tok, p, width, height)
 								attachSubmenu(p, item, width, 4)
 								actions(a.Children, p, prefixWidth)
 							})
 						} else if a.HoldDuration > 0 {
-							if holdMenuItem(c, item, panel, a, &appearance.tokens) {
+							if holdMenuItem(c, item, panel, a, &tok) {
 								s.armed, s.dispatched = "", a.ID
 								s.Open, s.ContextOpen = false, false
 								c.After(0)
@@ -288,7 +286,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			if s.armed != "" {
 				c.Key(actionMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0, "", &appearance.tokens)
+				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0, "", &tok)
 				item.OnClick(func() { s.armed = "" })
 			}
 			if o.Outcome != "" {

@@ -16,11 +16,11 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				host := tok.Surface.Canvas
 				if mode == theme.AppearanceBlack {
 					// A nonblack host exposes a shadow that would disappear on the OLED canvas.
-					host = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Surface.Base
+					host = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 				}
 				open, flatOpen := false, false
 				var frame, strip, body ui.Rect
@@ -118,7 +118,7 @@ func TestExpandableCardLightSurfaceScopedToNonNilStrip(t *testing.T) {
 	for _, hc := range []bool{false, true} {
 		t.Run(fmt.Sprintf("highContrast=%t", hc), func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: hc})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			openEmpty, openInline, openStrip := false, false, false
 			var rEmpty, rInline, rStrip ui.Rect
 			tt := ui.NewTesterWith(func(c *ui.Context) {

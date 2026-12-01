@@ -20,7 +20,7 @@ func renderFileIcon(dark bool, draw func(*ui.Context)) *image.RGBA {
 }
 
 func TestFileTypeMatchesNormalizedBaseName(t *testing.T) {
-	fallback := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "document.unknown", 16, false) })
+	fallback := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "document.unknown", 16, theme.Tint{}) })
 	for _, test := range []struct {
 		base, path string
 	}{
@@ -36,8 +36,8 @@ func TestFileTypeMatchesNormalizedBaseName(t *testing.T) {
 		{"deps.lock", "config/deps.lock"},
 	} {
 		t.Run(test.base, func(t *testing.T) {
-			base := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, test.base, 16, false) })
-			path := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, test.path, 16, false) })
+			base := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, test.base, 16, theme.Tint{}) })
+			path := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, test.path, 16, theme.Tint{}) })
 			if bytes.Equal(base.Pix, fallback.Pix) {
 				t.Fatal("expected a type-specific icon")
 			}
@@ -50,14 +50,14 @@ func TestFileTypeMatchesNormalizedBaseName(t *testing.T) {
 
 func TestFolderOpenStateAndMonochrome(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		closed := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, false, 16, false) })
-		open := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, true, 16, false) })
-		muted := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, false, 16, true) })
+		closed := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, false, 16, theme.Tint{}) })
+		open := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.Tint{}) })
+		muted := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, false, 16, theme.TintPercent(0)) })
 		expectedMuted := renderFileIcon(dark, func(c *ui.Context) {
-			ui.Icon(c, icons.Folder()).Size(16, 16).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.Folder()).Size(16, 16).TextColor(theme.TokensOf(c).Text.Muted).Shrink(0).AccessHidden(true)
 		})
 		legacyClosed := renderFileIcon(dark, func(c *ui.Context) {
-			ui.Icon(c, icons.FolderClosed()).Size(16, 16).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icons.FolderClosed()).Size(16, 16).TextColor(theme.TokensOf(c).Text.Muted).Shrink(0).AccessHidden(true)
 		})
 		if bytes.Equal(closed.Pix, open.Pix) || bytes.Equal(closed.Pix, muted.Pix) {
 			t.Errorf("folder state and tint should be visually distinct in dark=%t", dark)
@@ -84,44 +84,39 @@ func TestFileTypeAndFolderTintConcentrations(t *testing.T) {
 		}
 
 		// File type: 0% monochrome, unset default (40%), explicit 40%, 100% vivid.
-		mono := render(func(c *ui.Context) { icons.DrawFileTypeTinted(c, "main.go", 16, theme.TintPercent(0)) })
-		def := render(func(c *ui.Context) { icons.DrawFileTypeTinted(c, "main.go", 16, theme.Tint{}) })
+		mono := render(func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, theme.TintPercent(0)) })
+		def := render(func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, theme.Tint{}) })
 		explicit40 := render(func(c *ui.Context) {
-			icons.DrawFileTypeTinted(c, "main.go", 16, theme.TintPercent(theme.DefaultTagTintPercent))
+			icons.DrawFileType(c, "main.go", 16, theme.TintPercent(theme.DefaultTintPercent))
 		})
-		vivid := render(func(c *ui.Context) { icons.DrawFileTypeTinted(c, "main.go", 16, theme.TintPercent(100)) })
-		compatColor := render(func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, false) })
-		compatMono := render(func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, true) })
+		vivid := render(func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, theme.TintPercent(100)) })
 
 		if !bytes.Equal(def.Pix, explicit40.Pix) {
-			t.Errorf("%s: unset file tint should equal explicit %g%%", mode, theme.DefaultTagTintPercent)
-		}
-		if !bytes.Equal(compatColor.Pix, def.Pix) || !bytes.Equal(compatMono.Pix, mono.Pix) {
-			t.Errorf("%s: DrawFileType bool compat did not match DrawFileTypeTinted", mode)
+			t.Errorf("%s: unset file tint should equal explicit %g%%", mode, theme.DefaultTintPercent)
 		}
 		if bytes.Equal(mono.Pix, def.Pix) || bytes.Equal(def.Pix, vivid.Pix) || bytes.Equal(mono.Pix, vivid.Pix) {
 			t.Errorf("%s: 0%%, 40%%, and 100%% file icon tints must be visually distinct", mode)
 		}
 
 		// Unknown / plain-text files stay neutral at any tint concentration.
-		txtMono := render(func(c *ui.Context) { icons.DrawFileTypeTinted(c, "notes.txt", 16, theme.TintPercent(0)) })
-		txtVivid := render(func(c *ui.Context) { icons.DrawFileTypeTinted(c, "notes.txt", 16, theme.TintPercent(100)) })
+		txtMono := render(func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", 16, theme.TintPercent(0)) })
+		txtVivid := render(func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", 16, theme.TintPercent(100)) })
 		if !bytes.Equal(txtMono.Pix, txtVivid.Pix) {
 			t.Errorf("%s: plain text icon should stay neutral across tint concentrations", mode)
 		}
 
 		// Folder: closed and open contours, 0% / 40% / 100% tint progression.
-		fMono := render(func(c *ui.Context) { icons.DrawFolderTinted(c, true, 16, theme.TintPercent(0)) })
-		fDef := render(func(c *ui.Context) { icons.DrawFolderTinted(c, true, 16, theme.Tint{}) })
-		fVivid := render(func(c *ui.Context) { icons.DrawFolderTinted(c, true, 16, theme.TintPercent(100)) })
-		fClosedDef := render(func(c *ui.Context) { icons.DrawFolderTinted(c, false, 16, theme.Tint{}) })
+		fMono := render(func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.TintPercent(0)) })
+		fDef := render(func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.Tint{}) })
+		fVivid := render(func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.TintPercent(100)) })
+		fClosedDef := render(func(c *ui.Context) { icons.DrawFolder(c, false, 16, theme.Tint{}) })
 		if bytes.Equal(fMono.Pix, fDef.Pix) || bytes.Equal(fDef.Pix, fVivid.Pix) || bytes.Equal(fClosedDef.Pix, fDef.Pix) {
 			t.Errorf("%s: folder open/closed states and 0%%/40%%/100%% tints must be distinct", mode)
 		}
 
-		// FileTypePalette matches standalone DrawFileTypeTinted/DrawFolderTinted bit-for-bit,
+		// FileTypePalette matches standalone DrawFileType/DrawFolder bit-for-bit,
 		// and a zero-value palette falls back cleanly.
-		pal := icons.NewFileTypePalette(theme.TokensFor(app.Theme), app.Theme.TextMuted)
+		pal := icons.NewFileTypePalette(app.Tokens(), app.Tokens().Text.Muted)
 		var zeroPal icons.FileTypePalette
 		for _, tc := range []struct {
 			name string
@@ -134,11 +129,11 @@ func TestFileTypeAndFolderTintConcentrations(t *testing.T) {
 		} {
 			got := render(func(c *ui.Context) { pal.DrawFile(c, tc.name, 16, tc.tint) })
 			if !bytes.Equal(got.Pix, tc.want.Pix) {
-				t.Errorf("%s: FileTypePalette.DrawFile(%q, %v) diverged from DrawFileTypeTinted", mode, tc.name, tc.tint)
+				t.Errorf("%s: FileTypePalette.DrawFile(%q, %v) diverged from DrawFileType", mode, tc.name, tc.tint)
 			}
 			gotZero := render(func(c *ui.Context) { zeroPal.DrawFile(c, tc.name, 16, tc.tint) })
 			if !bytes.Equal(gotZero.Pix, tc.want.Pix) {
-				t.Errorf("%s: zero FileTypePalette.DrawFile(%q, %v) diverged from DrawFileTypeTinted", mode, tc.name, tc.tint)
+				t.Errorf("%s: zero FileTypePalette.DrawFile(%q, %v) diverged from DrawFileType", mode, tc.name, tc.tint)
 			}
 		}
 		for _, tc := range []struct {
@@ -153,11 +148,11 @@ func TestFileTypeAndFolderTintConcentrations(t *testing.T) {
 		} {
 			got := render(func(c *ui.Context) { pal.DrawFolder(c, tc.open, 16, tc.tint) })
 			if !bytes.Equal(got.Pix, tc.want.Pix) {
-				t.Errorf("%s: FileTypePalette.DrawFolder(%t, %v) diverged from DrawFolderTinted", mode, tc.open, tc.tint)
+				t.Errorf("%s: FileTypePalette.DrawFolder(%t, %v) diverged from DrawFolder", mode, tc.open, tc.tint)
 			}
 			gotZero := render(func(c *ui.Context) { zeroPal.DrawFolder(c, tc.open, 16, tc.tint) })
 			if !bytes.Equal(gotZero.Pix, tc.want.Pix) {
-				t.Errorf("%s: zero FileTypePalette.DrawFolder(%t, %v) diverged from DrawFolderTinted", mode, tc.open, tc.tint)
+				t.Errorf("%s: zero FileTypePalette.DrawFolder(%t, %v) diverged from DrawFolder", mode, tc.open, tc.tint)
 			}
 		}
 	}

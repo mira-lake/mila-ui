@@ -71,7 +71,7 @@ func foundationTintID(t uitheme.Tint) string {
 	if !t.IsSet() {
 		return "40"
 	}
-	switch int(math.Round(float64(t.Percent(uitheme.DefaultTagTintAmount)))) {
+	switch int(math.Round(float64(t.Percent(uitheme.DefaultTintAmount)))) {
 	case 0:
 		return "0"
 	case 40:
@@ -90,7 +90,7 @@ func foundationTintFromID(id string) uitheme.Tint {
 	case "100":
 		return uitheme.TintPercent(100)
 	default:
-		return uitheme.TintPercent(uitheme.DefaultTagTintPercent)
+		return uitheme.TintPercent(uitheme.DefaultTintPercent)
 	}
 }
 
@@ -163,7 +163,7 @@ func (s *State) foundationThemeTryOnSection() documentSection {
 		Title: foundationCopy(s.locale, "ThemeTryOnTitle"),
 		Body: func(c *ui.Context, width float32) {
 			tok := uitheme.TokensOf(c)
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "ThemeTryOnMeaning"))).TextColor(tok.Text.Secondary)
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ThemeTryOnMeaning")), uitheme.TextBody).TextColor(tok.Text.Secondary)
 			inset := documentExampleInset
 			if width < 520 {
 				inset = uitheme.SpaceTight
@@ -253,12 +253,12 @@ func renderTryOnBandHeader(c *ui.Context, tok uitheme.Tokens, title, count, desc
 	ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c).Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(3, 14).Radius(uitheme.RadiusPill).Background(tok.Brand.Primary).AccessHidden(true)
-			uitheme.TypeHeading.Apply(ui.Text(c, title)).FontWeight(600).TextColor(tok.Text.Primary)
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, title), uitheme.TextHeading).FontWeight(600).TextColor(tok.Text.Primary)
 			ui.Row(c).Padding(1, 7).Radius(uitheme.RadiusPill).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Hairline).Children(func() {
-				uitheme.TypeMono.Apply(ui.Text(c, count)).TextColor(tok.Text.Tertiary)
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, count), uitheme.TextMono).TextColor(tok.Text.Tertiary)
 			})
 		})
-		uitheme.TypeCaption.Apply(ui.Text(c, desc)).TextColor(tok.Text.Tertiary)
+		uitheme.TokensOf(c).Typography.Apply(ui.Text(c, desc), uitheme.TextCaption).TextColor(tok.Text.Tertiary)
 	})
 }
 
@@ -281,10 +281,10 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 		ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Row(c).Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icons.Palette()).Size(uitheme.IconDefault, uitheme.IconDefault).TextColor(tok.Brand.Primary).AccessHidden(true)
-				uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(locale, "TryOnSwitcherTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(locale, "TryOnSwitcherTitle")), uitheme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
 			})
-			ui.Row(c).MaxWidthPercent(100).Padding(2, 8).Radius(uitheme.RadiusSmall).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Hairline).Children(func() {
-				uitheme.TypeMono.Apply(ui.Text(c, foundationAppearanceSummary(locale, tok))).TextColor(tok.Text.Secondary).MinWidth(0)
+			ui.Row(c).MaxWidthPercent(100).Padding(2, 8).Radius(uitheme.TokensOf(c).Radius.Small).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Hairline).Children(func() {
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationAppearanceSummary(locale, tok)), uitheme.TextMono).TextColor(tok.Text.Secondary).MinWidth(0)
 			})
 		})
 
@@ -298,7 +298,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 				lightCol.Grow(1).MinWidth(240)
 			}
 			lightCol.Children(func() {
-				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnLightPresetLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(locale, "TryOnLightPresetLabel")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 				ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceInline).Children(func() {
 					for _, info := range foundationPresetsFor(uitheme.AppearanceLight) {
 						info := info
@@ -332,7 +332,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 				darkCol.Grow(1.35).MinWidth(280)
 			}
 			darkCol.Children(func() {
-				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnDarkPresetLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(locale, "TryOnDarkPresetLabel")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 				ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceInline).Children(func() {
 					for _, info := range foundationPresetsFor(uitheme.AppearanceDark) {
 						info := info
@@ -389,7 +389,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 			// RadiusStyle
 			radiusVal := foundationRadiusID(tok.Radius.Style)
 			deckControlCol("deck-radius").Children(func() {
-				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnRadiusLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(locale, "TryOnRadiusLabel")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 				segmented.Segmented(c.Key("radius-seg"), &radiusVal, []segmented.SegmentOption{
 					{ID: "sharp", Label: foundationCopy(locale, "RadiusSharp")},
 					{ID: "compact", Label: foundationCopy(locale, "RadiusCompact")},
@@ -409,7 +409,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 				matVal = "translucent"
 			}
 			deckControlCol("deck-material").Children(func() {
-				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnMaterialLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(locale, "TryOnMaterialLabel")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 				segmented.Segmented(c.Key("material-seg"), &matVal, []segmented.SegmentOption{
 					{ID: "solid", Label: foundationCopy(locale, "MaterialSolid")},
 					{ID: "translucent", Label: foundationCopy(locale, "MaterialTranslucent")},
@@ -429,7 +429,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 			// Tint quick toggle (0% / 40% / 100%) derived directly from live AppearanceOptions.Tint
 			tintVal := foundationTintID(opts.Tint)
 			deckControlCol("deck-tint").Children(func() {
-				uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnTintLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(locale, "TryOnTintLabel")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 				segmented.Segmented(c.Key("tint-seg"), &tintVal, []segmented.SegmentOption{
 					{ID: "0", Label: foundationCopy(locale, "TryOnTint0")},
 					{ID: "40", Label: foundationCopy(locale, "TryOnTint40")},
@@ -445,7 +445,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 
 			if canPanorama {
 				deckControlCol("deck-layout").Children(func() {
-					uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnLayoutLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+					uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(locale, "TryOnLayoutLabel")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 					segmented.Segmented(c.Key("layout-seg"), &st.layoutMode, []segmented.SegmentOption{
 						{ID: "workbench", Label: foundationCopy(locale, "TryOnLayout2Up")},
 						{ID: "panorama", Label: foundationCopy(locale, "TryOnLayout4Up")},
@@ -459,7 +459,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 
 		// Row 3: Optional Accent Swatch override
 		ui.Row(c.Key("deck-accent")).FillWidth().Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
-			uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(locale, "TryOnAccentLabel"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(locale, "TryOnAccentLabel")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 			for _, choice := range foundationAccentChoices {
 				choice := choice
 				selected := opts.Accent == choice.color
@@ -482,7 +482,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 					} else {
 						dot.Background(choice.color)
 					}
-					uitheme.TypeCaption.Apply(ui.Text(c, name)).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
+					uitheme.TokensOf(c).Typography.Apply(ui.Text(c, name), uitheme.TextCaption).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
 				})
 			}
 		})
@@ -501,7 +501,6 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 	c.Key("try-on-card-" + cardID)
 	uitheme.WithAppearance(c, candidateApp, func() {
 		tok := uitheme.TokensOf(c)
-		app := uitheme.AppearanceOf(c)
 		black := tok.Mode == uitheme.AppearanceBlack
 		compactCard := cardWidth < 380
 
@@ -534,15 +533,15 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Row(c).Gap(7).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
 						ui.Box(c).Size(3, 15).Radius(uitheme.RadiusPill).Background(tok.Brand.Primary).Shrink(0).AccessHidden(true)
-						uitheme.TypeLabel.Apply(ui.Text(c, presetName)).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0)
+						uitheme.TokensOf(c).Typography.Apply(ui.Text(c, presetName), uitheme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0)
 					})
 					ui.Row(c).Gap(5).AlignItems(ui.Center).Shrink(0).Children(func() {
 						if !compactCard {
 							ui.Row(c).Padding(1, 5).Radius(tok.Radius.Small).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Hairline).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("Btn %.1f:1", btnContrast))).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine()
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("Btn %.1f:1", btnContrast)), uitheme.TextMono).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine()
 							})
 							ui.Row(c).Padding(1, 5).Radius(tok.Radius.Small).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Hairline).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, uitheme.FormatHex(tok.Surface.Canvas))).TextColor(tok.Text.Tertiary).SingleLine()
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, uitheme.FormatHex(tok.Surface.Canvas)), uitheme.TextMono).TextColor(tok.Text.Tertiary).SingleLine()
 							})
 						}
 						useLabel := foundationCopy(locale, "TryOnUsePreset")
@@ -557,7 +556,7 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 						button.Button(c, useLabel, button.Options{
 							Icon:  useIcon,
 							Style: button.Style{Variant: useVariant, Size: button.Small, ReduceMotion: true},
-						}).Height(24).Padding(0, 7).FontSize(uitheme.FontMicro).
+						}).Height(24).Padding(0, 7).FontSize(uitheme.TokensOf(c).Typography.Micro).
 							Label(presetName + " · " + useLabel).
 							OnClick(func() {
 								if info.Mode == uitheme.AppearanceBlack {
@@ -688,10 +687,10 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 							}
 							c.Key("portal-menu")
 							trigger := menu.DropdownMenu(c, &cardState.menuOpen, groups, menu.Options{
-								Label:      menuLbl,
-								Title:      presetName,
-								Detail:     matName + " · " + uitheme.FormatHex(tok.Surface.Overlay),
-								Appearance: app,
+								Label:  menuLbl,
+								Title:  presetName,
+								Detail: matName + " · " + uitheme.FormatHex(tok.Surface.Overlay),
+
 								Trigger: button.Options{
 									Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
 								},
@@ -738,7 +737,7 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 							c.Key("tag-risk")
 							tag.Tag(c, foundationCopy(locale, "TryOnTagAlert"), tag.Options{Tone: tag.TagDanger, ReduceMotion: true})
 							if cardState.lastAction != "" {
-								uitheme.TypeMono.Apply(ui.Text(c, "· "+cardState.lastAction)).TextColor(tok.Text.Tertiary).SingleLine()
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "· "+cardState.lastAction), uitheme.TextMono).TextColor(tok.Text.Tertiary).SingleLine()
 							}
 						})
 					})
@@ -785,17 +784,17 @@ func renderTryOnInkSwatchRow(c *ui.Context, tok uitheme.Tokens, locale string) {
 		{"rose", "Rose", icons.Flag(), tok.Accent.Rose},
 	}
 
-	tintPct := int(tok.DefaultTint.Percent(uitheme.DefaultTagTintAmount) + 0.5)
+	tintPct := int(tok.DefaultTint.Percent(uitheme.DefaultTintAmount) + 0.5)
 	ui.Column(c.Key("ink-swatches")).FillWidth().MinWidth(0).Gap(5).Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Text(c, foundationCopy(locale, "TryOnInkRowTitle")).FontSize(tok.Typography.Micro).LineHeight(uitheme.LineHeightCompact).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-			uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("Tint %d%%", tintPct))).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("Tint %d%%", tintPct)), uitheme.TextMono).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
 			for _, f := range families {
 				c.Key("ink-" + f.id)
-				tinted := tok.TintTone(f.tone, tok.DefaultTint, uitheme.DefaultTagTintAmount)
-				glyph := tok.TintColor(f.tone.Mark, tok.Text.Tertiary, tok.DefaultTint, uitheme.DefaultTagTintAmount)
+				tinted := tok.TintTone(f.tone, tok.DefaultTint)
+				glyph := tok.TintColor(f.tone.Mark, tok.Text.Tertiary, tok.DefaultTint)
 				chip := ui.Row(c).Padding(3, 6).Gap(4).Radius(tok.Radius.Small).
 					Background(tinted.Surface).Border(uitheme.BorderWidthBase, tinted.Border).
 					AlignItems(ui.Center).Tooltip(f.name + " · " + uitheme.FormatHex(glyph))
@@ -867,7 +866,7 @@ func renderTryOnDeferredList(c *ui.Context, cardState *foundationTryOnCardState,
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Text(c, foundationCopy(locale, "TryOnDeferredListTitle")).FontSize(tok.Typography.Micro).LineHeight(uitheme.LineHeightCompact).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 			if query != "" {
-				uitheme.TypeMono.Apply(ui.Text(c, fmt.Sprintf("%d/%d", len(filtered), len(tryOnDeferredRows)))).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
+				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%d/%d", len(filtered), len(tryOnDeferredRows))), uitheme.TextMono).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
 			}
 		})
 		box := ui.Column(c).FillWidth().MinWidth(0).Height(78).Padding(3).
@@ -892,7 +891,7 @@ func renderTryOnDeferredList(c *ui.Context, cardState *foundationTryOnCardState,
 					ui.Themed(r.Context, cardTheme).FillWidth().Children(func() {
 						rowTok := uitheme.TokensOf(r.Context)
 						tokenCol, dotCol := spec.role(rowTok)
-						tintedDot := rowTok.TintColor(dotCol, rowTok.Text.Tertiary, rowTok.DefaultTint, uitheme.DefaultTagTintAmount)
+						tintedDot := rowTok.TintColor(dotCol, rowTok.Text.Tertiary, rowTok.DefaultTint)
 						row := rowTok.ApplyInteractive(
 							ui.Row(r.Context).FillWidth().Height(24).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween),
 							r.Selected(), r.Hovered(), r.Pressed(),
@@ -902,7 +901,7 @@ func renderTryOnDeferredList(c *ui.Context, cardState *foundationTryOnCardState,
 								ui.Box(r.Context).Size(7, 7).Radius(uitheme.RadiusPill).Background(tintedDot).Shrink(0).AccessHidden(true)
 								ui.Text(r.Context, spec.label).FontSize(rowTok.Typography.Micro).LineHeight(uitheme.LineHeightCompact).TextColor(rowTok.Text.Primary).SingleLine()
 							})
-							uitheme.TypeMono.Apply(ui.Text(r.Context, uitheme.FormatHex(tokenCol))).TextColor(rowTok.Text.Tertiary).SingleLine()
+							uitheme.TokensOf(c).Typography.Apply(ui.Text(r.Context, uitheme.FormatHex(tokenCol)), uitheme.TextMono).TextColor(rowTok.Text.Tertiary).SingleLine()
 						})
 					})
 				})

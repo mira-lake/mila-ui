@@ -18,7 +18,6 @@ type ReasoningLevel struct {
 	Label      string
 	ShortLabel string
 	Ultra      bool
-	Warning    string
 }
 
 // ReasoningSpeed selects the speed-tier visual treatment on ReasoningSlider.
@@ -337,9 +336,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 					W: thumbSize,
 					H: thumbSize,
 				}
-				if shadow.Color.A > 0 {
-					p.Shadow(thumbRect, half, shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
-				}
+				shadow.Paint(p, thumbRect, half)
 				p.Fill(thumbRect, thumb, half)
 				p.Stroke(thumbRect, tok.Border.Control, half, 0.75)
 

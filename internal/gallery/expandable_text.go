@@ -132,7 +132,7 @@ func (s *State) expandableTextSections(index int) []documentSection {
 			})
 		})
 	}}, {ID: "contract", Title: galleryText(s.locale, "etContractTitle"), Body: func(c *ui.Context, _ float32) {
-		ui.Text(c, galleryText(c.Locale(), "etContract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, galleryText(c.Locale(), "etContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 

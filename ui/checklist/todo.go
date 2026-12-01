@@ -59,7 +59,6 @@ type TodoOptions struct {
 	// empty checklist glyph) while keeping the full count in tooltip and AX.
 	HideCount    bool
 	ReduceMotion bool
-	Appearance   *theme.Appearance
 }
 
 type todoRailSegState struct {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestAnimatedIconsNonFinitePhaseProgressAndRect(t *testing.T) {
@@ -95,20 +96,20 @@ func TestAnimatedIconsNonFinitePhaseProgressAndRect(t *testing.T) {
 func TestFileTypeAndFolderNonFiniteSizeFallback(t *testing.T) {
 	badSizes := []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), 0, -8}
 
-	wantGo := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, false) })
-	wantTxt := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", 16, false) })
-	wantFolder := renderFileIcon(false, func(c *ui.Context) { icons.DrawFolder(c, true, 16, false) })
+	wantGo := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, theme.Tint{}) })
+	wantTxt := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", 16, theme.Tint{}) })
+	wantFolder := renderFileIcon(false, func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.Tint{}) })
 
 	for _, bad := range badSizes {
-		gotGo := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "main.go", bad, false) })
+		gotGo := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "main.go", bad, theme.Tint{}) })
 		if !bytes.Equal(wantGo.Pix, gotGo.Pix) {
 			t.Fatalf("DrawFileType(main.go, %v) did not fall back to 16 DIP", bad)
 		}
-		gotTxt := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", bad, false) })
+		gotTxt := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", bad, theme.Tint{}) })
 		if !bytes.Equal(wantTxt.Pix, gotTxt.Pix) {
 			t.Fatalf("DrawFileType(notes.txt, %v) did not fall back to 16 DIP", bad)
 		}
-		gotFolder := renderFileIcon(false, func(c *ui.Context) { icons.DrawFolder(c, true, bad, false) })
+		gotFolder := renderFileIcon(false, func(c *ui.Context) { icons.DrawFolder(c, true, bad, theme.Tint{}) })
 		if !bytes.Equal(wantFolder.Pix, gotFolder.Pix) {
 			t.Fatalf("DrawFolder(open, %v) did not fall back to 16 DIP", bad)
 		}

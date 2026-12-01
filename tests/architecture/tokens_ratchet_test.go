@@ -79,10 +79,7 @@ func TestSemanticTokenRatchet(t *testing.T) {
 
 		}
 	}
-	for _, msg := range sharedTokenProblems(files, map[string]tokenDebt{
-		"internal/uishared/codechrome/line.go ReaderGoToLine":    {colorLit: 1},
-		"internal/uishared/codechrome/chrome.go StyleActiveTool": {staticAlpha: 1},
-	}) {
+	for _, msg := range sharedTokenProblems(files, nil) {
 		t.Error(msg)
 	}
 	if errs := checkRatchetBudgets(actual, legacyTokenDebt); len(errs) > 0 {

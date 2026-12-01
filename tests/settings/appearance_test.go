@@ -54,7 +54,7 @@ func TestGroupedDividerReachesBothEdgesOnHover(t *testing.T) {
 
 func TestOLEDModifiedInactiveTabPaintsDotAndPerimeter(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(appearance)
+	tok := appearance.Tokens()
 	active := "general"
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		c.SetTheme(appearance.Theme)
@@ -97,11 +97,11 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				host := tok.Surface.Canvas
 				if mode == theme.AppearanceBlack {
 					// A nonblack host exposes transparent OLED cards and shadow bleed.
-					host = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Surface.Raised
+					host = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Raised
 				}
 				active := "profile"
 				pinned := true

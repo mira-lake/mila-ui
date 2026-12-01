@@ -26,7 +26,7 @@ func renderExecutionProviderRail(
 	selectProvider func(string),
 	attachTypeToSearch func(ui.Element),
 ) {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	railBg := tok.Surface.Inset
 
 	focusProvider := state.focusNextProvider

@@ -13,13 +13,13 @@ import (
 func (s *State) foundationGovernanceSections() []documentSection {
 	return []documentSection{
 		{ID: "state-matrix", Title: foundationCopy(s.locale, "StateMatrixTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "StateMatrixMeaning")))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "StateMatrixMeaning")), uitheme.TextBody)
 			s.documentExample(c, documentExampleOptions{
 				ID:    "foundation-state-matrix",
 				Label: foundationCopy(c.Locale(), "StateMatrixTitle"),
 				Code:  foundationStateMatrixCode,
 				Preview: func() {
-					tok := uitheme.TokensForAppearance(s.Appearance)
+					tok := s.Appearance.Tokens()
 					variants := []struct {
 						id, key string
 						variant button.Variant
@@ -33,7 +33,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 						for _, v := range variants {
 							c.Key(v.id)
 							tok.ApplyPanel(ui.Row(c).FillWidth().Wrap().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceControl).AlignItems(ui.Center)).Children(func() {
-								uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), v.key))).TextColor(tok.Text.Secondary).Width(92)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), v.key)), uitheme.TextLabel).TextColor(tok.Text.Secondary).Width(92)
 								c.Key("ready")
 								button.Button(c, foundationCopy(c.Locale(), "Ready"), button.Options{
 									Style: button.Style{Variant: v.variant, Size: button.Small},
@@ -51,11 +51,11 @@ func (s *State) foundationGovernanceSections() []documentSection {
 						// Clarify ReduceMotion static ring fallback vs normal animated busy indicator and keyboard focus.
 						tok.ApplyInset(ui.Row(c).FillWidth().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceTight).AlignItems(ui.Start)).Children(func() {
 							ui.Icon(c, icons.Info()).Size(uitheme.IconSmall, uitheme.IconSmall).TextColor(tok.Text.Secondary).Margin(2, 0, 0, 0).Shrink(0)
-							uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "BusyReduceMotionNote"))).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
+							uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "BusyReduceMotionNote")), uitheme.TextCaption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
 						})
 						// Deterministic interactive row state matrix (Rest/Hover/Pressed/Selected/Focused/Focused+Selected/Disabled)
 						ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
-							uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "InteractiveMatrixTitle"))).FontWeight(600).TextColor(tok.Text.Tertiary)
+							uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "InteractiveMatrixTitle")), uitheme.TextCaption).FontWeight(600).TextColor(tok.Text.Tertiary)
 							ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).Children(func() {
 								cells := []struct {
 									id       string
@@ -95,7 +95,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 											}
 										}
 										box.Children(func() {
-											uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), cell.key))).TextColor(textColor)
+											uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), cell.key)), uitheme.TextLabel).TextColor(textColor)
 										})
 									})
 								}
@@ -106,13 +106,13 @@ func (s *State) foundationGovernanceSections() []documentSection {
 							ui.Box(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceMicro).Children(func() {
 								field := tok.ApplyControl(ui.Box(c).FillWidth().Padding(uitheme.SpaceTight, uitheme.SpaceControl))
 								tok.ApplyFocusRing(field, false).Children(func() {
-									uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), "FocusRingSpecimen"))).TextColor(tok.Text.Primary)
+									uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "FocusRingSpecimen")), uitheme.TextLabel).TextColor(tok.Text.Primary)
 								})
 							})
 							ui.Box(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceMicro).Children(func() {
 								field := tok.ApplyControl(ui.Box(c).FillWidth().Padding(uitheme.SpaceTight, uitheme.SpaceControl))
 								tok.ApplyFocusRing(field, true).Children(func() {
-									uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), "InvalidRingSpecimen"))).TextColor(tok.Status.Danger.Text)
+									uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "InvalidRingSpecimen")), uitheme.TextLabel).TextColor(tok.Status.Danger.Text)
 								})
 							})
 						})
@@ -121,7 +121,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 			})
 		}},
 		{ID: "selection-markers", Title: foundationCopy(s.locale, "SelectionMarkersTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkersMeaning")))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkersMeaning")), uitheme.TextBody)
 			owner := ui.Column(c).FillWidth()
 			barChoice := ui.Local(owner, "foundation-sel-bar", func() string { return "tokens" })
 			checkChoice := ui.Local(owner, "foundation-sel-check", func() string { return "standard" })
@@ -132,14 +132,14 @@ func (s *State) foundationGovernanceSections() []documentSection {
 					Label: foundationCopy(c.Locale(), "SelectionMarkersTitle"),
 					Code:  foundationSelectionMarkersCode,
 					Preview: func() {
-						tok := uitheme.TokensForAppearance(s.Appearance)
+						tok := s.Appearance.Tokens()
 						black := tok.Mode == uitheme.AppearanceBlack
 						ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Stretch).Children(func() {
 							// 1. Leading indicator bar (navigation & list rows)
 							tok.ApplyPanel(ui.Column(c.Key("marker-bar")).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight)).Children(func() {
 								barTitle := foundationCopy(c.Locale(), "SelectionMarkerBarTitle")
-								uitheme.TypeLabel.Apply(ui.Text(c, barTitle)).FontWeight(600).TextColor(tok.Text.Primary)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerBarDesc"))).TextColor(tok.Text.Secondary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, barTitle), uitheme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerBarDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 								ui.Column(c).FillWidth().Gap(uitheme.SpaceMicro).Role(ui.RoleListBox).Label(barTitle).Children(func() {
 									for _, item := range []struct{ id, key string }{
 										{"overview", "SelectionMarkerItemOverview"},
@@ -159,7 +159,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 										}
 										row.Children(func() {
 											ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-												uitheme.TypeCaption.Apply(ui.Text(c, label)).FontWeight(weight).TextColor(fg)
+												uitheme.TokensOf(c).Typography.Apply(ui.Text(c, label), uitheme.TextCaption).FontWeight(weight).TextColor(fg)
 											})
 										})
 									}
@@ -168,8 +168,8 @@ func (s *State) foundationGovernanceSections() []documentSection {
 							// 2. Checkmark + subtle row fill (dropdown & select items)
 							tok.ApplyPanel(ui.Column(c.Key("marker-check")).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight)).Children(func() {
 								checkTitle := foundationCopy(c.Locale(), "SelectionMarkerCheckTitle")
-								uitheme.TypeLabel.Apply(ui.Text(c, checkTitle)).FontWeight(600).TextColor(tok.Text.Primary)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerCheckDesc"))).TextColor(tok.Text.Secondary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, checkTitle), uitheme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerCheckDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 								ui.Column(c).FillWidth().Gap(uitheme.SpaceMicro).Role(ui.RoleListBox).Label(checkTitle).Children(func() {
 									for _, item := range []struct{ id, key string }{
 										{"compact", "SelectionMarkerOptionCompact"},
@@ -179,7 +179,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 										selected := *checkChoice == item.id
 										label := foundationCopy(c.Locale(), item.key)
 										row := ui.Button(c, "").FillWidth().Padding(uitheme.SpaceInline, uitheme.SpaceControl).
-											Radius(uitheme.RadiusSmall).Role(ui.RoleOption).Selected(selected).Label(label).
+											Radius(uitheme.TokensOf(c).Radius.Small).Role(ui.RoleOption).Selected(selected).Label(label).
 											OnClick(func() { *checkChoice = item.id })
 										tok.ConfigureFocusRing(row, false)
 										fg, weight := tok.Text.Secondary, 400
@@ -201,7 +201,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 										}
 										row.Children(func() {
 											ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-												uitheme.TypeCaption.Apply(ui.Text(c, label)).FontWeight(weight).TextColor(fg)
+												uitheme.TokensOf(c).Typography.Apply(ui.Text(c, label), uitheme.TextCaption).FontWeight(weight).TextColor(fg)
 												if selected {
 													ui.Icon(c, icons.Check()).Size(uitheme.IconSmall, uitheme.IconSmall).TextColor(tok.Selection.Mark)
 												}
@@ -212,8 +212,8 @@ func (s *State) foundationGovernanceSections() []documentSection {
 							})
 							// 3. Outlined segment highlight (segmented controls)
 							tok.ApplyPanel(ui.Column(c.Key("marker-segment")).Grow(1).MinWidth(210).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight)).Children(func() {
-								uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerSegmentTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerSegmentDesc"))).TextColor(tok.Text.Secondary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerSegmentTitle")), uitheme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "SelectionMarkerSegmentDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 								c.Key("marker-segmented-control")
 								segmented.Segmented(c, segChoice, []segmented.SegmentOption{
 									{ID: "preview", Label: foundationCopy(c.Locale(), "SelectionMarkerSegPreview")},
@@ -230,40 +230,40 @@ func (s *State) foundationGovernanceSections() []documentSection {
 			})
 		}},
 		{ID: "style-recipes", Title: foundationCopy(s.locale, "StyleRecipesTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "StyleRecipesMeaning")))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "StyleRecipesMeaning")), uitheme.TextBody)
 			s.documentExample(c, documentExampleOptions{
 				ID:    "foundation-style-recipes",
 				Label: foundationCopy(c.Locale(), "StyleRecipesTitle"),
 				Code:  foundationRecipesCode,
 				Preview: func() {
-					tok := uitheme.TokensForAppearance(s.Appearance)
+					tok := s.Appearance.Tokens()
 					ui.Column(c).FillWidth().Gap(uitheme.SpaceControl).Children(func() {
 						ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Stretch).Children(func() {
 							tok.ApplyPanel(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, "theme.ApplyPanel")).TextColor(tok.Brand.Text)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipePanelDesc"))).TextColor(tok.Text.Secondary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "tok.ApplyPanel"), uitheme.TextMono).TextColor(tok.Brand.Text)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipePanelDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 							})
 							tok.ApplyInset(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, "theme.ApplyInset")).TextColor(tok.Brand.Text)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeInsetDesc"))).TextColor(tok.Text.Secondary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "tok.ApplyInset"), uitheme.TextMono).TextColor(tok.Brand.Text)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeInsetDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 							})
 							tok.ApplyControl(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, "theme.ApplyControl")).TextColor(tok.Brand.Text)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeControlDesc"))).TextColor(tok.Text.Secondary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "tok.ApplyControl"), uitheme.TextMono).TextColor(tok.Brand.Text)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeControlDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 							})
 						})
 						ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Stretch).Children(func() {
-							tok.ApplyFloating(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro), s.Appearance).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, "theme.ApplyFloating")).TextColor(tok.Brand.Text)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeFloatingDesc"))).TextColor(tok.Text.Secondary)
+							tok.ApplyFloating(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "tok.ApplyFloating"), uitheme.TextMono).TextColor(tok.Brand.Text)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeFloatingDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 							})
 							tok.ApplyInteractiveIn(c, ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro), true, false, false).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, "Tokens.ApplyInteractiveIn")).TextColor(tok.Brand.Text)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeInteractiveDesc"))).TextColor(tok.Text.Secondary)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "Tokens.ApplyInteractiveIn"), uitheme.TextMono).TextColor(tok.Brand.Text)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeInteractiveDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 							})
 							tok.ApplyDisabled(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
-								uitheme.TypeMono.Apply(ui.Text(c, "theme.ApplyDisabled")).TextColor(tok.Disabled.Text)
-								uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeDisabledDesc"))).TextColor(tok.Disabled.Text)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "tok.ApplyDisabled"), uitheme.TextMono).TextColor(tok.Disabled.Text)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeDisabledDesc")), uitheme.TextCaption).TextColor(tok.Disabled.Text)
 							})
 						})
 					})
@@ -271,8 +271,8 @@ func (s *State) foundationGovernanceSections() []documentSection {
 			})
 		}},
 		{ID: "token-governance", Title: foundationCopy(s.locale, "GovernanceContractTitle"), Body: func(c *ui.Context, width float32) {
-			tok := uitheme.TokensForAppearance(s.Appearance)
-			uitheme.TypeBody.Apply(ui.Text(c, foundationCopy(c.Locale(), "GovernanceContractMeaning")))
+			tok := s.Appearance.Tokens()
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "GovernanceContractMeaning")), uitheme.TextBody)
 			rules := []struct{ titleKey, descKey string }{
 				{"GovRuleSemanticTitle", "GovRuleSemanticDesc"},
 				{"GovRuleExtendTitle", "GovRuleExtendDesc"},
@@ -283,8 +283,8 @@ func (s *State) foundationGovernanceSections() []documentSection {
 				for _, r := range rules {
 					c.Key(r.titleKey)
 					tok.ApplyPanel(ui.Column(c).FillWidth().Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
-						uitheme.TypeLabel.Apply(ui.Text(c, foundationCopy(c.Locale(), r.titleKey))).FontWeight(600).TextColor(tok.Text.Primary)
-						uitheme.TypeCaption.Apply(ui.Text(c, foundationCopy(c.Locale(), r.descKey))).TextColor(tok.Text.Secondary)
+						uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), r.titleKey)), uitheme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+						uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), r.descKey)), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 					})
 				}
 			})
@@ -294,7 +294,7 @@ func (s *State) foundationGovernanceSections() []documentSection {
 
 const foundationStateMatrixCode = `// Combine ApplyInteractiveIn (Draw leading mark) with ApplyFocusRing (DrawOver outer ring)
 // without losing selection or overwriting control borders.
-tok := theme.TokensForAppearance(appearance)
+tok := appearance.Tokens()
 row := tok.ApplyInteractiveIn(c, ui.Row(c).Padding(theme.SpaceTight, theme.SpaceControl), true, false, false)
 tok.ApplyFocusRing(row, false)
 field := tok.ApplyControl(ui.Box(c).Padding(theme.SpaceTight, theme.SpaceControl))
@@ -309,11 +309,11 @@ ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.S
 segmented.Segmented(c, &mode, options, segmented.Options{Label: "View", Size: button.Small})`
 
 const foundationRecipesCode = `// Shared recipes replace repeated surface, border, radius and elevation chains.
-tok := theme.TokensForAppearance(appearance)
+tok := appearance.Tokens()
 tok.ApplyPanel(ui.Column(c).Padding(theme.SpaceControl))
 tok.ApplyInset(ui.Column(c).Padding(theme.SpaceControl))
 tok.ApplyControl(ui.Column(c).Padding(theme.SpaceControl))
-tok.ApplyFloating(ui.Column(c).Padding(theme.SpaceControl), appearance)
+tok.ApplyFloating(ui.Column(c).Padding(theme.SpaceControl))
 tok.ApplyInteractiveIn(c, ui.Row(c).Padding(theme.SpaceTight), selected, hovered, pressed)
 tok.ConfigureFocusRing(ui.Button(c, "Action"), false)
 tok.ApplyDisabled(ui.Box(c).Padding(theme.SpaceTight))`

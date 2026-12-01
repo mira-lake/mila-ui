@@ -348,7 +348,7 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	if !s.Tabs.Forms[7].CustomAccent {
 		t.Fatal("custom accent checkbox did not toggle")
 	}
-	if !strings.Contains(tabsCode(7, &s.Tabs.Forms[7], "zh-Hans"), "options.Accent = theme.Colors(c.Theme().Dark).Brand") {
+	if !strings.Contains(tabsCode(7, &s.Tabs.Forms[7], "zh-Hans"), "options.Accent = theme.TokensOf(c).Brand.Primary") {
 		t.Fatal("CustomAccent toggle did not enable accent in generated code")
 	}
 	// Switch back to TabsPlucked and verify live CustomAccent + ReduceMotion pixels and idle stop.
@@ -363,7 +363,7 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	}
 	tt.Advance(20 * time.Millisecond)
 	img := tt.Image()
-	brand := theme.Colors(s.Dark).Brand
+	brand := theme.TokensFor(theme.Theme(s.Dark)).Brand.Primary
 	restY := int(ov.Bounds.Y + ov.Bounds.H - 5.5)
 	foundBrand := false
 	for py := restY - 2; py <= restY+2; py++ {

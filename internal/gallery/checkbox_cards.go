@@ -76,7 +76,7 @@ func renderCheckboxCards(c *ui.Context, index int, d *checkboxCardForm) {
 	if len(selected) > 0 {
 		result = checkboxCardCopy(c.Locale(), "Selected") + strings.Join(selected, ", ")
 	}
-	ui.Text(c, result).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Margin(12, 0, 0, 0)
+	ui.Text(c, result).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Margin(12, 0, 0, 0)
 }
 func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
 	return d.code.get(checkboxCardCodeKey{index, locale, d.Disabled, d.Reversed, d.Reduced}, func() string {
@@ -114,7 +114,7 @@ func (s *State) checkboxCardSections(index int) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: checkboxCardCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, checkboxCardCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, checkboxCardCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -126,7 +126,7 @@ func checkboxCardCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.checkboxCardSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

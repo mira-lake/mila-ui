@@ -1222,10 +1222,10 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 				for _, face := range []input.InputAppearance{input.InputOutlined, input.InputFilled, input.InputUnderlined} {
 					t.Run(fmt.Sprintf("style=%d/%s/hc=%t/face=%d", style, mode, highContrast, face), func(t *testing.T) {
 						a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-						tok := theme.TokensForAppearance(a)
+						tok := a.Tokens()
 						value, invalid := "", false
 						tt := ui.NewTester(func(c *ui.Context) {
-							c.SetTheme(a.Theme)
+							theme.Adopt(c, a)
 							ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
 								input.FloatInput(c, &value, input.FloatOptions{
 									Label:        "Endpoint",
@@ -1507,14 +1507,14 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%v/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			if tok.Focus.Halo.A == 0 {
 				t.Fatalf("expected non-zero focus halo for %+v", opts)
 			}
 
 			valA, valB := "one", "two"
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Gap(28).Children(func() {
 					c.Key("first")
 					input.FloatInput(c, &valA, input.FloatOptions{

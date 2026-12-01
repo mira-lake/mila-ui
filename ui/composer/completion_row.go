@@ -209,13 +209,13 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 		if item.Icon == nil && rows.session.trigger.Kind == composercore.TriggerMention {
 			ui.Box(c).Size(16, 16).Center().Shrink(0).AccessHidden(true).Children(func() {
 				if isFolderMention(rows.session.trigger.Kind, item) {
-					rows.pathIcons.DrawFolder(c, isActive, 15, rows.options.TagTint)
+					rows.pathIcons.DrawFolder(c, isActive, 15, rows.options.iconTint())
 				} else {
-					rows.pathIcons.DrawFile(c, completionPath(item), 15, rows.options.TagTint)
+					rows.pathIcons.DrawFile(c, completionPath(item), 15, rows.options.iconTint())
 				}
 			})
 		} else {
-			renderCompletionIcon(c, rows.session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor)
+			renderCompletionIcon(c, rows.session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor, rows.options.iconTint())
 		}
 
 		ui.Text(c, item.Label).
@@ -364,7 +364,14 @@ func (rows *completionRows) folderButton(c *ui.Context, m *completionMatch, isAc
 	})
 }
 
-func renderCompletionIcon(c *ui.Context, kind composercore.TriggerKind, category, token, label string, glyph *ui.SVG, size float32, color ui.Color) {
+func (o Options) iconTint() theme.Tint {
+	if o.IconTint.IsSet() {
+		return o.IconTint
+	}
+	return o.TagTint
+}
+
+func renderCompletionIcon(c *ui.Context, kind composercore.TriggerKind, category, token, label string, glyph *ui.SVG, size float32, color ui.Color, tint theme.Tint) {
 	slot := size
 	if slot < 16 && size >= 14 {
 		slot = 16
@@ -373,13 +380,13 @@ func renderCompletionIcon(c *ui.Context, kind composercore.TriggerKind, category
 		if glyph == nil && kind == composercore.TriggerMention {
 			name := strings.TrimPrefix(strings.TrimSpace(token), "@")
 			if isFolderMention(kind, CompletionItem{Category: category, ShortToken: token, Label: label}) {
-				icons.DrawFolder(c, false, size, false)
+				icons.DrawFolder(c, false, size, tint)
 				return
 			}
 			if name == "" {
 				name = label
 			}
-			icons.DrawFileType(c, name, size, false)
+			icons.DrawFileType(c, name, size, tint)
 			return
 		}
 		if glyph == nil {

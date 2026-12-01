@@ -171,7 +171,7 @@ func renderDateReelForm(c *ui.Context, index int, d *dateReelDemo, compact bool)
 			}
 			ui.Text(c, status).
 				Role(ui.RoleStatus).
-				FontSize(theme.FontCaption).
+				FontSize(theme.TokensOf(c).Typography.Caption).
 				FontFeatures("tnum").
 				TextColor(c.Theme().TextMuted)
 		}
@@ -414,9 +414,9 @@ func (s *State) dateReelSections(index int) []documentSection {
 			Body: func(c *ui.Context, _ float32) {
 				if !s.Browser.ModuleStageOnly {
 					ui.Text(c, reelCopy(c.Locale(), fmt.Sprintf("Desc%d", index))).
-						FontSize(theme.FontBody).
+						FontSize(theme.TokensOf(c).Typography.Body).
 						LineHeight(1.6).
-						TextColor(theme.Colors(c.Theme().Dark).Secondary)
+						TextColor(theme.TokensOf(c).Text.Secondary)
 				}
 				code := ""
 				if !s.Browser.ModuleStageOnly {
@@ -440,7 +440,7 @@ func (s *State) dateReelSections(index int) []documentSection {
 								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: reelCopy(c.Locale(), "ReduceMotion")})
 							})
 							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-								ui.Text(c, reelCopy(c.Locale(), "StepLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+								ui.Text(c, reelCopy(c.Locale(), "StepLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 								for _, step := range []int{1, 5, 15, 20, 30} {
 									stepVal := step
 									c.Key(stepVal)
@@ -465,7 +465,7 @@ func (s *State) dateReelSections(index int) []documentSection {
 			ID:    "contract",
 			Title: reelCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, reelCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, reelCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -500,7 +500,7 @@ func dateReelCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.dateReelSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

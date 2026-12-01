@@ -122,7 +122,7 @@ func (p PanelParts) Bind(c *ui.Context, s *editor.State, find, replace, line ui.
 func StyleActiveTool(c *ui.Context, b ui.Element, alpha float32) {
 	t := c.Theme()
 	if theme.ModeOf(t) == theme.AppearanceBlack {
-		b.Background(t.Background).Border(1, t.Focus.Alpha(.7)).TextColor(t.Focus)
+		b.Background(t.Background).Border(1, theme.TokensOf(c).Focus.Ring).TextColor(t.Focus)
 		return
 	}
 	b.Background(t.Accent.Alpha(alpha)).TextColor(t.Accent)

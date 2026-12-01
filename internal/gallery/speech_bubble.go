@@ -156,7 +156,7 @@ func (s *State) speechBubbleSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: bubbleCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, bubbleCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, bubbleCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			root := ui.Column(c).FillWidth().MinWidth(0)
 			lines := ui.Local(root, "preview-lines", func() float64 { return 6 })
@@ -175,7 +175,7 @@ func (s *State) speechBubbleSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: bubbleCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, bubbleCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, bubbleCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -190,7 +190,7 @@ func speechBubbleCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.speechBubbleSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // DefaultWorktreeRemoveHoldDuration is the continuous hold duration required to
@@ -110,8 +109,6 @@ type WorktreeMenuOptions struct {
 	Outcome string
 	// ContextOnly omits the inline ⋯ trigger when contextTarget is valid.
 	ContextOnly bool
-	// Appearance optionally binds menu tokens to a specific theme appearance.
-	Appearance *theme.Appearance
 	// MaxHeight optionally caps the menu popup height in DIPs.
 	MaxHeight float32
 	// HoldDuration overrides [DefaultWorktreeRemoveHoldDuration] (600ms) for
@@ -403,7 +400,7 @@ func WorktreeActionMenu(c *ui.Context, s *menu.ActionMenuState, o WorktreeMenuOp
 		triggerLabel = i18n.Text(c, "worktreeMenuTrigger", map[string]any{"branch": branch})
 	}
 	return menu.ActionMenu(c, s, menu.ActionMenuOptions{
-		Appearance:   o.Appearance,
+
 		ObjectID:     o.ObjectID,
 		Title:        branch,
 		Detail:       WorktreeMenuHeaderDetail(c, o),

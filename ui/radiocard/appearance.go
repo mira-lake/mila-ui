@@ -38,14 +38,14 @@ func AppearanceCards(c *ui.Context, selected *theme.AppearanceMode, o Appearance
 // changing Context.Theme or allocating an Appearance for every rebuilt card.
 var appearanceCardTokens = [2]map[theme.AppearanceMode]theme.Tokens{
 	{
-		theme.AppearanceLight: theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}),
-		theme.AppearanceDark:  theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
-		theme.AppearanceBlack: theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack}),
+		theme.AppearanceLight: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens(),
+		theme.AppearanceDark:  theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens(),
+		theme.AppearanceBlack: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens(),
 	},
 	{
-		theme.AppearanceLight: theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}),
-		theme.AppearanceDark:  theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true}),
-		theme.AppearanceBlack: theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}),
+		theme.AppearanceLight: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}).Tokens(),
+		theme.AppearanceDark:  theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true}).Tokens(),
+		theme.AppearanceBlack: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}).Tokens(),
 	},
 }
 

@@ -86,7 +86,7 @@ func (h *keybindingsHost) View(c *ui.Context) {
 
 		c.Key("list")
 		ui.Scroll(c).TrackScroll(&h.Scroll).FillWidth().MaxHeight(480).Gap(16).Children(func() {
-			ui.Column(c).FillWidth().Radius(theme.RadiusPanel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
+			ui.Column(c).FillWidth().Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
 				pos := 0
 				for i := range h.Rows {
 					item := &h.Rows[i]

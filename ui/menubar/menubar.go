@@ -29,7 +29,6 @@ type Options struct {
 	Label            string
 	Disabled         bool
 	Width, MaxHeight float32
-	Appearance       *theme.Appearance
 	OnAction         func(string)
 }
 
@@ -230,7 +229,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.E
 		}
 		menupkg.BuildPopupNavigation(c, parts[active], menus[active].Groups, menupkg.Options{
 			Label: menus[active].Label, Width: o.Width, MaxHeight: o.MaxHeight,
-			Appearance: o.Appearance, OnAction: o.OnAction,
+			OnAction: o.OnAction,
 		}, true, navigate)
 		if *openID == activeID && !opened[active] {
 			*openID = ""

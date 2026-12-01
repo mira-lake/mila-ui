@@ -325,7 +325,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	prompts := q.steps()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	answer, status := "", ""
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColor: prefs.colorForCategory(c.Theme(), "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled()}
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColor: prefs.colorForCategory(c, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled()}
 	switch r.phase {
 	case questionHistory:
 		answer, status = q.Answer, q.receipt()
@@ -435,7 +435,7 @@ func (r *questionTurnReceipt) render(c *ui.Context, width float32, prefs *toolCa
 		Name:      text("callAskReceiptName"),
 		Summary:   summary,
 		Icon:      icons.CornerDownRight(),
-		IconColor: prefs.colorForCategory(c.Theme(), "interaction"),
+		IconColor: prefs.colorForCategory(c, "interaction"),
 		Status:    turnReceipt,
 		Succeeded: true,
 		Detail: func() {
@@ -447,7 +447,7 @@ func (r *questionTurnReceipt) render(c *ui.Context, width float32, prefs *toolCa
 				if answer != "" {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 						ui.Icon(c, icons.Check()).Size(14, 14).Shrink(0).Margin(3, 0, 0, 0).TextColor(t.TextMuted).AccessHidden(true)
-						ui.Text(c, answer).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.45)
+						ui.Text(c, answer).FillWidth().MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).LineHeight(1.45)
 					})
 				}
 				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.44)).AccessHidden(true)

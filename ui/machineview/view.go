@@ -1,7 +1,6 @@
 package machineview
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"hash/fnv"
 	"slices"
 
@@ -9,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -380,14 +380,14 @@ func renderMachineGroup(
 				}
 				ui.Box(c).Bind(local.rollupHandle).FillWidth().MinWidth(0).Padding(0, theme.SpaceMicro).Children(func() {
 					status.Bar(c, status.BarOptions{
-						Label:        m.Name,
-						Segments:     rollup.Segments,
-						Statuses:     o.Statuses,
-						Style:        o.BarStyle,
-						Height:       rollupHeight,
-						Compact:      true,
-						Inspection:   &state.inspection,
-						Appearance:   o.Appearance,
+						Label:      m.Name,
+						Segments:   rollup.Segments,
+						Statuses:   o.Statuses,
+						Style:      o.BarStyle,
+						Height:     rollupHeight,
+						Compact:    true,
+						Inspection: &state.inspection,
+
 						Disabled:     disabled,
 						ReduceMotion: o.ReduceMotion,
 					})
@@ -499,14 +499,14 @@ func renderServiceRow(
 		})
 		ui.Box(c).FillWidth().MinWidth(0).Padding(0, theme.SpaceMicro).Children(func() {
 			status.Bar(c, status.BarOptions{
-				Label:        name,
-				Segments:     svc.Segments,
-				Statuses:     o.Statuses,
-				Style:        o.BarStyle,
-				Height:       rowHeight,
-				Compact:      true,
-				Inspection:   &state.inspection,
-				Appearance:   o.Appearance,
+				Label:      name,
+				Segments:   svc.Segments,
+				Statuses:   o.Statuses,
+				Style:      o.BarStyle,
+				Height:     rowHeight,
+				Compact:    true,
+				Inspection: &state.inspection,
+
 				Disabled:     disabled,
 				ReduceMotion: o.ReduceMotion,
 			})

@@ -21,7 +21,7 @@ compare.Compare(c, &model.Position, compare.Options{
 	Label:       "Scene comparison",
 	BeforeLabel: "Wireframe",
 	AfterLabel:  "Rendered",
-	Radius:      theme.RadiusPanel,
+	Radius:      theme.TokensOf(c).Radius.Panel,
 }, func() {
 	wireframeView(c)
 }, func() {
@@ -40,7 +40,7 @@ compare.Compare(c, &model.Split, compare.Options{
 	Label:       "Workspace comparison",
 	Interaction: compare.HandleOnly,
 	Edge:        compare.EdgePeek,
-	Radius:      theme.RadiusPanel,
+	Radius:      theme.TokensOf(c).Radius.Panel,
 }, func() {
 	structuredView(c)
 }, func() {
@@ -54,7 +54,7 @@ For one-click programmatic switching with no resting handle or edge chrome, use
 ```go
 c.Key("workspace-wipe")
 compare.Wipe(c, model.ActivePane, compare.WipeOptions{
-	Radius: theme.RadiusPanel,
+	Radius: theme.TokensOf(c).Radius.Panel,
 }, func() {
 	structuredView(c)
 }, func() {

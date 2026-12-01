@@ -53,7 +53,7 @@ change the window font. The native renderer accepts fractional DIPs, so scaling
 does not round each role independently or cap document headings at the surrounding
 application's title size.
 
-| Reading role | Compact default: body 14 | Gallery: body 16 (`theme.FontReading`) |
+| Reading role | Compact default: body 14 | Gallery: body 16 (`theme.TokensOf(c).Typography.ReadingSize`) |
 | --- | --- | --- |
 | H1–H6 | 28 / 22 / 18 / 16 / 14 / 14 | 32 / 25.1 / 20.6 / 18.3 / 16 / 16 |
 | Paragraph spacing | 12 | 13.7 |

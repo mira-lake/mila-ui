@@ -17,7 +17,7 @@ func renderSpinnerSizes(c *ui.Context, d *spinnerDemo) {
 			c.Key(size)
 			ui.Column(c).Width(52).AlignItems(ui.Center).Gap(16).Children(func() {
 				spinner.Spinner(c, spinner.Options{Size: size, Color: c.Theme().Text, HideTrack: d.hideTrack, ReduceMotion: d.reduced})
-				ui.Text(c, fmt.Sprintf("%d", size)).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+				ui.Text(c, fmt.Sprintf("%d", size)).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 			})
 		}
 	})
@@ -32,7 +32,7 @@ func (s *State) spinnerSections() []documentSection {
 				renderSpinnerSizes(c, d)
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: c.Theme().Text, HideTrack: d.hideTrack, ReduceMotion: d.reduced}).AccessHidden(true)
-					ui.Text(c, galleryText(c.Locale(), "spinnerSaving")).FontSize(theme.FontBody)
+					ui.Text(c, galleryText(c.Locale(), "spinnerSaving")).FontSize(theme.TokensOf(c).Typography.Body)
 				})
 			})
 		}, Settings: func() {

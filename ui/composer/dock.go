@@ -543,7 +543,7 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 		}
 		tone := referenceTone(kind, "", palette)
 		spec.fg, spec.bg, spec.border = tone.Text, tone.Surface, tone.Border
-		spec.glyph = func() { renderCompletionIcon(c, kind, "", att.Name, att.Name, nil, 13, spec.fg) }
+		spec.glyph = func() { renderCompletionIcon(c, kind, "", att.Name, att.Name, nil, 13, spec.fg, o.iconTint()) }
 	case "paste":
 		spec.glyph = func() {
 			ui.Icon(c, icons.ClipboardList()).Size(13, 13).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
@@ -616,7 +616,7 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 			if ref.Variant != "" {
 				token = strings.TrimSuffix(token, "("+ref.Variant+")")
 			}
-			renderCompletionIcon(c, ref.Trigger, ref.Category, token, ref.Label, nil, 13, accent)
+			renderCompletionIcon(c, ref.Trigger, ref.Category, token, ref.Label, nil, 13, accent, o.iconTint())
 		},
 	}
 	if !o.Disabled && !o.ReadOnly {
@@ -675,12 +675,11 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 	if available := overlay.WatchAnchor(c, btn, &state.dockScopeOpen, nil); available != nil {
 		c.Key(&state.dockScopeOpen)
 		surface.PopoverWith(c, btn, &state.dockScopeOpen, surface.PopoverOptions{
-			Placement:  dockPopoverPlacement(c, btn, 240),
-			Width:      286,
-			MaxHeight:  240,
-			Padding:    10,
-			Gap:        6,
-			Appearance: o.Appearance,
+			Placement: dockPopoverPlacement(c, btn, 240),
+			Width:     286,
+			MaxHeight: 240,
+			Padding:   10,
+			Gap:       6,
 		}, func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerDockScopeTitle", nil)).

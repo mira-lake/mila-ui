@@ -31,14 +31,6 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		return ui.Element{}
 	}
 	tok := theme.TokensOf(c)
-	appearance := opts.Appearance
-	if appearance != nil && appearance.Theme != nil {
-		if theme.AppearanceOf(c) == nil && appearance.Theme == c.Theme() {
-			tok = appearance.Tokens()
-			tok.ReduceTransparency = c.Preferences().ReduceTransparency
-		}
-		appearance = nil
-	}
 	title := resolveTitle(c, opts)
 	desc := triggerDescription(c, counts)
 
@@ -104,7 +96,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(maxHeight, room))).MinWidth(0).
 			Padding(0).Gap(0).Clip().AttachEdgeMargin(edge).Margin(marginTop, 0, marginBottom, 0).
 			AttachTo(trigger, at, self).Label(title)
-		tok.ApplyFloating(panel, appearance)
+		tok.ApplyFloating(panel)
 		services := c.Services()
 		panel.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			// Rebudget when native layout moves the trigger after this build.
@@ -149,7 +141,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		})
 
 		// Scrollable task list
-		backdrop := theme.OverlayColor(tok.Surface.Overlay, []*theme.Appearance{appearance})
+		backdrop := tok.Surface.Overlay
 		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(320).Shrink(1).
 			TrackScroll(&state.scroll).Scrollbars(true).Children(func() {
 			renderTaskList(c, opts, title, tok, backdrop, available).Padding(6, 8, 8, 8)
@@ -228,6 +220,9 @@ func renderTaskRow(c *ui.Context, target taskRowKey, task Task, opts Options, to
 
 	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(32).Padding(4, 8).Gap(6).
 		Radius(6).AlignItems(ui.Center).Role(ui.RoleListItem).Label(rowLabel)
+	if task.Summary != "" {
+		row.Tooltip(task.Summary)
+	}
 	rowActive := !row.IsDisabled() && (row.Hovered() || row.FocusWithin())
 	if rowActive {
 		row.Background(tok.Surface.Hover)

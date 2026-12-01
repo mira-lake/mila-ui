@@ -435,7 +435,7 @@ func (s *State) reorderListSections(index int) []documentSection {
 				}
 				if d.LastReceipt != "" {
 					example.Feedback = func() {
-						ui.Text(c, d.LastReceipt).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, d.LastReceipt).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					}
 				}
 				s.documentExample(c, example)
@@ -445,7 +445,7 @@ func (s *State) reorderListSections(index int) []documentSection {
 			ID:    "contract",
 			Title: reorderListCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, reorderListCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, reorderListCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -470,7 +470,7 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.reorderListSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

@@ -32,7 +32,7 @@ type slidePalette struct {
 	puckGlyphArm  ui.Color
 	halo          ui.Color
 	sheen         ui.Color
-	shadow        ui.Color
+	shadow        theme.ShadowSpec
 	oled          bool
 }
 
@@ -156,7 +156,7 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 		p.puckGlyphArm = tone.OnFill
 		p.halo = tone.Mark
 		p.sheen = tone.Mark
-		p.shadow = ui.Transparent
+		p.shadow = theme.ShadowSpec{}
 	case dark:
 		baseWell := tok.Surface.Inset
 		if variant == SlideDanger {
@@ -199,7 +199,7 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 		p.puckGlyphArm = tone.OnFill
 		p.halo = tone.Mark
 		p.sheen = tone.Mark.Mix(tok.Text.Primary, 0.35)
-		p.shadow = tok.Shadow.Floating.Color
+		p.shadow = tok.Shadow.Floating
 	default: // Moon Light
 		baseWell := tok.Surface.Inset
 		if variant == SlideDanger {
@@ -240,7 +240,7 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 		p.puckGlyphArm = tone.OnFill
 		p.halo = tone.Fill
 		p.sheen = tok.Surface.Overlay
-		p.shadow = tok.Shadow.Card.Color
+		p.shadow = tok.Shadow.Card
 	}
 
 	return p

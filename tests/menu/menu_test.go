@@ -280,7 +280,7 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 		{Mode: theme.AppearanceLight, HighContrast: true}, {Mode: theme.AppearanceDark, HighContrast: true}, {Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		appearance := theme.NewAppearance(options)
-		tok := theme.TokensForAppearance(appearance)
+		tok := appearance.Tokens()
 		open := false
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(appearance.Theme)

@@ -221,7 +221,7 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 				Border(1, t.Border.Alpha(.62)).
 				Children(func() {
 					sample := ui.Text(c, toggleGroupCopy(locale, "Specimen")).
-						FontSize(theme.FontReading).
+						FontSize(theme.TokensOf(c).Typography.ReadingSize).
 						LineHeight(theme.LineHeightBody).
 						TextColor(t.Text)
 					if d.Bold {
@@ -237,7 +237,7 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 						sample.Strikethrough()
 					}
 					ui.Text(c, toggleGroupFormatSummary(d, locale)).
-						FontSize(theme.FontCaption).
+						FontSize(theme.TokensOf(c).Typography.Caption).
 						TextColor(t.TextMuted)
 				})
 		case 1:
@@ -256,17 +256,17 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 				Children(func() {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-							ui.Text(c, "v1.0").Font("monospace").FontSize(theme.FontCaption).FontWeight(600).
+							ui.Text(c, "v1.0").Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
 								TextColor(t.Text).Padding(2, 7).Radius(5).
 								Background(t.SurfacePressed.Alpha(.7))
 							ui.Text(c, toggleGroupSearchSummary(d, locale)).
-								FontSize(theme.FontCaption).
+								FontSize(theme.TokensOf(c).Typography.Caption).
 								TextColor(t.TextMuted).
 								SingleLine()
 						})
 						ui.Text(c, fmt.Sprintf("%d / %d", hits, len(rows))).
 							Font("monospace").
-							FontSize(theme.FontCaption).
+							FontSize(theme.TokensOf(c).Typography.Caption).
 							TextColor(t.TextMuted).
 							Shrink(0)
 					})
@@ -283,7 +283,7 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 								locColor = t.TextMuted
 							}
 							line.Children(func() {
-								ui.Text(c, row.snippet).Font("monospace").FontSize(theme.FontCaption).TextColor(fg).SingleLine()
+								ui.Text(c, row.snippet).Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(fg).SingleLine()
 								ui.Text(c, row.loc).Font("monospace").FontSize(11).TextColor(locColor).Shrink(0)
 							})
 						}
@@ -392,7 +392,7 @@ func (s *State) toggleGroupSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: toggleGroupCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, toggleGroupCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, toggleGroupCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -418,7 +418,7 @@ func toggleGroupCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.toggleGroupSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

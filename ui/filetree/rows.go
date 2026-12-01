@@ -1,8 +1,8 @@
 package filetree
 
 import (
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -19,7 +19,7 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 		if !docked {
 			return
 		}
-		n = &FileNode{Name: filepath.Base(key.Ref.Path), Path: key.Ref.Path}
+		n = &FileNode{Name: pathcore.LiteralBase(key.Ref.Path), Path: key.Ref.Path}
 	}
 	if docked {
 		row.depth = 0
@@ -65,7 +65,7 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 				}
 				label.FontSize(styleTokens.Typography.Body).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
 				if m.query != "" && !n.Directory {
-					ui.RichText(c, fileTreeSpans(filepath.Dir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
+					ui.RichText(c, fileTreeSpans(pathcore.LiteralDir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(styleTokens.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
 				}
 				if n.Error != "" {
 					ui.Text(c, n.Error).FontSize(styleTokens.Typography.Caption).TextColor(tok.Status.Danger.Text).FillWidth()

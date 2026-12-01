@@ -93,7 +93,7 @@ func renderMorphIconPreview(c *ui.Context, d *morphIconDemo) {
 	ui.Grid(c).Columns(4).Gap(8).FillWidth().Children(func() {
 		for i, item := range morphIconItems {
 			active := d.Active[i]
-			cell := ui.Column(c.Key("prev-"+item.variant.String())).Padding(8, 6).Center().Radius(theme.RadiusControl)
+			cell := ui.Column(c.Key("prev-"+item.variant.String())).Padding(8, 6).Center().Radius(theme.TokensOf(c).Radius.Control)
 			if tok.Mode == theme.AppearanceBlack {
 				border := tok.Border.Subtle
 				if active {
@@ -139,12 +139,12 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 		tok.ApplyPanel(ui.Column(c.Key("matrix-panel")).FillWidth().MinWidth(0).Padding(16, 18).Gap(12)).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-					theme.TypeLabel.Apply(ui.Text(c, morphIconCopy(locale, "MatrixTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
-					theme.TypeCaption.Apply(ui.Text(c, morphIconCopy(locale, "MatrixHint"))).TextColor(tok.Text.Muted)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, morphIconCopy(locale, "MatrixTitle")), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, morphIconCopy(locale, "MatrixHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 				})
 				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, fmt.Sprintf("%d / %d", activeCount, len(d.Active))).
-						Font("monospace").FontSize(theme.FontCaption).FontFeatures("tnum").
+						Font("monospace").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Text.Muted).Shrink(0)
 					c.Key("morph-toggle-all")
 					button.Button(c, morphIconCopy(locale, "ToggleAll"), button.Options{
@@ -173,7 +173,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 						stateText = morphIconCopy(locale, item.onKey)
 					}
 					tile := ui.ButtonBase(c.Key("tile-"+item.variant.String())).
-						Column().Center().Gap(8).Padding(14, 10).Radius(theme.RadiusCard).
+						Column().Center().Gap(8).Padding(14, 10).Radius(theme.TokensOf(c).Radius.Card).
 						Role(ui.RoleToggleButton).Checked(active).
 						Label(fmt.Sprintf("%s: %s", item.title, stateText)).
 						OnClick(func() {
@@ -210,12 +210,12 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 							})
 						})
 						ui.Column(c).Center().Gap(2).Children(func() {
-							theme.TypeLabel.Apply(ui.Text(c, item.title)).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
+							theme.TokensOf(c).Typography.Apply(ui.Text(c, item.title), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
 							captionInk := tok.Text.Muted
 							if active {
 								captionInk = tok.Text.Secondary
 							}
-							theme.TypeCaption.Apply(ui.Text(c, stateText)).TextColor(captionInk).SingleLine()
+							theme.TokensOf(c).Typography.Apply(ui.Text(c, stateText), theme.TextCaption).TextColor(captionInk).SingleLine()
 						})
 					})
 				}
@@ -225,11 +225,11 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 		// 2. Host button composition
 		tok.ApplyPanel(ui.Column(c.Key("buttons-panel")).FillWidth().MinWidth(0).Padding(16, 18).Gap(12)).Children(func() {
 			ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-				theme.TypeLabel.Apply(ui.Text(c, morphIconCopy(locale, "ButtonsTitle"))).FontWeight(600).TextColor(tok.Text.Primary)
-				theme.TypeCaption.Apply(ui.Text(c, morphIconCopy(locale, "ButtonsHint"))).TextColor(tok.Text.Muted)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, morphIconCopy(locale, "ButtonsTitle")), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, morphIconCopy(locale, "ButtonsHint")), theme.TextCaption).TextColor(tok.Text.Muted)
 			})
 
-			stage := ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Padding(14, 16).Radius(theme.RadiusControl).
+			stage := ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Padding(14, 16).Radius(theme.TokensOf(c).Radius.Control).
 				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 			if tok.Mode == theme.AppearanceBlack {
 				stage.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Subtle)
@@ -263,7 +263,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 							Color:        tok.Action.OnSecondary,
 							ReduceMotion: d.Reduced,
 						})
-						ui.Text(c, menuText).FontSize(theme.FontBody).FontWeight(500).SingleLine()
+						ui.Text(c, menuText).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).SingleLine()
 					}), button.Style{Variant: button.Neutral, Size: button.Medium, ReduceMotion: d.Reduced})
 
 				// Primary button with filled morph icon (Play/Stop)
@@ -280,7 +280,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 							Color:        tok.Action.OnPrimary,
 							ReduceMotion: d.Reduced,
 						})
-						ui.Text(c, playText).FontSize(theme.FontBody).FontWeight(500).SingleLine()
+						ui.Text(c, playText).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).SingleLine()
 					}), button.Style{Variant: button.Primary, Size: button.Medium, ReduceMotion: d.Reduced})
 
 				// Quiet small button (Compact 14 DIP)
@@ -297,7 +297,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 							Color:        tok.Action.OnGhost,
 							ReduceMotion: d.Reduced,
 						})
-						ui.Text(c, compactText).FontSize(theme.FontCaption).FontWeight(500).SingleLine()
+						ui.Text(c, compactText).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).SingleLine()
 					}), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced})
 
 				// Neutral check button (auto-contrast cutout on surface)
@@ -314,7 +314,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 							Color:        tok.Action.OnSecondary,
 							ReduceMotion: d.Reduced,
 						})
-						ui.Text(c, checkText).FontSize(theme.FontBody).FontWeight(500).SingleLine()
+						ui.Text(c, checkText).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).SingleLine()
 					}), button.Style{Variant: button.Neutral, Size: button.Medium, ReduceMotion: d.Reduced})
 
 				// Primary check button (verifies contrasting checkmark cutout on primary fill)
@@ -332,7 +332,7 @@ func renderMorphIcon(c *ui.Context, d *morphIconDemo, contentWidth float32) {
 							CheckColor:   tok.Action.Primary,
 							ReduceMotion: d.Reduced,
 						})
-						ui.Text(c, approveText).FontSize(theme.FontBody).FontWeight(500).SingleLine()
+						ui.Text(c, approveText).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).SingleLine()
 					}), button.Style{Variant: button.Primary, Size: button.Medium, ReduceMotion: d.Reduced})
 			})
 		})
@@ -360,7 +360,7 @@ button.StyleButton(c, ui.ButtonBase(c.Key("play-toggle")).Row().Center().
             Color:        tok.Action.OnPrimary,
             ReduceMotion: %t,
         })
-        ui.Text(c, label).FontSize(theme.FontBody).FontWeight(500)
+        ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
     }), button.Style{Variant: button.Primary, Size: button.Medium, ReduceMotion: %t})`, size, d.Reduced, d.Reduced, d.Reduced)
 	})
 }
@@ -375,7 +375,7 @@ func (s *State) morphIconSections() []documentSection {
 			code := ""
 			if !s.Browser.ModuleStageOnly {
 				code = d.source()
-				ui.Text(c, morphIconCopy(c.Locale(), "Description")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, morphIconCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:      morphIconID,
@@ -398,7 +398,7 @@ func (s *State) morphIconSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: morphIconCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, morphIconCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, morphIconCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -424,7 +424,7 @@ func morphIconCatalogEntry() CatalogEntry {
 			for _, section := range s.morphIconSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

@@ -74,13 +74,12 @@ func TestBarEmptyInvalidHeightAndAppearances(t *testing.T) {
 		app := theme.NewAppearance(mode)
 		for _, h := range heights {
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).FillWidth().Padding(12).Gap(8).Children(func() {
 					c.Key("empty")
 					status.Bar(c, status.BarOptions{
 						Height:     h,
 						ShowLegend: true,
-						Appearance: app,
 					})
 					c.Key("filled")
 					status.Bar(c, status.BarOptions{
@@ -91,7 +90,6 @@ func TestBarEmptyInvalidHeightAndAppearances(t *testing.T) {
 						Height:     h,
 						ShowLegend: true,
 						ShowCounts: true,
-						Appearance: app,
 					})
 				})
 			}, 480, 240)
@@ -407,7 +405,6 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 
 	// Custom status seed color and foreign appearance must fall back cleanly.
 	reduce = true
-	foreignApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	customTT := ui.NewTester(func(c *ui.Context) {
 		status.Bar(c, status.BarOptions{
 			Label: "Canary",
@@ -418,9 +415,9 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 				{ID: "c1", Label: "Now", Status: "canary"},
 				{ID: "c2", Label: "Prev", Status: "missing-status"},
 			},
-			ShowLegend:   true,
-			ShowCounts:   true,
-			Appearance:   foreignApp,
+			ShowLegend: true,
+			ShowCounts: true,
+
 			ReduceMotion: reduce,
 		})
 	}, 420, 180)

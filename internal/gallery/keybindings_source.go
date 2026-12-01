@@ -49,10 +49,10 @@ ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Childr
         c.Key(group.ID)
         ui.Column(c).FillWidth().Gap(8).Children(func() {
             ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Padding(0, 18).Children(func() {
-                ui.Text(c, group.Title).FontSize(theme.FontReading).FontWeight(600)
-                ui.Text(c, fmt.Sprint(len(group.Indices))).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+                ui.Text(c, group.Title).FontSize(theme.TokensOf(c).Typography.ReadingSize).FontWeight(600)
+                ui.Text(c, fmt.Sprint(len(group.Indices))).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
             })
-            ui.Column(c).FillWidth().Radius(theme.RadiusPanel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Clip().Children(func() {
+            ui.Column(c).FillWidth().Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Clip().Children(func() {
                 for pos, idx := range group.Indices {
                     item := host.Items[idx] // Each row has a stable address across append and reset.
                     c.Key(item.ID) // Stable binding ID preserves state across search filtering

@@ -73,7 +73,7 @@ func renderEditableText(c *ui.Context, index int, d *editableTextDemo) {
 				if index == 1 {
 					label = editableCopy(c.Locale(), "DescriptionLabel")
 				}
-				ui.Text(c, label).PaddingStart(6).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, label).PaddingStart(6).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				o := editabletext.Options{Label: label, Placeholder: editableCopy(c.Locale(), "Placeholder"), Multiline: index == 1,
 					ReadOnly: d.ReadOnly, Disabled: d.Disabled, OnConfirm: func(q editabletext.Change) error { return d.confirm(index, language, q) }}
 				if index == 0 {
@@ -128,7 +128,7 @@ func (s *State) editableTextSections(index int) []documentSection {
 				})
 			}})
 	}}, {ID: "contract", Title: editableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, editableCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, editableCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 
@@ -138,7 +138,7 @@ func editableTextCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.editableTextSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

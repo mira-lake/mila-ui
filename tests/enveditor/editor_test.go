@@ -526,7 +526,7 @@ func TestEnvEditorValidationUsesSemanticDangerTokens(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			app := theme.NewAppearance(ao)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			var state enveditor.State
 			values := []enveditor.Variable{{ID: "a", Key: "APP", Value: "bad\x00"}}
 			refVal := "bad"

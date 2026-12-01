@@ -104,7 +104,7 @@ func renderPaginationStage(c *ui.Context, d *paginationDemo, index int) {
 				"start": start,
 				"end":   end,
 				"total": total,
-			})).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			})).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 
 			c.Key("pager")
 			table.PageNav(c, table.PageNavOptions{
@@ -347,7 +347,7 @@ func paginationCatalogEntry(index int) CatalogEntry {
 					ID:    "contract",
 					Title: galleryText(s.locale, "paginationDemoContractTitle"),
 					Body: func(c *ui.Context, _ float32) {
-						ui.Text(c, galleryText(c.Locale(), contractKey)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+						ui.Text(c, galleryText(c.Locale(), contractKey)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
 					},
 				},
 			}

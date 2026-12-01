@@ -363,7 +363,7 @@ func TestSkeletonSemanticPaintAcrossAppearances(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				for _, background := range []ui.Color{tok.Surface.Canvas, tok.Surface.Base, tok.Surface.Inset} {
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(appearance.Theme)

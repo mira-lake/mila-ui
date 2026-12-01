@@ -560,3 +560,28 @@ func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
 		t.Fatalf("expected narrow ToolGroup child indentation (%.1f) to be substantially tighter than desktop (%.1f)", narrowOffset, desktopOffset)
 	}
 }
+
+func TestFilterToolbarMeasuresCaption(t *testing.T) {
+	const label = "Completed actions"
+	var group card.ToolGroupState
+	var expectedWidth, expectedTextWidth float32
+	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		typ := theme.TokensOf(c).Typography
+		width, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: typ.Caption, Weight: 500})
+		count, _ := c.MeasureText(0, ui.Span{Text: "3", Font: c.Theme().Font, Size: typ.Micro, Weight: 400, Features: "tnum"})
+		expectedTextWidth = width
+		expectedWidth = float32(math.Ceil(float64(width))+math.Ceil(float64(count))) + 4 + c.Theme().Space(5)
+		card.ToolGroup(c, &group, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Activity"}, Filters: []card.ToolGroupFilter{{ID: "done", Label: label, Count: 3}}})
+	}, 700, 200)
+	tt.Frame()
+	btn, ok := tt.AccessByRole(ui.RoleToggleButton, label+" 3")
+	if !ok || math.Abs(float64(btn.Bounds.W-expectedWidth)) > 1 {
+		t.Fatalf("filter width %v, want %.1f", btn.Bounds, expectedWidth)
+	}
+	text, ok := tt.Find(label)
+	if !ok || math.Abs(float64(text.W-expectedTextWidth)) > 2 {
+		t.Fatalf("label width %v, want %.1f", text, expectedTextWidth)
+	}
+}

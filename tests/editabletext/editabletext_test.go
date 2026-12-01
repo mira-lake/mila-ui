@@ -399,7 +399,7 @@ func TestEditingSurfaceUsesSemanticFocus(t *testing.T) {
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		appearance := theme.NewAppearance(options)
-		tok := theme.TokensForAppearance(appearance)
+		tok := appearance.Tokens()
 		var state editabletext.State
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(appearance.Theme)

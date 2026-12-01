@@ -395,12 +395,11 @@ func TestClusterAnimatedRetractionClearsCanvasAndOLEDDrawsBridgeNeck(t *testing.
 	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(oled.Theme)
+		theme.Adopt(c, oled)
 		ui.Box(c).Fill().Background(oled.Theme.Background).Center().Children(func() {
 			c.Key("oled")
 			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
-				Layout:     actioncluster.LayoutLineUp,
-				Appearance: oled,
+				Layout: actioncluster.LayoutLineUp,
 			})
 		})
 	}, 360, 280)
@@ -666,19 +665,18 @@ func absDiffU8(a, b uint8) int {
 func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 	open := false
 	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	surfaceCol := theme.TokensForAppearance(oled).Surface.Canvas
+	surfaceCol := oled.Tokens().Surface.Canvas
 	surfaceCol.A = 255
 	var actions []string
 
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(oled.Theme)
+		theme.Adopt(c, oled)
 		ui.Box(c).Fill().Background(oled.Theme.Background).Center().Children(func() {
 			c.Key("landing")
 			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
 				Label:      "Quick actions",
 				CloseLabel: "Close actions",
 				Layout:     actioncluster.LayoutLineUp,
-				Appearance: oled,
 			})
 		})
 	}, 360, 280)

@@ -43,7 +43,7 @@ func spoilerOptions(index int, language string) spoiler.Options {
 
 func renderSpoilerField(c *ui.Context, state *spoiler.State, value, label, copyLabel string) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
 			c.Key("value")
 			spoiler.Text(c, state, value, spoiler.Options{Label: label, Variant: spoiler.Veil, Width: 320})
@@ -70,7 +70,7 @@ func renderSpoiler(c *ui.Context, index int, d *spoilerDemo, preview bool) {
 			spoiler.Text(c, &d.Value, spoilerCopy(language, "Body"), spoilerOptions(index, language))
 		}
 		if !preview {
-			ui.Text(c, spoilerCopy(language, "Hint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			ui.Text(c, spoilerCopy(language, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 		}
 	})
 }
@@ -91,7 +91,7 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
 				for _, field := range fields {
 					fmt.Fprintf(&code, `    c.Key(%q)
     ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
         ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
             c.Key("value")
             spoiler.Text(c, &model.%s, %q, spoiler.Options{
@@ -148,7 +148,7 @@ func (s *State) spoilerSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: spoilerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, spoilerCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, spoilerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -167,7 +167,7 @@ func spoilerCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.spoilerSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

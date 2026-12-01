@@ -190,9 +190,7 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker, focusVis bool, tok *theme.Tokens) {
 	thumb := ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
 	shadow := tok.Shadow.Subtle
-	if shadow.Color.A > 0 {
-		p.Shadow(thumb, rad, shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
-	}
+	shadow.Paint(p, thumb, rad)
 	p.Fill(thumb, sampleLightInk, rad)
 	inner := rad - 2.5
 	if inner > 1 {

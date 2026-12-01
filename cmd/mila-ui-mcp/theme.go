@@ -41,17 +41,17 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 			result.Tokens = &packageAPI{
 				Package: api.Package, Doc: api.Doc,
 				Types: selectDeclarations(api.Types, func(name string) bool {
-					return strings.HasSuffix(name, "Tokens") || hasName(name, "Tone", "StatusTone", "TokenGroup", "TokenSpec", "ContrastKind")
+					return strings.HasSuffix(name, "Tokens") || hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind")
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
-					return strings.Contains(name, "Tokens") || hasName(name, "Catalog", "CatalogForAppearance", "ToneFromSeed", "ScaleAlpha", "RelativeLuminance") ||
+					return strings.Contains(name, "Tokens") || hasName(name, "Catalog", "TintPercent", "TintAmount", "ScaleAlpha", "RelativeLuminance") ||
 						strings.HasPrefix(name, "Apply") || name == "ConfigureFocusRing"
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
-					return d.Receiver != "Tokens" && d.Receiver != "ContrastKind"
+					return d.Receiver != "Tokens" && d.Receiver != "ContrastKind" && d.Receiver != "Tint" && d.Receiver != "ShadowSpec"
 				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
-					return strings.HasPrefix(name, "Group") || strings.HasPrefix(name, "Contrast")
+					return strings.HasPrefix(name, "DefaultTint") || strings.HasPrefix(name, "Group") || strings.HasPrefix(name, "Contrast")
 				}),
 			}
 		}
@@ -61,8 +61,9 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Package: api.Package,
 				Types:   selectDeclarations(api.Types, match),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
-					return strings.Contains(name, "Appearance") || hasName(name, "Theme", "ModeOf", "OverlayColor", "OverlaySurfaceColor", "PaletteFor")
+					return strings.Contains(name, "Appearance") || hasName(name, "Theme", "ModeOf", "Adopt")
 				}),
+				Methods:   slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool { return d.Receiver != "*Appearance" }),
 				Constants: selectDeclarations(api.Constants, match),
 			}
 		}

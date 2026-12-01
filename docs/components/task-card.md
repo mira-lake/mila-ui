@@ -121,7 +121,7 @@ bound.
 On the message surface, MaxWidth defaults to a 560-DIP cap. Sent cards use the actual conversation
 column's leading edge. Received cards use its trailing edge and at most 90
 percent of its width. The host supplies the full column; the compact gallery
-setting only reduces the card cap to 320 DIPs. Mila theme, 5-DIP corners (`theme.RadiusCard`) and
+setting only reduces the card cap to 320 DIPs. Mila theme, 5-DIP corners (`theme.TokensOf(c).Radius.Card`) and
 low-contrast surfaces/boundaries provide the shared appearance.
 
 ## Host navigation and gallery relations

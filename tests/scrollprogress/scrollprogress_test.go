@@ -706,7 +706,7 @@ func TestMonochromeContrastAcrossAppearances(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(app.Theme)
 					ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
@@ -799,7 +799,7 @@ func TestWheelScrollAndInteractiveBackToTop(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		tok := theme.TokensFor(c.Theme())
-		ui.Box(c).Size(280, 220).Clip().Radius(theme.RadiusCard).Background(tok.Surface.Canvas).Children(func() {
+		ui.Box(c).Size(280, 220).Clip().Radius(theme.TokensFor(nil).Radius.Card).Background(tok.Surface.Canvas).Children(func() {
 			ui.Scroll(c.Key("article")).Fill().TrackScroll(&scroll).Children(func() {
 				ui.Box(c).FillWidth().Height(820).Shrink(0)
 			})

@@ -169,12 +169,6 @@ type ConfirmEvent struct {
 // and host callbacks shared by [Browser], [PathPickerDialog], and [PathInput].
 // Zero values resolve to ModeDirectory, CreateExplicit, and PathStyleAuto.
 type Options struct {
-	// Appearance supplies tokens and the overlay tint when Appearance.Theme == c.Theme().
-	// An appearance with a nil Theme supplies only the tint. A nil Appearance or
-	// a different Theme uses the current theme's tokens and default overlay.
-	// OLED Black floating surfaces stay opaque black.
-	Appearance *theme.Appearance
-
 	Mode                     Mode
 	ShowFilesInDirectoryMode bool
 	AllowedExtensions        []string
@@ -204,7 +198,7 @@ type Options struct {
 	ReduceMotion bool
 	// IconTint scales the semantic color concentration of directory and file
 	// entry icons from 0% neutral monochrome to 100% vivid semantic tint.
-	// The zero value uses theme.DefaultTagTintPercent (40%). Disabled and
+	// The zero value uses theme.DefaultTintPercent (40%). Disabled and
 	// non-selectable context rows remain monochrome.
 	IconTint theme.Tint
 }

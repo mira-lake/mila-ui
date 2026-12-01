@@ -1,7 +1,6 @@
 package diffviewer
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strconv"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -120,15 +120,15 @@ func (s *TurnChangesState) CollapseFiles() {
 // OnOpenDiff is nil). Callers providing a custom RenderPreview are responsible
 // for keeping that preview read-only to match the card's view-only contract.
 type TurnChangesOptions struct {
-	Title           string
-	Total           *DiffStatsOptions
-	VisibleLimit    int
-	HideFileIcons   bool
-	MonochromeIcons bool
-	HideKindBadges  bool
+	Title          string
+	Total          *DiffStatsOptions
+	VisibleLimit   int
+	HideFileIcons  bool
+	IconTint       theme.Tint
+	HideKindBadges bool
 	// BadgeTint scales semantic color concentration for trailing A / D / R
 	// status markers from 0% monochrome through 100% vivid. Zero value uses
-	// theme.DefaultTagTintAmount (40%).
+	// theme.DefaultTintAmount (40%).
 	BadgeTint     theme.Tint
 	PreviewHeight float32
 	Style         codeblock.CodeStyle
@@ -509,10 +509,11 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 				}
 			})
 			inner.Children(func() {
+				iconPalette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 				nextFocusedRow := ""
 				for i, f := range visibleFiles {
 					rowKey := visibleKeys[i]
-					if renderTurnChangesRow(c, state, f, rowKey, i, countWidth, hasKindColumn, local.listWidth, fontKey, o, tok, reduced, disabled || !expanded) {
+					if renderTurnChangesRow(c, state, f, rowKey, i, countWidth, hasKindColumn, local.listWidth, fontKey, o, tok, iconPalette, reduced, disabled || !expanded) {
 						nextFocusedRow = rowKey
 					}
 				}

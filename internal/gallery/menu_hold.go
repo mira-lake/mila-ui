@@ -34,7 +34,7 @@ func newHoldMenuFamily() holdMenuFamily {
 func renderHoldMenu(c *ui.Context, d *holdMenuDemo) {
 	language := c.Locale()
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(480).Gap(theme.SpaceInline).Children(func() {
-		ui.Text(c, galleryText(language, "menuContextCurrent", map[string]any{"name": contextSessionName(language, d.Current)})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, galleryText(language, "menuContextCurrent", map[string]any{"name": contextSessionName(language, d.Current)})).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		for i, id := range contextSessionIDs {
 			c.Key(id)
 			name := contextSessionName(language, id)
@@ -68,7 +68,7 @@ func (s *State) holdMenuSections() []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: menuCopy(s.locale, "HoldTitle"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, menuCopy(c.Locale(), "HoldDescription")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
+				ui.Text(c, menuCopy(c.Locale(), "HoldDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}
 			s.documentExample(c, documentExampleOptions{ID: holdMenuID, Label: menuCopy(c.Locale(), "HoldTitle"), Code: d.source(c.Locale()), Preview: func() { renderHoldMenu(c, d) }, Settings: func() {
 				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "HoldDisabled")})
@@ -77,11 +77,11 @@ func (s *State) holdMenuSections() []documentSection {
 				if d.Last != "" {
 					text = galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})
 				}
-				ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
+				ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}})
 		}},
 		{ID: "contract", Title: menuCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, menuCopy(c.Locale(), "HoldContract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, menuCopy(c.Locale(), "HoldContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -92,7 +92,7 @@ func holdMenuCatalogEntry() CatalogEntry {
 			for _, section := range s.holdMenuSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

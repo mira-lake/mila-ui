@@ -35,6 +35,31 @@ const (
 // Window must distinguish simultaneously open windows.
 type MetricsRef struct{ Session, Thread, Round, Window string }
 
+const (
+	// MetricIDModel identifies the model reading.
+	MetricIDModel = "model"
+	// MetricIDThinking identifies the thinking reading.
+	MetricIDThinking = "thinking"
+	// MetricIDElapsed identifies the elapsed reading.
+	MetricIDElapsed = "elapsed"
+	// MetricIDTotal identifies the total reading.
+	MetricIDTotal = "total"
+	// MetricIDSpeed identifies the speed reading.
+	MetricIDSpeed = "speed"
+	// MetricIDHit identifies the hit reading.
+	MetricIDHit = "hit"
+	// MetricIDInput identifies the input reading.
+	MetricIDInput = "input"
+	// MetricIDRead identifies the read reading.
+	MetricIDRead = "read"
+	// MetricIDWrite identifies the write reading.
+	MetricIDWrite = "write"
+	// MetricIDOutput identifies the output reading.
+	MetricIDOutput = "output"
+	// MetricIDReasoning identifies the reasoning reading.
+	MetricIDReasoning = "reasoning"
+)
+
 // Metric is a caller-formatted exact value. ID is stable and unique in a
 // snapshot. Missing distinguishes unknown, unavailable and end-only data.
 // Quality carries partial/estimated/stale wording; none is inferred by the UI.
@@ -218,11 +243,11 @@ func (l *metricLookup) find(id string) *Metric {
 
 func metricValueMinWidth(id string) float32 {
 	switch id {
-	case "elapsed":
+	case MetricIDElapsed:
 		return 56
-	case "total":
+	case MetricIDTotal:
 		return 40
-	case "speed":
+	case MetricIDSpeed:
 		return 48
 	default:
 		return 0

@@ -119,7 +119,7 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 				menuOpen := ui.Local(btn, "swatch-ctx", func() bool { return false })
 				cm := ui.ContextMenuBase(c, btn, menuOpen)
 				cm.Popup(func(panel ui.Element) {
-					stylePickerPanel(panel, tok, o.Appearance).
+					stylePickerPanel(panel, tok).
 						Column().MinWidth(164).Padding(4).Gap(2).Radius(tok.Radius.Card)
 					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), earlierIcon, i == 0, false, tok, func() {
 						*menuOpen = false

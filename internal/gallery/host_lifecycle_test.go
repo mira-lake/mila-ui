@@ -78,7 +78,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	hoverTT := ui.NewTesterWith(func(c *ui.Context) {
 		c.SetTheme(s.Appearance.Theme)
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			renderHoverCardInline(c, &s.HoverCards.Forms[0], s.Appearance)
+			renderHoverCardInline(c, &s.HoverCards.Forms[0])
 		})
 	}, 800, 600, reduced)
 	hoverTT.SetLocale("en")
@@ -97,7 +97,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	helpTT := ui.NewTesterWith(func(c *ui.Context) {
 		c.SetTheme(s.Appearance.Theme)
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			renderHelpTipBasicShowcase(c, &s.HelpTips.BasicForm, s.Appearance, false)
+			renderHelpTipBasicShowcase(c, &s.HelpTips.BasicForm, false)
 		})
 	}, 800, 600, reduced)
 	helpTT.SetLocale("en")
@@ -115,7 +115,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	sessionTT := ui.NewTesterWith(func(c *ui.Context) {
 		c.SetTheme(s.Appearance.Theme)
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			renderSessionHoverTriggers(c, &s.SessionHoverCards.Form, s.Appearance, false)
+			renderSessionHoverTriggers(c, &s.SessionHoverCards.Form, false)
 		})
 	}, 800, 600, reduced)
 	sessionTT.SetLocale("en")

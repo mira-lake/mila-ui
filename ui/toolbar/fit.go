@@ -202,7 +202,7 @@ func measureInlineItemWidth(c *ui.Context, item Item, o Options) float32 {
 	}
 	if item.ShowLabel || item.Icon == nil {
 		if item.Label != "" {
-			tw, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: t.Font, Size: theme.TokensOf(c).Typography.Body, Weight: 500})
+			tw, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: t.Font, Size: o.FontSize, Weight: 500})
 			addPart(float32(math.Ceil(float64(tw))) + 2)
 		}
 	}

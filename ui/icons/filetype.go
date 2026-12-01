@@ -39,33 +39,35 @@ const (
 
 // FileTypePalette holds resolved semantic icon marks for one theme build so
 // virtualized lists and trees can draw many file and folder icons without
-// recomputing theme.TokensFor on every row. The zero value falls back to
+// recomputing theme tokens on every row. The zero value falls back to
 // resolving colors from the context theme on demand.
 type FileTypePalette struct {
-	neutral ui.Color
-	brand   ui.Color
-	blue    ui.Color
-	indigo  ui.Color
-	purple  ui.Color
-	teal    ui.Color
-	success ui.Color
-	warning ui.Color
-	ready   bool
+	neutral     ui.Color
+	brand       ui.Color
+	blue        ui.Color
+	indigo      ui.Color
+	purple      ui.Color
+	teal        ui.Color
+	success     ui.Color
+	warning     ui.Color
+	defaultTint float32
+	ready       bool
 }
 
 // NewFileTypePalette extracts the semantic file and folder icon marks from tok
-// and neutral (typically c.Theme().TextMuted) for reuse within one frame.
+// and neutral (typically tok.Text.Muted) for reuse within one frame.
 func NewFileTypePalette(tok theme.Tokens, neutral ui.Color) FileTypePalette {
 	return FileTypePalette{
-		neutral: neutral,
-		brand:   tok.Accent.Brand.Mark,
-		blue:    tok.Accent.Blue.Mark,
-		indigo:  tok.Accent.Indigo.Mark,
-		purple:  tok.Accent.Purple.Mark,
-		teal:    tok.Accent.Teal.Mark,
-		success: tok.Status.Success.Mark,
-		warning: tok.Status.Warning.Mark,
-		ready:   true,
+		neutral:     neutral,
+		brand:       tok.Accent.Brand.Mark,
+		blue:        tok.Accent.Blue.Mark,
+		indigo:      tok.Accent.Indigo.Mark,
+		purple:      tok.Accent.Purple.Mark,
+		teal:        tok.Accent.Teal.Mark,
+		success:     tok.Accent.Green.Mark,
+		warning:     tok.Accent.Amber.Mark,
+		defaultTint: tok.DefaultTint.Amount(theme.DefaultTintAmount),
+		ready:       true,
 	}
 }
 
@@ -98,13 +100,6 @@ func resolveFileIconColor(base, neutral ui.Color, amount float32) ui.Color {
 		return base
 	}
 	return neutral.MixOklab(base, amount)
-}
-
-func fileIconNeutralColor(c *ui.Context) ui.Color {
-	if t := c.Theme(); t != nil {
-		return t.TextMuted
-	}
-	return theme.TokensFor(nil).Text.Muted
 }
 
 func classifyFileType(name string) (glyph *ui.SVG, mark string, tone fileIconTone) {
@@ -176,14 +171,14 @@ func drawFileTypeResolved(c *ui.Context, glyph *ui.SVG, mark string, size float3
 // Plain-text and unknown files stay neutral across all tint concentrations.
 func (p FileTypePalette) DrawFile(c *ui.Context, name string, size float32, tint theme.Tint) {
 	if !p.ready {
-		DrawFileTypeTinted(c, name, size, tint)
+		DrawFileType(c, name, size, tint)
 		return
 	}
 	size = fileTypeIconSize(size)
 	glyph, mark, tone := classifyFileType(name)
 	color := p.neutral
 	if tone != fileIconNeutral {
-		amount := tint.Amount(theme.DefaultTagTintAmount)
+		amount := tint.Amount(p.defaultTint)
 		if amount > 0 {
 			color = resolveFileIconColor(p.mark(tone), p.neutral, amount)
 		}
@@ -195,7 +190,7 @@ func (p FileTypePalette) DrawFile(c *ui.Context, name string, size float32, tint
 // using this palette.
 func (p FileTypePalette) DrawFolder(c *ui.Context, open bool, size float32, tint theme.Tint) {
 	if !p.ready {
-		DrawFolderTinted(c, open, size, tint)
+		DrawFolder(c, open, size, tint)
 		return
 	}
 	size = fileTypeIconSize(size)
@@ -203,66 +198,19 @@ func (p FileTypePalette) DrawFolder(c *ui.Context, open bool, size float32, tint
 	if open {
 		glyph = folderOpenGlyph()
 	}
-	amount := tint.Amount(theme.DefaultTagTintAmount)
+	amount := tint.Amount(p.defaultTint)
 	color := resolveFileIconColor(p.warning, p.neutral, amount)
 	ui.Icon(c, glyph).Size(size, size).TextColor(color).Shrink(0).AccessHidden(true)
 }
 
-// DrawFileType draws a decorative file icon for a filename or path in a square slot.
-// Exact base names take precedence over extensions, ignoring case. Unknown types
-// use the generic file icon. Pass monochrome=true for neutral 0% monochrome;
-// monochrome=false uses the default theme.Tint concentration (40%).
-func DrawFileType(c *ui.Context, name string, size float32, monochrome bool) {
-	var tint theme.Tint
-	if monochrome {
-		tint = theme.TintPercent(0)
-	}
-	DrawFileTypeTinted(c, name, size, tint)
+// DrawFileType draws the file glyph with the scoped decorative tint.
+func DrawFileType(c *ui.Context, name string, size float32, tint theme.Tint) {
+	tok := theme.TokensOf(c)
+	NewFileTypePalette(tok, tok.Text.Muted).DrawFile(c, name, size, tint)
 }
 
-// DrawFileTypeTinted draws a decorative file icon for a filename or path in a
-// square slot, scaling its semantic color concentration from 0% neutral
-// monochrome to 100% vivid semantic tint via tint. The zero value uses
-// theme.DefaultTagTintPercent (40%). Plain-text and unknown files stay neutral.
-func DrawFileTypeTinted(c *ui.Context, name string, size float32, tint theme.Tint) {
-	size = fileTypeIconSize(size)
-	glyph, mark, tone := classifyFileType(name)
-	neutral := fileIconNeutralColor(c)
-	color := neutral
-	if tone != fileIconNeutral {
-		if amount := tint.Amount(theme.DefaultTagTintAmount); amount > 0 {
-			p := NewFileTypePalette(theme.TokensFor(c.Theme()), neutral)
-			color = resolveFileIconColor(p.mark(tone), neutral, amount)
-		}
-	}
-	drawFileTypeResolved(c, glyph, mark, size, color)
-}
-
-// DrawFolder draws a decorative open or closed folder in a square slot.
-// Pass monochrome=true for neutral 0% monochrome; monochrome=false uses the
-// default theme.Tint concentration (40%).
-func DrawFolder(c *ui.Context, open bool, size float32, monochrome bool) {
-	var tint theme.Tint
-	if monochrome {
-		tint = theme.TintPercent(0)
-	}
-	DrawFolderTinted(c, open, size, tint)
-}
-
-// DrawFolderTinted draws a decorative open or closed folder in a square slot,
-// scaling its warm amber tint from 0% neutral monochrome to 100% vivid semantic
-// tint via tint. The zero value uses theme.DefaultTagTintPercent (40%).
-func DrawFolderTinted(c *ui.Context, open bool, size float32, tint theme.Tint) {
-	size = fileTypeIconSize(size)
-	glyph := Folder()
-	if open {
-		glyph = folderOpenGlyph()
-	}
-	neutral := fileIconNeutralColor(c)
-	color := neutral
-	if amount := tint.Amount(theme.DefaultTagTintAmount); amount > 0 {
-		tok := theme.TokensFor(c.Theme())
-		color = resolveFileIconColor(tok.Status.Warning.Mark, neutral, amount)
-	}
-	ui.Icon(c, glyph).Size(size, size).TextColor(color).Shrink(0).AccessHidden(true)
+// DrawFolder draws the open or closed folder glyph with the scoped decorative tint.
+func DrawFolder(c *ui.Context, open bool, size float32, tint theme.Tint) {
+	tok := theme.TokensOf(c)
+	NewFileTypePalette(tok, tok.Text.Muted).DrawFolder(c, open, size, tint)
 }

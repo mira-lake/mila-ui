@@ -1,29 +1,22 @@
 package theme
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// Palette adds roles not represented separately by ui.Theme.
-type Palette struct {
+// palette adds roles not represented separately by ui.Theme.
+type palette struct {
 	Brand, Secondary, Tertiary, Muted, Inset ui.Color
 	DestructiveFill, OnDestructive           ui.Color
 }
 
-// Colors returns the warm neutral and clay roles for an appearance.
-func Colors(dark bool) Palette {
+// colors returns the warm neutral and clay roles for an appearance.
+func colors(dark bool) palette {
 	if dark {
-		return Palette{rgbD97757, rgbC2BFB6, rgbA19E95, rgb77756E, rgb191918, rgb9C4149, rgbFFFFFF}
+		return palette{rgbD97757, rgbC2BFB6, rgbA19E95, rgb77756E, rgb191918, rgb9C4149, rgbFFFFFF}
 	}
-	return Palette{rgbA64E35, rgb58564F, rgb706D65, rgb969188, rgbEEECE6, rgb9C4149, rgbFFFFFF}
-}
-
-// PaletteFor returns the supplemental roles for the adopted window theme.
-func PaletteFor(t *ui.Theme) Palette {
-	return specForTheme(t).palette(t)
+	return palette{rgbA64E35, rgb58564F, rgb706D65, rgb969188, rgbEEECE6, rgb9C4149, rgbFFFFFF}
 }
 
 // Theme returns an independent MyGo theme. Font remains the system family,
@@ -44,14 +37,13 @@ const (
 	SpaceControl float32 = 12
 	SpaceSection float32 = 24
 	SpacePage    float32 = 32
-	RadiusPanel  float32 = 6
-	FontCaption  float32 = 12
-	FontBody     float32 = 14
-	FontSection  float32 = 18
-	FontTitle    float32 = 28
-	IconSmall    float32 = 14
-	IconDefault  float32 = 16
-	IconLarge    float32 = 20
+	radiusPanel  float32 = 6
+
+	fontBody float32 = 14
+
+	IconSmall   float32 = 14
+	IconDefault float32 = 16
+	IconLarge   float32 = 20
 )
 
 const (
@@ -103,15 +95,13 @@ type AppearanceOptions struct {
 	Accent ui.Color
 	// Radius selects the control, card and panel corner ladder.
 	Radius RadiusStyle
-	// Tint sets the default semantic tint. An unset tint uses DefaultTagTintPercent.
+	// Tint sets the default semantic tint. An unset tint uses DefaultTintPercent.
 	Tint Tint
 	// PanelMaterial selects the overlay finish, subject to window preferences.
 	PanelMaterial PanelMaterial
 	// Typography sets the three font families and their sizing.
-	Typography   TypographyOptions
-	HighContrast bool
-	// OverlayOpacity sets a floating alpha for solid panels in light and dark modes. Zero selects opaque.
-	OverlayOpacity   float32
+	Typography       TypographyOptions
+	HighContrast     bool
 	HighContrastDiff bool
 }
 
@@ -146,16 +136,8 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 		// Native tooltips and toasts otherwise invert the window text and canvas.
 		t.Inverse, t.InverseText = t.Background, t.Text
 	}
-	alpha := o.OverlayOpacity
-	if alpha == 0 || math.IsNaN(float64(alpha)) {
-		alpha = 1
-	}
-	alpha = max(.5, min(1, alpha))
-	o.OverlayOpacity = alpha
-	switch {
-	case o.Mode == AppearanceBlack:
-		alpha = 1
-	case o.PanelMaterial == PanelTranslucent:
+	alpha := float32(1)
+	if mode != AppearanceBlack && o.PanelMaterial == PanelTranslucent {
 		alpha = spec.translucentAlpha
 	}
 	if o.Accent.A != 0 {
@@ -176,61 +158,14 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	opts := o
 	opts.Mode = ModeOf(t)
 
-	return &Appearance{Options: opts, Theme: t, Overlay: OverlaySurfaceColor(t).Alpha(alpha), Editor: ed}
+	return &Appearance{Options: opts, Theme: t, Overlay: overlaySurfaceColor(t).Alpha(alpha), Editor: ed}
 }
 
-// OverlayColor returns the first supplied appearance's overlay, or fallback
-// when the slice is empty or its first appearance is nil.
-func OverlayColor(fallback ui.Color, appearances []*Appearance) ui.Color {
-	if len(appearances) > 0 && appearances[0] != nil {
-		return appearances[0].Overlay
-	}
-	return fallback
-}
-
-// EmphasisColor preserves an explicit color. A fully transparent color uses
-// the theme's focus color in dark mode and accent color in light mode.
-func EmphasisColor(c *ui.Context, color ui.Color) ui.Color {
-	if color.A != 0 {
-		return color
-	}
-	if c.Theme().Dark {
-		return c.Theme().Focus
-	}
-	return c.Theme().Accent
-}
-
-// OverlaySurfaceColor returns the adopted theme's opaque floating surface.
+// overlaySurfaceColor returns the adopted theme's opaque floating surface.
 // Black panels use the canvas color and a visible perimeter.
-func OverlaySurfaceColor(t *ui.Theme) ui.Color {
+func overlaySurfaceColor(t *ui.Theme) ui.Color {
 	if ModeOf(t) == AppearanceBlack {
 		return t.Background
 	}
 	return specForTheme(t).overlay
-}
-
-// FloatingBorderColor returns the legacy theme-only perimeter color for
-// floating panels (full Border in OLED Black, 65% alpha otherwise). Prefer
-// Tokens.Border.Floating for semantic floating surfaces, which calibrates Light (.82
-// alpha), Dark (white-mixed rim), and HighContrast borders.
-func FloatingBorderColor(t *ui.Theme) ui.Color {
-	if t == nil {
-		t = fallbackLightTheme
-	}
-	if ModeOf(t) == AppearanceBlack {
-		return t.Border
-	}
-	return t.Border.Alpha(.65)
-}
-
-// PopupHighlightColor returns a contrasting fill for callers that request a
-// filled highlight. Standard black menus mark the active item with a line.
-func PopupHighlightColor(t *ui.Theme) ui.Color {
-	if t == nil {
-		t = fallbackLightTheme
-	}
-	if ModeOf(t) == AppearanceBlack {
-		return rgb5C5C5C
-	}
-	return t.SurfaceHover
 }

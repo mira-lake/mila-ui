@@ -740,7 +740,7 @@ func TestValueBarCellThreeThemesZeroVsUnknownAndAnchors(t *testing.T) {
 	for _, tc := range modes {
 		t.Run(tc.name, func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
 				ui.Column(c).FillWidth().Padding(8).Gap(6).Background(tok.Surface.Canvas).Children(func() {
@@ -856,7 +856,7 @@ func TestValueBarCellSystemReduceMotionAndNonfiniteGuards(t *testing.T) {
 
 func TestTableHideSortColumnSurfaceKeepsCanvasBackground(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	sort := ui.SortOrder{Column: "hours", Descending: true}
 	var list ui.ListState
 	list.Sort = &sort

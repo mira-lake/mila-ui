@@ -568,8 +568,8 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 				if !narrow {
 					ui.Row(c).FillWidth().Padding(10, 16).Justify(ui.SpaceBetween).AlignItems(ui.Center).
 						BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.40)).Children(func() {
-						ui.Text(c, sparklineCopy(lang, "TableHeaderItem")).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
-						ui.Text(c, sparklineCopy(lang, "TableHeaderTrend")).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+						ui.Text(c, sparklineCopy(lang, "TableHeaderItem")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
+						ui.Text(c, sparklineCopy(lang, "TableHeaderTrend")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
 					})
 				}
 				for i := range 5 {
@@ -582,7 +582,7 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 							col.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.30))
 						}
 						col.Children(func() {
-							ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%d", i))).FontSize(theme.FontBody).FontWeight(500).SingleLine()
+							ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%d", i))).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).SingleLine()
 							c.Key(fmt.Sprintf("inline-spark-%d", i))
 							uichart.Sparkline(c, &d.Rows[i], uichart.SparklineOptions{
 								Label:        sparklineCopy(lang, fmt.Sprintf("Row%d", i)),
@@ -609,7 +609,7 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 						}
 						row.Children(func() {
 							ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-								ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%d", i))).FontSize(theme.FontBody).FontWeight(500).SingleLine()
+								ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%d", i))).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).SingleLine()
 								ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%dSub", i))).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
 							})
 							c.Key(fmt.Sprintf("inline-spark-%d", i))
@@ -774,7 +774,7 @@ func (s *State) sparklineSections(index int) []documentSection {
 					} else if text := formatSparklineReceipt(lang, d.Activated); text != "" {
 						receipt = sparklineCopy(lang, "ActivatedPrefix") + text
 					}
-					ui.Text(c, receipt).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+					ui.Text(c, receipt).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
 				}
 			}
 			s.documentExample(c, documentExampleOptions{
@@ -831,7 +831,7 @@ func (s *State) sparklineSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: sparklineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, sparklineCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, sparklineCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

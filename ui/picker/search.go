@@ -18,7 +18,6 @@ type SearchOption struct{ ID, Label, Group string }
 // Loading and Error suppress candidates unless RetainOptions is explicit;
 // neither changes the selection.
 type SearchOptions struct {
-	Appearance        *theme.Appearance
 	Label             string
 	Disabled, Loading bool
 	Error             string

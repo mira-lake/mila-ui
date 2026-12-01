@@ -35,7 +35,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		ui.Box(c).Hidden(true) // Consume the caller's key.
 		return ui.Element{}
 	}
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
 	activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.Effort)
 	activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
@@ -254,11 +254,10 @@ func renderExecutionPopover(c *ui.Context, trigger ui.Element, state *ExecutionS
 
 	c.Key(execPopoverKey(trigger.ID()))
 	surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
-		Placement:  placement,
-		Width:      popW,
-		MaxHeight:  480,
-		NoPadding:  true,
-		Appearance: o.Appearance,
+		Placement: placement,
+		Width:     popW,
+		MaxHeight: 480,
+		NoPadding: true,
 	}, func() {
 		// Copy the callbacks for this build so both built-in controls and
 		// custom level renderers check the picker owner before dispatch.

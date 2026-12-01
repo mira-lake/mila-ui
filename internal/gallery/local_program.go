@@ -18,7 +18,7 @@ func (s *State) localProgramSection(source string) documentSection {
 	return documentSection{
 		ID: id, Title: galleryText(s.locale, "localProgramTitle"),
 		Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, galleryText(c.Locale(), "localProgramHelp")).FontSize(theme.FontBody).LineHeight(1.6)
+			ui.Text(c, galleryText(c.Locale(), "localProgramHelp")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 			s.documentCode(c, id, galleryText(c.Locale(), "localProgramTitle"), source)
 		},
 	}

@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -36,13 +35,8 @@ type clusterPalette struct {
 	isOLED      bool
 }
 
-func resolvePalette(c *ui.Context, appearance *theme.Appearance) clusterPalette {
-	var tok theme.Tokens
-	if appearance != nil && overlay.MatchTheme(c.Theme(), appearance.Theme) == overlay.WindowTheme {
-		tok = theme.TokensForAppearance(appearance)
-	} else {
-		tok = theme.TokensOf(c)
-	}
+func resolvePalette(c *ui.Context) clusterPalette {
+	tok := theme.TokensOf(c)
 
 	isOLED := tok.Mode == theme.AppearanceBlack
 	surface := tok.Surface.Overlay

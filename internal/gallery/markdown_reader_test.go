@@ -106,7 +106,7 @@ func TestMarkdownReaderSectionJump(t *testing.T) {
 			doc := s.documentStateFor(s.Page)
 			firstHeading, headingOK := tt.Find("Section 1")
 			firstBody, bodyOK := tt.Find(strings.Replace(section24Paragraph, "第24节", "第1节", 1))
-			if !headingOK || !bodyOK || firstHeading.H < theme.FontReading || firstBody.H < theme.FontReading {
+			if !headingOK || !bodyOK || firstHeading.H < theme.TokensFor(nil).Typography.ReadingSize || firstBody.H < theme.TokensFor(nil).Typography.ReadingSize {
 				t.Fatal("first section is clipped before navigation")
 			}
 			if tc.outerY != 0 {
@@ -131,7 +131,7 @@ func TestMarkdownReaderSectionJump(t *testing.T) {
 			viewport, visible := tt.Find("document")
 			wantBody := min(firstBody.H, viewport.H-(firstBody.Y-firstHeading.Y))
 			if !visible || !ok || !found || heading.Y+1 < viewport.Y || heading.H+1 < firstHeading.H ||
-				body.Y < heading.Y+heading.H || wantBody < theme.FontReading || body.H+1 < wantBody {
+				body.Y < heading.Y+heading.H || wantBody < theme.TokensFor(nil).Typography.ReadingSize || body.H+1 < wantBody {
 				t.Fatalf("section in %+v: heading=%+v paragraph=%+v, want paragraph height %g", viewport, heading, body, wantBody)
 			}
 			if doc.Scroll.Y != tc.outerY {
@@ -147,7 +147,7 @@ func TestMarkdownReaderSectionJumpBeforeLayout(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 11, d, true) }, 760, 480)
 	tt.Advance(time.Second)
 	body, ok := tt.Find(section24Paragraph)
-	if !ok || body.H < theme.FontReading || d.Reader.Scroll.Y <= 0 {
+	if !ok || body.H < theme.TokensFor(nil).Typography.ReadingSize || d.Reader.Scroll.Y <= 0 {
 		t.Fatalf("jump requested before layout: paragraph=%+v scroll=%g", body, d.Reader.Scroll.Y)
 	}
 }
@@ -177,7 +177,7 @@ func TestMarkdownReaderSectionJumpInterruptAndRepeat(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	body, ok := tt.Find(section24Paragraph)
-	if !ok || body.H < theme.FontReading || reader.Scroll.Y <= interrupted {
+	if !ok || body.H < theme.TokensFor(nil).Typography.ReadingSize || reader.Scroll.Y <= interrupted {
 		t.Fatalf("repeat jump after wheel: paragraph=%+v inner=%g", body, reader.Scroll.Y)
 	}
 	tt.Press(body.X+2, body.Y+4)

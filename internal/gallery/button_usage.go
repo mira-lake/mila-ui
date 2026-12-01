@@ -96,7 +96,7 @@ button.ModeButton(c, &buildMode,
 c.Key("object-actions")
 ` + start + fmt.Sprintf(`
 parts.Popup(func(panel ui.Element) {
-    menu.StyleMenuPanel(c, panel, appearance)
+    menu.StyleMenuPanel(c, panel)
     for i, action := range []struct { label string; run func() }{
         {%q, copyLink}, {%q, rename}, {%q, archive},
     } {
@@ -114,7 +114,7 @@ action, parts := button.SplitButton(c, &exportOpen, %q, %q, button.Options{
 })
 action.OnClick(exportDefault)
 parts.Popup(func(panel ui.Element) {
-    menu.StyleMenuPanel(c, panel, appearance).
+    menu.StyleMenuPanel(c, panel).
         AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
     for i, action := range []struct { label string; run func() }{
         {%q, exportMarkdown}, {%q, exportJSON},

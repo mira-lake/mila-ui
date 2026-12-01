@@ -58,7 +58,7 @@ func (s *State) threadInfoSections() []documentSection {
 								s.ThreadInfoNavigate(item.Code)
 							}
 						})
-						ui.Text(c, threadInfoText(c.Locale(), item.Key)).FontSize(theme.FontBody).MinWidth(0).Grow(1).TextColor(c.Theme().TextMuted)
+						ui.Text(c, threadInfoText(c.Locale(), item.Key)).FontSize(theme.TokensOf(c).Typography.Body).MinWidth(0).Grow(1).TextColor(c.Theme().TextMuted)
 					})
 				}
 			})

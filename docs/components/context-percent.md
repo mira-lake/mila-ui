@@ -18,7 +18,7 @@ c.Key(originalWindowID)
 meter.ContextPercent(c, snapshot)
 
 // Local hierarchy changes size and weight, not meaning or color bands.
-meter.ContextPercent(c, snapshot).FontSize(theme.FontSection).FontWeight(600)
+meter.ContextPercent(c, snapshot).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 
 // Other native indicators can use the same tone, including custom rings.
 tone := meter.ContextPercentColor(c, snapshot)

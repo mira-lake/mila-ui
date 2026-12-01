@@ -198,7 +198,7 @@ func (h *appearanceHost) AdoptAppearance(a *theme.Appearance) { h.Appearance = a
 func TestCopiedAppearance(t *testing.T) {
 	want := theme.AppearanceOptions{
 		Mode: theme.AppearanceDark, HighContrast: true,
-		HighContrastDiff: true, OverlayOpacity: .72,
+		HighContrastDiff: true, PanelMaterial: theme.PanelTranslucent,
 	}
 	host := appearanceHost{theme.NewAppearance(want)}
 	model := struct{ Mode theme.AppearanceMode }{want.Mode}

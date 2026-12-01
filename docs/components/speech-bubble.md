@@ -262,8 +262,7 @@ truncate long labels with a single-line ellipsis on narrow viewports so they
 never overflow the bubble surface, and adapt to Light, Dark, OLED Pure Black,
 `Queued`, `Unframed` and right-to-left layouts. `Options.InlineTagTint` scales
 chip color concentration via `theme.Tint` from `0%` neutral monochrome to
-`100%` vivid semantic tint (unset defaults to `theme.DefaultTagTintPercent`,
-40%). Selection and copy preserve the original `Text` substring for every
+`100%` vivid semantic tint (unset inherits the appearance tint, normally 40%). Selection and copy preserve the original `Text` substring for every
 inline tag.
 
 When `Options.OnInlineTagClick` is non-nil, enabled tags expose native button

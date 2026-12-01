@@ -239,13 +239,13 @@ func TestMarkdownFenceRadiusDefaultsAcrossAppearances(t *testing.T) {
 			c.SetTheme(appearance.Theme)
 			markdownui.MarkdownReader(c, &state, "~~~text\ncode block\n~~~", markdownui.MarkdownReaderOptions{Theme: custom})
 		}, 360, 160)
-		if got := state.Native.Theme.CodeBlockRadius; got != theme.RadiusCard {
-			t.Fatalf("%s unset theme radius=%v, want %v", mode, got, theme.RadiusCard)
+		if got := state.Native.Theme.CodeBlockRadius; got != theme.TokensFor(nil).Radius.Card {
+			t.Fatalf("%s unset theme radius=%v, want %v", mode, got, theme.TokensFor(nil).Radius.Card)
 		}
 		custom = &markdown.Theme{}
 		tt.Frame()
-		if got := state.Native.Theme.CodeBlockRadius; got != theme.RadiusCard {
-			t.Fatalf("%s empty theme radius=%v, want %v", mode, got, theme.RadiusCard)
+		if got := state.Native.Theme.CodeBlockRadius; got != theme.TokensFor(nil).Radius.Card {
+			t.Fatalf("%s empty theme radius=%v, want %v", mode, got, theme.TokensFor(nil).Radius.Card)
 		}
 		custom = &markdown.Theme{CodeBlockRadius: 12}
 		tt.Frame()

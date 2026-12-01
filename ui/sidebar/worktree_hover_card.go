@@ -25,7 +25,6 @@ type WorktreeHoverCardOptions struct {
 	WarmDelay     time.Duration
 	Disabled      bool
 	ReduceMotion  bool
-	Appearance    *theme.Appearance
 	Branch        string
 	SyncSummary   string
 	ChangeSummary string
@@ -57,7 +56,6 @@ func WorktreeHoverCard(c *ui.Context, anchor ui.Element, o WorktreeHoverCardOpti
 		WarmDelay:    resolveSlowWarmDelay(o.WarmDelay),
 		Disabled:     o.Disabled,
 		ReduceMotion: o.ReduceMotion,
-		Appearance:   o.Appearance,
 	}, func() {
 		WorktreeHoverCardContent(c, o)
 	})

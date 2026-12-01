@@ -1,13 +1,13 @@
 package composer
 
 import (
-	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
@@ -74,11 +74,11 @@ func (s *State) insertDraggedFileReferences(
 		}
 		label := strings.TrimSpace(entry.Name)
 		if label == "" {
-			label = filepath.Base(strings.TrimRight(displayPath, "/\\"))
+			label = pathcore.LiteralBase(displayPath)
 		}
 		subtitle := ""
 		if rawPath != "" {
-			if dir := filepath.Dir(strings.TrimRight(rawPath, "/\\")); dir != "" && dir != "." && dir != rawPath {
+			if dir := pathcore.LiteralDir(rawPath); dir != "" && dir != "." && dir != rawPath {
 				subtitle = dir
 			}
 		}

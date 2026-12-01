@@ -2,11 +2,11 @@ package meter
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,7 +38,7 @@ type UsageMeterOptions struct {
 	Layout func(overview, breakdown func())
 }
 
-var defaultUsageAccent = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Accent
+var defaultUsageAccent = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens().Accent
 
 // UsageColor returns a categorical slot from the Light appearance.
 // Use UsageColorFor to resolve the same slot for the current theme.

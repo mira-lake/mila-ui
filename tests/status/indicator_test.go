@@ -262,7 +262,7 @@ func TestStatusIndicatorSemanticMarkerAcrossAppearances(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				var mark ui.Color
 				backdrop := tok.Surface.Canvas
 				if mode == theme.AppearanceBlack {

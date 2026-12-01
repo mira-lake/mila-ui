@@ -556,7 +556,7 @@ func TestActivityTerrainPaletteAcrossAppearances(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			a := theme.NewAppearance(opts)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			s := terrainFixture(t)
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(a.Theme)

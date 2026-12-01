@@ -377,9 +377,9 @@ func chartDataTone(t theme.Tokens, color ui.Color) theme.Tone {
 	// Plot fills share the grid and may overlap. The dark tone keeps those
 	// data washes translucent over the OLED canvas.
 	if mode == theme.AppearanceBlack {
-		mode = theme.AppearanceDark
+		t.Mode = theme.AppearanceDark
 	}
-	return theme.ToneFromSeed(color, mode, t.HighContrast)
+	return t.ToneFromSeed(color)
 }
 
 // chartHeader renders a unified single-row header with title + inline unit on the

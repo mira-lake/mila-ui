@@ -587,7 +587,7 @@ func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
 				// Accent badges follow a live host override as well as explicit seeds.
 				appearance.Theme.Accent = ui.Hex("#a6de90")
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				cases := []struct {
 					label string
 					opts  badge.Options
@@ -595,11 +595,11 @@ func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
 				}{
 					{"Danger", badge.Options{Tone: badge.BadgeDanger}, tok.Status.Danger},
 					{"Brand", badge.Options{Tone: badge.BadgeBrand}, tok.Accent.Brand},
-					{"Accent", badge.Options{Tone: badge.BadgeAccent}, theme.ToneFromSeed(appearance.Theme.Accent, mode, hc)},
+					{"Accent", badge.Options{Tone: badge.BadgeAccent}, theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc}).Tokens().ToneFromSeed(appearance.Theme.Accent)},
 					{"Success", badge.Options{Tone: badge.BadgeSuccess}, tok.Status.Success},
 					{"Warning", badge.Options{Tone: badge.BadgeWarning}, tok.Status.Warning},
 					{"Neutral", badge.Options{Tone: badge.BadgeNeutral}, tok.Status.Neutral},
-					{"Custom", badge.Options{Tone: badge.BadgeWarning, Presence: badge.PresenceError, Color: seed}, theme.ToneFromSeed(seed, mode, hc)},
+					{"Custom", badge.Options{Tone: badge.BadgeWarning, Presence: badge.PresenceError, Color: seed}, theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc}).Tokens().ToneFromSeed(seed)},
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
@@ -669,7 +669,7 @@ func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
 
 func TestBadgeBoxCutoutUsesScopedSurface(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tok := theme.TokensForAppearance(a)
+	tok := a.Tokens()
 	canvas, raised, base := tok.Surface.Canvas, tok.Surface.Raised, tok.Surface.Base
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(a.Theme)

@@ -119,7 +119,7 @@ func TestFloatInputFeedbackColorInOLEDAppearance(t *testing.T) {
 	}
 
 	want := theme.TokensFor(s.Appearance.Theme).Text.Secondary
-	legacy := theme.Colors(s.Dark).Secondary
+	legacy := theme.TokensFor(theme.Theme(s.Dark)).Text.Secondary
 	if want == legacy {
 		t.Fatalf("expected OLED secondary token %v to differ from dark palette secondary %v", want, legacy)
 	}

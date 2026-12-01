@@ -270,7 +270,7 @@ func (tt *inlineToneTable) tone(kind InlineTagKind) theme.Tone {
 		case TagAttachment:
 			base = tt.tok.Accent.Amber
 		}
-		resolved := tt.tok.TintTone(base, tt.tint, theme.DefaultTagTintAmount)
+		resolved := tt.tok.TintTone(base, tt.tint)
 		tt.tones[kind] = resolved
 		tt.ready[kind] = true
 		return resolved

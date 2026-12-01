@@ -150,13 +150,16 @@ func TestToolCallNonFiniteNameWidthAndIconTint(t *testing.T) {
 	}
 
 	light := theme.Theme(false)
-	if got := card.ToolIconTint(light, card.ToolIconThink, float32(math.NaN())); got != (ui.Color{}) {
-		t.Fatalf("ToolIconTint(NaN) = %v, want zero color", got)
-	}
-	if got := card.ToolIconTint(light, card.ToolIconThink, float32(math.Inf(-1))); got != (ui.Color{}) {
-		t.Fatalf("ToolIconTint(-Inf) = %v, want zero color", got)
-	}
-	if got, want := card.ToolIconTint(light, card.ToolIconThink, float32(math.Inf(1))), card.ToolIconColor(light, card.ToolIconThink); got != want {
-		t.Fatalf("ToolIconTint(+Inf) = %v, want %v", got, want)
-	}
+	ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(light)
+		if got := card.ToolIconTint(c, card.ToolIconThink, theme.TintAmount(float32(math.NaN()))); got != theme.TokensOf(c).Text.Tertiary {
+			t.Fatalf("ToolIconTint(NaN) = %v, want zero color", got)
+		}
+		if got := card.ToolIconTint(c, card.ToolIconThink, theme.TintAmount(float32(math.Inf(-1)))); got != theme.TokensOf(c).Text.Tertiary {
+			t.Fatalf("ToolIconTint(-Inf) = %v, want zero color", got)
+		}
+		if got, want := card.ToolIconTint(c, card.ToolIconThink, theme.TintAmount(float32(math.Inf(1)))), card.ToolIconColor(light, card.ToolIconThink); got != want {
+			t.Fatalf("ToolIconTint(+Inf) = %v, want %v", got, want)
+		}
+	}, 40, 40)
 }

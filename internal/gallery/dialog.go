@@ -96,7 +96,7 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 	language := c.Locale()
 	ui.Column(c).MinWidth(0).MaxWidth(480).AlignItems(ui.Center).Gap(12).Children(func() {
 		if !compact {
-			ui.Text(c, dialogCopy(language, "PreviewHint")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
+			ui.Text(c, dialogCopy(language, "PreviewHint")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.55)
 		}
 		ui.Row(c).Children(func() {
 			openBtn := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(func() {
@@ -106,7 +106,7 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 			applyDialogEscapeFocusRing(c, openBtn, &d.OpenEscapeReturn, d.Open)
 		})
 		if d.Confirmed && !compact {
-			ui.Text(c, dialogCopy(language, "Receipt")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted).FontSize(theme.FontCaption)
+			ui.Text(c, dialogCopy(language, "Receipt")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted).FontSize(theme.TokensOf(c).Typography.Caption)
 		}
 	})
 	if !d.Open {
@@ -136,7 +136,7 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 				c.Key(i)
 				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 					ui.Text(c, fmt.Sprintf("%02d · %s", i+1, section)).FontWeight(500)
-					ui.Text(c, paragraph).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					ui.Text(c, paragraph).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				})
 			}
 		case 5:
@@ -172,7 +172,7 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 			d.ChildEscapePending = false
 			d.ChildWasOpen = d.Child
 		default:
-			ui.Text(c, dialogCopy(language, fmt.Sprintf("Body%d", index))).FontSize(theme.FontBody).LineHeight(1.6)
+			ui.Text(c, dialogCopy(language, fmt.Sprintf("Body%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 		}
 	}
 	var actions func()
@@ -256,7 +256,7 @@ func (s *State) dialogSections(index int) []documentSection {
 				}
 				ui.Row(c).Wrap().Gap(12).AlignItems(ui.End).Children(func() {
 					ui.Column(c).Gap(5).MinWidth(0).Children(func() {
-						ui.Text(c, dialogCopy(c.Locale(), "Width")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, dialogCopy(c.Locale(), "Width")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &widthKey, []segmented.SegmentOption{
 							{ID: "360", Label: "360"},
 							{ID: "440", Label: "440"},
@@ -286,7 +286,7 @@ func (s *State) dialogSections(index int) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: dialogCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, dialogCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, dialogCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -301,7 +301,7 @@ func dialogCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.dialogSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

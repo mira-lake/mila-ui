@@ -14,17 +14,17 @@ import (
 )
 
 func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
-	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, OverlayOpacity: .5})
-	bright := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Surface.Canvas
+	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent})
+	bright := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens().Surface.Canvas
 	open, selected := false, true
 	actions := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(a.Theme)
+		theme.Adopt(c, a)
 		ui.Column(c).Fill().Padding(20).Background(bright).Children(func() {
 			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
 				{ID: "current", Label: "Current", Selected: &selected},
 				{ID: "remove", Label: "Remove", Danger: true, Highlight: &menu.MenuHighlight{Background: ui.RGB(255, 0, 0), Text: ui.RGB(0, 255, 0)}},
-			}}}, menu.Options{Label: "Actions", Appearance: a, OnAction: func(string) { actions++ }})
+			}}}, menu.Options{Label: "Actions", OnAction: func(string) { actions++ }})
 		})
 	}, 500, 360)
 	menuClick(t, tt, "Actions")
@@ -41,7 +41,7 @@ func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
 	checkFaces := func(active, idle ui.Rect) {
 		t.Helper()
 		img := tt.Image()
-		edge := theme.TokensForAppearance(a).Border.Strong
+		edge := a.Tokens().Border.Strong
 		if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y)); got != (color.RGBA{edge.R, edge.G, edge.B, 255}) {
 			t.Fatalf("active menu edge = %v", got)
 		}

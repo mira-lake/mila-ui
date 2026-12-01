@@ -68,12 +68,12 @@ func renderDescriptions(c *ui.Context, index int) {
 	}
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(maxWidth).Gap(24).Children(func() {
 		if index == 5 {
-			ui.Text(c, descCopy(c.Locale(), "Connection")).FontSize(theme.FontBody).FontWeight(600)
+			ui.Text(c, descCopy(c.Locale(), "Connection")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 			status := descriptions.DescriptionItem{ID: "status", Label: descCopy(c.Locale(), "Status"), Content: func() {
 				ui.Row(c).Children(func() { tag.Tag(c, descCopy(c.Locale(), "Connected"), tag.Options{Tone: tag.TagSuccess}) })
 			}}
 			descriptions.Descriptions(c, descriptions.Options{Label: descCopy(c.Locale(), "Connection"), Items: []descriptions.DescriptionItem{status, {ID: "endpoint", Label: descCopy(c.Locale(), "Endpoint"), Value: "local-worker"}}})
-			ui.Text(c, descCopy(c.Locale(), "Environment")).FontSize(theme.FontBody).FontWeight(600)
+			ui.Text(c, descCopy(c.Locale(), "Environment")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 		}
 		descriptions.Descriptions(c, descriptionOptions(index, c.Locale()))
 	})
@@ -140,12 +140,12 @@ func (s *State) descriptionsSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: descCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, descCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, descCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: descriptionsIDs[index], Label: descCopy(c.Locale(), "Usage"), Code: descriptionsSource(index, c.Locale()), Preview: func() { renderDescriptions(c, index) }})
 		}},
 		{ID: "contract", Title: descCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, descCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, descCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

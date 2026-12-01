@@ -274,8 +274,8 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 	}
 	tints := []theme.Tint{
 		theme.TintAmount(0),
-		theme.TintAmount(40),
-		theme.TintAmount(100),
+		theme.TintPercent(40),
+		theme.TintPercent(100),
 	}
 
 	for _, mode := range modes {
@@ -289,12 +289,12 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 				{ID: "skill-go", Trigger: composer.TriggerSkill, Category: "skill", Label: "go-engineering", ShortToken: "skills/go-engineering"},
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).FillWidth().FillHeight().Justify(ui.End).Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-						Appearance: app,
-						TagTint:    tint,
-						MaxLines:   3,
+
+						TagTint:  tint,
+						MaxLines: 3,
 						Completion: composer.CompletionOptions{
 							Items: items,
 						},
@@ -313,7 +313,7 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 
 			// Verify hover over the shortened @toolbar.go pill surfaces the full-path tooltip,
 			// and leaving the editor dismisses it cleanly.
-			if tint == theme.TintAmount(40) {
+			if tint == theme.TintPercent(40) {
 				edRect, ok := tt.Find("Message composer")
 				if !ok {
 					t.Fatal("missing editor")

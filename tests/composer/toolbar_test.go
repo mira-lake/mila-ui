@@ -300,11 +300,11 @@ func TestComposerToolbarNarrowViewportAndZeroIdleFrames(t *testing.T) {
 
 	for _, width := range []int{360, 300} {
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(dark.Theme)
+			theme.Adopt(c, dark)
 			ui.Column(c).FillWidth().FillHeight().Padding(8).Justify(ui.End).Children(func() {
 				c.Key("composer")
 				composer.Composer(c, state, composer.Options{
-					Appearance: dark,
+
 					Toolbar: composer.ToolbarOptions{
 						Actions: []composer.ToolbarAction{
 							{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},

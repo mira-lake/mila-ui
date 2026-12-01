@@ -43,14 +43,14 @@ func capacityReadingSampleValue(kind int, d *usageDemo) float64 {
 	return 62
 }
 
-func readingRowLabelFontSize(index int) float32 {
+func readingRowLabelFontSize(index int, typography theme.TypographyTokens) float32 {
 	if capacityReadingIsSlim(index) {
-		return theme.FontCaption
+		return typography.Caption
 	}
-	return theme.FontBody
+	return typography.Body
 }
 
-func readingRowMeasuredLabelWidth(index int, d *usageDemo, locale, fontFamily string, rows []capacityReadingDemoRow) float32 {
+func readingRowMeasuredLabelWidth(index int, d *usageDemo, locale, fontFamily string, typography theme.TypographyTokens, rows []capacityReadingDemoRow) float32 {
 	if capacityReadingBaseKind(index) != 8 {
 		return 0
 	}
@@ -60,7 +60,7 @@ func readingRowMeasuredLabelWidth(index int, d *usageDemo, locale, fontFamily st
 	key := readingLabelMeasureKey{
 		locale:   locale,
 		font:     fontFamily,
-		fontSize: readingRowLabelFontSize(index),
+		fontSize: readingRowLabelFontSize(index, typography),
 		slim:     capacityReadingIsSlim(index),
 	}
 	if d != nil && d.labelMeasureKey == key && d.labelMeasureW > 0 {
@@ -104,7 +104,7 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Archive"), ValueText: "0 / 100 GB", Bar: meter.CapacityBarOptions{Capacity: 100, Size: size}}},
 			capacityReadingDemoRow{row: meter.ReadingRowOptions{Label: usageCopy(locale, "Media"), ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}}},
 		)
-		lw := readingRowMeasuredLabelWidth(index, d, locale, "", rows)
+		lw := readingRowMeasuredLabelWidth(index, d, locale, "", theme.TokensFor(nil).Typography, rows)
 		if lw > 96 {
 			for i := range rows {
 				rows[i].row.LabelWidth = lw
@@ -136,7 +136,7 @@ func renderCapacityReading(c *ui.Context, index int, d *usageDemo, availW float3
 	kind := capacityReadingBaseKind(index)
 	var rowLabelWidth float32
 	if kind == 8 && availW >= readingRowWideThreshold {
-		lw := readingRowMeasuredLabelWidth(index, d, c.Locale(), c.Theme().Font, rows)
+		lw := readingRowMeasuredLabelWidth(index, d, c.Locale(), c.Theme().Font, theme.TokensOf(c).Typography, rows)
 		if lw > 96 {
 			rowLabelWidth = lw
 		}

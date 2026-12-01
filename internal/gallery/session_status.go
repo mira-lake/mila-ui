@@ -66,7 +66,7 @@ func renderSessionStatus(c *ui.Context, d *sessionStatusDemo) {
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
 		status.SessionProgramTag(c, "Codex", d.Unread || tone == status.SessionUnread).Width(54).Shrink(0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, sessionStatusCopy(c.Locale(), "Sample")).FontSize(theme.FontBody).FontWeight(500)
+			ui.Text(c, sessionStatusCopy(c.Locale(), "Sample")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
 			captionTone := tone
 			if tone == status.SessionIdle && d.Unread {
 				captionTone = status.SessionUnread
@@ -75,7 +75,7 @@ func renderSessionStatus(c *ui.Context, d *sessionStatusDemo) {
 			if d.QueuePaused {
 				caption += " · " + sessionStatusCopy(c.Locale(), "QueuePausedShort")
 			}
-			ui.Text(c, caption).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, caption).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		})
 		status.SessionStatusDot(c, status.SessionStatusOptions{
 			Tone:             tone,
@@ -138,7 +138,7 @@ func (s *State) sessionStatusSections() []documentSection {
 					Label: navWorkbenchCopy(locale, "DotSaturationLabel"), Size: button.Small, Block: true,
 				})
 				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: sessionStatusCopy(locale, "Reduced")})
-				ui.Text(c, sessionStatusCopy(locale, "ReadRule")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, sessionStatusCopy(locale, "ReadRule")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			}})
 		}},
 		{ID: "states", Title: sessionStatusCopy(s.locale, "States"), Body: func(c *ui.Context, width float32) {
@@ -150,7 +150,7 @@ func (s *State) sessionStatusSections() []documentSection {
 					cardBG = tok.Surface.Canvas
 				}
 				ui.Column(c).FillWidth().MinWidth(0).MaxWidth(560).Padding(14, 16).Gap(theme.SpaceControl).
-					Radius(theme.RadiusPanel).Background(cardBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
+					Radius(theme.TokensOf(c).Radius.Panel).Background(cardBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
 					for _, tone := range sessionStatusTones {
 						c.Key(tone)
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
@@ -162,14 +162,14 @@ func (s *State) sessionStatusSections() []documentSection {
 								Saturation:       d.saturation(),
 								ReduceMotion:     d.Reduced,
 							}).Margin(3, 0, 0, 0)
-							ui.Text(c, sessionStatusCopy(c.Locale(), string(tone))).FontSize(theme.FontBody).LineHeight(1.5).MinWidth(0).Grow(1)
+							ui.Text(c, sessionStatusCopy(c.Locale(), string(tone))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).MinWidth(0).Grow(1)
 						})
 					}
 				})
 			}})
 		}},
 		{ID: "contract", Title: sessionStatusCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, sessionStatusCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, sessionStatusCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -179,7 +179,7 @@ func sessionStatusCatalogEntry() CatalogEntry {
 		for _, section := range s.sessionStatusSections() {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 				section.Body(c, size.ContentWidth)
 			})
 		}

@@ -104,9 +104,7 @@ type Options struct {
 	Placement                       MenuPlacement
 	Width, MaxHeight                float32
 	Hover                           bool
-	// Appearance supplies menu colors and material only when Appearance.Theme == c.Theme().
-	Appearance *theme.Appearance
-	OnAction   func(string)
+	OnAction                        func(string)
 }
 
 // DropdownMenu composes native MenuBase parts. It returns the actual menu
@@ -210,8 +208,8 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			width = menuPanelWidthWithFloor(c, width, menuCommandMinPanelWidth(rootPrefixWidth, menuHasLeadingSlot(groups)), nested)
 		}
 		maxHeight := menuPopupMaxHeight(c, panel, m.Trigger, button, o.Placement, requestedHeight)
-		appearance := resolveMenuAppearance(c, o.Appearance)
-		appearance.stylePopup(c, panel, width, maxHeight)
+		tok := theme.TokensOf(c)
+		stylePopup(c, &tok, panel, width, maxHeight)
 		if button {
 			attachMenu(panel, m.Trigger, width, o.Placement)
 		}
@@ -222,17 +220,17 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			panel.Padding(0, 6, 6, 6)
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
 				Sticky().Top(0).
-				Background(menuStickySurface(&appearance.tokens)).
+				Background(menuStickySurface(&tok)).
 				Padding(6, 0, 0, 0).
 				Radius(theme.NestedRadius(theme.TokensOf(c).Radius.Panel, theme.BorderWidthBase), theme.NestedRadius(theme.TokensOf(c).Radius.Panel, theme.BorderWidthBase), 0, 0).
 				Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
-						menuIdentityContent(c, &appearance.tokens, *o.HeaderIdentity, 36)
+						menuIdentityContent(c, &tok, *o.HeaderIdentity, 36)
 					})
-					menuSeparator(c, &appearance.tokens)
+					menuSeparator(c, &tok)
 				})
 		} else {
-			menuHeader(c, panel, &appearance.tokens, o.Title, o.Detail, o.HeaderIcon)
+			menuHeader(c, panel, &tok, o.Title, o.Detail, o.HeaderIcon)
 		}
 		rootSubmenu := false
 		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, overlay.SubmenuSource[MenuGroup])
@@ -254,14 +252,14 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 					minFloor = menuCommandMinPanelWidth(prefixWidth, menuHasLeadingSlot(groups))
 				}
 				width := menuPanelWidthWithFloor(c, requested, minFloor, true)
-				appearance.stylePopup(c, panel, width, requestedHeight)
+				stylePopup(c, &tok, panel, width, requestedHeight)
 				attachSubmenu(panel, anchor, width, 0)
 				hover.observePanel(panel)
 				inside = inside || panel.Hovered()
 			}
 			searchQuery := ""
 			if !root && searchPlaceholder != "" {
-				localQuery, focusTarget := renderSubmenuSearchBar(c, panel, anchor, &appearance.tokens, searchPlaceholder)
+				localQuery, focusTarget := renderSubmenuSearchBar(c, panel, anchor, &tok, searchPlaceholder)
 				if focusTarget.Valid() {
 					autoFocusTarget = focusTarget
 				}
@@ -273,7 +271,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				filtered = filterMenuGroups(groups, source, searchQuery)
 				if len(filtered) == 0 {
 					ui.Text(c, i18n.Text(c, "menuNoMatches", nil)).
-						Padding(8, 10).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(appearance.tokens.Text.Muted)
+						Padding(8, 10).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
 					return
 				}
 				leadingSlot = menuHasFilteredLeadingSlot(filtered)
@@ -299,7 +297,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				if entry.KeepOpen || (entry.Checked != nil && entry.Control != MenuControlDefault) {
 					item.KeepOpen()
 				}
-				menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, category, &appearance.tokens)
+				menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, category, &tok)
 				if len(entry.Children) > 0 {
 					if root && item.Highlighted() && !disabled {
 						rootSubmenu = true
@@ -334,10 +332,10 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				}
 				groupBox.Children(func() {
 					if shown {
-						menuSeparator(c, &appearance.tokens)
+						menuSeparator(c, &tok)
 					}
 					shown = true
-					renderMenuGroupHeader(c, m, appearance.tokens, group.Label, group.ActionLabel, group.OnAction)
+					renderMenuGroupHeader(c, m, tok, group.Label, group.ActionLabel, group.OnAction)
 					items()
 				})
 			}
@@ -370,7 +368,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			source = *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
 		}
 		build(groups, panel, m.Trigger, true, "", source)
-		menuFooter(c, &appearance.tokens, m, o.Footer, o.OnAction)
+		menuFooter(c, &tok, m, o.Footer, o.OnAction)
 		if navigate != nil {
 			navigate(panel, rootSubmenu)
 		}
@@ -422,9 +420,9 @@ func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, p
 	return min(requested, maxPanel, avail)
 }
 
-func (a *menuAppearance) stylePopup(c *ui.Context, panel ui.Element, width, height float32) ui.Element {
+func stylePopup(c *ui.Context, tok *theme.Tokens, panel ui.Element, width, height float32) ui.Element {
 	w, h := c.Size()
-	panel = a.stylePanel(c, panel).AttachEdgeMargin(12).MaxHeight(min(height, max(float32(0), h-24)))
+	panel = stylePanel(c, panel, tok).AttachEdgeMargin(12).MaxHeight(min(height, max(float32(0), h-24)))
 	if width > 0 {
 		width = min(width, max(float32(0), w-24))
 		panel.Width(width).MinWidth(min(120, width)).MaxWidth(width)

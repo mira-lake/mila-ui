@@ -266,7 +266,7 @@ persistent session hierarchy with live dynamic creation and removal motion:
   shells]`, `[purple workers]`, and `[running sessions]`) each use a minimum
   `28 DIP` width when shown or reserved, right-aligned with counts above `9`
   capped at `9+`.
-  `BadgeTintIntensity` (zero restores `0.60`) and `MonochromeBadges` scale pill badge
+  `BadgeTint` scales pill badge
   saturation between `0%` monochrome and `100%` vivid without altering semantic
   status dots.
 - **Symmetric dual spotlight shortcuts (`WorkspaceJumpOptions` & `WorkspaceWorktreePeekOptions`)**:
@@ -311,7 +311,7 @@ preview and status-dot legend to organize every orthogonal navigation setting:
 - **Hierarchy & sorting**: `ShowWorktrees`, `HideWorktreeGuides`, and session
   ordering (`recent`, `name`, `status`).
 - **Inline badges & pill tint**: `HideWorkerBadges`, `RuntimeTagMode`, and
-  `BadgeTintIntensity` (zero restores 60%, one gives full tint). Use `MonochromeBadges` for 0%.
+  `BadgeTint` follows the appearance default. Use `theme.TintPercent(0)` for monochrome.
 - **Semantic status dots (independent of pill tint)**:
   `StatusDotSemantics` (`SessionDotFull` vs `SessionDotFocused`) and
   `StatusDotSaturation` (`SessionDotStandard`, `SessionDotSoft`,

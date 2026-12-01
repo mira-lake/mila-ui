@@ -28,7 +28,7 @@ func TestSubNavPillFollowsRealTabBounds(t *testing.T) {
 				{ID: "tools", Label: "Tool integration"},
 			}
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			border := tok.Selection.Border
 			outline := color.RGBA{R: border.R, G: border.G, B: border.B, A: border.A}
 			active := items[0].ID
@@ -349,7 +349,7 @@ func TestSubNavReduceMotionSnapsPillImmediately(t *testing.T) {
 		{ID: "account", Label: "Account"},
 	}
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(appearance)
+	tok := appearance.Tokens()
 	outline := color.RGBA{tok.Selection.Border.R, tok.Selection.Border.G, tok.Selection.Border.B, tok.Selection.Border.A}
 	active := items[0].ID
 	tt := ui.NewTesterWith(func(c *ui.Context) {

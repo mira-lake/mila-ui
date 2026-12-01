@@ -152,7 +152,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				snap := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(app.Theme)
 					ui.Row(c).Fill().Padding(12).Gap(12).Background(tok.Surface.Canvas).Children(func() {

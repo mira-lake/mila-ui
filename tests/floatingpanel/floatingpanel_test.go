@@ -1094,7 +1094,7 @@ func TestAnchoredPanelKeepsTriggerLegibleThroughBackdrop(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			anchorFill := tok.Text.Primary
 			for _, tc := range []struct {
 				name     string
@@ -1107,11 +1107,11 @@ func TestAnchoredPanelKeepsTriggerLegibleThroughBackdrop(t *testing.T) {
 					var state floatingpanel.State
 					var anchor ui.Handle
 					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(app.Theme)
+						theme.Adopt(c, app)
 						ui.Box(c).Fill().Background(tok.Surface.Canvas)
 						ui.Box(c).Absolute().Left(24).Top(24).Size(80, 40).Background(anchorFill).Bind(&anchor)
 						floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
-							Title: "Rename", Backdrop: tc.backdrop, ReduceMotion: true, Appearance: app,
+							Title: "Rename", Backdrop: tc.backdrop, ReduceMotion: true,
 						}, func() { ui.Text(c, "Name") }, nil)
 					}, 520, 340)
 					for _, tc := range []struct {
@@ -1149,13 +1149,12 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 	var stateHC floatingpanel.State
 	stateHC.Open(nil)
 	ttHC := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(hc.Theme)
+		theme.Adopt(c, hc)
 		ui.Box(c).Fill().Background(hc.Theme.Background)
 		floatingpanel.Panel(c, &stateHC, floatingpanel.PanelOptions{
 			Title:        "HC Panel",
 			Backdrop:     floatingpanel.BackdropNone,
 			ReduceMotion: true,
-			Appearance:   hc,
 		}, func() { ui.Text(c, "Body") }, nil)
 	}, 520, 360)
 	dlg, ok := ttHC.AccessByRole(ui.RoleDialog, "HC Panel")
@@ -1177,19 +1176,18 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 			dlg.Bounds.Y, imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)), imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)+1), wantEdge)
 	}
 
-	// Translucent OverlayOpacity values must produce distinct panel pixels.
-	samplePanel := func(opacity float32, backdrop floatingpanel.BackdropStyle) (panelPx, backPx color.RGBA) {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, OverlayOpacity: opacity})
+	// Translucent PanelMaterial values must produce distinct panel pixels.
+	samplePanel := func(material theme.PanelMaterial, backdrop floatingpanel.BackdropStyle) (panelPx, backPx color.RGBA) {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, PanelMaterial: material})
 		var st floatingpanel.State
 		st.Open(nil)
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Box(c).Fill().Background(ui.RGB(210, 120, 40))
 			floatingpanel.Panel(c, &st, floatingpanel.PanelOptions{
 				Title:        "Glass Panel",
 				Backdrop:     backdrop,
 				ReduceMotion: true,
-				Appearance:   app,
 			}, func() { ui.Box(c).Size(120, 60) }, nil)
 		}, 520, 360)
 		p, ok := tt.AccessByRole(ui.RoleDialog, "Glass Panel")
@@ -1199,13 +1197,13 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 		img := tt.Image()
 		return img.RGBAAt(int(p.Bounds.X+p.Bounds.W/2), int(p.Bounds.Y+p.Bounds.H-16)), img.RGBAAt(8, 8)
 	}
-	lowPanel, _ := samplePanel(0.5, floatingpanel.BackdropNone)
-	highPanel, _ := samplePanel(0.9, floatingpanel.BackdropNone)
+	lowPanel, _ := samplePanel(theme.PanelTranslucent, floatingpanel.BackdropNone)
+	highPanel, _ := samplePanel(theme.PanelSolid, floatingpanel.BackdropNone)
 	if lowPanel == highPanel {
-		t.Fatalf("floating panel ignored OverlayOpacity: 0.5=%v 0.9=%v", lowPanel, highPanel)
+		t.Fatalf("floating panel ignored PanelMaterial: theme.PanelTranslucent=%v 0.9=%v", lowPanel, highPanel)
 	}
-	_, blurBack := samplePanel(1.0, floatingpanel.BackdropBlur)
-	_, noneBack := samplePanel(1.0, floatingpanel.BackdropNone)
+	_, blurBack := samplePanel(theme.PanelSolid, floatingpanel.BackdropBlur)
+	_, noneBack := samplePanel(theme.PanelSolid, floatingpanel.BackdropNone)
 	if blurBack == noneBack {
 		t.Fatalf("BackdropBlur did not composite scrim tint over blur: blur=%v none=%v", blurBack, noneBack)
 	}
@@ -1257,16 +1255,16 @@ func TestDraftTokenRejectsAnotherPanelWithSameSourceAndGeneration(t *testing.T) 
 func TestFloatingPanelSemanticFaceAndElevation(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
-			tok := theme.TokensForAppearance(app)
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent})
+			tok := app.Tokens()
 			page := color.RGBA{R: 210, G: 120, B: 40, A: 255}
 			var state floatingpanel.State
 			state.Open(nil)
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Box(c).Fill().Background(ui.RGB(page.R, page.G, page.B))
 				floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
-					Title: "Edit", Backdrop: floatingpanel.BackdropNone, ReduceMotion: true, Appearance: app,
+					Title: "Edit", Backdrop: floatingpanel.BackdropNone, ReduceMotion: true,
 				}, func() { ui.Box(c).Height(80) }, nil)
 			}, 520, 360)
 			tt.SetPreferences(ui.Preferences{ReduceTransparency: true})

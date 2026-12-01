@@ -386,7 +386,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		}
 		return
 	}
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon(), IconColor: prefs.colorForCategory(c.Theme(), head.categoryID()), BusyIconAccent: prefs.busyIconAccentEnabled()}
+	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon(), IconColor: prefs.colorForCategory(c, head.categoryID()), BusyIconAccent: prefs.busyIconAccentEnabled()}
 	if classified {
 		switch head.key {
 		case "callTraceRead":

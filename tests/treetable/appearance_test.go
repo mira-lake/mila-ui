@@ -24,7 +24,7 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%v", options.Mode, options.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(options)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			s := treeState(t)
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)

@@ -42,7 +42,7 @@ func TestReducedTransparencyOverlayFallback(t *testing.T) {
 			app := &theme.Appearance{Theme: native, Overlay: overlay}
 			want := overlay
 			if overlay == (ui.Color{}) {
-				want = theme.OverlaySurfaceColor(native)
+				want = theme.TokensFor(native).Surface.Overlay
 			}
 			want.A = 255
 			ui.NewTesterWith(func(c *ui.Context) {

@@ -1,13 +1,13 @@
 package notificationcenter
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -178,7 +178,7 @@ func renderItemWell(c *ui.Context, tok *theme.Tokens, tone theme.Tone, item Item
 		// Read rows keep the status glyph but use a quieter well.
 		well.Background(tok.Surface.Inset).Border(1, tok.Border.Hairline).Radius(tok.Radius.Control)
 	} else {
-		theme.ApplyToneSurface(well, tone, false).Radius(tok.Radius.Control)
+		theme.TokensOf(c).ApplyToneSurface(well, tone, false).Radius(tok.Radius.Control)
 	}
 	well.Children(func() {
 		ui.Icon(c, glyph).Size(16, 16).TextColor(tone.Mark)

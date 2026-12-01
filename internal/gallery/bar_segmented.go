@@ -284,9 +284,9 @@ func renderBarSegmented(c *ui.Context, index int, d *barSegmentedDemo, compact b
 			GapX(theme.SpaceControl).GapY(theme.SpaceTight).
 			Children(func() {
 				ui.Column(c).MinWidth(0).Shrink(1).Gap(theme.SpaceMicro).Children(func() {
-					theme.TypeSubheading.Apply(ui.Text(c, barSegmentedCopy(locale, "Heading"))).
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, barSegmentedCopy(locale, "Heading")), theme.TextSubheading).
 						TextColor(tok.Text.Primary).MinWidth(0)
-					theme.TypeCaption.Apply(ui.Text(c, barSegmentedCopy(locale, subtitleKey))).
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, barSegmentedCopy(locale, subtitleKey)), theme.TextCaption).
 						TextColor(tok.Text.Muted).MinWidth(0)
 				})
 				c.Key("range-wrap")
@@ -314,8 +314,8 @@ func renderBarSegmented(c *ui.Context, index int, d *barSegmentedDemo, compact b
 					Tempo:        motion.NumericMetric,
 					ReduceMotion: reduced,
 				})
-				theme.TypeTitle.Apply(metricEl).TextColor(tok.Text.Primary)
-				theme.TypeLabel.Apply(ui.Text(c, "Tokens")).TextColor(tok.Text.Tertiary)
+				theme.TokensOf(c).Typography.Apply(metricEl, theme.TextTitle).TextColor(tok.Text.Primary)
+				theme.TokensOf(c).Typography.Apply(ui.Text(c, "Tokens"), theme.TextLabel).TextColor(tok.Text.Tertiary)
 			})
 
 		// Reserve plot slot above the series list, then build the series list
@@ -334,7 +334,7 @@ func renderBarSegmented(c *ui.Context, index int, d *barSegmentedDemo, compact b
 					Disabled(disabled).
 					FillWidth().MinWidth(0).
 					Padding(theme.SpaceMicro, theme.SpaceTight).
-					Radius(theme.RadiusControl).
+					Radius(theme.TokensOf(c).Radius.Control).
 					AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.SpaceInline)
 				tok.ConfigureFocusRing(row, false)
 				if !disabled {
@@ -376,14 +376,14 @@ func renderBarSegmented(c *ui.Context, index int, d *barSegmentedDemo, compact b
 						} else {
 							dot.Border(1.5, tok.Border.Control)
 						}
-						lbl := theme.TypeLabel.Apply(ui.Text(c, item.label)).SingleLine().MinWidth(0)
+						lbl := theme.TokensOf(c).Typography.Apply(ui.Text(c, item.label), theme.TextLabel).SingleLine().MinWidth(0)
 						if item.active {
 							lbl.TextColor(tok.Text.Primary)
 						} else {
 							lbl.TextColor(tok.Text.Muted).Strikethrough()
 						}
 					})
-					val := theme.TypeLabel.Apply(ui.Text(c, item.value)).FontFeatures("tnum").SingleLine().Shrink(0)
+					val := theme.TokensOf(c).Typography.Apply(ui.Text(c, item.value), theme.TextLabel).FontFeatures("tnum").SingleLine().Shrink(0)
 					if item.active {
 						val.FontWeight(500).TextColor(tok.Text.Secondary)
 					} else {
@@ -485,7 +485,7 @@ func (s *State) barSegmentedSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, barSegmentedCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, barSegmentedCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

@@ -38,7 +38,7 @@ func threadInfoTimestamp(c *ui.Context, d *threadInfoModel, minutes int) {
 // Measure before constructing the list so every timestamp shares one right edge.
 func threadInfoTimestampWidth(c *ui.Context, d *threadInfoModel, minutes int) float32 {
 	value := timer.FormatRelativeTime(d.Now.Add(-time.Duration(minutes)*time.Minute), d.Now, c.Locale())
-	width, _ := c.MeasureText(0, ui.Span{Text: value, Font: c.Theme().Font, Size: theme.FontCaption, Weight: 500, Features: "tnum"})
+	width, _ := c.MeasureText(0, ui.Span{Text: value, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Caption, Weight: 500, Features: "tnum"})
 	return float32(math.Ceil(float64(width))) + 2*threadInfoRelativeTimeInset
 }
 

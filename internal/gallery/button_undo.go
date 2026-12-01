@@ -92,7 +92,7 @@ func renderUndoButton(c *ui.Context, id string, d *buttonExample, active bool) {
 	tok := theme.TokensFor(c.Theme())
 	rowBg, rowBorder := undoRowFace(tok)
 	row := ui.Row(c).FillWidth().MaxWidth(480).AlignItems(ui.Center).Padding(0, 8, 0, 14).Gap(12).
-		Background(rowBg).Border(theme.BorderWidthBase, rowBorder).Radius(theme.RadiusCard)
+		Background(rowBg).Border(theme.BorderWidthBase, rowBorder).Radius(theme.TokensOf(c).Radius.Card)
 	row.Children(func() {
 		ui.Text(c, galleryText(c.Locale(), "undoSample")).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 		draw().AlignSelf(ui.Center)
@@ -134,7 +134,7 @@ func (s *State) undoButtonSections(id string) []documentSection {
 			d := buttonExampleState(&s.ButtonFamily.Examples, id)
 			code := ""
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "undoDescription")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, galleryText(c.Locale(), "undoDescription")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				code = d.undoCode(id, c.Locale())
 			}
 			s.documentExample(c, documentExampleOptions{ID: id, Label: galleryText(c.Locale(), "undo"+kind+"Title"), Code: code,
@@ -164,16 +164,16 @@ func (s *State) undoButtonSections(id string) []documentSection {
 					case button.UndoFailed:
 						message = "undoFailed"
 					}
-					ui.Text(c, galleryText(c.Locale(), message)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					ui.Text(c, galleryText(c.Locale(), message)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				},
 			})
 		}},
 		{ID: "contract", Title: galleryText(s.locale, "buttonSections60"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, galleryText(c.Locale(), "undoContract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, galleryText(c.Locale(), "undoContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 			ui.Text(c, "UndoButton(c, state, label, UndoButtonOptions) → ui.Element").Font("monospace").FontSize(13).Selectable()
-			ui.Text(c, galleryText(c.Locale(), "undoAPI")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, galleryText(c.Locale(), "undoAPI")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -223,7 +223,7 @@ if tok.HighContrast {
     rowBorder = tok.Border.Base
 }
 row := ui.Row(c).FillWidth().MaxWidth(480).AlignItems(ui.Center).Padding(0, 8, 0, 14).Gap(12).
-    Background(rowBg).Border(theme.BorderWidthBase, rowBorder).Radius(theme.RadiusCard)
+    Background(rowBg).Border(theme.BorderWidthBase, rowBorder).Radius(theme.TokensOf(c).Radius.Card)
 row.Children(func() {
 ` + fmt.Sprintf("ui.Text(c, %q).Grow(1).MinWidth(0).SingleLine().Ellipsis(\"…\")\n", galleryText(language, "undoSample")) + code + fmt.Sprintf(`
 })

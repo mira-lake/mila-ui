@@ -100,7 +100,7 @@ func TestLeadingCommandHighlightAndHintSources(t *testing.T) {
 	})
 	f.state.ReplaceDraft("/REPORT data")
 	tok := theme.TokensFor(theme.Theme(false))
-	commandInk := tok.TintTone(tok.Accent.Teal, theme.Tint{}, theme.DefaultTagTintAmount).Text
+	commandInk := tok.TintTone(tok.Accent.Teal, theme.Tint{}).Text
 	editorHasCommandInk := func() bool {
 		t.Helper()
 		r, ok := tt.Find("Message composer")

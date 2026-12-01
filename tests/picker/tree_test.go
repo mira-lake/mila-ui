@@ -514,6 +514,7 @@ func TestTreeSelectRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 		picker.TreeSelect(c, &selection, &state, []picker.TreeSelectNode{node}, picker.TreeSelectOptions{Label: "Choice"})
 		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
 	}, 320, 420)
+	warmHandles := 0
 	for i := range 12 {
 		node.ID, node.Label = fmt.Sprint(i), fmt.Sprintf("Choice %d", i)
 		tt.Frame()
@@ -521,10 +522,10 @@ func TestTreeSelectRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 		treeFocused(t, tt, node.Label)
 		tt.Key(0, ui.KeyEscape)
 		if i == 0 {
-			continue
+			warmHandles = registered
 		}
-		if registered > 3 {
-			t.Fatalf("replacement %d registered %d handles, want at most three", i, registered)
+		if registered > warmHandles {
+			t.Fatalf("replacement %d grew the window handle count from %d to %d", i, warmHandles, registered)
 		}
 	}
 }

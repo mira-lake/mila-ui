@@ -60,7 +60,6 @@ type GoalOptions struct {
 	Rounds           string
 	Usage            string
 	BudgetRatio      float64
-	Appearance       *theme.Appearance
 	ReduceMotion     bool
 	OnPause          func()
 	OnResume         func()
@@ -82,7 +81,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		return ui.Element{}
 	}
 
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	goalLabel := i18n.Text(c, "composerGoalLabel", nil)
 	statusText := goalStatusLabel(c, o.Status)
 	tone := goalStatusTone(tok, o.Status)
@@ -167,11 +166,10 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 
 	c.Key("goal-popover")
 	panel := surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
-		Placement:  surface.PopoverAboveEnd,
-		Width:      panelWidth,
-		MaxHeight:  380,
-		NoPadding:  true,
-		Appearance: o.Appearance,
+		Placement: surface.PopoverAboveEnd,
+		Width:     panelWidth,
+		MaxHeight: 380,
+		NoPadding: true,
 	}, func() {
 		root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).
 			Focusable().TabStop(false).FocusRing(false).AutoFocus()

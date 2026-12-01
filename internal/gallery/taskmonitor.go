@@ -133,13 +133,13 @@ func defaultMonitorTasks(language string) []taskmonitor.Task {
 	}
 }
 
-func (d *taskMonitorDemo) options(language string, appearance *theme.Appearance) taskmonitor.Options {
+func (d *taskMonitorDemo) options(language string) taskmonitor.Options {
 	d.init(language)
 	return taskmonitor.Options{
 		Tasks:         d.tasks,
 		HideWhenEmpty: d.hideWhenEmpty,
 		Flat:          d.flat,
-		Appearance:    appearance,
+
 		OnOpen: func(id string) {
 			d.lastAction = galleryText(language, "taskMonitorFeedbackOpen", map[string]any{"id": id})
 		},
@@ -243,7 +243,7 @@ func (s *State) taskMonitorSections() []documentSection {
 		Title: galleryText(s.locale, "taskMonitorExample"),
 		Body: func(c *ui.Context, width float32) {
 			d.init(c.Locale())
-			opts := d.options(c.Locale(), s.Appearance)
+			opts := d.options(c.Locale())
 			narrow := width > 0 && width < 680
 			s.documentExample(c, documentExampleOptions{
 				ID:    "task-monitor-dual",
@@ -253,15 +253,15 @@ func (s *State) taskMonitorSections() []documentSection {
 					render := func() {
 						// Left: Composer top bar ghost trigger + upward popover
 						ui.Column(c).Grow(1).MinWidth(0).MinHeight(260).Padding(16).Gap(8).
-							Radius(theme.RadiusPanel).Background(c.Theme().Text.Alpha(.025)).
+							Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Text.Alpha(.025)).
 							Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
-							ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageTitle")).FontSize(theme.FontBody).FontWeight(600)
-							ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageBody")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+							ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageBody")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 							ui.Box(c).Grow(1).MinHeight(120)
 							ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
 								Padding(6, 10).Radius(c.Theme().Radius).
 								Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.5)).Children(func() {
-								ui.Text(c, galleryText(c.Locale(), "taskMonitorBarLabel")).FontSize(theme.FontCaption).
+								ui.Text(c, galleryText(c.Locale(), "taskMonitorBarLabel")).FontSize(theme.TokensOf(c).Typography.Caption).
 									TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 								c.Key("tm-popover")
 								taskmonitor.Popover(c, &d.popover, opts)
@@ -271,7 +271,7 @@ func (s *State) taskMonitorSections() []documentSection {
 						// (collapsed -> compact bounded scroll -> natural full expansion with overflow scroll).
 						tok := theme.TokensFor(c.Theme())
 						sidebar := ui.Column(c).MinWidth(0).Height(560).Padding(10).Gap(8).
-							Radius(theme.RadiusPanel).Background(tok.Surface.Canvas).
+							Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Canvas).
 							Border(1, tok.Border.Subtle).Clip()
 						if narrow {
 							sidebar.FillWidth()
@@ -280,16 +280,16 @@ func (s *State) taskMonitorSections() []documentSection {
 						}
 						sidebar.Children(func() {
 							ui.Text(c, galleryText(c.Locale(), "taskMonitorSidebarStageTitle")).
-								FontSize(theme.FontCaption).FontWeight(500).TextColor(tok.Text.Muted).
+								FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).
 								Padding(0, 4).Shrink(0)
 							c.Key("tm-panel")
 							taskmonitor.Panel(c, &d.panel, opts)
 							ui.Box(c).Grow(1).MinHeight(0)
 							ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 10).
-								Radius(theme.RadiusControl).Background(tok.Surface.Subtle).
+								Radius(theme.TokensOf(c).Radius.Control).Background(tok.Surface.Subtle).
 								Border(1, tok.Border.Hairline).Children(func() {
 								ui.Text(c, galleryText(c.Locale(), "taskMonitorSidebarFooter")).
-									FontSize(theme.FontCaption).TextColor(tok.Text.Muted).
+									FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).
 									MinWidth(0).Grow(1)
 							})
 						})
@@ -329,7 +329,7 @@ func (s *State) taskMonitorSections() []documentSection {
 					if msg == "" {
 						msg = galleryText(c.Locale(), "taskMonitorFeedbackIdle")
 					}
-					ui.Text(c, msg).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				},
 			})
 		},

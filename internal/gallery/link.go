@@ -50,7 +50,7 @@ func linkDemoOptions(index int, d *linkDemo) link.Options {
 func renderLink(c *ui.Context, index int, d *linkDemo) {
 	o := linkDemoOptions(index, d)
 	if index == 1 {
-		ui.RichText(c).FillWidth().MinWidth(0).FontSize(theme.FontBody).LineHeight(1.7).Children(func() {
+		ui.RichText(c).FillWidth().MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7).Children(func() {
 			ui.Text(c, linkCopy(c.Locale(), "Before"))
 			c.Key("destination")
 			link.Link(c, linkCopy(c.Locale(), "InlineLabel"), repositoryURL, o)
@@ -71,7 +71,7 @@ func linkCode(index int, d *linkDemo, language string) string {
 		options += "}"
 		var b strings.Builder
 		if index == 1 {
-			fmt.Fprintf(&b, "ui.RichText(c).FontSize(theme.FontBody).LineHeight(1.7).Children(func() {\n    ui.Text(c, %q)\n    c.Key(\"destination\")\n    link.Link(c, %q, %q, %s)\n    ui.Text(c, %q)\n})", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, linkCopy(language, "After"))
+			fmt.Fprintf(&b, "ui.RichText(c).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7).Children(func() {\n    ui.Text(c, %q)\n    c.Key(\"destination\")\n    link.Link(c, %q, %q, %s)\n    ui.Text(c, %q)\n})", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, linkCopy(language, "After"))
 		} else {
 			fmt.Fprintf(&b, "c.Key(\"destination\")\nlink.Link(c, %q, %q, %s)", linkCopy(language, "Label"), repositoryURL, options)
 		}
@@ -98,7 +98,7 @@ func (s *State) linkSections(index int) []documentSection {
 			})
 		}})
 	}}, {ID: "contract", Title: linkCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, linkCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, linkCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func linkCatalogEntry(index int, id string) CatalogEntry {
@@ -108,7 +108,7 @@ func linkCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.linkSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

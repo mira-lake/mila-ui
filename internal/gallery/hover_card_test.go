@@ -146,7 +146,6 @@ func TestCopiedHoverCardSnippet%d(t *testing.T) {
 		Icon                                  *ui.SVG
 	}
 	var scope hovercard.Scope
-	var app *theme.Appearance
 	selected := ""
 	openFile := func(string) {}
 	items := []demoItem{{ID: "a", Title: "router.go", Subtitle: "internal/http/router.go", Summary: "Read-only preview", Updated: "2m ago"}}

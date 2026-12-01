@@ -6,12 +6,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// DefaultTagTintPercent is the restrained default semantic color concentration
+// DefaultTintPercent is the restrained default semantic color concentration
 // percentage (40%) for inline tags, composer references and compact chips.
-const DefaultTagTintPercent float32 = 40
+const DefaultTintPercent float32 = 40
 
-// DefaultTagTintAmount is DefaultTagTintPercent expressed as a normalized ratio in [0, 1].
-const DefaultTagTintAmount float32 = DefaultTagTintPercent / 100
+// DefaultTintAmount is DefaultTintPercent expressed as a normalized ratio in [0, 1].
+const DefaultTintAmount float32 = DefaultTintPercent / 100
 
 // Tint represents an optional semantic color concentration in [0, 1]
 // (corresponding to 0% neutral monochrome through 100% full semantic saturation).
@@ -69,11 +69,11 @@ func (t Tint) Percent(defaultAmount float32) float32 {
 }
 
 // TintTone scales a semantic Tone from tok.Status.Neutral (at 0) toward base
-// (at 1) using the resolved concentration. When tint is unset, defaultAmount
+// (at 1) using the resolved concentration. When tint is unset, the appearance default
 // is used. In AppearanceBlack (OLED), resting Surface stays pure black while
 // interactive surfaces, borders, text and marks scale smoothly.
-func (tok Tokens) TintTone(base Tone, tint Tint, defaultAmount float32) Tone {
-	amount := tint.Amount(defaultAmount)
+func (tok Tokens) TintTone(base Tone, tint Tint) Tone {
+	amount := tint.Amount(tok.DefaultTint.Amount(DefaultTintAmount))
 	neutral := tok.Status.Neutral
 	if amount <= 0 {
 		if tok.Mode == AppearanceBlack {
@@ -130,8 +130,8 @@ func (tone *Tone) fitSolidInk() {
 
 // TintColor scales a semantic foreground or icon color from neutral (at 0)
 // toward base (at 1) using the resolved concentration.
-func (tok Tokens) TintColor(base, neutral ui.Color, tint Tint, defaultAmount float32) ui.Color {
-	amount := tint.Amount(defaultAmount)
+func (tok Tokens) TintColor(base, neutral ui.Color, tint Tint) ui.Color {
+	amount := tint.Amount(tok.DefaultTint.Amount(DefaultTintAmount))
 	if amount <= 0 {
 		return neutral
 	}

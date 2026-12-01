@@ -1,7 +1,6 @@
 package notification
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"slices"
 	"time"
@@ -9,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -43,11 +43,6 @@ type NotificationInsets struct {
 type NotificationViewportOptions struct {
 	Stack     NotificationStackMode
 	Placement NotificationPlacement
-	// Appearance supplies the adopted tokens when its Theme matches the window's
-	// theme pointer. An appearance with a nil Theme supplies only Overlay. A nil
-	// Appearance or one from another theme uses the current window tokens.
-	// OLED Black card surfaces always stay opaque black.
-	Appearance *theme.Appearance
 	// Margin adds positive physical-edge offsets to the default 16 DIP card margin.
 	// Zero and negative values add no offset; available width and height shrink accordingly.
 	Margin NotificationInsets
@@ -146,7 +141,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 					ExitDuration: overlay.ExitDuration, ExitEase: ui.EaseIn, Exit: &exit,
 				})
 			}
-			tok := notificationTokens(c, o.Appearance)
+			tok := theme.TokensOf(c)
 			renderExpandedCard := func(toast ui.Toast) {
 				clock, _ := toast.Data.(*notificationClock)
 				if clock != nil && !clock.active {
@@ -178,22 +173,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 			})
 		})
 	}
-	return collapsibleNotificationViewport(c, s, bottom, margin, o.Appearance)
-}
-
-func notificationTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	host := c.Theme()
-	if appearance != nil {
-		switch overlay.MatchTheme(host, appearance.Theme) {
-		case overlay.WindowTheme:
-			return theme.TokensForAppearance(appearance)
-		case overlay.MaterialOnly:
-			tok := theme.TokensOf(c)
-			tok.Surface.Overlay = appearance.Overlay
-			return tok
-		}
-	}
-	return theme.TokensOf(c)
+	return collapsibleNotificationViewport(c, s, bottom, margin)
 }
 
 type stackMaterialPalette struct {
@@ -219,7 +199,7 @@ func allowStackMaterialTransition(box ui.Element, tok *theme.Tokens, now time.Ti
 	return s.changedAt != now
 }
 
-func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margin NotificationInsets, appearance *theme.Appearance) ui.Element {
+func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margin NotificationInsets) ui.Element {
 	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		bindViewportOwner(c, viewport, s)
 		justify := ui.Start
@@ -268,7 +248,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 			}
 			_ = box.Hovered()
 			n := len(active)
-			tok := notificationTokens(c, appearance)
+			tok := theme.TokensOf(c)
 			interpolateMaterial := allowStackMaterialTransition(box, &tok, c.Now())
 			peekSpace := float32(n-1) * collapsiblePeekStep
 			if expanded {

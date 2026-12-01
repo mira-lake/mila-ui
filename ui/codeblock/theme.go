@@ -191,7 +191,7 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 			base.FocusRingWidth, base.FocusRingOffset = parent.FocusRingWidth, parent.FocusRingOffset
 			s.local.Overlay = other.Overlay
 		} else {
-			s.local.Overlay = theme.OverlaySurfaceColor(parent)
+			s.local.Overlay = theme.TokensFor(parent).Surface.Overlay
 		}
 		preset := options.LightPreset
 		if dark {
@@ -229,7 +229,7 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 		if outer != nil {
 			s.local.Overlay = outer.Overlay
 		} else {
-			s.local.Overlay = theme.OverlaySurfaceColor(parent)
+			s.local.Overlay = theme.TokensFor(parent).Surface.Overlay
 		}
 	}
 	s.local.Editor = s.theme

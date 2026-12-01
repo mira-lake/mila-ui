@@ -22,7 +22,7 @@ func TestOpaqueFadeMatchesAlphaMaskThroughReversal(t *testing.T) {
 		for mode := range images {
 			appearance := theme.NewAppearance(options)
 			palette := appearance.Theme
-			bg := theme.TokensForAppearance(appearance).Surface.Base
+			bg := appearance.Tokens().Surface.Base
 			open := false
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(palette)

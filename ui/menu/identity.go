@@ -48,7 +48,7 @@ func menuIdentityContent(c *ui.Context, tok *theme.Tokens, identity MenuIdentity
 }
 
 func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdentity, o Options, open bool) {
-	tok := resolveMenuAppearance(c, o.Appearance).tokens
+	tok := theme.TokensOf(c)
 	face := o.Trigger.Style
 	face.Variant, face.IconOnly = button.Neutral, false
 	button.StyleButton(c, trigger, face).Label(o.Label).Description(identity.Name+" · "+identity.Detail).

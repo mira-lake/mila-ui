@@ -99,7 +99,7 @@ func TestManualDirectoryScrollSuppressesRevealAfterIdle(t *testing.T) {
 }
 
 func directoryRowVisible(tt *ui.Tester, row ui.AccessInfo) bool {
-	dir, ok := tt.AccessByRole(ui.RoleNavigation, "Contents")
+	dir, ok := tt.AccessByRole(ui.RoleNavigation, "")
 	return ok && !row.Offscreen && row.Bounds.H == 28 && row.Bounds.Y >= dir.Bounds.Y &&
 		row.Bounds.Y+row.Bounds.H <= dir.Bounds.Y+dir.Bounds.H
 }
@@ -206,5 +206,18 @@ func TestReducingMotionDuringKeyboardRevealKeepsFocusTarget(t *testing.T) {
 	label := items[len(items)-1].Label
 	if !tt.Focused(label) || !directoryRowVisible(tt, directoryButton(t, tt, label)) || tt.FramePending() {
 		t.Fatal("reducing motion lost the keyboard reveal target")
+	}
+}
+
+func TestDefaultLandmarkFollowsLocale(t *testing.T) {
+	var state tableofcontents.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		tableofcontents.Navigation(c, &state, chapters("Section"), tableofcontents.Reading{}, tableofcontents.Options{})
+	}, 240, 220)
+	for locale, label := range map[string]string{"en": "Contents", "zh-Hans": "目录"} {
+		tt.SetLocale(locale)
+		if _, ok := tt.AccessByRole(ui.RoleNavigation, label); !ok {
+			t.Errorf("missing %s navigation landmark %q", locale, label)
+		}
 	}
 }

@@ -124,7 +124,7 @@ func TestRecorderNarrowGeometryAndInvalidSamples(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					ui.Row(c).FillWidth().Padding(10).Children(func() {
 						recorder.Recorder(c, recorder.Options{
-							Phase: recorder.Recording, Appearance: appearance, ReduceMotion: true,
+							Phase: recorder.Recording, ReduceMotion: true,
 							Width: float32(math.NaN()), Elapsed: -time.Second,
 							Samples:  []float32{-5, float32(math.NaN()), float32(math.Inf(1)), 4},
 							OnCancel: func() {}, OnConfirm: func() {},
@@ -966,10 +966,10 @@ func TestOLEDRecorderCapsuleHasBlackFaceAndNoShadow(t *testing.T) {
 	for _, highContrast := range []bool{false, true} {
 		t.Run(fmt.Sprintf("high-contrast=%v", highContrast), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			backdrop := ui.Hex("#c0c0c0")
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Row(c).Fill().Background(backdrop).Center().Children(func() {
 					recorder.Recorder(c, recorder.Options{
 						Phase: recorder.Recording, Appearance: recorder.Soft, ReduceMotion: true,
@@ -1089,7 +1089,7 @@ func TestRecorderIdleMountHasNoFirstFrameOpacityFlash(t *testing.T) {
 				ui.Row(c).Fill().Background(c.Theme().Background).Padding(20).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 					c.Key("idle-slide")
 					recorder.Recorder(c, recorder.Options{
-						Phase: recorder.Idle, Appearance: appearance, Size: recorder.SizeSmall,
+						Phase: recorder.Idle, Size: recorder.SizeSmall,
 						Expansion: recorder.SlideLeft,
 						OnStart:   func() {},
 					})
@@ -1481,7 +1481,7 @@ func TestRecorderProcessingShimmerShortCJKAndRTL(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Row(c).Fill().Direction(tc.dir).Background(app.Theme.Background).Center().Children(func() {
 					recorder.Recorder(c, recorder.Options{
 						Phase:     recorder.Processing,

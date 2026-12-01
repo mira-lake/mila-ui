@@ -168,7 +168,7 @@ func renderBadgeCount(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme, s
 	muted := t.TextMuted
 	ui.Column(c).MinWidth(0).Gap(16).Children(func() {
 		if !compact {
-			ui.Text(c, badgeCopy(locale, "CornerHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, badgeCopy(locale, "CornerHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		}
 		ui.Row(c).Wrap().Gap(22).Padding(6, 4).AlignItems(ui.Center).Children(func() {
 			c.Key("single")
@@ -201,10 +201,10 @@ func renderBadgeCount(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme, s
 				badgeActionBtn(c, "+", badgeCopy(locale, "Increase"), button.Neutral, d.Disabled, nil, func() { d.LiveCount++ })
 				badgeActionBtn(c, badgeCopy(locale, "JumpOverflow"), "", button.Quiet, d.Disabled, nil, func() { d.LiveCount = 108 })
 				ui.Text(c, badgeCopy(locale, "LiveCountLabel", map[string]any{"count": d.LiveCount})).
-					FontSize(theme.FontCaption).TextColor(muted)
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted)
 			})
 
-			ui.Text(c, badgeCopy(locale, "InlineHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, badgeCopy(locale, "InlineHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				c.Key("pill-new")
 				badge.Badge(c, badge.Options{Text: badgeCopy(locale, "InlineRelease"), Tone: badge.BadgeAccent, Size: d.sizeOpt(), Disabled: d.Disabled})
@@ -212,7 +212,7 @@ func renderBadgeCount(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme, s
 				badge.Badge(c, badge.Options{Text: "v0.10.0", Tone: badge.BadgeBrand, Size: d.sizeOpt(), Disabled: d.Disabled})
 				c.Key("pill-queue")
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 10).Radius(6).Background(t.SurfaceHover.Alpha(.5)).Border(1, t.Border).Children(func() {
-					ui.Text(c, badgeCopy(locale, "InlineQueue")).FontSize(theme.FontCaption)
+					ui.Text(c, badgeCopy(locale, "InlineQueue")).FontSize(theme.TokensOf(c).Typography.Caption)
 					badge.Badge(c, badge.Options{Count: d.LiveCount, Tone: badge.BadgeNeutral, Size: badge.BadgeSmall, Disabled: d.Disabled, ReduceMotion: d.Reduced})
 				})
 			})
@@ -224,7 +224,7 @@ func renderBadgeDot(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme, sur
 	muted := t.TextMuted
 	ui.Column(c).MinWidth(0).Gap(16).Children(func() {
 		if !compact {
-			ui.Text(c, badgeCopy(locale, "DotCornerHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, badgeCopy(locale, "DotCornerHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		}
 		ui.Row(c).Wrap().Gap(22).Padding(6, 4).AlignItems(ui.Center).Children(func() {
 			c.Key("bell-dot")
@@ -258,7 +258,7 @@ func renderBadgeDot(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme, sur
 				badgeActionBtn(c, btnLabel, "", button.Quiet, d.Disabled, nil, func() { d.DotUnread = !d.DotUnread })
 			})
 
-			ui.Text(c, badgeCopy(locale, "DotInlineHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, badgeCopy(locale, "DotInlineHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 			ui.Row(c).Wrap().Gap(18).AlignItems(ui.Center).Children(func() {
 				badge.StatusBadge(c, badgeCopy(locale, "StatusGateway"), badge.Options{Presence: badge.PresenceOnline, Disabled: d.Disabled})
 				badge.StatusBadge(c, badgeCopy(locale, "StatusSync"), badge.Options{Presence: badge.PresenceBusy, Disabled: d.Disabled})
@@ -272,7 +272,7 @@ func renderBadgeVisibility(c *ui.Context, d *badgeDemo, locale string, t *ui.The
 	muted := t.TextMuted
 	ui.Column(c).MinWidth(0).Gap(16).Children(func() {
 		if !compact {
-			ui.Text(c, badgeCopy(locale, "VisSwitchHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, badgeCopy(locale, "VisSwitchHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		}
 		ui.Row(c).Wrap().Gap(20).Padding(6, 4).AlignItems(ui.Center).Children(func() {
 			c.Key("vis-mail")
@@ -294,7 +294,7 @@ func renderBadgeVisibility(c *ui.Context, d *badgeDemo, locale string, t *ui.The
 		})
 
 		if !compact {
-			ui.Text(c, badgeCopy(locale, "VisZeroHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, badgeCopy(locale, "VisZeroHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 			ui.Row(c).Wrap().Gap(18).Padding(6, 4).AlignItems(ui.Center).Children(func() {
 				c.Key("zero-mail")
 				badgeIconTile(c, icons.Inbox(), badgeCopy(locale, "MailBatch"), surfaceCutout, badge.Options{
@@ -320,7 +320,7 @@ func renderBadgeVisibility(c *ui.Context, d *badgeDemo, locale string, t *ui.The
 					Disabled: d.Disabled,
 				})
 			})
-			ui.Text(c, badgeCopy(locale, "VisNote")).FontSize(theme.FontCaption).TextColor(muted).LineHeight(1.5)
+			ui.Text(c, badgeCopy(locale, "VisNote")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).LineHeight(1.5)
 		}
 	})
 }
@@ -329,7 +329,7 @@ func renderBadgeColor(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme, s
 	muted := t.TextMuted
 	ui.Column(c).MinWidth(0).Gap(16).Children(func() {
 		if !compact {
-			ui.Text(c, badgeCopy(locale, "ColorCustomHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, badgeCopy(locale, "ColorCustomHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		}
 		customItems := []struct {
 			key   string
@@ -358,7 +358,7 @@ func renderBadgeColor(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme, s
 		})
 
 		if !compact {
-			ui.Text(c, badgeCopy(locale, "ColorToneHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, badgeCopy(locale, "ColorToneHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 			tones := []struct {
 				key   string
 				label string
@@ -377,7 +377,7 @@ func renderBadgeColor(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme, s
 					c.Key(entry.key)
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(5, 10).Radius(6).
 						Background(t.SurfaceHover.Alpha(.45)).Border(1, t.Border).Children(func() {
-						ui.Text(c, entry.label).FontSize(theme.FontCaption)
+						ui.Text(c, entry.label).FontSize(theme.TokensOf(c).Typography.Caption)
 						badge.Badge(c, badge.Options{Count: entry.count, Tone: entry.tone, Size: badge.BadgeSmall, Disabled: d.Disabled})
 					})
 				}
@@ -410,7 +410,7 @@ func renderBadgePresence(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme
 
 	cardCutout := t.Background
 	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
-		ui.Text(c, badgeCopy(locale, "PresenceNodesHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+		ui.Text(c, badgeCopy(locale, "PresenceNodesHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Gap(10).Radius(8).
 			Background(cardCutout).Border(1, t.Border).Children(func() {
 			nodes := []struct {
@@ -438,8 +438,8 @@ func renderBadgePresence(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme
 						ReduceMotion: d.Reduced,
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, node.name).FontSize(theme.FontBody).FontWeight(500).SingleLine()
-						ui.Text(c, node.detail).FontSize(theme.FontCaption).TextColor(muted).SingleLine().Ellipsis("…")
+						ui.Text(c, node.name).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).SingleLine()
+						ui.Text(c, node.detail).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).SingleLine().Ellipsis("…")
 					})
 				})
 			}
@@ -461,7 +461,7 @@ func renderBadgePresence(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme
 			badgeActionBtn(c, badgeCopy(locale, "ToggleGateway"), "", button.Quiet, d.Disabled, nil, func() { d.GatewayError = !d.GatewayError })
 		})
 
-		ui.Text(c, badgeCopy(locale, "PresenceUsersHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+		ui.Text(c, badgeCopy(locale, "PresenceUsersHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		ui.Column(c).FillWidth().MaxWidth(320).MinWidth(0).Padding(10, 12).Gap(12).Radius(8).
 			Background(cardCutout).Border(1, t.Border).Children(func() {
 			users := []struct {
@@ -486,8 +486,8 @@ func renderBadgePresence(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme
 						ReduceMotion: d.Reduced,
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, user.name).FontSize(theme.FontBody).FontWeight(500).SingleLine()
-						ui.Text(c, presenceSubtitle(locale, user.presence)).FontSize(theme.FontCaption).TextColor(muted).SingleLine()
+						ui.Text(c, user.name).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).SingleLine()
+						ui.Text(c, presenceSubtitle(locale, user.presence)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).SingleLine()
 					})
 				})
 			}
@@ -540,7 +540,7 @@ func renderBadgeNavigation(c *ui.Context, d *badgeDemo, locale string, t *ui.The
 	}
 
 	ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
-		ui.Text(c, badgeCopy(locale, "NavMenuBarHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+		ui.Text(c, badgeCopy(locale, "NavMenuBarHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		menus := []menubar.MenuBarMenu{
 			{
 				ID:    "mail",
@@ -627,7 +627,7 @@ func renderBadgeNavigation(c *ui.Context, d *badgeDemo, locale string, t *ui.The
 			},
 		})
 
-		ui.Text(c, badgeCopy(locale, "NavSidebarHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+		ui.Text(c, badgeCopy(locale, "NavSidebarHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		ui.Row(c).Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
 			ui.Box(c).Width(248).Height(156).Radius(8).Background(t.Background).Border(1, t.Border).Clip().Children(func() {
 				sidebar.Sidebar(c, sidebarNodes, sidebar.Options{
@@ -651,13 +651,13 @@ func renderBadgeNavigation(c *ui.Context, d *badgeDemo, locale string, t *ui.The
 					})
 					badgeActionBtn(c, "+", badgeCopy(locale, "Increase"), button.Neutral, d.Disabled, nil, func() { d.InboxUnread++ })
 					ui.Text(c, badgeCopy(locale, "LiveCountLabel", map[string]any{"count": d.InboxUnread})).
-						FontSize(theme.FontCaption).TextColor(muted)
+						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted)
 				})
 				note := badgeCopy(locale, "NavNoEvent")
 				if d.LastNav != "" {
 					note = badgeCopy(locale, "NavLastEvent", map[string]any{"event": d.LastNav})
 				}
-				ui.Text(c, note).FontSize(theme.FontCaption).TextColor(muted).LineHeight(1.5)
+				ui.Text(c, note).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).LineHeight(1.5)
 			})
 		})
 	})
@@ -768,7 +768,7 @@ func (s *State) badgeSections(index int) []documentSection {
 			ID:    "contract",
 			Title: badgeCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, badgeCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, badgeCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -794,7 +794,7 @@ func badgeCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.badgeSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

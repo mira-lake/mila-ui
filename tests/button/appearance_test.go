@@ -15,7 +15,7 @@ func TestPrimaryButtonTextContrastAcrossPointerStates(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)
 					ui.Column(c).Fill().Padding(20).Children(func() {
@@ -49,7 +49,7 @@ func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
 		for _, variant := range []button.Variant{button.Neutral, button.Quiet} {
 			t.Run(fmt.Sprintf("highContrast=%t/variant=%d", highContrast, variant), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)
 					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
@@ -103,7 +103,7 @@ func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
 		for _, variant := range []button.Variant{button.Neutral, button.Quiet} {
 			t.Run(fmt.Sprintf("styled=%t/variant=%d", styled, variant), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				clicks := 0
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)

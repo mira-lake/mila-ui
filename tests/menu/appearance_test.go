@@ -34,6 +34,7 @@ func (h *appearanceHost) openMenu(t *testing.T, form string) *ui.Tester {
 		{ID: "remove", Label: "Remove", Danger: true, HoldDuration: time.Second, Invoke: invoke},
 	}}}
 	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, h.supplied)
 		c.SetTheme(h.window)
 		ui.Column(c).Fill().Padding(20).Background(ui.RGB(172, 117, 95)).Children(func() {
 			switch form {
@@ -41,16 +42,16 @@ func (h *appearanceHost) openMenu(t *testing.T, form string) *ui.Tester {
 				m := ui.MenuBase(c, &open)
 				m.Trigger.Label("Actions").Size(100, 32)
 				m.Popup(func(panel ui.Element) {
-					menu.StyleMenuPanel(c, panel, h.supplied).Label("Actions")
+					menu.StyleMenuPanel(c, panel).Label("Actions")
 					m.Item().Label("More").Height(36)
 				})
 			case "DropdownMenu":
-				menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Actions", Appearance: h.supplied, OnAction: invoke})
+				menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Actions", OnAction: invoke})
 			case "ContextMenu":
 				target := ui.Box(c).Size(100, 32).Focusable()
-				menu.ContextMenu(c, target, &open, groups, menu.ContextMenuOptions{Label: "Actions", Appearance: h.supplied, OnAction: invoke})
+				menu.ContextMenu(c, target, &open, groups, menu.ContextMenuOptions{Label: "Actions", OnAction: invoke})
 			case "ActionMenu":
-				menu.ActionMenu(c, &state, menu.ActionMenuOptions{TriggerLabel: "Actions", ObjectID: "record", Actions: actions, Appearance: h.supplied}, ui.Element{})
+				menu.ActionMenu(c, &state, menu.ActionMenuOptions{TriggerLabel: "Actions", ObjectID: "record", Actions: actions}, ui.Element{})
 			}
 		})
 	}, 680, 240)
@@ -100,7 +101,7 @@ func checkMenuPanels(t *testing.T, tt *ui.Tester, count int, tok theme.Tokens) {
 		if tok.Mode == theme.AppearanceBlack {
 			spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
 			face, border = tok.Surface.Canvas, spec.MidBorder
-			check(int(r.X+theme.RadiusPanel+1), bottom-1, "corner bracket", spec.Bracket)
+			check(int(r.X+theme.TokensFor(nil).Radius.Panel+1), bottom-1, "corner bracket", spec.Bracket)
 		}
 		check(x, bottom-4, "face", face)
 		check(x, bottom-1, "border", theme.Composite(border, ui.RGB(face.R, face.G, face.B)))
@@ -114,12 +115,12 @@ func TestMenuWindowAppearance(t *testing.T) {
 	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
 	for _, mode := range modes {
 		window := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		matched := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, OverlayOpacity: .5})
-		matched.Overlay = ui.RGB(51, 97, 130).Alpha(matched.Options.OverlayOpacity)
+		matched := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
+		matched.Overlay = ui.RGB(51, 97, 130).Alpha(float32(matched.Overlay.A) / 255)
 		var foreign []*theme.Appearance
 		for _, other := range modes {
 			if other != mode {
-				foreign = append(foreign, theme.NewAppearance(theme.AppearanceOptions{Mode: other, HighContrast: true, OverlayOpacity: .5}))
+				foreign = append(foreign, theme.NewAppearance(theme.AppearanceOptions{Mode: other, HighContrast: true, PanelMaterial: theme.PanelTranslucent}))
 			}
 		}
 		// A value-equal copy of the native theme still belongs to a different window.
@@ -143,7 +144,7 @@ func TestMenuWindowAppearance(t *testing.T) {
 					x, y := int(r.X+r.W/2), int(r.Y+r.H)-4
 					face := tt.Image().RGBAAt(x, y)
 					tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
-					checkMenuPanels(t, tt, panels, theme.TokensForAppearance(matched))
+					checkMenuPanels(t, tt, panels, matched.Tokens())
 					if opaque := tt.Image().RGBAAt(x, y); (face == opaque) != (mode == theme.AppearanceBlack) {
 						t.Errorf("face with and without reduced transparency: %v, %v", opaque, face)
 					}

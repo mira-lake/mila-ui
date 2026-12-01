@@ -24,7 +24,7 @@ func TestColorPickerGalleryInteractionAndEvidence(t *testing.T) {
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(app.Theme)
 						ui.Column(c).Fill().Padding(20).Background(c.Theme().Background).Children(func() {
-							renderColorPicker(c, &d, app)
+							renderColorPicker(c, &d)
 						})
 					}, width, 540)
 					tt.SetLocale(language)

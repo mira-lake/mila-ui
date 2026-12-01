@@ -54,13 +54,13 @@ func (d *notificationCenterDemo) renderHeader(c *ui.Context, onAction func(strin
 	if d.center.UnreadCount() == 1 {
 		summary = ncText(c, "SummaryOne")
 	}
-	palette := theme.Colors(c.Theme().Dark)
+	palette := theme.TokensOf(c)
 
 	ui.Row(c).FillWidth().Padding(12, 16).AlignItems(ui.Center).Gap(12).
 		Radius(10).Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.65)).Children(func() {
 		ui.Box(c).Size(32, 32).Radius(8).Shrink(0).Center().
 			Background(c.Theme().Background).Border(1, c.Theme().Border.Alpha(.5)).AccessHidden(true).Children(func() {
-			ui.Icon(c, icons.Inbox()).Size(16, 16).TextColor(palette.Secondary)
+			ui.Icon(c, icons.Inbox()).Size(16, 16).TextColor(palette.Text.Secondary)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, ncText(c, "Workspace")).FontSize(14).FontWeight(600).SingleLine()
@@ -100,12 +100,12 @@ func (d *notificationCenterDemo) renderHeader(c *ui.Context, onAction func(strin
 }
 
 func (d *notificationCenterDemo) render(c *ui.Context) {
-	palette := theme.Colors(c.Theme().Dark)
+	palette := theme.TokensOf(c)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		d.renderHeader(c, func(id string) { d.selected = id; d.center.Open = false })
 
 		ui.Column(c).FillWidth().MinHeight(124).Padding(16, 18).Gap(8).
-			Background(palette.Inset).Border(1, c.Theme().Border.Alpha(.6)).Radius(10).Children(func() {
+			Background(palette.Surface.Inset).Border(1, c.Theme().Border.Alpha(.6)).Radius(10).Children(func() {
 			found := false
 			for _, item := range d.items {
 				if item.ID == d.selected {
@@ -115,13 +115,13 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 						if glyph == nil {
 							glyph = icons.Bell()
 						}
-						ui.Icon(c, glyph).Size(16, 16).TextColor(palette.Secondary)
+						ui.Icon(c, glyph).Size(16, 16).TextColor(palette.Text.Secondary)
 						ui.Text(c, item.Title).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
 						if item.Time != "" {
 							ui.Text(c, item.Time).FontSize(12).TextColor(c.Theme().TextMuted).Shrink(0)
 						}
 					})
-					ui.Text(c, item.Detail).FontSize(13).LineHeight(1.6).TextColor(palette.Secondary).Selectable()
+					ui.Text(c, item.Detail).FontSize(13).LineHeight(1.6).TextColor(palette.Text.Secondary).Selectable()
 				}
 			}
 			if !found {

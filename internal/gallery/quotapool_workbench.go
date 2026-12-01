@@ -42,7 +42,7 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 		ui.Row(c).FillWidth().Height(196).Radius(10).Clip().
 			Background(t.Background).Border(1, t.Border.Alpha(0.65)).
 			Children(func() {
-				railBg := theme.PaletteFor(t).Inset
+				railBg := theme.TokensOf(c).Surface.Inset
 				ui.Column(c).Width(48).FillHeight().Shrink(0).Padding(8, 0).AlignItems(ui.Center).
 					Background(railBg).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.55)).
 					Children(func() {
@@ -59,14 +59,14 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 						ui.Icon(c, icons.Settings()).Size(15, 15).TextColor(t.TextMuted).AccessHidden(true)
 					})
 				ui.Column(c).Grow(1).FillHeight().Padding(14).Gap(6).Children(func() {
-					ui.Text(c, quotaPoolCopy(locale, "WorkbenchSettingsTitle")).FontSize(theme.FontBody).FontWeight(600)
-					ui.Text(c, quotaPoolCopy(locale, "WorkbenchSettingsDesc")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, quotaPoolCopy(locale, "WorkbenchSettingsTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+					ui.Text(c, quotaPoolCopy(locale, "WorkbenchSettingsDesc")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 				})
 			})
 		return
 	}
 
-	railBg := theme.PaletteFor(t).Inset
+	railBg := theme.TokensOf(c).Surface.Inset
 	quietIcon := button.Style{Variant: button.Quiet, Size: button.Small}
 
 	displayModified := 0
@@ -155,7 +155,7 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 
 						renderQuotaPoolRailHint(c, &d.Rail)
 						if d.LastFooterFeedback != "" {
-							ui.Text(c, d.LastFooterFeedback).FontSize(theme.FontCaption).TextColor(t.TextMuted).Role(ui.RoleStatus)
+							ui.Text(c, d.LastFooterFeedback).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).Role(ui.RoleStatus)
 						}
 
 						// Section 1: Display & interaction.
@@ -301,13 +301,13 @@ func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, h
 
 							sc.Block(c.Key("row-providers"), settings.BlockOptions{}, func() {
 								ui.Column(c).FillWidth().Gap(8).Children(func() {
-									ui.Text(c, quotaPoolCopy(locale, "FieldVisibleProviders")).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted)
+									ui.Text(c, quotaPoolCopy(locale, "FieldVisibleProviders")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(t.TextMuted)
 									ui.Row(c).FillWidth().Wrap().Gap(14).AlignItems(ui.Center).Children(func() {
 										providerSwitch := func(key, title string, ptr *bool) {
 											c.Key("prov-" + key)
 											ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 												toggle.Switch(c, ptr, toggle.SwitchOptions{Label: title})
-												ui.Text(c, title).FontSize(theme.FontCaption)
+												ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Caption)
 											})
 										}
 										providerSwitch("agy", "Antigravity", &d.ShowAGY)

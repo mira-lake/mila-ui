@@ -569,7 +569,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 	return func(c *ui.Context, ctx composer.ExecutionLevelContext) {
 		t := c.Theme()
 		if len(ctx.Levels) == 0 {
-			ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(theme.RadiusCard).
+			ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(theme.TokensOf(c).Radius.Card).
 				AlignItems(ui.Center).Justify(ui.Center).
 				Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
 				Children(func() {
@@ -1052,7 +1052,7 @@ func (s *State) composerToolbarSections() []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				code = composerToolbarUsageSnippet()
 				ui.Text(c, composerToolbarCopy(locale, "Description")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    composerToolbarID,
@@ -1065,7 +1065,7 @@ func (s *State) composerToolbarSections() []documentSection {
 					c.Key("toolbar-width")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, composerCopy(locale, "WidthLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
 							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
 							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
@@ -1078,7 +1078,7 @@ func (s *State) composerToolbarSections() []documentSection {
 				},
 				Feedback: func() {
 					ui.Text(c, d.feedback(c.Locale())).
-						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				},
 			})
 		},
@@ -1088,7 +1088,7 @@ func (s *State) composerToolbarSections() []documentSection {
 		ID:    "contract",
 		Title: composerToolbarCopy(s.locale, "ContractTitle"),
 		Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerToolbarCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, composerToolbarCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		},
 	})
 
@@ -1115,7 +1115,7 @@ func composerToolbarCatalogEntry() CatalogEntry {
 			for _, section := range s.composerToolbarSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

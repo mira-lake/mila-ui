@@ -75,7 +75,7 @@ func renderFoundationSections(c *ui.Context, sections []documentSection, width f
 	for _, section := range sections {
 		c.Key(section.ID)
 		ui.Column(c).FillWidth().Gap(uitheme.SpaceControl).Children(func() {
-			uitheme.TypeSection.Apply(ui.Text(c, section.Title))
+			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, section.Title), uitheme.TextSection)
 			section.Body(c, width)
 		})
 	}

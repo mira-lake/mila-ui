@@ -142,7 +142,7 @@ to the 12px indentation and emphasize the active document's directory.
 
 `FileTree-01` shows closed, open and ignored folders and representative files
 with a `0%`–`100%` `theme.Tint` concentration slider (5% steps, default `40%`,
-matching `theme.DefaultTagTintPercent`). File icons match the base name of a
+matching `theme.DefaultTintPercent`). File icons match the base name of a
 filename or path case insensitively, with support for both slash styles. Exact
 names such as `go.mod`, `go.sum`, `go.work`, `.gitignore`, `.gitattributes`,
 `Dockerfile` and `Makefile` take precedence over extensions.
@@ -171,12 +171,9 @@ Unknown types use the generic file glyph, and plain-text/unknown files remain
 neutral across all tint concentrations. `FileNode.Icon` overrides the default.
 `Options.IconTint` scales semantic icon saturation from `0%` neutral monochrome
 to `100%` vivid semantic tint (`theme.TintPercent` / `theme.TintAmount`), with
-the zero value defaulting to `40%` (`theme.DefaultTagTintPercent`).
-`MonochromeIcons` overrides `IconTint` to `0%`, and `Ignored` nodes always
-remain `0%` monochrome. Consumers can call
-`icons.DrawFileTypeTinted(c, name, size, tint)` and
-`icons.DrawFolderTinted(c, open, size, tint)` (or the legacy boolean helpers
-`icons.DrawFileType` and `icons.DrawFolder`) from
+the zero value inheriting the appearance default (40% when unset). Ignored nodes remain monochrome. Consumers can call
+`icons.DrawFileType(c, name, size, tint)` and
+`icons.DrawFolder(c, open, size, tint)` from
 `github.com/mira-lake/mila-ui/ui/icons`. Closed folders render the clean
 single-outline `Folder()` silhouette without an interior bar; expanded folders
 render a tilted wide-opening outline for clear open/closed contrast at 14–16

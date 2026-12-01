@@ -18,9 +18,9 @@ func TestDetailCardOLEDCornerBracketsAndFloatingSurface(t *testing.T) {
 	for _, hc := range []bool{false, true} {
 		t.Run(fmt.Sprintf("oled/hc=%t", hc), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-			host := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Surface.Base
+			host := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 
 			var bounds ui.Rect
 			tt := ui.NewTester(func(c *ui.Context) {

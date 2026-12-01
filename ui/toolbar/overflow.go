@@ -178,7 +178,7 @@ func measureOverflowPanelWidth(c *ui.Context, layout toolbarLayout, o Options) f
 			} else if leadSlot {
 				rowW += theme.IconDefault + theme.SpaceInline
 			}
-			lw, _ := c.MeasureText(0, ui.Span{Text: it.Label, Font: t.Font, Size: tok.Typography.Body, Weight: 500})
+			lw, _ := c.MeasureText(0, ui.Span{Text: it.Label, Font: t.Font, Size: o.FontSize, Weight: 500})
 			textColW := float32(math.Ceil(float64(lw))) + 4
 			if it.Description != "" {
 				dw, _ := c.MeasureText(0, ui.Span{Text: it.Description, Font: t.Font, Size: tok.Typography.Caption})
@@ -222,11 +222,7 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, layout toolbarLayout,
 		moreLabel = i18n.Text(c, "toolbarMore", nil)
 	}
 	m := overflowMenu{options: o, available: guard}
-	if a := o.Appearance; a != nil && a.Theme == c.Theme() {
-		m.tokens = theme.TokensForAppearance(a)
-	} else {
-		m.tokens = theme.TokensOf(c)
-	}
+	m.tokens = theme.TokensOf(c)
 	return parts.Popup(func(panel ui.Element) {
 		panelW := measureOverflowPanelWidth(c, layout, o)
 		panel.AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
@@ -289,7 +285,7 @@ func (m *overflowMenu) stylePanel(c *ui.Context, panel ui.Element, width, minWid
 	if maxH <= 0 {
 		maxH = 360
 	}
-	return menu.StyleMenuPanel(c, panel, m.options.Appearance).AttachEdgeMargin(12).
+	return menu.StyleMenuPanel(c, panel).FontSize(m.options.FontSize).AttachEdgeMargin(12).
 		MaxHeight(min(maxH, max(0, h-24))).Width(width).MinWidth(min(minWidth, width)).MaxWidth(width)
 }
 
@@ -350,12 +346,12 @@ func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options) (wid
 			width = max(width, 28+measure(g.Label, t.Font, tok.Typography.Caption))
 		}
 		for _, e := range g.Items {
-			textW := measure(e.Label, t.Font, tok.Typography.Body) + 4
+			textW := measure(e.Label, t.Font, o.FontSize) + 4
 			if e.Prefix != "" {
 				textW += prefixW + theme.SpaceInline
 			}
 			if e.InlineDescription && e.Description != "" {
-				textW += measure("  "+e.Description, t.Font, tok.Typography.Body)
+				textW += measure("  "+e.Description, t.Font, o.FontSize)
 			} else if e.Description != "" {
 				textW = max(textW, min(210, measure(e.Description, t.Font, tok.Typography.Caption)))
 			}

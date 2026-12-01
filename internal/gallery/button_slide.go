@@ -158,7 +158,7 @@ func renderSlideConfirmVariants(c *ui.Context, d *slideConfirmDemo) {
 	muted := c.Theme().TextMuted
 	ui.Column(c).AlignSelf(ui.Center).Width(336).MaxWidthPercent(100).MinWidth(0).AlignItems(ui.Start).Gap(16).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
-			ui.Text(c, slideConfirmCopy(locale, "PrimaryCaption")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, slideConfirmCopy(locale, "PrimaryCaption")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 			c.Key("slide-primary")
 			button.SlideConfirm(c, &d.PrimaryConfirmed, slideConfirmCopy(locale, "PrimaryLabel"), button.SlideConfirmOptions{
 				Variant:        button.SlidePrimary,
@@ -172,7 +172,7 @@ func renderSlideConfirmVariants(c *ui.Context, d *slideConfirmDemo) {
 			})
 		})
 		ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
-			ui.Text(c, slideConfirmCopy(locale, "NeutralCaption")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, slideConfirmCopy(locale, "NeutralCaption")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 			c.Key("slide-neutral")
 			button.SlideConfirm(c, &d.NeutralConfirmed, slideConfirmCopy(locale, "NeutralLabel"), button.SlideConfirmOptions{
 				Variant:        button.SlideNeutral,
@@ -210,7 +210,7 @@ func (s *State) slideConfirmSections() []documentSection {
 				locale := c.Locale()
 				if !s.Browser.ModuleStageOnly {
 					ui.Text(c, slideConfirmCopy(locale, "Description")).
-						FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				}
 				s.documentExample(c, documentExampleOptions{
 					ID:    slideConfirmID,
@@ -242,7 +242,7 @@ func (s *State) slideConfirmSections() []documentSection {
 						case d.Confirmed:
 							msg = slideConfirmCopy(locale, "DoneFeedback", map[string]any{"count": d.Count})
 						}
-						ui.Text(c, msg).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).
+						ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).
 							LineHeight(1.6).Role(ui.RoleStatus)
 					},
 				})
@@ -255,7 +255,7 @@ func (s *State) slideConfirmSections() []documentSection {
 				locale := c.Locale()
 				if !s.Browser.ModuleStageOnly {
 					ui.Text(c, slideConfirmCopy(locale, "VariantsDescription")).
-						FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				}
 				s.documentExample(c, documentExampleOptions{
 					ID:    "slide-confirm-variants",
@@ -298,7 +298,7 @@ button.SlideConfirm(c, &sealed, %q, button.SlideConfirmOptions{
 			ID:    "slide-confirm-contract",
 			Title: slideConfirmCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, slideConfirmCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, slideConfirmCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 		{
@@ -307,7 +307,7 @@ button.SlideConfirm(c, &sealed, %q, button.SlideConfirmOptions{
 			Body: func(c *ui.Context, width float32) {
 				ui.Text(c, "SlideConfirm(c, confirmed *bool, label string, SlideConfirmOptions) → ui.Element").
 					Font("monospace").FontSize(13).Selectable()
-				ui.Text(c, slideConfirmCopy(c.Locale(), "API")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, slideConfirmCopy(c.Locale(), "API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -332,7 +332,7 @@ func slideConfirmCatalogEntry() CatalogEntry {
 			for _, section := range s.slideConfirmSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

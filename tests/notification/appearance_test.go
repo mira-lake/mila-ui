@@ -12,14 +12,16 @@ import (
 )
 
 type appearanceView struct {
-	host     *ui.Theme
-	viewport notification.NotificationViewportOptions
+	appearance *theme.Appearance
+	host       *ui.Theme
+	viewport   notification.NotificationViewportOptions
 }
 
 func newAppearanceTester(view func() appearanceView, tones ...notification.Tone) *ui.Tester {
 	var state notification.State
 	return ui.NewTester(func(c *ui.Context) {
 		v := view()
+		theme.Adopt(c, v.appearance)
 		c.SetTheme(v.host)
 		ui.Box(c).Fill().Background(ui.RGB(120, 160, 200))
 		for _, tone := range tones {
@@ -57,7 +59,7 @@ func TestNotificationIgnoresForeignAppearance(t *testing.T) {
 		} {
 			t.Run(name+"/"+string(tc.host)+"-with-"+string(tc.foreign), func(t *testing.T) {
 				host := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.host})
-				foreign := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.foreign, OverlayOpacity: .5, HighContrast: true})
+				foreign := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.foreign, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
 				v := appearanceView{host: host.Theme, viewport: notification.NotificationViewportOptions{Stack: stack}}
 				tt := newAppearanceTester(func() appearanceView { return v }, notification.NotificationPlain, notification.NotificationWarning, tc.tone)
 				tt.Advance(time.Second)
@@ -65,7 +67,7 @@ func TestNotificationIgnoresForeignAppearance(t *testing.T) {
 				img := tt.Image()
 				assertNotificationPixel(t, img, int(r.X+r.W/2), int(r.Y)+5, theme.TokensFor(host.Theme).Surface.Overlay, "window surface")
 				want := bytes.Clone(img.Pix)
-				v.viewport.Appearance = foreign
+				v.appearance = foreign
 				tt.Frame()
 				tt.Advance(time.Second)
 				if !bytes.Equal(tt.Image().Pix, want) {
@@ -100,8 +102,8 @@ func TestNotificationOverlayTint(t *testing.T) {
 		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 			t.Run(name+"/"+string(mode), func(t *testing.T) {
 				host := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-				v := appearanceView{host: host.Theme, viewport: notification.NotificationViewportOptions{
-					Stack: stack, Appearance: &theme.Appearance{Overlay: tint},
+				v := appearanceView{host: host.Theme, appearance: &theme.Appearance{Theme: host.Theme, Overlay: tint}, viewport: notification.NotificationViewportOptions{
+					Stack: stack,
 				}}
 				tt := newAppearanceTester(func() appearanceView { return v }, notification.NotificationSuccess)
 				tt.Advance(time.Second)
@@ -123,10 +125,10 @@ func TestNotificationAdoptedAppearance(t *testing.T) {
 	for name, stack := range appearanceStacks {
 		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 			t.Run(name+"/"+string(mode), func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5, HighContrast: true})
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
 				// A host can customize its scrollbar without changing its contrast preference.
 				app.Theme.Scrollbar = ui.RGB(110, 120, 130)
-				v := appearanceView{host: app.Theme, viewport: notification.NotificationViewportOptions{Stack: stack, Appearance: app}}
+				v := appearanceView{host: app.Theme, appearance: app, viewport: notification.NotificationViewportOptions{Stack: stack}}
 				tt := newAppearanceTester(func() appearanceView { return v }, notification.NotificationInfo)
 				tt.Advance(time.Second)
 				r := notificationBounds(t, tt)
@@ -134,13 +136,13 @@ func TestNotificationAdoptedAppearance(t *testing.T) {
 				img := tt.Image()
 				glass := img.RGBAAt(x, y+5)
 				adopted := bytes.Clone(img.Pix)
-				v.viewport.Appearance = nil
+				v.appearance = nil
 				tt.Frame()
 				window := theme.TokensFor(app.Theme)
 				img = tt.Image()
 				assertNotificationPixel(t, img, x, y+5, window.Surface.Overlay, "window surface")
 				assertNotificationPixel(t, img, x, y, theme.Composite(window.Border.Floating, window.Surface.Overlay), "window perimeter")
-				v.viewport.Appearance = app
+				v.appearance = app
 				tt.Frame()
 				if !bytes.Equal(tt.Image().Pix, adopted) {
 					t.Fatal("adopting an appearance on the same window did not restore its material immediately")
@@ -153,7 +155,7 @@ func TestNotificationAdoptedAppearance(t *testing.T) {
 				face := app.Overlay
 				face.A = 255
 				assertNotificationPixel(t, img, x, y+5, face, "opaque fallback")
-				edge := theme.TokensForAppearance(app).Border.Strong
+				edge := app.Tokens().Border.Strong
 				assertNotificationPixel(t, img, x, y, theme.Composite(edge, face), "high-contrast perimeter")
 			})
 		}
@@ -196,7 +198,7 @@ func TestNotificationEquivalentThemeKeepsFoldAnimation(t *testing.T) {
 				app = theme.NewAppearance(options)
 			}
 			return appearanceView{host: app.Theme, viewport: notification.NotificationViewportOptions{
-				Stack: notification.NotificationStackCollapsible, Appearance: app,
+				Stack: notification.NotificationStackCollapsible,
 			}}
 		}, notification.NotificationInfo, notification.NotificationWarning)
 		tt.Advance(time.Second)

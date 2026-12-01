@@ -239,7 +239,7 @@ func TestFilterControlAndValidationColors(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			a := theme.NewAppearance(o)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			var state filter.State
 			values := []filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"missing"}}}
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -273,5 +273,15 @@ func TestFilterControlAndValidationColors(t *testing.T) {
 				t.Fatal("removing the invalid condition did not update the host")
 			}
 		})
+	}
+}
+
+func TestDefaultFilterLabelsFollowLocale(t *testing.T) {
+	var state filter.State
+	tt := ui.NewTester(func(c *ui.Context) { filter.Editor(c, &state, nil, fields(), filter.Options{}) }, 640, 160)
+	for _, v := range []struct{ locale, group, add string }{{"en", "Active filters", "Add filter"}, {"zh-Hans", "当前筛选", "添加筛选"}} {
+		tt.SetLocale(v.locale)
+		access(t, tt, ui.RoleGroup, v.group)
+		access(t, tt, ui.RoleButton, v.add)
 	}
 }

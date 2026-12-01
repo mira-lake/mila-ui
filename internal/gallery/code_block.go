@@ -151,7 +151,7 @@ func renderCodeBlock(c *ui.Context, index int, d *codeBlockDemo) {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			for _, style := range codeBlockComparisonStyles {
 				ui.Column(c.Key(style.ID)).FillWidth().Gap(8).Children(func() {
-					ui.Text(c, style.Label).FontSize(theme.FontBody).FontWeight(500)
+					ui.Text(c, style.Label).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
 					o.Style = codeblock.CodeStyle(style.ID)
 					codeblock.CodeBlock(c.Key("reader"), d.comparisonReader(style.ID), codeBlockSamples[d.Language], o)
 				})
@@ -288,12 +288,12 @@ func (s *State) codeBlockSections(index int) []documentSection {
 		}
 		if index == 4 && d.Unknown {
 			opts.Feedback = func() {
-				ui.Text(c, codeBlockCopy(c.Locale(), "PlainFallback")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, codeBlockCopy(c.Locale(), "PlainFallback")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, opts)
 	}}, {ID: "contract", Title: codeBlockCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, codeBlockCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, codeBlockCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 

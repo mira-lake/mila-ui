@@ -477,7 +477,7 @@ func TestPopoverWithTransformedPanelDoesNotLoop(t *testing.T) {
 func TestStylePopoverElevatedSurfaceAndNarrowGuard(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		skin := theme.Theme(dark)
-		want := theme.OverlaySurfaceColor(skin)
+		want := theme.TokensFor(skin).Surface.Overlay
 		open := true
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(skin)
@@ -505,13 +505,13 @@ func TestStylePopoverElevatedSurfaceAndNarrowGuard(t *testing.T) {
 	}
 }
 
-func TestStyleFloatingUnifiedElevationAndOLEDBlack(t *testing.T) {
+func TestApplyFloatingUnifiedElevationAndOLEDBlack(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		want := theme.OverlaySurfaceColor(app.Theme)
+		want := theme.TokensFor(app.Theme).Surface.Overlay
 		open := true
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Column(c).Fill().Padding(24).Background(app.Theme.Background).Children(func() {
 				anchor := ui.Button(c.Key("anchor"), "Open")
 				surface.Popover(c.Key("pop"), anchor, &open, func() {
@@ -538,20 +538,20 @@ func TestStyleFloatingUnifiedElevationAndOLEDBlack(t *testing.T) {
 	}
 }
 
-func TestStyleFloatingRespectsOverlayMaterialAndClearsOLEDShadows(t *testing.T) {
+func TestApplyFloatingRespectsOverlayMaterialAndClearsOLEDShadows(t *testing.T) {
 	page := ui.RGB(218, 119, 86)
 	pagePixel := color.RGBA{R: page.R, G: page.G, B: page.B, A: 255}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast, OverlayOpacity: .5})
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast, PanelMaterial: theme.PanelTranslucent})
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Box(c).Fill().Background(page).Padding(32).Children(func() {
 						panel := ui.Box(c).Size(120, 80).
 							Shadow(0, 0, 14, 8, ui.Hex("#ff0000")).
 							InsetShadow(0, 1, 0, 0, ui.Hex("#ff0000"))
-						surface.StyleFloating(c, panel, []*theme.Appearance{app})
+						theme.TokensOf(c).ApplyFloatingMaterial(panel)
 					})
 				}, 200, 160)
 				img := tt.Image()
@@ -584,7 +584,7 @@ func TestOLEDCardUsesBlackCanvasWithCustomThemeSurface(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	app.Theme.Surface = ui.Hex("#272725")
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Row(c).Fill().Background(ui.Hex("#ffffff")).Padding(16).Gap(16).Children(func() {
 			surface.Card(c, surface.CardInfo).Size(80, 80)
 			surface.Card(c, surface.CardQuestion).Size(80, 80)
@@ -607,22 +607,22 @@ func TestModalSurfacesUseSemanticScrimAndOLEDMaterial(t *testing.T) {
 		build func(*ui.Context, *bool, *theme.Appearance)
 	}{
 		{"Surface", func(c *ui.Context, open *bool, app *theme.Appearance) {
-			surface.Surface(c, open, surface.Options{Label: "Panel", Appearance: app}, nil, nil, nil, nil)
+			surface.Surface(c, open, surface.Options{Label: "Panel"}, nil, nil, nil, nil)
 		}},
 		{"Dialog", func(c *ui.Context, open *bool, app *theme.Appearance) {
-			surface.Dialog(c, open, surface.DialogOptions{Title: "Panel", Appearance: app}, func() { ui.Box(c).Height(160) }, nil, nil)
+			surface.Dialog(c, open, surface.DialogOptions{Title: "Panel"}, func() { ui.Box(c).Height(160) }, nil, nil)
 		}},
 		{"Drawer", func(c *ui.Context, open *bool, app *theme.Appearance) {
-			surface.Drawer(c, open, surface.DrawerOptions{Title: "Panel", Appearance: app}, nil, nil, nil)
+			surface.Drawer(c, open, surface.DrawerOptions{Title: "Panel"}, nil, nil, nil)
 		}},
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent})
 		for _, panel := range panels {
 			t.Run(string(mode)+"/"+panel.name, func(t *testing.T) {
 				open := true
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Box(c).Fill().Background(ui.Hex("#ffffff"))
 					panel.build(c, &open, app)
 				}, 960, 540)
@@ -632,7 +632,7 @@ func TestModalSurfacesUseSemanticScrimAndOLEDMaterial(t *testing.T) {
 					t.Fatal("missing modal")
 				}
 				img := tt.Image()
-				scrim := theme.TokensForAppearance(app).Surface.Scrim
+				scrim := app.Tokens().Surface.Scrim
 				level := 255 - scrim.A
 				want := color.RGBA{R: level, G: level, B: level, A: 255}
 				if got := img.RGBAAt(8, 8); got != want {
@@ -696,29 +696,29 @@ func (sentinelMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float
 func TestOpaqueOverlaySurfaceReplacesPriorMaterial(t *testing.T) {
 	styles := []struct {
 		name  string
-		apply func(*ui.Context, ui.Element, ...*theme.Appearance) ui.Element
+		apply func(*ui.Context, ui.Element) ui.Element
 	}{
-		{"floating", func(c *ui.Context, panel ui.Element, apps ...*theme.Appearance) ui.Element {
-			return surface.StyleFloating(c, panel, apps)
+		{"floating", func(c *ui.Context, panel ui.Element) ui.Element {
+			return theme.TokensOf(c).ApplyFloatingMaterial(panel)
 		}},
 		{"popover", surface.StylePopover},
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, style := range styles {
 			t.Run(string(mode)+"/"+style.name, func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: 1})
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelSolid})
 				translucent := *app
 				translucent.Overlay = ui.Hex("#f00080").Alpha(.5)
 				face := app.Overlay
 				if mode == theme.AppearanceBlack {
-					face = theme.TokensForAppearance(app).Surface.Canvas
+					face = app.Tokens().Surface.Canvas
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Box(c).Fill().Center().Children(func() {
 						panel := ui.Box(c).Material(sentinelMaterial{})
-						style.apply(c, panel, &translucent)
-						style.apply(c, panel, app).Size(80, 80)
+						translucent.Tokens().ApplyFloatingMaterial(panel)
+						style.apply(c, panel).Size(80, 80)
 					})
 				}, 160, 160)
 				want := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}

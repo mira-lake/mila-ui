@@ -46,11 +46,11 @@ func (s *State) actionButtonSections(id string) []documentSection {
 		{ID: "action", Title: galleryText(s.locale, "action"+kind+"Name"), Body: func(c *ui.Context, width float32) {
 			d := buttonExampleState(&s.ButtonFamily.Examples, id)
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "action"+family+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
+				ui.Text(c, galleryText(c.Locale(), "action"+family+"Description")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
 			}
 			o := documentExampleOptions{ID: id, Label: galleryText(c.Locale(), "action"+kind+"Name"), Code: d.actionCode(id, c.Locale()), Preview: func() {
 				ui.Column(c).AlignItems(ui.Start).Gap(12).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "actionSample")).FontSize(theme.FontBody).LineHeight(1.6)
+					ui.Text(c, galleryText(c.Locale(), "actionSample")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 					renderActionButton(c, id, d)
 				})
 			}, Settings: func() {
@@ -60,15 +60,17 @@ func (s *State) actionButtonSections(id string) []documentSection {
 				})
 			}}
 			if d.Last != "" {
-				o.Feedback = func() { ui.Text(c, galleryText(c.Locale(), d.Last)).FontSize(theme.FontBody).LineHeight(1.6) }
+				o.Feedback = func() {
+					ui.Text(c, galleryText(c.Locale(), d.Last)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
+				}
 			}
 			s.documentExample(c, o)
 		}},
 		{ID: "contract", Title: galleryText(s.locale, "buttonSections60"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, galleryText(c.Locale(), "action"+family+"Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, galleryText(c.Locale(), "action"+family+"Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, galleryText(c.Locale(), "action"+family+"API")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, galleryText(c.Locale(), "action"+family+"API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

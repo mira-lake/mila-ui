@@ -128,7 +128,7 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 		v.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
 			request := diffReviewRequest{Hunk: a.Hunk, Old: v.Old, New: v.New, OldVersion: v.Old.Version(), NewVersion: v.New.Version(), Due: c.Now().Add(700 * time.Millisecond)}
 			bar.Row().Children(func() {
-				button.Button(c.Key("review"), diffCopy(c.Locale(), "Review"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Pending != nil}}).Height(20).Padding(0, 6).FontSize(theme.FontMicro).KeepFocus().OnClick(func() { d.Pending = &request; d.Feedback = "" })
+				button.Button(c.Key("review"), diffCopy(c.Locale(), "Review"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Pending != nil}}).Height(20).Padding(0, 6).FontSize(theme.TokensOf(c).Typography.Micro).KeepFocus().OnClick(func() { d.Pending = &request; d.Feedback = "" })
 			})
 		}
 	case 10:
@@ -165,7 +165,7 @@ func (d *diffViewerDemo) addNote(r editor.DiffLineRange) *string {
 func (d *diffViewerDemo) renderNote(c *ui.Context, a editor.DiffAnnotation) {
 	note := d.Notes[a.Key.(string)]
 	ui.Column(c).Fill().Padding(8).Gap(4).Background(c.Theme().Surface).Children(func() {
-		ui.Text(c, diffCopy(c.Locale(), "Note")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, diffCopy(c.Locale(), "Note")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		field := textarea.TextArea(c, note, textarea.Options{Label: diffCopy(c.Locale(), "Draft"), MinLines: 2, MaxLines: 2}).FillWidth()
 		if note != d.openingNote {
 			return
@@ -235,7 +235,7 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 				if d.PatchMode == "invalid" {
 					key = "Invalid"
 				}
-				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
 			}
 			return
 		}
@@ -347,7 +347,7 @@ comparison.OnGutterButton = func(r editor.DiffLineRange) {
 comparison.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
     draft := drafts[a.Key.(string)]
     ui.Column(c).Fill().Padding(8).Gap(4).Background(c.Theme().Surface).Children(func() {
-        ui.Text(c, "Line comment · local draft").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+        ui.Text(c, "Line comment · local draft").FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
         field := textarea.TextArea(c, draft, textarea.Options{Label: "Comment draft", MinLines: 2, MaxLines: 2})
         if draft != openingDraft { return }
         field.AutoFocus()
@@ -439,11 +439,11 @@ func (s *State) diffViewerSections(i int) []documentSection {
 					modeLabel := codeBlockCopy(locale, "ColorMode")
 					ui.Row(c.Key("theme-settings")).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceControl).Children(func() {
 						ui.Column(c.Key("style")).Width(220).Gap(theme.SpaceMicro).Children(func() {
-							ui.Text(c, themeLabel).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+							ui.Text(c, themeLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 							picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).FillWidth()
 						})
 						ui.Column(c.Key("color-mode")).Width(220).Gap(theme.SpaceMicro).Children(func() {
-							ui.Text(c, modeLabel).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+							ui.Text(c, modeLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 							modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")}, {ID: "light", Label: codeBlockCopy(locale, "ModeLight")}, {ID: "dark", Label: codeBlockCopy(locale, "ModeDark")}}
 							picker.Select(c, &d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).FillWidth()
 						})
@@ -459,25 +459,25 @@ func (s *State) diffViewerSections(i int) []documentSection {
 		if i == 6 || i == 7 || i == 8 || i == 9 || i == 10 || i == 12 {
 			o.Feedback = func() {
 				key := map[int]string{6: "LocalActions", 7: "SelectionHint", 8: "AnnotationHint", 9: "HostHint", 10: "SharedHint", 12: "PatchHint"}[i]
-				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				if i == 7 {
 					if r, ok := d.Views[0].SelectedLines(); ok {
-						ui.Text(c, fmt.Sprintf("%s · %d–%d", []string{"Old", "New"}[r.Side], r.Start+1, r.End+1)).FontSize(theme.FontCaption)
+						ui.Text(c, fmt.Sprintf("%s · %d–%d", []string{"Old", "New"}[r.Side], r.Start+1, r.End+1)).FontSize(theme.TokensOf(c).Typography.Caption)
 					}
 				}
 				if i == 9 {
 					if d.Pending != nil {
-						ui.Text(c, diffCopy(c.Locale(), "Pending")).FontSize(theme.FontCaption)
+						ui.Text(c, diffCopy(c.Locale(), "Pending")).FontSize(theme.TokensOf(c).Typography.Caption)
 					}
 					if d.Feedback != "" {
-						ui.Text(c, d.Feedback).FontSize(theme.FontCaption).Role(ui.RoleStatus)
+						ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
 					}
 				}
 			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: diffCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, diffCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, diffCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func diffViewerCatalogEntry(i int) CatalogEntry {

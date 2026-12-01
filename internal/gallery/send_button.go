@@ -124,7 +124,7 @@ func renderSendButtonComposer(c *ui.Context, d *sendButtonDemo) {
 		ui.TextInput(c, &d.Draft).Label(sendButtonCopy(c.Locale(), "ComposerLabel")).
 			Placeholder(sendButtonCopy(c.Locale(), "Placeholder")).Disabled(d.Disabled).FillWidth()
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, d.hint(c.Locale())).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, d.hint(c.Locale())).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			button.Button(c, sendButtonCopy(c.Locale(), "Reset"), button.Options{
 				Style: button.Style{Size: button.Small, Variant: button.Quiet},
 			}).OnClick(func() { d.reset(c.Locale()) })
@@ -172,7 +172,7 @@ func renderSendButtonVariants(c *ui.Context, d *sendButtonDemo) {
 	labels := sendButtonCopy(c.Locale(), "SendWord")
 	ui.Column(c).Gap(14).Children(func() {
 		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, sendButtonCopy(c.Locale(), "Shapes")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, sendButtonCopy(c.Locale(), "Shapes")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				for _, shape := range []button.SendShape{button.SendRound, button.SendSquare} {
 					c.Key(shape)
@@ -185,7 +185,7 @@ func renderSendButtonVariants(c *ui.Context, d *sendButtonDemo) {
 			})
 		})
 		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, sendButtonCopy(c.Locale(), "Sizes")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, sendButtonCopy(c.Locale(), "Sizes")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.End).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 					c.Key(size)
@@ -198,7 +198,7 @@ func renderSendButtonVariants(c *ui.Context, d *sendButtonDemo) {
 			})
 		})
 		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, sendButtonCopy(c.Locale(), "States")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, sendButtonCopy(c.Locale(), "States")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				for _, state := range []struct {
 					status button.SendStatus
@@ -238,7 +238,7 @@ func (s *State) sendButtonSections() []documentSection {
 	return []documentSection{
 		{ID: "send-button-example", Title: sendButtonCopy(s.locale, "ExampleTitle"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, sendButtonCopy(c.Locale(), "Description")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, sendButtonCopy(c.Locale(), "Description")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID: sendButtonID, Label: sendButtonCopy(c.Locale(), "Name"),
@@ -253,7 +253,7 @@ func (s *State) sendButtonSections() []documentSection {
 		}},
 		{ID: "send-button-variants", Title: sendButtonCopy(s.locale, "VariantsTitle"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, sendButtonCopy(c.Locale(), "VariantsDescription")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, sendButtonCopy(c.Locale(), "VariantsDescription")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID: "send-button-shapes-sizes", Label: sendButtonCopy(c.Locale(), "VariantsTitle"),
@@ -269,7 +269,7 @@ func (s *State) sendButtonSections() []documentSection {
 			})
 		}},
 		{ID: "send-button-contract", Title: sendButtonCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, sendButtonCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, sendButtonCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -291,7 +291,7 @@ func sendButtonCatalogEntry() CatalogEntry {
 		for _, section := range s.sendButtonSections() {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 				section.Body(c, size.ContentWidth)
 			})
 		}

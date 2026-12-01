@@ -374,7 +374,7 @@ func TestHoverDoesNotImpersonateCurrentMatch(t *testing.T) {
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		app := theme.NewAppearance(options)
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit\nhit")
 		rows := hits(t, doc, "hit")
 		var s searchresults.State
@@ -708,7 +708,7 @@ func TestBlackAppearanceKeepsPureBlackRowInteriors(t *testing.T) {
 	tt.Advance(time.Second)
 	img := tt.Image()
 	// Selected row uses Selection.Surface while unselected hovered row remains pure OLED black.
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	wantSel := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
 	if px := img.RGBAAt(int(first.X+first.W-20), int(first.Y+32)); px != wantSel {
 		t.Fatalf("OLED selected row interior = %+v, want %+v", px, wantSel)

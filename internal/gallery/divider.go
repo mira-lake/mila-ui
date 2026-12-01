@@ -70,7 +70,7 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 	ui.Column(c).FillWidth().MaxWidth(640).MinWidth(0).Gap(16).Children(func() {
 		activity := func(key, text string) {
 			c.Key(key)
-			ui.Text(c, dividerCopy(locale, text)).FontSize(theme.FontBody).TextColor(c.Theme().Text).LineHeight(1.6)
+			ui.Text(c, dividerCopy(locale, text)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().Text).LineHeight(1.6)
 		}
 		if index >= 4 {
 			activity("before", "EventBefore")
@@ -78,7 +78,7 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 			divider.Divider(c, dividerEventOptions(c, d, index == 5))
 			if index == 4 && d.Expanded {
 				c.Key("summary")
-				ui.Text(c, dividerCopy(locale, "Summary")).FontSize(theme.FontBody).
+				ui.Text(c, dividerCopy(locale, "Summary")).FontSize(theme.TokensOf(c).Typography.Body).
 					TextColor(c.Theme().TextMuted).LineHeight(1.7)
 			}
 			if !preview {
@@ -179,7 +179,7 @@ func (s *State) dividerSections(index int) []documentSection {
 			})
 		}},
 		{ID: "contract", Title: dividerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, dividerCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, dividerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -198,7 +198,7 @@ func dividerCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.dividerSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

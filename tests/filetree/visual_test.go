@@ -85,7 +85,7 @@ func TestFileTreeTypeLetterInkIsCentered(t *testing.T) {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			theme := themeui.Theme(dark)
 			tok := themeui.TokensFor(theme)
-			wantInk := tok.TintColor(tok.Status.Warning.Mark, theme.TextMuted, themeui.Tint{}, themeui.DefaultTagTintAmount)
+			wantInk := tok.TintColor(tok.Accent.Amber.Mark, tok.Text.Muted, themeui.Tint{})
 			s := filetree.State{Nodes: []*filetree.FileNode{{ID: "js", Name: "sample.js", Path: "/sample.js"}}}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme)
@@ -134,12 +134,8 @@ func TestFileTreeIconTintAndIgnoredMonochrome(t *testing.T) {
 		mono := renderTree(filetree.Options{IconTint: themeui.TintPercent(0)}, false)
 		def := renderTree(filetree.Options{}, false)
 		vivid := renderTree(filetree.Options{IconTint: themeui.TintPercent(100)}, false)
-		overrideMono := renderTree(filetree.Options{IconTint: themeui.TintPercent(100), MonochromeIcons: true}, false)
 		if bytes.Equal(mono, def) || bytes.Equal(def, vivid) || bytes.Equal(mono, vivid) {
 			t.Errorf("%s: FileTree 0%%/40%%/100%% IconTint should be visually distinct", mode)
-		}
-		if !bytes.Equal(overrideMono, mono) {
-			t.Errorf("%s: MonochromeIcons must override explicit IconTint to 0%%", mode)
 		}
 
 		ignoredMono := renderTree(filetree.Options{IconTint: themeui.TintPercent(0)}, true)
@@ -165,7 +161,7 @@ func TestFileTreeVisualStates(t *testing.T) {
 						s.Nodes[0].Children[0].Name = "one-很长的文件名称-with-details.tsx"
 					}
 					if state == "comfortable" {
-						o.Density, o.MonochromeIcons, o.HideGuides = filetree.FileTreeDensityComfortable, true, true
+						o.Density, o.IconTint, o.HideGuides = filetree.FileTreeDensityComfortable, themeui.TintPercent(0), true
 					}
 					if state == "loading" {
 						s.Nodes = []*filetree.FileNode{
@@ -243,7 +239,7 @@ func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
 	for _, highContrast := range []bool{false, true} {
 		t.Run(fmt.Sprintf("highContrast=%t", highContrast), func(t *testing.T) {
 			appearance := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack, HighContrast: highContrast})
-			tok := themeui.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			s := outlineTestTree()
 			host := ui.RGB(56, 52, 48)
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -290,7 +286,7 @@ func TestFileTreeDeepSelectionOutlineFollowsNativeRow(t *testing.T) {
 		for _, width := range []int{156, 360} {
 			t.Run(fmt.Sprintf("direction=%d/width=%d", direction, width), func(t *testing.T) {
 				a := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack})
-				edge := themeui.TokensForAppearance(a).Selection.Border
+				edge := a.Tokens().Selection.Border
 				want := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
 				leaf := &filetree.FileNode{ID: "leaf", Name: "leaf.go", Path: "/leaf.go"}
 				root := leaf

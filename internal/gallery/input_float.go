@@ -290,7 +290,7 @@ func (s *State) floatInputSections() []documentSection {
 				locale := c.Locale()
 				if !s.Browser.ModuleStageOnly {
 					ui.Text(c, floatInputCopy(locale, "BasicDescription")).
-						FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				}
 				previewWidth := min(float32(420), max(float32(0), width-48))
 				s.documentExample(c, documentExampleOptions{
@@ -360,7 +360,7 @@ func (s *State) floatInputSections() []documentSection {
 						if d.Basic != "" {
 							msg = floatInputCopy(locale, "FeedbackPopulated", map[string]any{"value": d.Basic})
 						}
-						ui.Text(c, msg).FontSize(theme.FontBody).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).
+						ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensFor(c.Theme()).Text.Secondary).
 							LineHeight(1.6).Role(ui.RoleStatus)
 					},
 				})
@@ -373,7 +373,7 @@ func (s *State) floatInputSections() []documentSection {
 				locale := c.Locale()
 				if !s.Browser.ModuleStageOnly {
 					ui.Text(c, floatInputCopy(locale, "StylesDescription")).
-						FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				}
 				previewWidth := min(float32(520), max(float32(0), width-48))
 				s.documentExample(c, documentExampleOptions{
@@ -428,7 +428,7 @@ func (s *State) floatInputSections() []documentSection {
 				locale := c.Locale()
 				if !s.Browser.ModuleStageOnly {
 					ui.Text(c, floatInputCopy(locale, "IconPresetDescription")).
-						FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				}
 				previewWidth := min(float32(420), max(float32(0), width-48))
 				s.documentExample(c, documentExampleOptions{
@@ -461,7 +461,7 @@ func (s *State) floatInputSections() []documentSection {
 				locale := c.Locale()
 				if !s.Browser.ModuleStageOnly {
 					ui.Text(c, floatInputCopy(locale, "PasswordDescription")).
-						FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				}
 				previewWidth := min(float32(420), max(float32(0), width-48))
 				s.documentExample(c, documentExampleOptions{
@@ -501,7 +501,7 @@ func (s *State) floatInputSections() []documentSection {
 				locale := c.Locale()
 				if !s.Browser.ModuleStageOnly {
 					ui.Text(c, floatInputCopy(locale, "StatesDescription")).
-						FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+						FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				}
 				previewWidth := min(float32(420), max(float32(0), width-48))
 				s.documentExample(c, documentExampleOptions{
@@ -541,7 +541,7 @@ func (s *State) floatInputSections() []documentSection {
 			ID:    "float-input-contract",
 			Title: floatInputCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, floatInputCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, floatInputCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 		{
@@ -549,8 +549,8 @@ func (s *State) floatInputSections() []documentSection {
 			Title: "API",
 			Body: func(c *ui.Context, width float32) {
 				ui.Text(c, "FloatInput(c, value *string, FloatOptions) → ui.Element").
-					Font("monospace").FontSize(theme.FontLabel).Selectable()
-				ui.Text(c, floatInputCopy(c.Locale(), "API")).FontSize(theme.FontBody).LineHeight(1.7)
+					Font("monospace").FontSize(theme.TokensOf(c).Typography.Label).Selectable()
+				ui.Text(c, floatInputCopy(c.Locale(), "API")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -576,7 +576,7 @@ func floatInputCatalogEntry() CatalogEntry {
 			for _, section := range s.floatInputSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

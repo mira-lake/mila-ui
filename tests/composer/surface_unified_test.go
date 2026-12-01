@@ -49,16 +49,16 @@ func TestComposerUnifiedSurfaceAcrossModesAndPlanMode(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			state := composer.NewState()
 			state.PlanMode = tc.planMode
 			var editorBounds ui.Rect
 
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
+				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-						Appearance:   appearance,
+
 						ReduceMotion: true,
 						OnEditor:     func(ed ui.Element) { editorBounds = ed.Bounds() },
 						OnSubmit:     func(composer.SubmitEvent) {},
@@ -101,16 +101,16 @@ func TestComposerUnifiedSurfaceAcrossModesAndPlanMode(t *testing.T) {
 
 func TestComposerFullWidthEditorAndHoverRevealExpandBadge(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tok := theme.TokensForAppearance(appearance)
+	tok := appearance.Tokens()
 	state := composer.NewState()
 	disableExpand := false
 	var editorBounds ui.Rect
 
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(appearance.Theme)
+		theme.Adopt(c, appearance)
 		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
 			composer.Composer(c, state, composer.Options{
-				Appearance:    appearance,
+
 				DisableExpand: disableExpand,
 				ReduceMotion:  true,
 				OnEditor:      func(ed ui.Element) { editorBounds = ed.Bounds() },

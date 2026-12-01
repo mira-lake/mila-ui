@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
-	"math"
 	"testing"
 	"time"
 
@@ -279,7 +278,7 @@ func TestSessionStatusSemanticPaintAcrossAppearances(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				cases := []struct {
 					session status.SessionTone
 					mark    ui.Color
@@ -298,7 +297,7 @@ func TestSessionStatusSemanticPaintAcrossAppearances(t *testing.T) {
 							status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tc.session, Label: string(tc.session), ReduceMotion: true})
 						}
 						status.SessionProgramTag(c, "Program", true).Label("Program tag")
-						ui.Box(c).Size(10, 18).Background(tok.Accent.Green.Surface).Label("Unread swatch")
+						ui.Box(c).Size(10, 18).Background(tok.TintTone(tok.Accent.Green, theme.Tint{}).Surface).Label("Unread swatch")
 					})
 				}, 200, 48)
 				tt.SetLocale("en")
@@ -333,7 +332,7 @@ func TestSessionStatusSemanticPaintAcrossAppearances(t *testing.T) {
 				if want := img.RGBAAt(int(swatch.X)+2, int(swatch.Y+swatch.H/2)); got != want {
 					t.Errorf("unread tag face = %v, want %v", got, want)
 				}
-				if ratio := theme.ContrastRatio(tok.Accent.Green.Text, ui.RGB(got.R, got.G, got.B)); ratio < theme.ContrastNormalText {
+				if ratio := theme.ContrastRatio(tok.TintTone(tok.Accent.Green, theme.Tint{}).Text, ui.RGB(got.R, got.G, got.B)); ratio < theme.ContrastNormalText {
 					t.Errorf("unread tag text contrast = %.2f", ratio)
 				}
 			})
@@ -454,7 +453,7 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("appearance=%s/hc=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
 					ui.Row(c).Fill().Padding(8).Gap(6).Background(tok.Surface.Canvas).AlignItems(ui.Center).Children(func() {
@@ -513,39 +512,44 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 	}
 }
 
-func TestSessionBadgesTintIntensityAndMonochrome(t *testing.T) {
+func TestSessionBadgeTintInheritance(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		t.Run(string(mode), func(t *testing.T) {
-			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(appearance)
-			render := func(tint float32, mono bool) []byte {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					ui.Row(c).Fill().Padding(6).Gap(6).Background(tok.Surface.Canvas).AlignItems(ui.Center).Children(func() {
-						status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAgent, TintIntensity: tint, Monochrome: mono})
-						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive, TintIntensity: tint, Monochrome: mono})
-						status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: 2, TintIntensity: tint, Monochrome: mono})
-					})
-				}, 240, 34)
-				tt.SetLocale("en")
-				return append([]byte(nil), tt.Image().Pix...)
+		for _, global := range []theme.Tint{{}, theme.TintPercent(0), theme.TintPercent(100)} {
+			for _, local := range []theme.Tint{{}, theme.TintPercent(0), theme.TintPercent(100)} {
+				for _, kind := range []string{"runtime", "worker", "running", "program"} {
+					render := func(global, local theme.Tint) []byte {
+						app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, Tint: global})
+						tt := ui.NewTester(func(c *ui.Context) {
+							theme.Adopt(c, app)
+							ui.Row(c).Fill().Padding(4).Children(func() {
+								switch kind {
+								case "runtime":
+									status.SessionRuntimeTag(c, status.SessionRuntimeOptions{Kind: status.RuntimeAgent, Tint: local})
+								case "worker":
+									status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive, Tint: local})
+								case "running":
+									status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{Count: 2, Tint: local})
+								case "program":
+									status.SessionProgramTag(c, "CLI", true)
+								}
+							})
+						}, 100, 32)
+						return tt.Image().Pix
+					}
+					effective := local.Amount(global.Amount(.4))
+					if kind == "program" {
+						effective = global.Amount(.4)
+					}
+					explicit := theme.TintAmount(effective)
+					if !bytes.Equal(render(global, local), render(explicit, explicit)) {
+						t.Fatalf("%s %s global %v local %v", mode, kind, global, local)
+					}
+					if bytes.Equal(render(theme.TintPercent(0), theme.TintPercent(0)), render(theme.TintPercent(100), theme.TintPercent(100))) {
+						t.Fatalf("%s %s tint endpoints are identical", mode, kind)
+					}
+				}
 			}
-			vivid := render(1.0, false)
-			if !bytes.Equal(vivid, render(float32(math.NaN()), false)) {
-				t.Fatal("invalid tint did not use the default saturation")
-			}
-			standard := render(0.60, false)
-			mono := render(0.60, true)
-			if bytes.Equal(vivid, standard) {
-				t.Fatalf("%s: 60%% standard tint rendered identically to 100%% vivid", mode)
-			}
-			if bytes.Equal(standard, mono) {
-				t.Fatalf("%s: monochrome badge rendered identically to 60%% standard tint", mode)
-			}
-			if bytes.Equal(vivid, mono) {
-				t.Fatalf("%s: monochrome badge rendered identically to 100%% vivid", mode)
-			}
-		})
+		}
 	}
 }
 
@@ -553,7 +557,7 @@ func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 
 			renderDot := func(o status.SessionStatusOptions) ([]byte, string) {
 				o.ReduceMotion = true

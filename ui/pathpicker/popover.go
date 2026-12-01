@@ -49,11 +49,10 @@ func renderPathCompletionPopover(
 
 	c.Key(&state.popupOpen)
 	panel := surface.PopoverWith(c, anchor, &state.popupOpen, surface.PopoverOptions{
-		Placement:  surface.PopoverAuto,
-		Width:      popupW,
-		MaxHeight:  estH,
-		NoPadding:  true,
-		Appearance: inputOpts.Appearance,
+		Placement: surface.PopoverAuto,
+		Width:     popupW,
+		MaxHeight: estH,
+		NoPadding: true,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 			// Compact scope header inside popover: current directory + dotfiles indicator.
@@ -96,7 +95,7 @@ func renderPathCompletionPopover(
 		})
 	})
 	if panel != (ui.Element{}) {
-		stylePickerFloating(panel, tok, inputOpts.Appearance)
+		tok.ApplyFloating(panel)
 		panel.Role(ui.RolePopup).Label(i18n.Text(c, "pathPickerPopupLabel", nil)).KeepFocus()
 	}
 }
@@ -133,14 +132,13 @@ func renderInlineKeyboardHelpCard(
 			AttachEdgeMargin(12).
 			Margin(6, 0, 0, 0).
 			Clip()
-		stylePickerFloating(card, tok, o.Appearance)
+		tok.ApplyFloating(card)
 		card.Children(func() {
 			helptip.RenderContent(c, helptip.Options{
-				Trigger:    helptip.TriggerHover,
-				Title:      state.helpTitle,
-				Markdown:   state.helpSummary,
-				Sections:   state.helpSections,
-				Appearance: o.Appearance,
+				Trigger:  helptip.TriggerHover,
+				Title:    state.helpTitle,
+				Markdown: state.helpSummary,
+				Sections: state.helpSections,
 			})
 		})
 		if card.OverlayShortcut(0, ui.KeyEscape) || card.PressedOutside() {
@@ -240,12 +238,4 @@ func renderPopoverQuickPlaces(
 				}
 			})
 		})
-}
-
-func stylePickerFloating(panel ui.Element, tok theme.Tokens, appearance *theme.Appearance) {
-	if appearance != nil && appearance.Theme == nil {
-		tok.ApplyFloating(panel, appearance)
-		return
-	}
-	tok.ApplyFloating(panel)
 }

@@ -12,7 +12,7 @@ import (
 )
 
 func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	permLabel := i18n.Text(c, "composerPermissionLabel", nil)
 
 	c.Key("exec-perm-section")
@@ -76,7 +76,7 @@ func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) 
 }
 
 func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermission, o ExecutionOptions) {
-	tok := composerTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	active := *selected == p.ID
 	disabled := o.Disabled || p.Disabled
 

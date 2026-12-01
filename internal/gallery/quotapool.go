@@ -265,7 +265,7 @@ func (s *State) quotaPoolIndicatorSections(variant quotapool.Variant) []document
 		{
 			ID: "contract", Title: quotaPoolCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, quotaPoolCopy(c.Locale(), "ContractBody")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, quotaPoolCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -293,7 +293,7 @@ func (s *State) quotaPoolRailSections() []documentSection {
 		{
 			ID: "contract", Title: quotaPoolCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, quotaPoolCopy(c.Locale(), "RailContract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, quotaPoolCopy(c.Locale(), "RailContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -333,7 +333,7 @@ func (s *State) quotaPoolWorkbenchSections() []documentSection {
 		{
 			ID: "contract", Title: quotaPoolCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, quotaPoolCopy(c.Locale(), "WorkbenchContract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, quotaPoolCopy(c.Locale(), "WorkbenchContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}

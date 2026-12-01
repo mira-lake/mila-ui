@@ -39,14 +39,14 @@ func TestMediaMatteAndScrimAcrossAppearances(t *testing.T) {
 				if mediaMode == theme.AppearanceLight {
 					mediaMode = theme.AppearanceDark
 				}
-				tok := theme.TokensForOptions(theme.AppearanceOptions{Mode: mediaMode, HighContrast: highContrast})
+				tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mediaMode, HighContrast: highContrast}).Tokens()
 				backdrop := ui.Hex("#c0c0c0")
 				var state imageviewer.State
 				state.Open(imageviewer.Item{Image: solidBitmap(80, 60)})
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Box(c).Fill().Background(backdrop)
-					imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true, Appearance: app})
+					imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
 				}, 480, 320)
 				tt.Advance(time.Second)
 				img := tt.Image()

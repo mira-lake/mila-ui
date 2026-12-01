@@ -70,7 +70,11 @@ func TestFileTreeGlyphsAndUnicodeHighlights(t *testing.T) {
 			mono := false
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(themeui.Theme(dark))
-				filetree.FileTree(c, &s, filetree.Options{MonochromeIcons: mono})
+				var tint themeui.Tint
+				if mono {
+					tint = themeui.TintPercent(0)
+				}
+				filetree.FileTree(c, &s, filetree.Options{IconTint: tint})
 			}, 400, 160)
 			if _, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok {
 				t.Fatalf("missing file presentation for %s", name)

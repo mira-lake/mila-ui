@@ -623,7 +623,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 										icon = icons.History()
 									}
 									c.Key("rail-overflow-" + cmdID)
-									row := ui.ButtonBase(c).FillWidth().Height(28).Padding(0, 8).Radius(theme.RadiusControl).
+									row := ui.ButtonBase(c).FillWidth().Height(28).Padding(0, 8).Radius(theme.TokensOf(c).Radius.Control).
 										AlignItems(ui.Center).Gap(7).Cursor(ui.CursorPointer).Label(label)
 									if row.Hovered() || row.Focused() {
 										row.Background(t.SurfaceHover)
@@ -688,7 +688,7 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		ui.Text(c, composerRailCopy(locale, "ConfigHeading")).
-			FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+			FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 		items := make([]reorderlist.Item, len(d.RailItems))
 		for i := range d.RailItems {
 			idx := i
@@ -800,7 +800,7 @@ func renderComposerUtilityRailControls(c *ui.Context, d *composerUtilityRailDemo
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(720).Gap(14).Children(func() {
 		d.renderExecutionControls(c)
 		ui.Text(c, composerRailCopy(locale, "GoalStatusHeading")).
-			FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted)
+			FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(t.TextMuted)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
 			c.Key("rail-goal-seg")
 			segmented.Segmented(c, &d.GoalStatusKey, []segmented.SegmentOption{
@@ -842,13 +842,13 @@ func renderComposerUtilityRailControls(c *ui.Context, d *composerUtilityRailDemo
 
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 			ui.Text(c, composerRailCopy(locale, "SidebarMirrorHeading")).
-				FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+				FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 			c.Key("rail-sidebar-panel")
 			taskmonitor.Panel(c, &d.TasksSidebar, d.taskMonitorOptions(locale, true))
 		})
 
 		ui.Text(c, d.feedback(locale)).Role(ui.RoleStatus).
-			FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+			FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 	})
 }
 
@@ -894,7 +894,7 @@ func (s *State) composerUtilityRailSections() []documentSection {
 		{ID: "preview", Title: galleryText(s.locale, "documentSections01"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
 				ui.Text(c, composerRailCopy(c.Locale(), "Description")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID: composerUtilityRailID,
@@ -906,14 +906,14 @@ func (s *State) composerUtilityRailSections() []documentSection {
 		{ID: "state-controls", Title: composerRailCopy(s.locale, "ControlsHeading"), Body: func(c *ui.Context, _ float32) {
 			if s.Browser.ModuleStageOnly {
 				ui.Text(c, composerRailCopy(c.Locale(), "ControlsHeading")).Role(ui.RoleHeading).
-					FontSize(theme.FontSection).FontWeight(600)
+					FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 			}
 			renderComposerUtilityRailControls(c, d)
 		}},
 		{ID: "working-settings", Title: composerRailCopy(s.locale, "WorkingHeading"), Body: func(c *ui.Context, _ float32) {
 			if s.Browser.ModuleStageOnly {
 				ui.Text(c, composerRailCopy(c.Locale(), "WorkingHeading")).Role(ui.RoleHeading).
-					FontSize(theme.FontSection).FontWeight(600)
+					FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 			}
 			d.WorkingSettings.render(c, &d.composerTopTray)
 		}},
@@ -950,7 +950,7 @@ func composerUtilityRailCatalogEntry() CatalogEntry {
 			for _, section := range s.composerUtilityRailSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

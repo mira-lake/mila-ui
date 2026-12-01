@@ -394,7 +394,7 @@ func TestThemeContract(t *testing.T) {
 	}
 	expectDeclaration(t, result.Tokens.Types, "Tokens", "SurfaceTokens")
 	expectDeclaration(t, result.Tokens.Types, "SurfaceTokens", "Canvas")
-	expectDeclaration(t, result.Tokens.Functions, "TokensForAppearance", "func TokensForAppearance(a *Appearance) Tokens")
+	expectDeclaration(t, result.Appearances.Methods, "Tokens", "Tokens() Tokens")
 	expectDeclaration(t, result.Appearances.Types, "AppearanceOptions", "HighContrast")
 	expectDeclaration(t, result.Appearances.Constants, "AppearanceBlack", `"black"`)
 	expectDeclaration(t, result.Syntax.Functions, "CodeStyles", "func CodeStyles() []CodeStyle")

@@ -18,7 +18,7 @@ func TestPanelAppearanceFollowsWindow(t *testing.T) {
 			matched := &theme.Appearance{
 				Theme: window, Options: theme.AppearanceOptions{HighContrast: true}, Overlay: ui.RGBA(160, 76, 91, .6),
 			}
-			tint := &theme.Appearance{Options: matched.Options, Overlay: ui.RGBA(39, 153, 117, .7)}
+			tint := &theme.Appearance{Theme: window, Overlay: ui.RGBA(39, 153, 117, .7)}
 			foreign := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true})
 			foreign.Overlay = ui.RGB(54, 70, 135)
 			otherWindow := *window
@@ -28,11 +28,12 @@ func TestPanelAppearanceFollowsWindow(t *testing.T) {
 			var anchor ui.Handle
 			var supplied *theme.Appearance
 			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, supplied)
 				c.SetTheme(window)
 				ui.Box(c).Fill().Background(page)
 				ui.Box(c).Absolute().Left(32).Top(24).Size(40, 16).Bind(&anchor)
 				floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
-					Width: 220, Appearance: supplied, ReduceMotion: true,
+					Width: 220, ReduceMotion: true,
 				}, func() { ui.Box(c).Height(32) }, nil)
 			}, 320, 180)
 			state.Open(&anchor)
@@ -43,8 +44,8 @@ func TestPanelAppearanceFollowsWindow(t *testing.T) {
 				tokens   theme.Tokens
 				face     ui.Color
 			}{
-				{"matched", matched, theme.TokensForAppearance(matched), matched.Overlay},
-				{"overlay only", tint, base, tint.Overlay},
+				{"matched", matched, matched.Tokens(), matched.Overlay},
+				{"scoped overlay", tint, base, tint.Overlay},
 				{"foreign", foreign, base, base.Surface.Overlay},
 				{"equal theme at another address", equalTheme, base, base.Surface.Overlay},
 			} {
@@ -67,7 +68,9 @@ func TestPanelAppearanceFollowsWindow(t *testing.T) {
 							back := ui.Box(c).Absolute().Fill().Background(tc.tokens.Surface.ScrimSubtle)
 							back.Children(func() {
 								card := ui.Box(c).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Clip()
-								tc.tokens.ApplyFloating(card, &theme.Appearance{Overlay: tc.face})
+								tokens := tc.tokens
+								tokens.Surface.Overlay = tc.face
+								tokens.ApplyFloating(card)
 								if tc.tokens.HighContrast {
 									card.BorderColor(tc.tokens.Border.Base)
 								}
@@ -96,17 +99,18 @@ func TestPanelAppearanceFollowsWindow(t *testing.T) {
 }
 
 func TestOpenTextPanelDropsPreviousWindowAppearance(t *testing.T) {
-	previous := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true, OverlayOpacity: .55})
+	previous := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
 	window := previous.Theme
 	render := func(appearance *theme.Appearance) *ui.Tester {
 		var state floatingpanel.State
 		source := floatingpanel.Source{ID: "note", Value: "Draft"}
 		state.OpenDraft(nil, source)
 		return ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, appearance)
 			c.SetTheme(window)
 			ui.Box(c).Fill().Background(window.Background)
 			floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{
-				PanelOptions: floatingpanel.PanelOptions{Title: "Edit", Subtitle: "Details", Appearance: appearance, ReduceMotion: true},
+				PanelOptions: floatingpanel.PanelOptions{Title: "Edit", Subtitle: "Details", ReduceMotion: true},
 				Label:        "Name",
 			})
 		}, 460, 280)

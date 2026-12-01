@@ -40,7 +40,7 @@ func TestTypographyRoleAndLiteralRendering(t *testing.T) {
 	typ := app.Tokens().Typography
 	for role := theme.TextBody; role <= theme.TextMono; role++ {
 		style := typ.Style(role)
-		if style.Mono != (role == theme.TextCode || role == theme.TextMono) || style.Mono && style.Font != typ.MonoFont {
+		if (role == theme.TextCode || role == theme.TextMono) && style.Font != typ.MonoFont {
 			t.Fatalf("role %d has style %+v", role, style)
 		}
 		render := func(apply func(ui.Element)) []byte {

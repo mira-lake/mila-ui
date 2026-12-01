@@ -18,7 +18,7 @@ type fileTypeIconsDemo struct {
 
 func renderFileIconTintSetting(c *ui.Context, key string, edit *settings.SliderEdit, pct *float64) {
 	locale := c.Locale()
-	defaultTint := float64(theme.DefaultTagTintPercent)
+	defaultTint := float64(theme.DefaultTintPercent)
 	liveTint := edit.Preview(*pct)
 	modified := math.Round(*pct) != defaultTint
 	modCount := 0
@@ -45,9 +45,9 @@ func renderFileIconTintSetting(c *ui.Context, key string, edit *settings.SliderE
 			})
 			scaleInk := theme.TokensFor(c.Theme()).Text.Muted
 			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-				ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-				ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+				ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+				ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+				ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
 			})
 		})
 	})
@@ -77,12 +77,13 @@ func renderFileTypeIcons(c *ui.Context) {
 	t := c.Theme()
 	preview := ui.Column(c).FillWidth().MaxWidth(812).AlignSelf(ui.Center).MinWidth(0).Gap(16)
 	demo := ui.Local(preview, "file-icon-tint", func() fileTypeIconsDemo {
-		return fileTypeIconsDemo{TintPct: float64(theme.DefaultTagTintPercent)}
+		return fileTypeIconsDemo{TintPct: float64(theme.DefaultTintPercent)}
 	})
 	preview.Children(func() {
 		liveTint := demo.TintEdit.Preview(demo.TintPct)
 		iconTint := theme.TintPercent(float32(liveTint))
-		iconPalette := icons.NewFileTypePalette(theme.TokensFor(t), t.TextMuted)
+		tok := theme.TokensOf(c)
+		iconPalette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 
 		ui.Column(c).FillWidth().MaxWidth(520).Children(func() {
 			renderFileIconTintSetting(c, "file-type-tint-section", &demo.TintEdit, &demo.TintPct)
@@ -90,7 +91,7 @@ func renderFileTypeIcons(c *ui.Context) {
 
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
 			ui.Text(c, galleryText(locale, "fileTreeIconsFolders")).
-				FontSize(theme.FontBody).FontWeight(600).TextColor(t.Text)
+				FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(t.Text)
 			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 				for _, folder := range []struct {
 					path, label string
@@ -109,8 +110,8 @@ func renderFileTypeIcons(c *ui.Context) {
 						}
 						iconPalette.DrawFolder(c, folder.open, 16, folderTint)
 						ui.Column(c).MinWidth(0).Gap(2).Children(func() {
-							ui.Text(c, folder.path).FontSize(theme.FontBody).TextColor(t.Text).SingleLine().Ellipsis("…")
-							ui.Text(c, galleryText(locale, folder.label)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+							ui.Text(c, folder.path).FontSize(theme.TokensOf(c).Typography.Body).TextColor(t.Text).SingleLine().Ellipsis("…")
+							ui.Text(c, galleryText(locale, folder.label)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 						})
 					})
 				}
@@ -119,7 +120,7 @@ func renderFileTypeIcons(c *ui.Context) {
 
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
 			ui.Text(c, galleryText(locale, "fileTreeIconsFiles")).
-				FontSize(theme.FontBody).FontWeight(600).TextColor(t.Text)
+				FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(t.Text)
 			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 				for _, name := range []string{
 					"main.go", "go.mod", "script.py", "server.rs", "app.js", "app.tsx",
@@ -130,7 +131,7 @@ func renderFileTypeIcons(c *ui.Context) {
 					ui.Row(c).Width(156).MaxWidthPercent(100).Height(34).Padding(0, 10).
 						AlignItems(ui.Center).Gap(8).Radius(6).Background(t.Surface).Border(1, t.Border.Alpha(.45)).Children(func() {
 						iconPalette.DrawFile(c, name, 16, iconTint)
-						ui.Text(c, name).FontSize(theme.FontBody).TextColor(t.Text).SingleLine().Ellipsis("…")
+						ui.Text(c, name).FontSize(theme.TokensOf(c).Typography.Body).TextColor(t.Text).SingleLine().Ellipsis("…")
 					})
 				}
 			})

@@ -152,7 +152,7 @@ func (s *State) inputSections(kind string) []documentSection {
 			}
 			d := inputExampleState(states, spec.ID)
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, spec.Description).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
+				ui.Text(c, spec.Description).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
 			}
 			previewWidth := float32(420)
 			if kind == "textarea-fixed" || kind == "textarea-auto" {
@@ -182,17 +182,17 @@ func (s *State) inputSections(kind string) []documentSection {
 			}}
 			if d.Last != "" {
 				o.Feedback = func() {
-					ui.Text(c, galleryText(c.Locale(), d.Last, map[string]any{"value": d.Sent})).Role(ui.RoleStatus).FontSize(theme.FontBody).LineHeight(1.6)
+					ui.Text(c, galleryText(c.Locale(), d.Last, map[string]any{"value": d.Sent})).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 				}
 			}
 			s.documentExample(c, o)
 		}})
 	}
 	sections = append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "inputSections05"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, inputContract(kind, c.Locale())).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, inputContract(kind, c.Locale())).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}, documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 		for _, line := range inputAPI(kind, c.Locale()) {
-			ui.Text(c, line).FontSize(theme.FontBody).LineHeight(1.7).Selectable()
+			ui.Text(c, line).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7).Selectable()
 		}
 	}})
 	return sections
@@ -233,7 +233,7 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 			button.Button(c, label, button.Options{Style: button.Style{Disabled: d.Disabled}}).OnClick(func() { d.Reveal = !d.Reveal })
 		})
 	case "custom-edge":
-		edge := theme.Colors(c.Theme().Dark).Brand.Alpha(.6)
+		edge := theme.TokensOf(c).Brand.Primary.Alpha(.6)
 		o.BorderColor = &edge
 		input.Input(c, &d.Value, o)
 	case "textarea":
@@ -286,7 +286,7 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 		}
 		input.CodeInput(c, d.Code, input.CodeInputOptions{Label: label, Uppercase: id == "code-uppercase", Disabled: d.Disabled, ReadOnly: d.ReadOnly})
 		if d.Code.Complete() {
-			ui.Text(c, galleryText(c.Locale(), "renderInputExample22")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, galleryText(c.Locale(), "renderInputExample22")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}
 	case "rolling":
 		ui.Column(c).MaxWidth(240).MaxWidthPercent(100).AlignItems(ui.Center).Children(func() {
@@ -325,7 +325,7 @@ func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry
 			for _, section := range s.inputSections(id) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

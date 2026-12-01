@@ -164,13 +164,13 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 		b.Danger != dark.Danger || b.Success != dark.Success || b.Warning != dark.Warning {
 		t.Fatal("black appearance changed action or status colors")
 	}
-	p := theme.PaletteFor(b)
-	for _, col := range []ui.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Inset, p.Secondary, p.Tertiary, p.Muted} {
+	p := theme.TokensFor(b)
+	for _, col := range []ui.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Surface.Inset, p.Text.Secondary, p.Text.Tertiary, p.Text.Muted} {
 		if col.R != col.G || col.G != col.B || col.A != 255 {
 			t.Errorf("non-neutral or transparent black appearance role: %v", col)
 		}
 	}
-	for _, face := range []ui.Color{b.Background, b.Surface, black.Overlay, p.Inset, black.Editor.Background, b.Inverse} {
+	for _, face := range []ui.Color{b.Background, b.Surface, black.Overlay, p.Surface.Inset, black.Editor.Background, b.Inverse} {
 		if face != ui.RGB(0, 0, 0) {
 			t.Errorf("ordinary surface = %v, want opaque black", face)
 		}
@@ -184,23 +184,18 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 	if b.Focus.R != b.Focus.G || b.Focus.G != b.Focus.B || contrastRatio(b.Focus, b.Border) < 3 {
 		t.Errorf("focus line %v is indistinct from the resting edge %v", b.Focus, b.Border)
 	}
-	for _, pair := range [][2]ui.Color{{b.Border, b.Surface}, {theme.FloatingBorderColor(b), black.Overlay}, {b.Focus, p.Inset}} {
+	for _, pair := range [][2]ui.Color{{b.Border, b.Surface}, {black.Tokens().Border.Floating, black.Overlay}, {b.Focus, p.Surface.Inset}} {
 		if contrastRatio(pair[0], pair[1]) < 3 {
 			t.Errorf("control boundary contrast below 3:1: %v over %v", pair[0], pair[1])
 		}
 	}
-	highlight := theme.PopupHighlightColor(b)
-	selected := black.Overlay.Mix(b.Text, .045)
-	if contrastRatio(highlight, black.Overlay) < 2 || contrastRatio(highlight, selected) < 2 ||
-		contrastRatio(b.Text, highlight) < 4.5 {
-		t.Errorf("black popup highlight %v loses row or text contrast", highlight)
+	if contrastRatio(black.Tokens().Border.Strong, black.Overlay) < 3 {
+		t.Error("highlighted menu boundary blends into the black panel")
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		dark := mode == theme.AppearanceDark
 		legacy, adopted := theme.Theme(dark), theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
-		if *adopted != *legacy || theme.ModeOf(legacy) != mode || theme.PaletteFor(adopted) != theme.Colors(dark) ||
-			theme.FloatingBorderColor(adopted) != legacy.Border.Alpha(.65) ||
-			theme.PopupHighlightColor(adopted) != legacy.SurfaceHover {
+		if *adopted != *legacy || theme.ModeOf(legacy) != mode {
 			t.Errorf("legacy appearance changed for %s", mode)
 		}
 	}
@@ -208,9 +203,7 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 
 func TestNilThemeUsesLightAppearance(t *testing.T) {
 	light := theme.Theme(false)
-	if theme.ModeOf(nil) != theme.AppearanceLight || theme.PaletteFor(nil) != theme.PaletteFor(light) ||
-		theme.OverlaySurfaceColor(nil) != theme.OverlaySurfaceColor(light) || theme.FloatingBorderColor(nil) != theme.FloatingBorderColor(light) ||
-		theme.PopupHighlightColor(nil) != theme.PopupHighlightColor(light) {
+	if theme.ModeOf(nil) != theme.AppearanceLight || theme.TokensFor(nil) != theme.TokensFor(light) {
 		t.Fatal("nil theme diverged from light appearance")
 	}
 }

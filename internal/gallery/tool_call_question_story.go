@@ -538,7 +538,7 @@ func renderQuestionStorySimpleGroup(c *ui.Context, d *toolCallQuestionStoryDemo,
 		Header: card.ToolCallOptions{
 			Name:            text("callGroupName"),
 			Icon:            icons.Layers(),
-			IconColor:       prefs.colorForCategory(t, "system"),
+			IconColor:       prefs.colorForCategory(c, "system"),
 			BusyIconAccent:  prefs.busyIconAccentEnabled(),
 			Summary:         summary,
 			ExpandedSummary: summary,
@@ -561,7 +561,7 @@ func renderQuestionStorySimpleGroup(c *ui.Context, d *toolCallQuestionStoryDemo,
 					NameWidth:      nameWidth,
 					Name:           text(r.nameKey),
 					Icon:           r.icon,
-					IconColor:      prefs.colorForCategory(t, r.catID),
+					IconColor:      prefs.colorForCategory(c, r.catID),
 					BusyIconAccent: prefs.busyIconAccentEnabled(),
 					Summary:        r.summary,
 					Elapsed:        toolCallElapsed(elapsedDur),
@@ -586,7 +586,7 @@ func renderQuestionStoryControls(c *ui.Context, d *toolCallQuestionStoryDemo, pr
 	text := func(k string) string { return galleryText(locale, k) }
 
 	// Control bar synchronized with ToolCall-04 / ToolCall-07 framing preferences.
-	ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().Gap(8).Padding(8, 10).Radius(theme.RadiusPanel).
+	ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().Gap(8).Padding(8, 10).Radius(theme.TokensOf(c).Radius.Panel).
 		Background(t.Surface.Alpha(.30)).Border(1, t.Border.Alpha(.52)).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Row(c.Key("styles")).MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {

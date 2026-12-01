@@ -552,7 +552,7 @@ func TestMorphThemesDPIAndCheckmarkContrast(t *testing.T) {
 			for _, scale := range []float32{1, 2} {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(app.Theme)
-					tok := theme.TokensForAppearance(app)
+					tok := app.Tokens()
 					ui.Row(c).Background(tok.Surface.Canvas).Padding(8).Gap(8).Children(func() {
 						for _, v := range icons.MorphVariants() {
 							icons.Morph(c.Key(v.String()), v, true, icons.MorphOptions{Size: 20})
@@ -571,7 +571,7 @@ func TestMorphThemesDPIAndCheckmarkContrast(t *testing.T) {
 					color ui.Color
 				}{
 					{"inherited_text", ui.Color{}},
-					{"on_primary", theme.TokensForAppearance(app).Action.OnPrimary},
+					{"on_primary", app.Tokens().Action.OnPrimary},
 				} {
 					ink := tc.color
 					if ink == (ui.Color{}) {

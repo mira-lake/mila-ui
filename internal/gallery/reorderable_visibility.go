@@ -46,7 +46,7 @@ func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
 				"total":  total,
 				"hidden": hidden,
 			})).
-				FontSize(theme.FontCaption).
+				FontSize(theme.TokensOf(c).Typography.Caption).
 				TextColor(c.Theme().TextMuted)
 			opts := reorderlist.Options{
 				Surface:      d.surface(),

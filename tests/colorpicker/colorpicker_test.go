@@ -76,7 +76,7 @@ func TestOLEDColorPickerUsesShadowFreeFloatingSurface(t *testing.T) {
 	var state colorpicker.State
 	color := ui.Hex("#2f6bff")
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Column(c).Fill().Padding(16).Background(backdrop).Children(func() {
 			colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
 				Label: "Accent", ReduceMotion: true,
@@ -106,17 +106,17 @@ func TestColorPickerPanelAcrossAppearances(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				options := theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}
 				if mode == theme.AppearanceBlack {
-					options.OverlayOpacity = .55
+					options.PanelMaterial = theme.PanelTranslucent
 				}
 				app := theme.NewAppearance(options)
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				state := colorpicker.State{Open: true}
 				value := ui.Hex("#2f6bff")
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Column(c).Fill().Padding(16).Background(ui.Hex("#c0c0c0")).Children(func() {
 						colorpicker.ColorPicker(c, &state, &value, colorpicker.Options{
-							Label: "Accent", Appearance: app, ReduceMotion: true,
+							Label: "Accent", ReduceMotion: true,
 						})
 					})
 				}, 420, 560)
@@ -932,13 +932,13 @@ func TestColorPickerWellSwatchAndBadgeRadiiAcrossAppearances(t *testing.T) {
 	for _, ao := range appearances {
 		t.Run(string(ao.Mode), func(t *testing.T) {
 			app := theme.NewAppearance(ao)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			var state colorpicker.State
 			picked := ui.Hex("#2f6bff")
 			bg := ui.Hex("#ffffff")
 			swatches := []ui.Color{picked, ui.Hex("#d97757")}
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
 					c.Key("picker")
 					colorpicker.ColorPicker(c, &state, &picked, colorpicker.Options{

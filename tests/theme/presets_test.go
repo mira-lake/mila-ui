@@ -39,11 +39,11 @@ func TestPresetFamilies(t *testing.T) {
 			}
 		}
 	}
-	noir := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetQuietNoir})
+	noir := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetQuietNoir}).Tokens()
 	if noir.Selection.Border != ui.RGB(255, 255, 255).Alpha(.36) || noir.Disabled.Text != ui.Hex("#6C6C76") || noir.Brand.Primary != ui.Hex("#C4C4CC") {
 		t.Fatal("neutral palette anchors changed")
 	}
-	ember := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetGraphiteEmber})
+	ember := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetGraphiteEmber}).Tokens()
 	green := ember.Accent.Green
 	if green.Text != ui.Hex("#74C385") || green.FillHover != ui.Hex("#30633C") || theme.ContrastRatio(green.Text, theme.Composite(green.SurfacePressed, ember.Surface.Overlay)) < 4.54 {
 		t.Fatal("green ink on floating surface")
@@ -80,7 +80,7 @@ func TestAccentStatesAcrossPalettes(t *testing.T) {
 		if o.HighContrastDiff {
 			continue
 		}
-		base := theme.TokensForOptions(o)
+		base := theme.NewAppearance(o).Tokens()
 		for _, seed := range seeds {
 			o.Accent = seed
 			app := theme.NewAppearance(o)
@@ -123,7 +123,7 @@ func TestPanelMaterialsAndTint(t *testing.T) {
 					theme.Adopt(c, app)
 					tok := theme.TokensOf(c)
 					opaque := reduce || material == theme.PanelSolid || mode == theme.AppearanceBlack
-					if (tok.Surface.Overlay.A == 255) != opaque || tok.ReduceTransparency != reduce || tok.PanelMaterial != material || tok.DefaultTint.Percent(1) != 0 {
+					if (tok.Surface.Overlay.A == 255) != opaque || tok.PanelMaterial != material || tok.DefaultTint.Percent(1) != 0 {
 						t.Fatalf("material/tint mismatch for %s, %v, %v", mode, material, reduce)
 					}
 				}, 100, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: reduce}})
@@ -140,11 +140,11 @@ func TestTintedInkOnRestingSurfaces(t *testing.T) {
 		if o.HighContrastDiff {
 			continue
 		}
-		tok := theme.TokensForOptions(o)
+		tok := theme.NewAppearance(o).Tokens()
 		a := tok.Accent
 		for index, tone := range [...]theme.Tone{a.Brand, a.Blue, a.Indigo, a.Purple, a.Teal, a.Green, a.Amber, a.Rose} {
 			for percent := 0; percent <= 100; percent++ {
-				tinted := tok.TintTone(tone, theme.TintPercent(float32(percent)), 0)
+				tinted := tok.TintTone(tone, theme.TintPercent(float32(percent)))
 				for _, base := range [...]ui.Color{tok.Surface.Canvas, tok.Surface.Base, tok.Surface.Subtle, tok.Surface.Inset, tok.Surface.Raised, theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)} {
 					for _, wash := range [...]ui.Color{tinted.Surface, tinted.SurfaceHover, tinted.SurfacePressed} {
 						if ratio := theme.ContrastRatio(tinted.Text, theme.Composite(wash, base)); ratio < 4.5 {
@@ -170,7 +170,7 @@ func TestToneFromSeedUsesResolvedBackdrops(t *testing.T) {
 		if o.HighContrastDiff {
 			continue
 		}
-		tok := theme.TokensForOptions(o)
+		tok := theme.NewAppearance(o).Tokens()
 		for _, seed := range []ui.Color{ui.RGB(0, 0, 0), ui.RGB(255, 255, 255), ui.RGB(72, 98, 44)} {
 			tone := tok.ToneFromSeed(seed)
 			for _, base := range [...]ui.Color{tok.Surface.Canvas, tok.Surface.Subtle, tok.Surface.Inset, tok.Surface.Base, tok.Surface.Raised, tok.Surface.Overlay} {

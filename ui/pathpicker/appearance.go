@@ -25,15 +25,6 @@ const (
 	popoverMaxHeight     float32 = 360
 )
 
-func resolveTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	tok := theme.TokensOf(c)
-	if theme.AppearanceOf(c) == nil && appearance != nil && appearance.Theme == c.Theme() {
-		tok = appearance.Tokens()
-		tok.ReduceTransparency = c.Preferences().ReduceTransparency
-	}
-	return tok
-}
-
 func finitePositive(v, fallback float32) float32 {
 	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
 		return fallback

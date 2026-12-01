@@ -113,7 +113,7 @@ page built directly on `ui/settings`.
 ## Package responsibilities
 
 - **Two section surfaces & semantic tone**: `SurfaceGrouped` (default) wraps
-  related rows in a rounded 5-DIP (`ApplyPanel`, `theme.RadiusCard`) container with
+  related rows in a rounded 5-DIP (`ApplyPanel`, `theme.TokensOf(c).Radius.Card`) container with
   elevated light/dark surface contrast, hairline border, and full-width `1px`
   hairline dividers spanning edge to edge inside the card. `SurfaceFlat` removes
   the outer box, keeps section headers

@@ -89,7 +89,7 @@ func TestExplicitConfirmationAndCancellation(t *testing.T) {
 			value := "folder"
 			changes := 0
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
+				theme.Adopt(c, appearance)
 				ui.Column(c).Width(260).Children(func() {
 					c.Key("picker")
 					iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project", OnChange: func(string) { changes++ }})
@@ -738,17 +738,16 @@ func TestIconPickerFocusRingUnclippedAndCoexistsWithSelection(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			var s iconpicker.State
 			value := "folder"
 			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
 					c.Key("picker")
 					iconpicker.Picker(c, &value, &s, iconpicker.Options{
-						Label:      "Icon",
-						Catalog:    cat,
-						Appearance: app,
+						Label:   "Icon",
+						Catalog: cat,
 					})
 				})
 			}, 400, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -800,16 +799,15 @@ func TestIconPickerFocusRingUnclippedAndCoexistsWithSelection(t *testing.T) {
 
 func TestIconPickerOLEDHoverKeepsTileBoundsStableAndCoexistsWithFocus(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	var s iconpicker.State
 	value := "folder"
 	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
 			c.Key("picker")
 			iconpicker.Picker(c, &value, &s, iconpicker.Options{
-				Label:      "Icon",
-				Appearance: app,
+				Label: "Icon",
 			})
 		})
 	}, 400, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -854,16 +852,15 @@ func TestIconPickerHighContrastFocusRingUnclippedAtScrollEdges(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			var s iconpicker.State
 			value := "folder"
 			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
 					c.Key("picker")
 					iconpicker.Picker(c, &value, &s, iconpicker.Options{
-						Label:      "Icon",
-						Appearance: app,
+						Label: "Icon",
 					})
 				})
 			}, 400, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

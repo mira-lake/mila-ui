@@ -575,9 +575,9 @@ func TestRecorderInPlaceQuietHighContrastBorders(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: true})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				ui.Row(c).Padding(20).Background(tok.Surface.Raised).Children(func() {
 					c.Key("voice")
 					recorder.Recorder(c, recorder.Options{
@@ -644,9 +644,9 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 
 	for _, tm := range modes {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: tm.mode})
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Gap(16).Children(func() {
 				ui.Text(c, fmt.Sprintf("In-Place Recorder · %s (Composer-08 28x28 pairing + Appearances & Sizes)", tm.name)).
 					FontSize(14).FontWeight(600).TextColor(tok.Text.Primary)

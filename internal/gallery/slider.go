@@ -95,7 +95,7 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 				}
 				ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).TextColor(c.Theme().TextMuted).AccessHidden(true)
 			}
-			ui.Text(c, o.Label).Grow(1).MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
+			ui.Text(c, o.Label).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
 			value := fmt.Sprintf("%.0f", d.Value)
 			if index == 1 || index >= 6 {
 				value += "%"
@@ -103,7 +103,7 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 			if index == 4 {
 				value = fmt.Sprintf("%.0f – %.0f", d.Low, d.High)
 			}
-			readout := ui.Text(c, value).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Shrink(0)
+			readout := ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).Shrink(0)
 			if index >= 6 {
 				readout.Font("monospace").Width(48).TextAlign(ui.End)
 			} else {
@@ -213,7 +213,7 @@ func (s *State) sliderSections(index int) []documentSection {
 				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
 				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
 					segLabel := galleryText(c.Locale(), "sliderElasticSegments")
-					ui.Text(c, segLabel).FontSize(theme.FontLabel).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+					ui.Text(c, segLabel).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
 					c.Key("elastic-segments")
 					segmented.Segmented(c, &d.Segments, []segmented.SegmentOption{
 						{ID: "0", Label: galleryText(c.Locale(), "sliderElasticSegmentsAuto")},
@@ -237,7 +237,7 @@ func (s *State) sliderSections(index int) []documentSection {
 		} else if index == 5 {
 			key = "sliderInputContract"
 		}
-		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 
@@ -252,7 +252,7 @@ func sliderCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.sliderSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

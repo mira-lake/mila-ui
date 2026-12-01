@@ -134,7 +134,7 @@ func renderBasicReasoningBar(c *ui.Context, d *basicReasoningBarDemo, compactPre
 	c.Key("basic-reasoning-stage")
 	ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Width(cardW).MaxWidthPercent(100).Padding(18).Gap(12).
-			Radius(theme.RadiusPanel).Background(tok.Surface.Canvas).Border(1, panelBorder).
+			Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Canvas).Border(1, panelBorder).
 			Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(7).MinWidth(0).Grow(1).Children(func() {
@@ -194,7 +194,7 @@ func renderBasicReasoningMatrix(c *ui.Context, locale string, reduceMotion bool)
 					card := cards[row+col]
 					levels := basicReasoningLevels(card.preset)
 					frame := ui.Column(c.Key("basic-matrix-"+card.key)).Grow(1).MinWidth(260).Padding(14).Gap(8).
-						Radius(theme.RadiusPanel).Background(tok.Surface.Base).Border(1, cardBorder)
+						Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Base).Border(1, cardBorder)
 					effort := ui.Local(frame, "effort", func() string { return card.effort })
 					frame.Children(func() {
 						ui.Text(c, card.title).FontSize(12).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
@@ -247,7 +247,7 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				code = basicReasoningUsageSnippet()
 				ui.Text(c, modelSelectorCopy(locale, "BasicDesc")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    modelSelectorBasicID,
@@ -260,7 +260,7 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 					c.Key("basic-preset")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, modelSelectorCopy(locale, "CodexPresetLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.PresetKey, []segmented.SegmentOption{
 							{ID: "std3", Label: modelSelectorCopy(locale, "BasicPreset3")},
 							{ID: "four", Label: modelSelectorCopy(locale, "BasicPreset4")},
@@ -276,7 +276,7 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 					c.Key("basic-width")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
 							{ID: "regular", Label: modelSelectorCopy(locale, "BasicWidthRegular")},
 							{ID: "narrow", Label: modelSelectorCopy(locale, "BasicWidthNarrow")},
@@ -310,7 +310,7 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 						"count":  len(levels),
 					})
 					ui.Text(c, status).
-						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				},
 			})
 		},
@@ -323,7 +323,7 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 			Body: func(c *ui.Context, _ float32) {
 				locale := c.Locale()
 				ui.Text(c, modelSelectorCopy(locale, "BasicMatrixDesc")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				renderBasicReasoningMatrix(c, locale, d.ReduceMotion)
 			},
 		})
@@ -332,7 +332,7 @@ func (s *State) modelSelectorBasicSections() []documentSection {
 			ID:    "contract",
 			Title: modelSelectorCopy(s.locale, "BasicContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, modelSelectorCopy(c.Locale(), "BasicContract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, modelSelectorCopy(c.Locale(), "BasicContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		})
 	}
@@ -567,7 +567,7 @@ func renderCodexUltraBar(c *ui.Context, d *codexUltraBarDemo, compactPreview boo
 	c.Key("codex-ultra-stage")
 	ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Width(420).MaxWidthPercent(100).Padding(18).Gap(12).
-			Radius(theme.RadiusPanel).Background(t.Background).Border(1, t.Border).
+			Radius(theme.TokensOf(c).Radius.Panel).Background(t.Background).Border(1, t.Border).
 			Children(func() {
 				// Header row: OpenAI / Codex identity + live effort pill.
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
@@ -641,7 +641,7 @@ func renderCodexStateMatrix(c *ui.Context, locale string, reduceMotion bool) {
 				for col := 0; col < 2 && row+col < len(cards); col++ {
 					card := cards[row+col]
 					frame := ui.Column(c.Key("matrix-"+card.key)).Grow(1).MinWidth(260).Padding(14).Gap(8).
-						Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border.Alpha(0.6))
+						Radius(theme.TokensOf(c).Radius.Panel).Background(t.Surface).Border(1, t.Border.Alpha(0.6))
 					effort := ui.Local(frame, "effort", func() string { return card.effort })
 					frame.Children(func() {
 						title := card.title
@@ -699,7 +699,7 @@ func (s *State) modelSelectorCodexSections() []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				code = codexUltraUsageSnippet()
 				ui.Text(c, modelSelectorCopy(locale, "CodexDesc")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    modelSelectorCodexID,
@@ -712,7 +712,7 @@ func (s *State) modelSelectorCodexSections() []documentSection {
 					c.Key("codex-preset")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, modelSelectorCopy(locale, "CodexPresetLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.PresetKey, []segmented.SegmentOption{
 							{ID: "codex6", Label: modelSelectorCopy(locale, "CodexPreset6")},
 							{ID: "compact4", Label: modelSelectorCopy(locale, "CodexPreset4")},
@@ -776,7 +776,7 @@ func (s *State) modelSelectorCodexSections() []documentSection {
 						"speed":  d.Speed,
 					})
 					ui.Text(c, status).
-						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				},
 			})
 		},
@@ -789,7 +789,7 @@ func (s *State) modelSelectorCodexSections() []documentSection {
 			Body: func(c *ui.Context, _ float32) {
 				locale := c.Locale()
 				ui.Text(c, modelSelectorCopy(locale, "CodexStatesDesc")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				renderCodexStateMatrix(c, locale, d.ReduceMotion)
 			},
 		})
@@ -798,7 +798,7 @@ func (s *State) modelSelectorCodexSections() []documentSection {
 			ID:    "contract",
 			Title: modelSelectorCopy(s.locale, "CodexContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, modelSelectorCopy(c.Locale(), "CodexContract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, modelSelectorCopy(c.Locale(), "CodexContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		})
 	}

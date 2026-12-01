@@ -94,7 +94,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	case o.Attention:
 		tone = tok.Status.Warning
 	case o.StatusColor.A != 0:
-		tone = theme.ToneFromSeed(o.StatusColor, tok.Mode, tok.HighContrast)
+		tone = tok.ToneFromSeed(o.StatusColor)
 	}
 	useExternalOpenness := openness >= 0
 	expandedView := (useExternalOpenness && openness > .5) || (!useExternalOpenness && showingDetail)
@@ -166,6 +166,9 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	iconInk, nameInk, chevronInk := tok.Text.Tertiary, tok.Text.Secondary, tok.Text.Muted
 	if hovered || showingDetail {
 		iconInk, nameInk, chevronInk = tok.Text.Secondary, tok.Text.Primary, tok.Text.Secondary
+	}
+	if o.IconColor.A == 0 && o.IconTone != ToolIconNeutral {
+		o.IconColor = toolIconTint(tok, o.IconTone, o.IconTint)
 	}
 	if o.IconColor.A != 0 && !(visualBusy && retry) {
 		iconInk = o.IconColor

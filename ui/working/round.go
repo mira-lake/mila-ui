@@ -353,7 +353,7 @@ func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
 			}
 			ids := o.IDs
 			if ids == nil {
-				ids = []string{"model", "thinking", "elapsed", "total", "speed", "hit"}
+				ids = []string{MetricIDModel, MetricIDThinking, MetricIDElapsed, MetricIDTotal, MetricIDSpeed, MetricIDHit}
 			}
 			renderRoundReadings(c, root, o.Snapshot, ids, tok)
 			alertTone := snapshotAlertTone(o.Snapshot.Metrics)

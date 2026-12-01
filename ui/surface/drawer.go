@@ -21,13 +21,11 @@ const (
 
 // DrawerOptions configures a window-edge modal. Width defaults to 460 DIP and
 // clamps to the viewport. Below 720 DIP the panel fills the window. Title and
-// Description name the native dialog. Appearance follows the package's overlay
-// appearance rules.
+// Description name the native dialog.
 type DrawerOptions struct {
 	Title, Description string
 	Side               DrawerSide
 	Width              float32
-	Appearance         *theme.Appearance
 }
 
 // Drawer builds a full-height panel with a title and close control, a scrolling
@@ -90,11 +88,11 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 
 	// DialogBase builds in the shared overlay root. Use a stable key there too,
 	// so another overlay appearing or leaving cannot change this modal's focus.
-	tok, appearance := resolveOverlay(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	present := true
 	panel := ownedDialog(c, anchor, open, &present, func(back, panel ui.Element) {
 		back.Background(tok.Surface.Scrim.Alpha(progress)).Justify(ui.Start).AlignItems(align)
-		tok.ApplyFloatingFill(panel, theme.OverlayColor(tok.Surface.Canvas, appearance)).
+		tok.ApplyFloatingFill(panel, tok.Surface.Overlay).
 			Column().Size(width, h).MinWidth(0).Label(o.Title).Description(o.Description).
 			Translate(sign*width*(1-progress), 0)
 		tok.Shadow.None.Apply(panel)

@@ -1,7 +1,6 @@
 package meter
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -49,7 +49,6 @@ type ContextCapacityOptions struct {
 	Compact         bool
 	ReduceMotion    bool
 	Placement       surface.PopoverPlacement
-	Appearance      *theme.Appearance
 }
 
 func contextCapacityCompaction(o ContextCapacityOptions) ContextCompaction {
@@ -313,11 +312,10 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 
 		c.Key(contextCapacityPopoverKey{s})
 		surface.PopoverWith(c, b, &s.open, surface.PopoverOptions{
-			Placement:  o.Placement,
-			Width:      contextCapacityPopoverWidth,
-			Padding:    14,
-			Gap:        10,
-			Appearance: o.Appearance,
+			Placement: o.Placement,
+			Width:     contextCapacityPopoverWidth,
+			Padding:   14,
+			Gap:       10,
 		}, func() {
 			renderContextCapacityPopover(c, s, v, o, comp, local, ratio, known, paused)
 			if s.focusedRead.Focused(c) && !c.Resolve(s.focusedRead).Valid() {

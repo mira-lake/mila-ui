@@ -103,7 +103,7 @@ func skeletonComposition(c *ui.Context, index int, style skeleton.Style, compact
 		case 3:
 			skeletonTextRows(c, style, rows)
 		case 4:
-			ui.Column(c).FillWidth().MinWidth(0).Padding(16).Gap(16).Radius(theme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.6)).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Padding(16).Gap(16).Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border.Alpha(.6)).Children(func() {
 				skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: imageHeight, Radius: 6})
 				skeletonHeading(c, style, 60, 18)
 				skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: lines - 1})
@@ -216,7 +216,7 @@ skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 64, Radius: 6})
 })
 `
 	case 4:
-		return `ui.Column(c).FillWidth().MinWidth(0).Padding(16).Gap(16).Radius(theme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.6)).Children(func() {
+		return `ui.Column(c).FillWidth().MinWidth(0).Padding(16).Gap(16).Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border.Alpha(.6)).Children(func() {
     skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 120, Radius: 6})
 ` + "    " + heading(60, 18) + "    skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 3})\n})\n"
 	case 5:
@@ -284,7 +284,7 @@ func (s *State) skeletonSections(index int) []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: skeletonCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, skeletonCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, skeletonCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

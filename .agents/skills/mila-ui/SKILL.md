@@ -13,10 +13,10 @@ Create one `theme.Appearance` per window, resolve `theme.Tokens` once per frame 
 
 ```go
 app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-c.SetTheme(app.Theme)
-tok := theme.TokensForAppearance(app) // or theme.TokensFor(c.Theme()) inside builds
+theme.Adopt(c, app)
+tok := app.Tokens() // or theme.TokensFor(c.Theme()) inside builds
 tok.ApplyPanel(ui.Column(c).Padding(theme.SpaceGroup)).Children(func() {
-    theme.TypeSubheading.Apply(ui.Text(c, "Session")).TextColor(tok.Text.Primary)
+    tok.Typography.Apply(ui.Text(c, "Session"), theme.TextSubheading).TextColor(tok.Text.Primary)
 })
 ```
 
@@ -89,7 +89,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the [th
 
 1. **Zero-value `Options` structs**: Use keyed struct literals (`pkg.Options{...}`). Omitted fields resolve to documented defaults or disable optional behavior.
 2. **Host-owned `State` & idempotent `Close()`**: Store mutable `State` on the window/object model—never in build closures—and call `Close()` on retirement for stateful types that own timers, handles, or hooks (`composer.State`, `floatingpanel.State`, `treetable.State`, `codeeditor.FileDocument`, `taskmonitor.State`, `quotapool.RailState`, `searchresults.State`, `hovercard.Scope`, `dropzone.State`, `shortcut.RecorderState`, `imageviewer.State`, `pathpicker.State`, `status.PreferenceField[T]`, `button.UndoButtonState`); `toolbar.State.Close()` holds no timers or handles and simply resets `MoreOpen` when reusing state across mounts.
-3. **Semantic colors**: Style controls with `theme.TokensFor(c.Theme())` or `theme.TokensForAppearance(app)` (`theme.ToneFromSeed` for custom categorical colors) so Light, Dark, OLED Black, and High Contrast work automatically.
+3. **Semantic colors**: Style controls with `theme.TokensFor(c.Theme())` or `app.Tokens()` (`tok.ToneFromSeed` for custom categorical colors) so Light, Dark, OLED Black, and High Contrast work automatically.
 4. **Stable `c.Key(...)` & host pointers**: Call `c.Key(id)` before dynamic rows, inputs, sliders (`Slider`/`RangeSlider`), and overlays; bind pointers from stable window/item structs, using an object per ID when slices can reallocate or reorder during editing.
 5. **Never assume `ui/` internals or retain build Elements**: Never store `ui.Element` or `*ui.Context` across frames; keep I/O, timers, persistence, and cancellation in host handlers outside rendering.
 6. **Verify live symbols**: Look up exact Go symbols and catalog codes via [references/catalog-index.md](references/catalog-index.md) or the `cmd/mila-ui-mcp` server in a matching Mila UI checkout before writing code.

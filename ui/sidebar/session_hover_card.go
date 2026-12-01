@@ -106,7 +106,6 @@ type SessionHoverCardOptions struct {
 	WarmDelay       time.Duration
 	Disabled        bool
 	ReduceMotion    bool
-	Appearance      *theme.Appearance
 	Program         string
 	ProgramIcon     *ui.SVG
 	Title           string
@@ -178,7 +177,6 @@ func SessionHoverCard(c *ui.Context, anchor ui.Element, o SessionHoverCardOption
 		Interactive:  interactive,
 		Disabled:     o.Disabled,
 		ReduceMotion: o.ReduceMotion,
-		Appearance:   o.Appearance,
 	}, func() {
 		SessionHoverCardContent(c, o)
 	})

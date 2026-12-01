@@ -233,7 +233,7 @@ func TestCodeBlockLanguageAndSharedTheme(t *testing.T) {
 	}
 	language, dark = "tsx", true
 	tt.Frame()
-	if s.Editor().Buffer != buffer || s.Editor().Buffer.Language() != editor.LanguageNamed("typescript") || s.Editor().Theme.Background != themeui.Colors(true).Inset || s.Editor().Theme == firstTheme {
+	if s.Editor().Buffer != buffer || s.Editor().Buffer.Language() != editor.LanguageNamed("typescript") || s.Editor().Theme.Background != themeui.TokensFor(themeui.Theme(true)).Surface.Inset || s.Editor().Theme == firstTheme {
 		t.Fatal("language/theme change replaced code or failed to update palette")
 	}
 }

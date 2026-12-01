@@ -36,7 +36,7 @@ func TestNeutralInkFollowsLiveBackdrops(t *testing.T) {
 					app.Theme.SurfaceHover = tc.hover
 					app.Theme.SurfacePressed = tc.pressed
 				}
-				for _, tok := range []theme.Tokens{theme.TokensFor(app.Theme), theme.TokensForAppearance(app)} {
+				for _, tok := range []theme.Tokens{theme.TokensFor(app.Theme), app.Tokens()} {
 					if tok.HighContrast != hc || tok.Surface.Canvas != tc.background || tok.Surface.Base != app.Theme.Surface {
 						t.Fatalf("resolved theme does not reflect the host: HighContrast=%t Canvas=%v Base=%v", tok.HighContrast, tok.Surface.Canvas, tok.Surface.Base)
 					}
@@ -94,7 +94,7 @@ func checkNeutralContrast(t *testing.T, tok theme.Tokens) {
 func TestNeutralInkPreservesPresetColors(t *testing.T) {
 	for _, opts := range allAppearanceCombos() {
 		t.Run(comboName(opts), func(t *testing.T) {
-			opts.OverlayOpacity = .5
+			opts.PanelMaterial = theme.PanelTranslucent
 			app := theme.NewAppearance(opts)
 			want := [4]ui.Color{
 				app.Theme.Text, ui.Hex("#525049"), ui.Hex("#5e5b54"), ui.Hex("#69665e"),
@@ -111,7 +111,7 @@ func TestNeutralInkPreservesPresetColors(t *testing.T) {
 					want = [4]ui.Color{app.Theme.Text, ui.Hex("#e0e0e0"), ui.Hex("#cacaca"), ui.Hex("#b5b5b5")}
 				}
 			}
-			for _, tok := range []theme.Tokens{theme.TokensForAppearance(app), theme.TokensFor(app.Theme), theme.TokensForOptions(opts)} {
+			for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(app.Theme), theme.NewAppearance(opts).Tokens()} {
 				got := [4]ui.Color{tok.Text.Primary, tok.Text.Secondary, tok.Text.Tertiary, tok.Text.Muted}
 				if got != want || tok.Chart.Axis != want[2] {
 					t.Errorf("preset text = %v, axis = %v, want text %v, axis %v", got, tok.Chart.Axis, want, want[2])
@@ -126,13 +126,13 @@ func TestNeutralInkUsesExplicitReadableThemeText(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	app.Theme.Text = ui.Hex("#29394a").Alpha(.85)
 	original := *app.Theme
-	if got := theme.TokensForAppearance(app).Text.Primary; got != original.Text {
+	if got := app.Tokens().Text.Primary; got != original.Text {
 		t.Fatalf("readable host Text changed from %v to %v", original.Text, got)
 	}
 
 	app.Theme.Text = ui.Hex("#aea9a4")
 	original = *app.Theme
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	if tok.Text.Primary == original.Text {
 		t.Fatal("unreadable host Text was passed through as Text.Primary")
 	}
@@ -189,7 +189,7 @@ func TestCustomNeutralInkZeroAlloc(t *testing.T) {
 	app.Theme.Background = ui.Hex("#404040")
 	if allocs := testing.AllocsPerRun(100, func() {
 		_ = theme.TokensFor(app.Theme)
-		_ = theme.TokensForAppearance(app)
+		_ = app.Tokens()
 	}); allocs != 0 {
 		t.Errorf("live custom token resolution allocated %.1f times, want zero", allocs)
 	}
@@ -213,7 +213,7 @@ func BenchmarkTokens(b *testing.B) {
 		b.Run(tc.name+"/appearance", func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				_ = theme.TokensForAppearance(tc.app)
+				_ = tc.app.Tokens()
 			}
 		})
 		b.Run(tc.name+"/theme", func(b *testing.B) {
@@ -226,7 +226,7 @@ func BenchmarkTokens(b *testing.B) {
 	b.Run("options", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			_ = theme.TokensForOptions(light.Options)
+			_ = theme.NewAppearance(light.Options).Tokens()
 		}
 	})
 }

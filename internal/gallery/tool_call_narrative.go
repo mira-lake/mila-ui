@@ -118,7 +118,7 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 		// Compact live comparison & playback control bar synchronized with
 		// ToolCall-07 & localStorage: card and group framing on the left,
 		// speed and transport on the right.
-		ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().Gap(8).Padding(8, 10).Radius(theme.RadiusPanel).
+		ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().Gap(8).Padding(8, 10).Radius(theme.TokensOf(c).Radius.Panel).
 			Background(t.Surface.Alpha(.30)).Border(1, t.Border.Alpha(.52)).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Row(c.Key("styles")).MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
@@ -370,7 +370,7 @@ func (d *toolCallStoryDemo) renderGroup(c *ui.Context, script *narrativeScript, 
 	header := card.ToolCallOptions{
 		Name:            galleryText(locale, "callGroupName"),
 		Icon:            icons.Layers(),
-		IconColor:       prefs.colorForCategory(c.Theme(), "system"),
+		IconColor:       prefs.colorForCategory(c, "system"),
 		BusyIconAccent:  prefs.busyIconAccentEnabled(),
 		Summary:         summary,
 		ExpandedSummary: summary,
@@ -468,7 +468,6 @@ func narrativeEntryView(script *narrativeScript, i int, elapsed int64, busy bool
 // tool; the row keeps the opened targets and a fetched excerpt.
 func (d *toolCallStoryDemo) renderWebRow(c *ui.Context, script *narrativeScript, idx int, busy bool, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
 	e := &script.events[idx]
-	t := c.Theme()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	row := d.row(narrativeRowID(script, idx))
 	o := card.ToolCallOptions{
@@ -476,7 +475,7 @@ func (d *toolCallStoryDemo) renderWebRow(c *ui.Context, script *narrativeScript,
 		NameWidth:      nameWidth,
 		Name:           text("callHeadFetchName"),
 		Icon:           icons.Link(),
-		IconColor:      prefs.colorForCategory(t, "web"),
+		IconColor:      prefs.colorForCategory(c, "web"),
 		BusyIconAccent: prefs.busyIconAccentEnabled(),
 		Summary:        galleryText(c.Locale(), "callStoryWebFetch", map[string]any{"count": len(e.Web.Open)}),
 		Status:         text("callDone"),
@@ -533,7 +532,7 @@ func (d *toolCallStoryDemo) renderPlanRow(c *ui.Context, script *narrativeScript
 		NameWidth:      nameWidth,
 		Name:           text("callPlanName"),
 		Icon:           icons.ListTodo(),
-		IconColor:      prefs.colorForCategory(t, "plan"),
+		IconColor:      prefs.colorForCategory(c, "plan"),
 		BusyIconAccent: prefs.busyIconAccentEnabled(),
 		Summary:        steps.summary(c.Locale(), previous),
 		Status:         ternaryStr(busy, text("callBusy"), text("callPlanRecorded")),
@@ -613,7 +612,7 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 		NameWidth:      nameWidth,
 		Name:           text("callHeadRecapName"),
 		Icon:           icons.BookOpenText(),
-		IconColor:      prefs.colorForCategory(c.Theme(), "system"),
+		IconColor:      prefs.colorForCategory(c, "system"),
 		BusyIconAccent: prefs.busyIconAccentEnabled(),
 	}
 	if running {

@@ -212,11 +212,11 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						if effect.name == "callHeadTaskName" {
 							record := inventoryMaterials["callHeadTask"]
-							taskcard.Card(c, dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name, IconColor: prefs.colorForCategory(c.Theme(), effect.category), Style: prefs.selectedCardStyle(),
+							taskcard.Card(c, dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name, IconColor: prefs.colorForCategory(c, effect.category), Style: prefs.selectedCardStyle(),
 								Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotion: !busy})
 							return
 						}
-						card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: name, Icon: effect.icon, IconColor: prefs.colorForCategory(c.Theme(), effect.category), BusyIconAccent: busyIconAccent, Summary: galleryText(c.Locale(), effect.caption),
+						card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: name, Icon: effect.icon, IconColor: prefs.colorForCategory(c, effect.category), BusyIconAccent: busyIconAccent, Summary: galleryText(c.Locale(), effect.caption),
 							Status: galleryText(c.Locale(), status), Busy: busy, HideStatusText: true, CompactionField: effect.name == "callHeadCompactName",
 							RetryField: effect.name == "callHeadRetryName", RecapBeam: effect.name == "callHeadRecapName"})
 					})
@@ -277,7 +277,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 							Style:              prefs.selectedCardStyle(),
 							Name:               galleryText(c.Locale(), scenario.toolKey),
 							Icon:               scenario.icon(),
-							IconColor:          prefs.colorForCategory(c.Theme(), scenario.category),
+							IconColor:          prefs.colorForCategory(c, scenario.category),
 							BusyIconAccent:     busyIconAccent,
 							Elapsed:            toolCallElapsed(elapsed),
 							ActivityMarkerOnly: d.markerOnly,
@@ -363,7 +363,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 				Header: card.ToolCallOptions{
 					Name:           galleryText(c.Locale(), "callEffectIconGroup"),
 					Icon:           icons.Layers(),
-					IconColor:      prefs.colorForCategory(c.Theme(), "system"),
+					IconColor:      prefs.colorForCategory(c, "system"),
 					BusyIconAccent: busyIconAccent,
 					Busy:           iconRunningCount > 0,
 					Succeeded:      iconRunningCount == 0,
@@ -385,7 +385,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 									Style:              prefs.selectedCardStyle(),
 									Name:               name,
 									Icon:               row.icon(),
-									IconColor:          prefs.colorForCategory(c.Theme(), row.category),
+									IconColor:          prefs.colorForCategory(c, row.category),
 									BusyIconAccent:     busyIconAccent,
 									Summary:            galleryText(c.Locale(), row.summaryKey),
 									Status:             galleryText(c.Locale(), statusKey),

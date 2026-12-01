@@ -51,9 +51,6 @@ type BarOptions struct {
 	// Inspection coordinates bidirectional highlighting with a shared
 	// [BarLegend] and other bars. When nil, Bar uses component-local state.
 	Inspection *BarInspection
-	// Appearance optionally styles the floating period tooltip when non-nil and
-	// compatible with c.Theme(); otherwise tokens come from c.Theme().
-	Appearance *theme.Appearance
 	// Disabled suppresses hover, focus, tooltips, and animations.
 	Disabled bool
 	// ReduceMotion disables color, filter, and tooltip transitions while keeping
@@ -395,7 +392,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		}
 
 		activeTooltipIdx := local.tooltip.render(
-			c, tok, o.Appearance, ownerID, plot, geom,
+			c, tok, ownerID, plot, geom,
 			o.Segments, local.colors.keys, table,
 			tipHoverIdx, tipFocusIdx, local.keyboardMode, available, reduced,
 		)

@@ -103,7 +103,7 @@ func (s *State) taskChecklistSections() []documentSection {
 			o := checklistOptions(d, c.Locale(), narrow)
 			o.Action = func(id string) { d.LastID = id }
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), descriptionKey)).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), descriptionKey)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			example := documentExampleOptions{ID: id, Label: title, Code: checklistDemoCode(d, c.Locale(), narrow), Preview: func() {
 				ui.Column(c).FillWidth().MaxWidth(limit).MinWidth(0).Children(func() { checklist.TaskChecklist(c, o) })
@@ -133,7 +133,7 @@ func (s *State) taskChecklistSections() []documentSection {
 			for _, item := range o.Items {
 				if item.ID == d.LastID {
 					example.Feedback = func() {
-						ui.Text(c, galleryText(c.Locale(), "checklistFeedback", map[string]any{"task": item.Title})).FontSize(theme.FontBody).LineHeight(1.6)
+						ui.Text(c, galleryText(c.Locale(), "checklistFeedback", map[string]any{"task": item.Title})).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 					}
 				}
 			}
@@ -141,7 +141,7 @@ func (s *State) taskChecklistSections() []documentSection {
 		}})
 	}
 	return append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "indicatorContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, galleryText(c.Locale(), "checklistContract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, galleryText(c.Locale(), "checklistContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}})
 }
 
@@ -153,7 +153,7 @@ func checklistCatalogEntry() CatalogEntry {
 			for _, section := range s.taskChecklistSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

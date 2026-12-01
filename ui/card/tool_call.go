@@ -42,9 +42,7 @@ type ToolCallAction struct {
 }
 
 // ToolIconTone selects an opt-in category accent for resting tool-card icons.
-// Pass ToolIconTint(c.Theme(), tone, intensity) or ToolIconColor(c.Theme(), tone)
-// to ToolCallOptions.IconColor when the host enables icon tinting, or leave
-// IconColor zero for monochrome resting icons.
+// Set ToolCallOptions.IconTint to override the appearance tint for the category.
 type ToolIconTone uint8
 
 const (
@@ -100,10 +98,6 @@ func toolIconColorFromTokens(tok theme.Tokens, tone ToolIconTone) ui.Color {
 }
 
 // ToolIconColor returns a theme-aware vivid (100%) base tint for a ToolIconTone.
-// ToolCall renders resting IconColor directly so ToolIconTint controls the
-// final strength from monochrome (0%) through balanced (60%) to vivid (100%)
-// without double damping, while running, attention and failed states retain
-// their semantic colors.
 func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
 	if t == nil {
 		return ui.Color{}
@@ -111,19 +105,17 @@ func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
 	return toolIconColorFromTokens(theme.TokensFor(t), tone)
 }
 
-// ToolIconTint scales a curated semantic tone by intensity in [0, 1], blending
-// from Theme.TextMuted toward ToolIconColor(t, tone). Values <= 0 return the
-// zero monochrome color; values >= 1 return ToolIconColor(t, tone).
-func ToolIconTint(t *ui.Theme, tone ToolIconTone, intensity float32) ui.Color {
-	if t == nil || !(intensity > 0) {
-		return ui.Color{}
-	}
-	tok := theme.TokensFor(t)
+// ToolIconTint resolves the category ink against the current appearance.
+func ToolIconTint(c *ui.Context, tone ToolIconTone, tint theme.Tint) ui.Color {
+	return toolIconTint(theme.TokensOf(c), tone, tint)
+}
+
+func toolIconTint(tok theme.Tokens, tone ToolIconTone, tint theme.Tint) ui.Color {
 	base := toolIconColorFromTokens(tok, tone)
 	if base.A == 0 {
 		return ui.Color{}
 	}
-	return tok.TintColor(base, t.TextMuted, theme.TintAmount(intensity), 0)
+	return tok.TintColor(base, tok.Text.Tertiary, tint)
 }
 
 var (
@@ -207,6 +199,8 @@ type ToolCallOptions struct {
 	NameWidth              float32
 	Icon, StatusIcon       *ui.SVG
 	IconColor, StatusColor ui.Color
+	IconTone               ToolIconTone
+	IconTint               theme.Tint
 	// BusyIconAccent switches the leading tool icon to the info running accent
 	// whenever the header renders active running visuals (Busy is true, excluding
 	// RetryField's neutral wait treatment and expanded ToolGroup headers whose

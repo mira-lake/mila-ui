@@ -80,7 +80,7 @@ func (r *summaryReplay) render(c *ui.Context, width float32, prefs *toolCallIcon
 	entry := sessionEntry{Item: item}
 	o := entry.header(c.Locale())
 	o.Style = prefs.selectedCardStyle()
-	o.IconColor = entry.iconColor(c.Theme(), prefs)
+	o.IconColor = entry.iconColor(c, prefs)
 	o.BusyIconAccent = prefs.busyIconAccentEnabled()
 	o.NameWidth, o.Elapsed = width, toolCallElapsed(elapsed)
 	o.Detail = func() { item.detail(c, &r.row) }

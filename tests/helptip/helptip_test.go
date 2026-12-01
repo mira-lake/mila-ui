@@ -589,12 +589,11 @@ func TestHairlineDividersWhitespaceSectionAndLongShortcutNote(t *testing.T) {
 		var bounds ui.Rect
 		tt := newEnTester(func(c *ui.Context) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Column(c).Width(264).Padding(8).Children(func() {
 				el := helptip.RenderContent(c, helptip.Options{
-					Title:      "Header",
-					Sections:   sections,
-					Appearance: app,
+					Title:    "Header",
+					Sections: sections,
 				})
 				bounds = el.Bounds()
 			})
@@ -664,12 +663,11 @@ func TestMarkdownCacheUpdatesOnTextAndThemeChanges(t *testing.T) {
 	mode := theme.AppearanceLight
 	tt := newEnTester(func(c *ui.Context) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		c.SetTheme(app.Theme)
+		theme.Adopt(c, app)
 		ui.Column(c).Width(264).Children(func() {
 			helptip.RenderContent(c, helptip.Options{
-				Title:      "Dynamic",
-				Markdown:   md,
-				Appearance: app,
+				Title:    "Dynamic",
+				Markdown: md,
 			})
 		})
 	}, 320, 300)
@@ -705,16 +703,16 @@ func TestAllThreeAppearancesAndIdleZeroFrames(t *testing.T) {
 		builds := 0
 		tt := newEnTester(func(c *ui.Context) {
 			builds++
-			c.SetTheme(app.Theme)
+			theme.Adopt(c, app)
 			ui.Column(c).Fill().Padding(24).Children(func() {
 				c.Key("themed-help")
 				helptip.HelpTip(c, helptip.Options{
-					Variant:      helptip.VariantHelp,
-					Label:        "Shortcuts",
-					Title:        "Shortcuts",
-					Markdown:     "Keep **focus** on input.",
-					Open:         &open,
-					Appearance:   app,
+					Variant:  helptip.VariantHelp,
+					Label:    "Shortcuts",
+					Title:    "Shortcuts",
+					Markdown: "Keep **focus** on input.",
+					Open:     &open,
+
 					ReduceMotion: true,
 					Sections: []helptip.Section{
 						{

@@ -16,7 +16,7 @@ func TestDividerUsesSemanticRuleAndFilledSurface(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				edge := tok.Border.Subtle
 				if highContrast {
 					edge = tok.Border.Base

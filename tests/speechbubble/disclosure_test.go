@@ -221,7 +221,7 @@ func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
 			expanded := false
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Padding(16).Background(theme.TokensForAppearance(app).Surface.Canvas).Children(func() {
+				ui.Column(c).Fill().Padding(16).Background(app.Tokens().Surface.Canvas).Children(func() {
 					c.Key("message")
 					speechbubble.Bubble(c, speechbubble.Options{
 						Text: body, Expanded: &expanded,

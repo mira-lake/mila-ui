@@ -175,15 +175,15 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: bubbleCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "bubbleInlineDescription")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "bubbleInlineDescription")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			root := ui.Column(c).FillWidth().MinWidth(0)
 			demo := ui.Local(root, "inline-tags-demo", func() speechBubbleInlineDemo {
-				return speechBubbleInlineDemo{TintPct: float64(theme.DefaultTagTintPercent)}
+				return speechBubbleInlineDemo{TintPct: float64(theme.DefaultTintPercent)}
 			})
 			root.Children(func() {
 				locale := c.Locale()
-				defaultTint := float64(theme.DefaultTagTintPercent)
+				defaultTint := float64(theme.DefaultTintPercent)
 				liveTint := demo.TintEdit.Preview(demo.TintPct)
 				s.documentExample(c, documentExampleOptions{
 					ID:    speechBubbleInlineTagsID,
@@ -246,9 +246,9 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 									})
 								}
 								c.Key("inline-feedback")
-								ui.Row(c).FillWidth().MinWidth(0).Padding(8, 12).Radius(theme.RadiusControl).
+								ui.Row(c).FillWidth().MinWidth(0).Padding(8, 12).Radius(theme.TokensOf(c).Radius.Control).
 									Background(tok.Surface.Subtle).Border(1, tok.Border.Subtle).Children(func() {
-									ui.Text(c, feedbackText).MinWidth(0).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(tok.Text.Secondary)
+									ui.Text(c, feedbackText).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary)
 								})
 							})
 						})
@@ -290,9 +290,9 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 									})
 									scaleInk := theme.TokensFor(c.Theme()).Text.Muted
 									ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-										ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-										ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-										ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+										ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+										ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+										ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
 									})
 								})
 							})
@@ -302,7 +302,7 @@ func (s *State) speechBubbleInlineTagsSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: bubbleCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, galleryText(c.Locale(), "bubbleInlineContract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, galleryText(c.Locale(), "bubbleInlineContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -342,7 +342,7 @@ func speechBubbleInlineTagsCatalogEntry() CatalogEntry {
 			for _, section := range s.speechBubbleInlineTagsSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

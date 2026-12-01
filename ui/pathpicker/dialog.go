@@ -36,7 +36,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 		return ui.Element{}
 	}
 
-	tok := resolveTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	w, h := c.Size()
 	wantW := finitePositive(o.Width, defaultDialogWidth)
@@ -54,9 +54,6 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	}
 
 	face := tok.Surface.Overlay
-	if o.Appearance != nil && o.Appearance.Theme == nil {
-		face = o.Appearance.Overlay
-	}
 
 	borderColor := tok.Border.Floating
 	if tok.Mode == theme.AppearanceDark && !highContrast {

@@ -274,7 +274,7 @@ func (s *State) stepperSections(index int) []documentSection {
 			if d.InspectedID != "" && item.ID == d.InspectedID {
 				title := item.Title
 				feedback = func() {
-					ui.Text(c, stepCopy(language, "InspectFeedback", map[string]any{"title": title})).FontSize(theme.FontBody)
+					ui.Text(c, stepCopy(language, "InspectFeedback", map[string]any{"title": title})).FontSize(theme.TokensOf(c).Typography.Body)
 				}
 				break
 			}
@@ -301,7 +301,7 @@ func (s *State) stepperSections(index int) []documentSection {
 					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: stepCopy(c.Locale(), "Reduced")})
 					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: stepCopy(c.Locale(), "Disabled")})
 				})
-				ui.Text(c, stepCopy(c.Locale(), "UpdateLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, stepCopy(c.Locale(), "UpdateLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				ui.Row(c).Wrap().Gap(8).Children(func() {
 					button.Button(c, stepCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(d.advance)
 					button.Button(c, stepCopy(c.Locale(), "Fail"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusFailed) })
@@ -316,9 +316,9 @@ func (s *State) stepperSections(index int) []documentSection {
 			})
 		}, Feedback: feedback})
 	}}, {ID: "updates", Title: stepCopy(s.locale, "UpdatesTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, stepCopy(c.Locale(), "UpdatesContract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, stepCopy(c.Locale(), "UpdatesContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}, {ID: "contract", Title: stepCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, stepCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, stepCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func stepperCatalogEntry(index int, id string) CatalogEntry {
@@ -332,7 +332,7 @@ func stepperCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.stepperSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

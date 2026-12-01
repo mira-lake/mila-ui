@@ -121,7 +121,7 @@ func renderTerrain(c *ui.Context, index int, d *terrainDemo) {
 	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 		ui.Text(c, terrainCopy(c.Locale(), "Heading")).FontSize(18).FontWeight(600).TextColor(c.Theme().Text)
-		ui.Text(c, terrainCopy(c.Locale(), "Period")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, terrainCopy(c.Locale(), "Period")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		c.Key("terrain")
 		terrain.ActivityTerrain(c, &d.Chart, d.options(index, c))
 	})
@@ -198,12 +198,12 @@ func (s *State) terrainSections(index int) []documentSection {
 		}}
 		if d.Chart.Selected != "" {
 			o.Feedback = func() {
-				ui.Text(c, terrainCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, terrainCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: terrainCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, terrainCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, terrainCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 
@@ -223,7 +223,7 @@ func (d *terrainDemo) metricChoices(c *ui.Context, index int) {
 	seg.Track.Wrap().Gap(2).Padding(3).Radius(18).Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.4)).Label(terrainCopy(c.Locale(), "Metric")).OnChange(func() { d.adopt(index, c.Locale()) }).Children(func() {
 		for i, key := range []string{"Sessions", "Deploys", "Errors"} {
 			label := terrainCopy(c.Locale(), key)
-			item := seg.Segment(i).Padding(6, 12).Radius(15).Label(label).FontSize(theme.FontBody)
+			item := seg.Segment(i).Padding(6, 12).Radius(15).Label(label).FontSize(theme.TokensOf(c).Typography.Body)
 			if d.Metric == i {
 				item.Background(c.Theme().Background).TextColor(c.Theme().Text).FontWeight(500)
 			} else {

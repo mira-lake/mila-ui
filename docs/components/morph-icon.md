@@ -42,7 +42,7 @@ func (s *ToolbarState) View(c *ui.Context) {
 					Size:  theme.IconDefault,
 					Color: tok.Action.OnSecondary,
 				})
-				ui.Text(c, "Menu").FontSize(theme.FontBody)
+				ui.Text(c, "Menu").FontSize(theme.TokensOf(c).Typography.Body)
 			}), button.Style{Variant: button.Neutral, Size: button.Medium})
 
 		button.StyleButton(c, ui.ButtonBase(c.Key("play-btn")).Row().Center().
@@ -54,7 +54,7 @@ func (s *ToolbarState) View(c *ui.Context) {
 					Size:  theme.IconDefault,
 					Color: tok.Action.OnPrimary,
 				})
-				ui.Text(c, "Play").FontSize(theme.FontBody)
+				ui.Text(c, "Play").FontSize(theme.TokensOf(c).Typography.Body)
 			}), button.Style{Variant: button.Primary, Size: button.Medium})
 
 		button.StyleButton(c, ui.ButtonBase(c.Key("check-btn")).Row().Center().
@@ -66,7 +66,7 @@ func (s *ToolbarState) View(c *ui.Context) {
 					Size:  theme.IconDefault,
 					Color: tok.Action.OnSecondary,
 				})
-				ui.Text(c, "Done").FontSize(theme.FontBody)
+				ui.Text(c, "Done").FontSize(theme.TokensOf(c).Typography.Body)
 			}), button.Style{Variant: button.Neutral, Size: button.Medium})
 	})
 }

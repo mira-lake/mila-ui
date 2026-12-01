@@ -13,7 +13,7 @@ import (
 
 func workingSettingGroup(c *ui.Context, label string, body func()) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Role(ui.RoleGroup).Label(label).Children(func() {
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
+		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(c.Theme().TextMuted)
 		body()
 	})
 }

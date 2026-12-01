@@ -501,7 +501,7 @@ func renderComposerOrchestrationControls(c *ui.Context, d *composerOrchestration
 		})
 
 		ui.Text(c, d.feedback(locale)).Role(ui.RoleStatus).
-			FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+			FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 
 		renderComposerQueueSettingsSection(c, &d.composerQueuePreferences, composer.SubmitEnter)
 	})
@@ -559,7 +559,7 @@ func (s *State) composerOrchestrationSections() []documentSection {
 		{ID: "preview", Title: galleryText(s.locale, "documentSections01"), Body: func(c *ui.Context, _ float32) {
 			if !s.Browser.ModuleStageOnly {
 				ui.Text(c, composerOrchCopy(c.Locale(), "Description")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID: composerOrchestrationID,
@@ -571,7 +571,7 @@ func (s *State) composerOrchestrationSections() []documentSection {
 		{ID: "state-controls", Title: composerOrchCopy(s.locale, "ControlsHeading"), Body: func(c *ui.Context, _ float32) {
 			if s.Browser.ModuleStageOnly {
 				ui.Text(c, composerOrchCopy(c.Locale(), "ControlsHeading")).Role(ui.RoleHeading).
-					FontSize(theme.FontSection).FontWeight(600)
+					FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 			}
 			renderComposerOrchestrationControls(c, d)
 		}},
@@ -584,7 +584,7 @@ func (s *State) composerOrchestrationSections() []documentSection {
 			s.documentCode(c, composerOrchestrationID, composerOrchCopy(c.Locale(), "Title"), d.source())
 		}},
 		documentSection{ID: "contract", Title: composerOrchCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerOrchCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, composerOrchCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	)
 }
@@ -609,7 +609,7 @@ func composerOrchestrationCatalogEntry() CatalogEntry {
 			for _, section := range s.composerOrchestrationSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

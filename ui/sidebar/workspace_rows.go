@@ -361,7 +361,7 @@ func renderWorkspaceWorktree(
 		renderWorkspaceRollupBadges(
 			c, wt.ActiveShells, workers, running,
 			showFoldedStats, o.HideWorkerBadges,
-			spotlight.badgeTint, spotlight.badgeMono, wtDimmed,
+			spotlight.badgeTint, wtDimmed,
 			o.OnWorktreeTail != nil && tailRevealed && !wtHero,
 		)
 
@@ -562,14 +562,16 @@ func renderWorkspaceSession(
 			(o.RuntimeTagMode == RuntimeTagHover && (hovered || row.FocusVisible() || actionFocused)))
 		showWorker := !o.HideWorkerBadges && sess.ActiveWorkers > 0
 		reserveWorkerSlot := !o.HideWorkerBadges && (showWorker || showRuntime)
-		pillMono := spotlight.badgeMono || jumpMode || wtMode
+		pillTint := spotlight.badgeTint
+		if jumpMode || wtMode {
+			pillTint = theme.TintPercent(0)
+		}
 
 		if showRuntime {
 			c.Key("runtime-tag")
 			tag := status.SessionRuntimeTag(c, status.SessionRuntimeOptions{
-				Kind:          sess.Runtime,
-				TintIntensity: spotlight.badgeTint,
-				Monochrome:    pillMono,
+				Kind: sess.Runtime,
+				Tint: pillTint,
 			})
 			if tag.Valid() {
 				if jumpMode {
@@ -588,11 +590,10 @@ func renderWorkspaceSession(
 			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				if showWorker {
 					wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
-						Count:         sess.ActiveWorkers,
-						Tone:          status.SessionWorkerActive,
-						Max:           workspaceBadgeCountMax,
-						TintIntensity: spotlight.badgeTint,
-						Monochrome:    pillMono,
+						Count: sess.ActiveWorkers,
+						Tone:  status.SessionWorkerActive,
+						Max:   workspaceBadgeCountMax,
+						Tint:  pillTint,
 					})
 					if wb.Valid() {
 						wb.MinWidth(workspaceWorkerSlotWidth)

@@ -351,7 +351,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase(c *ui.Context) {
 			sc.Block(c.Key("note"), settings.BlockOptions{}, func() {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, icons.Info()).Size(14, 14).Shrink(0).TextColor(tok.Text.Tertiary).AccessHidden(true)
-					ui.Text(c, text("settingsDemoBlockNote")).FontSize(theme.FontCaption).
+					ui.Text(c, text("settingsDemoBlockNote")).FontSize(theme.TokensOf(c).Typography.Caption).
 						TextColor(tok.Text.Tertiary).LineHeight(1.45)
 				})
 			})

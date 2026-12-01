@@ -59,7 +59,7 @@ func semanticToneSpec(tok theme.Tokens, tier healthTier, custom ui.Color) theme.
 		}
 	default:
 		if custom.A > 0 {
-			return theme.ToneFromSeed(custom, tok.Mode, tok.HighContrast)
+			return tok.ToneFromSeed(custom)
 		}
 		return tok.Status.Neutral
 	}
@@ -75,7 +75,7 @@ func detailBarTone(tok theme.Tokens, tier healthTier, custom ui.Color) ui.Color 
 		return tok.Status.Warning.Mark
 	default:
 		if custom.A > 0 {
-			return theme.ToneFromSeed(custom, tok.Mode, tok.HighContrast).Mark
+			return tok.ToneFromSeed(custom).Mark
 		}
 		return tok.Status.Neutral.Mark
 	}
@@ -83,7 +83,7 @@ func detailBarTone(tok theme.Tokens, tier healthTier, custom ui.Color) ui.Color 
 
 func refreshAccentTone(tok theme.Tokens, custom ui.Color) ui.Color {
 	if custom.A > 0 {
-		return theme.ToneFromSeed(custom, tok.Mode, tok.HighContrast).Text
+		return tok.ToneFromSeed(custom).Text
 	}
 	return tok.Action.Primary
 }

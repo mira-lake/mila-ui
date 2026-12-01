@@ -181,7 +181,7 @@ func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
 	if calls != 2 {
 		t.Fatal("adoption repeated during rendering")
 	}
-	selFace := theme.TokensForAppearance(adopted).Selection.Surface
+	selFace := adopted.Tokens().Selection.Surface
 	wantSelected := color.RGBA{R: selFace.R, G: selFace.G, B: selFace.B, A: 255}
 	for _, tc := range []struct {
 		label string

@@ -199,16 +199,19 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	if tint.A == 0 || card.ToolIconColor(ui.LightTheme(), card.ToolIconNeutral).A != 0 {
 		t.Fatal("unexpected ToolIconColor zero/non-zero behavior")
 	}
-	if got := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 0); got != (ui.Color{}) {
-		t.Fatalf("zero intensity should return monochrome zero color, got %v", got)
-	}
-	if got := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 1.5); got != tint {
-		t.Fatalf("intensity >= 1 should clamp to ToolIconColor, got %v want %v", got, tint)
-	}
-	mid := card.ToolIconTint(ui.LightTheme(), card.ToolIconExecute, 0.5)
-	if mid.A == 0 || mid == tint || mid == ui.LightTheme().TextMuted {
-		t.Fatalf("intermediate intensity should blend between TextMuted and base tone, got %v", mid)
-	}
+	ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(ui.LightTheme())
+		if got := card.ToolIconTint(c, card.ToolIconExecute, theme.TintAmount(0)); got != theme.TokensOf(c).Text.Tertiary {
+			t.Fatalf("zero intensity should return tertiary ink, got %v", got)
+		}
+		if got := card.ToolIconTint(c, card.ToolIconExecute, theme.TintAmount(1.5)); got != tint {
+			t.Fatalf("intensity >= 1 should clamp to ToolIconColor, got %v want %v", got, tint)
+		}
+		mid := card.ToolIconTint(c, card.ToolIconExecute, theme.TintAmount(0.5))
+		if mid.A == 0 || mid == tint || mid == theme.TokensOf(c).Text.Tertiary {
+			t.Fatalf("intermediate intensity should blend between tertiary ink and the base tone, got %v", mid)
+		}
+	}, 40, 40)
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
@@ -230,6 +233,15 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	tinted := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), IconColor: tint, Succeeded: true})
 	if bytes.Equal(plain, tinted) {
 		t.Fatal("resting IconColor did not change rendered icon pixels")
+	}
+	category := card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), IconTone: card.ToolIconExecute, IconTint: theme.TintPercent(100), Succeeded: true}
+	if !bytes.Equal(render(category), tinted) {
+		t.Fatal("fully saturated icon tone did not paint the category ink")
+	}
+	category.IconTint = theme.TintPercent(0)
+	category.IconColor = tint
+	if !bytes.Equal(render(category), tinted) {
+		t.Fatal("explicit icon color lost priority over the category tint")
 	}
 	// Running cards preserve a supplied IconColor by default and switch to the
 	// info running accent when BusyIconAccent is enabled (or IconColor is zero).
@@ -675,7 +687,7 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			open := false
 			var groupState card.ToolGroupState
 			tt := ui.NewTesterWith(func(c *ui.Context) {
@@ -797,7 +809,7 @@ func TestToolCallSoftAttentionDistinctFromBlockingAttention(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			renderCard := func(o card.ToolCallOptions) (*ui.Tester, []byte) {
 				open := true
 				tt := ui.NewTesterWith(func(c *ui.Context) {

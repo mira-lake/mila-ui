@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
@@ -20,7 +21,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	dark := ui.DarkTheme()
 	light := ui.LightTheme()
 
-	// Defaults: outlined single cards, contained group, 13 categories, 8 tinted, 60% intensity.
+	// Defaults: outlined single cards, contained group, 13 categories, 8 tinted, 40% intensity.
 	if len(toolSemanticCategories) != 13 {
 		t.Fatalf("expected 13 canonical categories, got %d", len(toolSemanticCategories))
 	}
@@ -29,15 +30,15 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("unexpected initial state: default=%v global=%v tinted=%d intensity=%v card=%v group=%v",
 			s.isDefault(), s.globalEnabled, s.tintedCount(), s.intensity, s.cardStyle, s.groupStyle)
 	}
-	if got, want := s.colorForCategory(dark, "read"), card.ToolIconTint(dark, card.ToolIconInspect, float32(defaultToolIconIntensity/100)); got != want {
+	if got, want := categoryColor(&s, dark, "read"), testIconTint(dark, card.ToolIconInspect, float32(defaultToolIconIntensity/100)); got != want {
 		t.Fatalf("read tint = %v, want %v", got, want)
 	}
 	for _, neutralID := range []string{"mcp", "media", "interaction", "system", "other"} {
-		if got := s.colorForCategory(dark, neutralID); got != (ui.Color{}) {
+		if got := categoryColor(&s, dark, neutralID); got != (ui.Color{}) {
 			t.Fatalf("%s should default to monochrome, got %v", neutralID, got)
 		}
 	}
-	if !tt.HasText("On · 8/13 · 60%") || !tt.HasText("Tint intensity") || !tt.HasText("Vivid 100%") || !tt.HasText("Core tool heads") {
+	if !tt.HasText("On · 8/13 · 40%") || !tt.HasText("Tint intensity") || !tt.HasText("Vivid 100%") || !tt.HasText("Core tool heads") {
 		t.Fatalf("missing default settings copy: %v", tt.Texts())
 	}
 
@@ -63,7 +64,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("expected Separated group style, got %v", s.groupStyle)
 	}
 
-	// ElasticSlider (20..100) responds to direct track clicks and scales resting colors from 20% soft to 100% vivid.
+	// The slider ranges from neutral to full category ink.
 	sl, ok := tt.AccessByRole(ui.RoleSlider, "Tint intensity")
 	if !ok {
 		t.Fatal("missing Tint intensity elastic slider")
@@ -72,7 +73,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if s.intensity != 100 {
 		t.Fatalf("clicking right end of intensity slider set %v, want 100", s.intensity)
 	}
-	if got, want := s.colorForCategory(dark, "read"), card.ToolIconColor(dark, card.ToolIconInspect); got != want {
+	if got, want := categoryColor(&s, dark, "read"), card.ToolIconColor(dark, card.ToolIconInspect); got != want {
 		t.Fatalf("100%% intensity should equal full ToolIconColor, got %v want %v", got, want)
 	}
 	if !tt.HasText("100%") {
@@ -82,8 +83,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if s.intensity != minToolIconIntensity {
 		t.Fatalf("clicking left end of intensity slider set %v, want %v", s.intensity, minToolIconIntensity)
 	}
-	if got, want := s.colorForCategory(dark, "read"), card.ToolIconTint(dark, card.ToolIconInspect, float32(minToolIconIntensity/100)); got != want {
-		t.Fatalf("20%% intensity = %v, want %v", got, want)
+	if got, want := categoryColor(&s, dark, "read"), testIconTint(dark, card.ToolIconInspect, float32(minToolIconIntensity/100)); got != want {
+		t.Fatalf("0%% intensity = %v, want %v", got, want)
 	}
 	s.intensity = defaultToolIconIntensity
 	tt.Frame()
@@ -98,10 +99,10 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if s.tones[mcpIdx] != card.ToolIconMoss {
 		t.Fatalf("mcp tone = %v, want ToolIconMoss", s.tones[mcpIdx])
 	}
-	if got, want := s.colorForCategory(light, "mcp"), card.ToolIconTint(light, card.ToolIconMoss, float32(defaultToolIconIntensity/100)); got != want {
+	if got, want := categoryColor(&s, light, "mcp"), testIconTint(light, card.ToolIconMoss, float32(defaultToolIconIntensity/100)); got != want {
 		t.Fatalf("mcp light tint after swatch = %v, want %v", got, want)
 	}
-	if s.tintedCount() != 9 || !tt.HasText("On · 9/13 · 60%") {
+	if s.tintedCount() != 9 || !tt.HasText("On · 9/13 · 40%") {
 		t.Fatalf("expected 9/13 tinted after tinting MCP, got %d (%v)", s.tintedCount(), tt.Texts())
 	}
 
@@ -111,7 +112,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatal("missing None swatch radio for Thinking")
 	}
 	tt.ClickAt(thinkNone.Bounds.X+thinkNone.Bounds.W/2, thinkNone.Bounds.Y+thinkNone.Bounds.H/2)
-	if got := s.colorForCategory(dark, "think"); got != (ui.Color{}) {
+	if got := categoryColor(&s, dark, "think"); got != (ui.Color{}) {
 		t.Fatalf("thinking should be monochrome after clicking None, got %v", got)
 	}
 
@@ -171,11 +172,11 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if !tt.HasText("Off · Monochrome") {
 		t.Fatalf("preview did not reflect disabled state: %v", tt.Texts())
 	}
-	if got := s.colorForCategory(dark, "edit"); got != (ui.Color{}) {
+	if got := categoryColor(&s, dark, "edit"); got != (ui.Color{}) {
 		t.Fatalf("global off should zero every category tint, got %v", got)
 	}
 
-	// Reset defaults restores outlined/contained styles, master toggle, 60% intensity, and all 13 default tones.
+	// Reset defaults restores outlined/contained styles, master toggle, 40% intensity, and all 13 default tones.
 	mustClick(t, tt, "Reset defaults")
 	if !s.isDefault() || !s.globalEnabled || s.intensity != defaultToolIconIntensity ||
 		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained ||
@@ -229,8 +230,8 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	if nilPrefs.selectedCardStyle() != card.ToolCallOutlined ||
 		nilPrefs.selectedGroupStyle() != card.ToolGroupContained ||
 		nilPrefs.effectiveIntensity() != float32(defaultToolIconIntensity/100) ||
-		nilPrefs.colorForCategory(ui.DarkTheme(), "read") == (ui.Color{}) ||
-		nilPrefs.colorForCategory(ui.DarkTheme(), "system") != (ui.Color{}) {
+		categoryColor(nilPrefs, ui.DarkTheme(), "read") == (ui.Color{}) ||
+		categoryColor(nilPrefs, ui.DarkTheme(), "system") != (ui.Color{}) {
 		t.Fatal("nil toolCallIconSettings did not return default values")
 	}
 
@@ -361,4 +362,16 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 	if string(renderCompaction(&prefs)) == string(compactionDefault) {
 		t.Fatal("Compaction card did not update when tinting system category")
 	}
+}
+
+func categoryColor(s *toolCallIconSettings, native *ui.Theme, id string) ui.Color {
+	var ink ui.Color
+	ui.NewTester(func(c *ui.Context) { c.SetTheme(native); ink = s.colorForCategory(c, id) }, 40, 40)
+	return ink
+}
+
+func testIconTint(native *ui.Theme, tone card.ToolIconTone, amount float32) ui.Color {
+	var ink ui.Color
+	ui.NewTester(func(c *ui.Context) { c.SetTheme(native); ink = card.ToolIconTint(c, tone, theme.TintAmount(amount)) }, 40, 40)
+	return ink
 }

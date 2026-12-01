@@ -18,7 +18,7 @@ import (
 
 const (
 	minToolIconIntensity     = 0.0
-	defaultToolIconIntensity = 60.0
+	defaultToolIconIntensity = float64(theme.DefaultTintPercent)
 	defaultToolCardStyle     = "outlined"
 	defaultToolGroupStyle    = "contained"
 )
@@ -372,9 +372,9 @@ func (s *toolCallIconSettings) tintedCount() int {
 	return n
 }
 
-func (s *toolCallIconSettings) colorForCategory(t *ui.Theme, catID string) ui.Color {
+func (s *toolCallIconSettings) colorForCategory(c *ui.Context, catID string) ui.Color {
 	intensity := s.effectiveIntensity()
-	if intensity <= 0 {
+	if s != nil && !s.globalEnabled {
 		return ui.Color{}
 	}
 	idx := toolSemanticCategoryIndex(catID)
@@ -382,17 +382,17 @@ func (s *toolCallIconSettings) colorForCategory(t *ui.Theme, catID string) ui.Co
 		return ui.Color{}
 	}
 	if s == nil {
-		return card.ToolIconTint(t, toolSemanticCategories[idx].defaultTone, intensity)
+		return card.ToolIconTint(c, toolSemanticCategories[idx].defaultTone, theme.TintAmount(intensity))
 	}
-	return card.ToolIconTint(t, s.tones[idx], intensity)
+	return card.ToolIconTint(c, s.tones[idx], theme.TintAmount(intensity))
 }
 
-func (s *toolCallIconSettings) colorForKind(t *ui.Theme, kind card.ToolIconTone) ui.Color {
+func (s *toolCallIconSettings) colorForKind(c *ui.Context, kind card.ToolIconTone) ui.Color {
 	intensity := s.effectiveIntensity()
-	if intensity <= 0 {
+	if s != nil && !s.globalEnabled {
 		return ui.Color{}
 	}
-	return card.ToolIconTint(t, kind, intensity)
+	return card.ToolIconTint(c, kind, theme.TintAmount(intensity))
 }
 
 func toolIconSwatchNameKey(tone card.ToolIconTone) string {
@@ -555,7 +555,7 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 					}
 					ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
-						ui.Text(c, text("callIconIntensityStandard")+" 60%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
+						ui.Text(c, text("callIconIntensityStandard")+" 40%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
 						ui.Text(c, text("callIconIntensityVivid")+" 100%").FontSize(11).FontFeatures("tnum").TextColor(scaleInk)
 					})
 				})
@@ -618,7 +618,7 @@ func renderToolCardStylePreview(c *ui.Context, id string) {
 		if active {
 			fill, edge = activeFill, activeEdge
 		}
-		dotColor := card.ToolIconTint(t, tone, .60)
+		dotColor := card.ToolIconTint(c, tone, theme.Tint{})
 		if dotColor.A == 0 {
 			dotColor = t.TextMuted.Alpha(.70)
 		}
@@ -670,7 +670,7 @@ func renderToolGroupStylePreview(c *ui.Context, id string, cardStyle card.ToolCa
 			bar.Radius(5).Border(1, t.Border.Alpha(.72))
 		}
 		bar.Children(func() {
-			ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(card.ToolIconTint(t, card.ToolIconThink, .65))
+			ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(card.ToolIconTint(c, card.ToolIconThink, theme.TintAmount(.65)))
 			ui.Box(c).Width(36).Height(4).Radius(2).Background(t.Text.Alpha(.58))
 			pill := ui.Box(c).Width(18).Height(8).Radius(3)
 			if black {
@@ -702,7 +702,7 @@ func renderToolGroupStylePreview(c *ui.Context, id string, cardStyle card.ToolCa
 			}
 		}
 		row.Children(func() {
-			ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(card.ToolIconTint(t, tone, .60))
+			ui.Box(c).Size(5, 5).Radius(2.5).Shrink(0).Background(card.ToolIconTint(c, tone, theme.Tint{}))
 			ui.Box(c).Width(labelW).Height(3.5).Radius(1.75).Background(t.Text.Alpha(.48))
 			ui.Box(c).Width(sumW).Height(3).Radius(1.5).Background(t.TextMuted.Alpha(.30))
 			ui.Box(c).Grow(1)
@@ -773,7 +773,7 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 		Header: card.ToolCallOptions{
 			Name:            text("callGroupName"),
 			Icon:            icons.Layers(),
-			IconColor:       s.colorForCategory(t, "system"),
+			IconColor:       s.colorForCategory(c, "system"),
 			Summary:         countText,
 			ExpandedSummary: countText,
 			Status:          text("callDone"),
@@ -790,7 +790,7 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 					NameWidth: nameWidth,
 					Name:      text(sample.nameKey),
 					Icon:      sample.icon(),
-					IconColor: s.colorForCategory(t, sample.catID),
+					IconColor: s.colorForCategory(c, sample.catID),
 					Summary:   sample.summary,
 					Status:    text("callDone"),
 					Elapsed:   sample.elapsed,
@@ -844,7 +844,7 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 
 			// 1:1 WYSIWYG icon color matching card.ToolCall directly (no double damping).
 			iconInk := t.TextMuted.Alpha(.88)
-			if col := s.colorForCategory(t, cat.id); col.A != 0 {
+			if col := s.colorForCategory(c, cat.id); col.A != 0 {
 				iconInk = col
 			}
 
@@ -862,7 +862,7 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 				},
 			}, func() {
 				// Neutral ("none") + 8 curated dual-theme swatches + compact current tone name.
-				// Swatch dots render card.ToolIconTint(t, tone, eff) directly for 1:1 WYSIWYG fidelity.
+				// Swatch dots render card.ToolIconTint(c, tone, theme.TintAmount(eff)) directly for 1:1 WYSIWYG fidelity.
 				ui.Row(c.Key("swatches")).Shrink(0).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
 					swatch := func(tone card.ToolIconTone) {
 						swatchName := text(toolIconSwatchNameKey(tone))
@@ -871,7 +871,7 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 						btn := ui.ButtonBase(c.Key(int(tone))).Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(swatchName).
 							Size(22, 22).Radius(11).Center().Cursor(ui.CursorPointer).Disabled(!s.globalEnabled)
 						dim := eff <= 0
-						tinted := card.ToolIconTint(t, tone, eff)
+						tinted := card.ToolIconTint(c, tone, theme.TintAmount(eff))
 						black := theme.ModeOf(t) == theme.AppearanceBlack
 						if selected {
 							ring := t.TextMuted.Alpha(.65)
@@ -911,7 +911,7 @@ func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, s
 							} else {
 								fill := tinted
 								if dim {
-									fill = card.ToolIconTint(t, tone, .40).Alpha(.38)
+									fill = card.ToolIconTint(c, tone, theme.TintAmount(.40)).Alpha(.38)
 								} else if !selected && !btn.Hovered() {
 									fill = fill.Alpha(.84)
 								}

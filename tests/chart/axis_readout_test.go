@@ -63,7 +63,7 @@ func TestLineChartReadoutSurface(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			a := theme.NewAppearance(opts)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			if ratio := theme.ContrastRatio(tok.Chart.Axis, tok.Surface.Canvas); ratio < theme.ContrastNormalText {
 				t.Fatalf("axis contrast = %.2f", ratio)
 			}

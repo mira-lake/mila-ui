@@ -295,7 +295,7 @@ func renderTagClosable(c *ui.Context, d *tagDemo, compact bool) {
 		})
 		if !compact && d.Intercepted > 0 {
 			ui.Text(c, tagCopy(locale, "InterceptedNote", map[string]any{"count": d.Intercepted})).
-				FontSize(theme.FontCaption).TextColor(muted)
+				FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted)
 		}
 	})
 }
@@ -305,7 +305,7 @@ func renderTagStatus(c *ui.Context, d *tagDemo, compact bool) {
 	muted := c.Theme().TextMuted
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		if !compact {
-			ui.Text(c, tagCopy(locale, "StatusSubtleHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, tagCopy(locale, "StatusSubtleHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 		}
 		c.Key("subtle-row")
 		renderStatusRow(c, tag.TagSubtle, d)
@@ -313,14 +313,14 @@ func renderTagStatus(c *ui.Context, d *tagDemo, compact bool) {
 			return
 		}
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tagCopy(locale, "StatusSolidHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+			ui.Text(c, tagCopy(locale, "StatusSolidHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 			ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
 		})
 		c.Key("solid-row")
 		renderStatusRow(c, tag.TagSolid, d)
 		if d.ShowOutline {
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tagCopy(locale, "StatusOutlineHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
+				ui.Text(c, tagCopy(locale, "StatusOutlineHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 				ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
 			})
 			c.Key("outline-row")
@@ -417,7 +417,7 @@ func renderTagCheckable(c *ui.Context, d *tagDemo, compact bool) {
 			if len(active) > 0 {
 				summary = tagCopy(locale, "FilterSelected", map[string]any{"items": strings.Join(active, ", ")})
 			}
-			ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(muted)
+			ui.Text(c, summary).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted)
 		}
 	})
 }
@@ -451,7 +451,7 @@ func renderTagEditable(c *ui.Context, d *tagDemo, compact bool) {
 				c.Key("input")
 				input.StyleInput(c, ui.TextInput(c, &d.Draft)).
 					Bind(&d.Focus).
-					Width(132).Height(26).Padding(0, 8).FontSize(theme.FontCaption).
+					Width(132).Height(26).Padding(0, 8).FontSize(theme.TokensOf(c).Typography.Caption).
 					Label(tagCopy(locale, "NewTagInputLabel")).
 					Placeholder(tagCopy(locale, "NewTagPlaceholder")).
 					OnSubmit(d.commitDraft)
@@ -473,11 +473,11 @@ func renderTagEditable(c *ui.Context, d *tagDemo, compact bool) {
 				}
 				fg := c.Theme().Text
 				if btn.IsDisabled() {
-					fg = theme.Colors(c.Theme().Dark).Muted
+					fg = theme.TokensOf(c).Text.Muted
 				}
 				btn.Children(func() {
 					ui.Icon(c, icons.Plus()).Size(12, 12).TextColor(fg).AccessHidden(true)
-					ui.Text(c, tagCopy(locale, "NewTagButton")).FontSize(theme.FontCaption).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
+					ui.Text(c, tagCopy(locale, "NewTagButton")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
 				}).OnClick(func() {
 					d.Editing = true
 					d.DuplicateLabel = ""
@@ -487,7 +487,7 @@ func renderTagEditable(c *ui.Context, d *tagDemo, compact bool) {
 		})
 		if !compact && d.DuplicateLabel != "" {
 			ui.Text(c, tagCopy(locale, "DuplicateNotice", map[string]any{"label": d.DuplicateLabel})).
-				FontSize(theme.FontCaption).TextColor(muted)
+				FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted)
 		}
 	})
 }
@@ -527,7 +527,7 @@ func renderTagAnimated(c *ui.Context, d *tagDemo, compact bool) {
 			if len(names) > 0 {
 				summary = tagCopy(locale, "TransferSummaryActive", map[string]any{"items": strings.Join(names, ", ")})
 			}
-			ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(muted).Role(ui.RoleStatus)
+			ui.Text(c, summary).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).Role(ui.RoleStatus)
 		}
 	})
 }
@@ -686,7 +686,7 @@ func (s *State) tagSections(index int) []documentSection {
 			ID:    "contract",
 			Title: tagCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, tagCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, tagCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -716,7 +716,7 @@ func tagCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.tagSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

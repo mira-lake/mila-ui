@@ -411,7 +411,7 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 	}
 	for _, highContrast := range []bool{false, true} {
 		a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
-		tok := theme.TokensForAppearance(a)
+		tok := a.Tokens()
 		for _, v := range variants {
 			for _, iconOnly := range []bool{false, true} {
 				t.Run(fmt.Sprintf("hc=%t/%s/iconOnly=%t", highContrast, v.name, iconOnly), func(t *testing.T) {
@@ -519,7 +519,7 @@ func TestUndoButtonLightDarkSuccessReceipt(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, highContrast := range []bool{false, true} {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			for _, iconOnly := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/hc=%t/iconOnly=%t", mode, highContrast, iconOnly), func(t *testing.T) {
 					var state button.UndoButtonState

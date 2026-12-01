@@ -114,7 +114,7 @@ func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32, prefs *toolCall
 		NameWidth:      nameWidth,
 		Name:           text(r.tool),
 		Icon:           r.icon(),
-		IconColor:      prefs.colorForCategory(c.Theme(), r.category),
+		IconColor:      prefs.colorForCategory(c, r.category),
 		BusyIconAccent: prefs.busyIconAccentEnabled(),
 		Summary:        r.summary,
 	}
@@ -128,7 +128,7 @@ func (r toolCallSpecimen) card(c *ui.Context, nameWidth float32, prefs *toolCall
 				head := entry.header(c.Locale())
 				head.Style = prefs.selectedCardStyle()
 				head.NameWidth = nameWidth
-				head.IconColor = entry.iconColor(c.Theme(), prefs)
+				head.IconColor = entry.iconColor(c, prefs)
 				head.BusyIconAccent = prefs.busyIconAccentEnabled()
 				card.ToolCall(c, nil, head)
 				return

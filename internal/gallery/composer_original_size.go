@@ -30,7 +30,7 @@ func (s *State) composerOriginalSize(c *ui.Context) {
 			AlignItems(ui.Center).Label(galleryText(locale, "composerOriginalSizeTopic")).Children(func() {
 			ui.Column(c).FillWidth().MaxWidth(composerAttachmentsWidth).MinWidth(0).Gap(20).Children(func() {
 				ui.Text(c, galleryText(locale, "composerOriginalSizeTopic")).
-					Role(ui.RoleHeading).FontSize(theme.FontSection).FontWeight(600)
+					Role(ui.RoleHeading).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 				c.Key("request")
 				speechbubble.Bubble(c, speechbubble.Options{
 					Text: galleryText(locale, "composerOriginalSizeRequest"), PreviewLines: -1,

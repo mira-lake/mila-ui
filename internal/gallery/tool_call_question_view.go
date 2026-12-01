@@ -23,7 +23,7 @@ func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, prompts []qu
 				if r.phase == questionPending {
 					renderQuestionChoices(c, p, r.draft(p), questionAnswer{})
 				} else if answer := r.answer(p).summary(p); answer != "" {
-					ui.Text(c, answer).FillWidth().MinWidth(0).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+					ui.Text(c, answer).FillWidth().MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
 				}
 			})
 		default:
@@ -221,7 +221,7 @@ func renderQuestionChoices(c *ui.Context, p questionPrompt, draft *questionDraft
 						glyph = icons.Check()
 					}
 					ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
-					ui.Text(c, option.Label).MinWidth(0).FontSize(theme.FontBody).LineHeight(1.4).AccessHidden(true)
+					ui.Text(c, option.Label).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.4).AccessHidden(true)
 				})
 			}
 		}).Label(label).Disabled(locked).DimDisabled(false).Row().Wrap().FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6)
@@ -241,7 +241,7 @@ func renderQuestionCheckboxes(c *ui.Context, p questionPrompt, draft *questionDr
 			ui.Row(c.Key(id)).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 				ui.Icon(c, icons.Check()).Size(14, 14).Shrink(0).Margin(3, 0, 0, 0).TextColor(c.Theme().TextMuted).AccessHidden(true)
 				ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-					ui.Text(c, option.Label).FontSize(theme.FontBody).LineHeight(1.4)
+					ui.Text(c, option.Label).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.4)
 					if desc := option.description(); desc != "" {
 						ui.Text(c, desc).FontSize(12).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 					}
@@ -269,5 +269,5 @@ func renderQuestionWriteIn(c *ui.Context, draft *questionDraft, answer string) {
 		value = &draft.text
 	}
 	textarea.TextArea(c.Key("draft"), value, textarea.Options{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5, ReadOnly: locked}).
-		FillWidth().MinWidth(0).FontSize(theme.FontBody)
+		FillWidth().MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body)
 }

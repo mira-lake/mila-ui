@@ -12,19 +12,28 @@ import (
 )
 
 type previewHost struct {
-	window     *ui.Theme
 	appearance *theme.Appearance
+	window     *ui.Theme
+	scoped     bool
 }
 
 func (h *previewHost) tester() *ui.Tester {
 	return ui.NewTester(func(c *ui.Context) {
+		build := func() {
+			ui.Column(c).Fill().Padding(20).Background(ui.RGB(90, 116, 142)).Children(func() {
+				trigger := ui.Button(c.Key("reference"), "Reference")
+				hovercard.HoverCard(c, trigger, hovercard.Options{
+					Label: "Preview", Width: 200, OpenDelay: -1,
+				}, func() { ui.Text(c, "Preview text") })
+			})
+		}
+		if h.scoped {
+			theme.WithAppearance(c, h.appearance, build).Fill()
+			return
+		}
+		theme.Adopt(c, h.appearance)
 		c.SetTheme(h.window)
-		ui.Column(c).Fill().Padding(20).Background(ui.RGB(90, 116, 142)).Children(func() {
-			trigger := ui.Button(c.Key("reference"), "Reference")
-			hovercard.HoverCard(c, trigger, hovercard.Options{
-				Label: "Preview", Width: 200, OpenDelay: -1, Appearance: h.appearance,
-			}, func() { ui.Text(c, "Preview text") })
-		})
+		build()
 	}, 360, 200)
 }
 
@@ -88,18 +97,14 @@ func TestPreviewIgnoresForeignAppearance(t *testing.T) {
 
 func TestPreviewOverlayTint(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		for _, source := range []string{"adopted", "overlay only"} {
+		for _, source := range []string{"adopted", "scoped overlay"} {
 			t.Run(string(mode)+"/"+source, func(t *testing.T) {
-				window := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5, HighContrast: true})
+				window := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
 				tint := ui.Color{R: 63, G: 94, B: 128, A: window.Overlay.A}
-				supplied := &theme.Appearance{Overlay: tint}
-				if source == "adopted" {
-					// Explicit high contrast still governs the border with a host-customized focus ring.
-					window.Theme.FocusRingWidth = 2
-					window.Overlay = tint
-					supplied = window
-				}
-				host := previewHost{window: window.Theme, appearance: supplied}
+				// Explicit high contrast remains active with a host-customized focus ring.
+				window.Theme.FocusRingWidth = 2
+				window.Overlay = tint
+				host := previewHost{window: window.Theme, appearance: window, scoped: source == "scoped overlay"}
 				tt := host.tester()
 				moveToHoverTrigger(t, tt, "Reference")
 				tt.Advance(time.Second)
@@ -116,7 +121,7 @@ func TestPreviewOverlayTint(t *testing.T) {
 					edge = window.Tokens().OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder
 				}
 				if border != (color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}) {
-					t.Errorf("high-contrast border = %v, want %v", border, edge)
+					t.Errorf("scoped border = %v, want %v", border, edge)
 				}
 			})
 		}

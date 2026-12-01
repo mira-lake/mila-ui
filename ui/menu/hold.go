@@ -14,7 +14,7 @@ type menuHoldMotion struct {
 }
 
 func menuPureBlack(tok theme.Tokens, whitePole ui.Color) ui.Color {
-	return theme.ToneFromSeed(whitePole, tok.Mode, tok.HighContrast).OnFill
+	return tok.ToneFromSeed(whitePole).OnFill
 }
 
 // resolveDangerRowSurface returns the highlighted background for a default
@@ -329,7 +329,7 @@ func customHoldFill(tok theme.Tokens, unfilled, fg, whitePole, darkPole ui.Color
 		return ok
 	}
 	if opaqueHighlight {
-		if cand := theme.ToneFromSeed(unfilled, tok.Mode, tok.HighContrast).FillPressed; acceptable(cand) {
+		if cand := tok.ToneFromSeed(unfilled).FillPressed; acceptable(cand) {
 			return cand
 		}
 	}

@@ -147,7 +147,7 @@ input.CodeInput(c, code, input.CodeInputOptions{
 }) // The next build's Password flag follows visible; editor identity is stable.`, options,
 			galleryText(language, "renderInputExample05"), galleryText(language, "renderInputExample06"))
 	case "custom-edge":
-		return "edge := theme.Colors(c.Theme().Dark).Brand.Alpha(.6)\n" + prefix + `input.Input(c, &value, ` + options + `)`
+		return "edge := theme.TokensOf(c).Brand.Primary.Alpha(.6)\n" + prefix + `input.Input(c, &value, ` + options + `)`
 	case "textarea":
 		return prefix + fmt.Sprintf(`input.StyleInput(c, ui.TextArea(c, &value)).Height(100).
     Label(%q).Placeholder(%q).

@@ -90,7 +90,7 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 			for _, custom := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/highContrast=%t/custom=%t", mode, highContrast, custom), func(t *testing.T) {
 					a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-					tok := theme.TokensForAppearance(a)
+					tok := a.Tokens()
 					on, disabled := false, false
 					opts := toggle.SwitchOptions{Label: "Setting", ReduceMotion: true}
 					wantOff, wantOn := tok.Surface.Inset, tok.Action.Primary
@@ -147,7 +147,7 @@ func TestOLEDSettingSwitchKeyboardRingStaysOnTrack(t *testing.T) {
 		for _, invalid := range []bool{false, true} {
 			t.Run(fmt.Sprintf("rtl=%t/invalid=%t", rtl, invalid), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				on, changes := false, 0
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(a.Theme)

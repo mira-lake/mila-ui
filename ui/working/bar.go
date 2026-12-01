@@ -278,7 +278,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 
 		ids := o.IDs
 		if ids == nil {
-			ids = []string{"elapsed", "total", "speed"}
+			ids = []string{MetricIDElapsed, MetricIDTotal, MetricIDSpeed}
 		}
 		c.Key(o.Snapshot.Ref)
 		metricsRow := ui.Row(c).Basis(detailW).Grow(1).MinWidth(detailW).Shrink(0).Gap(0).Justify(ui.End).AlignItems(ui.Center)

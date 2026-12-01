@@ -163,7 +163,7 @@ func check_%s(c *ui.Context) {
 		reader     markdown.State
 		options    []segmented.SegmentOption
 		appearance = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tok        = theme.TokensForAppearance(appearance)
+		tok        = appearance.Tokens()
 	)
 	_, _, _, _, _, _, _, _, _ = role, title, section, body, help, metadata, source, query, mode
 	_, _, _, _, _, _, _ = selected, fast, edit, applied, hovered, pressed, reduceMotion
@@ -195,7 +195,7 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{
 		Mode:             theme.AppearanceBlack,
-		OverlayOpacity:   0.85,
+		PanelMaterial:    theme.PanelTranslucent,
 		HighContrastDiff: true,
 	}))
 	if !s.HighContrastDiff || s.HighContrast {
@@ -222,16 +222,16 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 		t.Fatal("missing copy feedback receipt")
 	}
 
-	// Toggle High Contrast on and verify Mode + OverlayOpacity + HighContrastDiff all persist across mode switches.
+	// Toggle High Contrast on and verify Mode + PanelMaterial + HighContrastDiff all persist across mode switches.
 	s.documentState().Scroll.Y = 500
 	tt.Frame()
 	mustClick(t, tt, foundationCopy("zh-Hans", "HighContrast"))
-	if !s.HighContrast || !s.Appearance.Options.HighContrast || !s.Appearance.Options.HighContrastDiff || s.Appearance.Options.OverlayOpacity != 0.85 {
+	if !s.HighContrast || !s.Appearance.Options.HighContrast || !s.Appearance.Options.HighContrastDiff || s.Appearance.Options.PanelMaterial != theme.PanelTranslucent {
 		t.Fatalf("setHighContrast dropped AppearanceOptions: %+v", s.Appearance.Options)
 	}
 	s.selectAppearance(theme.AppearanceLight)
 	tt.Frame()
-	if !s.HighContrast || !s.HighContrastDiff || theme.ModeOf(s.Appearance.Theme) != theme.AppearanceLight || s.Appearance.Options.OverlayOpacity != 0.85 {
+	if !s.HighContrast || !s.HighContrastDiff || theme.ModeOf(s.Appearance.Theme) != theme.AppearanceLight || s.Appearance.Options.PanelMaterial != theme.PanelTranslucent {
 		t.Fatalf("selectAppearance dropped AppearanceOptions: %+v", s.Appearance.Options)
 	}
 
@@ -239,8 +239,8 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 	mustClick(t, tt, galleryText("zh-Hans", "browserContents01", map[string]any{"section": foundationCopy("zh-Hans", "Geometry")}))
 	tt.Frame()
 	tt.Frame()
-	wantPanelRadius := fmt.Sprintf("RadiusPanel · %g", theme.RadiusPanel)
-	wantControlRadius := fmt.Sprintf("t.Radius · %g", theme.RadiusControl)
+	wantPanelRadius := fmt.Sprintf("RadiusPanel · %g", theme.TokensFor(nil).Radius.Panel)
+	wantControlRadius := fmt.Sprintf("t.Radius · %g", theme.TokensFor(nil).Radius.Control)
 	if !tt.HasText("SpaceControl · 12") || !tt.HasText(wantPanelRadius) || !tt.HasText(wantControlRadius) {
 		t.Fatalf("geometry rulers drifted from live theme tokens: want %q and %q", wantPanelRadius, wantControlRadius)
 	}
@@ -340,9 +340,9 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				// DesignFoundation-03: 11 Typography styles, spacing, shadows, control heights & motion
 				s.RestoreBrowserLocation("#components/DesignFoundation-03")
 				tt.Frame()
-				wantTitleSample := fmt.Sprintf("%g · %s", theme.TypeTitle.Size, foundationCopy(lang, "RampSampleTitle"))
-				wantSubheadingSample := fmt.Sprintf("%g · %s", theme.TypeSubheading.Size, foundationCopy(lang, "RampSampleSubheading"))
-				if !tt.HasText("TypeDisplay") || !tt.HasText("TypeHeading") || !tt.HasText(foundationCopy(lang, "RampSampleHeading")) ||
+				wantTitleSample := fmt.Sprintf("%g · %s", theme.TokensFor(nil).Typography.Style(theme.TextTitle).Size, foundationCopy(lang, "RampSampleTitle"))
+				wantSubheadingSample := fmt.Sprintf("%g · %s", theme.TokensFor(nil).Typography.Style(theme.TextSubheading).Size, foundationCopy(lang, "RampSampleSubheading"))
+				if !tt.HasText("TextDisplay") || !tt.HasText("TextHeading") || !tt.HasText(foundationCopy(lang, "RampSampleHeading")) ||
 					!tt.HasText(wantTitleSample) || !tt.HasText(wantSubheadingSample) {
 					t.Fatalf("missing live 11-style TextStyle ramp samples (%q, %q) on DesignFoundation-03", wantTitleSample, wantSubheadingSample)
 				}
@@ -428,7 +428,7 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "StyleRecipesTitle")}))
 				tt.Frame()
 				tt.Frame()
-				if !tt.HasText("theme.ApplyPanel") || !tt.HasText("theme.ApplyControl") || !tt.HasText("theme.ApplyFloating") || !tt.HasText("Tokens.ApplyInteractiveIn") || !tt.HasText("theme.ApplyDisabled") {
+				if !tt.HasText("tok.ApplyPanel") || !tt.HasText("tok.ApplyControl") || !tt.HasText("tok.ApplyFloating") || !tt.HasText("Tokens.ApplyInteractiveIn") || !tt.HasText("tok.ApplyDisabled") {
 					t.Fatal("missing style recipe cards (including ApplyControl) on DesignFoundation-04")
 				}
 				shot(t, tt, fmt.Sprintf("f04-recipes-%s-%s", mode, lang))
@@ -730,10 +730,10 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			if !ok {
 				t.Fatalf("Quiet Noir list disappeared after typing matching filter")
 			}
-			wantNoirFocus := theme.FormatHex(theme.TokensForOptions(theme.AppearanceOptions{
+			wantNoirFocus := theme.FormatHex(theme.NewAppearance(theme.AppearanceOptions{
 				Mode:       theme.AppearanceDark,
 				DarkPreset: theme.PresetQuietNoir,
-			}).Focus.Ring)
+			}).Tokens().Focus.Ring)
 			if !hasNodeInRect(listNode.Bounds, "Focus") || !hasNodeInRect(listNode.Bounds, wantNoirFocus) {
 				t.Fatalf("Quiet Noir filter input did not filter virtualized list to Focus (%s) within %+v", wantNoirFocus, listNode.Bounds)
 			}

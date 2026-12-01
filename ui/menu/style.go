@@ -2,7 +2,6 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -26,33 +25,18 @@ func menuAnchorAxis(at, self ui.Anchor) uint8 {
 	}
 }
 
-type menuAppearance struct {
-	adopted *theme.Appearance
-	tokens  theme.Tokens
-}
-
-func resolveMenuAppearance(c *ui.Context, appearances ...*theme.Appearance) menuAppearance {
-	if len(appearances) > 0 {
-		if a := appearances[0]; a != nil && overlay.MatchTheme(c.Theme(), a.Theme) == overlay.WindowTheme {
-			return menuAppearance{adopted: a, tokens: theme.TokensForAppearance(a)}
-		}
-	}
-	return menuAppearance{tokens: theme.TokensOf(c)}
-}
-
 // StyleMenuPanel styles a native MenuBase or ContextMenuBase panel. In narrow
 // windows each level uses at most half the available width, leaving room for a
 // submenu on either side. Short menus fit content with a 120 DIP minimum and a
 // 280 DIP cap. Call AttachTo before StyleMenuPanel when requesting an explicit
 // side so the attachment gap follows the requested anchors across native flips.
-// MyGo owns positioning, scrolling, keys and focus. The first appearance is
-// used only when its Theme matches c.Theme().
-func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*theme.Appearance) ui.Element {
-	a := resolveMenuAppearance(c, appearance...)
-	return a.stylePanel(c, panel)
+// MyGo owns positioning, scrolling, keys and focus.
+func StyleMenuPanel(c *ui.Context, panel ui.Element) ui.Element {
+	tok := theme.TokensOf(c)
+	return stylePanel(c, panel, &tok)
 }
 
-func (a *menuAppearance) stylePanel(c *ui.Context, panel ui.Element) ui.Element {
+func stylePanel(c *ui.Context, panel ui.Element, tok *theme.Tokens) ui.Element {
 	w, _ := c.Size()
 	limit := max(float32(0), min(280, (w-48)/2))
 	at, self := panel.AttachedAnchors()
@@ -73,9 +57,8 @@ func (a *menuAppearance) stylePanel(c *ui.Context, panel ui.Element) ui.Element 
 		at, self = mem.askedAt, mem.askedSelf
 	}
 	menuPanelGap(panel, at, self)
-	tok := &a.tokens
 	menuRadius := tok.Radius.Panel
-	tok.ApplyFloating(panel, a.adopted)
+	tok.ApplyFloating(panel)
 	panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6)
 	if tok.Mode == theme.AppearanceBlack {
 		spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)

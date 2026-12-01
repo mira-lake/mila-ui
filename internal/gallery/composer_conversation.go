@@ -554,7 +554,7 @@ func (s *State) renderConversationDraft(c *ui.Context, d *composerConversationDe
 				composer.Composer(c, &d.toolbar.Composer, opts)
 				if hasDetail {
 					c.Key("conversation-status")
-					ui.Text(c, d.tray.LastDetail).Role(ui.RoleStatus).FontSize(theme.FontCaption).
+					ui.Text(c, d.tray.LastDetail).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).
 						TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…")
 				}
 			})
@@ -630,7 +630,7 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 		Role(ui.RoleLog).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).Gap(16).Children(func() {
 			ui.Text(c, galleryText(locale, "composerOriginalSizeTopic")).Role(ui.RoleHeading).
-				FontSize(theme.FontSection).FontWeight(600)
+				FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 			for _, exchange := range conversationExchanges {
 				c.Key(exchange.request)
 				speechbubble.Bubble(c, speechbubble.Options{
@@ -663,7 +663,7 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 					opts.Attachments = func() {
 						ui.Column(c).FillWidth().Gap(3).Children(func() {
 							for _, name := range msg.attachments {
-								ui.Text(c, name).TextColor(c.Theme().TextMuted).FontSize(theme.FontCaption)
+								ui.Text(c, name).TextColor(c.Theme().TextMuted).FontSize(theme.TokensOf(c).Typography.Caption)
 							}
 						})
 					}
@@ -691,7 +691,7 @@ func (d *composerConversationDemo) renderConversationMessages(c *ui.Context) {
 							opts.Attachments = func() {
 								ui.Column(c).FillWidth().Gap(3).Children(func() {
 									for _, att := range atts {
-										ui.Text(c, att.Name).TextColor(c.Theme().TextMuted).FontSize(theme.FontCaption)
+										ui.Text(c, att.Name).TextColor(c.Theme().TextMuted).FontSize(theme.TokensOf(c).Typography.Caption)
 									}
 								})
 							}

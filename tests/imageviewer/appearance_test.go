@@ -15,11 +15,12 @@ func renderViewerAppearance(t *testing.T, window *ui.Theme, appearance *theme.Ap
 	var state imageviewer.State
 	state.Open(item)
 	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, appearance)
 		c.SetTheme(window)
 		ui.Box(c).Fill().Background(ui.RGB(188, 180, 172))
 		imageviewer.Viewer(c, &state, imageviewer.Options{
-			Appearance: appearance, ReduceMotion: true,
-			Actions: func() { ui.Button(c, "Save") },
+			ReduceMotion: true,
+			Actions:      func() { ui.Button(c, "Save") },
 		})
 	}, width, 400)
 	tt.SetLocale("en")
@@ -38,8 +39,8 @@ func TestViewerIgnoresForeignAppearance(t *testing.T) {
 		{theme.AppearanceLight, theme.AppearanceLight}, // Independent themes in the same mode.
 	} {
 		window := theme.NewAppearance(theme.AppearanceOptions{Mode: pair.window}).Theme
-		foreign := theme.NewAppearance(theme.AppearanceOptions{Mode: pair.foreign, HighContrast: true, OverlayOpacity: .6})
-		foreign.Overlay = ui.RGB(208, 67, 150).Alpha(foreign.Options.OverlayOpacity)
+		foreign := theme.NewAppearance(theme.AppearanceOptions{Mode: pair.foreign, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
+		foreign.Overlay = ui.RGB(208, 67, 150).Alpha(float32(foreign.Overlay.A) / 255)
 		for _, tc := range []struct {
 			name  string
 			item  imageviewer.Item
@@ -76,8 +77,8 @@ func TestViewerIgnoresForeignAppearance(t *testing.T) {
 func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, OverlayOpacity: .6})
-			app.Overlay = ui.RGB(208, 67, 150).Alpha(app.Options.OverlayOpacity)
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
+			app.Overlay = ui.RGB(208, 67, 150).Alpha(float32(app.Overlay.A) / 255)
 			// The appearance retains its explicit contrast setting with a custom native focus width.
 			app.Theme.FocusRingWidth = 2
 			tt := renderViewerAppearance(t, app.Theme, app, imageviewer.Item{Caption: "Figure caption", Metadata: "Figure metadata"}, 640)
@@ -104,7 +105,7 @@ func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 			normal := tt.Image()
 			tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
 			opaque := tt.Image()
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			face, edge := app.Overlay, tok.Border.Control
 			if mode == theme.AppearanceBlack {
 				spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)

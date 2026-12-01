@@ -75,7 +75,7 @@ func newFileTreeDemo(index int) *fileTreeDemo {
 		Reads:       map[filetree.Item]fileTreeDemoRead{},
 		SortNames:   index == 8,
 		ClickToggle: true,
-		TintPct:     float64(theme.DefaultTagTintPercent),
+		TintPct:     float64(theme.DefaultTintPercent),
 	}
 	d.Tree.Ref = filetree.FileRef{Server: "sample", Session: "project", Root: "/workspace/mila-ui", Source: "memory", Window: fmt.Sprintf("tree-%d", index)}
 	d.Tree.CWD = d.Tree.Ref.Root
@@ -420,11 +420,13 @@ func (s *State) fileTreeSections(index int) []documentSection {
 			}
 		}
 		if d.Last != "" {
-			o.Feedback = func() { ui.Text(c, d.Last).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted) }
+			o.Feedback = func() {
+				ui.Text(c, d.Last).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: fileTreeCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, fileTreeCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, fileTreeCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 

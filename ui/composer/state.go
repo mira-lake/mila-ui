@@ -670,15 +670,16 @@ type Options struct {
 	Toolbar            ToolbarOptions
 	// TagTint scales the semantic color concentration of inline references,
 	// commands, skills and attachment anchors from 0% neutral monochrome to
-	// 100% full accent saturation. The zero value uses theme.DefaultTagTintPercent (40%).
-	TagTint       theme.Tint
+	// 100% full accent saturation. The zero value inherits the appearance tint (40% by default).
+	TagTint theme.Tint
+	// IconTint overrides TagTint for file and folder icons.
+	IconTint      theme.Tint
 	Orchestration OrchestrationOptions
 	Disabled      bool
 	ReadOnly      bool
 	ReduceMotion  bool
 	MaxWidth      float32
 	MaxHeight     float32
-	Appearance    *theme.Appearance
 
 	TopTray         func(c *ui.Context)
 	Header          func(c *ui.Context)

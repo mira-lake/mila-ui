@@ -11,50 +11,50 @@ import (
 
 func TestOverlayAppearanceFollowsWindow(t *testing.T) {
 	light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	glass := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true, OverlayOpacity: .5})
+	glass := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
 	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, OverlayOpacity: .5})
-	tint := &theme.Appearance{Overlay: ui.RGB(28, 154, 107)}
+	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent})
 	otherLight := *glass.Theme
 	for _, p := range []struct {
 		name   string
 		canvas bool
-		build  func(*ui.Context, *bool, *theme.Appearance, func())
+		build  func(*ui.Context, *bool, func())
 	}{
-		{name: "Dialog", build: func(c *ui.Context, open *bool, app *theme.Appearance, body func()) {
-			surface.Dialog(c, open, surface.DialogOptions{Title: "Dialog", Appearance: app}, body, nil, nil)
+		{name: "Dialog", build: func(c *ui.Context, open *bool, body func()) {
+			surface.Dialog(c, open, surface.DialogOptions{Title: "Dialog"}, body, nil, nil)
 		}},
-		{name: "AlertDialog", build: func(c *ui.Context, open *bool, app *theme.Appearance, body func()) {
-			surface.AlertDialog(c, open, surface.DialogOptions{Title: "Alert", Appearance: app}, body, nil, nil)
+		{name: "AlertDialog", build: func(c *ui.Context, open *bool, body func()) {
+			surface.AlertDialog(c, open, surface.DialogOptions{Title: "Alert"}, body, nil, nil)
 		}},
-		{name: "Drawer", canvas: true, build: func(c *ui.Context, open *bool, app *theme.Appearance, body func()) {
-			surface.Drawer(c, open, surface.DrawerOptions{Title: "Drawer", Appearance: app}, body, nil, nil)
+		{name: "Drawer", canvas: true, build: func(c *ui.Context, open *bool, body func()) {
+			surface.Drawer(c, open, surface.DrawerOptions{Title: "Drawer"}, body, nil, nil)
 		}},
-		{name: "Surface", canvas: true, build: func(c *ui.Context, open *bool, app *theme.Appearance, body func()) {
-			surface.Surface(c, open, surface.Options{Label: "Surface", Appearance: app}, nil, body, nil, nil)
+		{name: "Surface", canvas: true, build: func(c *ui.Context, open *bool, body func()) {
+			surface.Surface(c, open, surface.Options{Label: "Surface"}, nil, body, nil, nil)
 		}},
-		{name: "Popover", build: func(c *ui.Context, open *bool, app *theme.Appearance, body func()) {
-			surface.Popover(c, ui.Button(c, "Anchor"), open, body, app)
+		{name: "Popover", build: func(c *ui.Context, open *bool, body func()) {
+			surface.Popover(c, ui.Button(c, "Anchor"), open, body)
 		}},
-		{name: "PopoverWith", build: func(c *ui.Context, open *bool, app *theme.Appearance, body func()) {
-			surface.PopoverWith(c, ui.Button(c, "Anchor"), open, surface.PopoverOptions{Appearance: app}, body)
+		{name: "PopoverWith", build: func(c *ui.Context, open *bool, body func()) {
+			surface.PopoverWith(c, ui.Button(c, "Anchor"), open, surface.PopoverOptions{}, body)
 		}},
-		{name: "StylePopover", build: func(c *ui.Context, open *bool, app *theme.Appearance, body func()) {
+		{name: "StylePopover", build: func(c *ui.Context, open *bool, body func()) {
 			ui.PopoverBase(c, ui.Button(c, "Anchor"), open, func(panel ui.Element) {
-				surface.StylePopover(c, panel, app)
+				surface.StylePopover(c, panel)
 			}).Children(body)
 		}},
-		{name: "StyleFloating", build: func(c *ui.Context, _ *bool, app *theme.Appearance, body func()) {
-			surface.StyleFloating(c, ui.Box(c), []*theme.Appearance{app}).Size(180, 80).Center().Children(body)
+		{name: "ApplyFloating", build: func(c *ui.Context, _ *bool, body func()) {
+			theme.TokensOf(c).ApplyFloating(ui.Box(c)).Size(180, 80).Center().Children(body)
 		}},
 	} {
 		t.Run(p.name, func(t *testing.T) {
 			host, app := glass.Theme, glass
 			open := true
 			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
 				c.SetTheme(host)
 				ui.Column(c).Fill().Padding(12).Background(ui.RGB(24, 72, 160)).Children(func() {
-					p.build(c, &open, app, func() {
+					p.build(c, &open, func() {
 						ui.Box(c).Size(48, 32).Label("Fill sample")
 					})
 				})
@@ -79,15 +79,12 @@ func TestOverlayAppearanceFollowsWindow(t *testing.T) {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: true})
 			check("matched reduced transparency", ui.RGB(glass.Overlay.R, glass.Overlay.G, glass.Overlay.B))
 			if solid := face(); solid == translucent {
-				t.Errorf("matched half-opacity overlay and opaque tint both painted %v", solid)
+				t.Errorf("matched translucent overlay and opaque tint both painted %v", solid)
 			}
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 
 			defaultFace := func(host *ui.Theme) ui.Color {
 				tok := theme.TokensFor(host)
-				if p.canvas {
-					return tok.Surface.Canvas
-				}
 				return tok.Surface.Overlay
 			}
 			for _, tc := range []struct {
@@ -104,42 +101,11 @@ func TestOverlayAppearanceFollowsWindow(t *testing.T) {
 				{"dark default", dark.Theme, nil, defaultFace(dark.Theme)},
 				{"light default", light.Theme, nil, defaultFace(light.Theme)},
 				{"black default", black.Theme, nil, ui.RGB(0, 0, 0)},
-				{"dark tint", dark.Theme, tint, tint.Overlay},
-				{"light tint", light.Theme, tint, tint.Overlay},
-				{"black tint", black.Theme, tint, ui.RGB(0, 0, 0)},
 				{"matched black glass", black.Theme, black, ui.RGB(0, 0, 0)},
 			} {
 				host, app = tc.host, tc.app
 				tt.Frame()
 				check(tc.name, tc.want)
-			}
-		})
-	}
-}
-
-func TestStyleFloatingUsesOnlyFirstAppearance(t *testing.T) {
-	host := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	other := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tint := &theme.Appearance{Overlay: ui.RGB(80, 150, 200)}
-	fallback := theme.TokensFor(host.Theme).Surface.Overlay
-	for _, tc := range []struct {
-		name string
-		apps []*theme.Appearance
-		want ui.Color
-	}{
-		{"empty", nil, fallback},
-		{"nil first", []*theme.Appearance{nil, tint}, fallback},
-		{"mismatched first", []*theme.Appearance{other, tint}, fallback},
-		{"overlay first", []*theme.Appearance{tint, other}, tint.Overlay},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(host.Theme)
-				surface.StyleFloating(c, ui.Box(c).Fill(), tc.apps)
-			}, 64, 64)
-			want := color.RGBA{R: tc.want.R, G: tc.want.G, B: tc.want.B, A: tc.want.A}
-			if got := tt.Image().RGBAAt(32, 32); got != want {
-				t.Errorf("panel pixel = %v, want %v", got, want)
 			}
 		})
 	}

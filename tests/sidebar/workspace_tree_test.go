@@ -321,13 +321,17 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	var jumpedID string
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		var badgeTint theme.Tint
+		if monoBadges {
+			badgeTint = theme.TintPercent(0)
+		}
 		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
 			Label:            "Workspace",
 			SelectedID:       selectedID,
 			ShowWorktrees:    true,
 			RuntimeTagMode:   sidebar.RuntimeTagHover,
 			HideWorkerBadges: hideWorkers,
-			MonochromeBadges: monoBadges,
+			BadgeTint:        badgeTint,
 			Jump:             jump,
 			WorktreePeek:     wtPeek,
 			OnSelectSession: func(_, _, sID string) {

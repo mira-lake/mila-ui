@@ -51,7 +51,7 @@ func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					v := 50.0
 					app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-					tok := theme.TokensForAppearance(app)
+					tok := app.Tokens()
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(app.Theme)
 						ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
@@ -380,7 +380,7 @@ func TestSliderBubbleUnclippedInClippedCardAndTopFlip(t *testing.T) {
 	t.Run("escapes-clipped-card", func(t *testing.T) {
 		v := 50.0
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		var cardHandle ui.Handle
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(app.Theme)
@@ -415,7 +415,7 @@ func TestSliderBubbleUnclippedInClippedCardAndTopFlip(t *testing.T) {
 	t.Run("flips-below-near-top-edge", func(t *testing.T) {
 		v := 50.0
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(app.Theme)
 			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(4, 24, 24, 24).Children(func() {
@@ -852,7 +852,7 @@ func TestRangeSliderTrackPressOutsideReleaseAndAdjacentClick(t *testing.T) {
 func TestRangeSliderHostWriteDoesNotStealFocusOrBubble(t *testing.T) {
 	low, high := 20.0, 80.0
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(app.Theme)
 		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(52, 24).Children(func() {

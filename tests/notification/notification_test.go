@@ -151,12 +151,12 @@ func TestNotificationNarrowThemesAndRendering(t *testing.T) {
 			show := true
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+				theme.Adopt(c, app)
 				if show {
 					show = false
 					state.Show(c, notification.Options{Title: "导出已完成", Description: "会话记录已准备好，可以继续当前工作。", Tone: notification.NotificationSuccess, Duration: 8 * time.Second, ShowProgress: true, Action: "查看文件"})
 				}
-				notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Appearance: app})
+				notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{})
 			}, int(width), 500)
 			tt.Move(1, 490)
 			tt.Advance(time.Second)
@@ -191,20 +191,20 @@ func TestNotificationSemanticColors(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, highContrast), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{
-					Mode: mode, HighContrast: highContrast, OverlayOpacity: .5,
+					Mode: mode, HighContrast: highContrast, PanelMaterial: theme.PanelTranslucent,
 				})
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				var state notification.State
 				var next *notification.Options
 				backdrop := ui.RGB(190, 212, 232)
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Box(c).Fill().Background(backdrop)
 					if next != nil {
 						state.Show(c, *next)
 						next = nil
 					}
-					notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Appearance: app})
+					notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{})
 				}, 600, 400)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: mode != theme.AppearanceBlack})
 				face := tok.Surface.Overlay

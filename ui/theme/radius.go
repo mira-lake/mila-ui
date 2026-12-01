@@ -36,7 +36,7 @@ func RadiusTokensFor(style RadiusStyle) RadiusTokens {
 	case RadiusSoft:
 		return RadiusTokens{Style: RadiusSoft, Micro: 3, Small: 5, Control: 8, Card: 10, Panel: 12, Pill: RadiusPill}
 	default:
-		return RadiusTokens{Style: RadiusCompact, Micro: RadiusMicro, Small: RadiusSmall, Control: RadiusControl, Card: RadiusCard, Panel: RadiusPanel, Pill: RadiusPill}
+		return RadiusTokens{Style: RadiusCompact, Micro: radiusMicro, Small: radiusSmall, Control: radiusControl, Card: radiusCard, Panel: radiusPanel, Pill: RadiusPill}
 	}
 }
 

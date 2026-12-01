@@ -532,8 +532,8 @@ func (s *State) browserView(c *ui.Context) {
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
 							}).OnClick(func() { s.browserNavigateModule(modKey) })
 						} else if entry.Legacy {
-							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.FontCaption).TextColor(tok.Text.Tertiary).Selectable()
-							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.FontCaption).TextColor(tok.Text.Tertiary)
+							ui.Text(c, entry.Code).Font("monospace").FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
+							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
 						}
 						ui.Box(c).Grow(1)
 						if !narrow {
@@ -581,14 +581,14 @@ func (s *State) browserView(c *ui.Context) {
 			if hasContents && wide {
 				c.Key("browser-info")
 				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(32, 16).Gap(2).TrackScroll(&b.InfoScroll).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(uitheme.FontCaption).FontWeight(600).TextColor(tok.Text.Tertiary).Margin(0, 0, 10, 12)
+					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Tertiary).Margin(0, 0, 10, 12)
 					s.browserContents(c, sections)
 				})
 			}
 		})
 		if narrow {
 			c.Key("browser-navigation-surface")
-			surface.Surface(c, &b.NavigationOpen, surface.Options{Label: galleryText(c.Locale(), "shellDirectory"), Drawer: true, Appearance: s.Appearance}, func() {
+			surface.Surface(c, &b.NavigationOpen, surface.Options{Label: galleryText(c.Locale(), "shellDirectory"), Drawer: true}, func() {
 				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellDirectory"), Narrow: true, Close: func() { b.NavigationOpen = false }})
 			}, func() {
 				s.browserSearch(c)
@@ -599,7 +599,7 @@ func (s *State) browserView(c *ui.Context) {
 		}
 		if !wide {
 			c.Key("browser-info-surface")
-			surface.Surface(c, &b.InfoOpen, surface.Options{Label: galleryText(c.Locale(), "shellContents"), Drawer: true, Appearance: s.Appearance}, func() {
+			surface.Surface(c, &b.InfoOpen, surface.Options{Label: galleryText(c.Locale(), "shellContents"), Drawer: true}, func() {
 				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, Close: func() { b.InfoOpen = false }})
 			}, func() { s.browserContents(c, sections) }, nil, &b.InfoScroll)
 		}
@@ -623,7 +623,7 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 	frame.Children(func() {
 		c.Key("editor")
 		editor := ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(button.Medium.Height() - 2).
-			FontSize(uitheme.FontBody).FocusRing(false).Label(galleryText(c.Locale(), "shellSearchLabel")).
+			FontSize(uitheme.TokensOf(c).Typography.Body).FocusRing(false).Label(galleryText(c.Locale(), "shellSearchLabel")).
 			Tooltip(galleryText(c.Locale(), "shellSearchHelp")).
 			Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).OnPaste(func(text string) bool {
 			// The native editor may receive the clipboard after the result list was built.

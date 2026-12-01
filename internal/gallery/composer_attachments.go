@@ -372,7 +372,7 @@ func renderComposerAttachmentsFileTree(c *ui.Context, d *composerAttachmentsDemo
 	c.Key("composer-attachments-tree-pane")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		ui.Text(c, composerAttachmentsCopy(locale, "TreeDragHint")).
-			FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FillWidth().MinWidth(0)
+			FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).FillWidth().MinWidth(0)
 		c.Key("composer-attachments-filetree")
 		filetree.FileTree(c, &d.Tree, filetree.Options{
 			Label:             composerAttachmentsCopy(locale, "TreeLabel"),
@@ -472,7 +472,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				code = d.source()
 				ui.Text(c, composerAttachmentsCopy(c.Locale(), "Description")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				if s.ComponentsOnly && s.Mode == "" {
 					s.originalSizeAction(c, "composer-original-size")
 				}
@@ -504,7 +504,7 @@ func (s *State) composerAttachmentsSections() []documentSection {
 					c.Key("attachment-actions")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, composerAttachmentsCopy(locale, "ActionsLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 							c.Key("insert-image")
 							button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.Options{
@@ -561,13 +561,13 @@ func (s *State) composerAttachmentsSections() []documentSection {
 							Label: composerAttachmentsCopy(locale, "AnchorToggle"),
 						})
 						ui.Text(c, composerAttachmentsCopy(locale, "AnchorToggle")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					})
 
 					c.Key("threshold-mode")
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						ui.Text(c, composerAttachmentsCopy(locale, "ThresholdLabel")).
-							FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						segmented.Segmented(c, &d.ThresholdKey, []segmented.SegmentOption{
 							{ID: "default", Label: composerAttachmentsCopy(locale, "ThresholdDefault")},
 							{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
@@ -581,12 +581,12 @@ func (s *State) composerAttachmentsSections() []documentSection {
 				},
 				Feedback: func() {
 					ui.Text(c, d.feedback(c.Locale())).
-						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				},
 			})
 		}},
 		{ID: "contract", Title: composerAttachmentsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerAttachmentsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, composerAttachmentsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -611,7 +611,7 @@ func composerAttachmentsCatalogEntry() CatalogEntry {
 			for _, section := range s.composerAttachmentsSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

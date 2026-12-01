@@ -24,7 +24,7 @@ func TestUsageColorForAppearance(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := theme.NewAppearance(tc.opts)
-			accent := theme.TokensForAppearance(a).Accent
+			accent := a.Tokens().Accent
 			want := [...]ui.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
 			for index, color := range want {
 				for _, i := range []int{index, index + len(want)} {

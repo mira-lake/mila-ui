@@ -451,19 +451,19 @@ func (s *State) codeEditorSections(index int) []documentSection {
 		if index == 10 {
 			o.Feedback = func() {
 				doc := d.Document
-				ui.Text(c, doc.ModeText(c)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, doc.ModeText(c)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				if reason := doc.ReadOnlyText(c); reason != "" {
-					ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, reason).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 				if location := doc.LocationText(c); location != "" {
-					ui.Text(c, location).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, location).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 				status.SaveFeedback(c, doc.Feedback, doc.DetailText(c))
 			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: editorCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, editorCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, editorCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 	if index == 12 && !s.Browser.ModuleStageOnly {
 		sections = append(sections, s.localProgramSection(codeCompletionsProgram))

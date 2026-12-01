@@ -3,7 +3,6 @@ package menu
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ContextMenuOptions describes the shared menu beside an existing target. Native
@@ -15,9 +14,7 @@ type ContextMenuOptions struct {
 	HeaderIcon           *ui.SVG
 	Width, MaxHeight     float32
 	Disabled             bool
-	// Appearance supplies menu colors and material only when Appearance.Theme == c.Theme().
-	Appearance *theme.Appearance
-	OnAction   func(string)
+	OnAction             func(string)
 }
 
 // ContextMenu attaches the shared action menu to a current-build target. Right
@@ -46,6 +43,6 @@ func ContextMenu(c *ui.Context, target ui.Element, open *bool, groups []MenuGrou
 	m := ui.ContextMenuBase(c, target, open)
 	BuildPopup(c, m, groups, Options{
 		Label: o.Label, Title: o.Title, Detail: o.Detail, HeaderIcon: o.HeaderIcon,
-		Width: o.Width, MaxHeight: o.MaxHeight, Appearance: o.Appearance, OnAction: o.OnAction,
+		Width: o.Width, MaxHeight: o.MaxHeight, OnAction: o.OnAction,
 	}, false)
 }

@@ -181,7 +181,7 @@ func (d *composerInputPreferences) resetCompletionDefaults() {
 	d.ShortRefs = true
 	d.ShowDockRefs = false
 	d.DockCollapsed = false
-	d.TagTintPct = float64(theme.DefaultTagTintPercent)
+	d.TagTintPct = float64(theme.DefaultTintPercent)
 	d.MentionOrder = "file"
 	d.EntityOrder = "model"
 	d.PrioritizeRecent = true
@@ -309,7 +309,7 @@ func (d *composerInputPreferences) completionModifiedCount() int {
 	if d.DockCollapsed {
 		n++
 	}
-	if math.Round(d.TagTintEdit.Preview(d.TagTintPct)) != math.Round(float64(theme.DefaultTagTintPercent)) {
+	if math.Round(d.TagTintEdit.Preview(d.TagTintPct)) != math.Round(float64(theme.DefaultTintPercent)) {
 		n++
 	}
 	if d.MentionOrder != "file" {

@@ -178,7 +178,7 @@ func renderInlineActionOrToggle(c *ui.Context, item Item, itemW float32, o Optio
 	}
 
 	cutout := applyInlineToolbarFace(c, elem, item, iconOnly, item.Checked != nil && *item.Checked, false, o)
-	elem.Width(itemW).Shrink(0)
+	elem.FontSize(o.FontSize).Width(itemW).Shrink(0)
 	decorateAccessibility(c, elem, item, iconOnly)
 	renderInlineItemBody(c, elem, item, cutout, o)
 	return elem
@@ -188,7 +188,7 @@ func renderInlineMenuTrigger(c *ui.Context, open *bool, item Item, itemW float32
 	parts := ui.MenuBase(c, open)
 	iconOnly := isInlineIconOnly(item)
 	cutout := applyInlineToolbarFace(c, parts.Trigger, item, iconOnly, false, parts.Open(), o)
-	parts.Trigger.Width(itemW).Shrink(0)
+	parts.Trigger.FontSize(o.FontSize).Width(itemW).Shrink(0)
 	decorateAccessibility(c, parts.Trigger, item, iconOnly)
 	renderInlineItemBody(c, parts.Trigger, item, cutout, o)
 	return parts
@@ -203,7 +203,7 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 
 	elem := inlineChoice(c, item, o).
 		Width(itemW).Height(h).Padding(0, pad).Gap(gap).Shrink(0).
-		Radius(tok.Radius.Control).FontSize(tok.Typography.Body).FontWeight(500).
+		Radius(tok.Radius.Control).FontSize(o.FontSize).FontWeight(500).
 		Disabled(disabled).Busy(item.Busy).Center()
 	tok.ConfigureFocusRing(elem, false).FocusRingOffset(1)
 

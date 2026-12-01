@@ -21,12 +21,12 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 	} {
 		t.Run(form.name, func(t *testing.T) {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			selected, query, changes := "a", "", 0
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(a.Theme)
+				theme.Adopt(c, a)
 				ui.Column(c).Width(320).Padding(20).Children(func() {
-					o := picker.SelectOptions{Label: "Channel", Variant: form.variant, Appearance: a, OnChange: func() { changes++ }}
+					o := picker.SelectOptions{Label: "Channel", Variant: form.variant, OnChange: func() { changes++ }}
 					if form.search {
 						o.Query, o.PopupSearch = &query, true
 					}
@@ -93,17 +93,16 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 
 func TestOLEDTreeSelectShowsKeyboardFocusSeparatelyFromSelection(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(a)
+	tok := a.Tokens()
 	selected := "a"
 	var state picker.TreeSelectState
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(a.Theme)
-		ui.Column(c).Width(320).Padding(20).Children(func() {
+		theme.WithAppearance(c, a, func() {
 			picker.TreeSelect(c, &selected, &state, []picker.TreeSelectNode{
 				{ID: "a", Label: "Alpha", Selectable: true},
 				{ID: "b", Label: "Beta", Selectable: true},
-			}, picker.TreeSelectOptions{Label: "Project", Appearance: a})
-		})
+			}, picker.TreeSelectOptions{Label: "Project"})
+		}).Width(320).Padding(20)
 	}, 400, 260)
 	pickerClickRole(t, tt, ui.RolePopUpButton, "Project")
 	tt.Key(0, ui.KeyDown)

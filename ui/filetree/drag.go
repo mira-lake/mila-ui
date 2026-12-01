@@ -1,10 +1,10 @@
 package filetree
 
 import (
-	"path/filepath"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 )
 
@@ -71,7 +71,7 @@ func (d *rowDragSource) payload(rows []int) any {
 		n := m.index[item]
 		name := n.Name
 		if name == "" {
-			name = filepath.Base(item.Ref.Path)
+			name = pathcore.LiteralBase(item.Ref.Path)
 		}
 		entries[i] = filedrag.Entry{ID: item.ID, Name: name, Directory: n.Directory, Ref: filedrag.SourceRef(item.Ref)}
 	}

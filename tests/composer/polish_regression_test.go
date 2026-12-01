@@ -175,16 +175,16 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(dir.String(), func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-			tok := theme.TokensForAppearance(appearance)
+			tok := appearance.Tokens()
 			state := composer.NewState()
 			t.Cleanup(state.Close)
 			var editorBounds ui.Rect
 
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
+				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Direction(dir).Background(tok.Surface.Canvas).Padding(12).Children(func() {
 					composer.Composer(c, state, composer.Options{
-						Appearance:   appearance,
+
 						Placeholder:  longPlaceholder,
 						ReduceMotion: true,
 						OnEditor:     func(ed ui.Element) { editorBounds = ed.Bounds() },

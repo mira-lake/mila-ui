@@ -24,7 +24,7 @@ func buildInlinePopup(c *ui.Context, parts ui.MenuParts, item Item, o Options, a
 		width, _ = childMenuDimensions(c, item.Children, o)
 	}
 	menu.BuildPopup(c, parts, groups, menu.Options{
-		Label: item.Label, Width: width, MaxHeight: o.MenuMaxHeight, Appearance: o.Appearance,
+		Label: item.Label, Width: width, MaxHeight: o.MenuMaxHeight,
 		OnAction: func(id string) {
 			if !available() {
 				return

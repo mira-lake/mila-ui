@@ -15,7 +15,7 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				o := timer.Options{Label: "Countdown", Status: timer.Ending}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)

@@ -153,7 +153,7 @@ func (s *State) contextWindowSections() []documentSection {
 	d.init()
 	return []documentSection{{ID: "usage", Title: windowCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, windowCopy(c.Locale(), "Purpose")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			ui.Text(c, windowCopy(c.Locale(), "Purpose")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 		}
 		s.documentExample(c, documentExampleOptions{ID: contextWindowID, Label: windowCopy(c.Locale(), "Name"), Code: contextWindowSource(d, c.Locale()), Preview: func() { renderContextWindow(c, d) }, Settings: func() {
 			checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: windowCopy(c.Locale(), "Unknown")})
@@ -170,10 +170,10 @@ func (s *State) contextWindowSections() []documentSection {
 					d.due = time.Time{}
 				})
 			})
-			ui.Text(c, windowCopy(c.Locale(), "Simulation")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, windowCopy(c.Locale(), "Simulation")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		}})
 	}}, {ID: "contract", Title: windowCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, windowCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, windowCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func contextWindowCatalogEntry() CatalogEntry {
@@ -181,7 +181,7 @@ func contextWindowCatalogEntry() CatalogEntry {
 		for _, section := range s.contextWindowSections() {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+				ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 				section.Body(c, d.ContentWidth)
 			})
 		}

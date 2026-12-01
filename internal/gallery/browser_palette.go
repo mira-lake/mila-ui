@@ -77,7 +77,7 @@ func (s *State) browserPalette(c *ui.Context) {
 	}
 	c.Key("browser-command-palette")
 	commandpalette.Palette(c, &b.Palette, b.paletteItems, commandpalette.Options{
-		Appearance:  s.Appearance,
+
 		Title:       galleryText(locale, "shellPaletteTitle"),
 		Placeholder: galleryText(locale, "shellPalettePlaceholder"),
 		OnChoose: func(id string) {

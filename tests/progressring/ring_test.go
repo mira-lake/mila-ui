@@ -390,7 +390,7 @@ func TestProgressRingSemanticArcsAcrossAppearances(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				o := progressring.Options{Size: progressring.Small, StrokeWidth: 3, Total: 1, Label: "Progress", ReduceMotion: true}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
@@ -509,7 +509,7 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				o := progressring.Options{Size: progressring.Small, StrokeWidth: 3, Total: 1, InProgress: 1, Label: "Breathing"}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)

@@ -76,7 +76,6 @@ func renderCompletionPopup(
 		MaxWidth:         completionPopupMaxWidth,
 		NoPadding:        true,
 		MaxHeight:        maxH,
-		Appearance:       o.Appearance,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 			renderCompletionHeader(c, state, o, session, tok)

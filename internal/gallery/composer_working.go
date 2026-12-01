@@ -253,7 +253,7 @@ func (d *composerWorkingSettings) render(c *ui.Context, tray *composerTopTray) {
 		workingSettingGroup(c, workCopy(locale, "AppearanceSettings"), func() {
 			showLabel := composerRailCopy(locale, "WorkingShowActivity")
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, showLabel).FontSize(theme.FontLabel).TextColor(c.Theme().Text).SingleLine()
+				ui.Text(c, showLabel).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine()
 				c.Key("show-activity")
 				toggle.Switch(c, &d.showActivity, toggle.SwitchOptions{
 					Label:        showLabel,

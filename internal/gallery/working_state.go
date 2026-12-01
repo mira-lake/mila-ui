@@ -89,13 +89,13 @@ func renderWorkingStateItem(c *ui.Context, item workingStateRow, width float32, 
 	copyBlock := func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, stateCopy(c.Locale(), item.key)).FontSize(theme.FontBody).FontWeight(600).SingleLine()
+				ui.Text(c, stateCopy(c.Locale(), item.key)).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).SingleLine()
 				if item.code != "" {
 					ui.Text(c, item.code).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 				}
 			})
-			ui.Text(c, stateCopy(c.Locale(), item.key+"Meaning")).FontSize(theme.FontBody).LineHeight(1.5)
-			ui.Text(c, stateCopy(c.Locale(), item.key+"Visual")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.45)
+			ui.Text(c, stateCopy(c.Locale(), item.key+"Meaning")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5)
+			ui.Text(c, stateCopy(c.Locale(), item.key+"Visual")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.45)
 		})
 	}
 	row := ui.Column(c).FillWidth().MinWidth(0).Padding(10, 0)
@@ -159,7 +159,7 @@ func (s *State) workingStateSections() []documentSection {
 		}},
 		{ID: "connection", Title: stateCopy(s.locale, "Connection"), Body: func(c *ui.Context, width float32) {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-				ui.Column(c).FillWidth().MinWidth(0).Padding(4, 14).Radius(theme.RadiusPanel).Border(1, c.Theme().Border).Background(c.Theme().Surface.Mix(c.Theme().Background, .55)).Children(func() {
+				ui.Column(c).FillWidth().MinWidth(0).Padding(4, 14).Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border).Background(c.Theme().Surface.Mix(c.Theme().Background, .55)).Children(func() {
 					renderWorkingStateItem(c, workingStateRow{
 						key: "Disconnected", exec: working.ExecutionWorking, disconnected: true, code: "Disconnected: true",
 					}, width, true)
@@ -170,7 +170,7 @@ func (s *State) workingStateSections() []documentSection {
 			})
 		}},
 		{ID: "flow", Title: stateCopy(s.locale, "Flow"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, stateCopy(c.Locale(), "FlowExample")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, stateCopy(c.Locale(), "FlowExample")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			button.Button(c, stateCopy(c.Locale(), "OpenExample"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
 				s.Page, s.Mode = workingBarCatalogEntry(5).Index, ""
 			})
@@ -184,7 +184,7 @@ func workingStateCatalogEntry() CatalogEntry {
 			for _, section := range s.workingStateSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

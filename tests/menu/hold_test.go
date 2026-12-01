@@ -17,7 +17,7 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			custom := menu.MenuHighlight{
 				Background: tok.Progress.Active,
 				Text:       theme.ContrastInk(tok.Progress.Active, tok.Text.Primary, tok.Surface.Canvas),
@@ -39,9 +39,9 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 					t.Run(fmt.Sprintf("%s/contrast=%t/%s/%s", mode, highContrast, row.name, inputName), func(t *testing.T) {
 						var state menu.ActionMenuState
 						tt := ui.NewTester(func(c *ui.Context) {
-							c.SetTheme(a.Theme)
+							theme.Adopt(c, a)
 							menu.ActionMenu(c, &state, menu.ActionMenuOptions{
-								ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+								ObjectID: "original", TriggerLabel: "Actions",
 								Actions: []menu.ActionItem{{
 									ID: "confirm", Label: "Hold to confirm", Danger: row.danger,
 									Highlight: row.highlight, HoldDuration: time.Second,
@@ -292,13 +292,13 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 			for _, pointer := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", tc.name, highContrast, pointer), func(t *testing.T) {
 					a := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: highContrast})
-					tok := theme.TokensForAppearance(a)
+					tok := a.Tokens()
 					h := tc.highlight
 					var state menu.ActionMenuState
 					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(a.Theme)
+						theme.Adopt(c, a)
 						menu.ActionMenu(c, &state, menu.ActionMenuOptions{
-							ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+							ObjectID: "original", TriggerLabel: "Actions",
 							Actions: []menu.ActionItem{{
 								ID: "confirm", Label: "Hold to confirm",
 								Highlight: &h, HoldDuration: time.Second,
@@ -398,25 +398,25 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 }
 
 func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
-	t.Run("light-22pct-black-white-text-on-black", func(t *testing.T) {
+	t.Run("light-black-wash-white-text-on-black", func(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			for _, pointer := range []bool{false, true} {
 				t.Run(fmt.Sprintf("hc=%t/ptr=%t", highContrast, pointer), func(t *testing.T) {
 					a := theme.NewAppearance(theme.AppearanceOptions{
-						Mode:           theme.AppearanceLight,
-						HighContrast:   highContrast,
-						OverlayOpacity: .5,
+						Mode:          theme.AppearanceLight,
+						HighContrast:  highContrast,
+						PanelMaterial: theme.PanelTranslucent,
 					})
 					highlight := menu.MenuHighlight{
-						Background: ui.Hex("#000000").Alpha(.22),
+						Background: ui.Hex("#000000").Alpha(.60),
 						Text:       ui.Hex("#ffffff"),
 					}
 					var state menu.ActionMenuState
 					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(a.Theme)
+						theme.Adopt(c, a)
 						ui.Column(c).Fill().Background(ui.Hex("#000000")).Padding(16).Children(func() {
 							menu.ActionMenu(c, &state, menu.ActionMenuOptions{
-								ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+								ObjectID: "original", TriggerLabel: "Actions",
 								Actions: []menu.ActionItem{{
 									ID: "confirm", Label: "Hold to confirm",
 									Highlight: &highlight, HoldDuration: time.Second,
@@ -481,21 +481,21 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 				for _, pointer := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", backdrop.name, highContrast, pointer), func(t *testing.T) {
 						a := theme.NewAppearance(theme.AppearanceOptions{
-							Mode:           theme.AppearanceDark,
-							HighContrast:   highContrast,
-							OverlayOpacity: .5,
+							Mode:          theme.AppearanceDark,
+							HighContrast:  highContrast,
+							PanelMaterial: theme.PanelTranslucent,
 						})
-						tok := theme.TokensForAppearance(a)
+						tok := a.Tokens()
 						highlight := menu.MenuHighlight{
 							Background: tok.Action.Primary.Alpha(.03),
 							Text:       ui.Hex("#ffffff"),
 						}
 						var state menu.ActionMenuState
 						tt := ui.NewTester(func(c *ui.Context) {
-							c.SetTheme(a.Theme)
+							theme.Adopt(c, a)
 							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
 								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
-									ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+									ObjectID: "original", TriggerLabel: "Actions",
 									Actions: []menu.ActionItem{{
 										ID: "confirm", Label: "Hold to confirm",
 										Highlight: &highlight, HoldDuration: time.Second,
@@ -582,19 +582,19 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 				for _, pointer := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", backdrop.name, highContrast, pointer), func(t *testing.T) {
 						a := theme.NewAppearance(theme.AppearanceOptions{
-							Mode:           theme.AppearanceLight,
-							HighContrast:   highContrast,
-							OverlayOpacity: .5,
+							Mode:          theme.AppearanceLight,
+							HighContrast:  highContrast,
+							PanelMaterial: theme.PanelTranslucent,
 						})
 						highlight := menu.MenuHighlight{
 							Background: ui.Hex("#000000").Alpha(.40),
 						}
 						var state menu.ActionMenuState
 						tt := ui.NewTester(func(c *ui.Context) {
-							c.SetTheme(a.Theme)
+							theme.Adopt(c, a)
 							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
 								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
-									ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+									ObjectID: "original", TriggerLabel: "Actions",
 									Actions: []menu.ActionItem{{
 										ID: "confirm", Label: "Hold to confirm",
 										Highlight: &highlight, HoldDuration: time.Second,
@@ -668,16 +668,16 @@ func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {
 		for _, pointer := range []bool{false, true} {
 			t.Run(fmt.Sprintf("light-translucent-ink/hc=%t/ptr=%t", highContrast, pointer), func(t *testing.T) {
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(a)
+				tok := a.Tokens()
 				highlight := menu.MenuHighlight{
 					Background: ui.Hex("#ffffff"),
 					Text:       tok.Action.InlineHover.Alpha(.80),
 				}
 				var state menu.ActionMenuState
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
+					theme.Adopt(c, a)
 					menu.ActionMenu(c, &state, menu.ActionMenuOptions{
-						ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+						ObjectID: "original", TriggerLabel: "Actions",
 						Actions: []menu.ActionItem{{
 							ID: "confirm", Label: "Hold to confirm",
 							Highlight: &highlight, HoldDuration: time.Second,
@@ -991,17 +991,17 @@ func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
 				for _, pointer := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/%s/hc=%t/ptr=%t", mode, backdrop.name, highContrast, pointer), func(t *testing.T) {
 						a := theme.NewAppearance(theme.AppearanceOptions{
-							Mode:           mode,
-							HighContrast:   highContrast,
-							OverlayOpacity: .5,
+							Mode:          mode,
+							HighContrast:  highContrast,
+							PanelMaterial: theme.PanelTranslucent,
 						})
-						tok := theme.TokensForAppearance(a)
+						tok := a.Tokens()
 						var state menu.ActionMenuState
 						tt := ui.NewTester(func(c *ui.Context) {
-							c.SetTheme(a.Theme)
+							theme.Adopt(c, a)
 							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
 								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
-									ObjectID: "original", TriggerLabel: "Actions", Appearance: a,
+									ObjectID: "original", TriggerLabel: "Actions",
 									Actions: []menu.ActionItem{{
 										ID: "delete", Label: "Hold to delete", Danger: true,
 										HoldDuration: time.Second,

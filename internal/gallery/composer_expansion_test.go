@@ -350,7 +350,7 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 			state := &d.toolbar.Composer
 			d.tray.WorkingExecKey = "completed"
 			tt.Frame()
-			tok := theme.TokensForAppearance(s.Appearance)
+			tok := s.Appearance.Tokens()
 			if mode == theme.AppearanceBlack {
 				for _, face := range []ui.Color{tok.Surface.Canvas, tok.Surface.Raised, tok.Surface.Inset} {
 					if face != ui.RGB(0, 0, 0) {

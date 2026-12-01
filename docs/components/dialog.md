@@ -77,8 +77,8 @@ inset. A short dialog stays compact; long content scrolls while the title and
 wrapping action row stay outside the scroll, and a subtle header divider
 appears once the body scrolls. The header, body, and tonal action footer share
 a 24 DIP horizontal gutter (stepping down to 18/16 DIP on narrow viewports),
-17 DIP semibold title, 13 DIP supporting description, 6 DIP outer radius (`theme.RadiusPanel`), and
-elevated overlay surface (`theme.OverlaySurfaceColor`). Test unusually tall
+17 DIP semibold title, 13 DIP supporting description, 6 DIP outer radius (`theme.TokensOf(c).Radius.Panel`), and
+elevated overlay surface (`tok.Surface.Overlay`). Test unusually tall
 custom footers and descriptions against the application's smallest supported
 viewport.
 

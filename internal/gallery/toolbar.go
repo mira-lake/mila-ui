@@ -365,7 +365,7 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 	}
 }
 
-func renderToolbarPreview(c *ui.Context, index int, d *toolbarDemo, appearance *theme.Appearance) {
+func renderToolbarPreview(c *ui.Context, index int, d *toolbarDemo) {
 	d.ensureSeeded(index)
 	locale := c.Locale()
 	summaryMode := toolbar.OverflowSummaryDot
@@ -388,7 +388,7 @@ func renderToolbarPreview(c *ui.Context, index int, d *toolbarDemo, appearance *
 			Disabled:        d.Disabled,
 			ReduceMotion:    true,
 			Width:           previewW,
-			Appearance:      appearance,
+
 			OnAction: func(id string) {
 				if env, ok := strings.CutPrefix(id, "env:"); ok {
 					d.TargetEnv = env
@@ -399,10 +399,10 @@ func renderToolbarPreview(c *ui.Context, index int, d *toolbarDemo, appearance *
 	})
 }
 
-func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *theme.Appearance, maxAvail float32) {
+func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, maxAvail float32) {
 	d.ensureSeeded(index)
 	t := c.Theme()
-	pal := theme.Colors(t.Dark)
+	pal := theme.TokensOf(c)
 	locale := c.Locale()
 
 	effectiveW := d.StageWidth
@@ -422,7 +422,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(14).Children(func() {
 		// Bounded resizable toolbar frame so responsive overflow is directly testable.
 		stage := ui.Column(c).Width(effectiveW).MaxWidth(maxAvail).MinWidth(0).Padding(12, 14).Gap(10).
-			Radius(theme.RadiusPanel).Background(pal.Inset).Border(1, t.Border.Alpha(.65))
+			Radius(theme.TokensOf(c).Radius.Panel).Background(pal.Surface.Inset).Border(1, t.Border.Alpha(.65))
 		if index == 1 {
 			stage.AlignItems(ui.End)
 		}
@@ -440,7 +440,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 				Disabled:        d.Disabled,
 				ReduceMotion:    d.Reduced,
 				Width:           max(108, effectiveW-28),
-				Appearance:      appearance,
+
 				OnAction: func(id string) {
 					if env, ok := strings.CutPrefix(id, "env:"); ok {
 						d.TargetEnv = env
@@ -453,7 +453,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 		// Width preset & step controls
 		presets := toolbarWidthPresets(locale, index)
 		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, toolbarCopy(locale, "WidthPresets")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, toolbarCopy(locale, "WidthPresets")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			for _, p := range presets {
 				v := button.Quiet
 				if int(d.StageWidth) == int(p.width) {
@@ -482,7 +482,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 		// Form-specific live state controls for Badged Overflow Toolbar (Toolbar-03)
 		if index == 2 {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, toolbarCopy(locale, "BadgeControls")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, toolbarCopy(locale, "BadgeControls")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 				c.Key("rev-dec")
 				button.Button(c, "-", button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Disabled || d.ReviewCount <= 0},
@@ -528,7 +528,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 
 		// Honest state receipt
 		receipt := toolbarReceiptText(locale, index, d)
-		ui.Text(c, receipt).Role(ui.RoleStatus).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(pal.Secondary)
+		ui.Text(c, receipt).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(pal.Text.Secondary)
 	})
 }
 
@@ -681,7 +681,7 @@ func (s *State) toolbarSections(index int) []documentSection {
 					Code:  toolbarCode(index, d, c.Locale()),
 					Preview: func() {
 						maxStage := min(float32(660), max(float32(180), width-16))
-						renderToolbarStage(c, index, d, s.Appearance, maxStage)
+						renderToolbarStage(c, index, d, maxStage)
 					},
 					Settings: func() {
 						locale := c.Locale()
@@ -702,7 +702,7 @@ func (s *State) toolbarSections(index int) []documentSection {
 			ID:    "contract",
 			Title: toolbarCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, toolbarCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, toolbarCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -730,7 +730,7 @@ func toolbarCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.toolbarSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

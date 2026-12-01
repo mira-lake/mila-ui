@@ -164,7 +164,7 @@ func buildChartTokens(mode AppearanceMode, highContrast bool, status StatusToken
 	}
 }
 
-func buildSurfaceTokens(t *ui.Theme, spec *paletteSpec, p Palette, mode AppearanceMode, overlay ui.Color) SurfaceTokens {
+func buildSurfaceTokens(t *ui.Theme, spec *paletteSpec, p palette, mode AppearanceMode, overlay ui.Color) SurfaceTokens {
 	white := rgbFFFFFF
 	// MyGo resolves exact ui.Transparent (zero value) Inverse/InverseText to
 	// Text/Background at paint time.
@@ -265,7 +265,7 @@ func buildBorderTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	return border
 }
 
-func buildTextTokens(t *ui.Theme, p Palette, mode AppearanceMode, highContrast bool) TextTokens {
+func buildTextTokens(t *ui.Theme, p palette, mode AppearanceMode, highContrast bool) TextTokens {
 	inverseFg := t.InverseText
 	if inverseFg == (ui.Color{}) {
 		inverseFg = t.Background

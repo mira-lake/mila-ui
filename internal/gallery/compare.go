@@ -125,14 +125,14 @@ func compareCopy(locale, key string) string {
 	return galleryText(locale, "compare"+key)
 }
 
-func compareRadiusValue(name string) float32 {
+func compareRadiusValue(name string, panelRadius float32) float32 {
 	switch name {
 	case "none":
 		return 0
 	case "large":
 		return 14
 	default:
-		return theme.RadiusPanel
+		return panelRadius
 	}
 }
 
@@ -196,7 +196,7 @@ func renderCompareSliderDemo(c *ui.Context, d *compareSliderDemo, compact bool) 
 			})
 		}
 
-		radius := compareRadiusValue(d.Radius)
+		radius := compareRadiusValue(d.Radius, tok.Radius.Panel)
 		frame := ui.Box(c).FillWidth().Height(height).Radius(radius).Border(theme.BorderWidthBase, tok.Border.Subtle).Clip()
 		frame.Children(func() {
 			compare.Compare(c.Key("slider-demo"), &d.Position, compare.Options{
@@ -224,7 +224,7 @@ func renderCompareSliderDemo(c *ui.Context, d *compareSliderDemo, compact bool) 
 				ui.Text(c, fmt.Sprintf("%s %d%% · %s %d%%",
 					compareCopy(locale, "LiveReadout"), int(math.Round(d.Position*100)),
 					compareCopy(locale, "CommitReadout"), int(math.Round(d.LastCommit*100)),
-				)).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+				)).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted)
 				ui.Row(c).Gap(6).Children(func() {
 					for _, preset := range []struct {
 						key   string
@@ -285,13 +285,13 @@ func renderCompareLiveDemo(c *ui.Context, d *compareLiveDemo, compact bool) {
 			})
 		}
 
-		frame := ui.Box(c).FillWidth().Height(height).Radius(theme.RadiusPanel).Border(theme.BorderWidthBase, tok.Border.Subtle).Clip()
+		frame := ui.Box(c).FillWidth().Height(height).Radius(theme.TokensOf(c).Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Subtle).Clip()
 		frame.Children(func() {
 			compare.Compare(c.Key("live-demo"), &d.Position, compare.Options{
 				Label:        compareCopy(locale, "LiveAria"),
 				Interaction:  compare.HandleOnly,
 				Edge:         compareEdgeValue(d.Edge),
-				Radius:       theme.RadiusPanel,
+				Radius:       theme.TokensOf(c).Radius.Panel,
 				ReduceMotion: d.Reduced,
 			}, func() {
 				renderCompareStructuredPane(c, &d.Tasks, &d.Runs, &d.BeforeScroll, compact)
@@ -339,10 +339,10 @@ func renderCompareWipeDemo(c *ui.Context, d *compareWipeDemo, compact bool) {
 			})
 		}
 
-		frame := ui.Box(c).FillWidth().Height(height).Radius(theme.RadiusPanel).Border(theme.BorderWidthBase, tok.Border.Subtle).Clip()
+		frame := ui.Box(c).FillWidth().Height(height).Radius(theme.TokensOf(c).Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Subtle).Clip()
 		frame.Children(func() {
 			compare.Wipe(c.Key("wipe-demo"), comparePaneValue(d.Pane), compare.WipeOptions{
-				Radius:       theme.RadiusPanel,
+				Radius:       theme.TokensOf(c).Radius.Panel,
 				Duration:     compareWipeDuration(d.Tempo),
 				ReduceMotion: d.Reduced,
 			}, func() {
@@ -370,7 +370,7 @@ func compareSliderCode(d *compareSliderDemo) string {
 		}
 		switch d.Radius {
 		case "panel":
-			b.WriteString("    Radius: theme.RadiusPanel,\n")
+			b.WriteString("    Radius: theme.TokensOf(c).Radius.Panel,\n")
 		case "large":
 			b.WriteString("    Radius: 14,\n")
 		}
@@ -396,7 +396,7 @@ func compareLiveCode(d *compareLiveDemo) string {
 		if d.Edge == "hide" {
 			b.WriteString("    Edge:        compare.EdgeHide,\n")
 		}
-		b.WriteString("    Radius:      theme.RadiusPanel,\n")
+		b.WriteString("    Radius:      theme.TokensOf(c).Radius.Panel,\n")
 		if d.Reduced {
 			b.WriteString("    ReduceMotion: true,\n")
 		}
@@ -416,7 +416,7 @@ func compareWipeCode(d *compareWipeDemo) string {
 		fmt.Fprintf(&b, "// Retain model.Pane (initialized to %s) and toggle it from any button or shortcut.\n", initial)
 		b.WriteString("c.Key(\"viewport-wipe\")\n")
 		b.WriteString("compare.Wipe(c, model.Pane, compare.WipeOptions{\n")
-		b.WriteString("    Radius: theme.RadiusPanel,\n")
+		b.WriteString("    Radius: theme.TokensOf(c).Radius.Panel,\n")
 		switch d.Tempo {
 		case "fast":
 			b.WriteString("    Duration: theme.DurationSlow,\n")
@@ -447,7 +447,7 @@ func (s *State) compareSections(kind int) []documentSection {
 				})
 			}},
 			{ID: "contract", Title: compareCopy(s.locale, "SectionContract"), Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, compareCopy(c.Locale(), "SliderContract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, compareCopy(c.Locale(), "SliderContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			}},
 		}
 	case 1:
@@ -464,7 +464,7 @@ func (s *State) compareSections(kind int) []documentSection {
 				})
 			}},
 			{ID: "contract", Title: compareCopy(s.locale, "SectionContract"), Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, compareCopy(c.Locale(), "LiveContract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, compareCopy(c.Locale(), "LiveContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			}},
 		}
 	default:
@@ -481,7 +481,7 @@ func (s *State) compareSections(kind int) []documentSection {
 				})
 			}},
 			{ID: "contract", Title: compareCopy(s.locale, "SectionContract"), Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, compareCopy(c.Locale(), "WipeContract")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, compareCopy(c.Locale(), "WipeContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			}},
 		}
 	}
@@ -504,7 +504,7 @@ func compareCatalogEntry(kind int) CatalogEntry {
 			for _, section := range s.compareSections(kind) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

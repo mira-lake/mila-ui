@@ -53,7 +53,7 @@ func cropRGBA(img *image.RGBA, x0, y0, w, h int) []byte {
 func TestTaskCardConcentricInnerCorners(t *testing.T) {
 	t.Run("sent card lower body corner", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		state := taskcard.State{Expanded: true}
 		var cardBounds ui.Rect
 		tt := ui.NewTester(func(c *ui.Context) {
@@ -89,7 +89,7 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 
 	t.Run("ordinary card header trigger matches NestedRadius focus geometry", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		tok := theme.TokensForAppearance(app)
+		tok := app.Tokens()
 		state := taskcard.State{Expanded: false}
 		var cardBounds ui.Rect
 		tt := ui.NewTester(func(c *ui.Context) {

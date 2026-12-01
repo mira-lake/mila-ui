@@ -111,13 +111,14 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions, compac
 	if compact {
 		marginStart = 2
 	}
-	slot := ui.Column(c.Key("filters")).FontSize(tok.Typography.Caption).AlignItems(ui.End).MarginStart(marginStart).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
+	slot := ui.Column(c.Key("filters")).AlignItems(ui.End).MarginStart(marginStart).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
 	slot.Children(func() {
 		items := buildGroupFilterItems(o.Filters, s.filter)
 		// Bound the strip even in a wide transcript so the categories stay
 		// together and the disclosure retains a generous click target.
 		toolbar.Toolbar(c, &s.bar, []toolbar.Group{{ID: "categories", Items: items}}, toolbar.Options{
-			Width: min(320, slot.LayoutBounds().W), Label: o.FilterLabel, MoreLabel: o.MoreLabel, MoreIcon: icons.Ellipsis(),
+			FontSize: tok.Typography.Caption,
+			Width:    min(320, slot.LayoutBounds().W), Label: o.FilterLabel, MoreLabel: o.MoreLabel, MoreIcon: icons.Ellipsis(),
 			Size: button.Small, Align: toolbar.AlignEnd, OverflowSummary: toolbar.OverflowSummaryNone,
 			OnAction: func(id string) {
 				clear(s.temporary)
@@ -128,7 +129,7 @@ func (s *ToolGroupState) renderFilters(c *ui.Context, o ToolGroupOptions, compac
 				}
 				s.open, s.manualOpen = true, true
 			},
-		}).FontSize(tok.Typography.Caption).HitTest(filterStripHitTest)
+		}).HitTest(filterStripHitTest)
 	})
 }
 

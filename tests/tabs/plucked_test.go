@@ -18,10 +18,10 @@ func TestTabsPluckedSurfacesFocusAndNoHoverFill(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
 				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := theme.TokensForAppearance(appearance)
+				tok := appearance.Tokens()
 				host := tok.Surface.Canvas
 				if mode == theme.AppearanceBlack {
-					host = theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Surface.Base
+					host = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 				}
 				selected := "first"
 				tt := ui.NewTester(func(c *ui.Context) {
@@ -119,7 +119,7 @@ func TestTabsPluckedSurfacesFocusAndNoHoverFill(t *testing.T) {
 
 func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := theme.TokensForAppearance(appearance)
+	tok := appearance.Tokens()
 	host := tok.Surface.Canvas
 	hostRGBA := tabPixel(host)
 	selected := "bio"
@@ -232,7 +232,7 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 
 func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := theme.TokensForAppearance(appearance)
+	tok := appearance.Tokens()
 	host := tok.Surface.Canvas
 	hostRGBA := tabPixel(host)
 

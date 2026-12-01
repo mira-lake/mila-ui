@@ -120,11 +120,10 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 		panelW = min(panelW, max(float32(180), winW-24))
 	}
 	surface.PopoverWith(c.Key(&state.plusMenuOpen), plusBtn, &state.plusMenuOpen, surface.PopoverOptions{
-		Placement:  surface.PopoverAboveStart,
-		Width:      panelW,
-		MaxHeight:  380,
-		NoPadding:  true,
-		Appearance: o.Appearance,
+		Placement: surface.PopoverAboveStart,
+		Width:     panelW,
+		MaxHeight: 380,
+		NoPadding: true,
 	}, func() {
 		hasPinnable := slices.ContainsFunc(o.Toolbar.Actions, func(a ToolbarAction) bool {
 			return a.Pinnable && a.ID != ""

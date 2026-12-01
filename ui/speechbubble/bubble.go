@@ -69,7 +69,7 @@ type Options struct {
 	InlineTags []InlineTag
 	// InlineTagTint scales the semantic color concentration of InlineTags from
 	// 0% neutral monochrome to 100% full accent saturation. The zero value uses
-	// theme.DefaultTagTintPercent (40%).
+	// theme.DefaultTintPercent (40%).
 	InlineTagTint theme.Tint
 	// OnInlineTagClick runs when a user activates an enabled InlineTag via pointer
 	// or keyboard. When nil, inline tags render as quiet read-only chips while

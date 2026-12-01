@@ -43,7 +43,6 @@ type TreeSelectOptions struct {
 	Clearable, Disabled, Invalid, Loading bool
 	Error                                 string
 	MissingLabels                         map[string]string
-	Appearance                            *theme.Appearance
 }
 
 // TreeSelectState retains expansion, popup visibility and native focus identity.
@@ -116,7 +115,7 @@ func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes [
 func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *TreeSelectState, nodes []TreeSelectNode, o TreeSelectOptions, cascade bool) ui.Element {
 	options := SelectOptions{OnChange: o.OnChange, Label: o.Label, Placeholder: o.Placeholder,
 		Clearable: o.Clearable, Disabled: o.Disabled, Invalid: o.Invalid, Loading: o.Loading,
-		Error: o.Error, MissingLabels: o.MissingLabels, Appearance: o.Appearance}
+		Error: o.Error, MissingLabels: o.MissingLabels}
 	frame := selectFrame(c, options)
 	pool := handlepool.For(c)
 	mount.Bind(c, frame, "tree-owner", state, func(s *TreeSelectState) { s.retire(pool) })

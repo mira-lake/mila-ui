@@ -77,7 +77,7 @@ func TestDirectoryRevealStopsAndResumesWithMotionPolicy(t *testing.T) {
 				t.Fatal("the interrupted glide still requests frames")
 			}
 			if mode == "offscreen" {
-				dir, ok := tt.AccessByRole(ui.RoleNavigation, "Contents")
+				dir, ok := tt.AccessByRole(ui.RoleNavigation, "")
 				if !ok || !dir.Offscreen {
 					t.Fatalf("directory still in view: %+v", dir)
 				}

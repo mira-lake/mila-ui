@@ -486,9 +486,9 @@ func TestComposerConversationVoiceThemeScreenshots(t *testing.T) {
 
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				opts := s.composerConversationOptions(c, d, false)
-				opts.Appearance = app
+				theme.Adopt(c, app)
 				opts.ReduceMotion = true
 				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Justify(ui.End).Children(func() {
 					c.Key("composer-08")
@@ -1276,7 +1276,7 @@ func TestComposerConversationNarrow390ViewportClipStatusAndLatestButton(t *testi
 	tt.Frame()
 
 	d := &s.Composers.ConversationForm
-	tok := theme.TokensForAppearance(s.Appearance)
+	tok := s.Appearance.Tokens()
 
 	// Open original-size 390x844 stage, enqueue a message so the bottom status
 	// receipt line is active, and verify English receipts never contain CJK text.

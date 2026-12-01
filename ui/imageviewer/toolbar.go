@@ -81,7 +81,7 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 		MinWidth(0).
 		Padding(4, barPadX).Gap(4).
 		AlignItems(ui.End)
-	styleViewerFloating(bar, tok, o.Appearance)
+	styleViewerFloating(bar, tok)
 
 	barState := ui.Local(bar, "toolbar-layout", func() viewerToolbarState { return viewerToolbarState{} })
 	closeRef := handlepool.Local(c, bar, "close-handle")

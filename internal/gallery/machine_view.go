@@ -194,7 +194,7 @@ func machineViewUsageCode(d *machineViewDemo) string {
 		if d.ReduceMotion {
 			b.WriteString("    ReduceMotion: true,\n")
 		}
-		b.WriteString("    Appearance: appearance,\n")
+		b.WriteString("    \n")
 		b.WriteString("})")
 		return b.String()
 	})
@@ -213,7 +213,7 @@ func renderMachineViewPreviewCard(c *ui.Context, d *machineViewDemo) {
 	})
 }
 
-func renderMachineViewShowcase(c *ui.Context, d *machineViewDemo, app *theme.Appearance) {
+func renderMachineViewShowcase(c *ui.Context, d *machineViewDemo) {
 	locale := c.Locale()
 	d.init(locale)
 	barStyle := status.BarStyleStrip
@@ -231,7 +231,7 @@ func renderMachineViewShowcase(c *ui.Context, d *machineViewDemo, app *theme.App
 		HideHeader:   d.HideHeader,
 		HideLegend:   d.HideLegend,
 		ReduceMotion: d.ReduceMotion,
-		Appearance:   app,
+
 		HeaderActions: func() {
 			button.Button(c.Key("fold-healthy"), machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
@@ -247,13 +247,13 @@ func renderMachineViewShowcase(c *ui.Context, d *machineViewDemo, app *theme.App
 	})
 }
 
-func renderMachineViewEmbeddedTab(c *ui.Context, d *machineViewDemo, app *theme.Appearance) {
+func renderMachineViewEmbeddedTab(c *ui.Context, d *machineViewDemo) {
 	locale := c.Locale()
 	d.init(locale)
 	tok := theme.TokensFor(c.Theme())
 	frame := ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceTight)
 	tok.ApplyPanel(frame).Children(func() {
-		ui.Text(c, machineViewCopy(locale, "EmbeddedDesc")).FontSize(theme.FontCaption).TextColor(tok.Text.Tertiary)
+		ui.Text(c, machineViewCopy(locale, "EmbeddedDesc")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
 		barStyle := status.BarStyleStrip
 		if d.BlockStyle {
 			barStyle = status.BarStyleBlock
@@ -267,7 +267,6 @@ func renderMachineViewEmbeddedTab(c *ui.Context, d *machineViewDemo, app *theme.
 			Flat:             true,
 			HideHeader:       true,
 			ReduceMotion:     d.ReduceMotion,
-			Appearance:       app,
 		})
 	})
 }
@@ -288,7 +287,7 @@ func (s *State) machineViewSections() []documentSection {
 					ID:      machineViewID,
 					Label:   machineViewCopy(locale, "SectionExample"),
 					Code:    machineViewUsageCode(d),
-					Preview: func() { renderMachineViewShowcase(c, d, s.Appearance) },
+					Preview: func() { renderMachineViewShowcase(c, d) },
 					Settings: func() {
 						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
 							ui.Row(c).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
@@ -335,14 +334,14 @@ func (s *State) machineViewSections() []documentSection {
 			Title: machineViewCopy(s.locale, "SectionEmbedded"),
 			Body: func(c *ui.Context, _ float32) {
 				d.init(c.Locale())
-				renderMachineViewEmbeddedTab(c, d, s.Appearance)
+				renderMachineViewEmbeddedTab(c, d)
 			},
 		},
 		{
 			ID:    "contract",
 			Title: machineViewCopy(s.locale, "SectionContract"),
 			Body: func(c *ui.Context, _ float32) {
-				ui.Text(c, machineViewCopy(c.Locale(), "ContractBody")).FontSize(theme.FontBody).LineHeight(1.7)
+				ui.Text(c, machineViewCopy(c.Locale(), "ContractBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 			},
 		},
 	}
@@ -368,7 +367,7 @@ func machineViewCatalogEntry() CatalogEntry {
 			for _, section := range s.machineViewSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

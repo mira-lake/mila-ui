@@ -58,9 +58,9 @@ func TestDescriptionsBorderedOLEDBracketsAndMidEdge(t *testing.T) {
 		for _, minCol := range []float32{0, 200} {
 			t.Run(fmt.Sprintf("hc=%t/minCol=%.0f", hc, minCol), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc})
-				tok := theme.TokensForAppearance(app)
+				tok := app.Tokens()
 				spec := tok.OLEDCornerSpec(false, theme.CornerBracketRest)
-				host := theme.TokensForOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Surface.Base
+				host := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 
 				var rootBounds ui.Rect
 				tt := ui.NewTester(func(c *ui.Context) {

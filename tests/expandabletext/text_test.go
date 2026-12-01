@@ -487,7 +487,7 @@ func TestToggleReservesThemeFontWidth(t *testing.T) {
 	var expected float32
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(host)
-		expected, _ = c.MeasureText(0, ui.Span{Font: host.Font, Text: label, Size: theme.FontLabel})
+		expected, _ = c.MeasureText(0, ui.Span{Font: host.Font, Text: label, Size: theme.TokensFor(nil).Typography.Label})
 		expandabletext.Text(c, &open, "one\ntwo\nthree", expandabletext.Options{Lines: 1, MoreLabel: label, LessLabel: "less", ReduceMotion: true})
 	}, 440, 240)
 	button, ok := tt.AccessByRole(ui.RoleButton, label)

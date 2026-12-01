@@ -84,10 +84,10 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 					label = listCopy(language, "Unpin")
 				}
 				action := button.IconButton(c, label+" · "+title, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small})
-				palette := theme.PaletteFor(c.Theme())
-				ink := palette.Muted.Alpha(.55)
+				palette := theme.TokensOf(c)
+				ink := palette.Text.Muted.Alpha(.55)
 				if d.Pinned == id {
-					ink = palette.Brand
+					ink = palette.Brand.Primary
 				} else if action.Hovered() || action.FocusVisible() {
 					ink = c.Theme().Text
 				}
@@ -104,7 +104,7 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 		if index == 1 {
 			revision := listRevisions[n]
 			item.Trailing = func(c *ui.Context) {
-				ui.Text(c, revision).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+				ui.Text(c, revision).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 			}
 		}
 		items = append(items, item)
@@ -195,14 +195,14 @@ func (s *State) listSections(index int) []documentSection {
 			example.Feedback = func() {
 				for _, v := range []struct{ key, id string }{{"Selected", d.Selected}, {"Activated", d.Activated}, {"Pinned", d.Pinned}} {
 					if v.id != "" {
-						ui.Text(c, listCopy(c.Locale(), v.key)+": "+d.feedback(c.Locale(), v.id)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, listCopy(c.Locale(), v.key)+": "+d.feedback(c.Locale(), v.id)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					}
 				}
 			}
 		}
 		s.documentExample(c, example)
 	}}, {ID: "contract", Title: listCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, listCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, listCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 
@@ -212,7 +212,7 @@ func listCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.listSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}
@@ -229,12 +229,12 @@ func listSource(index int, language string, d *listDemo) string {
 	}
 	b.WriteString("    }\n")
 	if index == 1 || index == 3 {
-		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func(c *ui.Context) {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small})\n            palette := theme.PaletteFor(c.Theme())\n            ink := palette.Muted.Alpha(.55)\n            if m.Pinned == id { ink = palette.Brand } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            togglePin := func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } }\n            action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
+		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func(c *ui.Context) {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small})\n            palette := theme.TokensOf(c)\n            ink := palette.Text.Muted.Alpha(.55)\n            if m.Pinned == id { ink = palette.Brand.Primary } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            togglePin := func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } }\n            action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
 	}
 	if index == 1 {
 		b.WriteString("    // Also import ui/theme for shared caption tokens.\n")
 		for i := range items {
-			fmt.Fprintf(&b, "    items[%d].Trailing = func(c *ui.Context) { ui.Text(c, %q).FontSize(theme.FontCaption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted) }\n", i, listRevisions[d.Order[i]])
+			fmt.Fprintf(&b, "    items[%d].Trailing = func(c *ui.Context) { ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted) }\n", i, listRevisions[d.Order[i]])
 		}
 	}
 	fmt.Fprintf(&b, "    o := list.Options{\n        Label: %q, SelectedID: m.Selected, Disabled: %t, Bordered: %t, Timeline: %t,\n        EmptyMessage: %q,\n        Expanded: m.Expanded, OnExpandedChange: func(open bool) { m.Expanded = open },\n        OnSelect: func(id string) { m.Selected = id },\n        OnActivate: func(id string) { m.Activated = id },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled, index < 3, index == 3, listCopy(language, "Empty"))

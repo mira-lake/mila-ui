@@ -24,7 +24,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 	if value == nil || state == nil {
 		return ui.Element{}
 	}
-	tok := resolveTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	reduced := motion.Reduced(c, o.ReduceMotion)
 

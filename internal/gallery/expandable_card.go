@@ -92,7 +92,7 @@ func cardOptions(c *ui.Context, index int, d *expandableCardDemo) card.Expandabl
 	o := card.ExpandableCardOptions{Title: cardCopy(c.Locale(), fmt.Sprintf("Heading%d", index)), Icon: expandableCardIcon(index)}
 	if index == 0 {
 		o.Summary = func() {
-			ui.Text(c, cardCopy(c.Locale(), "StatsSummary")).FontSize(theme.FontCaption).SingleLine().FontFeatures("tnum")
+			ui.Text(c, cardCopy(c.Locale(), "StatsSummary")).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine().FontFeatures("tnum")
 		}
 	} else if index == 2 {
 		plan := cardPlan(d, c.Locale())
@@ -115,19 +115,21 @@ func cardOptions(c *ui.Context, index int, d *expandableCardDemo) card.Expandabl
 		}
 		o.Description = cardCopy(c.Locale(), "PlanDescription")
 		o.Summary = func() {
-			ui.Text(c, fmt.Sprint(done)).FontSize(theme.FontCaption).FontFeatures("tnum").ContentTransition(ui.ContentTransition{Numeric: true, Down: !d.More})
-			ui.Text(c, fmt.Sprintf("/ %d", len(plan.Items))).FontSize(theme.FontCaption).FontFeatures("tnum")
+			ui.Text(c, fmt.Sprint(done)).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").ContentTransition(ui.ContentTransition{Numeric: true, Down: !d.More})
+			ui.Text(c, fmt.Sprintf("/ %d", len(plan.Items))).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum")
 		}
 	} else if index == 3 {
 		o.Summary = func() {
-			ui.Text(c, fmt.Sprintf("v%d", d.Version)).FontSize(theme.FontCaption).SingleLine().FontFeatures("tnum")
+			ui.Text(c, fmt.Sprintf("v%d", d.Version)).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine().FontFeatures("tnum")
 		}
 		o.Actions = func() {
 			button.IconButton(c, cardCopy(c.Locale(), "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Version++ })
 		}
 	} else {
 		o.Description = cardCopy(c.Locale(), "EnvironmentDescription")
-		o.Summary = func() { ui.Text(c, cardCopy(c.Locale(), "Local")).FontSize(theme.FontCaption).SingleLine() }
+		o.Summary = func() {
+			ui.Text(c, cardCopy(c.Locale(), "Local")).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine()
+		}
 	}
 	if index == 4 {
 		o.Width, o.ExpandedWidth = 280, 520
@@ -162,8 +164,8 @@ func renderExpandableCard(c *ui.Context, index int, d *expandableCardDemo) {
 			for i, pair := range cardRows(index, d, c.Locale()) {
 				c.Key(i)
 				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Children(func() {
-					ui.Text(c, pair[0]).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Shrink(0)
-					ui.Text(c, pair[1]).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextAlign(ui.End).Selectable()
+					ui.Text(c, pair[0]).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Shrink(0)
+					ui.Text(c, pair[1]).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).TextAlign(ui.End).Selectable()
 				})
 			}
 		})
@@ -215,13 +217,13 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 		b.WriteString("    Summary: func() {\n")
 		switch index {
 		case 0:
-			fmt.Fprintf(&b, "        ui.Text(c, %q).FontSize(theme.FontCaption).SingleLine().FontFeatures(\"tnum\")\n", cardCopy(locale, "StatsSummary"))
+			fmt.Fprintf(&b, "        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine().FontFeatures(\"tnum\")\n", cardCopy(locale, "StatsSummary"))
 		case 2:
-			b.WriteString("        ui.Text(c, fmt.Sprint(done)).FontSize(theme.FontCaption).FontFeatures(\"tnum\").ContentTransition(ui.ContentTransition{Numeric: true, Down: !model.More})\n        ui.Text(c, \"/ 5\").FontSize(theme.FontCaption).FontFeatures(\"tnum\")\n")
+			b.WriteString("        ui.Text(c, fmt.Sprint(done)).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures(\"tnum\").ContentTransition(ui.ContentTransition{Numeric: true, Down: !model.More})\n        ui.Text(c, \"/ 5\").FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures(\"tnum\")\n")
 		case 3:
-			b.WriteString("        ui.Text(c, fmt.Sprintf(\"v%d\", model.Version)).FontSize(theme.FontCaption).SingleLine().FontFeatures(\"tnum\")\n")
+			b.WriteString("        ui.Text(c, fmt.Sprintf(\"v%d\", model.Version)).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine().FontFeatures(\"tnum\")\n")
 		default:
-			fmt.Fprintf(&b, "        ui.Text(c, %q).FontSize(theme.FontCaption).SingleLine()\n", cardCopy(locale, "Local"))
+			fmt.Fprintf(&b, "        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine()\n", cardCopy(locale, "Local"))
 		}
 		b.WriteString("    },\n")
 		if index == 3 {
@@ -236,7 +238,7 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 				if index == 3 && i == 0 {
 					value = "fmt.Sprintf(\"v%d\", model.Version)"
 				}
-				fmt.Fprintf(&b, "    ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Shrink(0)\n        ui.Text(c, %s).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextAlign(ui.End).Selectable()\n    })\n", pair[0], value)
+				fmt.Fprintf(&b, "    ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Children(func() {\n        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Shrink(0)\n        ui.Text(c, %s).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).TextAlign(ui.End).Selectable()\n    })\n", pair[0], value)
 			}
 		}
 		b.WriteString("})")
@@ -250,7 +252,7 @@ func (s *State) expandableCardSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: cardCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, cardCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, cardCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: expandableCardIDs[index], Label: cardCopy(c.Locale(), fmt.Sprintf("Name%d", index)), Code: expandableCardSource(index, d, c.Locale()), Preview: func() { renderExpandableCard(c, index, d) }, Settings: func() {
 				if index == 2 {
@@ -263,7 +265,7 @@ func (s *State) expandableCardSections(index int) []documentSection {
 					checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: cardCopy(c.Locale(), "Long")})
 				}
 				if (index == 5 || index == 6) && d.Version > 1 {
-					ui.Text(c, fmt.Sprintf(flatCardCopy(c.Locale(), "Revision"), d.Version-1)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, fmt.Sprintf(flatCardCopy(c.Locale(), "Revision"), d.Version-1)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				}
 			}})
 		}},
@@ -272,7 +274,7 @@ func (s *State) expandableCardSections(index int) []documentSection {
 			if index == 7 {
 				key = "StripContract"
 			}
-			ui.Text(c, cardCopy(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, cardCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -290,7 +292,7 @@ func expandableCardCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.expandableCardSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

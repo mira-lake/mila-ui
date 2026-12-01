@@ -34,13 +34,13 @@ type customPatternBudget struct {
 var customPatternBudgets = map[string]customPatternBudget{
 	"annotation":         {directShadow: 0, numericFontSize: 1, rawMillis: 0},
 	"badge":              {directShadow: 0, numericFontSize: 0, rawMillis: 2},
-	"button":             {directShadow: 1, numericFontSize: 0, rawMillis: 25},
-	"calendar":           {directShadow: 1, numericFontSize: 0, rawMillis: 2},
+	"button":             {directShadow: 0, numericFontSize: 0, rawMillis: 25},
+	"calendar":           {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"card":               {directShadow: 0, numericFontSize: 0, rawMillis: 7},
 	"chart":              {directShadow: 0, numericFontSize: 4, rawMillis: 4},
 	"checkboxcard":       {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"checklist":          {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"colorpicker":        {directShadow: 1, numericFontSize: 5, rawMillis: 4},
+	"colorpicker":        {directShadow: 0, numericFontSize: 5, rawMillis: 4},
 	"composer":           {directShadow: 1, numericFontSize: 1, rawMillis: 10},
 	"dropzone":           {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"expandabletext":     {directShadow: 0, numericFontSize: 0, rawMillis: 1},
@@ -66,7 +66,7 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"shortcut":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"sidebar":            {directShadow: 0, numericFontSize: 1, rawMillis: 2},
 	"skeleton":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"slider":             {directShadow: 1, numericFontSize: 1, rawMillis: 17},
+	"slider":             {directShadow: 0, numericFontSize: 1, rawMillis: 17},
 	"speechbubble":       {directShadow: 0, numericFontSize: 1, rawMillis: 1},
 	"spoiler":            {directShadow: 0, numericFontSize: 0, rawMillis: 4},
 	"status":             {directShadow: 0, numericFontSize: 0, rawMillis: 2},
@@ -126,7 +126,6 @@ func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 		"internal/uishared/overlay/timing.go HoldConfirmDuration":         {rawMillis: 1},
 		"internal/uishared/overlay/timing.go NumericPillTransition":       {rawMillis: 1},
 		"internal/uishared/overlay/timing.go (*HoverDwell).ConfirmAnchor": {rawMillis: 1},
-		"internal/uishared/codechrome/line.go ReaderGoToLine":             {directShadow: 1},
 		"internal/uishared/hold/hold.go DefaultRetractBase":               {rawMillis: 1},
 		"internal/uishared/hold/hold.go DefaultRetractExtra":              {rawMillis: 1},
 		"internal/uishared/spinnerpaint/arc.go ArcPeriod":                 {rawMillis: 1},
@@ -253,7 +252,7 @@ func render(el any, tok any) {
 	_ = el.
 		FontSize(11.5).
 		FontSize(float32(10)).
-		FontSize(theme.FontLabel).
+		FontSize(theme.TokensFor(nil).Typography.Label).
 		Shadow(0, 2, 4, 0, col).
 		InsetShadow(0, 0, 0, 1, col)
 	tok.Shadow.Card.Apply(el)

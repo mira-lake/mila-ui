@@ -73,7 +73,7 @@ func renderShortcutGuidePopover(c *ui.Context, d *composerInputPreferences, rows
 	btn := button.Button(c, composerSettingsCopy(locale, "ShortcutsButton"), button.Options{
 		Icon:  icons.Info(),
 		Style: button.Style{Variant: button.Quiet, Size: button.Small},
-	}).FontSize(theme.FontCaption).HasPopup(ui.PopupDialog).Expanded(d.ShortcutsPopoverOpen).OnClick(func() {
+	}).FontSize(theme.TokensOf(c).Typography.Caption).HasPopup(ui.PopupDialog).Expanded(d.ShortcutsPopoverOpen).OnClick(func() {
 		d.ShortcutsPopoverOpen = !d.ShortcutsPopoverOpen
 	})
 
@@ -81,12 +81,12 @@ func renderShortcutGuidePopover(c *ui.Context, d *composerInputPreferences, rows
 	surface.Popover(c, btn, &d.ShortcutsPopoverOpen, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 			ui.Text(c, composerSettingsCopy(locale, "ShortcutsHeading")).
-				FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Primary)
+				FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
 			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 				for i, row := range rows {
 					c.Key(fmt.Sprintf("shortcut-row-%d", i))
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).Children(func() {
-						ui.Text(c, row.Action).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
+						ui.Text(c, row.Action).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
 						ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(3).Children(func() {
 							parts := strings.Split(row.Keys, "+")
 							for j, part := range parts {
@@ -415,7 +415,7 @@ func renderComposerCompletionSettingsSection(c *ui.Context, d *composerInputPref
 			})
 		})
 
-		defaultTint := float64(theme.DefaultTagTintPercent)
+		defaultTint := float64(theme.DefaultTintPercent)
 		liveTint := d.TagTintEdit.Preview(d.TagTintPct)
 		s.Row(c.Key("tag-tint-slider"), settings.RowOptions{
 			Title:       composerSettingsCopy(locale, "TagTintTitle"),
@@ -435,13 +435,13 @@ func renderComposerCompletionSettingsSection(c *ui.Context, d *composerInputPref
 						})
 					})
 					ui.Text(c, fmt.Sprintf("%d%%", int(math.Round(liveTint)))).
-						FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
+						FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).FontFeatures("tnum").
 						TextColor(theme.TokensFor(c.Theme()).Text.Secondary).SingleLine().Shrink(0)
 				})
 				ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
-					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.FontMicro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "projectNavWorkbenchBadgeTintMono")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "bubbleInlineTintDefault")).FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
+					ui.Text(c, galleryText(locale, "callIconIntensityVivid")+" 100%").FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(scaleInk)
 				})
 			})
 		})
@@ -740,7 +740,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					button.Button(c, composerSettingsCopy(locale, "ResetAll"), button.Options{
 						Icon:  icons.RotateCcw(),
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault() && d.tray.isWorkingDefault()},
-					}).FontSize(theme.FontCaption).OnClick(func() {
+					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
 						d.resetDefaults()
 						d.tray.resetWorkingDefaults()
 						d.tray.reset(locale)
@@ -755,7 +755,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(stageMaxWidth).Gap(10).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				ui.Text(c, composerSettingsCopy(locale, "LiveStageTitle")).
-					FontSize(theme.FontCaption).FontWeight(600).TextColor(t.Text).SingleLine()
+					FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.Text).SingleLine()
 				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
 					c.Key("preview-width-seg")
 					segmented.Segmented(c, &d.StageWidthKey, composerWidthOptions(locale), segmented.Options{
@@ -776,7 +776,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					c.Key("preview-insert-image")
 					button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.Options{
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).FontSize(theme.FontCaption).OnClick(func() {
+					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
 						d.CaptureCount++
 						name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
 						if item, ok := d.Files.AddPNGBytes(name, composerAttachmentsChartPNG()); ok && d.InlineAnchors {
@@ -786,7 +786,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					c.Key("preview-insert-log")
 					button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.Options{
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).FontSize(theme.FontCaption).OnClick(func() {
+					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
 						sn := d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
 						if d.InlineAnchors {
 							d.Composer.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
@@ -894,7 +894,7 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				})
 			}
 			ui.Text(c, statusLine).Role(ui.RoleStatus).
-				FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+				FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 		})
 
 		c.Key("composer-settings-cards")
@@ -982,7 +982,7 @@ func (s *State) composerSettingsSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: composerSettingsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, composerSettingsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, composerSettingsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -1007,7 +1007,7 @@ func composerSettingsCatalogEntry() CatalogEntry {
 			for _, section := range s.composerSettingsSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

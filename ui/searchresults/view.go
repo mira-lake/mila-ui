@@ -2,7 +2,6 @@ package searchresults
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -40,7 +40,7 @@ type Options struct {
 	ReduceMotion  bool
 	// IconTint scales the semantic color concentration of result and reader
 	// file type icons from 0% neutral monochrome to 100% vivid semantic tint.
-	// The zero value uses theme.DefaultTagTintPercent (40%).
+	// The zero value uses theme.DefaultTintPercent (40%).
 	IconTint theme.Tint
 	OnSearch func(Request)
 	OnOpen   func(Result)
@@ -107,7 +107,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		s:           s,
 		options:     o,
 		tokens:      tok,
-		iconPalette: icons.NewFileTypePalette(tok, t.TextMuted),
+		iconPalette: icons.NewFileTypePalette(tok, tok.Text.Muted),
 		text:        text,
 		narrow:      narrow,
 		divider:     dividerColor,

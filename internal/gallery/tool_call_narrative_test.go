@@ -884,7 +884,7 @@ func TestToolCallStoryCatalogPreviewBubbleMatchesThemeRadii(t *testing.T) {
 	for right+1 < img.Bounds().Dx() && img.RGBAAt(right+1, midY) != bgPx {
 		right++
 	}
-	// Outer corners use theme.RadiusPanel (6): extreme corners are rounded off
+	// Outer corners use theme.TokensOf(c).Radius.Panel (6): extreme corners are rounded off
 	// symmetrically, while (2,2) inset sits strictly inside r=6 (not r=12).
 	if img.RGBAAt(left, top) != bgPx || img.RGBAAt(right, top) != bgPx || img.RGBAAt(left, bot) != bgPx {
 		t.Fatalf("outer bubble corners are not rounded to RadiusPanel: tl=%v tr=%v bl=%v bg=%v",
@@ -898,7 +898,7 @@ func TestToolCallStoryCatalogPreviewBubbleMatchesThemeRadii(t *testing.T) {
 		t.Fatalf("bottom-left and top-left RadiusPanel corners disagree: bl=%v tl=%v",
 			img.RGBAAt(left+1, bot-1), img.RGBAAt(left+1, top+1))
 	}
-	// Bottom-right tail corner uses theme.RadiusMicro (2), matching ui/speechbubble:
+	// Bottom-right tail corner uses theme.TokensOf(c).Radius.Micro (2), matching ui/speechbubble:
 	// tighter than bottom-left RadiusPanel and filled at (right-1, bot) (not r=4).
 	if img.RGBAAt(right, bot) == bgPx || img.RGBAAt(right-1, bot) == bgPx {
 		t.Fatalf("bottom-right tail corner is too round for RadiusMicro: corner=%v edge=%v bg=%v",

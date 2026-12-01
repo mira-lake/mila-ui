@@ -12,17 +12,18 @@ import (
 )
 
 type paletteWindow struct {
-	host       *ui.Theme
 	appearance *theme.Appearance
+	host       *ui.Theme
 }
 
 func (w *paletteWindow) open() *ui.Tester {
 	s := commandpalette.State{Open: true}
 	items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
 	return ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, w.appearance)
 		c.SetTheme(w.host)
 		ui.Box(c).Fill().Background(ui.RGB(24, 72, 160))
-		commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", Appearance: w.appearance})
+		commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands"})
 	}, 480, 320)
 }
 
@@ -45,7 +46,7 @@ func TestPaletteIgnoresMismatchedAppearance(t *testing.T) {
 	light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	glass := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, OverlayOpacity: .5, HighContrast: true})
+	glass := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
 	otherLight := *glass.Theme
 	for _, tc := range []struct {
 		name string
@@ -82,7 +83,7 @@ func TestPaletteIgnoresMismatchedAppearance(t *testing.T) {
 }
 
 func TestOpenPaletteFollowsWindowTheme(t *testing.T) {
-	glass := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, OverlayOpacity: .5})
+	glass := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, PanelMaterial: theme.PanelTranslucent})
 	w := paletteWindow{host: glass.Theme, appearance: glass}
 	control := paletteWindow{host: glass.Theme}
 	tt, ref := w.open(), control.open()
@@ -107,11 +108,12 @@ func TestOpenPaletteFollowsWindowTheme(t *testing.T) {
 	}
 }
 
-func TestPaletteOverlayOnly(t *testing.T) {
+func TestPaletteScopedOverlay(t *testing.T) {
 	tint := &theme.Appearance{Overlay: ui.RGB(28, 154, 107)}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			host := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
+			tint.Theme = host
 			tt := (&paletteWindow{host: host, appearance: tint}).open()
 			want := opaquePixel(tint.Overlay)
 			if mode == theme.AppearanceBlack {
@@ -127,7 +129,7 @@ func TestPaletteOverlayOnly(t *testing.T) {
 				}
 			}
 			if got := paletteTopPixel(t, tt, 8); got != want {
-				t.Errorf("overlay-only face = %v, want %v", got, want)
+				t.Errorf("scoped overlay face = %v, want %v", got, want)
 			}
 		})
 	}
@@ -136,7 +138,7 @@ func TestPaletteOverlayOnly(t *testing.T) {
 func TestPaletteMatchedAppearancePreferences(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		t.Run(string(mode), func(t *testing.T) {
-			glass := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5})
+			glass := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent})
 			w := paletteWindow{host: glass.Theme, appearance: glass}
 			tt := w.open()
 			translucent := paletteTopPixel(t, tt, 8)
@@ -154,7 +156,7 @@ func TestPaletteMatchedAppearancePreferences(t *testing.T) {
 			if got := paletteTopPixel(t, tt, 8); got != translucent {
 				t.Errorf("restored translucent face = %v, want %v", got, translucent)
 			}
-			adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, OverlayOpacity: .5, HighContrast: true})
+			adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
 			// A host can customize the native ring independently of the adopted contrast setting.
 			adopted.Theme.FocusRingWidth = 1
 			w.host, w.appearance = adopted.Theme, adopted
@@ -170,14 +172,14 @@ func TestPaletteSemanticMaterialAndKeyboardSelection(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%v", mode, hc), func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc, OverlayOpacity: .5})
-				tok := theme.TokensForAppearance(app)
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc, PanelMaterial: theme.PanelTranslucent})
+				tok := app.Tokens()
 				s := commandpalette.State{Open: true}
 				items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
+					theme.Adopt(c, app)
 					ui.Box(c).Fill().Background(ui.RGB(210, 120, 40))
-					commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", Appearance: app})
+					commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands"})
 				}, 700, 380)
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
 				for _, label := range []string{"Alpha", "Beta"} {

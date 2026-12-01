@@ -29,7 +29,6 @@ type TextStyle struct {
 	LineHeight float32
 	Weight     int
 	Font       string
-	Mono       bool
 }
 
 // DefaultMonoFont selects the platform monospace family.
@@ -180,9 +179,9 @@ func (t TypographyTokens) Style(r TextRole) TextStyle {
 	case TextCaption:
 		return TextStyle{Size: t.Caption, LineHeight: LineHeightCaption, Weight: 400, Font: t.UIFont}
 	case TextCode:
-		return TextStyle{Size: t.Caption, LineHeight: LineHeightCompact, Weight: 400, Mono: true, Font: t.MonoFont}
+		return TextStyle{Size: t.Caption, LineHeight: LineHeightCompact, Weight: 400, Font: t.MonoFont}
 	case TextMono:
-		return TextStyle{Size: t.Micro, LineHeight: LineHeightCompact, Weight: 400, Mono: true, Font: t.MonoFont}
+		return TextStyle{Size: t.Micro, LineHeight: LineHeightCompact, Weight: 400, Font: t.MonoFont}
 	}
 }
 

@@ -28,7 +28,8 @@ func ReaderGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 	t := c.Theme()
 	bindVisiblePanelFocus(c, bar, g.Close)
 	bar.Row().Gap(t.Space(2)).AlignItems(ui.Center).Padding(t.Space(1.5), t.Space(2)).
-		Background(t.Surface).Border(1, t.Border).Radius(t.Radius).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, .18))
+		Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
+	theme.TokensOf(c).Shadow.Card.Apply(bar)
 	bar.Children(func() {
 		lines := g.LineCount()
 		field := ui.TextInputBase(c.Key("line"), g.Text()).Width(t.Space(60)).Padding(t.Space(1), t.Space(2)).

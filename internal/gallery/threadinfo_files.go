@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type threadInfoFileTree struct {
@@ -78,7 +79,7 @@ func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files [
 	}
 	filetree.FileTree(c.Key(id), &tree.state, filetree.Options{
 		Label: threadInfoText(c.Locale(), "FilesChanged"), HideHeader: true, FitContent: true, Height: 800,
-		Compact: true, ReadOnly: true, MonochromeIcons: true,
+		Compact: true, ReadOnly: true, IconTint: theme.TintPercent(0),
 		OnSelection: func(items []filetree.Item) {
 			if len(items) == 1 {
 				d.Selected[id] = items[0].Ref.Path

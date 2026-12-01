@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type iconPickerExample struct {
@@ -17,7 +16,7 @@ type iconPickerExample struct {
 type iconPickerFamily struct{ Form, Module, Preview iconPickerExample }
 
 func iconPickerCopy(lang, key string) string { return galleryText(lang, "iconPicker"+key) }
-func (d *iconPickerExample) render(c *ui.Context, app *theme.Appearance) {
+func (d *iconPickerExample) render(c *ui.Context) {
 	if !d.Seeded {
 		d.Value = "folder"
 		d.Seeded = true
@@ -31,7 +30,7 @@ func (d *iconPickerExample) render(c *ui.Context, app *theme.Appearance) {
 			ui.Text(c, iconPickerCopy(c.Locale(), "Project")).FontSize(16).FontWeight(600)
 		})
 		c.Key("icon-picker")
-		iconpicker.Picker(c, &d.Value, &d.State, iconpicker.Options{Label: iconPickerCopy(c.Locale(), "Label"), SearchLabel: iconPickerCopy(c.Locale(), "Search"), EmptyText: iconPickerCopy(c.Locale(), "Empty"), ClearLabel: iconPickerCopy(c.Locale(), "Clear"), ClearSearchLabel: iconPickerCopy(c.Locale(), "ClearSearch"), CountText: iconPickerCopy(c.Locale(), "Count"), Placeholder: iconPickerCopy(c.Locale(), "Placeholder"), UnavailableText: iconPickerCopy(c.Locale(), "Unavailable"), Clearable: true, Disabled: d.Disabled, IconOnly: d.Compact, Appearance: app}).Width(func() float32 {
+		iconpicker.Picker(c, &d.Value, &d.State, iconpicker.Options{Label: iconPickerCopy(c.Locale(), "Label"), SearchLabel: iconPickerCopy(c.Locale(), "Search"), EmptyText: iconPickerCopy(c.Locale(), "Empty"), ClearLabel: iconPickerCopy(c.Locale(), "Clear"), ClearSearchLabel: iconPickerCopy(c.Locale(), "ClearSearch"), CountText: iconPickerCopy(c.Locale(), "Count"), Placeholder: iconPickerCopy(c.Locale(), "Placeholder"), UnavailableText: iconPickerCopy(c.Locale(), "Unavailable"), Clearable: true, Disabled: d.Disabled, IconOnly: d.Compact}).Width(func() float32 {
 			if d.Compact {
 				return 36
 			}
@@ -46,7 +45,7 @@ func (s *State) iconPickerSections() []documentSection {
 	}
 	code := d.source()
 	return []documentSection{{ID: "usage", Title: iconPickerCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
-		s.documentExample(c, documentExampleOptions{ID: "icon-picker", Label: iconPickerCopy(c.Locale(), "Title"), Code: code, Preview: func() { d.render(c, s.Appearance) }, Settings: func() {
+		s.documentExample(c, documentExampleOptions{ID: "icon-picker", Label: iconPickerCopy(c.Locale(), "Title"), Code: code, Preview: func() { d.render(c) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
 				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Disabled")})
 				checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Compact")})

@@ -16,7 +16,7 @@ func sampleReasoningLevels() []slider.ReasoningLevel {
 		{ID: "low", Label: "Low"},
 		{ID: "medium", Label: "Medium"},
 		{ID: "high", Label: "High"},
-		{ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true, Warning: "Uses more tokens and takes longer"},
+		{ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true},
 	}
 }
 
@@ -294,7 +294,7 @@ func TestReasoningSliderSixStopsLayoutAndUltraOnly(t *testing.T) {
 		{ID: "high", Label: "High", ShortLabel: "high"},
 		{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
 		{ID: "max", Label: "Max", ShortLabel: "max"},
-		{ID: "ultra", Label: "Ultra", ShortLabel: "ultra", Ultra: true, Warning: "Uses more tokens and takes longer"},
+		{ID: "ultra", Label: "Ultra", ShortLabel: "ultra", Ultra: true},
 	}
 	selected := "max"
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -579,7 +579,7 @@ func TestReasoningSliderSemanticTrackAcrossAppearances(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			a := theme.NewAppearance(o)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			selected := ""
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(a.Theme)

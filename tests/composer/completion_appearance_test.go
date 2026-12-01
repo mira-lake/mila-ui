@@ -35,10 +35,11 @@ func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 			tint := ui.RGB(38, 154, 103)
 			app := &theme.Appearance{Theme: host, Overlay: tint}
 			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
 				c.SetTheme(host)
 				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
 					composer.Composer(c, &state, composer.Options{
-						Appearance: app, ReduceMotion: true,
+						ReduceMotion:  true,
 						Orchestration: composer.OrchestrationOptions{Enabled: true},
 					})
 				})
@@ -52,7 +53,7 @@ func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 				want  ui.Color
 			}{
 				{"matched", host, tint},
-				{"overlay only", nil, tint},
+				{"unbound", nil, theme.TokensFor(host).Surface.Overlay},
 				{"foreign", theme.Theme(false), theme.TokensFor(host).Surface.Overlay},
 			} {
 				app.Theme = sample.theme
@@ -102,7 +103,7 @@ func TestCompletionVariantMeasurementFollowsWindowFont(t *testing.T) {
 				c.SetTheme(host)
 				ui.Column(c).Fill().Justify(ui.End).Children(func() {
 					composer.Composer(c, &state, composer.Options{
-						Appearance: app, Completion: composer.CompletionOptions{Items: []composer.CompletionItem{item}},
+						Completion: composer.CompletionOptions{Items: []composer.CompletionItem{item}},
 					})
 				})
 			}, 448, 560)

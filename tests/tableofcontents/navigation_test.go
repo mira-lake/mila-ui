@@ -105,7 +105,7 @@ func TestNavigationHoverAndPressUseSemanticSurfaces(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
 			a := theme.NewAppearance(options)
-			tok := theme.TokensForAppearance(a)
+			tok := a.Tokens()
 			var state tableofcontents.State
 			var activated string
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -207,7 +207,7 @@ func TestNavigationMirrorsNestedPaddingAndProgressLane(t *testing.T) {
 			if p, q := inkInset("Chapter", 16), inkInset("Section", 36); p < 24 || p > 27 || q < 48 || q > 51 {
 				t.Fatalf("logical start ink insets are %v and %v, want close to 24 and 48", p, q)
 			}
-			accent := theme.TokensForAppearance(appearance).Selection.Mark
+			accent := appearance.Tokens().Selection.Mark
 			want := color.RGBA{accent.R, accent.G, accent.B, accent.A}
 			pixels := 0
 			for y := 25; y < 135; y++ {

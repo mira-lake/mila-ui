@@ -1009,9 +1009,9 @@ func TestBellAndBadgeMotionAcrossAppearances(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Padding(24).Background(theme.TokensForAppearance(app).Surface.Canvas).Children(func() {
-					notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{Appearance: app})
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(24).Background(app.Tokens().Surface.Canvas).Children(func() {
+					notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
 				})
 			}, 480, 360)
 

@@ -57,7 +57,7 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 	itemDiam := o.Size.ItemDiameter()
 	iconSize := o.Size.IconSize()
 	openLabel, closeLabel := fallbackLabels(c, o.Label, o.CloseLabel)
-	pal := resolvePalette(c, o.Appearance)
+	pal := resolvePalette(c)
 	prepared, itemIDs := prepareItems(items)
 
 	host := ui.Box(c).Size(trigDiam, trigDiam).Shrink(0)

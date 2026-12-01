@@ -76,7 +76,7 @@ vertical padding first when the window is short.
 `surface.PopoverWith` accepts `PopoverOptions` for explicit placement
 (`PopoverAuto`, `PopoverBelowStart`, `PopoverBelowEnd`, `PopoverAboveStart`,
 `PopoverAboveEnd`), anchor-matched width (`MatchAnchorWidth`), explicit `Width`,
-`MaxWidth`, `MaxHeight`, `Padding` (or `NoPadding`), `Gap`, and `Appearance`.
+`MaxWidth`, `MaxHeight`, `Padding` (or `NoPadding`), and `Gap`.
 Upward placements (`PopoverAboveStart`, `PopoverAboveEnd`) anchor with a 4 DIP
 bottom gap and budget height against the space above when at least 80 DIP is available there. Below placements use the same threshold below the anchor. Otherwise the larger side determines the budget. Open popovers track both viewport size
 and live anchor bounds so growing or moving anchors remeasure and settle

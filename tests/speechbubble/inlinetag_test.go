@@ -385,14 +385,14 @@ func TestInlineTagTintConcentrationLevels(t *testing.T) {
 	// Verify theme.TintTone math: 0% == neutral, 100% == full accent, unset == 40%.
 	tok := theme.TokensFor(theme.Theme(false))
 	base := tok.Accent.Teal
-	if got := tok.TintTone(base, theme.TintPercent(0), theme.DefaultTagTintAmount); got != tok.Status.Neutral {
+	if got := tok.TintTone(base, theme.TintPercent(0)); got != tok.Status.Neutral {
 		t.Fatalf("0%% tint = %+v, want neutral %+v", got, tok.Status.Neutral)
 	}
-	if got := tok.TintTone(base, theme.TintPercent(100), theme.DefaultTagTintAmount); got != base {
+	if got := tok.TintTone(base, theme.TintPercent(100)); got != base {
 		t.Fatalf("100%% tint = %+v, want base %+v", got, base)
 	}
-	def := tok.TintTone(base, theme.Tint{}, theme.DefaultTagTintAmount)
-	exp40 := tok.TintTone(base, theme.TintPercent(40), theme.DefaultTagTintAmount)
+	def := tok.TintTone(base, theme.Tint{})
+	exp40 := tok.TintTone(base, theme.TintPercent(40))
 	if def != exp40 {
 		t.Fatalf("unset tint = %+v, want 40%% %+v", def, exp40)
 	}
@@ -407,9 +407,9 @@ func TestInlineTagTintConcentrationLevels(t *testing.T) {
 			lo := min(int(comp.R), min(int(comp.G), int(comp.B)))
 			return hi - lo
 		}
-		chroma75 := chroma(dtok.TintTone(dtok.Accent.Teal, theme.TintPercent(75), theme.DefaultTagTintAmount).Surface)
-		chroma95 := chroma(dtok.TintTone(dtok.Accent.Teal, theme.TintPercent(95), theme.DefaultTagTintAmount).Surface)
-		chroma100 := chroma(dtok.TintTone(dtok.Accent.Teal, theme.TintPercent(100), theme.DefaultTagTintAmount).Surface)
+		chroma75 := chroma(dtok.TintTone(dtok.Accent.Teal, theme.TintPercent(75)).Surface)
+		chroma95 := chroma(dtok.TintTone(dtok.Accent.Teal, theme.TintPercent(95)).Surface)
+		chroma100 := chroma(dtok.TintTone(dtok.Accent.Teal, theme.TintPercent(100)).Surface)
 		if chroma75 > chroma95 || chroma95 > chroma100 {
 			t.Fatalf("dark=%v surface chroma bulge: 75%%=%d, 95%%=%d, 100%%=%d", dark, chroma75, chroma95, chroma100)
 		}

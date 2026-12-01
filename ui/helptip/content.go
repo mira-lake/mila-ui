@@ -91,7 +91,7 @@ func renderCardBody(
 	available func() bool,
 	maxContentHeight float32,
 ) ui.Element {
-	tok := resolveTokens(c, o.Appearance)
+	tok := theme.TokensOf(c)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	readOnlyHover := o.Trigger == TriggerHover
 	hasFooter := o.hasFooter()

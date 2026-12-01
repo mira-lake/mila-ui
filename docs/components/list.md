@@ -115,7 +115,7 @@ Standalone `Row` callers can supply `ActionsRevealed` for their native
 keyboard row.
 
 Rows are 28 DIP with 6 DIP padding/gaps and a 14 DIP icon/marker gutter.
-Set `Options.Bordered` to frame a standalone list in a quiet container with a 5-DIP corner radius (`theme.RadiusCard`)
+Set `Options.Bordered` to frame a standalone list in a quiet container with a 5-DIP corner radius (`theme.TokensOf(c).Radius.Card`)
 (subtle tonal tray in light/dark appearances, true `#000000` canvas with a
 perimeter hairline in pure black OLED). Set `Options.Flush` (or
 `RowOptions.Flush` for standalone rows) when the host already owns the

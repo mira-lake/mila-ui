@@ -449,7 +449,7 @@ func (d *imageViewerDemo) specimenItem(index int, language string, windowKey str
 	}, float32(specimen.width), float32(specimen.height)
 }
 
-func renderImageViewerPreview(c *ui.Context, index int, d *imageViewerDemo, app *theme.Appearance) {
+func renderImageViewerPreview(c *ui.Context, index int, d *imageViewerDemo) {
 	d.ensureSeeded()
 	locale := c.Locale()
 	item, _, _ := d.specimenItem(index, locale, fmt.Sprintf("preview-%d", index))
@@ -469,17 +469,17 @@ func renderImageViewerPreview(c *ui.Context, index int, d *imageViewerDemo, app 
 			ReduceMotion: d.Reduced,
 		})
 		imageviewer.Viewer(c, &d.Viewer, imageviewer.Options{
-			Appearance:   app,
+
 			ReduceMotion: d.Reduced,
 			HideCaption:  !d.ShowCaption,
 		})
 	})
 }
 
-func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *theme.Appearance, windowKey string) {
+func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, windowKey string) {
 	d.ensureSeeded()
 	t := c.Theme()
-	pal := theme.Colors(t.Dark)
+	pal := theme.TokensOf(c)
 	locale := c.Locale()
 	winW, _ := c.Size()
 	item, cardW, cardH := d.specimenItem(index, locale, windowKey)
@@ -499,13 +499,13 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *t
 	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
 		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(548).MinWidth(0).Padding(16).Gap(12).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icons.Image()).Size(15, 15).Shrink(0).TextColor(pal.Brand)
+				ui.Icon(c, icons.Image()).Size(15, 15).Shrink(0).TextColor(pal.Brand.Primary)
 				ui.Text(c, item.Title).Grow(1).MinWidth(0).FontSize(13).FontWeight(600).SingleLine().Ellipsis("…")
 				tag.Tag(c, item.Metadata, tag.Options{Tone: tag.TagNeutral})
 			})
 
 			ui.Text(c, imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).
-				FontSize(13).LineHeight(1.55).TextColor(pal.Secondary)
+				FontSize(13).LineHeight(1.55).TextColor(pal.Text.Secondary)
 
 			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.Start).Children(func() {
 				c.Key(item.Origin.Item)
@@ -523,7 +523,7 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *t
 			})
 
 			ui.Text(c, item.Caption).
-				FontSize(theme.FontCaption).LineHeight(1.5).TextColor(t.TextMuted)
+				FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(t.TextMuted)
 		})
 
 		var actions func()
@@ -543,7 +543,7 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, app *t
 			}
 		}
 		imageviewer.Viewer(c, &d.Viewer, imageviewer.Options{
-			Appearance:   app,
+
 			ReduceMotion: d.Reduced,
 			HideCaption:  !d.ShowCaption,
 			Actions:      actions,
@@ -584,7 +584,7 @@ imageviewer.Thumbnail(c, &viewerState, item, imageviewer.ThumbnailOptions{
     ReduceMotion: %t,
 })
 imageviewer.Viewer(c, &viewerState, imageviewer.Options{
-    Appearance:   app,
+
     ReduceMotion: %t,
     HideCaption:  %t,
 %s})`, specimen.source, specimen.id, bitmap, imageViewerCopy(language, specimen.title), imageViewerCopy(language, specimen.caption),
@@ -616,15 +616,15 @@ func (s *State) imageViewerSections(index int) []documentSection {
 					return imageViewerSource(index, locale, key)
 				})
 				ui.Text(c, imageViewerCopy(locale, fmt.Sprintf("Desc%d", index))).
-					FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+					FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
-			app := s.Appearance
+
 			opts := documentExampleOptions{
 				ID:    id,
 				Label: imageViewerCopy(locale, "Usage"),
 				Code:  code,
 				Preview: func() {
-					renderImageViewerStage(c, index, d, app, windowKey)
+					renderImageViewerStage(c, index, d, windowKey)
 				},
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
@@ -650,7 +650,7 @@ func (s *State) imageViewerSections(index int) []documentSection {
 				},
 				Feedback: func() {
 					t := c.Theme()
-					pal := theme.Colors(t.Dark)
+					pal := theme.TokensOf(c)
 					msg := imageViewerCopy(locale, "FeedbackIdle")
 					active := d.OpenCount > 0 || d.ActionCount > 0
 					if active {
@@ -662,15 +662,15 @@ func (s *State) imageViewerSections(index int) []documentSection {
 					}
 					col := t.TextMuted
 					if active {
-						col = pal.Secondary
+						col = pal.Text.Secondary
 					}
-					ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(col)
+					ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(col)
 				},
 			}
 			s.documentExample(c, opts)
 		}},
 		{ID: "contract", Title: imageViewerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, imageViewerCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, imageViewerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }
@@ -697,7 +697,7 @@ func imageViewerCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.imageViewerSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

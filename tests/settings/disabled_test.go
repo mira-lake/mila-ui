@@ -118,7 +118,7 @@ func TestDisabledSubNavKeepsSelectionAndMutesTabs(t *testing.T) {
 	if !ok || !tab.Disabled || !tab.Selected || active != items[0].ID || tt.Cursor() == ui.CursorPointer {
 		t.Errorf("disabled tab strip: active=%q cursor=%v selected=%+v", active, tt.Cursor(), tab)
 	}
-	edge := theme.TokensForAppearance(appearance).Disabled.Border
+	edge := appearance.Tokens().Disabled.Border
 	pixel := tt.Image().RGBAAt(int(tab.Bounds.X+tab.Bounds.W/2), int(tab.Bounds.Y))
 	if pixel.R != edge.R || pixel.G != edge.G || pixel.B != edge.B {
 		t.Errorf("disabled selection border=%v, want %v", pixel, edge)

@@ -2,12 +2,12 @@ package hovercard
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -74,11 +74,6 @@ type Options struct {
 	Disabled bool
 	// ReduceMotion disables open/close transitions in addition to system ReduceMotion preferences.
 	ReduceMotion bool
-	// Appearance supplies tokens and the overlay tint when its Theme matches c.Theme().
-	// An appearance with a nil Theme supplies only the tint. A nil Appearance or
-	// one with a different theme pointer uses the current theme's tokens and tint.
-	// The card face is opaque and stays pure black in OLED Black.
-	Appearance *theme.Appearance
 	// OnOpenChange runs when the card transitions between closed and open states,
 	// including when an open trigger unmounts.
 	OnOpenChange func(open bool)
@@ -544,23 +539,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			panel.Label(o.Label)
 		}
 
-		t := c.Theme()
-		appearance := o.Appearance
-		match := overlay.ForeignTheme
-		if appearance != nil {
-			match = overlay.MatchTheme(t, appearance.Theme)
-		}
-		var tok theme.Tokens
-		if match == overlay.WindowTheme {
-			tok = theme.TokensForAppearance(appearance)
-		} else {
-			tok = theme.TokensOf(c)
-			if match == overlay.MaterialOnly {
-				tok.Surface.Overlay = appearance.Overlay
-			} else {
-				appearance = nil
-			}
-		}
+		tok := theme.TokensOf(c)
 		// Keep the reading surface opaque over the page behind it.
 		tok.Surface.Overlay.A = 255
 		tok.ApplyFloating(panel).Clip()
@@ -600,7 +579,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				Exit:         &ui.Motion{Opacity: 0, Scale: 0.985, X: dx * 0.5, Y: dy * 0.5, Flip: true},
 			}
 		}
-		if appearance == nil || tok.Mode == theme.AppearanceBlack {
+		if theme.AppearanceOf(c) == nil || tok.Mode == theme.AppearanceBlack {
 			// Fallback and pure-black surfaces must match the text on the first frame.
 			transition.Position, transition.Size = true, true
 		}

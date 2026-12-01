@@ -224,7 +224,7 @@ func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 		if !compact {
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tableCopy(locale, "ValueBarCaption")).FontSize(theme.FontBody).FontWeight(600)
+				ui.Text(c, tableCopy(locale, "ValueBarCaption")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 				ui.Box(c).Grow(1)
 				c.Key("replay-entrance")
 				button.StyleButton(c, ui.Button(c, tableCopy(locale, "ValueBarReplay")), button.Style{Size: button.Small}).
@@ -450,7 +450,7 @@ func (s *State) tableValueBarsSections() []documentSection {
 						ui.Row(c).FillWidth().Wrap().Gap(20).Children(func() {
 							c.Key("entrance-duration")
 							ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
-								ui.Text(c, durLabel).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
+								ui.Text(c, durLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary)
 								slider.SliderInput(c, &d.DurationMs, 100, 3000, slider.SliderInputOptions{
 									Options: slider.Options{
 										Label:    durLabel,
@@ -463,7 +463,7 @@ func (s *State) tableValueBarsSections() []documentSection {
 							})
 							c.Key("entrance-stagger")
 							ui.Column(c).MinWidth(220).Grow(1).Gap(6).Children(func() {
-								ui.Text(c, stagLabel).FontSize(theme.FontCaption).TextColor(tok.Text.Secondary)
+								ui.Text(c, stagLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary)
 								slider.SliderInput(c, &d.StaggerMs, 0, 300, slider.SliderInputOptions{
 									Options: slider.Options{
 										Label:    stagLabel,
@@ -480,7 +480,7 @@ func (s *State) tableValueBarsSections() []documentSection {
 			})
 		}},
 		{ID: "contract", Title: tableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, tableCopy(c.Locale(), "ValueBarContract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, tableCopy(c.Locale(), "ValueBarContract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		}},
 	}
 }

@@ -23,15 +23,13 @@ var panelExpandSpring = ui.Animation{
 // Options configures one ColorPicker trigger and floating panel.
 // Color values, contrast backgrounds, and saved swatches remain owned by the
 // host; ColorPicker never persists preferences or fabricates contrast grades.
-// The trigger, popup and swatch menu use Appearance when its Theme matches
-// the current window theme. Otherwise they use the window theme directly.
+// Floating surfaces inherit the current appearance.
 type Options struct {
 	Label            string
 	Background       *ui.Color
 	ShowContrast     bool
 	Swatches         []ui.Color
 	MaxSwatches      int
-	Appearance       *theme.Appearance
 	Disabled         bool
 	ReadOnly         bool
 	ReduceMotion     bool
@@ -56,13 +54,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	state.bind(color)
 
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	var tok theme.Tokens
-	if o.Appearance != nil && o.Appearance.Theme == c.Theme() {
-		tok = theme.TokensForAppearance(o.Appearance)
-	} else {
-		o.Appearance = nil
-		tok = theme.TokensOf(c)
-	}
+	tok := theme.TokensOf(c)
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "colorPickerLabel", nil)
@@ -158,7 +150,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 			}
 		}
 
-		stylePickerPanel(panel, &tok, o.Appearance).
+		stylePickerPanel(panel, &tok).
 			Column().Width(pw).MaxHeight(maxH).MinWidth(0).
 			AttachTo(trigger, anchor, anchor).
 			AttachEdgeMargin(edgeMargin).AttachedOrigin().
@@ -295,8 +287,8 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	return trigger
 }
 
-func stylePickerPanel(panel ui.Element, tok *theme.Tokens, appearance *theme.Appearance) ui.Element {
-	tok.ApplyFloating(panel, appearance)
+func stylePickerPanel(panel ui.Element, tok *theme.Tokens) ui.Element {
+	tok.ApplyFloating(panel)
 	if tok.HighContrast {
 		panel.BorderColor(tok.Border.Control)
 	}

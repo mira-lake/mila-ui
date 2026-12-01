@@ -380,18 +380,18 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 		o.Scroll = &d.Scroll
 		if !compact {
 			t := c.Theme()
-			p := theme.PaletteFor(t)
+			p := theme.TokensOf(c)
 			o.Header = func(c *ui.Context) {
 				ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).
 					BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.45)).Children(func() {
-					ui.Icon(c, icons.Layers()).Size(15, 15).Shrink(0).TextColor(p.Secondary).AccessHidden(true)
+					ui.Icon(c, icons.Layers()).Size(15, 15).Shrink(0).TextColor(p.Text.Secondary).AccessHidden(true)
 					ui.Text(c, navCopy(c.Locale(), "WorkspaceTitle")).FontSize(13.5).FontWeight(600).TextColor(t.Text)
 				})
 			}
 			o.Footer = func(c *ui.Context) {
 				ui.Row(c).FillWidth().Padding(10, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).
 					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.45)).Children(func() {
-					ui.Text(c, navCopy(c.Locale(), "ScrollSummary")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Text(c, navCopy(c.Locale(), "ScrollSummary")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 					ui.Text(c, "v0.8").FontSize(11.5).FontFeatures("tnum").TextColor(t.TextMuted)
 				})
 			}
@@ -516,7 +516,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 `)
 		}
 		if index == 5 {
-			fmt.Fprintf(&b, "header := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Icon(c, icons.Layers()).Size(15, 15).AccessHidden(true)\n        ui.Text(c, %q).FontSize(13.5).FontWeight(600)\n    })\n}\nfooter := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(10, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)\n        ui.Text(c, \"v0.8\").FontSize(11.5).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n    })\n}\n\n", navCopy(language, "WorkspaceTitle"), navCopy(language, "ScrollSummary"))
+			fmt.Fprintf(&b, "header := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(12, 16).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Icon(c, icons.Layers()).Size(15, 15).AccessHidden(true)\n        ui.Text(c, %q).FontSize(13.5).FontWeight(600)\n    })\n}\nfooter := func(c *ui.Context) {\n    ui.Row(c).FillWidth().Padding(10, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {\n        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)\n        ui.Text(c, \"v0.8\").FontSize(11.5).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n    })\n}\n\n", navCopy(language, "WorkspaceTitle"), navCopy(language, "ScrollSummary"))
 		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.Options{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
 		if index == sidebarIconTreeFormIndex {
@@ -573,7 +573,7 @@ func (s *State) sidebarSections(index int) []documentSection {
 			if index >= 2 && index != sidebarIconTreeFormIndex && d.Last != "" {
 				feedback = func() {
 					label := navCopy(c.Locale(), "Intent") + " · " + d.Last
-					ui.Text(c, label).FontSize(theme.FontCaption)
+					ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption)
 				}
 			}
 			s.documentExample(c, documentExampleOptions{
@@ -600,7 +600,7 @@ func (s *State) sidebarSections(index int) []documentSection {
 
 func (s *State) sidebarAPISection() documentSection {
 	return documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-		ui.Text(c, navCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, navCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 		sig := "Sidebar(c, nodes, options) ui.Element"
 		rows := [][2]string{
 			{"nodes · []SidebarNode", galleryText(c.Locale(), "sidebarSections16")},
@@ -617,7 +617,7 @@ func (s *State) sidebarAPISection() documentSection {
 			}
 			item.Children(func() {
 				ui.Text(c, row[0]).Font("monospace").FontSize(13)
-				ui.Text(c, row[1]).FontSize(theme.FontBody).LineHeight(1.5).TextColor(theme.Colors(s.Dark).Secondary)
+				ui.Text(c, row[1]).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).TextColor(theme.TokensOf(c).Text.Secondary)
 			})
 		}
 	}}
@@ -650,7 +650,7 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.sidebarSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

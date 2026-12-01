@@ -168,9 +168,7 @@ func TokensOf(c *ui.Context) Tokens {
 		}
 		return slot.tok
 	}
-	tok := TokensFor(t)
-	tok.ReduceTransparency = c.Preferences().ReduceTransparency
-	return tok
+	return TokensFor(t)
 }
 
 func (a *Appearance) contextTokens(c *ui.Context) Tokens {
@@ -179,13 +177,11 @@ func (a *Appearance) contextTokens(c *ui.Context) Tokens {
 	view := *a
 	if reduce {
 		if view.Overlay == (ui.Color{}) {
-			view.Overlay = OverlaySurfaceColor(view.Theme)
+			view.Overlay = overlaySurfaceColor(view.Theme)
 		}
 		view.Overlay.A = 255
 	}
-	tok := view.Tokens()
-	tok.ReduceTransparency = reduce
-	return tok
+	return view.Tokens()
 }
 
 // Catalog returns the resolved color catalog for this appearance.

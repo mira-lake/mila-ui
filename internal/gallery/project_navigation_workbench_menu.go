@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderNavWorkbenchTopBar(c *ui.Context, d *navWorkbenchDemo, appearance *theme.Appearance, openSettings func()) {
+func renderNavWorkbenchTopBar(c *ui.Context, d *navWorkbenchDemo, openSettings func()) {
 	locale := c.Locale()
 	tok := theme.TokensFor(c.Theme())
 	activeFilters := d.activeViewFilterCount()
@@ -23,7 +23,7 @@ func renderNavWorkbenchTopBar(c *ui.Context, d *navWorkbenchDemo, appearance *th
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Hairline).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Height(28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.SpaceMicro).Children(func() {
 			ui.Text(c, navWorkbenchCopy(locale, "TopBarTitle")).
-				FontSize(theme.FontCaption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
+				FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
 
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
 				searchVariant := button.Quiet
@@ -60,7 +60,7 @@ func renderNavWorkbenchTopBar(c *ui.Context, d *navWorkbenchDemo, appearance *th
 						Icon:  icons.ListFilter(),
 						Style: button.Style{Variant: viewVariant, Size: button.Small, IconOnly: true, ReduceMotion: d.Reduced},
 					},
-					Appearance: appearance,
+
 					OnAction: func(id string) {
 						d.handleViewMenuAction(locale, id, openSettings)
 					},
@@ -112,15 +112,15 @@ func renderNavWorkbenchTopBar(c *ui.Context, d *navWorkbenchDemo, appearance *th
 				navWorkbenchCopy(locale, "ActiveFilterSuffix"),
 			)
 			bar := ui.Row(c.Key("wb-active-filter-bar")).FillWidth().MinWidth(0).
-				Padding(2, 8).Radius(theme.RadiusSmall).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).
+				Padding(2, 8).Radius(theme.TokensOf(c).Radius.Small).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).
 				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 			bar.Children(func() {
 				ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
 					ui.Icon(c, icons.ListFilter()).Size(12, 12).Shrink(0).TextColor(tok.Status.Info.Text).AccessHidden(true)
-					ui.Text(c, summary).FontSize(theme.FontMicro).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+					ui.Text(c, summary).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
 				})
 				c.Key("wb-active-filter-clear")
-				clearBtn := ui.ButtonBase(c).Height(20).Padding(0, 4).Radius(theme.RadiusSmall).
+				clearBtn := ui.ButtonBase(c).Height(20).Padding(0, 4).Radius(theme.TokensOf(c).Radius.Small).
 					Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 					Label(navWorkbenchCopy(locale, "TopClearFilter"))
 				tok.ConfigureFocusRing(clearBtn, false)
@@ -130,7 +130,7 @@ func renderNavWorkbenchTopBar(c *ui.Context, d *navWorkbenchDemo, appearance *th
 					ink = tok.Selection.Text
 				}
 				clearBtn.OnClick(func() { d.clearFilters() }).Children(func() {
-					ui.Text(c, navWorkbenchCopy(locale, "TopClearFilter")).FontSize(theme.FontMicro).FontWeight(500).
+					ui.Text(c, navWorkbenchCopy(locale, "TopClearFilter")).FontSize(theme.TokensOf(c).Typography.Micro).FontWeight(500).
 						TextColor(ink).SingleLine().AccessHidden(true)
 				})
 			})

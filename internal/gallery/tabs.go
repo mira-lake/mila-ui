@@ -179,7 +179,7 @@ func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
 	o := tabs.Options{Label: tabsCopy(c.Locale(), "Navigation"), Disabled: d.Disabled}
 	switch index {
 	case 2:
-		o.Accent = theme.Colors(c.Theme().Dark).Brand
+		o.Accent = theme.TokensOf(c).Brand.Primary
 	case 3:
 		o.Variant = tabs.TabsCard
 		o.OnClose = d.close
@@ -198,7 +198,7 @@ func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
 		}
 		o.ReduceMotion = d.ReduceMotion
 		if d.CustomAccent {
-			o.Accent = theme.Colors(c.Theme().Dark).Brand
+			o.Accent = theme.TokensOf(c).Brand.Primary
 		}
 	}
 	return o
@@ -220,7 +220,7 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 					if preview {
 						bodyKey = "PreviewBody"
 					}
-					ui.Text(c, tabsCopy(c.Locale(), bodyKey, map[string]any{"label": tabsPageLabel(p, c.Locale())})).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+					ui.Text(c, tabsCopy(c.Locale(), bodyKey, map[string]any{"label": tabsPageLabel(p, c.Locale())})).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
 					if !preview {
 						c.Key("draft")
 						input.Input(c, &p.Draft, input.Options{Label: tabsCopy(c.Locale(), "Draft"), Placeholder: tabsCopy(c.Locale(), "DraftHint")}).FillWidth()
@@ -245,12 +245,12 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 	}
 	if !preview && index == 6 && len(d.Pages) > 0 {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Margin(8, 0, 0, 0).Children(func() {
-			ui.Text(c, tabsOrderSummaryText(d, c.Locale())).FontSize(theme.FontCaption).TextColor(c.Theme().Text)
-			ui.Text(c, tabsCopy(c.Locale(), "ReorderHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, tabsOrderSummaryText(d, c.Locale())).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().Text)
+			ui.Text(c, tabsCopy(c.Locale(), "ReorderHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 		})
 	}
 	if !preview && index == 7 && len(d.Pages) > 0 {
-		ui.Text(c, tabsCopy(c.Locale(), "PluckedHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Margin(8, 0, 0, 0)
+		ui.Text(c, tabsCopy(c.Locale(), "PluckedHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Margin(8, 0, 0, 0)
 	}
 }
 
@@ -282,7 +282,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		fmt.Fprintf(&b, "options := tabs.Options{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled)
 		switch index {
 		case 2:
-			b.WriteString("options.Accent = theme.Colors(c.Theme().Dark).Brand\n")
+			b.WriteString("options.Accent = theme.TokensOf(c).Brand.Primary\n")
 		case 3:
 			b.WriteString("options.Variant = tabs.TabsCard\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
 		case 6:
@@ -294,7 +294,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 			}
 			fmt.Fprintf(&b, "options.Variant = %s\noptions.ReduceMotion = %t\n", variantName, d.ReduceMotion)
 			if d.CustomAccent {
-				b.WriteString("options.Accent = theme.Colors(c.Theme().Dark).Brand\n")
+				b.WriteString("options.Accent = theme.TokensOf(c).Brand.Primary\n")
 			}
 		}
 		b.WriteString("c.Key(\"tabs\")\ntabs.Tabs(c, &model.SelectedID, items, options)")
@@ -346,7 +346,7 @@ func (s *State) tabsSections(index int) []documentSection {
 			})
 		}})
 	}}, {ID: "contract", Title: tabsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, tabsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, tabsCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 
@@ -378,7 +378,7 @@ func tabsCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.tabsSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

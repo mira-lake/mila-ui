@@ -697,7 +697,7 @@ func TestToggleGroupPaintDrivenZeroViewRebuildTailAndJoinedVisualUnity(t *testin
 func TestToggleGroupOLEDHoverAndFocusCompose(t *testing.T) {
 	var b, i bool
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(app.Theme)
 		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
@@ -828,7 +828,7 @@ func TestToggleGroupReleaseAfterAncestorDisabled(t *testing.T) {
 func TestToggleGroupLightContrastAndHoverSeparation(t *testing.T) {
 	onA, onB := true, false
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := theme.TokensForAppearance(app)
+	tok := app.Tokens()
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(app.Theme)
 		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
@@ -897,7 +897,7 @@ func TestToggleGroupLightHighContrastFocusDisabledAndStableNeighborBounds(t *tes
 		t.Run(name, func(t *testing.T) {
 			onCase, onWord, onRegex, onLocked := false, false, false, true
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: hc})
-			tok := theme.TokensForAppearance(app)
+			tok := app.Tokens()
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
 				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {

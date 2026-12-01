@@ -190,7 +190,7 @@ func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed *editor.Them
 	}
 }
 
-func buildMoonAccents(p Palette, mode AppearanceMode, highContrast bool, white ui.Color) AccentTokens {
+func buildMoonAccents(p palette, mode AppearanceMode, highContrast bool, white ui.Color) AccentTokens {
 	switch mode {
 	case AppearanceDark:
 		bAlpha := float32(.38)
@@ -264,7 +264,7 @@ func buildMoonAccents(p Palette, mode AppearanceMode, highContrast bool, white u
 	}
 }
 
-func buildStatusTokens(t *ui.Theme, p Palette, accent AccentTokens, mode AppearanceMode, highContrast bool, white ui.Color) StatusTokens {
+func buildStatusTokens(t *ui.Theme, p palette, accent AccentTokens, mode AppearanceMode, highContrast bool, white ui.Color) StatusTokens {
 	// Status.Info shares Blue's verified palette and Status.Success shares
 	// Green's verified palette while remaining distinct semantic roles.
 	var status StatusTokens
@@ -406,5 +406,10 @@ func buildStatusTokens(t *ui.Theme, p Palette, accent AccentTokens, mode Appeara
 		}
 	}
 
+	if mode == AppearanceBlack && highContrast {
+		for _, tone := range [...]*Tone{&status.Neutral, &status.Warning, &status.Danger} {
+			tone.Border = tone.Mark.Mix(white, .2)
+		}
+	}
 	return status
 }

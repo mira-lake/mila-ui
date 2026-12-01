@@ -86,7 +86,7 @@ func TestActivityPrismAndStarUseAppearanceAccents(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
-			acc := theme.TokensForAppearance(app).Accent
+			acc := app.Tokens().Accent
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
 				ui.Row(c).Children(func() {

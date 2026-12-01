@@ -38,15 +38,6 @@ type composerPalette struct {
 	dropPillBg       ui.Color
 }
 
-func composerTokens(c *ui.Context, appearance *theme.Appearance) theme.Tokens {
-	if theme.AppearanceOf(c) == nil && appearance != nil && appearance.Theme == c.Theme() {
-		tok := appearance.Tokens()
-		tok.ReduceTransparency = c.Preferences().ReduceTransparency
-		return tok
-	}
-	return theme.TokensOf(c)
-}
-
 func resolveComposerPalette(tok theme.Tokens, planMode bool, tagTint theme.Tint) composerPalette {
 	plan := tok.Accent.Green
 	border := tok.Border.Control
@@ -65,18 +56,18 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool, tagTint theme.Tint)
 		surface:          face,
 		border:           border,
 		plan:             plan,
-		mention:          tok.TintTone(tok.Accent.Blue, tagTint, theme.DefaultTagTintAmount),
-		model:            tok.TintTone(tok.Accent.Brand, tagTint, theme.DefaultTagTintAmount),
-		session:          tok.TintTone(tok.Accent.Indigo, tagTint, theme.DefaultTagTintAmount),
-		skill:            tok.TintTone(tok.Accent.Green, tagTint, theme.DefaultTagTintAmount),
-		command:          tok.TintTone(tok.Accent.Teal, tagTint, theme.DefaultTagTintAmount),
-		attachment:       tok.TintTone(tok.Accent.Amber, tagTint, theme.DefaultTagTintAmount),
+		mention:          tok.TintTone(tok.Accent.Blue, tagTint),
+		model:            tok.TintTone(tok.Accent.Brand, tagTint),
+		session:          tok.TintTone(tok.Accent.Indigo, tagTint),
+		skill:            tok.TintTone(tok.Accent.Green, tagTint),
+		command:          tok.TintTone(tok.Accent.Teal, tagTint),
+		attachment:       tok.TintTone(tok.Accent.Amber, tagTint),
 		chipBg:           tok.Surface.Base,
 		chipHoverBg:      neutralFace(tok, tok.Surface.Hover),
 		chipBorder:       tok.Border.Control,
 		chipHoverBorder:  tok.Border.Strong,
 		chipActiveBorder: tok.Selection.Border,
-		pasteAccent:      tok.TintColor(tok.Accent.Brand.Text, tok.Status.Neutral.Text, tagTint, theme.DefaultTagTintAmount),
+		pasteAccent:      tok.TintColor(tok.Accent.Brand.Text, tok.Status.Neutral.Text, tagTint),
 		dropVeilBg:       tok.Surface.Raised,
 		dropVeilBorder:   tok.Selection.Mark,
 		dropAccent:       tok.Selection.Text,
@@ -206,12 +197,4 @@ func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent ui.Color
 // insideStroke paints a perimeter without changing layout or replacing DrawOver.
 func insideStroke(e ui.Element, width float32, color ui.Color) {
 	e.InsetShadow(0, 0, 0, width, color)
-}
-
-func styleComposerFloating(panel ui.Element, tok theme.Tokens, appearance *theme.Appearance) {
-	if appearance != nil && appearance.Theme == nil {
-		tok.ApplyFloating(panel, appearance)
-		return
-	}
-	tok.ApplyFloating(panel)
 }

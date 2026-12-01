@@ -197,7 +197,7 @@ func (s *State) timerSections(index int) []documentSection {
 	d.ensure()
 	return []documentSection{{ID: "usage", Title: timerCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, timerCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			ui.Text(c, timerCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 		}
 		s.documentExample(c, documentExampleOptions{ID: timerIDs[index], Label: timerCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderTimer(c, index, d, false, s.stageActive(c)) }, Settings: func() {
 			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
@@ -213,7 +213,7 @@ func (s *State) timerSections(index int) []documentSection {
 			})
 		}})
 	}}, {ID: "contract", Title: timerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, timerCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		ui.Text(c, timerCopy(c.Locale(), "Contract")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7)
 	}}}
 }
 func timerCatalogEntry(index int) CatalogEntry {
@@ -222,7 +222,7 @@ func timerCatalogEntry(index int) CatalogEntry {
 			for _, section := range s.timerSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

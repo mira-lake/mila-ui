@@ -343,19 +343,19 @@ func renderPathPickerHelpTip(
 	}
 	c.Key("pathpicker-help")
 	return helptip.HelpTip(c, helptip.Options{
-		Variant:      helptip.VariantHelp,
-		Trigger:      trigger,
-		Placement:    placement,
-		Label:        state.helpTitle,
-		Tooltip:      state.helpTitle,
-		Title:        state.helpTitle,
-		Markdown:     state.helpSummary,
-		TriggerSize:  triggerSize,
-		Width:        268,
-		KeepFocus:    true,
-		Open:         openBinding,
-		Sections:     state.helpSections,
-		Appearance:   o.Appearance,
+		Variant:     helptip.VariantHelp,
+		Trigger:     trigger,
+		Placement:   placement,
+		Label:       state.helpTitle,
+		Tooltip:     state.helpTitle,
+		Title:       state.helpTitle,
+		Markdown:    state.helpSummary,
+		TriggerSize: triggerSize,
+		Width:       268,
+		KeepFocus:   true,
+		Open:        openBinding,
+		Sections:    state.helpSections,
+
 		Disabled:     o.Disabled || (trigger == helptip.TriggerHover && state.keyboardHelpOpen),
 		ReduceMotion: reduced,
 		OnOpenChange: func(open bool) {
