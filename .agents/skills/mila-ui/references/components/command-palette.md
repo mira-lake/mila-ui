@@ -1,0 +1,40 @@
+---
+packages: ["ui/commandpalette"]
+---
+
+# CommandPalette (`ui/commandpalette`)
+
+Grouped, searchable modal command launcher with keyboard navigation, decorative shortcut keycaps, loading/error states, and optional workspace-search handoff.
+
+## Use / Do Not Use
+
+- Use `commandpalette.Palette` for global `Cmd/Ctrl+K` command execution, file/route jumping, or action discovery over a flat or contiguous-grouped `[]commandpalette.Item`.
+- Use `Options.HostFiltered: true` when the host runs asynchronous or custom ranking and hands prepared results into `items`.
+- Do not use for multi-line workspace text search results; hand off via `Options.OnSearch` to `ui/searchresults`.
+- Do not use for inline select dropdowns or anchored context menus; use `ui/picker` or `ui/menu`.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/commandpalette`.
+- Primary call: `commandpalette.Palette(c, s, items, o)` with `*commandpalette.State`, `[]commandpalette.Item`, and `commandpalette.Options`.
+- Forms: `CommandPalette-01` (grouped searchable command modal with keyboard hints and optional search handoff).
+
+## State, Identity & Host Ownership
+
+- Key `commandpalette.Palette` with `c.Key(...)` on every build, even while `State.Open` is false.
+- Retain one `*commandpalette.State` per palette and window on the host model; never share a `State` across windows.
+- No public `Close()` method exists on `ui/commandpalette`; native modal dismissal handles focus return to the opener automatically.
+- The host owns item availability, execution (`Options.OnChoose`), async filtering (`Options.Loading`, `Options.Error`), and `Options.OnSearch` workflows.
+
+## Key Contracts & Pitfalls
+
+- `State.Query` persists across modal dismissals; clear `State.Query = ""` explicitly before reopening if each session should start blank.
+- `Item.ID` must be non-empty and unique; contiguous items sharing `Item.Group` render under one group heading. `Item.Shortcut` is decorative keycap text only and never registers global hotkeys.
+- `Up`/`Down` wrap and skip `Item.Disabled` entries; `Enter` closes the modal and invokes `Options.OnChoose(id)` once; `Escape` and backdrop clicks dismiss without invoking.
+- Setting `Options.OnSearch` turns `Tab` into a dismiss-and-handoff trigger passing the current query; leave `Options.OnSearch` nil to preserve normal native `Tab` focus movement.
+- `Options.Loading` or non-empty `Options.Error` replaces the result list and blocks item invocation; `Options.Width` defaults to 640 DIP and `Options.MaxHeight` to 600 DIP (both clamped to viewport).
+
+## Related & Next Hop
+
+- AI workbench and search handoff: [patterns-code-and-ai.md](../patterns-code-and-ai.md)
+- Overlay modality and focus traps: [patterns-overlays.md](../patterns-overlays.md)

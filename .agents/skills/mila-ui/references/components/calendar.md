@@ -1,0 +1,46 @@
+---
+packages: ["ui/calendar"]
+extended: true
+---
+
+# Calendar & Date Pickers (`ui/calendar`)
+
+Inline single-day, multi-date, range, and unit calendars (`Calendar`) alongside anchored popover triggers (`DatePicker` and `DateRangePicker`) for civil dates.
+
+## Use / Do Not Use
+
+- Use `calendar.Calendar` for always-visible inline date or period selection across single days, multiple days, ranges, weeks, months, quarters, or years.
+- Use `calendar.DatePicker` for popover selection of one day, week, month, quarter, or year, and `calendar.DateRangePicker` for two-endpoint inclusive ranges with optional presets and two-month layout.
+- Do not use `calendar.Calendar` or `calendar.DatePicker` when users need hour and minute time selection; use `calendar.DateReel` or `calendar.DateReelPicker` ([date-reel.md](date-reel.md)).
+- Do not assume `DateRange` endpoints are timestamps or query intervals; they represent inclusive civil days in the chosen `time.Location`.
+
+## Entry Points & Forms
+
+- Import `github.com/mira-lake/mila-ui/ui/calendar`.
+- Primary calls: `calendar.Calendar(c, s, o)`, `calendar.DatePicker(c, s, value, o)`, `calendar.DateRangePicker(c, s, value, o)`, and `calendar.ShiftMonth(d, n)`.
+- Types & modes: `calendar.State`, `calendar.DateFieldState`, `calendar.Options`, `calendar.DatePickerOptions`, `calendar.DateRangePickerOptions`, `calendar.CalendarValue`, `calendar.DateRange`, `calendar.DateRangePreset`, `calendar.DateConstraints`, and `calendar.CalendarMode` (`calendar.CalendarDay`, `calendar.CalendarMultiple`, `calendar.CalendarRange`, `calendar.CalendarWeek`, `calendar.CalendarMonth`, `calendar.CalendarQuarter`, `calendar.CalendarYear`).
+- Forms: `Calendar-01..03` (single day, multiple dates, date range), `DatePicker-01..08` (basic, clearable, constrained, confirm-gated, week, month, quarter, year pickers), and `DateRangePicker-01..03` (two-month range, preset shortcuts, constrained max-span range).
+
+## State, Identity & Host Ownership
+
+- Key every `calendar.Calendar`, `calendar.DatePicker`, and `calendar.DateRangePicker` with `c.Key(...)`.
+- Retain one `*calendar.State` per inline `calendar.Calendar`, and one `*calendar.DateFieldState` per `calendar.DatePicker` or `calendar.DateRangePicker` in the window; never share a state across objects or windows.
+- No public `Close()` method exists on `ui/calendar`; popover dismissal and unavailable triggers automatically discard pending drafts.
+- Caller owns committed `CalendarValue`, `*time.Time`, `*DateRange`, and `OnChange` side effects; `State` retains only local browsed month and focus, never clearing host selections on appearance changes.
+
+## Key Contracts & Pitfalls
+
+- In `calendar.DatePicker`, selecting a week, month, quarter, or year stores its first civil day in `*value` with zeroed time-of-day; when `DatePickerOptions.Confirm` is true, picks remain in the popover draft until `Apply` is clicked.
+- In `calendar.DateRangePicker`, `*value` mutates only on `Apply` or `Clear`; picking an earlier second day automatically orders endpoints, a third pick starts a fresh range, and missing, reversed, blocked, or over-`MaxDays` candidates cannot be applied.
+- `DateConstraints.AllowsRange` enforces inclusive `Min`/`Max`, `DisabledDate`, and `MaxDays` (0 = unlimited); when `DisabledDate` is non-nil, ranges exceeding 3660 days fail closed to bound render cost—keep `DisabledDate` pure and fast.
+- `DatePickerOptions.ShowToday` picks today (or keeps it in draft when `Confirm: true`), whereas on `CalendarOptions` (in multiple/range modes) and `DateRangePickerOptions` `ShowToday` navigates without mutating selection.
+- `ReadOnly: true` allows keyboard/month inspection while blocking value edits and `Clear`; `WeekStartsOn: nil` inherits `Context.Region`.
+
+## Layout & Sizing
+
+- `DateRangePickerOptions.Months: 2` (and `Options.Months: 2`) displays two side-by-side months and collapses automatically to one month in viewports narrower than 700 DIP.
+
+## Related & Next Hop
+
+- Cylindrical date-time reels in the same package: [date-reel.md](date-reel.md)
+- Forms and picker composition: [patterns-forms.md](../patterns-forms.md)
