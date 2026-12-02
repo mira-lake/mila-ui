@@ -256,16 +256,22 @@ func TestCapacityBarGalleryUnavailableClearsObservedText(t *testing.T) {
 	}
 }
 
-func TestContextUsageGalleryCategoryEstimates(t *testing.T) {
+func TestContextUsageGalleryExactBudgetAlignment(t *testing.T) {
 	for _, alternate := range []bool{false, true} {
 		d := usageDemo{Added: alternate}
 		v, o := usageContext(&d, "en"), usageContextOptions(&d)
 		sum := 0.0
 		for _, category := range v.Categories {
 			sum += category.Value.Amount
+			if category.Value.Quality != "" {
+				t.Fatalf("category %q unexpectedly marked estimated (%q)", category.ID, category.Value.Quality)
+			}
 		}
-		if sum >= v.Used.Amount || !v.CategoriesEstimated || len(v.Categories) != 7 || v.Used.Amount+v.Remaining.Amount != v.Window.Amount || o.Buffer != nil {
-			t.Fatal("category estimates must stay below the reported total without changing the reserve")
+		if sum != v.Used.Amount || v.CategoriesEstimated || len(v.Categories) != 7 ||
+			o.Buffer == nil || !o.Buffer.Known || o.Buffer.Amount != usageContextBuffer ||
+			v.Used.Amount+v.Remaining.Amount+o.Buffer.Amount != v.Window.Amount {
+			t.Fatalf("context budget misaligned: sum=%g used=%g rem=%g buf=%+v win=%g est=%v",
+				sum, v.Used.Amount, v.Remaining.Amount, o.Buffer, v.Window.Amount, v.CategoriesEstimated)
 		}
 	}
 }
@@ -344,8 +350,8 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	tt := ui.NewTester(s.View, 1280, 1100)
 	d := &s.UsageMeters.Forms[6]
 	code := usageMeterSource(6, d, "zh-Hans")
-	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || !strings.Contains(code, "CategoriesEstimated: true") || !strings.Contains(code, `Quality: "≈"`) || strings.Contains(code, "Files:") || strings.Contains(code, "Buffer:") {
-		t.Fatal("panel snippet omitted provenance or retained unsupported metadata")
+	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || !strings.Contains(code, "Buffer: &buffer") || strings.Contains(code, "CategoriesEstimated") || strings.Contains(code, `Quality: "≈"`) || strings.Contains(code, "Files:") {
+		t.Fatal("panel snippet omitted provenance/buffer or retained estimate metadata")
 	}
 	contextPanelEvidence(t, tt, "context-native")
 	mustClick(t, tt, usageCopy("zh-Hans", "SwitchSnapshot"))
@@ -382,7 +388,7 @@ func contextPanelEvidence(t *testing.T, tt *ui.Tester, name string) {
 
 func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 	// ReadingRow-01 and ReadingRow-02 give wide English labels enough width to avoid truncation,
-	// keep narrow viewports and 390px phone preview compact, and match their copied source.
+	// keep narrow viewports compact, and match their copied source.
 	for _, tc := range []struct {
 		route    string
 		index    int
@@ -437,24 +443,6 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 			}
 			if narrowBounds.W > 96.5 {
 				t.Fatalf("%s: narrow 390px viewport kept wide label column: %+v", tc.route, narrowBounds)
-			}
-
-			// 390px phone preview inside a 1440px window must also use the narrow label column.
-			sPhone := New()
-			defer sPhone.Close()
-			sPhone.ComponentsOnly = true
-			sPhone.locale = "en"
-			sPhone.Browser.PhonePreview = true
-			sPhone.RestoreBrowserLocation("#components/" + tc.route)
-			ttPhone := ui.NewTester(sPhone.View, 1440, 900)
-			ttPhone.SetLocale("en")
-			ttPhone.Frame()
-			phoneBounds, ok := ttPhone.Find(label)
-			if !ok {
-				t.Fatalf("%s: missing label %q in 390px phone preview", tc.route, label)
-			}
-			if phoneBounds.W > 96.5 {
-				t.Fatalf("%s: 390px phone preview inside 1440px window used wide label column: %+v", tc.route, phoneBounds)
 			}
 		})
 	}

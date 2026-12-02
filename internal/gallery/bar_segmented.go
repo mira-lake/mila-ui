@@ -387,7 +387,7 @@ func renderBarSegmented(c *ui.Context, index int, d *barSegmentedDemo, compact b
 					if item.active {
 						val.FontWeight(500).TextColor(tok.Text.Secondary)
 					} else {
-						val.TextColor(tok.Text.Muted)
+						val.TextColor(tok.Text.Muted).Strikethrough()
 					}
 				})
 			}

@@ -10,19 +10,6 @@ import (
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	browserPhonePreviewWidth      float32 = 390
-	browserPhonePreviewBorder     float32 = 1
-	browserPhonePreviewBodyPad    float32 = 16
-	browserPhonePreviewInnerWidth float32 = browserPhonePreviewWidth - 2*browserPhonePreviewBorder - 2*browserPhonePreviewBodyPad
-	browserPhonePreviewMinWidth   float32 = 600
-	browserPhonePreviewDimension          = "390 DIP"
-)
-
-func (s *State) phonePreviewActive(width float32) bool {
-	return s.Browser.PhonePreview && !s.Browser.ModuleStageOnly && width >= browserPhonePreviewMinWidth
-}
-
 func (s *State) openBrowserPalette() {
 	if s.CommandPalettes.Form.Palette.Open {
 		return
@@ -36,14 +23,6 @@ func (s *State) browserPaletteButton(c *ui.Context) {
 	button.Button(c, galleryText(c.Locale(), "shellPaletteShort"), button.Options{
 		Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
 	}).Tooltip(galleryText(c.Locale(), "shellPaletteHint")).OnClick(s.openBrowserPalette)
-}
-
-func (s *State) browserPhonePreviewToggle(c *ui.Context) {
-	c.Key("browser-phone-preview")
-	button.ToggleButton(c, &s.Browser.PhonePreview, galleryText(c.Locale(), "shellPhonePreview"), button.Options{
-		Icon:  icons.MonitorSmartphone(),
-		Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
-	}).Tooltip(galleryText(c.Locale(), "shellPhonePreviewHint"))
 }
 
 // browserPalette mounts the global Command Palette lazily. When closed, zero
@@ -68,12 +47,11 @@ func (s *State) browserPalette(c *ui.Context) {
 	locale := c.Locale()
 	mode := uitheme.ModeOf(c.Theme())
 	if b.paletteItems == nil || b.paletteLocale != locale || b.paletteMode != mode ||
-		b.paletteHighContrast != s.HighContrast || b.palettePhonePreview != b.PhonePreview {
+		b.paletteHighContrast != s.HighContrast {
 		b.paletteItems = s.buildBrowserPaletteItems(locale, mode)
 		b.paletteLocale = locale
 		b.paletteMode = mode
 		b.paletteHighContrast = s.HighContrast
-		b.palettePhonePreview = b.PhonePreview
 	}
 	c.Key("browser-command-palette")
 	commandpalette.Palette(c, &b.Palette, b.paletteItems, commandpalette.Options{
@@ -144,14 +122,6 @@ func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceM
 			Meta:     mark(s.HighContrast),
 			Keywords: "contrast wcag a11y 高对比度 对比度",
 		},
-		commandpalette.Item{
-			ID:       "action:phone-preview",
-			Label:    galleryText(locale, "shellPhonePreview"),
-			Group:    actionsGroup,
-			Icon:     icons.MonitorSmartphone(),
-			Meta:     mark(s.Browser.PhonePreview),
-			Keywords: "mobile phone 390 narrow viewport 手机 窄屏 预览",
-		},
 	)
 	if s.setLocale != nil {
 		items = append(items, commandpalette.Item{
@@ -187,8 +157,6 @@ func (s *State) runBrowserPaletteCommand(id string) {
 		s.selectAppearance(uitheme.AppearanceBlack)
 	case "action:high-contrast":
 		s.setHighContrast(!s.HighContrast)
-	case "action:phone-preview":
-		s.Browser.PhonePreview = !s.Browser.PhonePreview
 	case "action:toggle-locale":
 		if s.setLocale != nil {
 			if strings.HasPrefix(s.locale, "en") {

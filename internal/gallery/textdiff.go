@@ -185,9 +185,18 @@ func (s *State) textDiffSections(i int) documentDetail {
 				ui.Column(c).FillWidth().MaxWidth(previewMax).Children(func() { renderTextDiff(c, d, false) })
 			},
 			Settings: func(c *ui.Context) {
-				ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {
-					textarea.TextArea(c.Key("before"), &d.Before, textarea.Options{Label: galleryText(c.Locale(), "textDiffOriginal"), MinLines: 2, MaxLines: 4})
-					textarea.TextArea(c.Key("after"), &d.After, textarea.Options{Label: galleryText(c.Locale(), "textDiffReplacement"), MinLines: 2, MaxLines: 4})
+				tok := theme.TokensOf(c)
+				origLabel := galleryText(c.Locale(), "textDiffOriginal")
+				revisedLabel := galleryText(c.Locale(), "textDiffRevised")
+				ui.Column(c).FillWidth().MaxWidth(760).Gap(theme.SpaceControl).Children(func() {
+					ui.Column(c).FillWidth().Gap(theme.SpaceMicro).Children(func() {
+						tok.Typography.Apply(ui.Text(c, origLabel), theme.TextCaption).FontWeight(500).TextColor(tok.Text.Secondary)
+						textarea.TextArea(c.Key("before"), &d.Before, textarea.Options{Label: origLabel, MinLines: 2, MaxLines: 4})
+					})
+					ui.Column(c).FillWidth().Gap(theme.SpaceMicro).Children(func() {
+						tok.Typography.Apply(ui.Text(c, revisedLabel), theme.TextCaption).FontWeight(500).TextColor(tok.Text.Secondary)
+						textarea.TextArea(c.Key("after"), &d.After, textarea.Options{Label: revisedLabel, MinLines: 2, MaxLines: 4})
+					})
 					button.Button(c.Key("compare"), galleryText(c.Locale(), "textDiffCompare"), button.Options{}).AlignSelf(ui.Start).OnClick(d.compare)
 				})
 			},

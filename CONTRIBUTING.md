@@ -139,7 +139,10 @@ push and leaves its log available. To check the committed batch explicitly
 before pushing, run `scripts/check.sh pre-push`. A single SDK suite can still
 be run directly with `scripts/check.sh official` or `scripts/check.sh enhanced`.
 
-For an interactive UI change, run `python3 scripts/publish-web.py` for a named
-task preview, or `python3 scripts/publish-web.py --build-only` for a local
-build. Open the exact `#components/<form-code>` route, exercise the changed
-interaction and report the version you checked.
+For an interactive UI change, prefer verifying locally with the native Gallery
+(`go build -tags e2e ./cmd/gallery` with native UI automation, or
+`go run ./cmd/gallery`), opening the exact `#components/<form-code>` route and
+exercising the changed interaction. When a shareable online Web preview is
+needed, run `python3 scripts/publish-web.py` for a named task preview or
+`python3 scripts/publish-web.py --build-only` for a local Web build, and report
+the version you checked.

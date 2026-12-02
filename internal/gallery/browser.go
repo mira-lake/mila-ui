@@ -81,14 +81,14 @@ type browserState struct {
 	unscopedFilter                                           *catalogProjection
 	LastFrameVisiblePreviews                                 int
 	LastFrameHiddenPreviews                                  int
-	PhonePreview                                             bool
+	searchHelpDismissed                                      bool
+	focusDocumentPending                                     bool
 	Palette                                                  commandpalette.State
 	paletteMounted                                           bool
 	paletteItems                                             []commandpalette.Item
 	paletteLocale                                            string
 	paletteMode                                              uitheme.AppearanceMode
 	paletteHighContrast                                      bool
-	palettePhonePreview                                      bool
 	paletteOpenFn                                            func()
 }
 
@@ -304,6 +304,7 @@ func (s *State) navigateBrowser(page int, group string, clearFilters bool) {
 		}
 		s.Page = page
 		s.Mode = ""
+		s.Browser.searchHelpDismissed = true
 	}
 	if group != "~" {
 		s.Category = group
@@ -327,6 +328,7 @@ func (s *State) browserNavigateModule(modKey string) {
 	}
 	s.Browser.Module = modKey
 	s.Mode = "module"
+	s.Browser.searchHelpDismissed = true
 	if !s.browserQueryIncludesTarget(modKey) {
 		s.Query = ""
 	}
@@ -584,9 +586,6 @@ func (s *State) browserView(c *ui.Context) {
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
 						}
 						ui.Box(c).Grow(1)
-						if !narrow {
-							s.browserPhonePreviewToggle(c)
-						}
 						if len(siblings) > 1 && siblingIdx >= 0 {
 							ui.Row(c.Key("sibling-pager")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
 								c.Key("sibling-prev")
@@ -658,6 +657,7 @@ func (s *State) browserView(c *ui.Context) {
 func (s *State) browserSearch(c *ui.Context) ui.Element {
 	c.Key("catalog-search")
 	changed := func() {
+		s.Browser.searchHelpDismissed = false
 		s.leaveCurrentView()
 		s.Mode = "catalog"
 		s.Browser.CatalogScroll.Y = 0
@@ -667,12 +667,13 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 	// Keep ordinary editor Escape semantics so the surrounding drawer can
 	// dismiss without clearing its query. The separate native button clears it.
 	services := c.Services()
+	help := galleryText(c.Locale(), "shellSearchHelp")
 	frame := input.StyleInput(c, ui.Row(c)).Grow(1).MaxWidth(420).Padding(0, 8, 0, 12).AlignItems(ui.Center)
 	frame.Children(func() {
 		c.Key("editor")
 		editor := ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(button.Medium.Height() - 2).
 			FontSize(uitheme.TokensOf(c).Typography.Body).FocusRing(false).Label(galleryText(c.Locale(), "shellSearchLabel")).
-			Tooltip(galleryText(c.Locale(), "shellSearchHelp")).
+			Description(help).
 			Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).OnPaste(func(text string) bool {
 			// The native editor may receive the clipboard after the result list was built.
 			if text != "" {
@@ -682,12 +683,19 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 		}).OnChange(changed).OnSubmit(func() {
 			if entry, ok := submittedCatalogEntry(s.Query); ok {
 				s.Category = ""
+				s.Browser.focusDocumentPending = true
 				s.browserNavigate(entry.Index, "~")
 			} else if modKey, ok := lookupBrowserModule(s.Query); ok {
 				s.Category = ""
+				s.Browser.focusDocumentPending = true
 				s.browserNavigateModule(modKey)
 			}
 		})
+		if !s.Browser.searchHelpDismissed {
+			editor.Tooltip(help)
+		} else if !editor.Focused() && !editor.Hovered() {
+			s.Browser.searchHelpDismissed = false
+		}
 		if s.Query != "" {
 			c.Key("clear")
 			button.IconButton(c, galleryText(c.Locale(), "shellClearSearch"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}).

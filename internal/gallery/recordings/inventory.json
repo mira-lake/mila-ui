@@ -154,7 +154,7 @@
     "tool": "exec_command",
     "summary": "ui/menu/item.go",
     "input": "head -12 ui/menu/item.go",
-    "output": "package menu\n\nimport (\n\t\"strings\"\n\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\t\"github.com/mira-lake/mila-ui/ui/icons\"\n\t\"github.com/mira-lake/mila-ui/ui/theme\"\n)\n\nconst menuItemGap float32 = 10\n",
+    "output": "package menu\n\nimport (\n\t\"strings\"\n\n\t\"github.com/egoist/mygo/ui\"\n\t\"github.com/mira-lake/mila-ui/ui/badge\"\n\t\"github.com/mira-lake/mila-ui/ui/icons\"\n\t\"github.com/mira-lake/mila-ui/ui/theme\"\n)\n\nconst menuItemGap float32 = 10",
     "status": "completed"
   },
   "callCommand": {

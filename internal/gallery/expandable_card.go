@@ -249,6 +249,23 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 func (s *State) expandableCardSections(index int) documentDetail {
 	d := &s.ExpandableCards.Forms[index]
 	d.init(index)
+	var settings func(*ui.Context)
+	if index == 1 || index == 2 || index == 5 || index == 6 || index == 7 {
+		settings = func(c *ui.Context) {
+			if index == 2 {
+				button.ToggleButton(c, &d.More, cardCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+			}
+			if index == 7 {
+				checkbox.Checkbox(c, &d.More, checkbox.Options{Label: cardCopy(c.Locale(), "StripMore")})
+			}
+			if index == 1 || index == 2 || index == 5 || index == 6 {
+				checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: cardCopy(c.Locale(), "Long")})
+			}
+			if (index == 5 || index == 6) && d.Version > 1 {
+				ui.Text(c, fmt.Sprintf(flatCardCopy(c.Locale(), "Revision"), d.Version-1)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			}
+		}
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
@@ -256,20 +273,7 @@ func (s *State) expandableCardSections(index int) documentDetail {
 			Preview: func(c *ui.Context, _ float32) {
 				renderExpandableCard(c, index, d)
 			},
-			Settings: func(c *ui.Context) {
-				if index == 2 {
-					button.ToggleButton(c, &d.More, cardCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
-				}
-				if index == 7 {
-					checkbox.Checkbox(c, &d.More, checkbox.Options{Label: cardCopy(c.Locale(), "StripMore")})
-				}
-				if index == 1 || index == 2 || index == 5 || index == 6 {
-					checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: cardCopy(c.Locale(), "Long")})
-				}
-				if (index == 5 || index == 6) && d.Version > 1 {
-					ui.Text(c, fmt.Sprintf(flatCardCopy(c.Locale(), "Revision"), d.Version-1)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				}
-			},
+			Settings: settings,
 		}},
 		Code: expandableCardSource(index, d, s.locale),
 	}

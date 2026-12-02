@@ -61,6 +61,8 @@ func renderDescriptions(c *ui.Context, index int) {
 	switch index {
 	case 0:
 		maxWidth = 176
+	case 1:
+		maxWidth = 360
 	case 4:
 		maxWidth = 460
 	case 5:

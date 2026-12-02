@@ -80,11 +80,9 @@ goes to active input or overlay interactions first. In `Composer-07` the
 conversation also shares its pending queue, WorkingBar state and transcript
 with the detail example.
 
-Desktop detail pages also provide a **390px Phone** toggle that constrains
-example previews inside a centered 390 DIP frame without resizing the browser
-window, and a lazy **Command Palette** (`⌘K` / `Ctrl+K`) built on
-`ui/commandpalette` for direct jumps across all forms and quick appearance,
-high-contrast, phone-preview, and language switches. Closed palettes allocate
+Desktop detail pages also provide a lazy **Command Palette** (`⌘K` / `Ctrl+K`)
+built on `ui/commandpalette` for direct jumps across all forms and quick
+appearance, high-contrast, and language switches. Closed palettes allocate
 no items and mount no overlay nodes. On `CommandPalette-01`, the shell yields
 `⌘K` / `Ctrl+K` to the specimen.
 

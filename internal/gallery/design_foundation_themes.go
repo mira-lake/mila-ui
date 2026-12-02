@@ -179,11 +179,7 @@ func (s *State) foundationThemeTryOnSection() documentReadingSection {
 			}
 			available := width
 			if !s.Browser.ModuleStageOnly {
-				if w, _ := c.Size(); s.phonePreviewActive(w) {
-					available = min(width, browserPhonePreviewInnerWidth)
-				} else {
-					available = max(float32(0), width-2*inset)
-				}
+				available = max(float32(0), width-2*inset)
 			}
 			owner := ui.Column(c).FillWidth().MinWidth(0)
 			st := s.designFoundationDemo().ensureTryOn()

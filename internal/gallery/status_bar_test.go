@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"image"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,16 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 	if !strings.Contains(statusBarUsageCode(&s.StatusBars.Form), "status.Bar(") {
 		t.Fatal("missing status.Bar call in usage code")
 	}
+	if !slices.Contains(tt.Texts(), "91.1% uptime") || slices.Contains(tt.Texts(), "91.1%") {
+		t.Fatalf("English StatusBar-01 badge must label uptime explicitly, got texts=%v", tt.Texts())
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !slices.Contains(tt.Texts(), "可用率 91.1%") || slices.Contains(tt.Texts(), "91.1%") {
+		t.Fatalf("Chinese StatusBar-01 badge must label uptime explicitly, got texts=%v", tt.Texts())
+	}
+	tt.SetLocale("en")
+	tt.Frame()
 
 	// Simulate live incident button updates segments in place.
 	mustClick(t, tt, statusBarCopy("en", "BtnIncident"))

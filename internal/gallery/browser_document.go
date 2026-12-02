@@ -77,7 +77,6 @@ type documentState struct {
 	Pending                  string
 	Active                   string
 	LastY, Width             float32
-	lastPhoneFramed          bool
 	moduleHeader             ui.Handle
 	moduleSections           []moduleSectionState
 	moduleLocale, moduleFont string
@@ -100,11 +99,6 @@ type documentCodeCacheKey struct {
 
 // documentStageProbe is a test-only hook for automated preview centering verification.
 var documentStageProbe func(id string, r ui.Rect)
-
-// documentCatalogEntry breaks the static init cycle between catalogEntries and document stages.
-var documentCatalogEntry func(int) CatalogEntry
-
-func init() { documentCatalogEntry = catalogEntry }
 
 type documentExampleOptions struct {
 	ID, Label, Code             string
@@ -374,12 +368,12 @@ func (s *State) moduleSections(modKey string) []moduleOverviewSection {
 	return sections
 }
 
-func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float32, phoneFramed bool, outline []documentOutlineItem) {
+func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float32, outline []documentOutlineItem) {
 	if len(outline) == 0 {
 		return
 	}
-	// Read committed geometry, then schedule one settling frame after scrolling,
-	// resizing, or toggling phone framing. No paint callback mutates state.
+	// Read committed geometry, then schedule one settling frame after scrolling
+	// or resizing. No paint callback mutates state.
 	viewport := d.Scroll.Bounds(c)
 	active := outline[0].ID
 	for _, item := range outline {
@@ -392,25 +386,10 @@ func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float
 		active = outline[len(outline)-1].ID
 	}
 	d.Active = active
-	if d.LastY != d.Scroll.Y || d.Width != width || d.lastPhoneFramed != phoneFramed {
-		d.LastY, d.Width, d.lastPhoneFramed = d.Scroll.Y, width, phoneFramed
+	if d.LastY != d.Scroll.Y || d.Width != width {
+		d.LastY, d.Width = d.Scroll.Y, width
 		c.After(0)
 	}
-}
-
-func stylePhonePreviewFrame(c *ui.Context, frame ui.Element) ui.Element {
-	tok := theme.TokensOf(c)
-	return frame.Width(browserPhonePreviewWidth).MaxWidthPercent(100).
-		Background(tok.Surface.Canvas).Border(browserPhonePreviewBorder, tok.Border.Base).Radius(tok.Radius.Panel).Clip()
-}
-
-func renderPhonePreviewHeader(c *ui.Context, key string) {
-	tok := theme.TokensOf(c)
-	ui.Row(c.Key(key)).FillWidth().Padding(6, 12).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-		ui.Text(c, browserPhonePreviewDimension).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Tertiary)
-		ui.Text(c, galleryText(c.Locale(), "shellPhonePreview")).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Tertiary)
-	})
 }
 
 func documentBreadcrumbButton(c *ui.Context, label string, onClick func()) {
@@ -452,10 +431,13 @@ func (s *State) browserDocument(c *ui.Context, width float32, detail documentDet
 	tok := theme.TokensOf(c)
 	entry := catalogEntry(s.Page)
 	outerWidth, contentWidth, pad := browserDocumentLayout(width, entry.Measure)
-	phone := s.phonePreviewActive(width)
-	frameSections := phone && entry.customPhoneFrame
 	c.Key("document-scroll")
-	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&d.Scroll).Children(func() {
+	docScroll := ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TabStop(false).FocusRing(false).TrackScroll(&d.Scroll)
+	if s.Browser.focusDocumentPending && s.Mode == "" {
+		docScroll.Focus(ui.FocusOptions{PreventScroll: true})
+		s.Browser.focusDocumentPending = false
+	}
+	docScroll.Children(func() {
 		if isReading {
 			s.Browser.deferringCode = true
 			s.Browser.deferredCode = s.Browser.deferredCode[:0]
@@ -477,87 +459,63 @@ func (s *State) browserDocument(c *ui.Context, width float32, detail documentDet
 					ui.Text(c, displayName(c.Locale(), entry)).FontSize(titleSize).FontWeight(600)
 				})
 			}
-			// Keep identical keyed ancestry above sections so ui.Local state survives toggling 390px phone preview.
-			stage := ui.Column(c.Key("document-sections-stage")).FillWidth().AlignItems(ui.Center)
-			stage.Children(func() {
-				frame := ui.Column(c.Key("document-sections-frame")).MinWidth(0)
-				if frameSections {
-					stylePhonePreviewFrame(c, frame)
-				} else {
-					frame.FillWidth()
-				}
-				frame.Children(func() {
-					if frameSections {
-						renderPhonePreviewHeader(c, "document-phone-header")
-					}
-					body := ui.Column(c.Key("document-sections-body")).FillWidth().MinWidth(0).Gap(36)
-					if frameSections {
-						body.Padding(browserPhonePreviewBodyPad)
-					}
-					body.Children(func() {
-						sectionWidth := contentWidth
-						if frameSections {
-							sectionWidth = min(sectionWidth, browserPhonePreviewInnerWidth)
-						} else if phone {
-							sectionWidth = min(sectionWidth, browserPhonePreviewWidth)
-						}
-						if isReading {
-							for _, section := range reading {
-								c.Key(section.ID)
-								container := ui.Column(c).FillWidth().Gap(16)
-								container.Children(func() {
-									heading := container
-									if !section.HeadingInBody {
-										heading = ui.Text(c.Key("heading"), section.Title).FontSize(16).FontWeight(600).TextColor(tok.Text.Secondary).Role(ui.RoleHeading)
-									}
-									heading.Bind(d.heading(section.ID))
-									if d.Pending == section.ID {
-										heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-										d.Pending = ""
-									}
-									if documentStageProbe != nil {
-										secBox := ui.Column(c.Key("sec-probe")).FillWidth()
-										h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
-										secBox.Bind(h)
-										secBox.Children(func() { section.Body(c, sectionWidth) })
-										if r := h.Bounds(c); r.W > 0 && r.H > 0 {
-											documentStageProbe("section:"+section.ID, r)
-										}
-									} else {
-										section.Body(c, sectionWidth)
-									}
-								})
+			ui.Column(c.Key("document-sections-body")).FillWidth().MinWidth(0).Gap(36).Children(func() {
+				sectionWidth := contentWidth
+				if isReading {
+					for _, section := range reading {
+						c.Key(section.ID)
+						container := ui.Column(c).FillWidth().Gap(16)
+						container.Children(func() {
+							heading := container
+							if !section.HeadingInBody {
+								heading = ui.Text(c.Key("heading"), section.Title).FontSize(16).FontWeight(600).TextColor(tok.Text.Secondary).Role(ui.RoleHeading)
 							}
-							return
+							heading.Bind(d.heading(section.ID))
+							if d.Pending == section.ID {
+								heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+								d.Pending = ""
+							}
+							if documentStageProbe != nil {
+								secBox := ui.Column(c.Key("sec-probe")).FillWidth()
+								h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
+								secBox.Bind(h)
+								secBox.Children(func() { section.Body(c, sectionWidth) })
+								if r := h.Bounds(c); r.W > 0 && r.H > 0 {
+									documentStageProbe("section:"+section.ID, r)
+								}
+							} else {
+								section.Body(c, sectionWidth)
+							}
+						})
+					}
+					return
+				}
+				for _, st := range detail.Stages {
+					c.Key(st.ID)
+					container := ui.Column(c).FillWidth().Gap(16)
+					container.Children(func() {
+						heading := container
+						if !st.HeadingInBody {
+							heading = ui.Text(c.Key("heading"), st.Title).FontSize(16).FontWeight(600).TextColor(tok.Text.Secondary).Role(ui.RoleHeading)
 						}
-						for _, st := range detail.Stages {
-							c.Key(st.ID)
-							container := ui.Column(c).FillWidth().Gap(16)
-							container.Children(func() {
-								heading := container
-								if !st.HeadingInBody {
-									heading = ui.Text(c.Key("heading"), st.Title).FontSize(16).FontWeight(600).TextColor(tok.Text.Secondary).Role(ui.RoleHeading)
-								}
-								heading.Bind(d.heading(st.ID))
-								if d.Pending == st.ID {
-									heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-									d.Pending = ""
-								}
-								if documentStageProbe != nil {
-									secBox := ui.Column(c.Key("sec-probe")).FillWidth()
-									h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
-									secBox.Bind(h)
-									secBox.Children(func() { s.renderDocumentStage(c, st, sectionWidth) })
-									if r := h.Bounds(c); r.W > 0 && r.H > 0 {
-										documentStageProbe("section:"+st.ID, r)
-									}
-								} else {
-									s.renderDocumentStage(c, st, sectionWidth)
-								}
-							})
+						heading.Bind(d.heading(st.ID))
+						if d.Pending == st.ID {
+							heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+							d.Pending = ""
+						}
+						if documentStageProbe != nil {
+							secBox := ui.Column(c.Key("sec-probe")).FillWidth()
+							h := ui.Local(secBox, "sec-h", func() ui.Handle { return ui.Handle{} })
+							secBox.Bind(h)
+							secBox.Children(func() { s.renderDocumentStage(c, st, sectionWidth) })
+							if r := h.Bounds(c); r.W > 0 && r.H > 0 {
+								documentStageProbe("section:"+st.ID, r)
+							}
+						} else {
+							s.renderDocumentStage(c, st, sectionWidth)
 						}
 					})
-				})
+				}
 			})
 			if isReading {
 				s.renderReadingFooter(c, entry)
@@ -566,7 +524,7 @@ func (s *State) browserDocument(c *ui.Context, width float32, detail documentDet
 			}
 		})
 	})
-	s.trackDocumentScroll(c, d, width, frameSections, outline)
+	s.trackDocumentScroll(c, d, width, outline)
 }
 
 func (s *State) renderDocumentDetail(c *ui.Context, detail documentDetail, width float32) {
@@ -652,7 +610,12 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	}
 	windowTop, windowBottom := scrollY-overscan, scrollY+viewportHeight+overscan
 
-	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&d.Scroll).Children(func() {
+	modScroll := ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center).TabStop(false).FocusRing(false).TrackScroll(&d.Scroll)
+	if s.Browser.focusDocumentPending && s.Mode == "module" {
+		modScroll.Focus(ui.FocusOptions{PreventScroll: true})
+		s.Browser.focusDocumentPending = false
+	}
+	modScroll.Children(func() {
 		ui.Column(c).Width(outerWidth).Padding(topPad, pad, 64, pad).Gap(gap).Children(func() {
 			modTitleSize := float32(30)
 			if width < 720 {
@@ -1254,7 +1217,6 @@ func (s *State) renderDocumentStage(c *ui.Context, st documentStage, width float
 		}
 		c.Key("preview")
 		w, _ := c.Size()
-		phone := s.phonePreviewActive(w) && !documentCatalogEntry(s.activeDocPage()).customPhoneFrame
 		stageBox := ui.Column(c).FillWidth().AlignItems(ui.Center).Justify(ui.Center)
 		if documentStageProbe != nil {
 			h := ui.Local(stageBox, "stage-probe", func() ui.Handle { return ui.Handle{} })
@@ -1263,33 +1225,13 @@ func (s *State) renderDocumentStage(c *ui.Context, st documentStage, width float
 				documentStageProbe(st.ID, r)
 			}
 		}
-		if phone {
-			stageBox.Padding(24, inset)
-		} else if w >= 600 {
+		if w >= 600 {
 			stageBox.Padding(36, inset).MinHeight(180)
 		} else {
 			stageBox.Padding(20, inset)
 		}
 		stageBox.Children(func() {
-			// Keep identical keyed ancestry above st.Preview in both modes so ui.Local specimen state survives toggling.
-			frame := ui.Column(c.Key("preview-frame")).MinWidth(0)
-			if phone {
-				stylePhonePreviewFrame(c, frame)
-			} else {
-				frame.FillWidth().AlignItems(ui.Center)
-			}
-			frame.Children(func() {
-				if phone {
-					renderPhonePreviewHeader(c, "phone-header")
-				}
-				body := ui.Column(c.Key("preview-body")).FillWidth().MinWidth(0)
-				if phone {
-					body.Padding(browserPhonePreviewBodyPad)
-				} else {
-					body.AlignItems(ui.Center)
-				}
-				body.Children(func() { st.Preview(c, width) })
-			})
+			ui.Column(c.Key("preview-body")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { st.Preview(c, width) })
 		})
 		s.renderStageControls(c, st.Settings, st.Feedback)
 	})

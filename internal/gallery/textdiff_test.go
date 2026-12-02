@@ -126,3 +126,36 @@ func TestTextDiffToolbarSingleRowAtStandardWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestTextDiffSettingsVisibleInputLabels(t *testing.T) {
+	for _, tc := range []struct {
+		locale, orig, revised string
+	}{
+		{"zh-Hans", "原文", "新文"},
+		{"en", "Original", "Revised"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/TextDiff-05")
+			tt := ui.NewTester(s.View, 1440, 1200)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			origLabel, okOrig := tt.Find(tc.orig)
+			revLabel, okRev := tt.Find(tc.revised)
+			if !okOrig || !okRev {
+				t.Fatalf("missing visible labels (%q=%v, %q=%v) in TextDiff-05 settings", tc.orig, okOrig, tc.revised, okRev)
+			}
+			if origLabel.Y >= revLabel.Y {
+				t.Fatalf("expected original label above revised label: orig=%+v revised=%+v", origLabel, revLabel)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTextField, tc.orig); !ok {
+				t.Fatalf("missing text field labeled %q", tc.orig)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTextField, tc.revised); !ok {
+				t.Fatalf("missing text field labeled %q", tc.revised)
+			}
+		})
+	}
+}

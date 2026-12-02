@@ -3098,6 +3098,15 @@
   "@sliderUsage": {
     "description": "Horizontal slider gallery form, interaction or host label; no service integration."
   },
+  "@statusBarDemoUptimeBadge": {
+    "description": "StatusBar-01 host uptime badge text labeling the operational percentage explicitly.",
+    "placeholders": {
+      "pct": {
+        "example": "91.1%",
+        "type": "String"
+      }
+    }
+  },
   "@stepAdvance": {
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
   },
@@ -8503,6 +8512,7 @@
   "pieChartLabel": "模型用量组成 · 演示数据",
   "pieClear": "全部分类",
   "pieDetails": "分类明细",
+  "pieHideReadout": "隐藏环下读数",
   "pieKeys": "悬停读数；Tab 后用方向键、Home／End，Esc 清除。",
   "pieLinkKeys": "悬停或方向键只读数；点击／Enter 选择分类，再次选择或点全部分类恢复。",
   "pieMissingValue": "缺测",
@@ -9428,8 +9438,6 @@
   "shellPaletteShort": "⌘K",
   "shellPaletteSwitchLanguage": "切换语言（简体中文 / English）",
   "shellPaletteTitle": "命令面板",
-  "shellPhonePreview": "390px 窄屏",
-  "shellPhonePreviewHint": "在 390 DIP 手机宽度框架中预览示例",
   "shellSearchHelp": "输入组件编号后，按回车打开。",
   "shellSearchLabel": "搜索名称或用途",
   "shellSearchPlaceholder": "搜索名称、用途或编号",
@@ -9619,6 +9627,7 @@
   "statusBarDemoStyleBlockLabel": "可选 · 紧凑方块（BarStyleBlock）",
   "statusBarDemoStyleCompareHeading": "条形形态对照（纤细竖条 vs 紧凑方块）",
   "statusBarDemoStyleStripLabel": "默认 · 纤细竖条（BarStyleStrip）",
+  "statusBarDemoUptimeBadge": "可用率 {pct}",
   "stepAdvance": "模拟完成并推进",
   "stepContract": "只读步骤不占焦点；可点步骤用 Tab 与 Enter/Space 跳转并跳过禁用项。进行中显示弧光旋转（减弱动效时放慢），横向自动滚动、纵向自动换行。",
   "stepContractTitle": "交互约定",
@@ -9966,6 +9975,7 @@
   "textDiffLargeBefore": "甲",
   "textDiffOriginal": "原文",
   "textDiffReplacement": "新文",
+  "textDiffRevised": "新文",
   "textDiffSample0After": "新版仪表盘已经就绪，我们计划下周先向少量用户开放。",
   "textDiffSample0Before": "新版仪表盘已经准备好了，我们计划明天向全部用户开放。",
   "textDiffSample1After": "我们下周上线。Hello worlds! café 👩‍👩‍👧‍👦 🇬🇧 👍🏻",

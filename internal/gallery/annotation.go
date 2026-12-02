@@ -69,7 +69,8 @@ func (d *annotationDemo) reset() {
 	rangeFor := func(id string, from, to int) annotation.Range {
 		return annotation.Range{Start: annotation.Position{Paragraph: id, Offset: from}, End: annotation.Position{Paragraph: id, Offset: to}}
 	}
-	opening := utf8.RuneCountInString(text("annotationDemoOpening"))
+	openingText := text("annotationDemoOpening")
+	opening := utf8.RuneCountInString(openingText)
 	if d.Index == 1 {
 		_ = d.Notes.Select(d.Document, rangeFor("opening", 0, opening))
 		return
@@ -81,11 +82,25 @@ func (d *annotationDemo) reset() {
 			_, _ = d.Notes.Add(rangeFor("opening", 0, opening), text("annotationCommentChange"))
 		}
 		if d.Index == 4 {
-			_, _ = d.Notes.Add(rangeFor("opening", max(1, opening/2), opening), text("annotationCommentKeep"))
+			_, _ = d.Notes.Add(rangeFor("opening", annotationOverlapStart(openingText), opening), text("annotationCommentKeep"))
 		} else {
 			_, _ = d.Notes.Add(rangeFor("closing", 0, utf8.RuneCountInString(text("annotationDemoClosing"))), text("annotationCommentKeep"))
 		}
 	}
+}
+
+func annotationOverlapStart(s string) int {
+	for _, anchor := range []string{"逐步", "gradually"} {
+		if idx := strings.Index(s, anchor); idx > 0 {
+			return utf8.RuneCountInString(s[:idx])
+		}
+	}
+	runes := []rune(s)
+	start := max(1, len(runes)/2)
+	for start < len(runes) && runes[start] == ' ' {
+		start++
+	}
+	return min(start, max(1, len(runes)-1))
 }
 
 func renderAnnotation(c *ui.Context, d *annotationDemo, preview bool) {

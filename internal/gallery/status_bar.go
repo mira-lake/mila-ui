@@ -133,6 +133,7 @@ func statusBarUsageCode(d *statusBarDemo) string {
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one status.BarInspection per window or group to share legend spotlighting.\n")
+		b.WriteString("// Label host uptime badges explicitly (e.g. \"91.1% uptime\") using status.CountBarSegments.\n")
 		b.WriteString("status.Bar(c.Key(\"api-history\"), status.BarOptions{\n")
 		b.WriteString("    Label:      \"API Gateway\",\n")
 		b.WriteString("    Segments:   segments,\n")
@@ -201,7 +202,8 @@ func renderStatusBarShowcase(c *ui.Context, d *statusBarDemo) {
 				Gap(theme.SpaceInline).AlignItems(ui.Center).
 				Background(badgeTone.Surface).Border(theme.BorderWidthBase, badgeTone.Border).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(badgeTone.Mark).Shrink(0).AccessHidden(true)
-				ui.Text(c, fmt.Sprintf("%.1f%%", uptimePct)).FontSize(tok.Typography.Caption).FontWeight(600).FontFeatures("tnum").TextColor(badgeTone.Text).NoWrap()
+				uptimeText := galleryText(locale, "statusBarDemoUptimeBadge", map[string]any{"pct": fmt.Sprintf("%.1f%%", uptimePct)})
+				ui.Text(c, uptimeText).FontSize(tok.Typography.Caption).FontWeight(600).FontFeatures("tnum").TextColor(badgeTone.Text).NoWrap()
 			})
 		})
 

@@ -24,19 +24,19 @@ type pieDemoKey struct {
 	Missing, Zero, Reversed bool
 }
 type pieCodeKey struct {
-	Data              pieDemoKey
-	Index, Mode       int
-	Reduced, Disabled bool
+	Data                           pieDemoKey
+	Index, Mode                    int
+	HideReadout, Reduced, Disabled bool
 }
 type pieChartDemo struct {
-	Chart, Empty                               chart.PieChartState
-	Missing, Zero, Reversed, Reduced, Disabled bool
-	Mode, Update                               int
-	SelectedID                                 string
-	initialized                                bool
-	fixtureKey                                 pieDemoKey
-	snapshot                                   chart.PieChartSnapshot
-	code                                       exampleCodeCache[pieCodeKey]
+	Chart, Empty                                            chart.PieChartState
+	Missing, Zero, Reversed, HideReadout, Reduced, Disabled bool
+	Mode, Update                                            int
+	SelectedID                                              string
+	initialized                                             bool
+	fixtureKey                                              pieDemoKey
+	snapshot                                                chart.PieChartSnapshot
+	code                                                    exampleCodeCache[pieCodeKey]
 }
 type pieChartFamily struct{ Forms, Modules, Previews [4]pieChartDemo }
 
@@ -71,7 +71,7 @@ func (d *pieChartDemo) prepare(language string) {
 	}
 }
 func (d *pieChartDemo) options(index int, language string) chart.PieChartOptions {
-	o := chart.PieChartOptions{Label: pieCopy(language, "ChartLabel"), Description: pieCopy(language, "Keys"), Unit: "kToken", Height: 260, Donut: index > 0, ShowTotal: index >= 2, CenterLabel: pieCopy(language, "VisibleTotal"), Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
+	o := chart.PieChartOptions{Label: pieCopy(language, "ChartLabel"), Description: pieCopy(language, "Keys"), Unit: "kToken", Height: 260, Donut: index > 0, ShowTotal: index >= 2, CenterLabel: pieCopy(language, "VisibleTotal"), HideReadout: index == 2 && d.HideReadout, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
 	if d.Mode == 1 {
 		o.Loading = true
 	}
@@ -127,7 +127,7 @@ func renderPieChart(c *ui.Context, index int, d *pieChartDemo, compact bool) {
 	}
 }
 func (d *pieChartDemo) source(index int, language string) string {
-	key := pieCodeKey{pieDemoKey{language, d.Update, d.Missing, d.Zero, d.Reversed}, index, d.Mode, d.Reduced, d.Disabled}
+	key := pieCodeKey{pieDemoKey{language, d.Update, d.Missing, d.Zero, d.Reversed}, index, d.Mode, index == 2 && d.HideReadout, d.Reduced, d.Disabled}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one PieChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View.\nsnapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{\n")
@@ -145,7 +145,11 @@ func (d *pieChartDemo) source(index int, language string) string {
 		if index == 3 {
 			description = pieCopy(language, "LinkKeys")
 		}
-		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: \"kToken\", Height: 260,\n    Donut: %t, ShowTotal: %t, CenterLabel: %q,\n    Disabled: %t, ReduceMotion: %t, Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", pieCopy(language, "ChartLabel"), description, index > 0, index >= 2, pieCopy(language, "VisibleTotal"), d.Disabled, d.Reduced, d.Mode == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode == 2])
+		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: \"kToken\", Height: 260,\n    Donut: %t, ShowTotal: %t, CenterLabel: %q,\n", pieCopy(language, "ChartLabel"), description, index > 0, index >= 2, pieCopy(language, "VisibleTotal"))
+		if index == 2 {
+			fmt.Fprintf(&b, "    HideReadout: %t,\n", d.HideReadout)
+		}
+		fmt.Fprintf(&b, "    Disabled: %t, ReduceMotion: %t, Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", d.Disabled, d.Reduced, d.Mode == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode == 2])
 		if index == 3 {
 			b.WriteString("    SelectedID: model.SelectedID,\n    OnActivate: func(id string) {\n        if model.SelectedID == id { model.SelectedID = \"\" } else { model.SelectedID = id }\n    },\n")
 		}
@@ -171,6 +175,9 @@ func (s *State) pieChartSections(index int) documentDetail {
 			Settings: func(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
+						if index == 2 {
+							checkbox.Checkbox(c, &d.HideReadout, checkbox.Options{Label: pieCopy(c.Locale(), "HideReadout")})
+						}
 						checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: lineCopy(c.Locale(), "Missing")})
 						checkbox.Checkbox(c, &d.Zero, checkbox.Options{Label: areaCopy(c.Locale(), "Zero")})
 						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: barCopy(c.Locale(), "Reverse")})

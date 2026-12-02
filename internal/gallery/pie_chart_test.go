@@ -114,3 +114,40 @@ func TestPieChartSourceMatchesConfiguration(t *testing.T) {
 		}
 	}
 }
+
+func TestPieChart03HideReadoutToggle(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/PieChart-03")
+			tt := ui.NewTesterWith(s.View, 1280, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			d := &s.PieCharts.Forms[2]
+			if d.HideReadout {
+				t.Fatal("PieChart-03 HideReadout should default to false")
+			}
+			if !tt.HasText("100 kToken") {
+				t.Fatalf("PieChart-03 bottom readout missing by default: %v", tt.Texts())
+			}
+			if !strings.Contains(d.source(2, locale), "HideReadout: false") {
+				t.Fatalf("PieChart-03 default source missing HideReadout: false:\n%s", d.source(2, locale))
+			}
+
+			mustClick(t, tt, pieCopy(locale, "HideReadout"))
+			tt.Frame()
+			if !d.HideReadout {
+				t.Fatal("clicking HideReadout checkbox did not set d.HideReadout=true")
+			}
+			if tt.HasText("100 kToken") {
+				t.Fatalf("PieChart-03 still rendered bottom readout after enabling HideReadout: %v", tt.Texts())
+			}
+			if !strings.Contains(d.source(2, locale), "HideReadout: true") {
+				t.Fatalf("PieChart-03 source did not update to HideReadout: true:\n%s", d.source(2, locale))
+			}
+		})
+	}
+}

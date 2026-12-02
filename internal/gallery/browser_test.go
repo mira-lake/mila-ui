@@ -499,3 +499,44 @@ func TestBrowserModuleIconLookupAndCatalogRowHeightsReuse(t *testing.T) {
 		t.Fatalf("layoutChanged replaced CatalogRowHeights map (%#x -> %#x) instead of clearing in place", beforePtr, afterPtr)
 	}
 }
+
+func TestBrowserSearchSubmitDismissesHelpTooltip(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components")
+			tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			searchLabel := galleryText(locale, "shellSearchLabel")
+			helpText := galleryText(locale, "shellSearchHelp")
+
+			// Focus search box via click, type a component code, and press Enter.
+			mustClick(t, tt, searchLabel)
+			tt.Type("Badge-05")
+			tt.Key(0, ui.KeyEnter)
+			tt.Advance(time.Second)
+
+			if s.Mode != "" || s.BrowserLocation() != "#components/Badge-05?q=Badge-05" {
+				t.Fatalf("Enter did not navigate to Badge-05: mode=%q loc=%q", s.Mode, s.BrowserLocation())
+			}
+			if tt.HasText(helpText) {
+				t.Fatalf("search help tooltip %q stayed visible after Enter navigation", helpText)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTooltip, helpText); ok {
+				t.Fatalf("search help tooltip role remained mounted after Enter navigation")
+			}
+			if field, ok := tt.AccessByRole(ui.RoleTextField, searchLabel); ok && field.Focused {
+				t.Fatalf("search field retained focus after Enter navigation")
+			}
+
+			// Verify back button is visible and clickable without tooltip obstruction.
+			if _, ok := tt.AccessByRole(ui.RoleButton, galleryText(locale, "shellBack")); !ok {
+				t.Fatalf("missing back button after Enter navigation")
+			}
+		})
+	}
+}

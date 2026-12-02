@@ -40,7 +40,7 @@ func (d *gaugeDemo) ensure(index int) {
 			d.Value = 72
 		}
 		if index == 2 {
-			d.Value = 40
+			d.Value = 36
 		}
 		if index == 4 {
 			d.Value = 0
@@ -59,7 +59,7 @@ func gaugeOptions(index int, d *gaugeDemo, language string) gauge.Options {
 		o.Label = gaugeCopy(language, "Temperature")
 		o.Min = -20
 		o.Max = 120
-		o.Value = -20 + d.Value*1.4
+		o.Value = d.Value
 		o.Unit = "°C"
 		o.Detail = gaugeCopy(language, "RangeDetail")
 	case 3:
@@ -121,12 +121,20 @@ func (s *State) gaugeSections(index int) documentDetail {
 				renderGauge(c, index, d)
 			},
 			Settings: func(c *ui.Context) {
+				minVal, maxVal := 0.0, 100.0
+				presets := []float64{0, 67, 85, 100}
+				unit := "%"
+				if index == 2 {
+					minVal, maxVal = -20, 120
+					presets = []float64{-20, 36, 99, 120}
+					unit = "°C"
+				}
 				ui.Column(c).FillWidth().MaxWidth(420).Gap(theme.SpaceControl).Children(func() {
-					slider.Slider(c, &d.Value, 0, 100, slider.Options{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
+					slider.Slider(c, &d.Value, minVal, maxVal, slider.Options{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
 					ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-						for _, v := range []float64{0, 67, 85, 100} {
-							c.Key(int(v))
-							button.Button(c, fmt.Sprintf("%.0f%%", v), button.Options{}).OnClick(func() { d.Value = v })
+						for i, v := range presets {
+							c.Key(fmt.Sprintf("preset-%d", i))
+							button.Button(c, fmt.Sprintf("%.0f%s", v, unit), button.Options{}).OnClick(func() { d.Value = v })
 						}
 						button.Button(c, gaugeCopy(c.Locale(), "Replay"), button.Options{}).OnClick(func() { d.Replay++ })
 					})

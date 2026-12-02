@@ -93,6 +93,24 @@ func TestGroupedDescriptionsPreviewCentersPaintedContentInBothLanguages(t *testi
 	}
 }
 
+func TestDescriptions02CompactWidthIsBounded(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Descriptions-02")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	list, ok := tt.AccessByRole(ui.RoleList, descCopy("zh-Hans", "Readings"))
+	if !ok {
+		t.Fatal("missing Descriptions-02 compact readings list")
+	}
+	if list.Bounds.W <= 0 || list.Bounds.W > 361 {
+		t.Fatalf("Descriptions-02 compact list width = %.1f, want <= 360", list.Bounds.W)
+	}
+}
+
 func TestWorkingDescriptionsDetailEvidence(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		for _, dark := range []bool{false, true} {

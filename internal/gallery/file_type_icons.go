@@ -48,7 +48,7 @@ func fileTypeCatalogEntry() CatalogEntry {
 		NavigationGroup: "专业组件", NavigationModule: "文件树", Category: "导航与组织",
 		Topic:      "file-tree",
 		Guide:      "file-tree",
-		sourceFile: "file_type_icons.go", Measure: MeasureReading, LivePreview: true, customPhoneFrame: true, frame: scrollFrame,
+		sourceFile: "file_type_icons.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, _ demoSize) { renderFileTypeIconsWithDemo(c, s.fileTypeIconsDemo()) },
 		sections: func(s *State) documentDetail {
 			return documentDetail{

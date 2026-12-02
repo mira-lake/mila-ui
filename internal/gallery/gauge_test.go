@@ -143,3 +143,29 @@ func TestGaugeCompactIntegerFormatAndContract(t *testing.T) {
 		t.Fatal("Gauge-01 contract still claims a mandatory threshold indicator")
 	}
 }
+
+func TestGauge03CustomRangeTemperaturePresets(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Gauge-03")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	tt.Advance(time.Second)
+
+	for _, want := range []string{"-20°C", "36°C", "99°C", "120°C"} {
+		if _, ok := tt.AccessByRole(ui.RoleButton, want); !ok {
+			t.Fatalf("Gauge-03 missing temperature preset button %q", want)
+		}
+	}
+	for _, unexpected := range []string{"0%", "67%", "85%", "100%"} {
+		if _, ok := tt.AccessByRole(ui.RoleButton, unexpected); ok {
+			t.Fatalf("Gauge-03 unexpectedly rendered percentage preset button %q", unexpected)
+		}
+	}
+	mustClick(t, tt, "99°C")
+	tt.Advance(time.Second)
+	fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("zh-Hans", "Temperature"))
+	if !ok || fact.Now != 99 || fact.Value != "99°C" {
+		t.Fatalf("Gauge-03 reading after clicking 99°C = %+v (ok=%t), want 99°C", fact, ok)
+	}
+}

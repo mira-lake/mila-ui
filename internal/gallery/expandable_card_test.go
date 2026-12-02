@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,22 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 	mustClick(t, tt, cardCopy("zh-Hans", "Advance"))
 	if !s.ExpandableCards.Forms[2].More || s.ExpandableCards.Previews[2].More || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[4].Status != checklist.TodoCompleted {
 		t.Fatal("summary update disagreed with the plan or crossed instances")
+	}
+
+	// Forms without interactive settings controls must omit the Settings section completely.
+	settingsTitle := galleryText("zh-Hans", "documentExample01")
+	for i := range expandableCardIDs {
+		code := fmt.Sprintf("ExpandableCard-%02d", i+1)
+		wantSettings := i == 1 || i == 2 || i == 5 || i == 6 || i == 7
+		detail := s.expandableCardSections(i)
+		if (detail.Stages[0].Settings != nil) != wantSettings {
+			t.Fatalf("%s Settings != nil is %v, want %v", code, detail.Stages[0].Settings != nil, wantSettings)
+		}
+		s.RestoreBrowserLocation("#components/" + code)
+		tt.Frame()
+		if got := slices.Contains(tt.Texts(), settingsTitle); got != wantSettings {
+			t.Fatalf("%s rendered exact %q = %v, want %v", code, settingsTitle, got, wantSettings)
+		}
 	}
 }
 

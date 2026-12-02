@@ -1164,3 +1164,16 @@ func TestSnapshotLanguageDetectsUnifiedAndApplyPatchDiffs(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCall02Head12OutputHasExact12Lines(t *testing.T) {
+	mat, ok := inventoryMaterials["callTraceRead"]
+	if !ok {
+		t.Fatal("missing callTraceRead recording")
+	}
+	if strings.HasSuffix(mat.Output, "\n") {
+		t.Fatalf("callTraceRead output has trailing newline producing blank line 13: %q", mat.Output)
+	}
+	if lines := strings.Split(mat.Output, "\n"); len(lines) != 12 {
+		t.Fatalf("callTraceRead output has %d lines, want 12", len(lines))
+	}
+}

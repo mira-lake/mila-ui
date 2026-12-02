@@ -900,7 +900,6 @@ func settingsPrimitivesCatalogEntry(index int) CatalogEntry {
 		sourceFile:       "settings_primitives.go",
 		Measure:          measure,
 		LivePreview:      true,
-		customPhoneFrame: true,
 		frame:            scrollFrame,
 		sections: func(s *State) documentDetail {
 			return documentDetail{

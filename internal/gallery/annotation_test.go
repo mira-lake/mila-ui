@@ -93,3 +93,24 @@ func TestAnnotationSourceCacheAndIdle(t *testing.T) {
 		t.Fatal("annotation idle view kept rebuilding")
 	}
 }
+
+func TestAnnotation05OverlapDoesNotSplitWords(t *testing.T) {
+	for _, tc := range []struct {
+		locale, wantQuote string
+	}{
+		{"zh-Hans", "逐步获得新的报告功能。"},
+		{"en", "gradually receive the new reports."},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			var family annotationFamily
+			d := family.owner(4, false, false, tc.locale)
+			notes := d.Notes.Notes()
+			if len(notes) != 2 {
+				t.Fatalf("expected 2 overlapping notes, got %d", len(notes))
+			}
+			if notes[1].Quote != tc.wantQuote {
+				t.Fatalf("TextAnnotation-05 second quote = %q, want %q", notes[1].Quote, tc.wantQuote)
+			}
+		})
+	}
+}

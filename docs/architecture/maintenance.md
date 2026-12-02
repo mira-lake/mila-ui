@@ -37,7 +37,7 @@ When multiple component packages share a MyGo lifetime invariant, use the shared
 
 ## Bounded Readers Below Toolbars
 
-A scrollable reader below a fixed toolbar must use `FillWidth().Grow(1).MinHeight(0)` rather than full-parent `Fill()`, keeping its body bounded within the remaining viewport height. Verify committed bounds inside real composite consumers at both `1280×900` and `390×844` in light and dark themes.
+A scrollable reader below a fixed toolbar must use `FillWidth().Grow(1).MinHeight(0)` rather than full-parent `Fill()`, keeping its body bounded within the remaining viewport height. Verify committed bounds inside real composite consumers at `1280×900` in light and dark themes.
 
 ## Key Domain Packages
 
