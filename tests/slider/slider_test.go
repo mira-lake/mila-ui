@@ -1138,3 +1138,145 @@ func TestSliderExternalWriteWhileNotPressedPreservesFocus(t *testing.T) {
 		t.Fatalf("range thumb arrow after idle write got %g, want 50", low)
 	}
 }
+
+func TestRangeSliderKeyboardTakesHeldThumb(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		low, high, dragTo float64
+		thumb             string
+		key               ui.Key
+		wantLow, wantHigh float64
+		rtl, cancel       bool
+	}{
+		{"minimum right", 20, 90, 40, "minimum", ui.KeyRight, 45, 90, false, false},
+		{"maximum page down", 20, 80, 65, "maximum", ui.KeyPageDown, 20, 55, false, false},
+		{"minimum mirrored left", 20, 80, 35, "minimum", ui.KeyLeft, 40, 80, true, true},
+		{"overlapping minimum home", 50, 50, 35, "minimum", ui.KeyHome, 0, 50, false, true},
+		{"overlapping maximum end", 50, 50, 65, "maximum", ui.KeyEnd, 50, 100, true, false},
+		{"maximum page up", 10, 75, 65, "maximum", ui.KeyPageUp, 10, 75, false, false},
+		{"minimum at maximum", 20, 80, 80, "minimum", ui.KeyEnd, 80, 80, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			low, high, changes := tc.low, tc.high, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
+					Step: 5, Label: "Range", ReduceMotion: true, OnChange: func() { changes++ },
+					FormatBubble: func(v float64) string { return fmt.Sprintf("Value %.0f", v) },
+				})
+			}, 400, 140)
+			if tc.rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			thumbLabel := "Range " + tc.thumb
+			thumb := sliderAccess(t, tt, ui.RoleSlider, thumbLabel).Bounds
+			track := sliderAccess(t, tt, ui.RoleGroup, "Range")
+			x, y := thumb.X+thumb.W/2, thumb.Y+thumb.H/2
+			at := float32(tc.dragTo / 100)
+			if tc.rtl {
+				at = 1 - at
+			}
+			end, _ := sliderPoint(track, at)
+			tt.Press(x, y)
+			tt.Move(end, y)
+			if !tt.Focused(thumbLabel) || sliderAccess(t, tt, ui.RoleSlider, thumbLabel).Now != tc.dragTo {
+				t.Fatalf("drag fixture: focus=%t range=%g..%g want %s at %g", tt.Focused(thumbLabel), low, high, tc.thumb, tc.dragTo)
+			}
+			wantChanges := changes
+			if low != tc.wantLow || high != tc.wantHigh {
+				wantChanges++
+			}
+			tt.Key(0, tc.key)
+			tt.Move(x, y)
+			if tc.cancel {
+				tt.CancelPress()
+			} else {
+				tt.Release(x, y)
+			}
+			if low != tc.wantLow || high != tc.wantHigh || changes != wantChanges || !tt.Focused(thumbLabel) {
+				t.Fatalf("after key and release: range=%g..%g changes=%d focus=%t, want %g..%g changes=%d",
+					low, high, changes, tt.Focused(thumbLabel), tc.wantLow, tc.wantHigh, wantChanges)
+			}
+			bubbleValue := low
+			if tc.thumb == "maximum" {
+				bubbleValue = high
+			}
+			if !tc.cancel && !tt.HasText(fmt.Sprintf("Value %.0f", bubbleValue)) {
+				t.Fatal("release cleared the keyboard step bubble")
+			}
+			fresh, _ := sliderPoint(track, .25)
+			tt.ClickAt(fresh, y)
+			if changes != wantChanges+1 || low > high {
+				t.Fatalf("new press: range=%g..%g changes=%d", low, high, changes)
+			}
+		})
+	}
+}
+
+func TestRangeSliderKeyboardAndTrackClickInOneFrame(t *testing.T) {
+	low, high, changes := 20.0, 80.0, 0
+	var events []func()
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
+			Step: 5, Label: "Range", OnChange: func() { changes++ },
+		}).KeepFocus()
+		for _, event := range events {
+			c.WriteClipboardThen("", func(error) { event() })
+		}
+		events = nil
+	}, 400, 140)
+	tt.Key(0, ui.KeyTab)
+	x, y := sliderPoint(sliderAccess(t, tt, ui.RoleGroup, "Range"), .4)
+	events = []func(){func() { tt.Press(x, y) }, func() { tt.Key(0, ui.KeyRight) }, func() { tt.Release(x, y) }}
+	tt.Frame()
+	if low != 25 || high != 80 || changes != 1 || !tt.Focused("Range minimum") {
+		t.Fatalf("track click and step: range=%g..%g changes=%d focus=%t", low, high, changes, tt.Focused("Range minimum"))
+	}
+}
+
+func TestRangeSliderKeyClaimEndsOnRebindOrNewPress(t *testing.T) {
+	for _, mode := range []string{"rebind", "new press before build"} {
+		t.Run(mode, func(t *testing.T) {
+			pairs := [2][2]float64{{20, 90}, {10, 70}}
+			source := 0
+			var events []func()
+			tt := ui.NewTester(func(c *ui.Context) {
+				slider.RangeSlider(c, &pairs[source][0], &pairs[source][1], 0, 100, slider.Options{Label: "Range", Step: 5})
+				for _, event := range events {
+					c.WriteClipboardThen("", func(error) { event() })
+				}
+				events = nil
+			}, 400, 140)
+			track := sliderAccess(t, tt, ui.RoleGroup, "Range")
+			x, y := sliderPoint(track, .2)
+			middle, _ := sliderPoint(track, .4)
+			next, _ := sliderPoint(track, .7)
+			tt.Press(x, y)
+			tt.Move(middle, y)
+			tt.Key(0, ui.KeyRight)
+			if pairs[0][0] != 45 {
+				t.Fatalf("key did not take the thumb: %v", pairs[0])
+			}
+			if mode == "rebind" {
+				source = 1
+				tt.Frame()
+				tt.Move(next, y)
+				tt.Release(next, y)
+				if pairs[1] != [2]float64{10, 70} {
+					t.Fatalf("previous press reached new binding: %v", pairs[1])
+				}
+				x, _ = sliderPoint(track, .3)
+				tt.ClickAt(x, y)
+				if pairs[1] != [2]float64{30, 70} {
+					t.Fatalf("fresh press missed new binding: %v", pairs[1])
+				}
+			} else {
+				events = []func(){func() { tt.Release(middle, y) }, func() { tt.Press(next, y) }}
+				tt.Frame()
+				tt.Release(next, y)
+				if pairs[0] != [2]float64{45, 70} {
+					t.Fatalf("fresh press after keyboard edit: %v", pairs[0])
+				}
+			}
+		})
+	}
+}

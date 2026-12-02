@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -1527,5 +1528,186 @@ func BenchmarkScrollProgressRebuild(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		tt.Frame()
+	}
+}
+
+func TestBarSeeksToCapturedRelease(t *testing.T) {
+	for _, source := range []string{"explicit", "bound"} {
+		for _, tc := range []struct {
+			name                  string
+			x, y, fraction        float32
+			moveAfter, moveBefore bool
+		}{
+			{"inside", 180, 4, .9, false, false},
+			{"later hover in same frame", 180, 4, .9, true, false},
+			{"outside", 240, 40, 1, false, false},
+			{"same outside coordinate", 240, 40, 1, false, true},
+			{"unchanged", 80, 4, .4, false, false},
+		} {
+			t.Run(source+"/"+tc.name, func(t *testing.T) {
+				scroll := ui.ScrollState{MaxY: 1000}
+				var sought []float32
+				var events []func()
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Box(c).Width(200).Height(72).Children(func() {
+						scrollprogress.Bar(c, scrollprogress.BarOptions{
+							Scroll: &scroll, HasProgress: source == "explicit", Progress: .25,
+							Scrub: true, ReduceMotion: true, OnSeek: func(v float32) { sought = append(sought, v) },
+						})
+					})
+					for _, event := range events {
+						c.WriteClipboardThen("", func(error) { event() })
+					}
+					events = nil
+				}, 320, 120)
+				rest := tt.Image().RGBAAt(5, 3)
+				tt.Press(20, 4)
+				tt.Move(80, 4)
+				if source == "bound" && tc.name == "unchanged" {
+					scroll.Y = 650
+				}
+				if tc.moveBefore {
+					tt.Move(tc.x, tc.y)
+				}
+				if tc.moveAfter {
+					events = []func(){func() { tt.Release(tc.x, tc.y) }, func() { tt.Move(30, 40) }}
+					tt.Frame()
+				} else {
+					tt.Release(tc.x, tc.y)
+				}
+				tt.Advance(350 * time.Millisecond)
+				want := []float32{.1, .4}
+				if tc.fraction != .4 {
+					want = append(want, tc.fraction)
+				}
+				wantY := float32(0)
+				if source == "bound" {
+					wantY = tc.fraction * scroll.MaxY
+				}
+				if !slices.Equal(sought, want) || scroll.Y != wantY {
+					t.Fatalf("seeks=%v Y=%g, want %v Y=%g", sought, scroll.Y, want, wantY)
+				}
+				if tc.y > 10 && tt.Image().RGBAAt(5, 3) != rest {
+					t.Fatal("bar remained expanded after release outside the hit strip")
+				}
+			})
+		}
+	}
+}
+
+func TestBarDiscardsInterruptedRelease(t *testing.T) {
+	for _, mode := range []string{"late hidden", "late disabled", "rebind", "cancel", "new press"} {
+		t.Run(mode, func(t *testing.T) {
+			original, replacement := ui.ScrollState{MaxY: 1000}, ui.ScrollState{MaxY: 200}
+			source := &original
+			interrupt := false
+			var events []func()
+			var sought []float32
+			tt := ui.NewTester(func(c *ui.Context) {
+				root := ui.Box(c).Width(200).Height(72)
+				root.Children(func() {
+					scrollprogress.Bar(c, scrollprogress.BarOptions{
+						Scroll: source, Scrub: true, ReduceMotion: true, OnSeek: func(v float32) { sought = append(sought, v) },
+					})
+				})
+				if interrupt {
+					switch mode {
+					case "late hidden":
+						root.Hidden(true)
+					case "late disabled":
+						root.Disabled(true)
+					case "rebind":
+						source = &replacement
+					}
+				}
+				for _, event := range events {
+					c.WriteClipboardThen("", func(error) { event() })
+				}
+				events = nil
+			}, 320, 120)
+			tt.Press(20, 4)
+			tt.Move(80, 4)
+			interrupt = true
+			switch mode {
+			case "cancel":
+				events = []func(){func() { tt.Move(180, 4) }, tt.CancelPress}
+				tt.Frame()
+			case "new press":
+				// The new capture seeks even at the old drag's last delivered value.
+				events = []func(){func() { tt.Release(180, 4) }, func() { tt.Press(80, 4) }}
+				tt.Frame()
+				tt.Release(80, 4)
+			default:
+				tt.Release(180, 4)
+			}
+			interrupt = false
+			tt.Frame()
+			tt.Advance(time.Second)
+			want, wantY := []float32{.1, .4}, float32(400)
+			if mode == "new press" {
+				want = append(want, .4)
+			}
+			if !slices.Equal(sought, want) || original.Y != wantY || replacement.Y != 0 {
+				t.Fatalf("seeks=%v original=%g replacement=%g, want %v original=%g", sought, original.Y, replacement.Y, want, wantY)
+			}
+		})
+	}
+}
+
+func TestProgressSyncsVisibleBoundPercent(t *testing.T) {
+	for _, widget := range []string{"bar", "ring", "button"} {
+		for _, tc := range []struct {
+			name          string
+			initial, next float32
+			want          string
+			extraBuilds   int
+			explicit      bool
+		}{
+			{"increase", 504, 506, "51%", 1, false},
+			{"decrease", 506, 504, "50%", 1, false},
+			{"same percent", 501, 504, "50%", 0, false},
+			{"explicit", 504, 506, "25%", 0, true},
+		} {
+			t.Run(widget+"/"+tc.name, func(t *testing.T) {
+				scroll := ui.ScrollState{Y: tc.initial, MaxY: 1000}
+				arm, builds := false, 0
+				role := ui.RoleProgress
+				tt := ui.NewTester(func(c *ui.Context) {
+					builds++
+					ui.Box(c).Fill().Children(func() {
+						if widget == "bar" {
+							scrollprogress.Bar(c, scrollprogress.BarOptions{
+								Label: "Reading", Scroll: &scroll, Progress: .25, HasProgress: tc.explicit, NoSpring: true,
+							})
+						} else {
+							o := scrollprogress.RingOptions{Label: "Reading", Scroll: &scroll, Progress: .25, HasProgress: tc.explicit, NoSpring: true}
+							if widget == "button" {
+								o.OnClick = func() {}
+								role = ui.RoleButton
+							}
+							scrollprogress.Ring(c, o)
+						}
+					})
+					if arm {
+						arm = false
+						scroll.Y = tc.next
+					}
+				}, 200, 80)
+				tt.Advance(time.Second)
+				before := builds
+				arm = true
+				tt.Frame()
+				tt.Advance(time.Second)
+				info, ok := tt.AccessByRole(role, "Reading")
+				if !ok || info.Value != tc.want || builds-before != 1+tc.extraBuilds {
+					t.Fatalf("value=%q builds=%d, want %q and %d builds", info.Value, builds-before, tc.want, 1+tc.extraBuilds)
+				}
+				idle := builds
+				tt.Advance(time.Second)
+				if builds != idle || tt.FramePending() {
+					t.Fatal("settled progress kept requesting frames")
+				}
+			})
+		}
 	}
 }

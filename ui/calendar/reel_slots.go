@@ -67,19 +67,13 @@ func (d reelDrum) applySlot(rawSlot int, snapActive bool) {
 	var discrete int
 	if sp.cyclic {
 		discrete = modFloor(rawSlot, sp.count)
-		if snapActive {
-			col.target = float32(rawSlot)
-		}
 	} else {
 		maxIdx := sp.count - 1
 		if sp.kind == reelColCalendarDay {
 			maxIdx = daysInMonth(s.draft.Year(), s.draft.Month()) - 1
 		}
-		clampedSlot := max(0, min(maxIdx, rawSlot))
-		discrete = clampedSlot
-		if snapActive {
-			col.target = float32(clampedSlot)
-		}
+		rawSlot = max(0, min(maxIdx, rawSlot))
+		discrete = rawSlot
 	}
 
 	loc := s.draft.Location()
@@ -114,6 +108,23 @@ func (d reelDrum) applySlot(rawSlot int, snapActive bool) {
 	candidate := time.Date(yr, mo, dy, hr, mn, 0, 0, loc)
 	resolved, _ := d.resolve(candidate)
 	changed := !sameWallMoment(s.draft, resolved)
+	if snapActive {
+		for i := range d.specs {
+			active := &s.cols[i]
+			if !active.dragging {
+				continue
+			}
+			if !changed {
+				return
+			}
+			// A discrete edit takes over the preview on its displayed turn.
+			// This may be another column, for example a day after a month drag.
+			active.target = active.shown
+			active.dragging, active.dragMoved, active.useFlingVel = false, false, false
+			break
+		}
+		col.target = float32(rawSlot)
+	}
 	s.draft = resolved
 	if changed {
 		s.pendingSpeak = true
@@ -129,6 +140,13 @@ func (d reelDrum) applySlot(rawSlot int, snapActive bool) {
 	}
 }
 
+func (d reelDrum) inputAnchor() float32 {
+	if d.col.dragging {
+		return float32(nearestReelSlot(d.col.shown, d.indexFor(d.state.draft, d.spec.kind), d.spec))
+	}
+	return d.col.target
+}
+
 // Step inputs must make progress in the requested direction. Resolving a
 // blocked day by absolute proximity can snap back to the current slot on
 // every key press. Direct taps and month/year changes still use nearest-date
@@ -136,7 +154,7 @@ func (d reelDrum) applySlot(rawSlot int, snapActive bool) {
 func (d reelDrum) step(delta int) {
 	sp := d.spec
 	d.col.clearTypeahead()
-	current := int(math.Round(float64(d.col.target)))
+	current := int(math.Round(float64(d.inputAnchor())))
 	target := current + delta
 	if d.constraints.DisabledDate == nil || (sp.kind != reelColRelativeDay && sp.kind != reelColCalendarDay) {
 		d.applySlot(target, true)

@@ -101,6 +101,104 @@ func TestDateReelAnimatesValueChangeOnEnable(t *testing.T) {
 	}
 }
 
+func TestDateReelPreciseWheelStartsFreshAfterReadOnlyOrDisabled(t *testing.T) {
+	for _, mode := range []string{"read only", "read only without input", "disabled"} {
+		t.Run(mode, func(t *testing.T) {
+			value := calDay(2026, 1, 31).Add(10 * time.Hour)
+			var state calendar.DateReelState
+			block, parentScrolls := false, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().HandleInput(func(ev ui.InputEvent) bool {
+					if ev.Kind == ui.InputScroll {
+						parentScrolls++
+						return true
+					}
+					return false
+				}).Children(func() {
+					calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+						Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24, MinuteStep: 1, Today: value,
+						ReadOnly: block && mode != "disabled", Disabled: block && mode == "disabled", ReduceMotion: true,
+					})
+				})
+			}, 520, 540)
+			tt.SetLocale("en")
+			hx, hy := drumCenter(t, tt, "Hour")
+			mx, my := drumCenter(t, tt, "Minute")
+			tt.Scroll(hx, hy, 0, 16)
+			tt.Scroll(mx, my, 0, 16)
+			block = true
+			tt.Frame()
+			if mode != "read only without input" {
+				tt.Scroll(hx, hy, 0, 4)
+			}
+			wantParent := 0
+			if mode == "disabled" {
+				wantParent = 1
+			}
+			if parentScrolls != wantParent {
+				t.Fatalf("outer scrolls=%d, want %d", parentScrolls, wantParent)
+			}
+			block = false
+			tt.Frame()
+			tt.Scroll(hx, hy, 0, 12)
+			tt.Scroll(mx, my, 0, 12)
+			if state.Draft() != value {
+				t.Fatalf("stale remainder stepped to %v", state.Draft())
+			}
+			tt.Scroll(hx, hy, 0, 12)
+			tt.Scroll(mx, my, 0, 12)
+			if want := value.Add(time.Hour + time.Minute); state.Draft() != want {
+				t.Fatalf("fresh input gave %v, want %v", state.Draft(), want)
+			}
+		})
+	}
+}
+
+func TestDateReelStepStaysOnDisplayedTurnAfterLongDrag(t *testing.T) {
+	// Compare the hour lens through a one-slot spring from 17 to 18. Getting
+	// to 17 by dragging past half a revolution should give the same frames.
+	lensFrames := func(hour int, drag bool) [][]byte {
+		value := calDay(2026, 1, 31).Add(time.Duration(hour) * time.Hour)
+		var state calendar.DateReelState
+		tt := ui.NewTester(func(c *ui.Context) {
+			calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+				Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24, Today: value,
+			})
+		}, 520, 540)
+		tt.SetLocale("en")
+		tt.Advance(time.Second)
+		x, y := drumCenter(t, tt, "Hour")
+		tt.Press(x, y)
+		if drag {
+			tt.Move(x, y-15*36)
+		} else {
+			tt.Release(x, y)
+		}
+		if state.Draft().Hour() != 17 {
+			t.Fatalf("start of step: %v", state.Draft())
+		}
+		tt.Key(0, ui.KeyDown)
+		if state.Draft().Hour() != 18 {
+			t.Fatalf("step gave %v", state.Draft())
+		}
+		center := image.Rect(int(x)-15, int(y)-32, int(x)+15, int(y)+32)
+		var frames [][]byte
+		for range 3 {
+			tt.Advance(40 * time.Millisecond)
+			ink := image.NewRGBA(center)
+			draw.Draw(ink, center, tt.Image(), center.Min, draw.Src)
+			frames = append(frames, ink.Pix)
+		}
+		return frames
+	}
+	want, got := lensFrames(17, false), lensFrames(2, true)
+	for i := range want {
+		if !bytes.Equal(got[i], want[i]) {
+			t.Fatalf("hour lens followed a different turn in sample %d", i)
+		}
+	}
+}
+
 func TestDateReelReducedMotionShowsDraggedMonth(t *testing.T) {
 	for _, source := range []string{"option", "preference"} {
 		t.Run(source, func(t *testing.T) {

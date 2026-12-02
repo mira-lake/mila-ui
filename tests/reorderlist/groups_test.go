@@ -10,6 +10,42 @@ import (
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 )
 
+func BenchmarkGroupsMovePolicy(b *testing.B) {
+	for _, size := range []int{64, 256} {
+		b.Run(fmt.Sprint(size), func(b *testing.B) {
+			groups := []reorderlist.Group{{ID: "g", Title: "Group"}}
+			for i := range size {
+				id := fmt.Sprintf("row-%03d", i)
+				groups[0].Items = append(groups[0].Items, reorderlist.Item{ID: id, Title: id})
+			}
+			var state reorderlist.State
+			calls, builds := 0, 0
+			options := reorderlist.GroupOptions{
+				List: reorderlist.Options{Height: 240, ReduceMotion: true},
+				CanMove: func(reorderlist.GroupMove) bool {
+					calls++
+					return false
+				},
+				OnMove: func(reorderlist.GroupMove) {},
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				reorderlist.Groups(c, &state, groups, options)
+			}, 400, 280)
+			tt.Advance(time.Second)
+			calls, builds = 0, 0
+			b.ReportAllocs()
+			for b.Loop() {
+				tt.Frame()
+			}
+			if builds != b.N || calls != b.N*size*(size-1) {
+				b.Fatalf("got %d builds and %d policy calls in %d frames", builds, calls, b.N)
+			}
+			b.ReportMetric(float64(calls)/float64(b.N), "policy/op")
+		})
+	}
+}
+
 func TestGroupsTransferEmptyCancelRejectMutationAndFocus(t *testing.T) {
 	var state reorderlist.State
 	groups := []reorderlist.Group{{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "one", Title: "One"}, {ID: "two", Title: "Two"}}}, {ID: "b", Title: "Available"}, {ID: "c", Title: "Later"}}
@@ -386,5 +422,84 @@ func TestInvalidGroupedItemIDLeavesBodyAndActionsUsable(t *testing.T) {
 	}
 	if err := tt.Click("Open invalid item"); err != nil || clicks != 1 {
 		t.Fatalf("invalid ID blocked the independent action: clicks=%d, err=%v", clicks, err)
+	}
+}
+
+func TestGroupsCheckLivePermissionsAtDelivery(t *testing.T) {
+	for _, input := range []string{"pointer", "keyboard"} {
+		for _, change := range []string{"disabled item", "reject incoming", "policy", "cancel in policy", "move out", "same group"} {
+			t.Run(input+"/"+change, func(t *testing.T) {
+				groups := []reorderlist.Group{
+					{ID: "source", RejectIncoming: true, Items: []reorderlist.Item{{ID: "a", Title: "A"}}},
+					{ID: "target", Items: []reorderlist.Item{{ID: "b", Title: "B"}}},
+				}
+				if change == "same group" {
+					groups[0].Items = append(groups[0].Items, groups[1].Items...)
+					groups = groups[:1]
+				}
+				var state reorderlist.State
+				var moves []reorderlist.GroupMove
+				arm, delivering, permit := false, false, true
+				options := reorderlist.GroupOptions{
+					List:   reorderlist.Options{ReduceMotion: true},
+					OnMove: func(m reorderlist.GroupMove) { moves = append(moves, m) },
+				}
+				if change == "policy" || change == "cancel in policy" {
+					options.CanMove = func(reorderlist.GroupMove) bool {
+						if !permit && change == "cancel in policy" {
+							state.Cancel()
+							return true
+						}
+						return permit
+					}
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					root := ui.Column(c).FillWidth()
+					root.Children(func() { reorderlist.Groups(c, &state, groups, options) })
+					if delivering {
+						switch change {
+						case "disabled item":
+							groups[0].Items[0].Disabled = true
+						case "reject incoming":
+							groups[1].RejectIncoming = true
+						case "policy", "cancel in policy":
+							permit = false
+						}
+					}
+					root.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+						if arm {
+							arm, delivering = false, true
+							c.Invalidate()
+						}
+					})
+				}, 500, 440)
+				if input == "pointer" {
+					x, y, _ := gripCenter(t, tt, "A", 1, 2)
+					_, end, _ := gripCenter(t, tt, "B", 2, 2)
+					tt.Press(x, y)
+					tt.Move(x, end)
+					arm = true
+					tt.Release(x, end)
+				} else {
+					state.FocusHandle(nil, "a")
+					tt.Frame()
+					arm = true
+					tt.Key(0, ui.KeyEnd)
+				}
+				if !delivering {
+					t.Fatal("missed the delivery frame")
+				}
+				if change != "move out" && change != "same group" {
+					if len(moves) != 0 {
+						t.Fatalf("delivered stale move: %+v", moves)
+					}
+					return
+				}
+				want := reorderlist.GroupMove{ID: "a", FromGroup: "source", ToGroup: groups[len(groups)-1].ID, From: 0, To: 1}
+				if len(moves) != 1 || moves[0] != want {
+					t.Fatalf("got %+v, want one %+v", moves, want)
+				}
+			})
+		}
 	}
 }

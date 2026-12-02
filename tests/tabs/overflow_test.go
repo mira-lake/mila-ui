@@ -169,3 +169,66 @@ func TestDeckTabsRevealSelectionAfterNarrowing(t *testing.T) {
 		t.Fatalf("selected tab not revealed after resize: selected=%q bounds=%+v pending=%v", selected, tab.Bounds, tt.FramePending())
 	}
 }
+
+func TestTabsIndependentStripsSettleAfterMount(t *testing.T) {
+	for _, scale := range []float32{1, 1.25} {
+		t.Run(fmt.Sprint(scale), func(t *testing.T) {
+			var a, b string
+			second, hidden := false, false
+			builds := 0
+			items := []tabs.TabItem{{ID: "x", Label: "Document"}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				ui.Column(c).Fill().Scale(scale, scale).Children(func() {
+					tabs.Tabs(c.Key("a"), &a, items, tabs.Options{})
+					if second {
+						tabs.Tabs(c.Key("b"), &b, items, tabs.Options{}).Hidden(hidden)
+					}
+				})
+			}, 300, 160)
+			tt.Advance(100 * time.Millisecond)
+			tt.Frame()
+			for _, mount := range []struct{ second, hidden bool }{{true, false}, {true, true}, {false, false}, {true, false}} {
+				second, hidden = mount.second, mount.hidden
+				tt.Frame()
+				tt.Advance(80 * time.Millisecond)
+				before := builds
+				tt.Advance(160 * time.Millisecond)
+				if builds != before || tt.FramePending() {
+					t.Fatalf("second=%t hidden=%t: %d idle builds, pending=%t", second, hidden, builds-before, tt.FramePending())
+				}
+			}
+		})
+	}
+}
+
+func TestDeckTabsUpdateTooltipAfterLabelGrows(t *testing.T) {
+	items := []tabs.TabItem{{ID: "doc", Label: "A"}}
+	selected := "doc"
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsDeck, MaxTabWidth: 160, ReduceMotion: true})
+	}, 420, 180)
+	tt.Key(0, ui.KeyTab)
+	tt.Advance(time.Second)
+	for _, tc := range []struct {
+		label   string
+		clipped bool
+	}{
+		{"Quarterly report", false},
+		{"Quarterly report with the complete supporting figures", true},
+	} {
+		items[0].Label = tc.label
+		before := builds
+		tt.Frame()
+		tt.Advance(time.Second)
+		if builds-before != 2 {
+			t.Fatalf("label %q: got %d builds, want the host edit and one layout measurement", tc.label, builds-before)
+		}
+		_, tooltip := tt.AccessByRole(ui.RoleTooltip, tc.label)
+		if !tt.Focused(tc.label) || tooltip != tc.clipped {
+			t.Fatalf("label %q: focused=%t tooltip=%t, want tooltip=%t", tc.label, tt.Focused(tc.label), tooltip, tc.clipped)
+		}
+	}
+}

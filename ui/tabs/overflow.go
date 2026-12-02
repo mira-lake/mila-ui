@@ -9,33 +9,18 @@ import (
 )
 
 // Measure against the whole rail, so the arrows cannot keep themselves visible
-// by making an otherwise fitting list overflow. Handles survive build passes.
+// by making an otherwise fitting list overflow.
 type tabOverflow struct {
-	rail, list           *ui.Handle
-	width, viewportWidth float32
-	probePending         bool
+	list                            *ui.Handle
+	width, viewportWidth, listWidth float32
 }
 
-func (s *tabOverflow) viewportResized(c *ui.Context, width float32) bool {
-	resized := s.viewportWidth > 0 && s.viewportWidth != width
-	s.viewportWidth = width
-	// Layout is committed after the build. Pair each build burst with one
-	// trailing measurement pass, including host-only resizes and label edits.
-	// The trailing pass never schedules itself, so idle strips stop.
-	s.probePending = !s.probePending
-	if s.probePending {
-		c.After(0)
-	}
-	return resized
-}
-
-func (s *tabOverflow) measure(c *ui.Context, hasAdd bool) bool {
-	s.width = s.rail.Bounds(c).W
-	width, content := s.width, s.list.Bounds(c).W
+func (s *tabOverflow) needsNavigation(hasAdd bool) bool {
+	width := s.width
 	if hasAdd {
 		width -= 40 // 28 DIP add target, 8 DIP margins and 4 DIP rail gap.
 	}
-	return width > 0 && content > width+.5
+	return width > 0 && s.listWidth > width+.5
 }
 
 func tabScrollButton(c *ui.Context, local *tabsLocal, forward, rtl bool) {
@@ -75,7 +60,7 @@ func drawTabOverflow(viewport, list ui.Element, fill ui.Color, deck bool, leftRa
 			}
 			cap, tolerance, inset = 18, 1, 1
 		}
-		bounds := list.Bounds()
+		bounds := list.LayoutBounds()
 		if r.W <= 0 || bounds.W <= r.W+tolerance {
 			return
 		}

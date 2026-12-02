@@ -721,3 +721,60 @@ func TestTabsDragUsesLayoutCoordinatesInScaledStrip(t *testing.T) {
 		t.Fatalf("scaled strip reordered %q to %d with selection %q", movedID, movedTo, selected)
 	}
 }
+
+func TestTabsRevalidateOrderAtReorderDelivery(t *testing.T) {
+	for _, change := range []string{"unchanged", "disabled", "replacement", "destination order"} {
+		t.Run(change, func(t *testing.T) {
+			items := []tabs.TabItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Gamma"}}
+			selected := "b"
+			calls := 0
+			arm := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsDeck, ReduceMotion: true, OnReorder: func(id string, to int) {
+					calls++
+					if id != "a" || to != 2 {
+						t.Errorf("unexpected reorder %q -> %d", id, to)
+					}
+				}})
+				if arm {
+					arm = false
+					switch change {
+					case "disabled":
+						items[0].Disabled = true
+					case "replacement":
+						items[0].ID = "new"
+					case "destination order":
+						items[1], items[2] = items[2], items[1]
+					}
+				}
+			}, 600, 240)
+			drag := func(interrupt bool) {
+				x, y, source := tabCenter(t, tt, "Alpha")
+				_, _, target := tabCenter(t, tt, "Gamma")
+				end := target.X + target.W - source.W/2 + 3
+				tt.Press(x, y)
+				tt.Move(end, y)
+				arm = interrupt
+				tt.Release(end, y)
+				tt.Frame()
+			}
+			original := slices.Clone(items)
+			drag(true)
+			if change == "unchanged" {
+				if calls != 1 {
+					t.Fatalf("delivered %d reorders, want one", calls)
+				}
+				return
+			}
+			if calls != 0 {
+				t.Fatalf("delivered %d stale reorders", calls)
+			}
+			copy(items, original)
+			tt.Frame()
+			drag(false)
+			if calls != 1 || selected != "b" {
+				t.Fatalf("fresh drag: calls=%d selected=%q", calls, selected)
+			}
+		})
+	}
+}

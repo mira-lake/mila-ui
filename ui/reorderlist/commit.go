@@ -155,7 +155,9 @@ func (s *State) observeGesture(c *ui.Context, root ui.Element, items []Item, o O
 			c.Invalidate()
 			return
 		}
-		if !p.validFor(items, cfg) || cfg.allowMove != nil && !cfg.allowMove(p.move.From, p.move.To) {
+		// Groups checks its translated intent at delivery. A flat list can
+		// pass the validated row move directly to its policy and callback.
+		if !p.validFor(items, cfg) || o.CanMove != nil && !o.CanMove(p.move) {
 			s.drag.commit = nil
 		} else if s.drag.commit == p {
 			p.phase = moveDelivered
@@ -163,4 +165,17 @@ func (s *State) observeGesture(c *ui.Context, root ui.Element, items []Item, o O
 		}
 		c.Invalidate()
 	})
+}
+
+func (s *State) deliverGroupMove(slots *groupMoveSlots, m Move, onMove func(GroupMove)) {
+	p := s.drag.commit
+	intent, ok := slots.intent(m.From, m.To)
+	if s.drag.commit != p {
+		return // The host policy canceled the move.
+	}
+	if !ok {
+		s.drag.commit = nil
+		return
+	}
+	onMove(intent)
 }

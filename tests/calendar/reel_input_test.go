@@ -77,6 +77,34 @@ func TestDateReelConfirmChecksCompletedTree(t *testing.T) {
 	}
 }
 
+func TestDateReelPickerEscapeAfterDragHandoff(t *testing.T) {
+	initial := calDay(2026, 1, 31).Add(10 * time.Hour)
+	value, confirms := initial, 0
+	var field calendar.DateReelFieldState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.DateReelPicker(c, &field, &value, calendar.DateReelPickerOptions{
+			DateReelOptions: calendar.DateReelOptions{
+				Label: "Schedule", Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24, Today: initial,
+				ReduceMotion: true, OnConfirm: func(time.Time) { confirms++ },
+			},
+		})
+	}, 640, 680)
+	tt.SetLocale("en")
+	clickDateField(t, tt, "Schedule")
+	x, y := drumCenter(t, tt, "Hour")
+	tt.Press(x, y)
+	tt.Move(x, y-72)
+	tt.Key(0, ui.KeyDown)
+	if hour, _ := tt.AccessByRole(ui.RoleStepper, "Hour"); hour.Now != 13 {
+		t.Fatalf("handoff hour=%g", hour.Now)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Release(x, y)
+	if field.Open || value != initial || confirms != 0 || !tt.Focused("Schedule") {
+		t.Fatalf("Escape: open=%t value=%v confirms=%d focus=%t", field.Open, value, confirms, tt.Focused("Schedule"))
+	}
+}
+
 func TestDateReelPickerComposition(t *testing.T) {
 	for _, end := range []string{"unmark", "commit", "refocus"} {
 		t.Run(end, func(t *testing.T) {
@@ -415,5 +443,130 @@ func TestDateReelIgnoresNonFiniteWheelAndScroll(t *testing.T) {
 	tt.Scroll(hx, hy, 0, 40)
 	if got := state.Draft().Hour(); got != 12 {
 		t.Fatalf("precise scroll after +/-Inf gave hour=%d, want 12", got)
+	}
+}
+
+func TestDateReelInputTakesDraggedDraft(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*ui.Tester, float32, float32)
+		hour int
+	}{
+		{"wheel", func(tt *ui.Tester, x, y float32) { tt.Wheel(x, y, 0, 120) }, 13},
+		{"precise wheel", func(tt *ui.Tester, x, y float32) { tt.Scroll(x, y, 0, 25) }, 13},
+		{"arrow", func(tt *ui.Tester, _, _ float32) { tt.Key(0, ui.KeyUp) }, 11},
+		{"home", func(tt *ui.Tester, _, _ float32) { tt.Key(0, ui.KeyHome) }, 0},
+		{"end", func(tt *ui.Tester, _, _ float32) { tt.Key(0, ui.KeyEnd) }, 23},
+		{"type", func(tt *ui.Tester, _, _ float32) { tt.Type("18") }, 18},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			initial := calDay(2026, 1, 31).Add(10 * time.Hour)
+			value, confirms := initial, 0
+			var state calendar.DateReelState
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24, Today: initial, ReduceMotion: true,
+					OnConfirm: func(time.Time) { confirms++ },
+				})
+			}, 520, 540)
+			tt.SetLocale("en")
+			x, y := drumCenter(t, tt, "Hour")
+			tt.Press(x, y)
+			tt.Move(x, y-72)
+			if got := state.Draft().Hour(); got != 12 {
+				t.Fatalf("drag preview hour=%d", got)
+			}
+			tc.edit(tt, x, y-72)
+			tt.Move(x, y)
+			tt.Release(x, y)
+			if state.Draft().Hour() != tc.hour || value != initial || confirms != 0 {
+				t.Fatalf("after release: draft=%v value=%v confirms=%d", state.Draft(), value, confirms)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if value.Hour() != tc.hour || confirms != 1 {
+				t.Fatalf("Enter: value=%v confirms=%d", value, confirms)
+			}
+		})
+	}
+}
+
+func drumCenter(t *testing.T, tt *ui.Tester, label string) (float32, float32) {
+	t.Helper()
+	col, ok := tt.AccessByRole(ui.RoleStepper, label)
+	if !ok {
+		t.Fatalf("missing reel column %q", label)
+	}
+	return col.Bounds.X + col.Bounds.W/2, col.Bounds.Y + col.Bounds.H/2
+}
+
+func TestDateReelIneffectiveInputPreservesDragRollback(t *testing.T) {
+	for _, edit := range []string{"small wheel", "same hour", "unmatched text"} {
+		t.Run(edit, func(t *testing.T) {
+			value := calDay(2026, 1, 31).Add(10 * time.Hour)
+			var state calendar.DateReelState
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24, Today: value, ReduceMotion: true,
+				})
+			}, 520, 540)
+			tt.SetLocale("en")
+			x, y := drumCenter(t, tt, "Hour")
+			tt.Press(x, y)
+			tt.Move(x, y-72)
+			switch edit {
+			case "small wheel":
+				tt.Scroll(x, y-72, 0, 12)
+			case "same hour":
+				tt.Type("12")
+			case "unmatched text":
+				tt.Type("z")
+			}
+			if state.Draft().Hour() != 12 {
+				t.Fatalf("preview changed after %s: %v", edit, state.Draft())
+			}
+			tt.SetFocused(false)
+			if state.Draft() != value {
+				t.Fatalf("focus loss kept the uncommitted drag: %v", state.Draft())
+			}
+		})
+	}
+}
+
+func TestDateReelDragHandoffWithDateConstraints(t *testing.T) {
+	for _, tc := range []struct {
+		name, column, nextColumn string
+		from, preview, target    time.Time
+	}{
+		{"clamped month", "Month", "Month", calDay(2026, 1, 31), calDay(2026, 2, 28), calDay(2026, 3, 28)},
+		{"other column", "Month", "Day", calDay(2026, 1, 31), calDay(2026, 2, 28), calDay(2026, 2, 27)},
+		{"blocked days", "Day", "Day", calDay(2026, 1, 9), calDay(2026, 1, 10), calDay(2026, 1, 13)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := tc.from
+			var state calendar.DateReelState
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Layout: calendar.DateReelCalendar, Today: value, Clock: calendar.DateReelClock24, ReduceMotion: true,
+					Constraints: calendar.DateConstraints{DisabledDate: func(d time.Time) bool { return d.Day() == 11 || d.Day() == 12 }},
+				})
+			}, 600, 540)
+			tt.SetLocale("en")
+			x, y := drumCenter(t, tt, tc.column)
+			tt.Press(x, y)
+			tt.Move(x, y-42)
+			if !state.Draft().Equal(tc.preview) {
+				t.Fatalf("drag preview=%v, want %v", state.Draft(), tc.preview)
+			}
+			if tc.column == tc.nextColumn {
+				tt.Key(0, ui.KeyDown)
+			} else {
+				x2, y2 := drumCenter(t, tt, tc.nextColumn)
+				tt.Wheel(x2, y2-42, 0, -120)
+			}
+			tt.Release(x, y)
+			if !state.Draft().Equal(tc.target) || value != tc.from {
+				t.Fatalf("released draft=%v value=%v, want draft %v", state.Draft(), value, tc.target)
+			}
+		})
 	}
 }

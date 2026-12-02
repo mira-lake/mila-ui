@@ -94,7 +94,6 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 			selected:     handlepool.Local(c, root, "selected-handle"),
 			revealTarget: handlepool.Local(c, root, "reveal-target-handle"),
 			overflow: tabOverflow{
-				rail: handlepool.Local(c, root, "strip-handle"),
 				list: handlepool.Local(c, root, "list-handle"),
 			},
 		}
@@ -103,9 +102,6 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 	windowHidden := c.WindowHidden()
 	hadListFocus := local.overflow.list.FocusWithin(c)
 	hadPanelFocus := local.activePanel.FocusWithin(c)
-	if !windowHidden && local.overflow.viewportResized(c, local.strip.Bounds(c).W) {
-		local.reveal = true
-	}
 	rtl := c.Direction() == ui.RightToLeft
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	resolvePostCommitDrag(&local.drag, items, rtl, reduced)
@@ -143,8 +139,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		dragFrom := -1
 		showNavigation := false
 		if o.Variant != TabsDeck {
-			stripRow.Bind(local.overflow.rail)
-			showNavigation = local.overflow.measure(c, o.OnAdd != nil)
+			showNavigation = local.overflow.needsNavigation(o.OnAdd != nil)
 			if showNavigation {
 				stripRow.Background(tok.Surface.Canvas)
 			}
@@ -279,6 +274,18 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 				})
 				// Flush composite tab input so drag suppression can inspect index cleanly.
 				_ = list.Changed()
+			})
+			scrollView.Draw(func(_ *ui.Painter, r ui.Rect) {
+				s := &local.overflow
+				width, content := stripRow.LayoutBounds().W, listEl.LayoutBounds().W
+				if s.width == width && s.viewportWidth == r.W && s.listWidth == content {
+					return
+				}
+				if s.viewportWidth > 0 && s.viewportWidth != r.W {
+					local.reveal = true
+				}
+				s.width, s.viewportWidth, s.listWidth = width, r.W, content
+				c.Invalidate()
 			})
 			if o.Variant == TabsDeck {
 				radius := theme.OuterRadius(tok.Radius.Control, 2)

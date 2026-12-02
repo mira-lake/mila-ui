@@ -17,8 +17,10 @@ func (d reelDrum) bindInput(c *ui.Context, e ui.Element) {
 	if d.unavailable || e.FocusLeft() {
 		*marked = false
 		d.col.clearTypeahead()
-	} else if d.options.ReadOnly {
+	}
+	if d.options.ReadOnly {
 		d.col.clearTypeahead()
+		d.col.wheelAcc = 0
 	}
 	e.HandleInput(func(ev ui.InputEvent) bool {
 		if ev.Kind == ui.InputPointerUp {
@@ -93,7 +95,7 @@ func (d reelDrum) keyDown(c *ui.Context, ev ui.InputEvent, marked bool) bool {
 				slot = hi
 			}
 			if d.spec.cyclic {
-				turn := int(math.Round(float64(d.col.target)))
+				turn := int(math.Round(float64(d.inputAnchor())))
 				slot += turn - modFloor(turn, d.spec.count)
 			}
 			d.applySlot(slot, true)
@@ -115,7 +117,7 @@ func (d reelDrum) typeText(c *ui.Context, ev ui.InputEvent) bool {
 	}
 	matched, ok := matchTypeahead(c, &d.state.metrics, d.spec, string(d.col.typeBuf), d.state.draft, d.reelDomain)
 	if ok {
-		d.applySlot(nearestReelSlot(d.col.target, matched, d.spec), true)
+		d.applySlot(nearestReelSlot(d.inputAnchor(), matched, d.spec), true)
 	}
 	return ok
 }

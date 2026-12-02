@@ -53,6 +53,7 @@ type GroupOptions struct {
 }
 
 type groupHeaderMeta struct {
+	groupIndex     int
 	id             string
 	title          string
 	description    string
@@ -109,12 +110,8 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		return rawSlot
 	}
 
-	positions := make([]int, len(items))
-	var ordinals []int
-	if o.ShowNumbers {
-		ordinals = make([]int, len(items))
-	}
-	total := 0
+	slots := groupMoveSlots{rows: items, headers: headers, groups: groups, canMove: o.CanMove}
+	total := len(items) - len(groups)
 	// Awaiting host adoption is not a second preview of the adopted sequence.
 	previewing, from, to := previewVisualOrder(&state.drag, len(items))
 	snapshot := state.drag.startSnapshot
@@ -122,35 +119,25 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		snapshot = p.snapshot
 	}
 	previewing = previewing && slices.Equal(snapshot, fullSnap)
-	groupOrd := 0
-	for i := range items {
-		source := i
-		if previewing {
-			source = movedRowIndex(i, from, to)
-		}
-		if headers[source] != nil {
-			groupOrd = 0
-			continue
-		}
-		total++
-		groupOrd++
-		positions[source] = total
-		if o.ShowNumbers {
-			ordinals[source] = groupOrd
-		}
-	}
 	config.position = func(i int) (int, int) {
-		if i < 0 || i >= len(positions) {
+		if i < 0 || i >= len(items) || headers[i] != nil {
 			return 0, total
 		}
-		return positions[i], total
+		slot, head := slots.location(i, previewing, from, to)
+		// Exclude all preceding headers from the one-based item position.
+		return slot - headers[head].groupIndex, total
 	}
 	if o.ShowNumbers {
 		config.ordinal = func(i int) int {
-			if i < 0 || i >= len(ordinals) {
+			if i < 0 || i >= len(items) {
 				return i + 1
 			}
-			return ordinals[i]
+			if headers[i] != nil {
+				return 0
+			}
+			slot, head := slots.location(i, previewing, from, to)
+			visualHead := previewOrdinal(head, previewing, from, to) - 1
+			return slot - visualHead
 		}
 	}
 
@@ -158,22 +145,17 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		if slot < 0 || slot >= len(items) {
 			return ""
 		}
-		groupID := ""
-		for i := 0; i <= slot; i++ {
-			src := i
-			if previewActive {
-				src = movedRowIndex(i, from, to)
-			}
-			if h := headers[src]; h != nil {
-				groupID = h.id
+		if previewActive {
+			if slot == to {
+				slot = groupLandingEdge(from, to)
+				if slot < 0 {
+					return ""
+				}
+			} else {
+				slot = movedRowIndex(slot, from, to)
 			}
 		}
-		return groupID
-	}
-
-	allowMove := func(from, to int) bool {
-		_, ok := groupIntent(items, headers, from, to, o.CanMove)
-		return ok
+		return headers[slots.head(slot)].id
 	}
 
 	accepting := 0
@@ -183,7 +165,7 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 		}
 	}
 	opts.OnReorder = nil
-	if o.OnMove != nil && validGroupIDs(groups) {
+	if onMove := o.OnMove; onMove != nil && validGroupIDs(groups) {
 		config.movable = make([]bool, len(items))
 		row := 0
 		for _, group := range groups {
@@ -201,13 +183,11 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 			}
 		}
 		if o.CanMove != nil {
-			config.canStart = func(i int) bool { return hasAnyAllowedSlot(i, len(items), allowMove) }
+			config.canStart = func(i int) bool { return hasAnyAllowedSlot(i, len(items), slots.allowed) }
 		}
-		config.allowMove = allowMove
+		config.allowMove = slots.allowed
 		opts.OnReorder = func(m Move) {
-			if intent, ok := groupIntent(items, headers, m.From, m.To, o.CanMove); ok {
-				o.OnMove(intent)
-			}
+			state.deliverGroupMove(&slots, m, onMove)
 		}
 	}
 	return renderList(c, state, items, opts, config)
@@ -249,12 +229,13 @@ func groupRows(groups []Group) ([]Item, []*groupHeaderMeta, []string, []string) 
 	headers := make([]*groupHeaderMeta, 0, capRows)
 	itemGroupTitles := make([]string, 0, capRows)
 	fullSnap := make([]string, 0, capSnap)
-	for _, g := range groups {
+	for groupIndex, g := range groups {
 		fullSnap = append(fullSnap, groupSnapshotTag(g.Collapsed)+g.ID)
 
 		headingLabel := fmt.Sprintf("%s · %d", g.Title, len(g.Items))
 		rows = append(rows, Item{ID: "\x00group:" + g.ID, Title: headingLabel, Disabled: true})
 		headers = append(headers, &groupHeaderMeta{
+			groupIndex:     groupIndex,
 			id:             g.ID,
 			title:          g.Title,
 			description:    g.Description,
@@ -301,40 +282,78 @@ func groupsMatchSnapshot(groups []Group, snapshot []string) bool {
 	return len(snapshot) == 0
 }
 
-func groupIntent(rows []Item, headers []*groupHeaderMeta, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
-	if from <= 0 || from >= len(rows) || to <= 0 || to >= len(rows) || from == to || rows[from].Disabled || headers[from] != nil {
-		return GroupMove{}, false
-	}
-	// Only expanded groups contribute draggable rows, so their visible item
-	// offsets are also their authoritative source indices.
-	source := from - 1
-	for headers[source] == nil {
-		source--
-	}
-	m := GroupMove{ID: rows[from].ID, FromGroup: headers[source].id, From: from - source - 1}
-	var target *groupHeaderMeta
-	index := 0
-	for i := 0; i <= to; i++ {
-		src := movedRowIndex(i, from, to)
-		if h := headers[src]; h != nil {
-			target = h
-			index = 0
-			continue
+type groupMoveSlots struct {
+	rows    []Item
+	headers []*groupHeaderMeta
+	groups  []Group
+	headAt  []int
+	canMove func(GroupMove) bool
+}
+
+// The first row or move query indexes the visible slots. The same table
+// supplies row ordinals and both endpoints of every candidate move.
+func (s *groupMoveSlots) head(slot int) int {
+	if s.headAt == nil {
+		s.headAt = make([]int, len(s.rows))
+		head := 0
+		for i, h := range s.headers {
+			if h != nil {
+				head = i
+			}
+			s.headAt[i] = head
 		}
-		if src == from {
-			m.ToGroup = target.id
-			m.To = index
-			break
-		}
-		index++
 	}
-	if m.ToGroup == "" || (m.FromGroup == m.ToGroup && m.From == m.To) {
+	return s.headAt[slot]
+}
+
+func (s *groupMoveSlots) allowed(from, to int) bool {
+	_, ok := s.intent(from, to)
+	return ok
+}
+
+// location returns the row's visual slot and the original header above it.
+func (s *groupMoveSlots) location(row int, preview bool, from, to int) (slot, head int) {
+	slot = previewOrdinal(row, preview, from, to) - 1
+	if preview && row == from {
+		row = groupLandingEdge(from, to)
+	}
+	return slot, s.head(row)
+}
+
+func groupLandingEdge(from, to int) int {
+	// Moving down inserts after the original destination; moving up inserts
+	// before it. The preceding slot owns the gap, including an empty header.
+	if from > to {
+		return to - 1
+	}
+	return to
+}
+
+func (s *groupMoveSlots) intent(from, to int) (GroupMove, bool) {
+	if from <= 0 || from >= len(s.rows) || to <= 0 || to >= len(s.rows) || from == to || s.headers[from] != nil {
 		return GroupMove{}, false
 	}
-	if target.rejectIncoming && m.FromGroup != m.ToGroup {
+	edge := groupLandingEdge(from, to)
+	sourceHead, targetHead := s.head(from), s.head(edge)
+	src := &s.groups[s.headers[sourceHead].groupIndex]
+	dst := &s.groups[s.headers[targetHead].groupIndex]
+	index := from - sourceHead - 1
+	if index >= len(src.Items) || src != dst && dst.RejectIncoming {
 		return GroupMove{}, false
 	}
-	if canMove != nil && !canMove(m) {
+	item := &src.Items[index]
+	if item.Disabled || item.ID != s.rows[from].ID {
+		return GroupMove{}, false
+	}
+	dest := edge - targetHead
+	if src == dst && from <= edge {
+		dest--
+	}
+	if src == dst && index == dest {
+		return GroupMove{}, false
+	}
+	m := GroupMove{ID: item.ID, FromGroup: src.ID, From: index, ToGroup: dst.ID, To: dest}
+	if s.canMove != nil && !s.canMove(m) {
 		return GroupMove{}, false
 	}
 	return m, true

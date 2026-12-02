@@ -12,6 +12,7 @@ import (
 
 type rangeDragState struct {
 	knob        int
+	keyClaimed  bool
 	pending     bool
 	overlapGrab bool
 	startValue  float64
@@ -167,7 +168,11 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 				case k0Drag:
 					hit, dragDX = 0, k0DX
 				}
-				pressed = trackDrag || hit >= 0
+				rawPressed := trackDrag || hit >= 0
+				if rawPressed && keyStepFired {
+					drag.keyClaimed = true
+				}
+				pressed = rawPressed && !drag.keyClaimed
 
 				layoutW := control.LayoutBounds().W
 				if pressed {
@@ -212,9 +217,9 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 						}
 					}
 					knobs[drag.knob].Focus(ui.FocusOptions{PreventScroll: true})
-				} else {
+				} else if !rawPressed {
 					// Single-frame press+release without a preceding Dragged frame.
-					if drag.knob < 0 {
+					if drag.knob < 0 && !drag.keyClaimed && !keyStepFired {
 						switch {
 						case trackClick:
 							px, _, _ := control.PointerPosition()
@@ -258,6 +263,14 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 			focused1 = knobs[1].Focused() && !disabled && visible && winActive
 		})
 
+		if drag.keyClaimed {
+			// A release and the next press can both arrive before another build.
+			track.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+					drag.reset()
+				}
+			})
+		}
 		state.hasPair, state.lastLow, state.lastHigh = true, *low, *high
 		state.pressed = pressed && !disabled && !state.cut
 

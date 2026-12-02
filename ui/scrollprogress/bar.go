@@ -55,47 +55,34 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	anchorBarEdge(box, pos, hitSize)
 
 	rebound := st.spring.willRebind(o.Scroll, explicit)
-	if rebound {
-		st.glideTaken = false
-	}
-
 	if canScrub {
 		_, _, dragged := box.Dragged()
-		if !dragged {
-			st.scrubbing = false
-			st.dragCut = false
-			st.pendingSeek = false
-			st.hasLastSeek = false
-			st.glideTaken = false
-		} else {
-			cut := c.WindowHidden() || !c.WindowActive() || disabled || !box.InView()
-			if cut || rebound || st.dragCut {
-				st.scrubbing = false
-				st.dragCut = true
-				st.pendingSeek = false
-				st.hasLastSeek = false
-				st.glideTaken = false
-			} else {
+		_, _, ended := box.DragEnded()
+		switch {
+		case rebound || c.WindowHidden() || !c.WindowActive() || box.PressCanceled() ||
+			(dragged || st.pendingSeek != noSeek) && !box.InView():
+			st.endScrub(dragged)
+		case dragged:
+			if ended || st.pendingSeek == releaseSeek {
+				// A new capture can already be held when the old release arrives.
+				st.endScrub(false)
+			}
+			if !st.dragCut {
 				px, py, _ := box.PointerPosition()
-				bounds := box.LayoutBounds()
-				if frac, ok := scrubFraction(px, py, bounds, pos, rtl); ok {
-					// Defer committing Scroll/OnSeek until Draw so late ancestor
-					// Disabled/Hidden flags are settled on the completed tree.
-					// Draw clears pendingSeek on its first pass, so repeated
-					// paints of the same build never emit a duplicate seek.
-					st.pendingSeek = true
-					st.pendingFrac = frac
+				if frac, ok := scrubFraction(px, py, box.LayoutBounds(), pos, rtl); ok {
+					st.pendingSeek, st.pendingFrac = heldSeek, frac
 				}
 			}
+		case ended && (st.pendingSeek == heldSeek || st.scrubbing):
+			// The held pass sampled the release point, or already painted it
+			// if the pointer didn't move. A later hover may be elsewhere.
+			st.scrubbing = false
+			st.pendingSeek = releaseSeek
+		case st.pendingSeek != releaseSeek:
+			st.endScrub(false)
 		}
 	} else {
-		if st.scrubbing || st.pendingSeek {
-			st.dragCut = true
-		}
-		st.scrubbing = false
-		st.pendingSeek = false
-		st.hasLastSeek = false
-		st.glideTaken = false
+		st.endScrub(st.dragCut || st.scrubbing || st.pendingSeek != noSeek)
 	}
 
 	tok := theme.TokensOf(c)
@@ -135,9 +122,6 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		// Unconditionally sample the completed tree so clearing a late ancestor
 		// disable always updates st.lateDisabled and triggers a rebuild.
 		lateDis, _ := watch.Sample(c, &st.lateDisabled)
-		if r.W <= 0 || r.H <= 0 {
-			return
-		}
 		disabledNow := disabled || lateDis
 		visible := paintutil.VisibleOverlap(r, p.Visible())
 		paintActive := !c.WindowHidden() && c.WindowActive() && visible
@@ -147,28 +131,27 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		// Commit at most once per build: pendingSeek is cleared before seeking,
 		// and applyScrubSeek deduplicates unchanged scroll.Y / OnSeek fractions,
 		// so repeated Draw passes without a new build never perform a second seek.
-		if st.pendingSeek {
-			frac := st.pendingFrac
-			st.pendingSeek = false
+		if seek := st.pendingSeek; seek != noSeek {
+			st.pendingSeek = noSeek
 			if !scrubEligible {
-				st.scrubbing = false
-				st.dragCut = true
-				st.hasLastSeek = false
-				st.glideTaken = false
+				st.endScrub(seek == heldSeek)
 			} else {
-				st.scrubbing = true
-				applyScrubSeek(services, scrollRef, hasProgress, onSeek, st, frac)
+				st.scrubbing = seek == heldSeek
+				applyScrubSeek(services, scrollRef, hasProgress, onSeek, st, st.pendingFrac)
+				if seek == releaseSeek {
+					st.endScrub(false)
+				}
 				liveTarget, liveScrollable = resolveSource(scrollRef, progressVal, hasProgress)
 			}
 		} else if st.scrubbing && !scrubEligible {
-			st.scrubbing = false
-			st.dragCut = true
-			st.hasLastSeek = false
-			st.glideTaken = false
+			st.endScrub(true)
+		}
+		if r.W <= 0 || r.H <= 0 {
+			return
 		}
 
 		if !c.WindowHidden() && !disabledNow && visible {
-			needsAccessSync := !explicit && math.Abs(float64(liveTarget-builtTarget)) >= accessSyncDelta
+			needsAccessSync := !explicit && accessChanged(builtTarget, liveTarget)
 			needsScrubSync := scrubRequested && liveScrollable != builtScrollable
 			if needsAccessSync || needsScrubSync {
 				services.Invalidate()

@@ -15,6 +15,10 @@ const (
 	accessSyncDelta = 0.005
 )
 
+func accessChanged(built, live float32) bool {
+	return math.Abs(float64(live-built)) >= accessSyncDelta || formatPercent(live) != formatPercent(built)
+}
+
 // springOmega and hoverOmega define natural angular frequencies for critically
 // damped springs aligned with theme.DurationSlow (scroll glide) and
 // theme.DurationFast (scrub hover thickness), strictly overshoot-free from rest.
@@ -145,10 +149,26 @@ type barState struct {
 	lateDisabled bool
 	scrubbing    bool
 	dragCut      bool
-	pendingSeek  bool
+	pendingSeek  seekPhase
 	pendingFrac  float32
 	hasLastSeek  bool
 	lastSeek     float32
 	glideTaken   bool
 	glideTarget  float32
+}
+
+type seekPhase uint8
+
+const (
+	noSeek seekPhase = iota
+	heldSeek
+	releaseSeek
+)
+
+func (s *barState) endScrub(cut bool) {
+	s.scrubbing = false
+	s.pendingSeek = noSeek
+	s.dragCut = cut
+	s.hasLastSeek = false
+	s.glideTaken = false
 }

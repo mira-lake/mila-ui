@@ -216,6 +216,12 @@ func stepTabDrag(
 					d.awaitVisualX = visX
 					d.awaitSlots = slots
 					list.SetChanged().OnChange(func() {
+						if !validTabDrag(slots, items, cur) {
+							d.awaitCommitID = ""
+							d.awaitSlots = nil
+							local.suppressRevealOnce = false
+							return
+						}
 						local.suppressRevealOnce = id != selectedID
 						o.OnReorder(id, to)
 					})
@@ -238,14 +244,18 @@ func stepTabDrag(
 	return activeIdx, targetIdx
 }
 
+func validTabDrag(slots []tabSlot, items []TabItem, from int) bool {
+	return !items[from].Disabled && slices.EqualFunc(slots, items, func(slot tabSlot, item TabItem) bool {
+		return slot.id == item.ID
+	})
+}
+
 func (d *tabDragState) trackPress(list ui.Element, elements []ui.Element, items []TabItem, from int, dx float32, held bool) {
 	if d.canceled {
 		return
 	}
 	lb := list.LayoutBounds()
-	if items[from].Disabled || lb.W <= 0 || !slices.EqualFunc(d.slots, items, func(slot tabSlot, item TabItem) bool {
-		return slot.id == item.ID
-	}) {
+	if lb.W <= 0 || !validTabDrag(d.slots, items, from) {
 		d.cancelPress()
 		return
 	}

@@ -122,7 +122,7 @@ func Ring(c *ui.Context, o RingOptions) ui.Element {
 		liveTarget, liveScrollable := resolveSource(scrollRef, progressVal, hasProgress)
 		disabledNow := disabled || watch.Disabled(c)
 		if !explicit && !c.WindowHidden() && !disabledNow && paintutil.VisibleOverlap(r, p.Visible()) &&
-			math.Abs(float64(liveTarget-builtTarget)) >= accessSyncDelta {
+			accessChanged(builtTarget, liveTarget) {
 			services.Invalidate()
 		}
 
