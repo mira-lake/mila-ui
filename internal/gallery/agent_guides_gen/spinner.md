@@ -30,7 +30,7 @@ Indeterminate arc-glow loading circle (`spinner.Spinner`) with five size presets
 
 - `Options.Color` defaults to muted theme text (`tok.Text.Muted`); pass the surrounding text color explicitly (e.g., `c.Theme().Text`) when pairing with an action or status label.
 - `Options.Label` defaults to a localized loading phrase and exposes an indeterminate progress role without a keyboard focus stop.
-- Standard motion runs a 1.2s orbit at 60 fps; `Options.ReduceMotion` or the system preference slows the orbit to 6s (updates capped at 100 ms) instead of pretending work has stopped.
+- Standard motion runs a 1.2s orbit paced by the window `motion.Policy` (`motion.CadenceAmbient`, honoring its `MaxFPS` cap and software-renderer defaults); `Options.ReduceMotion` or the system preference slows the orbit to 6s (updates capped at 100 ms, or slower under lower `MaxFPS`) instead of pretending work has stopped.
 - Keep the returned preset size (`spinner.Small`, `spinner.Medium`, etc.) intact rather than resizing fluently so stroke and glow proportions stay calibrated.
 
 ## Related & Next Hop

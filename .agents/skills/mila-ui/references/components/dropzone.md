@@ -17,7 +17,7 @@ Native file drop target, clipboard attachment paste handler, extension/MIME/size
 
 - Import `github.com/mira-lake/mila-ui/ui/dropzone`.
 - Primary call: `dropzone.View(c, s, o)` with `*dropzone.State`, `dropzone.NewState`, `dropzone.NewStateWithItems`, `dropzone.Options`, `dropzone.Rules`, and `dropzone.ListPlacement` (`dropzone.ListBelow`, `dropzone.ListInside`).
-- Data, validation & upload types: `dropzone.Item`, `dropzone.ItemSummary`, `dropzone.Candidate`, `dropzone.UploadAttempt`, `dropzone.UploadHandler`, `dropzone.PickerFunc`, `dropzone.PickerRequest`, `dropzone.FilterSpec`, `dropzone.Status`, `dropzone.SourceKind`, `dropzone.FileCategory`, `dropzone.PreparePaths`, `dropzone.PreparePNGBytes`, `dropzone.ParseAccept`, `dropzone.MatchesAccept`, `dropzone.ClassifyFile`, `dropzone.FileIcon`, `dropzone.InferMIMEType`, and `dropzone.FormatFileSize`.
+- Data, validation & upload types: `dropzone.Item`, `dropzone.ItemSummary`, `dropzone.Candidate`, `dropzone.UploadAttempt`, `dropzone.UploadHandler`, `dropzone.PickerFunc`, `dropzone.PickerRequest`, `dropzone.FilterSpec`, `dropzone.Status`, `dropzone.SourceKind`, `dropzone.FileCategory`, `dropzone.PreparePaths`, `dropzone.PreparePNGBytes`, `dropzone.ParseAccept`, `dropzone.MatchesAccept`, `dropzone.ClassifyFile`, `dropzone.FileIcon`, `dropzone.InferMIMEType`, `dropzone.FormatFileSize`, and selection stash helpers `State.StashSelection`, `State.RestoreSelection`, `State.DiscardSelection`.
 - Forms: `FileDropzone-01..02` (upload file dropzone with progress/retry, folding compact dropzone via `Options.CompactAt`).
 
 ## State, Identity & Host Ownership
@@ -29,7 +29,7 @@ Native file drop target, clipboard attachment paste handler, extension/MIME/size
 ## Key Contracts & Pitfalls
 
 - When `Options.OnPickFiles == nil`, activating the prompt displays `Options.PickerUnavailableMessage` (or a localized boundary notice) rather than fabricating file selections.
-- In `Options.OnUpload`, report progress/results back on the owning UI thread via `UploadAttempt.SetProgress`, `UploadAttempt.Complete`, or `UploadAttempt.Fail`; stale receipts after `Replace`, `Clear`, or `DiscardSelection` are ignored automatically.
+- In `Options.OnUpload`, report progress/results back on the owning UI thread via `UploadAttempt.SetProgress`, `UploadAttempt.Complete`, or `UploadAttempt.Fail`; `Replace`/`Clear` cancel only the live selection, while stashed selections (including items stashed synchronously during batch `OnChange`/`OnUpload`) continue uploading silently until `DiscardSelection` or `Close`, and stale receipts are ignored automatically.
 - Multi-file `Options.MaxFiles` defaults to 5 when `<= 0`; `Options.MaxSize <= 0` disables individual size limits, while oversized files enter as `StatusFailed`.
 - If you discard a `Candidate` from `PreparePaths` or `PreparePNGBytes` before calling `State.AddCandidates`, call `Candidate.Thumbnail.ReleasePixels` when `Candidate.Thumbnail != nil`.
 

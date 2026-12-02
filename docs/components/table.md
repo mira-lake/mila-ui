@@ -255,16 +255,18 @@ saturates at the full available width and the readout keeps the original value.
 
 By default (`ValueBarEnd`), bars anchor to the trailing edge behind the numeric
 reading; callers may opt into `ValueBarStart` for leading-edge alignment. On
-first mount—or when `EntranceKey` changes—rows keep fixed geometry while a
-table-scoped entrance clock sweeps each horizontal bar from its anchor edge
+first mount—or when `EntranceKey` changes—rows keep fixed geometry while an
+entrance clock sweeps each horizontal bar from its anchor edge
 (`2100ms`, `200ms` capped row stagger; customizable via `EntranceDuration` and
 `EntranceStagger`) and counts up numeric readouts in lockstep before settling
-idle. Supply `FormatValue` whenever custom or rescaled formatting (such as
+idle. Inside a `table.Table` with a non-nil `*ui.ListState`, cells share one
+table-scoped clock (and plain numeric columns can join it via
+`table.ValueBarEntranceProgress`); with a nil state or outside a `Table`, the
+clock belongs to each cell host instead. Supply `FormatValue` whenever custom or rescaled formatting (such as
 percentages where `Value: 0.123` renders `"12.3%"`) should animate; when
 `FormatValue` is nil, `ValueBarCell` animates `Text` only when it contains a
 single unambiguous decimal readout matching `Value` and otherwise displays
-`Text` verbatim. Plain numeric columns alongside value bars can share the same
-table-scoped clock via `table.ValueBarEntranceProgress`. In a cell callback,
+`Text` verbatim. In a cell callback,
 pass the same row index and entrance key as the corresponding bar. This example
 uses a known `cost` and passes matching entrance options in `o`. The readout
 keeps the exact value in its accessible label.
@@ -276,9 +278,11 @@ shown, exact := fmt.Sprintf("$%.2f", cost*float64(p)), fmt.Sprintf("$%.2f", cost
 host.Children(func() { ui.Text(c, shown).FontFeatures("tnum").Label(exact) })
 ```
 
-Because the entrance clock belongs to the `table.Table` instance rather than
-virtualized row elements, scrolling rows out of view and back or reordering
-keyed rows preserves the settled generation without replaying from zero. Inside
+With a non-nil `*ui.ListState`, the entrance clock belongs to the `table.Table`
+instance rather than virtualized row elements, so scrolling rows out of view and
+back or reordering keyed rows preserves the settled generation without replaying
+from zero (with a nil state or outside a `Table`, each cell host owns its own
+clock). Inside
 a `Hidden(true)` container the table stays mounted and elapsed entrance time
 continues advancing, matching native MyGo `Hidden` semantics; unmounting and
 remounting the table starts a fresh entrance. Enabling

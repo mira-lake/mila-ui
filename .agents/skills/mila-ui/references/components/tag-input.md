@@ -27,7 +27,7 @@ Free-text tag entry field (`taginput.Input`) that turns typed values into remova
 
 ## Key Contracts & Pitfalls
 
-- `Enter` trims leading/trailing Unicode whitespace and rejects empty or `strings.EqualFold` duplicates (marking the matching tag neutrally without overwriting `State.Draft`); blur preserves `State.Draft` uncommitted, and `Tab` never commits.
+- `Enter` trims leading/trailing Unicode whitespace and rejects empty or `strings.EqualFold` duplicates (marking the matching tag neutrally without overwriting `State.Draft`), while externally supplied duplicate values render verbatim with per-occurrence focus and removal; blur preserves `State.Draft` uncommitted, and `Tab` never commits.
 - `OnChange` receives an independent cloned `[]string` snapshot once per user add or removal—never on draft edits, duplicate rejections, or host-side assignments.
 - With an empty `Draft`, `Left` (or `Right` in RTL) or `Backspace` focuses the last tag without deleting it; on a focused tag, `Backspace`/`Delete` or click removes it, while typing printable text forwards into `State.Draft`.
 - Active IME composition suppresses `Enter` confirmation, trailing-comma auto-commit, tag deletion, and the suggestion popup until composition completes.

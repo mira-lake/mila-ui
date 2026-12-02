@@ -33,7 +33,7 @@ Inline single-day, multi-date, range, and unit calendars (`Calendar`) alongside 
 - In `calendar.DatePicker`, selecting a week, month, quarter, or year stores its first civil day in `*value` with zeroed time-of-day; when `DatePickerOptions.Confirm` is true, picks remain in the popover draft until `Apply` is clicked.
 - In `calendar.DateRangePicker`, `*value` mutates only on `Apply` or `Clear`; picking an earlier second day automatically orders endpoints, a third pick starts a fresh range, and missing, reversed, blocked, or over-`MaxDays` candidates cannot be applied.
 - `DateConstraints.AllowsRange` enforces inclusive `Min`/`Max`, `DisabledDate`, and `MaxDays` (0 = unlimited); when `DisabledDate` is non-nil, ranges exceeding 3660 days fail closed to bound render cost—keep `DisabledDate` pure and fast.
-- `DatePickerOptions.ShowToday` picks today (or keeps it in draft when `Confirm: true`), whereas on `CalendarOptions` (in multiple/range modes) and `DateRangePickerOptions` `ShowToday` navigates without mutating selection.
+- `DatePickerOptions.ShowToday` picks today (or keeps it in draft when `Confirm: true`), whereas on `calendar.Options` (in multiple/range modes) and `DateRangePickerOptions` `ShowToday` navigates without mutating selection.
 - `ReadOnly: true` allows keyboard/month inspection while blocking value edits and `Clear`; `WeekStartsOn: nil` inherits `Context.Region`.
 
 ## Layout & Sizing

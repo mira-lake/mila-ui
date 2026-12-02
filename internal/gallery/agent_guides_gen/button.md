@@ -35,7 +35,7 @@ Native action buttons, icon and toggle actions, split and menu triggers, hold-to
 
 - Always provide an accessible `label` for `button.IconButton` and `button.ExpandingIconButton`; icons inside buttons are decorative.
 - `button.UndoButton` cancels a pending window on second activation, focused `Escape`, disabling, hiding, or unmount; `UndoButtonState.Reset()` returns to `button.UndoIdle` without reversing already submitted host I/O.
-- `button.HoldButton` and `button.SlideConfirm` set `*confirmed = true` only upon full completion; reset `*confirmed` from host code when re-arming.
+- `button.HoldButton`, `button.SlideConfirm`, and `button.UndoButton` deliver their confirmation (`*confirmed = true`, `OnConfirm`, `OnCommit`) in the action phase after the completed tree permits activation; reset `*confirmed` from host code when re-arming (a synchronous reset in `SlideConfirmOptions.OnConfirm` returns immediately to rest).
 - `button.CopyButton` respects clipboard failures and updates receipt state only for the latest attempt.
 - Use `button.Style{ReduceMotion: true}` only for local overrides; standard controls automatically honor `motion.Reduced(c, ...)`.
 

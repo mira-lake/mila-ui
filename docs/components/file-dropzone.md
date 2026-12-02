@@ -156,7 +156,10 @@ remain separate. Hosts using synchronous `PreparePaths`, `PreparePNGBytes`,
     replace the live attachment list. `Replace` and `Clear` retire the
     superseded live attempts and leave stashed attempts active.
   - `StashSelection` moves the live items, preview bitmaps, and active attempts
-    into a stash and returns its ID. Completion or failure updates stashed
+    into a stash and returns its ID. If the host calls `StashSelection`
+    synchronously inside a batch `OnChange` or `OnUpload` callback, remaining
+    unstarted items from that batch still start and bind their cancellation
+    callbacks on the stashed selection. Completion or failure updates stashed
     items silently. `RestoreSelection(id)` brings those items and their latest
     status back and cancels uploads and releases owned previews for the live
     selection it replaces. `DiscardSelection(id)` cancels uploads and releases

@@ -343,9 +343,9 @@ while keeping the essential timed fill.
 There is no goroutine or background job.
 
 The host owns the actual archive/delete/revoke operation and its receipt. The
-callback runs once during the threshold build, like an inline `Clicked` action;
-queue collection mutations in the host rather than mutating a collection being
-rendered. Never retain build-scoped elements in it. Do not attach `OnClick` or
+callback runs once during the threshold action phase after the completed tree
+permits activation; queue collection mutations in the host rather than mutating
+a collection being rendered. Never retain build-scoped elements in it. Do not attach `OnClick` or
 use `Clicked` on the returned element for the confirmation action. The return
 value is for layout/focus configuration only. A nil `confirmed` disables the
 control. Keep both its key and bool with the original object/window.
@@ -386,7 +386,9 @@ commits) and `SlideNeutral` (high-contrast monochrome interlocks).
 Dragging begins only from the visible thumb handle—including mid-return while
 springing back—and tapping the empty track nudges the handle without confirming.
 Only releasing the primary pointer button past threshold sets `*confirmed = true`
-and runs `OnConfirm` once during the build pass; secondary button releases are
+and runs `OnConfirm` once during the confirmation action phase after the
+completed tree permits activation (if `OnConfirm` synchronously resets
+`*confirmed = false`, the handle returns immediately to rest); secondary button releases are
 ignored while primary capture stays active, retreating before release disarms
 cleanly, and releasing below threshold springs back to rest.
 
@@ -516,7 +518,8 @@ announced once, not on every fill frame.
   A standalone host may reset a reusable action. A list host may now animate
   and remove its original row. Failure never settles or removes content.
 
-`OnCommit` runs during construction, like `HoldButton.OnConfirm`; enqueue host
+`OnCommit` runs once during the deadline action phase after the completed tree
+permits activation, like `HoldButton.OnConfirm`; enqueue host
 jobs or collection changes rather than mutating a collection being rendered.
 For asynchronous work, retain only the original model, ticket and window, then
 publish the receipt through `Window.Update`. Apply the authoritative application

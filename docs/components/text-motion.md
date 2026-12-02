@@ -1,7 +1,7 @@
 # Text motion
 
 `ui/motion` supplies four native text motion primitives for desktop and agent
-interfaces alongside finite row transitions (`RowTransition`):
+interfaces alongside finite row transitions (`SetRowMotion`):
 
 - **`BlurOutUp`** — calm blur-and-rise reveal or keyed headline update
   (`560 ms`, `cubic-bezier(0.22, 1, 0.36, 1)`, `6 DIP` blur, `+10 DIP` rise).

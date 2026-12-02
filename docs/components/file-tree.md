@@ -232,8 +232,10 @@ a separate stable directory draft above the tree. An unavailable target cannot s
 and its unsent draft can still be cancelled.
 
 `Action` receives creation, rename, deletion and movement intents. Availability
-respects component/node read-only state, missing callbacks and pending results.
-The host owns detailed eligibility, confirmations and authoritative changes;
+respects component/node read-only state, missing callbacks and pending results;
+creation actions (`FileTreeNewFile` and `FileTreeNewDirectory`, including
+`State.Request` and draft confirmation rechecks) also require the target to
+remain a writable directory. The host owns detailed eligibility, confirmations and authoritative changes;
 the component never claims a delete, move or save happened by emitting intent.
 Rejecting a name preserves its draft. A request outstanding during a selection
 change keeps its original target; duplicate submission is blocked.

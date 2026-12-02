@@ -34,9 +34,11 @@ has an indeterminate range (0, 1, -1). When adjacent text already exposes the
 same status, call `.AccessHidden(true)` on the returned element. There is no
 keyboard focus stop or interaction.
 
-Regular motion is one orbit per 1.2 seconds, scheduled at 60 paint frames per
-second where the host can display them. System or instance `ReduceMotion`
-uses a six-second orbit with updates at most every 100 ms. Hidden/offscreen
+Regular motion is one orbit per 1.2 seconds, paced by the window's
+`motion.Policy` (`motion.CadenceAmbient`: display refresh rate on GPU or
+`Policy.MaxFPS`, defaulting to 30 FPS on software renderers). System or instance
+`ReduceMotion` uses a six-second orbit with updates at most every 100 ms (and
+still respects lower effective `Policy.MaxFPS` caps). Hidden/offscreen
 indicators stop scheduling frames. Inactive windows and spinners under disabled
 ancestors show a still arc, including when the disabled state takes effect at
 paint time. Reactivation resumes from the shared frame clock. No timer,

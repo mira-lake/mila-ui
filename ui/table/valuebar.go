@@ -201,11 +201,13 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // a low-contrast horizontal value bar inside a Table cell.
 //
 // On initial appearance (or when EntranceKey changes), rows keep fixed geometry
-// while one table-scoped entrance progress sweeps each horizontal bar from its
-// anchor edge and counts up compatible tabular numeric readouts in lockstep;
-// once settled it requests no further frames. Virtualized scrolling and keyed
-// row reorders preserve the table's settled generation without replaying
-// entrance motion. Assistive technology receives exact Text and Unit from the
+// while an entrance progress sweeps each horizontal bar from its anchor edge
+// and counts up compatible tabular numeric readouts in lockstep; once settled
+// it requests no further frames. Inside a Table with a non-nil *ui.ListState,
+// cells share one table-scoped clock so virtualized scrolling and keyed row
+// reorders preserve the settled generation without replaying entrance motion;
+// with a nil state or outside a Table, the clock belongs to the cell host.
+// Assistive technology receives exact Text and Unit from the
 // first frame, and readout ink keeps full semantic token contrast throughout.
 // ReduceMotion, Context.Instant(), and hidden or inactive windows snap to the
 // target length and exact readout. Disabled and fully clipped cells request
