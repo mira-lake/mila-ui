@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -134,7 +135,7 @@ func renderInlineItemBody(c *ui.Context, elem ui.Element, item Item, cutout ui.C
 			ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
 		} else if isSwitch {
 			c.Key("switch-track")
-			renderCompactSwitchTrack(c, elem, *item.Checked, o.Size, disabled, reduced)
+			renderCompactSwitchTrack(c, elem, cutout, *item.Checked, o.Size, disabled, reduced)
 		}
 	})
 }
@@ -244,16 +245,12 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	return elem
 }
 
-func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, on bool, size button.Size, disabled, reduced bool) {
+func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, host ui.Color, on bool, size button.Size, disabled, reduced bool) {
 	tok := theme.TokensOf(c)
 	trackW, trackH, thumbSz := inlineSwitchTrackDims(size)
-	inactive, active := tok.Surface.Inset, tok.Selection.Track
 	inactiveEdge, activeEdge := tok.Border.Control, tok.Selection.Border
-	inactiveThumb, activeThumb := tok.Text.Secondary, tok.Action.OnPrimary
 	if disabled {
-		inactive, active = tok.Disabled.Surface, tok.Disabled.Surface
 		inactiveEdge, activeEdge = tok.Disabled.Border, tok.Disabled.Border
-		inactiveThumb, activeThumb = tok.Disabled.Icon, tok.Disabled.Icon
 	}
 
 	target := float32(0)
@@ -266,8 +263,7 @@ func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, on bool, size but
 	} else {
 		pos = owner.AnimateTo("mila-toolbar-switch", target, ui.Animation{Duration: 140 * time.Millisecond})
 	}
-	trackFill := inactive.Mix(active, pos)
-	thumbColor := inactiveThumb.Mix(activeThumb, pos)
+	trackFill, thumbColor := compactSwitchColors(tok, host, pos, disabled)
 	edge := inactiveEdge.Mix(activeEdge, pos)
 
 	inset := (trackH - thumbSz) / 2
@@ -276,4 +272,18 @@ func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, on bool, size but
 		ui.Box(c).Absolute().Start(inset+pos*travel).Top(inset).
 			Size(thumbSz, thumbSz).Radius(thumbSz / 2).Background(thumbColor)
 	})
+}
+
+func compactSwitchColors(tok theme.Tokens, host ui.Color, pos float32, disabled bool) (track, thumb ui.Color) {
+	if disabled {
+		return tok.Disabled.Surface, tok.Disabled.Icon
+	}
+	track = tok.Surface.Inset.Mix(tok.Selection.Track, pos)
+	backdrop := theme.Composite(track, host)
+	off, on := tok.Text.Secondary, tok.Action.OnPrimary
+	thumb = off.Mix(on, pos)
+	if theme.ContrastRatio(thumb, backdrop) < theme.ContrastNonText {
+		thumb = paintutil.FitAnimatedInk(backdrop, off, on, theme.ContrastNonText)
+	}
+	return track, thumb
 }

@@ -1,0 +1,137 @@
+package menu_test
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestMenuThumbContrastDuringTravel(t *testing.T) {
+	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
+	for _, preset := range presets {
+		for _, highContrast := range []bool{false, true} {
+			for _, accent := range []ui.Color{ui.Transparent, ui.Hex("#d928bc")} {
+				o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast, Accent: accent}
+				a := theme.NewAppearance(o)
+				t.Run(fmt.Sprintf("%s/hc=%t/accent=%v", preset.Name, highContrast, accent), func(t *testing.T) {
+					tok := a.Tokens()
+					on := false
+					const label = "Setting"
+					const thumbDiameter = 13
+					open := false
+					tt := ui.NewTester(func(c *ui.Context) {
+						theme.Adopt(c, a)
+						ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(15).Children(func() {
+							menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "setting", Label: label, Checked: &on, Control: menu.MenuControlSwitch}}}}, menu.Options{Label: "Options"})
+						})
+					}, 360, 190)
+					menuClick(t, tt, "Options")
+					tt.Advance(time.Second)
+					row := menuAccess(t, tt, ui.RoleMenuItemCheckBox, label).Bounds
+					const trackWidth, trackHeight = 30, 17
+					r := ui.Rect{X: row.X + row.W - 10 - trackWidth, Y: row.Y + (row.H-trackHeight)/2, W: trackWidth, H: trackHeight}
+					y := int(r.Y + r.H/2)
+					check := func(pos float32) {
+						t.Helper()
+						img := tt.Image()
+						x := r.X + 2 + thumbDiameter/2 + pos*(r.W-thumbDiameter-4)
+						trackX := r.X + r.W - 5
+						if pos >= .5 {
+							trackX = r.X + 4
+						}
+						under, thumb := img.RGBAAt(int(trackX), y), img.RGBAAt(int(x), y)
+						want := theme.Composite(tok.Surface.Inset.Mix(tok.Action.Primary, pos), tok.Surface.Canvas)
+						delta := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
+						if delta(under.R, want.R)+delta(under.G, want.G)+delta(under.B, want.B) > 5 {
+							t.Errorf("travel %.2f: sampled track %v, want %v", pos, under, want)
+						}
+						ratio := theme.ContrastRatio(ui.RGB(thumb.R, thumb.G, thumb.B), ui.RGB(under.R, under.G, under.B))
+						if ratio < theme.ContrastNonText-.04 {
+							t.Errorf("travel %.2f: thumb contrast %.2f (thumb %v, track %v)", pos, ratio, thumb, under)
+						}
+					}
+					check(0)
+					on = true
+					tt.Frame()
+					duration := theme.DurationFast
+					var elapsed time.Duration
+					for _, pos := range []float32{.1, .2, .25, .3, .4, .5, .55, .6, .7, .75, .8, .9, 1} {
+						// Invert the ease-out curve to sample a specific spatial position.
+						at := time.Duration(float64(duration) * (1 - math.Cbrt(1-float64(pos))))
+						tt.Advance(at - elapsed)
+						tt.Frame()
+						check(pos)
+						elapsed = at
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestSelectedMenuRowSupportingInkReadsOnItsWash(t *testing.T) {
+	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
+	for _, preset := range presets {
+		for _, highContrast := range []bool{false, true} {
+			o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast}
+			a := theme.NewAppearance(o)
+			t.Run(fmt.Sprintf("%s/hc=%t", preset.Name, highContrast), func(t *testing.T) {
+				tok := a.Tokens()
+				open, selected := false, true
+				const description, value, shortcut = "MMMWWW", "0088WW", "Ctrl+M"
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					theme.Adopt(c, a)
+					ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
+						menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{
+							{ID: "other", Label: "Other"},
+							{ID: "selected", Label: "Selected", Selected: &selected, Description: description, Value: value,
+								Shortcut: &menu.MenuShortcut{Hint: shortcut}, KeepOpen: true},
+						}}}, menu.Options{Label: "Options", Width: 300, OnAction: func(string) {}})
+					})
+				}, 800, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				menuClick(t, tt, "Options")
+				tt.Advance(time.Second)
+				row := menuAccess(t, tt, ui.RoleMenuItemRadio, "Selected")
+				if row.Disabled || !row.Checked {
+					t.Fatalf("expected an enabled selected row, got %+v", row)
+				}
+				check := func(state string, wash ui.Color) {
+					t.Helper()
+					bg := theme.Composite(wash, tok.Surface.Overlay)
+					if tok.Mode == theme.AppearanceBlack {
+						bg = tok.Surface.Canvas
+					}
+					img := tt.Image()
+					for _, text := range []string{description, value, shortcut} {
+						b, ok := tt.Find(text)
+						if !ok {
+							t.Fatalf("missing supporting copy %q", text)
+						}
+						highest := 1.0
+						for y := int(b.Y); y < int(b.Y+b.H); y++ {
+							for x := int(b.X); x < int(b.X+b.W); x++ {
+								p := img.RGBAAt(x, y)
+								highest = max(highest, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), bg))
+							}
+						}
+						if highest < theme.ContrastNormalText {
+							t.Errorf("%s %q at %v: highest painted ink contrast %.2f", state, text, b, highest)
+						}
+					}
+				}
+				check("selected", tok.Selection.Surface)
+				x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
+				tt.Move(x, y)
+				check("highlighted", tok.Selection.SurfaceHover)
+				tt.Press(x, y)
+				check("pressed", tok.Selection.SurfacePressed)
+			})
+		}
+	}
+}

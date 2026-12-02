@@ -2,6 +2,7 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -78,19 +79,10 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 	var crestTint ui.Color
 	switch variant {
 	case SlidePrimary:
-		tone = theme.Tone{
-			Text:           tok.Text.Primary,
-			Mark:           tok.Accent.Blue.Mark,
-			Surface:        tok.Accent.Blue.Surface,
-			SurfaceHover:   tok.Accent.Blue.SurfaceHover,
-			SurfacePressed: tok.Accent.Blue.SurfacePressed,
-			Border:         tok.Accent.Blue.Border,
-			Fill:           tok.Action.Primary,
-			FillHover:      tok.Action.PrimaryHover,
-			FillPressed:    tok.Action.PrimaryPressed,
-			OnFill:         tok.Action.OnPrimary,
-		}
-		crestTint = tok.Accent.Teal.Mark
+		tone = tok.ToneFromSeed(tok.Action.Primary)
+		tone.Fill, tone.FillHover, tone.FillPressed = tok.Action.Primary, tok.Action.PrimaryHover, tok.Action.PrimaryPressed
+		tone.OnFill = tok.Action.OnPrimary
+		crestTint = tone.Mark
 	case SlideNeutral:
 		neutralFill := tok.Surface.Inverse
 		neutralOnFill := tok.Text.OnInverse
@@ -145,7 +137,6 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 		} else {
 			p.restText = tok.Text.Primary
 		}
-		p.activeText = tone.OnFill
 		p.puckTop = tok.Surface.Canvas
 		p.puckBottom = tok.Surface.Canvas
 		p.puckArmedTop = tone.Fill
@@ -183,7 +174,6 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 		} else {
 			p.restText = tok.Text.Secondary
 		}
-		p.activeText = tone.OnFill
 		p.puckTop = tok.Surface.Raised.Mix(tok.Text.Primary, 0.10)
 		p.puckBottom = tok.Surface.Base
 		p.puckArmedTop = tone.Fill.Mix(crestTint, 0.14)
@@ -226,7 +216,6 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 		} else {
 			p.restText = tok.Text.Secondary
 		}
-		p.activeText = tone.OnFill
 		p.puckTop = tok.Surface.Overlay
 		p.puckBottom = tok.Surface.Raised.Mix(tok.Surface.Base, 0.30)
 		p.puckArmedTop = tone.Fill
@@ -243,5 +232,10 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 		p.shadow = tok.Shadow.Card
 	}
 
+	p.activeText = tone.OnFill
+	// Keep the paired ink readable across the whole wake, including the crest.
+	p.wakeStart = paintutil.FitInk(p.wakeStart, p.activeText, theme.ContrastNormalText, p.wakeMid)
+	p.wakeCrest = paintutil.FitInk(p.wakeCrest, p.activeText, theme.ContrastNormalText, p.wakeMid)
+	p.wakeMid = paintutil.FitInk(p.wakeMid, p.activeText, theme.ContrastNormalText, p.wakeStart)
 	return p
 }

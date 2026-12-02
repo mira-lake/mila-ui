@@ -99,7 +99,7 @@ func (m *overflowMenu) row(c *ui.Context, parts ui.MenuParts, entry overflowEntr
 		}
 		if isSwitch {
 			c.Key("menu-switch-track")
-			renderCompactSwitchTrack(c, row, *entry.Checked, button.Small, disabled, reduced)
+			renderCompactSwitchTrack(c, row, cutout, *entry.Checked, button.Small, disabled, reduced)
 		} else if hasSubmenu {
 			chev := icons.ChevronRight()
 			if c.Direction() == ui.RightToLeft {

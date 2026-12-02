@@ -47,10 +47,9 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 			pal.shadow.Paint(p, thumbRect, innerR)
 
 			// Sculpted anodized thumb body transitions smoothly into armed/confirmed saturation.
-			puckTop := pal.puckTop.Mix(pal.puckArmedTop, snap.armedBlend)
-			puckBot := pal.puckBottom.Mix(pal.puckArmedBot, snap.armedBlend)
+			puckTop, puckBot, glyphColor := slidePuckColors(tok, pal, snap.armedBlend, snap.disabled)
 			puckEdge := pal.puckBorder.Mix(pal.puckBorderArm, snap.armedBlend)
-			if pal.oled && snap.armedBlend < 0.05 {
+			if puckTop == puckBot {
 				p.Fill(thumbRect, puckTop, innerR)
 			} else {
 				p.FillGradient(thumbRect, ui.LinearGradient{
@@ -79,7 +78,6 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 
 			// Puck foreground glyph: directional chevrons -> LockOpen -> Check / Busy orbital.
 			glyphSize := min(float32(20), thumbH*0.44)
-			glyphColor := pal.puckGlyph.Mix(pal.puckGlyphArm, snap.armedBlend)
 			glyphNudge := float32(0)
 			if !snap.reduced && !snap.done && !snap.busy && !snap.armed {
 				dir := float32(1)
@@ -112,6 +110,28 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 			tok.PaintFocusRing(p, r, trackR, false)
 		}
 	})
+}
+
+func slidePuckColors(tok theme.Tokens, pal slidePalette, blend float32, disabled bool) (top, bottom, glyph ui.Color) {
+	top = pal.puckTop.Mix(pal.puckArmedTop, blend)
+	bottom = pal.puckBottom.Mix(pal.puckArmedBot, blend)
+	if pal.oled && blend < 0.05 {
+		bottom = top
+	}
+	if disabled {
+		return top, bottom, pal.puckGlyph
+	}
+	backdrop := theme.Composite(top.Mix(bottom, 0.5), tok.Surface.Canvas)
+	floor := theme.ContrastNonText
+	if tok.HighContrast {
+		floor = theme.ContrastNormalText
+	}
+	// Keep the semantic endpoint inks when they already read on the puck.
+	preferred := pal.puckGlyph.Mix(pal.puckGlyphArm, blend)
+	if theme.ContrastRatio(preferred, backdrop) >= floor {
+		return top, bottom, preferred
+	}
+	return top, bottom, paintutil.FitAnimatedInk(backdrop, pal.puckGlyph, pal.puckGlyphArm, floor)
 }
 
 func paintSlideBusyOrbital(c *ui.Context, p *ui.Painter, cx, cy, radius float32, color ui.Color, now time.Time, reduced bool, pace motion.FramePace) {

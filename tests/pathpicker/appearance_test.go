@@ -2,7 +2,9 @@ package pathpicker_test
 
 import (
 	"bytes"
+	"fmt"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
@@ -82,6 +84,69 @@ func (p pickerOverlay) pixels(t *testing.T, tt *ui.Tester) (face, edge color.RGB
 
 func opaquePixel(tint ui.Color) color.RGBA {
 	return color.RGBA{R: tint.R, G: tint.G, B: tint.B, A: 255}
+}
+
+func TestCreateConfirmLabelAndIconUseInfoInk(t *testing.T) {
+	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
+	for _, preset := range presets {
+		t.Run(fmt.Sprintf("%s/%s", preset.Mode, preset.Name), func(t *testing.T) {
+			a := theme.NewAppearance(theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID})
+			tok := a.Tokens()
+			state := pathpicker.NewState("~/workspaces")
+			defer state.Close()
+			load := newFakeFS().load(state)
+			tt := newEnTester(func(c *ui.Context) {
+				theme.Adopt(c, a)
+				pathpicker.Browser(c, state, pathpicker.Options{
+					CreatePolicy: pathpicker.CreateAuto, HomePath: "~", OnLoadDirectory: load,
+					OnConfirm: func(pathpicker.ConfirmEvent) {}, ReduceMotion: true,
+				})
+			}, 780, 540)
+			focusOmnibar(t, tt)
+			tt.Type("new-folder")
+			tt.Frame()
+			cta, ok := tt.AccessByRole(ui.RoleButton, "Create & Select \"new-folder\"")
+			if !ok || cta.Disabled {
+				t.Fatalf("create and select action is unavailable: %+v", cta)
+			}
+			r := cta.Bounds
+			ink := tok.Status.Info.OnFill
+			if tok.Mode == theme.AppearanceBlack {
+				ink = tok.Text.Primary
+			}
+			want := opaquePixel(ink)
+			img := tt.Image()
+			for _, part := range []struct {
+				name   string
+				x0, x1 float32
+			}{{"icon", 11, 27}, {"label", 30, r.W - 10}} {
+				found := false
+				for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
+					for x := int(r.X + part.x0); x < int(r.X+part.x1); x++ {
+						found = found || img.RGBAAt(x, y) == want
+					}
+				}
+				if !found {
+					t.Errorf("create action %s is missing info ink %v", part.name, want)
+				}
+			}
+			checkFace := func(fill ui.Color) {
+				t.Helper()
+				if tok.Mode == theme.AppearanceBlack {
+					fill = tok.Surface.Canvas
+				}
+				got := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+3))
+				if got != opaquePixel(fill) || theme.ContrastRatio(ink, fill) < theme.ContrastNormalText {
+					t.Errorf("create fill = %v, want %v with readable ink %v", got, fill, ink)
+				}
+			}
+			checkFace(tok.Status.Info.Fill)
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			checkFace(tok.Status.Info.FillHover)
+			tt.Press(r.X+r.W/2, r.Y+r.H/2)
+			checkFace(tok.Status.Info.FillPressed)
+		})
+	}
 }
 
 func TestOpenPickerIgnoresForeignAppearance(t *testing.T) {

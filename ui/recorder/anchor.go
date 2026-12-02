@@ -1,13 +1,14 @@
 package recorder
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -44,29 +45,17 @@ func recorderAnchor(c *ui.Context, o Options, m *recorderMotion, phase, visibleP
 		m.hovered = over
 	}
 	activation := min(1, amount/.35)
-	face := ui.Transparent
-	if !b.IsDisabled() {
-		if b.Pressed() {
-			face = tok.Action.GhostPressed
-		} else if b.Hovered() {
-			face = tok.Action.GhostHover
-		}
-	}
-	inverse := tok.Surface.Inverse
-	if !b.IsDisabled() {
-		if b.Pressed() {
-			inverse = inverse.Mix(tok.Text.OnInverse, .18)
-		} else if b.Hovered() {
-			inverse = inverse.Mix(tok.Text.OnInverse, .08)
-		}
-	}
-	face = face.Mix(inverse, activation)
+	enabled := !b.IsDisabled()
+	face, edge := recorderAnchorColors(tok, activation, enabled && b.Hovered(), enabled && b.Pressed())
 	diameter := metrics.inner - (metrics.inner-metrics.activeDiameter)*activation
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		if face == ui.Transparent {
-			return
+		disc := ui.Rect{X: r.X + (r.W-diameter)/2, Y: r.Y + (r.H-diameter)/2, W: diameter, H: diameter}
+		if face.A > 0 {
+			p.Fill(disc, face, diameter/2)
 		}
-		p.Fill(ui.Rect{X: r.X + (r.W-diameter)/2, Y: r.Y + (r.H-diameter)/2, W: diameter, H: diameter}, face, diameter/2)
+		if edge.A > 0 {
+			p.Stroke(disc, edge, diameter/2, theme.BorderWidthBase)
+		}
 	})
 	micAlpha := max(0, 1-amount/.45)
 	finishAlpha := max(0, (amount-.4)/.6)
@@ -94,6 +83,25 @@ func recorderAnchor(c *ui.Context, o Options, m *recorderMotion, phase, visibleP
 		})
 	})
 	return b
+}
+
+func recorderAnchorColors(tok *theme.Tokens, activation float32, hovered, pressed bool) (face, edge ui.Color) {
+	inverse := tok.Surface.Inverse
+	switch {
+	case pressed:
+		face = tok.Action.GhostPressed
+		inverse = inverse.Mix(tok.Text.OnInverse, .18)
+	case hovered:
+		face = tok.Action.GhostHover
+		inverse = inverse.Mix(tok.Text.OnInverse, .08)
+	}
+	if face.A == 0 {
+		face = paintutil.TransparentOf(inverse)
+	}
+	if activation > 0 && theme.ContrastRatio(tok.Surface.Inverse, tok.Surface.Canvas) < theme.ContrastNonText {
+		edge = tok.Border.Floating.Alpha(activation)
+	}
+	return face.Mix(inverse, activation), edge
 }
 
 func makeProcessingArc(radius float32) [25][2]float32 {

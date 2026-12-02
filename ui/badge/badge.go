@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -100,7 +101,7 @@ const (
 //   - Presence != PresenceNone supplies a dot when there is no text or count.
 //
 // When Color.A > 0, Color seeds a solid tone in place of Tone or Presence,
-// with automatically matched foreground ink for WCAG contrast.
+// with matched foreground ink for pills and a contrast-fitted mark for dots.
 // For BadgeBox, a zero CutoutColor uses the enclosing WithCutoutColor value
 // or the theme canvas. NoCutout suppresses the ring.
 type Options struct {
@@ -284,8 +285,16 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 		}
 		total := dotD + 2*ringWidth
 		bg, innerRing := tone.Mark, ui.Transparent
-		if o.Color.A != 0 {
-			bg = tone.Fill
+		if o.Color.A != 0 && !o.Disabled {
+			host := cutout
+			if host.A == 0 {
+				host = o.CutoutColor
+			}
+			if host.A == 0 {
+				host = *scopedCutoutColor(c)
+			}
+			backdrop := theme.Composite(host, tok.Surface.Canvas)
+			bg = paintutil.FitInk(bg, backdrop, theme.ContrastNonText, tok.Text.Primary)
 		}
 		if o.Presence == PresenceOffline && o.Color.A == 0 {
 			innerRing = tone.Border

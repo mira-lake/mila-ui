@@ -3,6 +3,7 @@ package checkbox
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -77,9 +78,8 @@ func iconCheckboxTooltip(c *ui.Context, anchor ui.Element, label string) {
 	ui.TooltipBase(c, anchor, func(tip ui.Element) {
 		t := c.Theme()
 		tok := theme.TokensOf(c)
-		tok.Shadow.Card.Apply(tip)
-		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(tok.Radius.Control).
-			Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).FontSize(tok.Typography.Label).
+		paintutil.ApplyInverseFloating(tok, tip).
+			MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(tok.Radius.Control).FontSize(tok.Typography.Label).
 			AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, t.Space(1.5), 0).
 			Children(func() { ui.Text(c, label) })
 	})

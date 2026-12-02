@@ -89,15 +89,15 @@ func renderFooterBar(
 				confirmBtn := ui.ButtonBase(c).Height(theme.ControlHeightSmall).Padding(0, 12).
 					Radius(tok.Radius.Control).AlignItems(ui.Center).Justify(ui.Center).Gap(6).
 					Label(confirmLabel).Disabled(o.Disabled || !sess.target.canConfirm).Shrink(0)
-				styleConfirmCTA(tok, confirmBtn, sess.target.willCreate, o.Disabled || !sess.target.canConfirm)
+				disabled := confirmBtn.IsDisabled()
+				face, btnInk, edge := confirmCTAFace(tok, sess.target.willCreate, disabled, !disabled && confirmBtn.Hovered(), !disabled && confirmBtn.Pressed())
+				confirmBtn.Background(face).Border(theme.BorderWidthBase, edge)
+				if disabled {
+					confirmBtn.Cursor(ui.CursorDefault)
+				} else {
+					confirmBtn.Cursor(ui.CursorPointer)
+				}
 				confirmBtn.Children(func() {
-					btnInk := tok.Action.OnPrimary
-					if tok.Mode == theme.AppearanceBlack {
-						btnInk = tok.Text.Primary
-					}
-					if o.Disabled || !sess.target.canConfirm {
-						btnInk = tok.Disabled.Text
-					}
 					if sess.target.willCreate {
 						ui.Icon(c, icons.FolderPlus()).Size(13.5, 13.5).TextColor(btnInk).Shrink(0).AccessHidden(true)
 					} else {
@@ -126,45 +126,32 @@ func renderFooterBar(
 	})
 }
 
-func styleConfirmCTA(tok theme.Tokens, btn ui.Element, willCreate, disabled bool) {
+func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed bool) (fill, ink, edge ui.Color) {
 	if disabled {
-		tok.ApplyDisabled(btn)
-		btn.Cursor(ui.CursorDefault)
-		return
+		return tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Border
 	}
-	btn.Cursor(ui.CursorPointer)
+	fill, ink, edge = tok.Action.Primary, tok.Action.OnPrimary, tok.Selection.Border
+	hover, press := tok.Action.PrimaryHover, tok.Action.PrimaryPressed
+	if willCreate {
+		info := tok.Status.Info
+		fill, ink, edge = info.Fill, info.OnFill, info.Border
+		hover, press = info.FillHover, info.FillPressed
+	}
 	if tok.Mode == theme.AppearanceBlack {
-		edge := tok.Selection.Border
-		if willCreate {
-			edge = tok.Status.Info.Border
-		}
-		if btn.Pressed() {
+		if pressed {
 			edge = tok.Text.Primary
-		} else if btn.Hovered() {
+		} else if hovered {
 			edge = tok.Border.Strong
 		}
-		btn.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, edge)
-		return
+		return tok.Surface.Canvas, tok.Text.Primary, edge
 	}
-	if willCreate {
-		fill := tok.Status.Info.Fill
-		switch {
-		case btn.Pressed():
-			fill = tok.Status.Info.FillPressed
-		case btn.Hovered():
-			fill = tok.Status.Info.FillHover
-		}
-		btn.Background(fill).Border(theme.BorderWidthBase, fill)
-		return
-	}
-	fill := tok.Action.Primary
 	switch {
-	case btn.Pressed():
-		fill = tok.Action.PrimaryPressed
-	case btn.Hovered():
-		fill = tok.Action.PrimaryHover
+	case pressed:
+		fill = press
+	case hovered:
+		fill = hover
 	}
-	btn.Background(fill).Border(theme.BorderWidthBase, fill)
+	return fill, ink, fill
 }
 
 func resolveConfirmButtonLabel(c *ui.Context, o Options, target resolvedTarget) string {

@@ -94,16 +94,9 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 		text, glyph = o.OnText, o.OnIcon
 	}
 	trackColor := inactive.Mix(active, pos)
-	var ink, thumb ui.Color
-	switch pos {
-	case 0:
-		ink, thumb = offInk, offThumb
-	case 1:
-		ink, thumb = onInk, onInk
-	default:
-		ink = theme.ContrastInk(trackColor, offInk, onInk)
-		thumb = theme.ContrastInk(trackColor, offThumb, onInk)
-	}
+	backdrop := theme.Composite(trackColor, tok.Surface.Canvas)
+	ink, thumb := switchInks(backdrop, offInk, offThumb, onInk, pos)
+	glyphInk := backdrop
 	edge := tok.Border.Control.Alpha(1 - pos)
 	if o.OffColor.A != 0 {
 		edge = ui.Transparent
@@ -113,6 +106,7 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 	}
 	if unavailable {
 		trackColor, ink, thumb, edge = tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Border
+		glyphInk = trackColor
 	}
 	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(theme.RadiusPill).Background(trackColor).AccessHidden(true)
 	if pos != target && !owner.IsDisabled() {
@@ -142,16 +136,27 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 			Background(thumb).Center().Children(func() {
 			if o.Busy {
 				if reduced {
-					ui.Icon(c, icons.LoaderCircle()).Size(14, 14).TextColor(trackColor).AccessHidden(true)
+					ui.Icon(c, icons.LoaderCircle()).Size(14, 14).TextColor(glyphInk).AccessHidden(true)
 				} else {
-					busyArc(c, trackColor)
+					busyArc(c, glyphInk)
 				}
 			} else if !o.TrackIcon && glyph != nil {
-				ui.Icon(c, glyph).Size(14, 14).TextColor(trackColor).AccessHidden(true)
+				ui.Icon(c, glyph).Size(14, 14).TextColor(glyphInk).AccessHidden(true)
 			}
 		})
 	})
 	return track
+}
+
+func switchInks(backdrop, offInk, offThumb, onInk ui.Color, pos float32) (ink, thumb ui.Color) {
+	switch pos {
+	case 0:
+		return offInk, paintutil.FitInk(offThumb, backdrop, theme.ContrastNonText, offInk)
+	case 1:
+		return onInk, paintutil.FitInk(onInk, backdrop, theme.ContrastNonText, offThumb)
+	default:
+		return theme.ContrastInk(backdrop, offInk, onInk), paintutil.FitAnimatedInk(backdrop, offThumb, onInk, theme.ContrastNonText)
+	}
 }
 
 func switchWidth(c *ui.Context, o SwitchOptions) float32 {

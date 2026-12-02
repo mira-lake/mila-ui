@@ -993,6 +993,20 @@ func TestOLEDRecorderCapsuleHasBlackFaceAndNoShadow(t *testing.T) {
 			if got, want := img.RGBAAt(x, int(group.Bounds.Y+group.Bounds.H)+2), img.RGBAAt(4, 4); got != want {
 				t.Errorf("outside OLED capsule = %v, want backdrop %v", got, want)
 			}
+			anchor, ok := tt.AccessByRole(ui.RoleButton, "Finish recording")
+			if !ok {
+				t.Fatal("missing active recorder anchor")
+			}
+			r, edge := anchor.Bounds, tok.Border.Floating
+			found := false
+			for y := int(r.Y); y < int(r.Y+r.H/4); y++ {
+				p := img.RGBAAt(int(r.X+r.W/2), y)
+				// A one-DIP curved stroke can straddle pixel rows.
+				found = found || (p.R >= edge.R/2 && p.G >= edge.G/2 && p.B >= edge.B/2)
+			}
+			if !found {
+				t.Errorf("active disc has no floating perimeter inside %v", r)
+			}
 		})
 	}
 }

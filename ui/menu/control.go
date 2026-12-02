@@ -1,15 +1,16 @@
 package menu
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -116,7 +117,7 @@ func renderMenuInlineCheckbox(c *ui.Context, tok theme.Tokens, checked, disabled
 	}
 }
 
-func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, on, disabled bool) {
+func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, host ui.Color, on, disabled bool) {
 	target := float32(0)
 	if on {
 		target = 1
@@ -127,8 +128,7 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, on
 	} else {
 		pos = item.AnimateTo("menu-switch-thumb", target, ui.Animation{Duration: theme.DurationFast})
 	}
-	trackColor := tok.Surface.Inset.Mix(tok.Action.Primary, pos)
-	thumbColor := tok.Text.Secondary.Mix(tok.Action.OnPrimary, pos)
+	trackColor, thumbColor := menuSwitchColors(tok, host, pos)
 	edge := tok.Border.Control
 	if on {
 		edge = ui.Transparent
@@ -150,7 +150,18 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, on
 	})
 }
 
-func renderMenuVisibilityIcon(c *ui.Context, tok theme.Tokens, visible, active, highlighted, disabled bool) {
+func menuSwitchColors(tok theme.Tokens, host ui.Color, pos float32) (track, thumb ui.Color) {
+	track = tok.Surface.Inset.Mix(tok.Action.Primary, pos)
+	backdrop := theme.Composite(track, host)
+	off, on := tok.Text.Secondary, tok.Action.OnPrimary
+	thumb = off.Mix(on, pos)
+	if theme.ContrastRatio(thumb, backdrop) < theme.ContrastNonText {
+		thumb = paintutil.FitAnimatedInk(backdrop, off, on, theme.ContrastNonText)
+	}
+	return track, thumb
+}
+
+func renderMenuVisibilityIcon(c *ui.Context, tok theme.Tokens, visible, active, highlighted, disabled bool, supportingInk func(ui.Color) ui.Color) {
 	glyph := icons.Eye()
 	ink := tok.Text.Secondary
 	if !visible {
@@ -168,7 +179,7 @@ func renderMenuVisibilityIcon(c *ui.Context, tok theme.Tokens, visible, active, 
 		ink = tok.Disabled.Icon
 	}
 	ui.Box(c).Size(18, 18).Shrink(0).Center().AccessHidden(true).Children(func() {
-		ui.Icon(c, glyph).Size(theme.IconSmall, theme.IconSmall).TextColor(ink)
+		ui.Icon(c, glyph).Size(theme.IconSmall, theme.IconSmall).TextColor(supportingInk(ink))
 	})
 }
 

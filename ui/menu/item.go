@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -18,12 +19,13 @@ const (
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
 func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, tok *theme.Tokens) {
-	selected := e.Checked == nil && e.Selected != nil && *e.Selected && !item.IsDisabled()
+	disabled := item.IsDisabled()
+	selected := !disabled && e.Checked == nil && e.Selected != nil && *e.Selected
 	cutout := styleMenuItem(c, item, *tok, selected)
 	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(tok.Typography.Body).AlignItems(ui.Center)
 	foreground, secondary := tok.Text.Primary, tok.Text.Muted
 	iconColor := tok.Text.Muted
-	highlighted := item.Highlighted() && !item.IsDisabled()
+	highlighted := !disabled && item.Highlighted()
 	isVisHidden := e.Control == MenuControlVisibility && e.Checked != nil && !*e.Checked
 	if e.Danger {
 		foreground = tok.Action.DangerText
@@ -65,13 +67,22 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			iconColor = foreground
 		}
 	}
-	if item.IsDisabled() {
+	if disabled {
 		foreground, secondary, iconColor = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
 	}
+	fitSupporting := !disabled && (selected || highlighted || item.Pressed())
+	supportingInk := func(preferred ui.Color) ui.Color {
+		if fitSupporting {
+			return paintutil.FitInk(preferred, cutout, theme.ContrastNormalText, tok.Selection.Text)
+		}
+		return preferred
+	}
+	secondary, iconColor = supportingInk(secondary), supportingInk(iconColor)
 	checkInk := tok.Selection.Mark
-	if item.IsDisabled() || highlighted && (e.Danger || e.Highlight != nil) {
+	if disabled || highlighted && (e.Danger || e.Highlight != nil) {
 		checkInk = foreground
 	}
+	checkInk = supportingInk(checkInk)
 	item.TextColor(foreground)
 	if e.Shortcut != nil {
 		item.KeyShortcuts(e.Shortcut.Modifiers, e.Shortcut.Key)
@@ -106,7 +117,6 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		item.Description(badgeDesc)
 	}
 
-	disabled := item.IsDisabled()
 	item.Children(func() {
 		renderSlot := func() {
 			if e.Avatar != nil {
@@ -218,9 +228,9 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			ui.Text(c, e.Shortcut.Hint).FontSize(tok.Typography.Caption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
 		}
 		if e.Checked != nil && e.Control == MenuControlSwitch {
-			renderMenuInlineSwitch(c, item, *tok, *e.Checked, disabled)
+			renderMenuInlineSwitch(c, item, *tok, cutout, *e.Checked, disabled)
 		} else if e.Checked != nil && e.Control == MenuControlVisibility {
-			renderMenuVisibilityIcon(c, *tok, *e.Checked, e.Active, highlighted, disabled)
+			renderMenuVisibilityIcon(c, *tok, *e.Checked, e.Active, highlighted, disabled, supportingInk)
 		} else if (e.Selected != nil && e.Checked == nil) || (e.Avatar != nil && e.Checked != nil) {
 			ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
 				checked := e.Checked
@@ -241,7 +251,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		} else if e.TrailingIcon != nil {
 			ink := secondary
 			if highlighted {
-				ink = foreground
+				ink = supportingInk(foreground)
 			}
 			menuGlyph(c, e.TrailingIcon, theme.IconSmall, ink, highlighted)
 		}

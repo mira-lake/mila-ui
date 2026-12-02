@@ -2,6 +2,7 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -192,6 +193,20 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 		bg, edge = press, pressEdge
 	case hovered:
 		bg, edge = hover, hoverEdge
+	}
+	if o.Variant == Primary && !unavailable {
+		surround := tok.Surface.Inset
+		switch tok.Mode {
+		case theme.AppearanceDark:
+			surround = tok.Surface.Raised
+		case theme.AppearanceBlack:
+			surround = tok.Surface.Canvas
+		}
+		floor := theme.ContrastNonText
+		if tok.HighContrast {
+			floor = theme.ContrastNormalText
+		}
+		edge = paintutil.FitInk(bg, surround, floor, tok.Border.Strong)
 	}
 	return bg, ink, edge
 }

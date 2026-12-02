@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -171,11 +172,6 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 	case cfg.role == cellRangeMiddle:
 		bg = calendarSelectionFace(tok, hovered, pressed)
 		fg = tok.Selection.Text
-		if cfg.today {
-			fg = tok.Action.InlineText
-			weight = 600
-			todayDot = tok.Action.InlineText
-		}
 		if tok.HighContrast {
 			b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
 		} else if tok.Mode == theme.AppearanceBlack {
@@ -185,11 +181,6 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		bg = tok.Selection.Surface
 		if cfg.outside {
 			fg = tok.Text.Tertiary
-		}
-		if cfg.today {
-			fg = tok.Action.InlineText
-			weight = 600
-			todayDot = tok.Action.InlineText
 		}
 		if tok.HighContrast {
 			b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
@@ -201,11 +192,6 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		}
 		fg = tok.Selection.Text
 		b.Border(1, tok.Selection.Border)
-		if cfg.today {
-			fg = tok.Action.InlineText
-			weight = 600
-			todayDot = tok.Action.InlineText
-		}
 	default:
 		if cfg.today {
 			fg = tok.Action.InlineText
@@ -219,6 +205,15 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 			bg = tok.Surface.Pressed
 		case hovered:
 			bg = tok.Surface.Hover
+		}
+	}
+
+	if cfg.today && !b.IsDisabled() {
+		switch cfg.role {
+		case cellRangeMiddle, cellPreviewMiddle, cellPreviewEnd:
+			backdrop := theme.Composite(bg, tok.Surface.Overlay)
+			fg = paintutil.FitInk(tok.Action.InlineText, backdrop, theme.ContrastNormalText, tok.Selection.Text)
+			todayDot, weight = fg, 600
 		}
 	}
 

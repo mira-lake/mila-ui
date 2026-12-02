@@ -403,7 +403,9 @@ func valueBarColors(tok theme.Tokens, tone ValueBarTone) (fill, edge, hairline u
 	case ValueBarDanger:
 		t = tok.Status.Danger
 	default:
-		t = tok.Accent.Blue
+		fallthrough
+	case ValueBarAccent:
+		t = tok.ToneFromSeed(tok.Action.Primary)
 	}
 
 	if tok.Mode == theme.AppearanceBlack {

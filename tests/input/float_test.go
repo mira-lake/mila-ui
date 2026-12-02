@@ -209,7 +209,7 @@ func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
 	}
 
 	notchLabelScan := ui.Rect{X: frameLeft + 10, Y: frameTop - 10, W: 70, H: 18}
-	floatedInk, ok := paintedTintBounds(tt.Image(), notchLabelScan, tok.Brand.Text, tok.Surface.Canvas)
+	floatedInk, ok := paintedTintBounds(tt.Image(), notchLabelScan, tok.Action.InlineText, tok.Surface.Canvas)
 	if !ok {
 		t.Fatal("focused raised FloatNotch label painted no brand-ink pixels")
 	}
@@ -289,7 +289,7 @@ func TestFloatInputNotchInheritedFontAndTruncatedLabelCutout(t *testing.T) {
 		frameTop := field.Bounds.Y - 1
 		frameW := field.Bounds.W + 2
 
-		labelInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: frameLeft + 8, Y: frameTop - 10, W: frameW - 16, H: 18}, tok.Brand.Text, tok.Surface.Canvas)
+		labelInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: frameLeft + 8, Y: frameTop - 10, W: frameW - 16, H: 18}, tok.Action.InlineText, tok.Surface.Canvas)
 		if !ok {
 			t.Fatal("missing monospace raised label ink")
 		}
@@ -328,7 +328,7 @@ func TestFloatInputNotchInheritedFontAndTruncatedLabelCutout(t *testing.T) {
 		frameTop := field.Bounds.Y - 1
 		frameW := field.Bounds.W + 2
 
-		labelInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: frameLeft + 6, Y: frameTop - 10, W: frameW - 12, H: 18}, tok.Brand.Text, tok.Surface.Canvas)
+		labelInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: frameLeft + 6, Y: frameTop - 10, W: frameW - 12, H: 18}, tok.Action.InlineText, tok.Surface.Canvas)
 		if !ok {
 			t.Fatal("missing truncated monospace raised label ink")
 		}
@@ -370,7 +370,7 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 		if err := tt.Click("Email"); err != nil {
 			t.Fatal(err)
 		}
-		raisedInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: frameLeft + 8, Y: frameTop - 10, W: 80, H: 18}, tok.Brand.Text, tok.Surface.Canvas)
+		raisedInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: frameLeft + 8, Y: frameTop - 10, W: 80, H: 18}, tok.Action.InlineText, tok.Surface.Canvas)
 		if !ok {
 			t.Fatal("missing raised notch label with leading icon")
 		}
@@ -400,7 +400,7 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 		frameLeft := float32(24)
 		frameW := float32(340 - 48)
 		// Isolate the raised label itself using brand ink (excludes borders and icons).
-		rtlInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: frameLeft + 4, Y: frameTop - 10, W: frameW - 8, H: 18}, tok.Brand.Text, tok.Surface.Canvas)
+		rtlInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: frameLeft + 4, Y: frameTop - 10, W: frameW - 8, H: 18}, tok.Action.InlineText, tok.Surface.Canvas)
 		if !ok {
 			t.Fatal("missing RTL raised notch label ink")
 		}
@@ -452,7 +452,7 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 			frameW := field.Bounds.W + 2
 			fullBand := ui.Rect{X: frameLeft + 4, Y: frameTop - 12, W: frameW - 8, H: tc.height + 16}
 
-			labelInk, ok := paintedTintBounds(ttLabelOnly.Image(), fullBand, tok.Brand.Text, tok.Surface.Canvas)
+			labelInk, ok := paintedTintBounds(ttLabelOnly.Image(), fullBand, tok.Action.InlineText, tok.Surface.Canvas)
 			if !ok {
 				t.Fatalf("size=%s missing CJK label ink", tc.name)
 			}
@@ -590,7 +590,7 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 	if !(floatedInk.W < restInk.W) {
 		t.Fatalf("floated label did not scale down: rest=%v floated=%v", restInk, floatedInk)
 	}
-	if !areaHasTint(tt.Image(), floatedInk, tok.Brand.Text, tok.Surface.Inset) {
+	if !areaHasTint(tt.Image(), floatedInk, tok.Action.InlineText, tok.Surface.Inset) {
 		t.Fatal("focused floated label did not adopt brand text token")
 	}
 
@@ -785,7 +785,7 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 			if tc.style == input.FloatNotch {
 				upperBand = ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y - 11, W: field.Bounds.W - 8, H: 17}
 			}
-			composeLabelInk, ok := paintedTintBounds(tt.Image(), upperBand, tok.Brand.Text, bg)
+			composeLabelInk, ok := paintedTintBounds(tt.Image(), upperBand, tok.Action.InlineText, bg)
 			if !ok || !(composeLabelInk.Y < restInk.Y) {
 				t.Fatalf("label did not float during IME preedit: rest=%v compose=%v", restInk, composeLabelInk)
 			}
@@ -1244,8 +1244,8 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 						if face == input.InputFilled {
 							backdrop = tok.Surface.Base
 						}
-						if ratio := theme.ContrastRatio(tok.Brand.Text, backdrop); ratio < theme.ContrastNormalText {
-							t.Fatalf("focused brand label contrast = %.2f < %.1f", ratio, theme.ContrastNormalText)
+						if ratio := theme.ContrastRatio(tok.Action.InlineText, backdrop); ratio < theme.ContrastNormalText {
+							t.Fatalf("focused action label contrast = %.2f < %.1f", ratio, theme.ContrastNormalText)
 						}
 						if ratio := theme.ContrastRatio(tok.Status.Danger.Text, backdrop); ratio < theme.ContrastNormalText {
 							t.Fatalf("error label contrast = %.2f < %.1f", ratio, theme.ContrastNormalText)
@@ -1297,7 +1297,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 		midInk, _ := paintedBounds(tt.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: field.Bounds.H + 10}, tok.Surface.Canvas)
 		reduce = true
 		tt.Frame()
-		snappedInk, _ := paintedTintBounds(tt.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: 18}, tok.Brand.Text, tok.Surface.Canvas)
+		snappedInk, _ := paintedTintBounds(tt.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: 18}, tok.Action.InlineText, tok.Surface.Canvas)
 		if !(snappedInk.Y < midInk.Y && snappedInk.Y < restInk.Y) {
 			t.Fatalf("mid-flight ReduceMotion did not converge immediately: rest=%v mid=%v snap=%v", restInk, midInk, snappedInk)
 		}
@@ -1318,7 +1318,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 		if err := tt.Click("Host"); err != nil {
 			t.Fatal(err)
 		}
-		immediateInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: 18}, tok.Brand.Text, tok.Surface.Canvas)
+		immediateInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: 18}, tok.Action.InlineText, tok.Surface.Canvas)
 		if !ok || !(immediateInk.Y < restInk.Y-6) {
 			t.Fatalf("system ReduceMotion did not snap immediately: rest=%v immediate=%v", restInk, immediateInk)
 		}
@@ -1429,7 +1429,7 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 		if err := tt.Click("Email"); err != nil {
 			t.Fatal(err)
 		}
-		floatedInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 20}, tok.Brand.Text, tok.Surface.Inset)
+		floatedInk, ok := paintedTintBounds(tt.Image(), ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: 20}, tok.Action.InlineText, tok.Surface.Inset)
 		if !ok {
 			t.Fatal("missing floated RTL label ink")
 		}
@@ -1529,6 +1529,7 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 				})
 			}, 420, 220)
 
+			unfocused := tt.Image()
 			if err := tt.Click("Code"); err != nil {
 				t.Fatal(err)
 			}
@@ -1550,9 +1551,9 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 				frameW := field.Bounds.W + 2
 
 				labelBand := ui.Rect{X: frameLeft + 8, Y: frameTop - 10, W: frameW - 16, H: 18}
-				labelInk, ok := paintedTintBounds(img, labelBand, tok.Brand.Text, tok.Surface.Canvas)
+				labelInk, ok := paintedTintBounds(unfocused, labelBand, tok.Text.Secondary, tok.Surface.Canvas)
 				if !ok {
-					t.Fatalf("%s: missing focused brand label ink", label)
+					t.Fatalf("%s: missing raised label ink in the unfocused reference", label)
 				}
 				// Border shoulders remain intact while border gap clears the label.
 				rightShoulder := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop, W: 20, H: 2}
@@ -1575,8 +1576,15 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 					t.Fatalf("%s: missing outer focus halo shoulder %v (want ~%v)", label, rightHalo, haloTint)
 				}
 				notchRingCut := ui.Rect{X: labelInk.X + 2, Y: frameTop - ringExpand - 3, W: max(float32(4), labelInk.W-4), H: ringExpand + 2}
-				if inputContainsColor(img, notchRingCut, tok.Focus.Ring) || areaHasTint(img, notchRingCut, haloTint, tok.Surface.Canvas) {
-					t.Fatalf("%s: focus ring or halo crossed notched label opening %v", label, notchRingCut)
+				// Sample the opening outside the label glyphs, whose focused ink
+				// may share the ring color.
+				bg := inputColor(tok.Surface.Canvas)
+				for y := int(notchRingCut.Y); y < int(notchRingCut.Y+notchRingCut.H); y++ {
+					for x := int(notchRingCut.X); x < int(notchRingCut.X+notchRingCut.W); x++ {
+						if unfocused.RGBAAt(x, y) == bg && img.RGBAAt(x, y) != bg {
+							t.Fatalf("%s: focus paint crossed the opening at (%d,%d)", label, x, y)
+						}
+					}
 				}
 			}
 

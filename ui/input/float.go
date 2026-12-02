@@ -362,7 +362,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 
 				if o.Label != "" {
 					restColor := blendFloatColor(tok.Text.Muted, tok.Text.Secondary, floatProgress)
-					activeColor := tok.Brand.Text
+					activeColor := tok.Action.InlineText
 					if invalid {
 						restColor = tok.Status.Danger.Text
 						activeColor = tok.Status.Danger.Text
@@ -389,7 +389,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				}
 
 				if leadingIcon.Valid() {
-					activeIcon := tok.Brand.Text
+					activeIcon := tok.Action.InlineText
 					if invalid {
 						iconRest = tok.Status.Danger.Text
 						activeIcon = tok.Status.Danger.Text
@@ -402,7 +402,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				}
 
 				if o.Appearance == InputUnderlined && !disabled && !invalid && focusProgress > 0 {
-					frame.BorderColor(blendFloatColor(edge, tok.Brand.Text, focusProgress))
+					frame.BorderColor(blendFloatColor(edge, tok.Focus.Ring, focusProgress))
 				}
 			})
 

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/terrainnative"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -503,10 +504,12 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		stage.Children(func() {
 			c.Key("active-day")
 			box := annotations.Day
-			ui.Text(c, s.adopted.days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(tok.Typography.Caption).FontWeight(600).Padding(2, 7).Radius(tok.Radius.Small).Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).PassThrough()
+			day := ui.Text(c, s.adopted.days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(tok.Typography.Caption).FontWeight(600).Padding(2, 7).Radius(tok.Radius.Small).PassThrough()
+			paintutil.ApplyInverseFloating(tok, day)
 			c.Key("active-hour")
 			box = annotations.Hour
-			ui.Text(c, fmt.Sprintf("%02d:00", annotations.Cell%24)).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).TextAlign(ui.Center).FontSize(tok.Typography.Caption).FontWeight(600).Padding(2, 7).Radius(tok.Radius.Small).Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse).PassThrough()
+			hour := ui.Text(c, fmt.Sprintf("%02d:00", annotations.Cell%24)).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).TextAlign(ui.Center).FontSize(tok.Typography.Caption).FontWeight(600).Padding(2, 7).Radius(tok.Radius.Small).PassThrough()
+			paintutil.ApplyInverseFloating(tok, hour)
 			c.Key("hour-readout")
 			box = annotations.Readout
 			readout := ui.Text(c, annotations.label).Role(ui.RoleStatus).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MinWidth(0).MaxLines(2).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Primary).Background(tok.Surface.Overlay).Padding(7, 10).Radius(tok.Radius.Control).Border(1, tok.Border.Floating).PassThrough()
@@ -538,9 +541,9 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 			p.Transform(scene.floor.Then(ui.Translation(0, 4)), 0, 0, func() { p.Fill(terrainLocalRect, tok.Shadow.Subtle.Color, 0) })
 			p.Transform(scene.floor, 0, 0, func() { p.Fill(terrainLocalRect, base, 0) })
 			if activeDay >= 0 {
-				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, tok.Accent.Blue.SurfaceHover, 0) })
+				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, tok.Selection.SurfaceHover, 0) })
 				column := terrainnative.Plane(terrainnative.View(projection), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
-				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, tok.Accent.Blue.SurfaceHover, 0) })
+				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, tok.Selection.SurfaceHover, 0) })
 			}
 		} else {
 			// MyGo's software scan converter is faster for flat polygons than
@@ -553,11 +556,11 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 			if activeDay >= 0 {
 				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
 				setTerrainPath(&m.scratchPath, row, 0, 0)
-				p.FillPath(&m.scratchPath, tok.Accent.Blue.SurfaceHover)
+				p.FillPath(&m.scratchPath, tok.Selection.SurfaceHover)
 				x := float64(activeHour) - 12
 				column := [4]terrainPoint{projection.Point(terrainVec{X: x, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: 3.5}), projection.Point(terrainVec{X: x, Y: 0, Z: 3.5})}
 				setTerrainPath(&m.scratchPath, column, 0, 0)
-				p.FillPath(&m.scratchPath, tok.Accent.Blue.SurfaceHover)
+				p.FillPath(&m.scratchPath, tok.Selection.SurfaceHover)
 			}
 		}
 		for faceIndex, face := range scene.Faces {
@@ -574,7 +577,7 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 			selected := hour.ID != "" && s.Selected == hour.ID
 			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
 				// Hue distinguishes interaction from the neutral value scale.
-				fill = fill.Mix(tok.Accent.Blue.Mark, .28)
+				fill = fill.Mix(tok.Selection.Mark, .28)
 			}
 			if selected {
 				fill = fill.Mix(tok.Selection.Mark, .25)
