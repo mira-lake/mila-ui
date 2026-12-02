@@ -35,6 +35,22 @@ func TestArcHead(t *testing.T) {
 	}
 }
 
+func BenchmarkTransparentArc(b *testing.B) {
+	b.ReportAllocs()
+	measured := false
+	ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(20, 20).Draw(func(p *ui.Painter, r ui.Rect) {
+			if measured {
+				return
+			}
+			measured = true
+			for b.Loop() {
+				PaintArc(p, r, ui.Color{R: 7}, ui.Transparent, 0)
+			}
+		})
+	}, 32, 32)
+}
+
 func TestPaintArcRejectsInvalidGeometry(t *testing.T) {
 	base := ui.Rect{X: 4, Y: 5, W: 20, H: 20}
 	testPaint := func(t *testing.T, rect ui.Rect, head float64) {
@@ -96,29 +112,33 @@ func TestInsetTrackPreservesFractionalPixelSnapping(t *testing.T) {
 		tt.SetScale(1.25)
 		return tt.Image().Pix
 	}
-	want := render(func(p *ui.Painter) {
-		diameter := box.W
-		stroke := diameter * .075
-		inset := stroke * 1.2
-		cx, cy := box.X+box.W/2, box.Y+box.H/2
-		rect := ui.Rect{
-			X: cx - diameter/2 + inset,
-			Y: cy - diameter/2 + inset,
-			W: diameter - 2*inset,
-			H: diameter - 2*inset,
+	diameter := box.W
+	stroke := diameter * .075
+	inset := stroke * 1.2
+	size := diameter - 2*inset
+	cx, cy := box.X+box.W/2, box.Y+box.H/2
+	centered := ui.Rect{X: float32(float64(cx) - float64(size)/2), Y: float32(float64(cy) - float64(size)/2), W: size, H: size}
+	insetRect := ui.Rect{X: cx - diameter/2 + inset, Y: cy - diameter/2 + inset, W: size, H: size}
+	empty := render(func(*ui.Painter) {})
+	var tracks [2][]byte
+	for i, tc := range []struct {
+		name  string
+		paint func(*ui.Painter, ui.Rect, ui.Color, ui.Color, float64)
+		rect  ui.Rect
+	}{{"centered", PaintArc, centered}, {"inset", PaintArcWithInsetTrack, insetRect}} {
+		paint := func(track ui.Color) []byte {
+			return render(func(p *ui.Painter) { tc.paint(p, box, ui.Color{R: 7}, track, 0) })
 		}
-		p.Stroke(rect, track, rect.W/2, stroke)
-	})
-	got := render(func(p *ui.Painter) {
-		PaintArcWithInsetTrack(p, box, ui.Transparent, track, 0)
-	})
-	if !bytes.Equal(got, want) {
-		t.Fatal("inset track differs from the reference at 1.25x scale")
+		if !bytes.Equal(paint(ui.Transparent), empty) {
+			t.Errorf("%s: transparent ink and track changed the image", tc.name)
+		}
+		want := render(func(p *ui.Painter) { p.Stroke(tc.rect, track, size/2, stroke) })
+		tracks[i] = paint(track)
+		if bytes.Equal(want, empty) || !bytes.Equal(tracks[i], want) {
+			t.Errorf("%s: transparent arc differs from the visible track alone", tc.name)
+		}
 	}
-	centered := render(func(p *ui.Painter) {
-		PaintArc(p, box, ui.Transparent, track, 0)
-	})
-	if bytes.Equal(centered, want) {
+	if bytes.Equal(tracks[0], tracks[1]) {
 		t.Fatal("test box does not distinguish centered from inset track pixel snapping")
 	}
 }

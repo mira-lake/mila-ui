@@ -2,12 +2,61 @@ package codechrome_test
 
 import (
 	"math"
+	"strconv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func BenchmarkGutterWidth(b *testing.B) {
+	for _, measure := range []struct {
+		name  string
+		width func(float32, int) float32
+	}{{"code", codechrome.GutterWidth}, {"diff", codechrome.DiffGutterWidth}} {
+		for _, lines := range []int{100, 100_000, math.MaxInt} {
+			b.Run(measure.name+"/"+strconv.Itoa(lines), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					measure.width(7.8, lines)
+				}
+			})
+		}
+	}
+}
+
+func TestGutterWidthsAtDecimalBoundaries(t *testing.T) {
+	counts := []int{math.MinInt, -1, 0, 1, math.MaxInt}
+	for n := 10; ; n *= 10 {
+		counts = append(counts, n-1, n, n+1)
+		if n > math.MaxInt/10 {
+			break
+		}
+	}
+	for _, n := range counts {
+		digits := max(3, len(strconv.Itoa(max(n, 1))))
+		for _, width := range []float32{-1, 0, float32(math.NaN()), .125, 7.8, 8, 1<<24 + 2, math.MaxFloat32} {
+			var want [2]float32
+			if width > 0 {
+				w := float32(digits)*width + width*1.5 + 4
+				want = [2]float32{float32(math.Ceil(float64(w))), float32(math.Ceil(float64(w + 6)))}
+			}
+			got := [2]float32{codechrome.GutterWidth(width, n), codechrome.DiffGutterWidth(width, n)}
+			if got != want {
+				t.Errorf("%d lines at width %g: gutters %v, want %v", n, width, got, want)
+			}
+		}
+		if n >= 100 {
+			if allocs := testing.AllocsPerRun(100, func() {
+				codechrome.GutterWidth(7.8, n)
+				codechrome.DiffGutterWidth(7.8, n)
+			}); allocs != 0 {
+				t.Errorf("%d lines: gutter widths allocated %g times, want zero", n, allocs)
+			}
+		}
+	}
+}
 
 func TestGutterGeometryHelpers(t *testing.T) {
 	font := codechrome.EditorFont(ui.Font{})

@@ -44,6 +44,56 @@ func TestAppearanceColumns(t *testing.T) {
 	}
 }
 
+func BenchmarkEmptyAppearanceFrame(b *testing.B) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.WithAppearance(c, nil, func() { ui.Box(c) })
+	}, 40, 40)
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.Frame()
+	}
+}
+
+func TestAppearanceRecoveryPreservesSibling(t *testing.T) {
+	root := theme.NewAppearance(theme.AppearanceOptions{})
+	for _, tc := range []struct {
+		name string
+		app  *theme.Appearance
+	}{{"nil", nil}, {"empty", &theme.Appearance{}}, {"themed", theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})}} {
+		t.Run(tc.name, func(t *testing.T) {
+			failure := new(int)
+			var recovered any
+			var id uint64
+			var sentinel *int
+			unwind := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, root)
+				func() {
+					defer func() { recovered = recover() }()
+					theme.WithAppearance(c, tc.app, func() {
+						if unwind {
+							panic(failure)
+						}
+					})
+				}()
+				sibling := ui.Box(c.Key("sibling"))
+				id = sibling.ID()
+				sentinel = ui.Local(sibling, "value", func() int { return 0 })
+				if c.Theme() != root.Theme || theme.AppearanceOf(c) != root {
+					t.Fatal("sibling lost the parent appearance")
+				}
+			}, 160, 120)
+			wantID := id
+			*sentinel = 42
+			unwind = true
+			tt.Frame()
+			if recovered != failure || id != wantID || *sentinel != 42 {
+				t.Fatalf("recovered %v, sibling ID %x (want %x), local %d (want 42)", recovered, id, wantID, *sentinel)
+			}
+		})
+	}
+}
+
 func TestScopedOverlayBodies(t *testing.T) {
 	for _, kind := range []string{"dialog", "popover", "helptip", "hovercard"} {
 		t.Run(kind, func(t *testing.T) {

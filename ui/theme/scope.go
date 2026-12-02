@@ -120,21 +120,24 @@ func WithAppearance(c *ui.Context, app *Appearance, build func()) ui.Element {
 		return ui.Element{}
 	}
 	if app == nil || app.Theme == nil {
-		el := ui.Column(c)
-		if build != nil {
-			el.Children(build)
-		}
-		return el
+		return runChildren(ui.Column(c), build)
 	}
 	el := ui.Themed(c, app.Theme)
 	s := windowScope(c)
 	prev := s.active
 	s.active = s.recordSlot(app)
 	defer func() { s.active = prev }()
+	return runChildren(el, build)
+}
+
+func runChildren(el ui.Element, build func()) ui.Element {
 	if build != nil {
 		// Let the native child builder restore its parent and theme before unwinding.
 		var failure any
-		el.Children(func() { defer func() { failure = recover() }(); build() })
+		el.Children(func() {
+			defer func() { failure = recover() }()
+			build()
+		})
 		if failure != nil {
 			panic(failure)
 		}

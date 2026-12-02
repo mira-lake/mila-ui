@@ -312,7 +312,6 @@ func buildTextTokens(t *ui.Theme, p palette, mode AppearanceMode, highContrast b
 
 func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast, seededAccent bool, surface SurfaceTokens, border BorderTokens, text TextTokens, status StatusTokens) ActionTokens {
 	white := rgbFFFFFF
-	black := rgb000000
 	states := nativeSolidStates(t)
 	native := spec.primaryStates(highContrast)
 	customFill := states.fill != native.fill
@@ -329,16 +328,6 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 
 	if seededAccent || states != native || spec.actionShades[0].A == 0 {
 		states = fitSolidStates(states, t.Dark, surface.contrastReference(t.Dark), controlBoundaryFloor(highContrast))
-	}
-
-	inlineText, inlineHover := spec.inlineText, spec.inlineHover
-	if customFill {
-		inlineText = adjustContrast(t.Accent, surface.contrastReference(t.Dark), ContrastNormalText+0.2, mode != AppearanceLight)
-		if mode == AppearanceLight {
-			inlineHover = inlineText.Mix(black, .20)
-		} else {
-			inlineHover = inlineText.Mix(white, .20)
-		}
 	}
 
 	secBorder := border.Control
@@ -361,13 +350,14 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 		}
 	}
 
+	// resolveAccentInks sets the final inline colors for a custom accent or focus.
 	action := ActionTokens{
 		Primary:                states.fill,
 		PrimaryHover:           states.hover,
 		PrimaryPressed:         states.pressed,
 		OnPrimary:              states.ink,
-		InlineText:             inlineText,
-		InlineHover:            inlineHover,
+		InlineText:             spec.inlineText,
+		InlineHover:            spec.inlineHover,
 		Secondary:              surface.Base,
 		SecondaryHover:         surface.Hover,
 		SecondaryPressed:       surface.Pressed,

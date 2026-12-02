@@ -185,8 +185,8 @@ type EditSource struct {
 }
 
 type editSourceState struct {
-	typed  bool
-	pasted bool
+	typed, pasted bool
+	endedCompose  bool
 }
 
 // TrackEditSourceOn samples field, installs preedit and edit-source tracking
@@ -199,25 +199,32 @@ func TrackEditSourceOn(field, surface ui.Element, after func(ev ui.InputEvent, m
 		state = &editSourceState{}
 	}
 	marked := field.Composing()
-	// Some input methods end the mark just before delivering their commit.
-	endedCompose := false
+	// A pending commit belongs to an unmarked, focused field. A new native
+	// mark supersedes it even if the surface missed that composition event.
+	if marked || !field.Focused() || field.IsDisabled() {
+		state.endedCompose = false
+	}
 	preedit := TrackPreeditOn(field, surface, func(ev ui.InputEvent, nextMarked bool) {
 		directChar := false
 		switch ev.Kind {
 		case ui.InputText:
 			state.pasted = false
-			directChar = !marked && !endedCompose && len(ev.Text) == 1
+			directChar = !marked && !state.endedCompose && len(ev.Text) == 1
 			state.typed = directChar
-			endedCompose = false
+			state.endedCompose = false
 		case ui.InputCommand:
-			endedCompose = false
+			state.endedCompose = false
 			state.pasted = ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
 			state.typed = false
 		case ui.InputKeyDown:
-			endedCompose = false
+			state.endedCompose = false
 			state.pasted = state.pasted || (ev.Mods == ui.Cmd && ev.Key == ui.KeyV)
+		case ui.InputPointerDown:
+			state.endedCompose = false
 		case ui.InputCompose:
-			endedCompose = !nextMarked && (marked || endedCompose)
+			// On Linux a cancellation followed by bare text can look exactly
+			// like an IME commit if no key or pointer press intervenes.
+			state.endedCompose = !nextMarked && (marked || state.endedCompose)
 			state.typed = false
 		}
 		marked = nextMarked
@@ -244,7 +251,7 @@ func (e *EditSource) ConsumeDirectChar() bool {
 		return false
 	}
 	direct := e.state.typed && !e.state.pasted && (e.preedit == nil || !e.preedit.Marked())
-	*e.state = editSourceState{}
+	e.state.typed, e.state.pasted = false, false
 	return direct
 }
 

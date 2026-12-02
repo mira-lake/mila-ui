@@ -255,3 +255,28 @@ func TestPathPickerPathCompositionAndUndo(t *testing.T) {
 		}
 	}
 }
+
+func TestPathInputCompositionCommitAcrossBuilds(t *testing.T) {
+	for _, tc := range []struct {
+		name, delimiter string
+		mods            ui.Modifiers
+		key             ui.Key
+	}{{"greater", ">", ui.Shift, ui.KeyPeriod}, {"slash", "/", 0, ui.KeySlash}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCompositionField(t, "input")
+			f.Compose("ni", 2)
+			f.Compose("", 0)
+			f.Frame()
+			f.Type(tc.delimiter)
+			if want := "~/workspaces/back" + tc.delimiter; f.value != want {
+				t.Fatalf("composition committed %q, want %q", f.value, want)
+			}
+			f.Key(ui.Shift, ui.KeyLeft)
+			f.Key(0, ui.KeyBackspace)
+			f.TypeKey(tc.mods, tc.key, tc.delimiter)
+			if f.value != "~/workspaces/backend-api/" {
+				t.Fatalf("typed delimiter completed to %q", f.value)
+			}
+		})
+	}
+}

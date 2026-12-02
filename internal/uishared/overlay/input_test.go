@@ -372,42 +372,137 @@ func TestTextKeyComposingState(t *testing.T) {
 
 func TestTrackEditSourceOn(t *testing.T) {
 	var text string
-	var changes []bool
+	var observed, changes []bool
 	tt := ui.NewTester(func(c *ui.Context) {
 		wrap := ui.Row(c)
 		wrap.Children(func() {
 			field := ui.TextInputBase(c, &text).AutoFocus()
-			src := TrackEditSourceOn(field, wrap, nil)
+			src := TrackEditSourceOn(field, wrap, func(ev ui.InputEvent, _, direct bool) {
+				if ev.Kind == ui.InputText {
+					observed = append(observed, direct)
+				}
+			})
 			field.OnChange(func() {
 				changes = append(changes, src.ConsumeDirectChar())
 			})
 		})
 	}, 240, 80)
 
-	// Direct single-byte character counts as direct typing.
 	tt.Type("/")
-	// Multi-byte or multi-char text does not count as single-byte direct typing.
 	tt.Type("ab")
-	// IME composition ending right before commit suppresses direct typing.
 	tt.Compose("a", 1)
 	tt.Compose("", 0)
+	tt.Frame()
 	tt.Type("/")
-	// Paste command suppresses direct typing.
+	tt.SetClipboard("/")
 	tt.Command("paste")
+	tt.Command("pasteAndMatchStyle")
 	tt.Key(ui.Cmd, ui.KeyV)
-	// Next direct single-byte character recovers cleanly.
 	tt.Type("x")
 
-	if len(changes) < 4 {
-		t.Fatalf("expected at least 4 OnChange events, got %v (text=%q)", changes, text)
+	if want := []bool{true, false, false, true}; !slices.Equal(observed, want) {
+		t.Errorf("text sources %v, want %v", observed, want)
 	}
-	if !changes[0] {
-		t.Errorf("first direct '/' should report true, got %v", changes)
+	if want := []bool{true, false, false, false, false, false, true}; !slices.Equal(changes, want) {
+		t.Errorf("change sources %v, want %v (text %q)", changes, want, text)
 	}
-	if changes[1] {
-		t.Errorf("multi-char 'ab' should report false, got %v", changes)
-	}
-	if !changes[len(changes)-1] {
-		t.Errorf("final direct 'x' should recover to true, got %v", changes)
+}
+
+func TestEditSourceAfterCompositionEnd(t *testing.T) {
+	for _, tc := range []struct {
+		boundary string
+		direct   bool
+	}{
+		{"same batch", false}, {"intervening change", false}, {"duplicate end", false},
+		{"pointer", true}, {"key", true}, {"command", true}, {"focus", true},
+		{"disabled", true}, {"remount", true}, {"native mark", true},
+	} {
+		t.Run(tc.boundary, func(t *testing.T) {
+			var text string
+			var observed, changes []bool
+			var batch func()
+			var unmounted, disabled, skipObserver bool
+			tt := ui.NewTester(func(c *ui.Context) {
+				if fn := batch; fn != nil {
+					batch = nil
+					fn()
+				}
+				if unmounted {
+					return
+				}
+				field := ui.TextInputBase(c, &text).Label("Path").Disabled(disabled)
+				if !disabled {
+					field.Focus()
+				}
+				src := TrackEditSourceOn(field, field, func(ev ui.InputEvent, _, direct bool) {
+					if ev.Kind == ui.InputText {
+						observed = append(observed, direct)
+					}
+				})
+				if skipObserver {
+					field.ObserveInput(nil)
+				}
+				field.OnChange(func() { changes = append(changes, src.ConsumeDirectChar()) })
+			}, 240, 80)
+			end := func() {
+				tt.Compose("a", 1)
+				tt.Compose("", 0)
+			}
+			batch = func() {
+				if tc.boundary == "intervening change" {
+					tt.Type("x")
+				}
+				end()
+				if tc.boundary == "same batch" {
+					tt.Type("/")
+				}
+			}
+			tt.Frame()
+			switch tc.boundary {
+			case "intervening change":
+				// OnChange for the earlier edit runs after the mark has ended.
+				if len(changes) != 1 {
+					t.Fatalf("expected one change before the commit, got %v", changes)
+				}
+			case "duplicate end":
+				tt.Compose("", 0)
+			case "pointer":
+				if err := tt.Click("Path"); err != nil {
+					t.Fatal(err)
+				}
+			case "key":
+				tt.Key(0, ui.KeyEnd)
+			case "command":
+				tt.Command("copy")
+			case "focus":
+				tt.SetFocused(false)
+				tt.SetFocused(true)
+			case "disabled":
+				disabled = true
+				tt.Frame()
+				disabled = false
+				tt.Frame()
+			case "remount":
+				unmounted = true
+				tt.Frame()
+				unmounted = false
+				tt.Frame()
+			case "native mark":
+				// A new native mark can arrive while another observer owns the surface.
+				skipObserver = true
+				tt.Frame()
+				end()
+				skipObserver = false
+				tt.Frame()
+			}
+			if tc.boundary != "same batch" {
+				observed, changes = nil, nil
+				tt.Type("/")
+			}
+			want := []bool{tc.direct}
+			if !slices.Equal(observed, want) || !slices.Equal(changes, want) {
+				t.Fatalf("text sources %v, change sources %v, want %v", observed, changes, want)
+			}
+		})
 	}
 }

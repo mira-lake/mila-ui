@@ -2,6 +2,7 @@ package codechrome
 
 import (
 	"testing"
+	"time"
 
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
@@ -94,6 +95,63 @@ func TestReplacementFieldFillsPanel(t *testing.T) {
 	close, x := tt.AccessByRole(ui.RoleButton, "Close find")
 	if !i || !q || !x || input.Bounds.X != query.Bounds.X || input.Bounds.X+input.Bounds.W != close.Bounds.X+close.Bounds.W {
 		t.Fatalf("replacement %v must span the query row from %v to %v", input.Bounds, query.Bounds, close.Bounds)
+	}
+}
+
+func BenchmarkFindBarFrame(b *testing.B) {
+	s := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: FindBar}
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		editor.View(c, &s).Fill()
+	}, 720, 320)
+	tt.SetLocale("en")
+	s.Run(editor.Find)
+	tt.Frame()
+	tt.Type("needle")
+	if !tt.HasText("1 of 2") {
+		b.Fatal(tt.Texts())
+	}
+	builds = 0
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.Frame()
+	}
+	b.ReportMetric(float64(builds)/float64(b.N), "builds/op")
+}
+
+func TestFindBarStatusAndTooltip(t *testing.T) {
+	for _, tc := range []struct{ locale, first, next, empty string }{
+		{"en", "1 of 2", "2 of 2", "No results"},
+		{"zh-Hans", "第 1 项，共 2 项", "第 2 项，共 2 项", "没有结果"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			s := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: FindBar}
+			tt := ui.NewTester(func(c *ui.Context) { editor.View(c, &s).Fill() }, 720, 320)
+			tt.SetLocale(tc.locale)
+			s.Run(editor.Find)
+			tt.Frame()
+			check := func(want string) {
+				t.Helper()
+				status, ok := tt.AccessByRole(ui.RoleStatus, want)
+				if !ok || status.Description != want {
+					t.Fatalf("want status and tooltip %q, got %+v; texts %q", want, status, tt.Texts())
+				}
+				r := status.Bounds
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(time.Second)
+				if _, ok := tt.AccessByRole(ui.RoleTooltip, want); !ok {
+					t.Fatalf("missing visible tooltip %q; texts %q", want, tt.Texts())
+				}
+			}
+			tt.Type("needle")
+			check(tc.first)
+			s.Run(editor.FindNext)
+			tt.Frame()
+			check(tc.next)
+			tt.Type("x")
+			check(tc.empty)
+		})
 	}
 }
 

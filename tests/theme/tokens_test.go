@@ -588,6 +588,57 @@ func TestTokensForZeroAlloc(t *testing.T) {
 	}
 }
 
+func BenchmarkHostAccentTokens(b *testing.B) {
+	app := theme.NewAppearance(theme.AppearanceOptions{})
+	app.Theme.Accent = ui.RGB(248, 241, 190)
+	b.Run("native", func(b *testing.B) {
+		for b.Loop() {
+			_ = theme.TokensFor(app.Theme)
+		}
+	})
+	b.Run("appearance", func(b *testing.B) {
+		for b.Loop() {
+			_ = app.Tokens()
+		}
+	})
+}
+
+func TestHostAccentTokenParity(t *testing.T) {
+	inputs := []struct {
+		name string
+		set  func(*ui.Theme)
+	}{
+		{"preset", func(*ui.Theme) {}},
+		{"opaque", func(t *ui.Theme) { t.Accent = ui.RGB(248, 241, 190) }},
+		{"translucent", func(t *ui.Theme) { t.Accent = ui.RGB(84, 194, 170).Alpha(.4) }},
+		{"empty", func(t *ui.Theme) { t.Accent = ui.Color{} }},
+		{"focus", func(t *ui.Theme) { t.Focus = ui.RGB(170, 65, 125) }},
+		{"alpha", func(t *ui.Theme) { t.Accent.A = 80 }},
+		{"near black", func(t *ui.Theme) { t.Accent = ui.RGB(1, 2, 3) }},
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			for _, input := range inputs {
+				t.Run(fmt.Sprintf("%s/hc=%t/%s", mode, hc, input.name), func(t *testing.T) {
+					app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+					input.set(app.Theme)
+					if allocs := testing.AllocsPerRun(50, func() {
+						_ = theme.TokensFor(app.Theme)
+						_ = app.Tokens()
+					}); allocs != 0 {
+						t.Errorf("token resolution allocated %g times, want zero", allocs)
+					}
+					// TokensFor receives only the native theme, with no editor overrides.
+					app.Editor = nil
+					if got, want := app.Tokens(), theme.TokensFor(app.Theme); got != want {
+						t.Errorf("appearance tokens %+v differ from native tokens %+v", got, want)
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestShadowAndDisabledContracts(t *testing.T) {
 	blackTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
 	for name, sh := range map[string]theme.ShadowSpec{

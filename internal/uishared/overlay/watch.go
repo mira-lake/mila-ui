@@ -7,6 +7,11 @@ import (
 
 type anchorWatchKey uint64
 
+type anchorWatchState struct {
+	unavailable bool
+	open        *bool // owner at the time the paint probe observed unavailability
+}
+
 // WatchAnchor tracks the availability of one open overlay per anchor. Call it
 // in each build while presenting the overlay. A nil return means the caller
 // should omit the overlay. Check the returned guard in deferred actions so a
@@ -38,16 +43,20 @@ func WatchAnchor(c *ui.Context, anchor ui.Element, open *bool, discard func()) f
 	// A window overlay still paints when the anchor's route is hidden. At
 	// paint time InView reflects committed layout, including a first mount.
 	probe := Owner(c, anchorWatchKey(anchor.ID())).AccessHidden(true)
-	unavailable := ui.Local(probe, anchorWatchKey(0), func() bool { return false })
-	if *unavailable {
-		*unavailable = false
-		retire()
-		return nil
+	st := ui.Local(probe, anchorWatchKey(0), func() anchorWatchState { return anchorWatchState{} })
+	if st.unavailable {
+		oldOpen := st.open
+		st.unavailable, st.open = false, nil
+		// A different, closed owner has already retired its presentation.
+		if oldOpen == nil || oldOpen == open || *oldOpen {
+			retire()
+			return nil
+		}
 	}
 	isOpen := func() bool { return !retired && (open == nil || *open) }
 	observeAnchor(c, probe, ref, func(target ui.Element) bool {
-		if isOpen() && !*unavailable && !anchorInView(c, target) {
-			*unavailable = true
+		if isOpen() && !st.unavailable && !anchorInView(c, target) {
+			st.unavailable, st.open = true, open
 			return true
 		}
 		return false

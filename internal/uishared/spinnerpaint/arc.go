@@ -67,6 +67,9 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64, inset
 		}
 		p.Stroke(circle, track, circle.W/2, stroke)
 	}
+	if ink.A == 0 {
+		return
+	}
 	coreWidth, outerWidth := stroke, stroke*3.4
 	if diameter == 12 {
 		// Give the smallest arc a clearer core without enlarging its halo.
