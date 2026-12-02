@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -333,12 +334,14 @@ func selectOutline(element ui.Element, ink ui.Color, radius, width float32) {
 
 // styleSelectRow shares the face across native select, combobox and tree rows.
 // Their existing check marks continue to own the persistent selection cue.
-func styleSelectRow(tok theme.Tokens, row ui.Element, selected, highlighted, disabled bool, radius float32) {
+func styleSelectRow(tok theme.Tokens, row ui.Element, selected, highlighted, disabled bool, radius float32) ui.Color {
 	pressed := row.Pressed() && !disabled
-	row.Background(tok.InteractiveSurface(selected, highlighted, pressed)).TextColor(tok.Text.Primary)
+	fill := tok.InteractiveSurface(selected, highlighted, pressed)
+	row.Background(fill).TextColor(tok.Text.Primary)
 	if highlighted && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
 		selectOutline(row, tok.Focus.Ring, radius, theme.BorderWidthBase)
 	}
+	return fill
 }
 
 func selectPlaceholder(c *ui.Context, o SelectOptions) string {
@@ -546,7 +549,8 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 	}
 	item.Label(choice.Label).Description(desc).Padding(8, padX).MinHeight(selectRowMinHeight).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(radius).
 		AlignItems(ui.Center).Checked(selected).Disabled(choice.Disabled)
-	styleSelectRow(tok, item, selected, highlighted && !choice.Disabled, choice.Disabled, radius)
+	fill := styleSelectRow(tok, item, selected, highlighted && !choice.Disabled, choice.Disabled, radius)
+	supporting := selectRowSupportingInk(tok, fill)
 	item.Children(func() {
 		if prefix != nil {
 			prefix()
@@ -571,11 +575,11 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			ui.Text(c, choice.Label).FontSize(tok.Typography.Body).LineHeight(1.5).AccessHidden(true)
 			if choice.Description != "" {
-				ui.Text(c, choice.Description).FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary).AccessHidden(true)
+				ui.Text(c, choice.Description).FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(supporting).AccessHidden(true)
 			}
 		})
 		if choice.Meta != "" {
-			ui.Text(c, choice.Meta).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).MinWidth(0).MaxWidthPercent(35).Shrink(0).SingleLine().Ellipsis("…").AccessHidden(true)
+			ui.Text(c, choice.Meta).FontSize(tok.Typography.Caption).TextColor(supporting).MinWidth(0).MaxWidthPercent(35).Shrink(0).SingleLine().Ellipsis("…").AccessHidden(true)
 		}
 		if suffix != nil {
 			suffix()
@@ -585,6 +589,12 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 		}
 	})
 }
+func selectRowSupportingInk(tok theme.Tokens, fill ui.Color) ui.Color {
+	host := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
+	bg := theme.Composite(fill, host)
+	return paintutil.FitInk(tok.Text.Secondary, bg, theme.ContrastNormalText, tok.Selection.Text)
+}
+
 func selectToggle(ids *[]string, id string) {
 	if i := slices.Index(*ids, id); i >= 0 {
 		*ids = slices.Delete(*ids, i, i+1)

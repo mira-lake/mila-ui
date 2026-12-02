@@ -2,7 +2,6 @@ package codeblock
 
 import (
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -87,69 +86,6 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 		s.view.Label = i18n.Text(c, "codeBlockContent", nil)
 	}
 	s.view.Placeholder = i18n.Text(c, "codeBlockEmpty", nil)
-	shade := tok.Accent.Blue.Surface
-	if tok.Mode == theme.AppearanceLight {
-		// Bright warm code surfaces need a stronger blue wash so highlighted
-		// lines read cleanly against the inset canvas.
-		shade = tok.Accent.Blue.SurfacePressed
-	}
-	markLines := len(o.Highlights) > 0 && o.Theme == nil && style == CodeStyleMila &&
-		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && tok.Mode == theme.AppearanceBlack
-	if tok.Mode == theme.AppearanceBlack {
-		shade = tok.Selection.TextSurface
-		if markLines {
-			shade = tok.Focus.Ring
-		}
-	}
-	pulseStrength := advanceLocatePulse(c, s, o.Collapsible && s.Collapsed)
-	pulseBase := tok.Accent.Blue.Mark
-	if tok.Mode == theme.AppearanceBlack {
-		pulseBase = tok.Focus.Ring
-	}
-	var pulseColor ui.Color
-	pulseLine := -1
-	if pulseStrength > 0 && s.pulseLine >= 0 && s.pulseLine < s.lines {
-		pulseLine = s.pulseLine
-		peakAlpha := float32(0.24)
-		if tok.Mode == theme.AppearanceLight {
-			peakAlpha = 0.28
-		} else if tok.Mode == theme.AppearanceBlack {
-			peakAlpha = 0.22
-		}
-		pulseColor = pulseBase.Alpha(peakAlpha * pulseStrength)
-	}
-	staticChanged := !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines
-	if staticChanged {
-		s.highlights, s.highlightLines, s.highlightColor = slices.Clone(o.Highlights), s.lines, shade
-		s.view.LineBackgrounds = s.view.LineBackgrounds[:0]
-		if markLines || s.highlightMarks {
-			s.view.GutterMarks = s.view.GutterMarks[:0]
-		}
-		s.highlightMarks = markLines
-		for _, r := range o.Highlights {
-			if r.First > 0 && r.Last >= r.First && r.First <= s.lines {
-				first, last := r.First-1, min(r.Last, s.lines)-1
-				if markLines {
-					for line := first; line <= last; line++ {
-						s.view.GutterMarks = append(s.view.GutterMarks, editor.GutterMark{Line: line, Color: shade})
-					}
-				} else {
-					s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: first, Last: last, Color: shade})
-				}
-			}
-		}
-		s.staticBgCount = len(s.view.LineBackgrounds)
-	}
-	if staticChanged || s.highlightPulseLine != pulseLine || s.highlightPulseColor != pulseColor {
-		s.highlightPulseLine, s.highlightPulseColor = pulseLine, pulseColor
-		if s.staticBgCount > len(s.view.LineBackgrounds) {
-			s.staticBgCount = len(s.view.LineBackgrounds)
-		}
-		s.view.LineBackgrounds = s.view.LineBackgrounds[:s.staticBgCount]
-		if pulseColor.A > 0 && pulseLine >= 0 && pulseLine < s.lines {
-			s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: pulseLine, Last: pulseLine, Color: pulseColor})
-		}
-	}
 	height, limit := o.Height, o.MaxHeight
 	if !(limit > 0 && limit <= math.MaxFloat32) {
 		limit = 320
@@ -188,7 +124,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 				if diffLang {
 					// Keep diff @@ hunk headers in calm cool metadata ink so red stays
 					// reserved for deleted lines and failure semantics.
-					cloned.Tokens[editor.TokenKeyword].Color = hunkInk
+					cloned.Tokens[editor.TokenKeyword].Color = codeReadable(hunkInk, theme.Composite(cloned.ActiveLine, cloned.Background), cloned.Text)
 				}
 				if !focused {
 					// Suppress stray bracket-match outlines while the read-only block
@@ -206,6 +142,12 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 		}
 	}
 	s.view.Theme = effectiveSyntax
+	contrastSyntax := effectiveSyntax
+	if o.Theme != nil && (len(o.Highlights) > 0 || s.pulseActive || s.pendingScrollLine > 0) {
+		resolved := codeHighlightPalette(t, effectiveSyntax, theme.TokensOf(c).Surface.Canvas)
+		contrastSyntax = &resolved
+	}
+	pulseBase, pulseLine, pulseStrength := updateCodeHighlights(c, s, o, tok, style, contrastSyntax)
 	quietToolbar := o.Embedded && !root.Hovered() && !focused
 	root.Children(func() {
 		var find ui.Element
@@ -223,8 +165,8 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			if o.Controls && !o.HideHeader {
 				panels.Bind(c, &s.view, find, ui.Element{}, ui.Element{})
 			}
-			if (s.LineNumbers && len(s.view.LineBackgrounds) > 0) || s.pendingScrollLine > 0 {
-				numInk := effectiveSyntax.LineNumber
+			if len(s.view.LineBackgrounds) > 0 || pulseLine >= 0 || s.pendingScrollLine > 0 {
+				numInk := contrastSyntax.LineNumber
 				if o.Theme == nil && style == CodeStyleMila {
 					numInk = tok.Accent.Blue.Text
 				}
@@ -232,7 +174,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 				if tok.Mode == theme.AppearanceBlack {
 					railColor = tok.Focus.Ring
 				}
-				paintCodeBlockGutterHighlights(c.Services(), view, s, effectiveSyntax.Background, effectiveSyntax.Text, numInk, railColor, pulseBase, pulseLine, pulseStrength, panels)
+				paintCodeBlockGutterHighlights(c.Services(), view, s, contrastSyntax.Background, contrastSyntax.Text, numInk, railColor, pulseBase, pulseLine, pulseStrength, panels)
 			}
 			if s.pendingScrollLine > 0 {
 				s.restoreReadingScroll = false

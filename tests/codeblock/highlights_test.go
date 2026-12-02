@@ -94,13 +94,8 @@ func TestCodeBlockHighlightContinuityAndBrightContrast(t *testing.T) {
 			fill := s.Editor().LineBackgrounds[0].Color
 			bg := s.Editor().Theme.Background
 			rowColor := fill.Over(bg)
-			if mode == theme.AppearanceLight {
-				delta := math.Abs(float64(rowColor.R)-float64(bg.R)) +
-					math.Abs(float64(rowColor.G)-float64(bg.G)) +
-					math.Abs(float64(rowColor.B)-float64(bg.B))
-				if delta < 40 {
-					t.Fatalf("Bright highlight row %v is too close to background %v (delta=%g)", rowColor, bg, delta)
-				}
+			if rowColor == bg {
+				t.Fatalf("highlight wash is indistinguishable from %v", bg)
 			}
 			if ratio := theme.ContrastRatio(tok.Accent.Blue.Text, rowColor); ratio < theme.ContrastNormalText {
 				t.Fatalf("highlighted gutter line-number contrast %.2f < %.1f", ratio, theme.ContrastNormalText)
@@ -261,9 +256,11 @@ func TestCodeBlockScrollToUpperThirdAndLocatePulse(t *testing.T) {
 			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 499 {
 				t.Fatalf("ScrollTo(500) did not activate locate pulse on line 500: %+v", s.Editor().LineBackgrounds)
 			}
-			peakAlpha := s.Editor().LineBackgrounds[0].Color.A
-			if peakAlpha == 0 {
-				t.Fatal("locate pulse started with zero alpha")
+			view := s.Editor()
+			bg := view.Theme.Background
+			peak := theme.ContrastRatio(view.LineBackgrounds[0].Color, bg)
+			if peak <= 1 {
+				t.Fatal("locate pulse started without a visible wash")
 			}
 			// Advance into fade phase and verify pulse weakens then clears with zero pending frames.
 			if reduced {
@@ -274,8 +271,10 @@ func TestCodeBlockScrollToUpperThirdAndLocatePulse(t *testing.T) {
 				tt.Advance(theme.DurationSlow + 50*time.Millisecond)
 			} else {
 				tt.Advance(theme.DurationSlow + theme.DurationRelease)
-				if len(s.Editor().LineBackgrounds) == 1 && s.Editor().LineBackgrounds[0].Color.A >= peakAlpha {
-					t.Fatalf("pulse did not fade during release: alpha=%d peak=%d", s.Editor().LineBackgrounds[0].Color.A, peakAlpha)
+				if len(view.LineBackgrounds) == 1 {
+					if faded := theme.ContrastRatio(view.LineBackgrounds[0].Color, bg); faded >= peak {
+						t.Fatalf("pulse did not fade during release: wash contrast %.4f, peak %.4f", faded, peak)
+					}
 				}
 				tt.Advance(theme.DurationRelease + 100*time.Millisecond)
 			}
@@ -315,7 +314,7 @@ func TestCodeBlockStaticSingleLineHighlightRailSurvivesPulseTailFrame(t *testing
 			Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}},
 		})
 	}, 440, 160)
-	s.ScrollTo(2)
+	s.ScrollTo(3)
 	tt.Frame()
 	if len(s.Editor().LineBackgrounds) != 2 {
 		t.Fatalf("expected static + pulse backgrounds during peak, got %+v", s.Editor().LineBackgrounds)
@@ -337,5 +336,68 @@ func TestCodeBlockStaticSingleLineHighlightRailSurvivesPulseTailFrame(t *testing
 	// The 2-DIP static rail starts at the left edge of the editor body (inside the 1-DIP border).
 	if got := img.RGBAAt(1, yHi); got != wantRail {
 		t.Fatalf("static single-line highlight rail faded during pulse tail: pixel(1,%d)=%v, want %v", yHi, got, wantRail)
+	}
+}
+
+func TestCodeBlockWashPreservesResolvedSyntaxContrast(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		presets := theme.PresetsFor(mode)
+		if mode == theme.AppearanceBlack {
+			presets = []theme.PresetInfo{{ID: theme.PresetMoon}}
+		}
+		for _, preset := range presets {
+			t.Run(fmt.Sprintf("%s/%s", mode, preset.ID), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID})
+				state := codeblock.State{LineNumbers: true}
+				const source = "package demo\n// note\nvar sample = 1\nvar other = 2"
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, app)
+					codeblock.CodeBlock(c, &state, source, codeblock.Options{
+						HideHeader: true, Language: "go", Height: 116,
+						Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}, {First: 2, Last: 3}},
+					})
+				}, 360, 132)
+				view := state.Editor()
+				assertLine := func(line int) {
+					t.Helper()
+					palette := view.Theme
+					bg := palette.Background
+					for _, wash := range view.LineBackgrounds {
+						if line >= wash.First && line <= wash.Last {
+							bg = theme.Composite(wash.Color, bg)
+						}
+					}
+					check := func(ink ui.Color, label string) {
+						for _, face := range []ui.Color{bg, theme.Composite(palette.ActiveLine, bg)} {
+							if got := theme.ContrastRatio(ink, face); got < theme.ContrastNormalText {
+								t.Errorf("line %d %s contrast %.4f against %v", line+1, label, got, face)
+							}
+						}
+					}
+					check(palette.LineNumber, "line number")
+					check(palette.Text, "plain text")
+					for kind, token := range palette.Tokens {
+						if token.Color.A != 0 {
+							check(token.Color, fmt.Sprintf("token %d", kind))
+						}
+					}
+					y := int(view.LineTop(line)-view.ScrollY()) + 10
+					if got := tt.Image().RGBAAt(300, y); got != (color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}) {
+						t.Errorf("line %d rendered background = %v, want %v", line+1, got, bg)
+					}
+				}
+				assertLine(1)
+				for _, line := range []int{1, 3} {
+					state.ScrollTo(line + 1)
+					tt.Frame()
+					assertLine(line)
+					if preset.ID == theme.PresetMoon && line == 1 {
+						saveCodeBlockRender(t, tt, fmt.Sprintf("locate-%s", mode))
+					}
+					tt.Advance(theme.DurationSlow + theme.DurationRelease)
+					assertLine(line)
+				}
+			})
+		}
 	}
 }

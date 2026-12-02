@@ -3,9 +3,11 @@ package codeblock
 import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -67,11 +69,14 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 				return
 			}
 		}
-		if !s.LineNumbers || len(s.view.LineBackgrounds) == 0 {
+		if len(s.view.LineBackgrounds) == 0 && pulseLine < 0 {
 			return
 		}
 		charW := codechrome.MeasureCharWidth(p, s.view.Font)
-		gutterW := codechrome.GutterWidth(charW, s.lines)
+		gutterW := float32(4)
+		if s.LineNumbers {
+			gutterW = codechrome.GutterWidth(charW, s.lines)
+		}
 		if !(gutterW > 0) {
 			return
 		}
@@ -105,26 +110,19 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 		}
 		scrollY := s.view.ScrollY()
 		bgs := s.view.LineBackgrounds
-		pulseIdx := -1
-		if len(bgs) > s.staticBgCount {
-			pulseIdx = s.staticBgCount
-		}
 		for _, strip := range strips {
 			stripTop, stripBot := strip[0], strip[1]
 			p.Clip(ui.Rect{X: r.X, Y: r.Y + stripTop, W: clipW, H: stripBot - stripTop}, 0, func() {
 				for line := firstVis; line <= lastVis; line++ {
 					rowBg := bg
-					hasStatic, hasPulse := false, false
+					hasStatic := false
+					hasPulse := line == pulseLine
 					for idx, b := range bgs {
-						if line < b.First || line > b.Last || b.Color.A == 0 {
+						if line < b.First || line > b.Last {
 							continue
 						}
-						rowBg = b.Color.Over(rowBg)
-						if idx == pulseIdx {
-							hasPulse = true
-						} else {
-							hasStatic = true
-						}
+						rowBg = theme.Composite(b.Color, rowBg)
+						hasStatic = hasStatic || idx < s.staticBgCount
 					}
 					if !hasStatic && !hasPulse {
 						continue
@@ -136,11 +134,21 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 					if cy1 <= cy0 {
 						continue
 					}
-					p.Fill(ui.Rect{X: r.X, Y: r.Y + cy0, W: clipW, H: cy1 - cy0}, rowBg, 0)
+					if s.LineNumbers {
+						p.Fill(ui.Rect{X: r.X, Y: r.Y + cy0, W: clipW, H: cy1 - cy0}, rowBg, 0)
+					}
 					if hasStatic {
 						p.Fill(ui.Rect{X: r.X, Y: r.Y + cy0, W: 2, H: cy1 - cy0}, railColor, 0)
-					} else if hasPulse {
-						p.Fill(ui.Rect{X: r.X, Y: r.Y + cy0, W: 2, H: cy1 - cy0}, pulseBase.Alpha(pulseStrength), 0)
+					}
+					if hasPulse {
+						x := r.X
+						if hasStatic {
+							x += 2
+						}
+						p.Fill(ui.Rect{X: x, Y: r.Y + cy0, W: 2, H: cy1 - cy0}, pulseBase.Alpha(pulseStrength), 0)
+					}
+					if !s.LineNumbers {
+						continue
 					}
 					ink := numInk
 					if theme.ContrastRatio(ink, rowBg) < theme.ContrastNormalText {
@@ -154,4 +162,159 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 			})
 		}
 	})
+}
+
+// Match the editor's zero-value inheritance when evaluating a caller-owned
+// palette. The editor still receives the original palette.
+func codeHighlightPalette(face *ui.Theme, syntax *editor.Theme, host ui.Color) editor.Theme {
+	resolved := *syntax
+	defaults := editor.DefaultTheme(face)
+	if resolved.Background == (ui.Color{}) {
+		resolved.Background = defaults.Background
+	}
+	resolved.Background = theme.Composite(resolved.Background, host)
+	if resolved.Text == (ui.Color{}) {
+		resolved.Text = defaults.Text
+	}
+	if resolved.LineNumber == (ui.Color{}) {
+		resolved.LineNumber = defaults.LineNumber
+	}
+	if resolved.ActiveLineNumber == (ui.Color{}) {
+		resolved.ActiveLineNumber = defaults.ActiveLineNumber
+	}
+	if resolved.ActiveLine == (ui.Color{}) {
+		resolved.ActiveLine = defaults.ActiveLine
+	}
+	for kind := range resolved.Tokens {
+		if resolved.Tokens[kind].Color == (ui.Color{}) {
+			resolved.Tokens[kind].Color = defaults.Tokens[kind].Color
+		}
+	}
+	return resolved
+}
+
+// Use the resolved opaque color so overlapping static ranges cannot accumulate
+// opacity. The pulse is evaluated on the static face when their ranges overlap.
+func paintedCodeWash(syntax *editor.Theme, wash, base ui.Color) ui.Color {
+	wash = capCodeWash(syntax, wash, base)
+	if wash.A == 0 {
+		return ui.Transparent
+	}
+	return theme.Composite(wash, base)
+}
+
+func capCodeWash(syntax *editor.Theme, wash, base ui.Color) ui.Color {
+	over := syntax.ActiveLine
+	for wash.A > 0 {
+		bg := theme.Composite(wash, base)
+		if codePaletteReadable(syntax, bg) && (over.A == 0 || codePaletteReadable(syntax, theme.Composite(over, bg))) {
+			return wash
+		}
+		wash.A--
+	}
+	return wash
+}
+
+func codePaletteReadable(syntax *editor.Theme, bg ui.Color) bool {
+	passes := func(ink ui.Color) bool { return theme.ContrastRatio(ink, bg) >= theme.ContrastNormalText }
+	if !passes(syntax.LineNumber) || !passes(syntax.ActiveLineNumber) || !passes(syntax.Text) {
+		return false
+	}
+	for _, token := range syntax.Tokens {
+		if token.Color.A != 0 && !passes(token.Color) {
+			return false
+		}
+	}
+	return true
+}
+
+func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, style CodeStyle, contrastSyntax *editor.Theme) (pulseBase ui.Color, pulseLine int, pulseStrength float32) {
+	shade := tok.Accent.Blue.Surface
+	if tok.Mode == theme.AppearanceLight {
+		// Bright warm code surfaces need a stronger blue wash so highlighted
+		// lines read cleanly against the inset canvas.
+		shade = tok.Accent.Blue.SurfacePressed
+	}
+	markLines := len(o.Highlights) > 0 && o.Theme == nil && style == CodeStyleMila &&
+		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && tok.Mode == theme.AppearanceBlack
+	if tok.Mode == theme.AppearanceBlack {
+		shade = tok.Selection.TextSurface
+		if markLines {
+			shade = tok.Focus.Ring
+		}
+	}
+	pulseStrength = advanceLocatePulse(c, s, o.Collapsible && s.Collapsed)
+	if (len(o.Highlights) > 0 || pulseStrength > 0) && s.highlightPalette != *contrastSyntax {
+		s.highlightPalette = *contrastSyntax
+		s.highlightWash, s.locateWash = ui.Transparent, ui.Transparent
+	}
+	if !markLines && len(o.Highlights) > 0 {
+		if s.highlightWash != shade {
+			s.highlightWash = shade
+			s.highlightBackdrop = paintedCodeWash(contrastSyntax, shade, contrastSyntax.Background)
+		}
+		shade = s.highlightBackdrop
+	}
+	pulseBase = tok.Accent.Blue.Mark
+	pulseWash := tok.Accent.Blue.SurfacePressed
+	switch tok.Mode {
+	case theme.AppearanceLight:
+		pulseWash = tok.Selection.SurfacePressed
+	case theme.AppearanceBlack:
+		pulseBase, pulseWash = tok.Focus.Ring, tok.Selection.TextSurface
+	}
+	var pulseColor ui.Color
+	pulseLine = -1
+	if pulseStrength > 0 && s.pulseLine >= 0 && s.pulseLine < s.lines {
+		pulseLine = s.pulseLine
+		base := contrastSyntax.Background
+		if !markLines && shade.A != 0 {
+			for _, r := range o.Highlights {
+				if r.First > 0 && r.Last >= r.First && pulseLine+1 >= r.First && pulseLine+1 <= r.Last {
+					base = shade
+					break
+				}
+			}
+		}
+		wash := pulseBase
+		wash.A = pulseWash.A
+		if s.locateWash != wash || s.locateBackdrop != base {
+			s.locateWash, s.locateBackdrop = wash, base
+			s.locateCap = capCodeWash(contrastSyntax, wash, base)
+		}
+		pulseColor = paintedCodeWash(contrastSyntax, s.locateCap.Alpha(pulseStrength), base)
+	}
+	staticChanged := !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines
+	if staticChanged {
+		s.highlights, s.highlightLines, s.highlightColor = slices.Clone(o.Highlights), s.lines, shade
+		s.view.LineBackgrounds = s.view.LineBackgrounds[:0]
+		if markLines || s.highlightMarks {
+			s.view.GutterMarks = s.view.GutterMarks[:0]
+		}
+		s.highlightMarks = markLines
+		for _, r := range o.Highlights {
+			if r.First > 0 && r.Last >= r.First && r.First <= s.lines {
+				first, last := r.First-1, min(r.Last, s.lines)-1
+				if markLines {
+					for line := first; line <= last; line++ {
+						s.view.GutterMarks = append(s.view.GutterMarks, editor.GutterMark{Line: line, Color: shade})
+					}
+				} else {
+					s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: first, Last: last, Color: shade})
+				}
+			}
+		}
+		s.staticBgCount = len(s.view.LineBackgrounds)
+	}
+	if staticChanged || s.highlightPulseLine != pulseLine || s.highlightPulseColor != pulseColor {
+		s.highlightPulseLine, s.highlightPulseColor = pulseLine, pulseColor
+		if s.staticBgCount > len(s.view.LineBackgrounds) {
+			s.staticBgCount = len(s.view.LineBackgrounds)
+		}
+		s.view.LineBackgrounds = s.view.LineBackgrounds[:s.staticBgCount]
+		if pulseColor.A > 0 && pulseLine >= 0 && pulseLine < s.lines {
+			s.view.LineBackgrounds = append(s.view.LineBackgrounds, editor.LineBackground{First: pulseLine, Last: pulseLine, Color: pulseColor})
+		}
+	}
+	return pulseBase, pulseLine, pulseStrength
 }

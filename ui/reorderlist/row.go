@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,6 +26,7 @@ type rowBuilder struct {
 	tok       theme.Tokens
 	selection theme.SelectionTokens
 	rowEdge   ui.Color
+	trayBg    ui.Color
 
 	available   bool
 	idsValid    bool
@@ -82,7 +84,7 @@ func (b *rowBuilder) buildRow(c *ui.Context, i int) (row, grip, surface ui.Eleme
 	}
 
 	rowHovered := !b.visActive && row.Hovered()
-	b.styleRowContainer(c, row, i, selectedRow, rowHovered, stackAccessories)
+	selectedBg := b.styleRowContainer(c, row, i, selectedRow, rowHovered, stackAccessories)
 
 	needSurface := b.o.DragHandle == HandleRow || b.o.OnSelect != nil
 	row.Children(func() {
@@ -98,8 +100,8 @@ func (b *rowBuilder) buildRow(c *ui.Context, i int) (row, grip, surface ui.Eleme
 				}
 				primary.Children(func() {
 					b.buildLeading(c, item)
-					b.buildCopy(c, item, allowTextSelect)
-					b.buildOrdinal(c, i, item, ordPos, pinnedRow, false)
+					b.buildCopy(c, item, allowTextSelect, selectedBg)
+					b.buildOrdinal(c, i, item, ordPos, pinnedRow, false, selectedBg)
 				})
 				c.Key("accessories")
 				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
@@ -120,21 +122,22 @@ func (b *rowBuilder) buildRow(c *ui.Context, i int) (row, grip, surface ui.Eleme
 			surface = b.bindSurface(surf, item, rowReorderable)
 			surf.Children(func() {
 				b.buildLeading(c, item)
-				b.buildCopy(c, item, allowTextSelect)
+				b.buildCopy(c, item, allowTextSelect, selectedBg)
 			})
 		} else {
 			b.buildLeading(c, item)
-			b.buildCopy(c, item, allowTextSelect)
+			b.buildCopy(c, item, allowTextSelect, selectedBg)
 		}
 		b.buildTrailing(c, item, true)
 		b.buildActions(c, item)
-		b.buildOrdinal(c, i, item, ordPos, pinnedRow, item.Actions != nil || item.Trailing != nil)
+		b.buildOrdinal(c, i, item, ordPos, pinnedRow, item.Actions != nil || item.Trailing != nil, selectedBg)
 	})
 
 	return row, grip, surface
 }
 
-func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, selectedRow, rowHovered, stackAccessories bool) {
+func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, selectedRow, rowHovered, stackAccessories bool) ui.Color {
+	var selectedBg ui.Color
 	if b.flatSurface {
 		row.Radius(0).Background(ui.Transparent)
 		if b.tok.Mode == theme.AppearanceBlack {
@@ -143,7 +146,7 @@ func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, sel
 		prevIsHeader := i > 0 && b.config.grouped && b.config.headers[i-1] != nil
 		showTopDivider := i > 0 && !prevIsHeader && !selectedRow && (!b.visActive || (i != b.visFrom && i != b.visTo))
 		if selectedRow {
-			styleSelectedRow(c, row, b.selection, b.tok.Radius.Control, rowHovered && !b.o.Disabled, true, b.tok.Mode == theme.AppearanceBlack)
+			selectedBg = b.styleSelectedRow(c, row, rowHovered && !b.o.Disabled, b.tok.Mode == theme.AppearanceBlack)
 		} else if rowHovered && !b.o.Disabled {
 			row.Background(b.tok.Surface.Hover)
 		}
@@ -164,7 +167,7 @@ func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, sel
 		row.Radius(b.tok.Radius.Panel).Border(1, b.rowEdge).Background(b.tok.Surface.Raised)
 		b.tok.Shadow.Subtle.Apply(row)
 		if selectedRow {
-			styleSelectedRow(c, row, b.selection, b.tok.Radius.Control, rowHovered && !b.o.Disabled, false, false)
+			selectedBg = b.styleSelectedRow(c, row, rowHovered && !b.o.Disabled, false)
 		} else if rowHovered && !b.o.Disabled {
 			row.BorderColor(b.tok.Border.Control)
 		}
@@ -186,6 +189,7 @@ func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, sel
 			Animation: &ui.Animation{Duration: theme.DurationFast},
 		})
 	}
+	return selectedBg
 }
 
 func (b *rowBuilder) buildGrip(c *ui.Context, i int, item Item, ordPos int, rowReorderable, pinnedRow, rowHovered bool) ui.Element {
@@ -347,7 +351,7 @@ func (b *rowBuilder) buildActions(c *ui.Context, item Item) {
 	})
 }
 
-func (b *rowBuilder) buildOrdinal(c *ui.Context, i int, item Item, ordPos int, pinnedRow, showDivider bool) {
+func (b *rowBuilder) buildOrdinal(c *ui.Context, i int, item Item, ordPos int, pinnedRow, showDivider bool, selectedBg ui.Color) {
 	if b.o.HideNumbers {
 		return
 	}
@@ -367,6 +371,7 @@ func (b *rowBuilder) buildOrdinal(c *ui.Context, i int, item Item, ordPos int, p
 	} else if pinnedRow {
 		ordColor = b.tok.Text.Tertiary
 	}
+	ordColor = selectionSupportingInk(b.selection, ordColor, selectedBg)
 	ordWrap := ui.Row(c).Shrink(0).AlignItems(ui.Center).Justify(ui.End)
 	if showDivider {
 		ordWrap.Gap(10).MinWidth(34)
@@ -403,8 +408,10 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 		padTop = 10
 	}
 	wrap.Padding(padTop, 10, 4, 10).Radius(theme.NestedRadius(tok.Radius.Panel, 2))
+	var targetBg ui.Color
 	if isTarget {
 		wrap.Background(selection.SurfaceHover)
+		targetBg = theme.Composite(selection.SurfaceHover, b.trayBg)
 	} else if isDisallowed {
 		wrap.Background(tok.Status.Danger.Surface)
 	} else if b.flatSurface && !first {
@@ -417,6 +424,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 	wrap.Children(func() {
 		topBar := ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Gap(6).AlignItems(ui.Center)
 		topBar.Children(func() {
+			supporting := selectionSupportingInk(selection, tok.Text.Muted, targetBg)
 			if onToggleCollapse != nil {
 				gid := hdr.id
 				nextCollapsed := !hdr.collapsed
@@ -428,7 +436,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 				btn := ui.ButtonBase(c).Size(20, 20).Shrink(0).Radius(tok.Radius.Control).
 					AlignItems(ui.Center).Justify(ui.Center).
 					Label(toggleLabel).Expanded(!hdr.collapsed).
-					Cursor(ui.CursorPointer).TextColor(tok.Text.Muted)
+					Cursor(ui.CursorPointer).TextColor(supporting)
 				if btn.Hovered() || btn.FocusVisible() {
 					btn.Background(tok.Action.GhostHover).TextColor(tok.Text.Primary)
 				}
@@ -457,7 +465,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 
 			headingTitleColor := tok.Text.Muted
 			if isTarget {
-				headingTitleColor = selection.Text
+				headingTitleColor = selectionSupportingInk(selection, selection.Text, targetBg)
 			} else if isDisallowed {
 				headingTitleColor = tok.Status.Danger.Text
 			}
@@ -477,16 +485,17 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 					MinWidth(0).
 					Tooltip(hdr.title)
 
-				pillBg := tok.Surface.Inset
+				pillBg, pillInk := tok.Surface.Inset, headingTitleColor
 				if isTarget {
 					pillBg = selection.SurfacePressed
+					pillInk = selectionSupportingInk(selection, pillInk, theme.Composite(pillBg, targetBg))
 				}
 				ui.Row(c).Shrink(0).Padding(1, 6).Radius(theme.RadiusPill).Background(pillBg).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, strconv.Itoa(hdr.count)).
 						FontSize(tok.Typography.Micro).
 						FontWeight(500).
 						FontFeatures("tnum").
-						TextColor(headingTitleColor).
+						TextColor(pillInk).
 						SingleLine()
 				})
 
@@ -506,7 +515,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 				if hdr.description != "" {
 					ui.Text(c, hdr.description).
 						FontSize(tok.Typography.Micro).
-						TextColor(tok.Text.Muted).
+						TextColor(supporting).
 						SingleLine().
 						MinWidth(0).
 						Tooltip(hdr.description)
@@ -525,7 +534,10 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 			c.Key("empty-drop-hint")
 			dropBorder, dropBg, dropText := tok.Border.Subtle, tok.Surface.Inset, tok.Text.Muted
 			if isTarget {
-				dropBorder, dropBg, dropText = selection.Border, selection.SurfaceHover, selection.Text
+				dropBg = selection.SurfaceHover
+				bg := theme.Composite(dropBg, targetBg)
+				dropText = selectionSupportingInk(selection, selection.Text, bg)
+				dropBorder = b.selectionEdge(bg)
 			} else if isDisallowed {
 				dropBorder = tok.Status.Danger.Border
 			}
@@ -593,7 +605,7 @@ func (b *rowBuilder) buildLeading(c *ui.Context, item Item) {
 	})
 }
 
-func (b *rowBuilder) buildCopy(c *ui.Context, item Item, allowTextSelect bool) {
+func (b *rowBuilder) buildCopy(c *ui.Context, item Item, allowTextSelect bool, selectedBg ui.Color) {
 	c.Key("copy")
 	copyCol := ui.Column(c).Grow(1).MinWidth(0).Gap(3)
 	copyCol.Children(func() {
@@ -625,6 +637,8 @@ func (b *rowBuilder) buildCopy(c *ui.Context, item Item, allowTextSelect bool) {
 		detailColor := b.tok.Text.Muted
 		if b.o.Disabled {
 			detailColor = b.tok.Disabled.Text
+		} else {
+			detailColor = selectionSupportingInk(b.selection, detailColor, selectedBg)
 		}
 		detailEl := ui.Text(c, item.Detail).
 			FontSize(b.tok.Typography.Caption).
@@ -667,20 +681,37 @@ func reorderSelection(tok theme.Tokens, accent ui.Color) theme.SelectionTokens {
 	return selection
 }
 
-func styleSelectedRow(c *ui.Context, row ui.Element, selection theme.SelectionTokens, controlRadius float32, hovered, flat, outline bool) {
-	fill := selection.Surface
+func (b *rowBuilder) styleSelectedRow(c *ui.Context, row ui.Element, hovered, outline bool) ui.Color {
+	fill := b.selection.Surface
 	if hovered {
-		fill = selection.SurfaceHover
+		fill = b.selection.SurfaceHover
 	}
+	bg := theme.Composite(fill, b.trayBg)
 	row.Background(fill)
 	var edge ui.Color
-	if !flat {
-		row.BorderColor(selection.Border)
+	radius := b.tok.Radius.Control
+	if !b.flatSurface {
+		row.BorderColor(b.selectionEdge(bg))
 	} else if outline {
-		row.Radius(controlRadius)
-		edge = selection.Border
+		row.Radius(radius)
+		edge = b.selectionEdge(bg)
 	}
-	styleRowOverlay(row, edge, controlRadius, selection.Mark, !flat || outline, c.Direction() == ui.RightToLeft)
+	styleRowOverlay(row, edge, radius, b.selection.Mark, !b.flatSurface || outline, c.Direction() == ui.RightToLeft)
+	return bg
+}
+
+func selectionSupportingInk(selection theme.SelectionTokens, preferred, bg ui.Color) ui.Color {
+	if bg.A == 0 {
+		return preferred
+	}
+	return paintutil.FitInk(preferred, bg, theme.ContrastNormalText, selection.Text)
+}
+
+func (b *rowBuilder) selectionEdge(bg ui.Color) ui.Color {
+	if b.o.Accent.A == 0 {
+		return b.selection.Border
+	}
+	return paintutil.FitInk(b.selection.Border, bg, theme.ContrastNonText+0.05, b.selection.Mark)
 }
 
 func styleRowOverlay(row ui.Element, edge ui.Color, radius float32, mark ui.Color, inset, rtl bool) {

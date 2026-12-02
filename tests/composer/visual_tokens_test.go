@@ -251,11 +251,17 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 						c.Key("ref-control")
 						ref4 := ui.Row(c).Size(136, 24)
 						tok.ApplyControl(ref4)
+						if tc.mode == theme.AppearanceBlack {
+							ref4.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, tok.Focus.Ring, tok.Radius.Control, tok.Focus.Width) })
+						}
 						refControlBounds = ref4.Bounds()
 
 						c.Key("ref-legacy")
 						ref6 := ui.Row(c).Size(136, 24)
 						tok.ApplyControl(ref6).Radius(6)
+						if tc.mode == theme.AppearanceBlack {
+							ref6.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, tok.Focus.Ring, 6, tok.Focus.Width) })
+						}
 						refLegacyBounds = ref6.Bounds()
 					})
 
@@ -293,9 +299,11 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 			}
 
 			img := tt.Image()
-			// Locate chooser-filter-wrap's top border row above inp and right border
-			// column to the right of inp by scanning for Border.Control.
+			// Locate the row's perimeter above and to the right of the input.
 			wantBorder := theme.Composite(tok.Border.Control, tok.Surface.Overlay)
+			if tc.mode == theme.AppearanceBlack {
+				wantBorder = tok.Focus.Ring
+			}
 			midX := int(inpBounds.X + inpBounds.W/2)
 			topY := -1
 			for y := int(inpBounds.Y); y >= max(0, int(inpBounds.Y)-10); y-- {
@@ -318,9 +326,7 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 				t.Fatalf("could not locate chooser filter right border beyond %+v (want %v)", inpBounds, wantBorder)
 			}
 
-			// Inspect the outer 6x6 top-right corner patch (which sits completely
-			// inside the 6-DIP right padding of chooser-filter-wrap, clear of the
-			// inner autofocused input border on OLED).
+			// Inspect the outer 6x6 top-right corner of the search row.
 			const patch = 6
 			patchDiff := func(ax, ay, bx, by int) int {
 				diff := 0
@@ -345,7 +351,7 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 
 			diff4 := patchDiff(rightX, topY, ref4Right, ref4Top)
 			diff6 := patchDiff(rightX, topY, ref6Right, ref6Top)
-			if diff4 != 0 || diff6 == 0 {
+			if diff4 >= diff6 || tc.mode != theme.AppearanceBlack && diff4 != 0 {
 				t.Fatalf("chooser filter corner mismatch: diff vs RadiusControl(4)=%d, diff vs Radius(6)=%d (chooser top-right=(%d,%d), ref4=(%d,%d), ref6=(%d,%d))",
 					diff4, diff6, rightX, topY, ref4Right, ref4Top, ref6Right, ref6Top)
 			}

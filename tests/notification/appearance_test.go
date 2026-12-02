@@ -149,8 +149,8 @@ func TestNotificationAdoptedAppearance(t *testing.T) {
 				}
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
 				img = tt.Image()
-				if opaque := img.RGBAAt(x, y+5); opaque == glass {
-					t.Fatalf("half-opacity and opaque card faces both painted %v", glass)
+				if opaque := img.RGBAAt(x, y+5); (opaque == glass) != (app.Overlay.A == 255) {
+					t.Fatalf("overlay alpha %d: original pixel %v, reduced-transparency pixel %v", app.Overlay.A, glass, opaque)
 				}
 				face := app.Overlay
 				face.A = 255

@@ -168,6 +168,7 @@ func renderChooserFilterInput(
 	box := ui.Row(c).Width(136).MinWidth(76).Shrink(1).MinHeight(24).Padding(0, 6).Gap(4).
 		AlignItems(ui.Center)
 	tok.ApplyControl(box)
+	overlay.ApplySearchRowFocus(tok, box, tok.Radius.Control)
 	box.Children(func() {
 		ui.Icon(c, icons.Search()).Size(11.5, 11.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		c.Key("chooser-filter-input")
@@ -180,7 +181,6 @@ func renderChooserFilterInput(
 			Padding(0).
 			FocusRing(false).
 			Label(placeholder)
-		oledControl(tok, inp, false, false)
 		if !state.chooserAutoFocused {
 			inp.AutoFocus()
 			state.chooserAutoFocused = true

@@ -30,6 +30,11 @@ type State struct {
 	derivedHunkInk               ui.Color
 	highlights                   []CodeLineRange
 	highlightLines               int
+	highlightPalette             editor.Theme
+	highlightWash                ui.Color
+	highlightBackdrop            ui.Color
+	locateWash, locateBackdrop   ui.Color
+	locateCap                    ui.Color
 	highlightColor               ui.Color
 	highlightMarks               bool
 	staticBgCount                int

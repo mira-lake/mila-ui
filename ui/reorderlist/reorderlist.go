@@ -292,6 +292,10 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 	topPad, gap := surfaceMetrics(o.Surface)
 	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
+	trayBg := theme.Composite(trayFill, tok.Surface.Canvas)
+	if o.Surface == SurfaceFlush {
+		trayBg = tok.Surface.Canvas
+	}
 
 	buildStack := func() (ui.Element, []ui.Element) {
 		var rowScratch, gripScratch, surfaceScratch [16]ui.Element
@@ -335,6 +339,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			tok:               tok,
 			selection:         selection,
 			rowEdge:           rowEdge,
+			trayBg:            trayBg,
 			available:         available,
 			idsValid:          idsValid,
 			canReorder:        canReorder,

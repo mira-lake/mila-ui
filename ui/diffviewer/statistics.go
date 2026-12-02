@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -227,6 +228,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	if !interactive {
 		root.Role(ui.RoleGroup).Wrap()
 	}
+	muted := statsTriggerInk(tok, tok.Text.Muted, available != nil)
 	root.Children(func() {
 		if !counted {
 			if o.Variant == StatsBar && o.Status == StatsPending {
@@ -245,14 +247,14 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 					text = "—"
 				}
 			}
-			e := ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+			e := ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(muted).SingleLine().AccessHidden(true)
 			if compact && (o.Status == StatsBinary || o.Status == StatsUncountable) {
 				e.FontSize(tok.Typography.Micro).FontWeight(500).Padding(1, 4).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Small)
 			}
 			return
 		}
 		if o.Status == StatsPartial {
-			ui.Text(c, "≥").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Text(c, "≥").FontSize(tok.Typography.Caption).TextColor(muted).AccessHidden(true)
 		}
 		if o.Variant == StatsBar {
 			statisticsBar(c, o, tok, diff)
@@ -261,12 +263,12 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			if o.Variant == StatsCompact {
 				addText, deleteText = compactCount(o.Added), compactCount(o.Deleted)
 			}
-			addInk, deleteInk := tok.Text.Muted, tok.Text.Muted
+			addInk, deleteInk := muted, muted
 			if o.Added > 0 {
-				addInk = diff.AddedText
+				addInk = statsTriggerInk(tok, diff.AddedText, available != nil)
 			}
 			if o.Deleted > 0 {
-				deleteInk = diff.DeletedText
+				deleteInk = statsTriggerInk(tok, diff.DeletedText, available != nil)
 			}
 			addLabel := ui.Text(c, "+"+addText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
 			deleteLabel := ui.Text(c, "−"+deleteText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
@@ -319,4 +321,24 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 		})
 	}
 	return root
+}
+
+func statsTriggerInk(tok theme.Tokens, ink ui.Color, open bool) ui.Color {
+	if !open {
+		return ink
+	}
+	s := tok.Surface
+	// A trigger can sit on a regular panel or on translucent floating
+	// material. Fit to the face closest to the normal text polarity.
+	bg := theme.Composite(tok.Selection.Surface, s.Canvas)
+	for _, host := range [...]ui.Color{
+		theme.Composite(s.Base, s.Canvas),
+		theme.Composite(s.Overlay, theme.ContrastPole(s.Canvas)),
+	} {
+		candidate := theme.Composite(tok.Selection.Surface, host)
+		if theme.ContrastRatio(tok.Selection.Text, candidate) < theme.ContrastRatio(tok.Selection.Text, bg) {
+			bg = candidate
+		}
+	}
+	return paintutil.FitInk(ink, bg, theme.ContrastNormalText, tok.Selection.Text)
 }
