@@ -102,7 +102,7 @@ func StyleMenuItem(c *ui.Context, item ui.Element) ui.Element {
 	return item
 }
 
-func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bool) ui.Color {
+func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bool) (fill, cutout ui.Color) {
 	radius := c.Theme().Radius
 	item.Padding(8, 10).Radius(radius).MinWidth(0)
 	disabled := item.IsDisabled()
@@ -118,18 +118,17 @@ func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bo
 			}
 			item.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
 		}
-		return tok.Surface.Canvas
+		return tok.Surface.Canvas, tok.Surface.Canvas
 	}
-	fill := tok.InteractiveSurface(selected, highlighted, pressed)
+	fill = tok.InteractiveSurface(selected, highlighted, pressed)
 	item.Background(fill)
-	if selected {
-		return theme.Composite(fill, tok.Surface.Overlay)
+	if !selected {
+		item.Border(0, ui.Transparent)
 	}
-	item.Border(0, ui.Transparent)
-	if highlighted || pressed {
-		return theme.Composite(fill, tok.Surface.Overlay)
+	if selected || highlighted || pressed {
+		return fill, theme.Composite(fill, tok.Surface.Overlay)
 	}
-	return tok.Surface.Overlay
+	return fill, tok.Surface.Overlay
 }
 
 func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {

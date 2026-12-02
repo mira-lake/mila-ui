@@ -172,8 +172,8 @@ func TestPaletteSemanticMaterialAndKeyboardSelection(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%v", mode, hc), func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc, PanelMaterial: theme.PanelTranslucent})
-				tok := app.Tokens()
+				opts := theme.AppearanceOptions{Mode: mode, HighContrast: hc, PanelMaterial: theme.PanelTranslucent}
+				app := theme.NewAppearance(opts)
 				s := commandpalette.State{Open: true}
 				items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
 				tt := ui.NewTester(func(c *ui.Context) {
@@ -182,6 +182,8 @@ func TestPaletteSemanticMaterialAndKeyboardSelection(t *testing.T) {
 					commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands"})
 				}, 700, 380)
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+				opts.PanelMaterial = theme.PanelSolid
+				tok := theme.NewAppearance(opts).Tokens()
 				for _, label := range []string{"Alpha", "Beta"} {
 					row, ok := tt.AccessByRole(ui.RoleOption, label)
 					if !ok || !row.Selected {

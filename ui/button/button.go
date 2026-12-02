@@ -202,6 +202,10 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 		case theme.AppearanceBlack:
 			surround = tok.Surface.Canvas
 		}
+		overlay := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
+		if theme.ContrastRatio(bg, overlay) < theme.ContrastRatio(bg, surround) {
+			surround = overlay
+		}
 		floor := theme.ContrastNonText
 		if tok.HighContrast {
 			floor = theme.ContrastNormalText

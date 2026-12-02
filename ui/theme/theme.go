@@ -98,7 +98,8 @@ type AppearanceOptions struct {
 	// Tint sets the default semantic tint. An unset tint uses DefaultTintPercent.
 	Tint Tint
 	// PanelMaterial selects the overlay finish, subject to window preferences.
-	// High-contrast dark panels use the opaque tint.
+	// High-contrast dark translucent panels use a more opaque tint fitted
+	// against the brightest backdrop. ReduceTransparency makes the tint opaque.
 	PanelMaterial PanelMaterial
 	// Typography sets the three font families and their sizing.
 	Typography       TypographyOptions

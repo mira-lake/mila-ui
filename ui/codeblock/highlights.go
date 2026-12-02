@@ -204,15 +204,41 @@ func paintedCodeWash(syntax *editor.Theme, wash, base ui.Color) ui.Color {
 }
 
 func capCodeWash(syntax *editor.Theme, wash, base ui.Color) ui.Color {
-	over := syntax.ActiveLine
 	for wash.A > 0 {
-		bg := theme.Composite(wash, base)
-		if codePaletteReadable(syntax, bg) && (over.A == 0 || codePaletteReadable(syntax, theme.Composite(over, bg))) {
+		if codeWashReadable(syntax, theme.Composite(wash, base)) {
 			return wash
 		}
 		wash.A--
 	}
 	return wash
+}
+
+func codeWashReadable(syntax *editor.Theme, bg ui.Color) bool {
+	over := syntax.ActiveLine
+	return codePaletteReadable(syntax, bg) && (over.A == 0 || codePaletteReadable(syntax, theme.Composite(over, bg)))
+}
+
+type locatePulseColors struct {
+	cap    ui.Color
+	colors [256]ui.Color
+}
+
+func newLocatePulseColors(syntax *editor.Theme, wash, base ui.Color) *locatePulseColors {
+	pulse := &locatePulseColors{cap: wash}
+	pulse.cap.A = 0
+	var lastReadable ui.Color
+	for alpha := 1; alpha <= int(wash.A); alpha++ {
+		washAtAlpha := wash
+		washAtAlpha.A = uint8(alpha)
+		bg := theme.Composite(washAtAlpha, base)
+		if codeWashReadable(syntax, bg) {
+			pulse.cap = washAtAlpha
+			lastReadable = bg
+		}
+		// Match capCodeWash's downward search for every quantized alpha.
+		pulse.colors[alpha] = lastReadable
+	}
+	return pulse
 }
 
 func codePaletteReadable(syntax *editor.Theme, bg ui.Color) bool {
@@ -246,7 +272,8 @@ func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, 
 	pulseStrength = advanceLocatePulse(c, s, o.Collapsible && s.Collapsed)
 	if (len(o.Highlights) > 0 || pulseStrength > 0) && s.highlightPalette != *contrastSyntax {
 		s.highlightPalette = *contrastSyntax
-		s.highlightWash, s.locateWash = ui.Transparent, ui.Transparent
+		s.highlightWash = ui.Transparent
+		s.locatePulse = nil
 	}
 	if !markLines && len(o.Highlights) > 0 {
 		if s.highlightWash != shade {
@@ -278,11 +305,11 @@ func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, 
 		}
 		wash := pulseBase
 		wash.A = pulseWash.A
-		if s.locateWash != wash || s.locateBackdrop != base {
+		if s.locatePulse == nil || s.locateWash != wash || s.locateBackdrop != base {
 			s.locateWash, s.locateBackdrop = wash, base
-			s.locateCap = capCodeWash(contrastSyntax, wash, base)
+			s.locatePulse = newLocatePulseColors(contrastSyntax, wash, base)
 		}
-		pulseColor = paintedCodeWash(contrastSyntax, s.locateCap.Alpha(pulseStrength), base)
+		pulseColor = s.locatePulse.colors[s.locatePulse.cap.Alpha(pulseStrength).A]
 	}
 	staticChanged := !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines
 	if staticChanged {

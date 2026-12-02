@@ -28,42 +28,60 @@ func TestPrimaryButtonBoundaryAcrossPresets(t *testing.T) {
 					case theme.AppearanceBlack:
 						surround = tok.Surface.Canvas
 					}
-					floor := theme.ContrastNonText
-					if highContrast {
-						floor = theme.ContrastNormalText
-					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						ui.Box(c).Fill().Background(surround).Center().Children(func() {
-							button.Button(c, "Save", button.Options{Style: button.Style{Variant: button.Primary, ReduceMotion: true}})
-						})
-					}, 110, 70)
-					r, ok := tt.Find("Save")
-					if !ok {
-						t.Fatal("missing primary action")
-					}
-					x, y := r.X+r.W/2, r.Y+r.H/2
-					check := func(fill ui.Color) {
-						t.Helper()
-						p := tt.Image().RGBAAt(int(x), int(r.Y))
-						edge := ui.RGB(p.R, p.G, p.B)
-						if ratio := theme.ContrastRatio(edge, surround); ratio < floor {
-							t.Errorf("edge contrast %.2f < %.2f", ratio, floor)
-						}
-						if theme.ContrastRatio(fill, surround) >= floor && edge != fill {
-							t.Errorf("visible edge changed from fill %v to %v", fill, edge)
-						}
-					}
-					check(tok.Action.Primary)
-					tt.Move(x, y)
-					check(tok.Action.PrimaryHover)
-					tt.Press(x, y)
-					check(tok.Action.PrimaryPressed)
+					checkPrimaryButtonBoundary(t, a, surround)
 				})
 			}
 		}
 	}
 }
+
+func TestPrimaryButtonBoundaryOnGraphiteEmberOverlay(t *testing.T) {
+	for _, highContrast := range []bool{false, true} {
+		t.Run(fmt.Sprintf("hc=%t", highContrast), func(t *testing.T) {
+			a := theme.NewAppearance(theme.AppearanceOptions{
+				Mode: theme.AppearanceDark, DarkPreset: theme.PresetGraphiteEmber, HighContrast: highContrast,
+			})
+			checkPrimaryButtonBoundary(t, a, a.Tokens().Surface.Overlay)
+		})
+	}
+}
+
+func checkPrimaryButtonBoundary(t *testing.T, a *theme.Appearance, surround ui.Color) {
+	t.Helper()
+	tok := a.Tokens()
+	floor := theme.ContrastNonText
+	if tok.HighContrast {
+		floor = theme.ContrastNormalText
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, a)
+		ui.Box(c).Fill().Background(surround).Center().Children(func() {
+			button.Button(c, "Save", button.Options{Style: button.Style{Variant: button.Primary, ReduceMotion: true}})
+		})
+	}, 110, 70)
+	r, ok := tt.Find("Save")
+	if !ok {
+		t.Fatal("missing primary action")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	check := func(state string, fill ui.Color) {
+		t.Helper()
+		p := tt.Image().RGBAAt(int(x), int(r.Y))
+		edge := ui.RGB(p.R, p.G, p.B)
+		if ratio := theme.ContrastRatio(edge, surround); ratio < floor {
+			t.Errorf("%s edge contrast %.2f < %.2f", state, ratio, floor)
+		}
+		if theme.ContrastRatio(fill, surround) >= floor && edge != fill {
+			t.Errorf("%s visible edge changed from fill %v to %v", state, fill, edge)
+		}
+	}
+	check("rest", tok.Action.Primary)
+	tt.Move(x, y)
+	check("hovered", tok.Action.PrimaryHover)
+	tt.Press(x, y)
+	check("pressed", tok.Action.PrimaryPressed)
+}
+
 func TestSlidePrimaryPuckAndWakeContrast(t *testing.T) {
 	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
 	for _, preset := range presets {

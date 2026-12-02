@@ -34,7 +34,7 @@ type State struct {
 	highlightWash                ui.Color
 	highlightBackdrop            ui.Color
 	locateWash, locateBackdrop   ui.Color
-	locateCap                    ui.Color
+	locatePulse                  *locatePulseColors
 	highlightColor               ui.Color
 	highlightMarks               bool
 	staticBgCount                int

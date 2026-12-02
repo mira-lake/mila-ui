@@ -82,56 +82,75 @@ func TestSelectedMenuRowSupportingInkReadsOnItsWash(t *testing.T) {
 			o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast}
 			a := theme.NewAppearance(o)
 			t.Run(fmt.Sprintf("%s/hc=%t", preset.Name, highContrast), func(t *testing.T) {
-				tok := a.Tokens()
-				open, selected := false, true
-				const description, value, shortcut = "MMMWWW", "0088WW", "Ctrl+M"
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, a)
-					ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-						menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{
-							{ID: "other", Label: "Other"},
-							{ID: "selected", Label: "Selected", Selected: &selected, Description: description, Value: value,
-								Shortcut: &menu.MenuShortcut{Hint: shortcut}, KeepOpen: true},
-						}}}, menu.Options{Label: "Options", Width: 300, OnAction: func(string) {}})
-					})
-				}, 800, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-				menuClick(t, tt, "Options")
-				tt.Advance(time.Second)
-				row := menuAccess(t, tt, ui.RoleMenuItemRadio, "Selected")
-				if row.Disabled || !row.Checked {
-					t.Fatalf("expected an enabled selected row, got %+v", row)
-				}
-				check := func(state string, wash ui.Color) {
-					t.Helper()
-					bg := theme.Composite(wash, tok.Surface.Overlay)
-					if tok.Mode == theme.AppearanceBlack {
-						bg = tok.Surface.Canvas
-					}
-					img := tt.Image()
-					for _, text := range []string{description, value, shortcut} {
-						b, ok := tt.Find(text)
-						if !ok {
-							t.Fatalf("missing supporting copy %q", text)
-						}
-						highest := 1.0
-						for y := int(b.Y); y < int(b.Y+b.H); y++ {
-							for x := int(b.X); x < int(b.X+b.W); x++ {
-								p := img.RGBAAt(x, y)
-								highest = max(highest, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), bg))
-							}
-						}
-						if highest < theme.ContrastNormalText {
-							t.Errorf("%s %q at %v: highest painted ink contrast %.2f", state, text, b, highest)
-						}
-					}
-				}
-				check("selected", tok.Selection.Surface)
-				x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
-				tt.Move(x, y)
-				check("highlighted", tok.Selection.SurfaceHover)
-				tt.Press(x, y)
-				check("pressed", tok.Selection.SurfacePressed)
+				checkSelectedMenuRowSupportingInk(t, a, a.Tokens().Surface.Canvas)
 			})
 		}
 	}
+}
+
+func TestTranslucentSelectedMenuRowSupportingInk(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		t.Run(string(mode), func(t *testing.T) {
+			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent})
+			host := ui.RGB(255, 255, 255)
+			if mode == theme.AppearanceLight {
+				host = ui.RGB(0, 0, 0)
+			}
+			checkSelectedMenuRowSupportingInk(t, a, host)
+		})
+	}
+}
+
+func checkSelectedMenuRowSupportingInk(t *testing.T, a *theme.Appearance, host ui.Color) {
+	t.Helper()
+	tok := a.Tokens()
+	overlay := theme.Composite(tok.Surface.Overlay, host)
+	open, selected := false, true
+	const description, value, shortcut = "MMMWWW", "0088WW", "Ctrl+M"
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, a)
+		ui.Box(c).Fill().Background(host).Padding(20).Children(func() {
+			menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{
+				{ID: "other", Label: "Other"},
+				{ID: "selected", Label: "Selected", Selected: &selected, Description: description, Value: value,
+					Shortcut: &menu.MenuShortcut{Hint: shortcut}, KeepOpen: true},
+			}}}, menu.Options{Label: "Options", Width: 300, OnAction: func(string) {}})
+		})
+	}, 800, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	menuClick(t, tt, "Options")
+	tt.Advance(time.Second)
+	row := menuAccess(t, tt, ui.RoleMenuItemRadio, "Selected")
+	if row.Disabled || !row.Checked {
+		t.Fatalf("expected an enabled selected row, got %+v", row)
+	}
+	check := func(state string, wash ui.Color) {
+		t.Helper()
+		bg := theme.Composite(wash, overlay)
+		if tok.Mode == theme.AppearanceBlack {
+			bg = tok.Surface.Canvas
+		}
+		img := tt.Image()
+		for _, text := range []string{description, value, shortcut} {
+			b, ok := tt.Find(text)
+			if !ok {
+				t.Fatalf("missing supporting copy %q", text)
+			}
+			highest := 1.0
+			for y := int(b.Y); y < int(b.Y+b.H); y++ {
+				for x := int(b.X); x < int(b.X+b.W); x++ {
+					p := img.RGBAAt(x, y)
+					highest = max(highest, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), bg))
+				}
+			}
+			if highest < theme.ContrastNormalText {
+				t.Errorf("%s %q at %v: highest painted ink contrast %.2f", state, text, b, highest)
+			}
+		}
+	}
+	check("selected", tok.Selection.Surface)
+	x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
+	tt.Move(x, y)
+	check("highlighted", tok.Selection.SurfaceHover)
+	tt.Press(x, y)
+	check("pressed", tok.Selection.SurfacePressed)
 }

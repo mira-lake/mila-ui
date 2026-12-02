@@ -211,7 +211,8 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 	if cfg.today && !b.IsDisabled() {
 		switch cfg.role {
 		case cellRangeMiddle, cellPreviewMiddle, cellPreviewEnd:
-			backdrop := theme.Composite(bg, tok.Surface.Overlay)
+			overlay := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
+			backdrop := theme.Composite(bg, overlay)
 			fg = paintutil.FitInk(tok.Action.InlineText, backdrop, theme.ContrastNormalText, tok.Selection.Text)
 			todayDot, weight = fg, 600
 		}

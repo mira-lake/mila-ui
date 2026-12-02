@@ -186,18 +186,40 @@ func searchRowHasFocusCue(file *ast.File, decl *ast.FuncDecl, row ast.Expr) bool
 }
 
 func TestGenericAccentVariantsFollowAppearance(t *testing.T) {
+	targets := []struct {
+		pkg, name, discriminant, variant string
+		usesDefault                      bool
+		fn                               *ast.FuncDecl
+	}{
+		{pkg: "ui/table/", name: "valueBarColors", discriminant: "tone", variant: "ValueBarAccent", usesDefault: true},
+		{pkg: "ui/button/", name: "resolveSlidePalette", discriminant: "variant", variant: "SlidePrimary"},
+	}
+	var positions *token.FileSet
 	walkPublicUIPackages(t, func(path string, fset *token.FileSet, source uiSource) {
-		switch {
-		case strings.HasPrefix(path, "ui/table/"):
-			checkGenericAccent(t, fset, contrastFunction(source.syntax, "valueBarColors"), "tone", "ValueBarAccent", true)
-		case strings.HasPrefix(path, "ui/button/"):
+		positions = fset
+		for i := range targets {
+			target := &targets[i]
+			if !strings.HasPrefix(path, target.pkg) {
+				continue
+			}
 			for _, decl := range source.syntax.Decls {
-				if fn, ok := decl.(*ast.FuncDecl); ok {
-					checkGenericAccent(t, fset, fn, "variant", "SlidePrimary", false)
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok || fn.Name.Name != target.name {
+					continue
 				}
+				if target.fn != nil {
+					t.Fatalf("%s: duplicate accent gate target %s (first at %s)", fset.Position(fn.Pos()), target.name, fset.Position(target.fn.Pos()))
+				}
+				target.fn = fn
 			}
 		}
 	})
+	for _, target := range targets {
+		if target.fn == nil {
+			t.Fatalf("%s: missing accent gate target %s", target.pkg, target.name)
+		}
+		checkGenericAccent(t, positions, target.fn, target.discriminant, target.variant, target.usesDefault)
+	}
 }
 
 func contrastFunction(file *ast.File, name string) *ast.FuncDecl {
@@ -211,9 +233,6 @@ func contrastFunction(file *ast.File, name string) *ast.FuncDecl {
 
 func checkGenericAccent(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl, discriminant, variant string, usesDefault bool) {
 	t.Helper()
-	if fn == nil {
-		return
-	}
 	check := func(n ast.Node) bool {
 		accent, ok := n.(*ast.SelectorExpr)
 		if !ok || accent.Sel.Name != "Blue" {

@@ -21,7 +21,7 @@ const (
 func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, tok *theme.Tokens) {
 	disabled := item.IsDisabled()
 	selected := !disabled && e.Checked == nil && e.Selected != nil && *e.Selected
-	cutout := styleMenuItem(c, item, *tok, selected)
+	fill, cutout := styleMenuItem(c, item, *tok, selected)
 	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(tok.Typography.Body).AlignItems(ui.Center)
 	foreground, secondary := tok.Text.Primary, tok.Text.Muted
 	iconColor := tok.Text.Muted
@@ -40,24 +40,24 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		iconColor = tok.Status.Info.Text
 	}
 	if highlighted && tok.Mode != theme.AppearanceBlack {
-		bg := cutout
-		if !selected {
-			bg = tok.InteractiveSurface(false, true, item.Pressed())
-		}
 		if e.Danger {
-			bg = resolveDangerRowSurface(*tok)
-			cutout = theme.Composite(bg, tok.Surface.Overlay)
+			fill = resolveDangerRowSurface(*tok)
+			cutout = theme.Composite(fill, tok.Surface.Overlay)
 			foreground = tok.Action.DangerText
 			secondary = tok.Text.Secondary
 		}
 		if e.Highlight != nil {
-			bg, foreground = resolveMenuHighlight(*tok, e.Highlight, bg, foreground)
-			cutout = theme.Composite(bg, tok.Surface.Overlay)
+			base := fill
+			if selected && !e.Danger {
+				base = cutout
+			}
+			fill, foreground = resolveMenuHighlight(*tok, e.Highlight, base, foreground)
+			cutout = theme.Composite(fill, tok.Surface.Overlay)
 			if e.Highlight.Background.A > 0 || e.Highlight.Text.A > 0 {
 				secondary = foreground
 			}
 		}
-		item.Background(bg)
+		item.Background(fill)
 	}
 	if highlighted {
 		if isVisHidden && !e.Danger && e.Highlight == nil {
@@ -71,9 +71,14 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		foreground, secondary, iconColor = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
 	}
 	fitSupporting := !disabled && (selected || highlighted || item.Pressed())
+	backdrop := cutout
+	if fitSupporting && tok.Surface.Overlay.A < 255 {
+		overlay := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
+		backdrop = theme.Composite(fill, overlay)
+	}
 	supportingInk := func(preferred ui.Color) ui.Color {
 		if fitSupporting {
-			return paintutil.FitInk(preferred, cutout, theme.ContrastNormalText, tok.Selection.Text)
+			return paintutil.FitInk(preferred, backdrop, theme.ContrastNormalText, tok.Selection.Text)
 		}
 		return preferred
 	}
