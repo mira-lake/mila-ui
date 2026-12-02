@@ -11,12 +11,30 @@ type textBackdrop struct {
 	luminance float64
 }
 
+// overlayInkBackdrop returns the end of the blurred host range that is
+// closest to the usual ink polarity. ReduceTransparency uses the opaque tint,
+// whose luminance lies between the black-host and white-host extremes.
+func (s SurfaceTokens) overlayInkBackdrop(lightInk bool) ui.Color {
+	return Composite(s.Overlay, textInkEndpoint(lightInk))
+}
+
+func (s SurfaceTokens) inkContrastReference(lightInk bool) ui.Color {
+	ref, overlay := s.contrastReference(lightInk), s.overlayInkBackdrop(lightInk)
+	if (RelativeLuminance(overlay) > RelativeLuminance(ref)) == lightInk {
+		return overlay
+	}
+	return ref
+}
+
 func (t *Tokens) adjustNeutralText() {
 	s := t.Surface
 	lightInk := t.Mode != AppearanceLight
-	var surfaces [8]textBackdrop
-	base := appendTextBackdrops(surfaces[:0], s.Canvas, s.Canvas, s.Base, s.Inset)
-	rest := appendTextBackdrops(base, s.Canvas, s.Subtle, s.Raised, s.Overlay)
+	var surfaces [9]textBackdrop
+	rest := appendTextBackdrops(surfaces[:0], s.Canvas, s.Canvas, s.Base, s.Inset, s.Subtle, s.Raised, s.Overlay)
+	worstOverlay := s.overlayInkBackdrop(lightInk)
+	if s.Overlay.A < 255 {
+		rest = appendTextBackdrops(rest, s.Canvas, worstOverlay)
+	}
 	interactive := appendTextBackdrops(rest, s.Canvas, s.Hover, s.Pressed)
 
 	t.Text.Primary = fitTextInk(t.Text.Primary, rest, lightInk)
@@ -29,14 +47,63 @@ func (t *Tokens) adjustNeutralText() {
 	t.Action.OnSecondary = fitTextInk(t.Action.OnSecondary, secondary, lightInk)
 	t.Action.OnGhost = fitTextInk(t.Action.OnGhost, interactive, lightInk)
 
-	var layered [18]textBackdrop
-	bases := s.resting()
+	var layered [28]textBackdrop
 	neutral := t.Status.Neutral
-	neutralFaces := appendTextWashes(layered[:0], s.Canvas, bases, [3]ui.Color{neutral.Surface, neutral.SurfaceHover, neutral.SurfacePressed})
+	neutralFaces := appendTextWashes(layered[:0], rest, [3]ui.Color{neutral.Surface, neutral.SurfaceHover, neutral.SurfacePressed})
 	t.Status.Neutral.Text = fitTextInk(neutral.Text, neutralFaces, lightInk)
+	if lightInk && s.Overlay.A < 255 {
+		fitDarkSelectionWashes(&t.Selection, worstOverlay)
+	}
 	sel := t.Selection
-	selectionFaces := appendTextWashes(layered[:0], s.Canvas, bases, [3]ui.Color{sel.Surface, sel.SurfaceHover, sel.SurfacePressed})
+	selectionFaces := appendTextWashes(layered[:0], rest, [3]ui.Color{sel.Surface, sel.SurfaceHover, sel.SurfacePressed})
 	t.Selection.Text = fitTextInk(sel.Text, selectionFaces, lightInk)
+	selectionFaces = append(selectionFaces, rest...)
+	floor := controlBoundaryFloor(t.HighContrast)
+	t.Selection.Border = fitInkOnBackdrops(sel.Border, selectionFaces, lightInk, floor)
+	t.Selection.Mark = fitInkOnBackdrops(sel.Mark, selectionFaces, lightInk, floor)
+
+	if s.Overlay.A < 255 {
+		t.adjustTranslucentToneText(rest, lightInk)
+	}
+}
+
+// A bright accent wash can leave too little room even for white ink over
+// glass. Reduce the opacity of the whole ramp by the same factor so the
+// selected faces retain their hue and state order.
+func fitDarkSelectionWashes(sel *SelectionTokens, backdrop ui.Color) {
+	passes := func(amount float32) bool {
+		return ContrastRatio(rgbFFFFFF, Composite(sel.SurfacePressed.Alpha(amount), backdrop)) >= ContrastNormalText
+	}
+	if passes(1) {
+		return
+	}
+	lo, hi := float32(0), float32(1)
+	for range 12 {
+		mid := (lo + hi) * .5
+		if passes(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	sel.Surface = sel.Surface.Alpha(lo)
+	sel.SurfaceHover = sel.SurfaceHover.Alpha(lo)
+	sel.SurfacePressed = sel.SurfacePressed.Alpha(lo)
+}
+
+func (t *Tokens) adjustTranslucentToneText(bases []textBackdrop, lightInk bool) {
+	var layered [21]textBackdrop
+	for _, tone := range [...]*Tone{
+		&t.Accent.Brand, &t.Accent.Blue, &t.Accent.Indigo, &t.Accent.Purple,
+		&t.Accent.Teal, &t.Accent.Green, &t.Accent.Amber, &t.Accent.Rose,
+		&t.Status.Info, &t.Status.Success, &t.Status.Warning, &t.Status.Danger,
+	} {
+		faces := appendTextWashes(layered[:0], bases, [3]ui.Color{tone.Surface, tone.SurfaceHover, tone.SurfacePressed})
+		tone.Text = fitTextInk(tone.Text, faces, lightInk)
+	}
+	faces := appendTextWashes(layered[:0], bases, [3]ui.Color{t.Brand.Surface})
+	t.Brand.Text = fitTextInk(t.Brand.Text, faces, lightInk)
+	t.Action.DangerText = t.Status.Danger.Text
 }
 
 func (t *Tokens) adjustSupportingText(rest, interactive []textBackdrop, lightInk bool) {
@@ -47,8 +114,8 @@ func (t *Tokens) adjustSupportingText(rest, interactive []textBackdrop, lightInk
 	// Move all supporting inks the same distance towards black or white when
 	// practical. Clipping each ink to the floor independently collapses the
 	// hierarchy as soon as two of the original stops fall below it.
-	if limit, ok := textLuminanceLimit(interactive, lightInk); ok {
-		restLimit, _ := textLuminanceLimit(rest, lightInk)
+	if limit, ok := textLuminanceLimit(interactive, lightInk, ContrastNormalText); ok {
+		restLimit, _ := textLuminanceLimit(rest, lightInk, ContrastNormalText)
 		amount := max(
 			textBlendAmount(t.Text.Secondary, restLimit, lightInk),
 			textBlendAmount(t.Text.Tertiary, limit, lightInk),
@@ -78,32 +145,31 @@ func appendTextBackdrops(dst []textBackdrop, underlay ui.Color, fills ...ui.Colo
 	return dst
 }
 
-func appendTextWashes(dst []textBackdrop, canvas ui.Color, bases [6]ui.Color, washes [3]ui.Color) []textBackdrop {
-	for i, base := range bases {
-		if canvas.A == 255 {
-			bases[i] = Composite(base, canvas)
-		}
-	}
+func appendTextWashes(dst []textBackdrop, bases []textBackdrop, washes [3]ui.Color) []textBackdrop {
 	for _, wash := range washes {
 		if wash.A == 255 {
-			dst = appendTextBackdrops(dst, canvas, wash)
+			dst = appendTextBackdrops(dst, ui.Color{}, wash)
 			continue
 		}
 		for _, base := range bases {
-			dst = appendTextBackdrops(dst, base, wash)
+			dst = appendTextBackdrops(dst, base.color, wash)
 		}
 	}
 	return dst
 }
 
 func meetsTextContrast(ink ui.Color, backdrops []textBackdrop) bool {
+	return meetsInkContrast(ink, backdrops, ContrastNormalText)
+}
+
+func meetsInkContrast(ink ui.Color, backdrops []textBackdrop, floor float64) bool {
 	inkLuminance := RelativeLuminance(ink)
 	for _, backdrop := range backdrops {
 		luminance := inkLuminance
 		if ink.A != 255 {
 			luminance = RelativeLuminance(Composite(ink, backdrop.color))
 		}
-		if luminanceContrast(luminance, backdrop.luminance) < ContrastNormalText {
+		if luminanceContrast(luminance, backdrop.luminance) < floor {
 			return false
 		}
 	}
@@ -111,22 +177,39 @@ func meetsTextContrast(ink ui.Color, backdrops []textBackdrop) bool {
 }
 
 func fitTextInk(ink ui.Color, backdrops []textBackdrop, lightInk bool) ui.Color {
-	if meetsTextContrast(ink, backdrops) {
+	return fitInkOnBackdrops(ink, backdrops, lightInk, ContrastNormalText)
+}
+
+func fitInkOnBackdrops(ink ui.Color, backdrops []textBackdrop, lightInk bool, floor float64) ui.Color {
+	if meetsInkContrast(ink, backdrops, floor) {
 		return ink
 	}
-	// Prefer the host's RGB even if its original opacity made it unreadable.
 	if ink.A != 255 {
-		ink.A = 255
-		if meetsTextContrast(ink, backdrops) {
-			return ink
+		opaque := ink
+		opaque.A = 255
+		if meetsInkContrast(opaque, backdrops, floor) {
+			// Keep the tint and use only as much opacity as the worst pairing needs.
+			lo, hi := int(ink.A), 255
+			for hi-lo > 1 {
+				mid := (lo + hi) / 2
+				ink.A = uint8(mid)
+				if meetsInkContrast(ink, backdrops, floor) {
+					hi = mid
+				} else {
+					lo = mid
+				}
+			}
+			opaque.A = uint8(hi)
+			return opaque
 		}
+		ink = opaque
 	}
 	for _, lighten := range [...]bool{lightInk, !lightInk} {
-		if limit, ok := textLuminanceLimit(backdrops, lighten); ok {
+		if limit, ok := textLuminanceLimit(backdrops, lighten, floor); ok {
 			return ink.Mix(textInkEndpoint(lighten), textBlendAmount(ink, limit, lighten))
 		}
 	}
-	return bestGrayInk(ink, backdrops)
+	return bestGrayInk(ink, backdrops, floor)
 }
 
 func textInkEndpoint(lightInk bool) ui.Color {
@@ -138,20 +221,20 @@ func textInkEndpoint(lightInk bool) ui.Color {
 
 // In a consistent polarity the darkest backdrop constrains dark ink and the
 // lightest constrains light ink. Solve the WCAG ratio for ink luminance once.
-func textLuminanceLimit(backdrops []textBackdrop, lightInk bool) (float64, bool) {
+func textLuminanceLimit(backdrops []textBackdrop, lightInk bool, floor float64) (float64, bool) {
 	if lightInk {
 		brightest := 0.0
 		for _, bg := range backdrops {
 			brightest = max(brightest, bg.luminance)
 		}
-		limit := (brightest+.05)*ContrastNormalText - .05
+		limit := (brightest+.05)*floor - .05
 		return limit, limit <= 1
 	}
 	darkest := 1.0
 	for _, bg := range backdrops {
 		darkest = min(darkest, bg.luminance)
 	}
-	limit := (darkest+.05)/ContrastNormalText - .05
+	limit := (darkest+.05)/floor - .05
 	return limit, limit >= 0
 }
 
@@ -181,14 +264,14 @@ func textBlendAmount(ink ui.Color, limit float64, lightInk bool) float32 {
 
 // Neither black nor white can pass on every backdrop. Look for a readable
 // intermediate gray and otherwise maximize the worst pairing.
-func bestGrayInk(ink ui.Color, backdrops []textBackdrop) ui.Color {
+func bestGrayInk(ink ui.Color, backdrops []textBackdrop, floor float64) ui.Color {
 	inkLuminance := RelativeLuminance(ink)
 	var best ui.Color
 	bestRatio, bestDistance := 0.0, math.Inf(1)
 	for v := range 256 {
 		gray := uint8(v)
 		luminance := srgbLuminance[gray]
-		ratio := ContrastNormalText
+		ratio := floor
 		for _, bg := range backdrops {
 			ratio = min(ratio, luminanceContrast(luminance, bg.luminance))
 		}

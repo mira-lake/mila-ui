@@ -766,20 +766,24 @@ func TestLivePrimaryActionContrast(t *testing.T) {
 					case "pressed":
 						native.AccentPressed = native.AccentText
 					}
+					before := *native
 					original := [3]ui.Color{native.Accent, native.AccentHover, native.AccentPressed}
 					for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(native)} {
 						action := tok.Action
-						if action.OnPrimary != native.AccentText {
-							t.Fatalf("OnPrimary changed to %v", action.OnPrimary)
-						}
-						for i, fill := range [3]ui.Color{action.Primary, action.PrimaryHover, action.PrimaryPressed} {
-							if ratio := theme.ContrastRatio(action.OnPrimary, fill); ratio < theme.ContrastNormalText {
-								t.Errorf("fill %d has contrast %.3f", i, ratio)
+						fills := [3]ui.Color{action.Primary, action.PrimaryHover, action.PrimaryPressed}
+						checkStateGroup(t, fills, action.OnPrimary)
+						for i, fill := range fills {
+							checkInk(t, "primary boundary", fill, tok.Surface.Base, theme.ContrastNonText)
+							if name == "ink" && action.Primary != original[0] {
+								t.Errorf("resting fill changed from %v to %v while repairing the ink", original[0], action.Primary)
 							}
-							if theme.ContrastRatio(native.AccentText, original[i]) >= theme.ContrastNormalText && fill != original[i] {
+							if name != "ink" && theme.ContrastRatio(native.AccentText, original[i]) >= theme.ContrastNormalText && fill != original[i] {
 								t.Errorf("passing fill %d changed from %v to %v", i, original[i], fill)
 							}
 						}
+					}
+					if *native != before {
+						t.Error("resolving tokens mutated the host theme")
 					}
 				})
 			}
@@ -789,32 +793,27 @@ func TestLivePrimaryActionContrast(t *testing.T) {
 
 func TestLiveAccentAloneDerivesPrimaryActionStates(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		fill       ui.Color
-		ink        ui.Color
-		hoverMix   float32
-		pressedMix float32
+		name string
+		fill ui.Color
+		fit  bool
 	}{
-		{"red", ui.Hex("#c42040"), ui.RGB(255, 255, 255), .12, .22},
-		{"pale yellow", ui.Hex("#f5d742"), ui.RGB(0, 0, 0), .10, .18},
+		{"red", ui.Hex("#c42040"), false},
+		{"pale yellow", ui.Hex("#f5d742"), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{})
 			app.Theme.Accent = tc.fill
 			for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(app.Theme)} {
 				action := tok.Action
-				if action.Primary != tc.fill || action.OnPrimary != tc.ink {
-					t.Errorf("primary fill and ink = %v and %v, want %v and %v", action.Primary, action.OnPrimary, tc.fill, tc.ink)
+				if (action.Primary != tc.fill) != tc.fit {
+					t.Errorf("primary fill %v has unexpected change from %v", action.Primary, tc.fill)
 				}
-				// Both light-preset examples derive darker shades of the new fill.
-				if action.PrimaryHover != tc.fill.Mix(ui.RGB(0, 0, 0), tc.hoverMix) ||
-					action.PrimaryPressed != tc.fill.Mix(ui.RGB(0, 0, 0), tc.pressedMix) {
-					t.Errorf("unexpected derived hover and pressed fills %v and %v", action.PrimaryHover, action.PrimaryPressed)
+				fills := [3]ui.Color{action.Primary, action.PrimaryHover, action.PrimaryPressed}
+				if checkStateGroup(t, fills, action.OnPrimary) >= 0 {
+					t.Errorf("expected darker hover and pressed fills, got %v", fills)
 				}
-				for _, fill := range [...]ui.Color{action.Primary, action.PrimaryHover, action.PrimaryPressed} {
-					if ratio := theme.ContrastRatio(action.OnPrimary, fill); ratio < theme.ContrastNormalText {
-						t.Errorf("fill %v has contrast %.3f", fill, ratio)
-					}
+				for _, fill := range fills {
+					checkInk(t, "primary boundary", fill, tok.Surface.Inset, theme.ContrastNonText)
 				}
 			}
 		})

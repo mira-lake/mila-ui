@@ -98,6 +98,7 @@ type AppearanceOptions struct {
 	// Tint sets the default semantic tint. An unset tint uses DefaultTintPercent.
 	Tint Tint
 	// PanelMaterial selects the overlay finish, subject to window preferences.
+	// High-contrast dark panels use the opaque tint.
 	PanelMaterial PanelMaterial
 	// Typography sets the three font families and their sizing.
 	Typography       TypographyOptions
@@ -131,17 +132,20 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 		t.Text, t.TextMuted, t.Border = spec.hcText, spec.hcMuted, spec.hcBorder
 		t.Scrollbar = t.TextMuted
 		t.FocusRingWidth = 3
+		spec.highContrastAction.apply(t)
 	}
 	if o.Mode == AppearanceBlack {
 		// Native tooltips and toasts otherwise invert the window text and canvas.
 		t.Inverse, t.InverseText = t.Background, t.Text
 	}
 	alpha := float32(1)
-	if mode != AppearanceBlack && o.PanelMaterial == PanelTranslucent {
+	if o.PanelMaterial == PanelTranslucent && (mode == AppearanceLight || (mode == AppearanceDark && !o.HighContrast)) {
 		alpha = spec.translucentAlpha
 	}
+	overlay := overlaySurfaceColor(t).Alpha(alpha)
 	if o.Accent.A != 0 {
-		applyAccent(t, o.Accent, spec, o.HighContrast)
+		surface := buildSurfaceTokens(t, spec, spec.palette(t), mode, overlay)
+		applyAccent(t, o.Accent, surface, o.HighContrast)
 	}
 	ed := editor.DefaultTheme(t)
 	if o.HighContrastDiff {
@@ -158,7 +162,7 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	opts := o
 	opts.Mode = ModeOf(t)
 
-	return &Appearance{Options: opts, Theme: t, Overlay: overlaySurfaceColor(t).Alpha(alpha), Editor: ed}
+	return &Appearance{Options: opts, Theme: t, Overlay: overlay, Editor: ed}
 }
 
 // overlaySurfaceColor returns the adopted theme's opaque floating surface.

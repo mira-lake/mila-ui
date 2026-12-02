@@ -39,7 +39,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	if mode != AppearanceBlack {
 		status.Neutral.Surface, status.Neutral.SurfaceHover, status.Neutral.SurfacePressed, status.Neutral.Border = t.Surface, t.SurfaceHover, t.SurfacePressed, t.Border
 	}
-	ref := surface.contrastReference(t.Dark)
+	ref := surface.inkContrastReference(t.Dark)
 	if t.Danger.A != 0 && t.Danger != spec.native.Danger {
 		status.Danger = toneFromSeed(t.Danger, mode, highContrast, ref)
 	}
@@ -60,10 +60,9 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	text.OnAccent = action.OnPrimary
 	focus := buildFocusTokens(t, spec, mode, highContrast)
 	selection := buildSelectionTokens(t, mode, highContrast, surface, text, action.Primary)
-	// The native accent and focus baselines are shared by both contrast modes.
 	// A seed matching the preset fill can still move an independent focus color
 	// onto that fill, as on palettes with a distinct default selection.
-	customAccent := o.Accent.A != 0 || t.Accent != spec.action || (t.Focus == t.Accent && t.Focus != spec.focus)
+	customAccent := t.Accent != spec.primaryStates(highContrast).fill || t.Focus != spec.focus
 	if spec.ID == PresetQuietNoir && !customAccent {
 		selection.Surface, selection.SurfaceHover, selection.SurfacePressed = white.Alpha(.10), white.Alpha(.14), white.Alpha(.18)
 		selection.Border, selection.Mark, selection.Text = white.Alpha(.36), t.Focus, quietSelectionText

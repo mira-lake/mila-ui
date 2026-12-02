@@ -45,6 +45,7 @@ type paletteSpec struct {
 	text, secondary, muted, control, action, onAction, brand, focus ui.Color
 	accents                                                         *accentFamilies
 	native                                                          ui.Theme
+	highContrastAction                                              solidStates
 	hcText, hcMuted, hcBorder                                       ui.Color
 	invalidRing, scrim, scrimSubtle, inlineText, inlineHover        ui.Color
 	translucentAlpha                                                float32
@@ -138,6 +139,10 @@ var oledSpec = func() paletteSpec {
 	p := paletteSpec{PresetInfo: PresetInfo{Mode: AppearanceBlack}, canvas: rgb000000, base: rgb000000, inset: rgb000000, raised: rgb000000, overlay: rgb000000, subtle: rgb000000, control: rgb6B6B6B,
 		text: rgbEDEDED, secondary: rgbC6C6C6, muted: rgbA8A8A8, action: rgb3875B8, onAction: rgbFFFFFF, brand: rgbD97757, focus: rgbDEDEDE, accents: &inkAccents}
 	p.initialize()
+	// Both dark appearances share the same default action hue and state ramp.
+	states := nativeSolidStates(&resolveColorSpec(AppearanceDark, PresetMoon).native)
+	states.apply(&p.native)
+	p.highContrastAction = fitSolidStates(states, true, p.canvas, controlBoundaryFloor(true))
 	return p
 }()
 
@@ -160,6 +165,10 @@ func resolveSpec(mode AppearanceMode, id PresetID) *paletteSpec {
 	if mode == AppearanceBlack {
 		return &oledSpec
 	}
+	return resolveColorSpec(mode, id)
+}
+
+func resolveColorSpec(mode AppearanceMode, id PresetID) *paletteSpec {
 	fallback := &builtinSpecs[0]
 	for i := range builtinSpecs {
 		p := &builtinSpecs[i]

@@ -40,7 +40,10 @@ func TestPresetFamilies(t *testing.T) {
 		}
 	}
 	noir := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetQuietNoir}).Tokens()
-	if noir.Selection.Border != ui.RGB(255, 255, 255).Alpha(.36) || noir.Disabled.Text != ui.Hex("#6C6C76") || noir.Brand.Primary != ui.Hex("#C4C4CC") {
+	border := noir.Selection.Border
+	border.A = 255
+	if border != ui.RGB(255, 255, 255) || noir.Selection.Border.A <= ui.RGB(255, 255, 255).Alpha(.36).A ||
+		noir.Disabled.Text != ui.Hex("#6C6C76") || noir.Brand.Primary != ui.Hex("#C4C4CC") {
 		t.Fatal("neutral palette anchors changed")
 	}
 	ember := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetGraphiteEmber}).Tokens()
@@ -217,7 +220,9 @@ func TestPresetPrimaryActionStatesDistinctAndReadable(t *testing.T) {
 		}
 	}
 	noir := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetQuietNoir}).Tokens()
-	if theme.RelativeLuminance(noir.Action.PrimaryPressed) >= theme.RelativeLuminance(noir.Action.Primary) {
-		t.Fatalf("Quiet Noir PrimaryPressed (%v) must step darker than Primary (%v)", noir.Action.PrimaryPressed, noir.Action.Primary)
+	got := [3]ui.Color{noir.Action.Primary, noir.Action.PrimaryHover, noir.Action.PrimaryPressed}
+	want := [3]ui.Color{ui.Hex("#EDEDEF"), ui.Hex("#D5D5D7"), ui.Hex("#C2C2C4")}
+	if got != want {
+		t.Fatalf("Quiet Noir action ramp = %v, want %v", got, want)
 	}
 }

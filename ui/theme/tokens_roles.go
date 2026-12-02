@@ -313,36 +313,21 @@ func buildTextTokens(t *ui.Theme, p palette, mode AppearanceMode, highContrast b
 func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast, seededAccent bool, surface SurfaceTokens, border BorderTokens, text TextTokens, status StatusTokens) ActionTokens {
 	white := rgbFFFFFF
 	black := rgb000000
-	defaultAccent := spec.action
-	primaryFill := t.Accent
-	primaryHover := t.AccentHover
-	primaryPressed := t.AccentPressed
-	onPrimary := t.AccentText
-	customFill := primaryFill != defaultAccent
-	customHover := primaryHover != spec.native.AccentHover
-	customPressed := primaryPressed != spec.native.AccentPressed
-	customInk := onPrimary != spec.native.AccentText
-	if customFill && !seededAccent && (!customHover || !customPressed) {
-		// A resting accent by itself supplies the color for the whole group.
-		if !customHover && !customPressed && !customInk && ContrastRatio(onPrimary, primaryFill) < ContrastNormalText {
-			onPrimary = ContrastInk(primaryFill, white, black)
-		}
-		hover, pressed := actionStates(primaryFill, onPrimary, t.Dark)
+	states := nativeSolidStates(t)
+	native := spec.primaryStates(highContrast)
+	customFill := states.fill != native.fill
+	customHover := states.hover != native.hover
+	customPressed := states.pressed != native.pressed
+	if customFill && !seededAccent {
 		if !customHover {
-			primaryHover = hover
+			states.hover = states.fill
 		}
 		if !customPressed {
-			primaryPressed = pressed
+			states.pressed = states.fill
 		}
 	}
-	if customFill || customHover || customPressed || customInk {
-		for _, fill := range [...]*ui.Color{&primaryFill, &primaryHover, &primaryPressed} {
-			if ContrastRatio(onPrimary, *fill) < ContrastNormalText {
-				lighten := ContrastInk(onPrimary, white, black) == white
-				*fill = adjustContrast(*fill, onPrimary, ContrastNormalText+0.2, lighten)
-			}
-		}
-	}
+
+	states = fitSolidStates(states, t.Dark, surface.contrastReference(t.Dark), controlBoundaryFloor(highContrast))
 
 	inlineText, inlineHover := spec.inlineText, spec.inlineHover
 	if customFill {
@@ -375,10 +360,10 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	}
 
 	action := ActionTokens{
-		Primary:                primaryFill,
-		PrimaryHover:           primaryHover,
-		PrimaryPressed:         primaryPressed,
-		OnPrimary:              onPrimary,
+		Primary:                states.fill,
+		PrimaryHover:           states.hover,
+		PrimaryPressed:         states.pressed,
+		OnPrimary:              states.ink,
 		InlineText:             inlineText,
 		InlineHover:            inlineHover,
 		Secondary:              surface.Base,

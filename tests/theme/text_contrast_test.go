@@ -94,7 +94,6 @@ func checkNeutralContrast(t *testing.T, tok theme.Tokens) {
 func TestNeutralInkPreservesPresetColors(t *testing.T) {
 	for _, opts := range allAppearanceCombos() {
 		t.Run(comboName(opts), func(t *testing.T) {
-			opts.PanelMaterial = theme.PanelTranslucent
 			app := theme.NewAppearance(opts)
 			want := [4]ui.Color{
 				app.Theme.Text, ui.Hex("#525049"), ui.Hex("#5e5b54"), ui.Hex("#69665e"),

@@ -5,7 +5,58 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestApplySearchRowFocus(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
+			var query string
+			var rowBounds, inputBounds ui.Rect
+			var inputRef, rowRef ui.Handle
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(16).Gap(16).Background(tok.Surface.Canvas).Children(func() {
+					row := ui.Row(c).Size(120, 32).Border(theme.BorderWidthBase, tok.Border.Control).Bind(&rowRef)
+					row.Children(func() {
+						ui.TextInputBase(c, &query).Bind(&inputRef).Fill().FocusRing(false).Label("Search")
+					})
+					ApplySearchRowFocus(tok, row, tok.Radius.Control)
+					ui.ButtonBase(c).Size(120, 24).Label("Results").FocusRing(false)
+				})
+				rowBounds = rowRef.Bounds(c)
+				inputBounds = inputRef.Bounds(c)
+			}, 170, 120)
+			tt.Frame()
+			unfocused := tt.Image()
+			wantRow, wantInput := rowBounds, inputBounds
+			if err := tt.Click("Search"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("query")
+			if query != "query" || rowBounds != wantRow || inputBounds != wantInput {
+				t.Fatalf("search focus changed text entry or layout: query=%q row=%v input=%v", query, rowBounds, inputBounds)
+			}
+			focused := tt.Image()
+			if err := tt.Click("Results"); err != nil {
+				t.Fatal(err)
+			}
+			blurred := tt.Image()
+			// The focus cue paints at the top edge (OLED) or immediately outside
+			// it. Input text and the second control never reach this rectangle.
+			x := int(wantRow.X + wantRow.W/2)
+			y := int(wantRow.Y)
+			if mode != theme.AppearanceBlack {
+				y -= int(tok.Focus.Offset + 1)
+			} else {
+				y++
+			}
+			if focused.RGBAAt(x, y) == blurred.RGBAAt(x, y) || unfocused.RGBAAt(x, y) != blurred.RGBAAt(x, y) {
+				t.Fatalf("row edge did not acquire and clear its focus cue at (%d, %d)", x, y)
+			}
+		})
+	}
+}
 
 func TestPointerMoved(t *testing.T) {
 	for _, tc := range []struct {

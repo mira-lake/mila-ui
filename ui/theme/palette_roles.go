@@ -26,16 +26,18 @@ func (p *paletteSpec) initialize() {
 	t.SurfaceHover = p.base.Mix(end, .06)
 	t.SurfacePressed = p.base.Mix(end, .10)
 	t.Border = p.base.Mix(end, .18)
-	t.AccentHover, t.AccentPressed = actionStates(p.action, p.onAction, dark)
+	t.AccentHover, t.AccentPressed = p.action, p.action
 	if dark {
 		p.invalidRing = rgbEB7A82
 		p.hcText, p.hcMuted, p.hcBorder = rgbFFFFFF, rgbCACACA, rgb888888
 		p.inlineText, p.inlineHover = rgb82B6F0, rgbA3CAF5
-		p.scrim, p.scrimSubtle, p.translucentAlpha = rgb000000.Alpha(.58), rgb000000.Alpha(.22), .82
+		// Limit bright content bleeding through a dark panel. Text and washes
+		// are also fitted to the brightest effective tint.
+		p.scrim, p.scrimSubtle, p.translucentAlpha = rgb000000.Alpha(.58), rgb000000.Alpha(.22), .93
 		t.Danger, t.Success, t.Warning = rgbEE9DA2, rgb86B99C, rgbE0B773
 		if p.ID == PresetMoon {
 			t.SurfaceHover, t.SurfacePressed, t.Border = rgb32322F, rgb3B3B37, rgb41413B
-			t.AccentHover, t.AccentPressed, t.TextMuted = rgb326CAA, rgb2C639D, rgbA19E95
+			t.TextMuted = rgbA19E95
 		}
 	} else {
 		p.invalidRing = rgbB83542
@@ -69,6 +71,8 @@ func (p *paletteSpec) initialize() {
 		families := p.accents.forMode(p.Mode, false)
 		t.Success, t.Warning, t.Danger = families.Green.Mark, families.Amber.Mark, p.invalidRing
 	}
+	fitNativePrimary(t, surfaces, false)
+	p.highContrastAction = fitSolidStates(nativeSolidStates(t), dark, surfaces.contrastReference(dark), controlBoundaryFloor(true))
 	for i, hc := range [...]bool{false, true} {
 		face := *t
 		if hc {

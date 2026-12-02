@@ -1,0 +1,124 @@
+package theme_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var interactiveSeeds = []ui.Color{
+	ui.Hex("#EDEDEF"), ui.Hex("#71C1F7"), ui.Hex("#242F3D"),
+	ui.Hex("#000000"), ui.Hex("#FFFFFF"), ui.Hex("#010101"),
+	ui.Hex("#FEFEFE"), ui.Hex("#767676"), ui.Hex("#808080"),
+}
+
+func TestInteractiveContrastAcrossPresets(t *testing.T) {
+	for _, opts := range allPresetCombos() {
+		if opts.HighContrastDiff {
+			continue
+		}
+		for _, material := range []theme.PanelMaterial{theme.PanelSolid, theme.PanelTranslucent} {
+			opts.PanelMaterial = material
+			for _, accent := range append([]ui.Color{{}}, interactiveSeeds...) {
+				opts.Accent = accent
+				t.Run(fmt.Sprintf("%s/material=%d/accent=%s", comboName(opts), material, theme.FormatHex(accent)), func(t *testing.T) {
+					app := theme.NewAppearance(opts)
+					tok := app.Tokens()
+					s := tok.Surface
+					bases := []ui.Color{s.Canvas, s.Subtle, s.Base, s.Inset, s.Raised, theme.Composite(s.Overlay, s.Canvas)}
+					floor := theme.ContrastNonText
+					if opts.HighContrast {
+						floor = theme.ContrastNormalText
+					}
+
+					a := tok.Action
+					action := [3]ui.Color{a.Primary, a.PrimaryHover, a.PrimaryPressed}
+					direction := checkStateGroup(t, action, a.OnPrimary)
+					if (theme.RelativeLuminance(a.Primary) >= .4 && direction >= 0) ||
+						(theme.RelativeLuminance(a.Primary) < .04 && direction <= 0) {
+						t.Fatalf("unexpected primary state direction: %v", action)
+					}
+					if action != [3]ui.Color{app.Theme.Accent, app.Theme.AccentHover, app.Theme.AccentPressed} || a.OnPrimary != app.Theme.AccentText {
+						t.Fatalf("native and token primary states differ: %v, ink %v", action, a.OnPrimary)
+					}
+					for _, fill := range action {
+						for _, bg := range bases {
+							checkInk(t, "primary boundary", fill, bg, floor)
+						}
+					}
+
+					if material == theme.PanelTranslucent && tok.Mode != theme.AppearanceLight {
+						if (s.Overlay.A == 255) != (opts.HighContrast || tok.Mode == theme.AppearanceBlack) {
+							t.Fatalf("unexpected dark panel opacity %d", s.Overlay.A)
+						}
+					}
+					for _, host := range []ui.Color{ui.Hex("#000000"), ui.Hex("#FFFFFF")} {
+						bg := theme.Composite(s.Overlay, host)
+						bases = append(bases, bg)
+						for _, ink := range []ui.Color{tok.Text.Primary, tok.Text.Secondary, tok.Text.Tertiary, tok.Text.Muted} {
+							checkInk(t, "floating text", ink, bg, theme.ContrastNormalText)
+						}
+						for _, tone := range []theme.Tone{tok.Status.Neutral, tok.Status.Danger, tok.Status.Info, tok.Accent.Brand, tok.Accent.Green} {
+							checkInk(t, "floating quiet text", tone.Text, theme.Composite(tone.SurfacePressed, bg), theme.ContrastNormalText)
+						}
+					}
+					sel := tok.Selection
+					for _, bg := range bases {
+						for _, face := range []ui.Color{sel.Surface, sel.SurfaceHover, sel.SurfacePressed} {
+							wash := theme.Composite(face, bg)
+							checkInk(t, "selection border", sel.Border, wash, floor)
+							checkInk(t, "selection mark", sel.Mark, wash, floor)
+							checkInk(t, "selection text", sel.Text, wash, theme.ContrastNormalText)
+						}
+					}
+
+					for _, seed := range interactiveSeeds {
+						tone := tok.ToneFromSeed(seed)
+						fills := [3]ui.Color{tone.Fill, tone.FillHover, tone.FillPressed}
+						direction := checkStateGroup(t, fills, tone.OnFill)
+						if tone.Fill != seed ||
+							(theme.RelativeLuminance(seed) >= .4 && direction >= 0) ||
+							(theme.RelativeLuminance(seed) < .04 && direction <= 0) {
+							t.Fatalf("unexpected solid ramp for %s: %v", theme.FormatHex(seed), fills)
+						}
+						for _, bg := range bases {
+							for _, face := range []ui.Color{tone.Surface, tone.SurfaceHover, tone.SurfacePressed} {
+								wash := theme.Composite(face, bg)
+								checkInk(t, "seeded quiet mark", tone.Mark, wash, theme.ContrastNonText)
+								checkInk(t, "seeded quiet text", tone.Text, wash, theme.ContrastNormalText)
+							}
+						}
+						for percent := 0; percent <= 100; percent++ {
+							got := tok.TintTone(tone, theme.TintPercent(float32(percent)))
+							checkStateGroup(t, [3]ui.Color{got.Fill, got.FillHover, got.FillPressed}, got.OnFill)
+							if percent == 0 && got != tok.Status.Neutral || percent == 100 && got != tone {
+								t.Fatalf("tint endpoint %d changed for %s", percent, theme.FormatHex(seed))
+							}
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func checkStateGroup(t *testing.T, fills [3]ui.Color, ink ui.Color) float64 {
+	t.Helper()
+	rest, hover, pressed := theme.RelativeLuminance(fills[0]), theme.RelativeLuminance(fills[1]), theme.RelativeLuminance(fills[2])
+	if !((rest < hover && hover < pressed) || (rest > hover && hover > pressed)) {
+		t.Fatalf("solid state ramp collapsed or reversed: %v", fills)
+	}
+	for _, fill := range fills {
+		checkInk(t, "solid state ink", ink, fill, theme.ContrastNormalText)
+	}
+	return pressed - rest
+}
+
+func checkInk(t *testing.T, role string, ink, backdrop ui.Color, floor float64) {
+	t.Helper()
+	if ratio := theme.ContrastRatio(ink, backdrop); ratio < floor {
+		t.Fatalf("%s %s on %s has %.3f:1 contrast, want %.1f:1", role, theme.FormatHex(ink), theme.FormatHex(backdrop), ratio, floor)
+	}
+}

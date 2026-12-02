@@ -7,7 +7,7 @@ import (
 
 // ToneFromSeed derives a coordinated tone for the resolved appearance.
 func (tok Tokens) ToneFromSeed(seed ui.Color) Tone {
-	return toneFromSeed(seed, tok.Mode, tok.HighContrast, tok.Surface.contrastReference(tok.Mode != AppearanceLight))
+	return toneFromSeed(seed, tok.Mode, tok.HighContrast, tok.Surface.inkContrastReference(tok.Mode != AppearanceLight))
 }
 
 func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef ui.Color) Tone {
@@ -51,25 +51,8 @@ func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef
 	}
 	textCol := adjustContrast(mark, worstBg, ContrastNormalText+0.25, mode != AppearanceLight)
 
-	// Derive accessible solid Fill + Hover + Pressed with crisp OnFill ink.
-	fill := opaque
-	if ContrastRatio(white, fill) < ContrastNormalText+0.3 && ContrastRatio(black, fill) < ContrastNormalText+0.3 {
-		fill = adjustContrast(opaque, white, ContrastNormalText+0.35, false)
-	}
-	onFill := ContrastInk(fill, white, black)
-	fillHover := fill.Mix(black, .12)
-	fillPress := fill.Mix(black, .22)
-	if onFill == black {
-		fillHover = fill.Mix(white, .12)
-		fillPress = fill.Mix(white, .22)
-	}
-	// Guarantee Hover/Pressed solid fills also maintain >= 4.5:1 against OnFill.
-	if ContrastRatio(onFill, fillHover) < ContrastNormalText {
-		fillHover = adjustContrast(fillHover, onFill, ContrastNormalText+0.2, onFill == black)
-	}
-	if ContrastRatio(onFill, fillPress) < ContrastNormalText {
-		fillPress = adjustContrast(fillPress, onFill, ContrastNormalText+0.2, onFill == black)
-	}
+	mark = adjustContrast(mark, worstBg, ContrastNonText, mode != AppearanceLight)
+	states := fitSolidStates(solidStates{fill: opaque, ink: ContrastPole(opaque)}, mode != AppearanceLight, ui.Color{}, 0)
 
 	return Tone{
 		Text:           textCol,
@@ -78,10 +61,10 @@ func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef
 		SurfaceHover:   surfHover,
 		SurfacePressed: surfPress,
 		Border:         border,
-		Fill:           fill,
-		FillHover:      fillHover,
-		FillPressed:    fillPress,
-		OnFill:         onFill,
+		Fill:           states.fill,
+		FillHover:      states.hover,
+		FillPressed:    states.pressed,
+		OnFill:         states.ink,
 	}
 }
 

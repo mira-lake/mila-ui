@@ -31,3 +31,34 @@ func TestScopedFloatingRecipes(t *testing.T) {
 		}
 	}
 }
+
+func TestDarkGlassContrastOnBrightHost(t *testing.T) {
+	for _, hc := range []bool{false, true} {
+		app := theme.NewAppearance(theme.AppearanceOptions{
+			Mode: theme.AppearanceDark, PanelMaterial: theme.PanelTranslucent,
+			HighContrast: hc, Accent: ui.Hex("#ffffff"),
+		})
+		tok := app.Tokens()
+		tone := tok.ToneFromSeed(ui.Hex("#242f3d"))
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			ui.Box(c).Fill().Background(ui.Hex("#ffffff")).Center().Children(func() {
+				panel := ui.Row(c).Size(120, 48)
+				theme.TokensOf(c).ApplyFloatingMaterial(panel)
+				panel.Children(func() {
+					ui.Box(c).Size(40, 48)
+					ui.Box(c).Size(40, 48).Background(tok.Selection.SurfacePressed)
+					ui.Box(c).Size(40, 48).Background(tone.SurfacePressed)
+				})
+			})
+		}, 160, 80)
+		img := tt.Image()
+		for _, sample := range []struct {
+			x   int
+			ink ui.Color
+		}{{40, tok.Text.Muted}, {80, tok.Selection.Text}, {120, tone.Text}} {
+			px := img.RGBAAt(sample.x, 40)
+			checkInk(t, "painted dark panel", sample.ink, ui.RGB(px.R, px.G, px.B), theme.ContrastNormalText)
+		}
+	}
+}

@@ -94,38 +94,17 @@ func (tok Tokens) TintTone(base Tone, tint Tint) Tone {
 		SurfaceHover:   neutral.SurfaceHover.MixOklab(base.SurfaceHover, amount),
 		SurfacePressed: neutral.SurfacePressed.MixOklab(base.SurfacePressed, amount),
 		Border:         neutral.Border.MixOklab(base.Border, amount),
-		Fill:           neutral.Fill.MixOklab(base.Fill, amount),
-		FillHover:      neutral.FillHover.MixOklab(base.FillHover, amount),
-		FillPressed:    neutral.FillPressed.MixOklab(base.FillPressed, amount),
-		OnFill:         neutral.OnFill.MixOklab(base.OnFill, amount),
 	}
-	if neutral.OnFill != base.OnFill {
-		out.fitSolidInk()
-	}
+	states := fitSolidStates(solidStates{
+		fill: neutral.Fill.MixOklab(base.Fill, amount),
+		ink:  neutral.OnFill.MixOklab(base.OnFill, amount),
+	}, tok.Mode != AppearanceLight, ui.Color{}, 0)
+	out.Fill, out.FillHover, out.FillPressed, out.OnFill = states.fill, states.hover, states.pressed, states.ink
+
 	if tok.Mode == AppearanceBlack {
 		out.Surface = tok.Surface.Base
 	}
 	return out
-}
-
-// Mixing a dark-on-light family with a light-on-dark family can put the
-// interpolated ink and its fills at the same luminance. Keep the literal blend
-// while readable, then fit one common ink to all three interaction states.
-func (tone *Tone) fitSolidInk() {
-	worst := func(ink ui.Color) float64 {
-		return min(ContrastRatio(ink, tone.Fill), ContrastRatio(ink, tone.FillHover), ContrastRatio(ink, tone.FillPressed))
-	}
-	if worst(tone.OnFill) >= ContrastNormalText {
-		return
-	}
-	ink := rgbFFFFFF
-	if worst(rgb000000) > worst(ink) {
-		ink = rgb000000
-	}
-	tone.OnFill = ink
-	tone.Fill = adjustContrast(tone.Fill, ink, ContrastNormalText, ink == rgb000000)
-	tone.FillHover = adjustContrast(tone.FillHover, ink, ContrastNormalText, ink == rgb000000)
-	tone.FillPressed = adjustContrast(tone.FillPressed, ink, ContrastNormalText, ink == rgb000000)
 }
 
 // TintColor scales a semantic foreground or icon color from neutral (at 0)

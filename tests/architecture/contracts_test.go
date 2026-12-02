@@ -96,8 +96,8 @@ var responsibilityLayer = map[string]int{
 var peerComposition = map[string]map[string]bool{
 	"ui/composer":                     {"ui/recorder": true, "ui/dropzone": true, "ui/imageviewer": true, "ui/meter": true},
 	"ui/quotapool":                    {"ui/meter": true},
-	"internal/uishared/overlay":       {"internal/uishared/handlepool": true, "ui/motion": true},
-	"internal/uishared/paintutil":     {"internal/uishared/handlepool": true},
+	"internal/uishared/overlay":       {"internal/uishared/handlepool": true, "ui/motion": true, "ui/theme": true},
+	"internal/uishared/paintutil":     {"internal/uishared/handlepool": true, "ui/theme": true},
 	"internal/uishared/spinnerpaint":  {"internal/uishared/paintutil": true},
 	"ui/icons":                        {"ui/motion": true, "internal/uishared/paintutil": true, "ui/theme": true},
 	"ui/motion":                       {"internal/uishared/paintutil": true},

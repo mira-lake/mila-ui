@@ -16,86 +16,160 @@ func (s SurfaceTokens) contrastReference(dark bool) ui.Color {
 	return ref
 }
 
-func actionStates(primary, ink ui.Color, dark bool) (ui.Color, ui.Color) {
-	end := rgb000000
-	hover, pressed := float32(.12), float32(.22)
-	if RelativeLuminance(ink) >= .5 {
-		if dark {
-			hover, pressed = .10, .18
-		}
-		if RelativeLuminance(primary) < .04 {
-			end = rgbFFFFFF
-		}
-	} else if RelativeLuminance(primary) > .65 {
-		hover, pressed = .10, .18
-	} else {
-		end = rgbFFFFFF
-	}
-	return primary.Mix(end, hover), primary.Mix(end, pressed)
+type solidStates struct {
+	fill, hover, pressed, ink ui.Color
 }
 
-func applyAccent(t *ui.Theme, seed ui.Color, spec *paletteSpec, hc bool) {
-	seed = ui.RGB(seed.R, seed.G, seed.B)
-	surface := buildSurfaceTokens(t, spec, spec.palette(t), ModeOf(t), overlaySurfaceColor(t))
-	ref := surface.contrastReference(t.Dark)
-	minSurf := ContrastNonText
-	if hc {
-		minSurf = ContrastNormalText
+func nativeSolidStates(t *ui.Theme) solidStates {
+	return solidStates{t.Accent, t.AccentHover, t.AccentPressed, t.AccentText}
+}
+
+func (s solidStates) apply(t *ui.Theme) {
+	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = s.fill, s.hover, s.pressed, s.ink
+	t.InactiveAccent = s.fill
+}
+
+func (p *paletteSpec) primaryStates(highContrast bool) solidStates {
+	if highContrast {
+		return p.highContrastAction
 	}
-	primary := adjustContrast(seed, ref, minSurf+.15, t.Dark)
-	ink := rgbFFFFFF
-	if t.Dark && (ContrastRatio(rgb000000, primary) >= 4.75 || ContrastRatio(rgbFFFFFF, primary) < 4.75) {
-		ink = rgb000000
-		primary = adjustContrast(primary, ink, 4.75, true)
-	} else if !t.Dark {
-		primary = adjustContrast(primary, ink, 4.75, false)
+	return nativeSolidStates(&p.native)
+}
+
+func (s solidStates) valid(passes func(ui.Color) bool) bool {
+	rest, hover, pressed := RelativeLuminance(s.fill), RelativeLuminance(s.hover), RelativeLuminance(s.pressed)
+	return s.hover.A != 0 && s.pressed.A != 0 &&
+		((rest < hover && hover < pressed) || (rest > hover && hover > pressed)) &&
+		passes(s.fill) && passes(s.hover) && passes(s.pressed)
+}
+
+func (s solidStates) withDerived(hover, pressed ui.Color, passes func(ui.Color) bool) solidStates {
+	// Keep an authored stop when it still fits the repaired ramp.
+	candidate := solidStates{s.fill, hover, s.pressed, s.ink}
+	if candidate.valid(passes) {
+		return candidate
 	}
-	hover, pressed := actionStates(primary, ink, t.Dark)
-	valid := func(p, h, d, ink ui.Color) bool {
-		if p == h || p == d || h == d {
-			return false
-		}
-		for _, c := range [...]ui.Color{p, h, d} {
-			if ContrastRatio(c, ref) < minSurf || ContrastRatio(c, ink) < ContrastNormalText {
-				return false
-			}
-		}
-		return true
+	candidate = solidStates{s.fill, s.hover, pressed, s.ink}
+	if candidate.valid(passes) {
+		return candidate
 	}
-	if !valid(primary, hover, pressed, ink) {
-		if t.Dark && ink == rgbFFFFFF {
-			// Lift the group just far enough for its darkest pressed state.
-			lo, hi := float32(0), float32(1)
+	return solidStates{s.fill, hover, pressed, s.ink}
+}
+
+// deriveSolidStates shades toward black while there is room, or lifts a fill
+// near the floor. Try the opposite direction when the preferred direction
+// cannot fit two visible steps within the available contrast.
+func deriveSolidStates(fill ui.Color, dark bool, passes func(ui.Color) bool) (hover, pressed ui.Color, ok bool) {
+	end := rgb000000
+	lum := RelativeLuminance(fill)
+	if lum < .04 {
+		end = rgbFFFFFF
+	}
+	hoverMix, pressedMix := float32(.12), float32(.22)
+	if dark || lum > .65 {
+		hoverMix, pressedMix = .10, .18
+	}
+	if !passes(fill) {
+		return fill, fill, false
+	}
+	for _, endpoint := range [...]ui.Color{end, textInkEndpoint(end == rgb000000)} {
+		amount := pressedMix
+		if !passes(fill.Mix(endpoint, amount)) {
+			lo, hi := float32(0), amount
 			for range 12 {
 				mid := (lo + hi) * .5
-				p := primary.Mix(rgbFFFFFF, mid)
-				_, d := actionStates(p, ink, true)
-				if ContrastRatio(d, ref) >= minSurf {
-					hi = mid
-				} else {
+				if passes(fill.Mix(endpoint, mid)) {
 					lo = mid
+				} else {
+					hi = mid
 				}
 			}
-			primary = primary.Mix(rgbFFFFFF, hi)
-			hover, pressed = actionStates(primary, ink, true)
+			amount = lo
 		}
-		if !valid(primary, hover, pressed, ink) {
-			if t.Dark {
-				ink = rgb000000
-			}
-			primary = adjustContrast(primary, ink, 4.75, t.Dark)
-			primary = adjustContrast(primary, ref, minSurf+.15, t.Dark)
-			hover, pressed = actionStates(primary, ink, t.Dark)
+		h, p := fill.Mix(endpoint, amount*hoverMix/pressedMix), fill.Mix(endpoint, amount)
+		// Enforce a visible step after RGB quantization, even at a gamut pole.
+		if stateColorDistance(fill, h) >= 8 && stateColorDistance(h, p) >= 8 &&
+			passes(h) && passes(p) {
+			return h, p, true
 		}
 	}
-	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = primary, hover, pressed, ink
-	t.InactiveAccent = primary
+	return fill, fill, false
+}
+
+func stateColorDistance(a, b ui.Color) int {
+	dr, dg, db := int(a.R)-int(b.R), int(a.G)-int(b.G), int(a.B)-int(b.B)
+	return max(dr, -dr, dg, -dg, db, -db)
+}
+
+func fitSolidStates(states solidStates, dark bool, ref ui.Color, floor float64) solidStates {
+	passes := func(fill ui.Color) bool {
+		return ContrastRatio(states.ink, fill) >= ContrastNormalText &&
+			(floor == 0 || ContrastRatio(fill, ref) >= floor)
+	}
+	if states.valid(passes) {
+		return states
+	}
+	// First keep the resting fill and the authored ink. Try a new ink at
+	// the same fill before moving the resting hue.
+	if h, p, ok := deriveSolidStates(states.fill, dark, passes); ok {
+		return states.withDerived(h, p, passes)
+	}
+	ink := ContrastPole(states.fill)
+	if states.ink != ink {
+		states.ink = ink
+		if h, p, ok := deriveSolidStates(states.fill, dark, passes); ok {
+			return states.withDerived(h, p, passes)
+		}
+	}
+
+	// When the surround and ink leave too little room, use the ink opposite
+	// the fill direction and move the resting hue only to the applicable floor.
+	fillLighter := dark
+	if floor == 0 {
+		fillLighter = ink == rgb000000
+	} else if ContrastRatio(textInkEndpoint(fillLighter), ref) < floor {
+		fillLighter = !fillLighter
+	}
+	states.ink = textInkEndpoint(!fillLighter)
+	if floor > 0 {
+		states.fill = adjustContrast(states.fill, ref, floor, fillLighter)
+	}
+	states.fill = adjustContrast(states.fill, states.ink, ContrastNormalText, fillLighter)
+	if h, p, ok := deriveSolidStates(states.fill, dark, passes); ok {
+		states.hover, states.pressed = h, p
+		return states
+	}
+
+	// Preserve the part of the ramp that fits very narrow host ranges.
+	end := textInkEndpoint(fillLighter)
+	states.hover, states.pressed = states.fill.Mix(end, .10), states.fill.Mix(end, .18)
+	return states
+}
+
+func controlBoundaryFloor(hc bool) float64 {
+	if hc {
+		return ContrastNormalText
+	}
+	return ContrastNonText
+}
+
+func fitNativePrimary(t *ui.Theme, surface SurfaceTokens, hc bool) {
+	fitSolidStates(nativeSolidStates(t), t.Dark, surface.contrastReference(t.Dark), controlBoundaryFloor(hc)).apply(t)
+}
+
+func applyAccent(t *ui.Theme, seed ui.Color, surface SurfaceTokens, hc bool) {
+	seed = ui.RGB(seed.R, seed.G, seed.B)
+	if seed != t.Accent {
+		t.Accent, t.AccentHover, t.AccentPressed = seed, seed, seed
+		t.AccentText = ContrastPole(seed)
+		fitNativePrimary(t, surface, hc)
+	}
 	if ModeOf(t) != AppearanceBlack {
 		target := 3.2
 		if hc {
 			target = 4.5
 		}
-		t.Focus = adjustContrast(primary, ref, target, t.Dark)
+		t.Focus = adjustContrast(t.Accent, surface.contrastReference(t.Dark), target, t.Dark)
 		t.Selection = t.Focus.Alpha(.25)
 	}
 }
@@ -103,15 +177,14 @@ func applyAccent(t *ui.Theme, seed ui.Color, spec *paletteSpec, hc bool) {
 func resolveAccentInks(t *ui.Theme, s SurfaceTokens, action *ActionTokens, selection *SelectionTokens, hc bool) {
 	ref := s.contrastReference(t.Dark)
 	selected := Composite(selection.Surface, s.Base)
-	inlineFloor, ringFloor := 4.75, 3.2
+	inlineFloor := 4.75
 	if hc {
-		inlineFloor, ringFloor = 7, 4.5
+		inlineFloor = 7
 	}
 	ink := adjustContrast(t.Accent, ref, inlineFloor, t.Dark)
 	action.InlineText = adjustContrast(ink, selected, inlineFloor, t.Dark)
 	action.InlineHover = action.InlineText.Mix(textInkEndpoint(t.Dark), .20)
 	if ModeOf(t) != AppearanceBlack {
-		selection.Border = adjustContrast(t.Focus, selected, ringFloor, t.Dark)
-		selection.Mark = selection.Border
+		selection.Border, selection.Mark = t.Focus, t.Focus
 	}
 }

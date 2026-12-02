@@ -5,7 +5,24 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// ApplySearchRowFocus paints a focus cue around a popup search row while a
+// descendant holds focus. Apply it to the row containing the input with its
+// own focus ring disabled. Row borders and layout dimensions stay intact.
+func ApplySearchRowFocus(tok theme.Tokens, row ui.Element, radius float32) ui.Element {
+	if !row.FocusWithin() {
+		return row
+	}
+	if tok.Mode == theme.AppearanceBlack {
+		ring, width := tok.Focus.Ring, tok.Focus.Width
+		return row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Stroke(r, ring, radius, width)
+		})
+	}
+	return tok.ApplyFocusRingRadius(row, radius, false)
+}
 
 // PointerMoved compares two window-space samples with a per-axis tolerance.
 // Callers decide when layout permits recording a sample and who owns hover.

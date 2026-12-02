@@ -65,6 +65,12 @@ func ContrastInk(background, lightInk, darkInk ui.Color) ui.Color {
 	return darkInk
 }
 
+// ContrastPole returns the opaque black or white endpoint with greater
+// contrast on the effective backdrop.
+func ContrastPole(backdrop ui.Color) ui.Color {
+	return ContrastInk(backdrop, rgbFFFFFF, rgb000000)
+}
+
 // ContrastGrade classifies a WCAG contrast ratio into AAA, AA, AA Large, or Fail.
 func ContrastGrade(ratio float64) string {
 	switch {
