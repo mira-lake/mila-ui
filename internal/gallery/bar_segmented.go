@@ -269,7 +269,7 @@ func renderBarSegmented(c *ui.Context, index int, d *barSegmentedDemo, compact b
 	}
 	plotHeight := barSegmentedPlotHeight(d.Range, d.Horizontal)
 	tok := theme.TokensFor(c.Theme())
-	reduced := d.Reduced || c.Preferences().ReduceMotion
+	reduced := motion.Reduced(c, d.Reduced)
 
 	c.Key("bar-segmented-root")
 	root := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(600).AlignSelf(ui.Center).

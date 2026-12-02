@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -569,5 +570,45 @@ func TestDismissPreservesUnknownIDsAndReentrantNotices(t *testing.T) {
 	tt.Frame()
 	if firstClosed != 1 || secondClosed != 0 || newClosed != 2 {
 		t.Fatalf("final dismissal counts = %d, %d, %d", firstClosed, secondClosed, newClosed)
+	}
+}
+
+func TestPaintWakeupsRespectWindowPace(t *testing.T) {
+	for _, fps := range []float32{2, 30, 60} {
+		var state notification.State
+		var shown bool
+		var closed int
+		paints := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			motion.Adopt(c, motion.Policy{MaxFPS: fps})
+			ui.Box(c).Fill().Children(func() {
+				if !shown {
+					shown = true
+					state.Show(c, notification.Options{Title: "Count", Duration: 5050 * time.Millisecond, ShowProgress: true, NoPauseOnHover: true, OnClose: func() { closed++ }})
+				}
+				notification.NotificationViewport(c, &state)
+			}).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+				paints++
+				p.After(time.Hour)
+			})
+		}, 400, 250)
+		tt.Advance(time.Second)
+		before := paints
+		tt.Advance(time.Second)
+		want := 30
+		if fps == 2 {
+			want = 2
+		}
+		if got := paints - before; got != want {
+			t.Errorf("MaxFPS=%v: got %d paints in one second, want %d", fps, got, want)
+		}
+		tt.Advance(3049 * time.Millisecond)
+		if closed != 0 {
+			t.Fatal("notification closed early")
+		}
+		tt.Advance(time.Millisecond)
+		if closed != 1 {
+			t.Fatal("notification missed its deadline")
+		}
 	}
 }

@@ -2,6 +2,7 @@ package spinner
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -66,10 +67,7 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 		label = i18n.Text(c, "spinnerLoading", nil)
 	}
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	var pace motion.FramePace
-	if !reduced {
-		pace = motion.PaceOf(c, motion.CadenceAmbient)
-	}
+	pace := motion.PaceOf(c, motion.CadenceAmbient)
 	box := ui.Box(c).Size(diameter, diameter).Shrink(0).Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
 	watch := paintutil.BindDisabledWatch(c, box)
 	lastDisabled := ui.Local(box, "spinner-disabled", func() bool { return false })
@@ -88,7 +86,13 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 				// Other animations can repaint this window before After.
 				// Use the same phase until the next clock step.
 				sample := now.Truncate(step)
-				p.After(sample.Add(step).Sub(now))
+				if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
+					if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
+						p.After(time.Duration(delay))
+					}
+				} else {
+					p.After(sample.Add(step).Sub(now))
+				}
 				now = sample
 			} else {
 				motion.RequestFrame(p, pace)

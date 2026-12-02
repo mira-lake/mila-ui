@@ -17,12 +17,18 @@ type resolvedItem struct {
 }
 
 // prepareItems resolves unique stable identity keys and deduplicated
-// single-key shortcuts in a single pass so shortcut registration and visible
+// single-key shortcuts so shortcut registration and visible
 // keycap badges always agree.
 func prepareItems(items []Item) ([]resolvedItem, []string) {
 	out := make([]resolvedItem, len(items))
 	ids := make([]string, len(items))
-	seenIDs := make(map[string]int, len(items))
+	owner := make(map[string]int, len(items))
+	for i, it := range items {
+		if _, exists := owner[it.ID]; it.ID != "" && !exists {
+			owner[it.ID] = i
+		}
+	}
+	suffix := make(map[string]int)
 	usedKeys := make(map[ui.Key]bool, len(items))
 
 	for i, it := range items {
@@ -30,12 +36,15 @@ func prepareItems(items []Item) ([]resolvedItem, []string) {
 		if base == "" {
 			base = "#" + strconv.Itoa(i)
 		}
-		occ := seenIDs[base]
-		seenIDs[base] = occ + 1
 		key := base
-		if occ > 0 {
-			key = base + "#" + strconv.Itoa(occ)
+		for {
+			if j, exists := owner[key]; !exists || j == i {
+				break
+			}
+			suffix[base]++
+			key = base + "#" + strconv.Itoa(suffix[base])
 		}
+		owner[key] = i
 
 		var sk ui.Key
 		var badge string

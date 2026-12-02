@@ -402,6 +402,7 @@ func renderNotificationIcon(c *ui.Context, icon *ui.SVG, tone theme.Tone) {
 }
 
 func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, trackColor, fillColor ui.Color) {
+	pace := motion.PaceOf(c, motion.CadenceAmbient)
 	left, life, at, paused := clock.left, clock.life, c.Now(), clock.paused
 	interval := time.Second / 30
 	if motion.Reduced(c, false) {
@@ -417,7 +418,13 @@ func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClo
 		if !paused {
 			remaining -= max(time.Duration(0), p.Now().Sub(at))
 			if clock.active && remaining > 0 {
-				p.After(min(interval, remaining))
+				if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/interval.Seconds() {
+					if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
+						p.After(time.Duration(delay))
+					}
+				} else {
+					p.After(min(interval, remaining))
+				}
 			}
 		}
 		track := ui.Rect{X: r.X, Y: r.Y, W: max(0, r.W), H: r.H}

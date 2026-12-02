@@ -28,7 +28,7 @@ func inFreshGalleryProcess(t *testing.T) bool {
 	if os.Getenv(key) == t.Name() {
 		return true
 	}
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+regexp.QuoteMeta(t.Name())+"$")
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+strings.ReplaceAll(regexp.QuoteMeta(t.Name()), "/", "$/^")+"$")
 	cmd.Env = append(os.Environ(), key+"="+t.Name())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("isolated %s: %v\n%s", t.Name(), err, out)

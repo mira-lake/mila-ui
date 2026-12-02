@@ -159,7 +159,13 @@ func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, varian
 		frame := 5
 		if active {
 			frame = int(paintutil.CyclePhase(now, 2*time.Second) * 10)
-			p.After(200 * time.Millisecond)
+			if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && fps < 5 {
+				if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
+					p.After(time.Duration(delay))
+				}
+			} else {
+				p.After(200 * time.Millisecond)
+			}
 		}
 		p.Icon(workingStarGlyphs()[frame], mark, tok.Accent.Brand.Mark)
 	case WorkingGemini:

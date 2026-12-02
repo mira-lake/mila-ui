@@ -2,10 +2,12 @@ package toggle
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 func lockBusyInput(c *ui.Context, row ui.Element) {
@@ -32,6 +34,7 @@ func busyArc(c *ui.Context, ink ui.Color) {
 	arc := ui.Box(c).Size(14, 14).Shrink(0).AccessHidden(true)
 	watch := paintutil.BindDisabledWatch(c, arc)
 	lastDisabled := ui.Local(arc, "busy-arc-disabled", func() bool { return false })
+	pace := motion.PaceOf(c, motion.CadenceAmbient)
 	arc.Draw(func(p *ui.Painter, r ui.Rect) {
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
@@ -44,7 +47,13 @@ func busyArc(c *ui.Context, ink ui.Color) {
 			now := p.Now()
 			sample := now.Truncate(step)
 			head = spinnerpaint.ArcHead(sample, false)
-			p.After(sample.Add(step).Sub(now))
+			if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
+				if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
+					p.After(time.Duration(delay))
+				}
+			} else {
+				p.After(sample.Add(step).Sub(now))
+			}
 		}
 		spinnerpaint.PaintArc(p, r, ink, ui.Transparent, head)
 	})

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tag"
 )
 
@@ -72,5 +73,31 @@ func TestSpinningIconPaintAvailability(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPaintWakeupsRespectWindowPace(t *testing.T) {
+	for _, fps := range []float32{2, 30, 60} {
+
+		paints := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			motion.Adopt(c, motion.Policy{MaxFPS: fps})
+			ui.Box(c).Fill().Children(func() {
+				tag.Tag(c, "Spin", tag.Options{Icon: icons.ArrowRight(), Spin: true})
+			}).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+				paints++
+				p.After(time.Hour)
+			})
+		}, 400, 250)
+		tt.Advance(time.Second)
+		before := paints
+		tt.Advance(time.Second)
+		want := 20
+		if fps == 2 {
+			want = 2
+		}
+		if got := paints - before; got != want {
+			t.Errorf("MaxFPS=%v: got %d paints in one second, want %d", fps, got, want)
+		}
 	}
 }

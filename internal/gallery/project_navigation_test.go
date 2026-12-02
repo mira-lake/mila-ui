@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -308,9 +309,10 @@ func TestProjectNavigationReuseLinkOpensIconTreeSidebar(t *testing.T) {
 
 func TestProjectNavigationArchiveCurrentReturnsHomeAfterAcceptance(t *testing.T) {
 	d := newProjectNavigationForm()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		motion.Adopt(c, motion.Policy{ReduceMotion: true})
 		d.render(c, false)
-	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 352, 540)
 	label := d.ItemLabels["conversation-spacing"]
 	r, ok := tt.Find(label)
 	if !ok {
@@ -337,6 +339,10 @@ func TestProjectNavigationArchiveCurrentReturnsHomeAfterAcceptance(t *testing.T)
 	tt.Advance(2500 * time.Millisecond)
 	if d.Selected != "" || d.Last != "home · conversation-spacing" || d.Changes != 0 {
 		t.Fatal("accepted archive did not return home without selecting another conversation")
+	}
+	tt.Advance(time.Second)
+	if !d.ArchiveReflowUntil.IsZero() {
+		t.Fatal("reduced-motion archive scheduled a reflow transition")
 	}
 }
 

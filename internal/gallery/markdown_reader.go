@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -289,7 +290,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 	}
 	if i == 15 {
 		tok := theme.TokensFor(c.Theme())
-		reduced := c.Preferences().ReduceMotion
+		reduced := motion.Reduced(c, false)
 		atEnd := d.List.AtEnd()
 		d.syncStreamFollow(atEnd)
 		ui.Box(c.Key("stream-stage")).FillWidth().Height(380).Clip().Children(func() {
@@ -347,7 +348,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 	}
 	if d.jumpEndRequested && d.Reader.Scroll.MaxY > 0 {
 		d.jumpEndRequested = false
-		if d.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() {
+		if motion.Reduced(c, d.ReduceMotion) || c.Instant() {
 			jumpScrollInstant(&d.Reader.Scroll, d.Reader.Scroll.MaxY)
 		} else {
 			d.Reader.Scroll.ScrollTo(0, d.Reader.Scroll.MaxY, ui.Smooth)
@@ -680,7 +681,7 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 				} else {
 					ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
 						button.Button(c.Key("jump-top"), markdownCopy(locale, "JumpTop"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
-							if d.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() {
+							if motion.Reduced(c, d.ReduceMotion) || c.Instant() {
 								jumpScrollInstant(&d.ThreadRail.Scroll, 0)
 							} else {
 								d.ThreadRail.Scroll.ScrollTo(0, 0, ui.Smooth)
@@ -849,7 +850,7 @@ func renderFocusRailConversation(c *ui.Context, d *markdownReaderDemo, active bo
 
 	if d.jumpEndRequested && d.ThreadRail.Scroll.MaxY > 0 {
 		d.jumpEndRequested = false
-		if d.ReduceMotion || c.Preferences().ReduceMotion || c.Instant() {
+		if motion.Reduced(c, d.ReduceMotion) || c.Instant() {
 			jumpScrollInstant(&d.ThreadRail.Scroll, d.ThreadRail.Scroll.MaxY)
 		} else {
 			d.ThreadRail.Scroll.ScrollTo(0, d.ThreadRail.Scroll.MaxY, ui.Smooth)

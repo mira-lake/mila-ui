@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -30,7 +31,7 @@ func renderStoryProse(c *ui.Context, key string, text narrativeText, live bool, 
 }
 
 func storyRowEnterTransition(c *ui.Context, row ui.Element, fresh bool) {
-	if fresh && !c.Preferences().ReduceMotion {
+	if fresh && !motion.Reduced(c, false) {
 		row.Transition(ui.ElementTransition{
 			Duration: 150 * time.Millisecond,
 			Enter:    &ui.Motion{Y: -4, Opacity: .18, Collapse: true},

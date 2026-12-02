@@ -162,8 +162,8 @@ func TestModuleExpandableTextReversalResizeAndContents(t *testing.T) {
 		tt.Advance(time.Second)
 		heading, ok := tt.Find(displayName(s.locale, entry))
 		if !ok || heading.Y < 0 || heading.Y+heading.H > 600 || d.Pending != "" ||
-			d.Scroll.Y <= 0 || s.Browser.InfoOpen || s.BrowserLocation() != route {
-			t.Fatalf("jump to %s left heading=%v, pending=%q, scroll=%g", code, heading, d.Pending, d.Scroll.Y)
+			d.Scroll.Y <= 0 || s.Browser.InfoOpen || s.BrowserLocation() != route || tt.FramePending() {
+			t.Fatalf("jump to %s left heading=%v, pending=%q, scroll=%g, frame pending=%t", code, heading, d.Pending, d.Scroll.Y, tt.FramePending())
 		}
 	}
 	jump("ExpandableText-02")

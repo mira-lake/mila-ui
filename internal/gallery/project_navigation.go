@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -222,7 +223,7 @@ func projectNavigationFeedback(language, event string) string {
 }
 
 func (d *projectNavigationForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element, moreBadge badge.Options) {
-	if remaining := d.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
+	if remaining := d.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !motion.Reduced(c, false) {
 		row.Transition(projectNavigationArchiveTransition)
 		c.After(remaining)
 	}
@@ -324,7 +325,7 @@ func (d *projectNavigationForm) projectNavigationTrailing(c *ui.Context, id stri
 		row.IgnoreInput(true).AccessDisabled(true)
 	}
 	if conversation && archiveState.Settled() {
-		if !c.Preferences().ReduceMotion {
+		if !motion.Reduced(c, false) {
 			d.ArchiveReflowUntil = c.Now().Add(projectNavigationArchiveTransition.Duration)
 			row.Transition(projectNavigationArchiveTransition)
 		}

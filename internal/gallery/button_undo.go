@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -101,7 +102,7 @@ func renderUndoButton(c *ui.Context, id string, d *buttonExample, active bool) {
 	if d.Undo.Settled() {
 		amount = 0
 	}
-	if !d.Reduced && !c.Preferences().ReduceMotion {
+	if !motion.Reduced(c, d.Reduced) {
 		amount = row.AnimateTo("archive-row-exit", amount, ui.Animation{Duration: 200 * time.Millisecond})
 	}
 	if amount < 1 {
@@ -222,7 +223,7 @@ row.Children(func() {
 })
 amount := float32(1)
 if undo.Settled() { amount = 0 }
-if !%t && !c.Preferences().ReduceMotion {
+if !motion.Reduced(c, %t) {
     amount = row.AnimateTo("archive-row-exit", amount,
         ui.Animation{Duration: 200 * time.Millisecond})
 }

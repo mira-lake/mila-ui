@@ -980,3 +980,18 @@ func TestClusterFallbackLabelsLocaleAndOverrides(t *testing.T) {
 		checkCase(t, "de", "", "", "Quick actions", "Close actions")
 	})
 }
+
+func TestClusterShortcutWithSuffixedExplicitID(t *testing.T) {
+	open := true
+	var selected string
+	items := []actioncluster.Item{{ID: "a", Label: "First"}, {ID: "a", Label: "Second"}, {ID: "a#1", Label: "Third", Shortcut: "t"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Center().Children(func() {
+			actioncluster.Cluster(c, &open, items, actioncluster.Options{Label: "Actions", ReduceMotion: true, OnSelect: func(id string) { selected = id }})
+		})
+	}, 480, 360)
+	tt.Key(0, ui.KeyT)
+	if selected != "a#1" {
+		t.Fatalf("shortcut selected %q, want explicit suffixed ID", selected)
+	}
+}

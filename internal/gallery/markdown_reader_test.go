@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -787,4 +788,21 @@ func TestCopiedMarkdownFocusRailUsage(t *testing.T) {
 }
 `
 	testCopiedUsage(t, source, "TestCopiedMarkdownFocusRailUsage")
+}
+
+func TestMarkdownReaderWindowReducedJump(t *testing.T) {
+	d := newMarkdownReaderDemo(11)
+	tt := ui.NewTester(func(c *ui.Context) {
+		motion.Adopt(c, motion.Policy{ReduceMotion: true})
+		renderMarkdownReader(c, 11, d, true)
+	}, 760, 480)
+	if d.Reader.Scroll.MaxY <= 0 || d.Reader.Scroll.Y != 0 {
+		t.Fatal("expected scrollable document at top")
+	}
+	d.jumpEndRequested = true
+	tt.Frame()
+	s := &d.Reader.Scroll
+	if s.Scrolling() || s.Y != s.MaxY {
+		t.Fatalf("jump left scroll at %v/%v, scrolling=%v", s.Y, s.MaxY, s.Scrolling())
+	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 
@@ -295,7 +296,7 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, 
 					node := entry.renderRowWithFileOpener(c, row, nameWidth, prefs, d.fileDrawer.openTarget)
 					// Animate newly arriving receipts only. Revisiting or manually
 					// reopening the group restores existing rows in place.
-					if directory && !following && j == len(items)-1 && elapsed%groupArrivalStep < 180*time.Millisecond && !c.Preferences().ReduceMotion {
+					if directory && !following && j == len(items)-1 && elapsed%groupArrivalStep < 180*time.Millisecond && !motion.Reduced(c, false) {
 						node.Transition(ui.ElementTransition{Duration: 160 * time.Millisecond,
 							Enter: &ui.Motion{Y: -4, Opacity: .18, Collapse: true}})
 					}
@@ -306,7 +307,7 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, 
 		}
 		if directory && following {
 			paragraph := groupRecording[len(groupRecording)-1].Item.renderMessage(c)
-			if !reading && !c.Preferences().ReduceMotion {
+			if !reading && !motion.Reduced(c, false) {
 				paragraph.Transition(ui.ElementTransition{Duration: 210 * time.Millisecond, Ease: ui.EaseInOut,
 					Colors: true, Enter: &ui.Motion{Opacity: .22}})
 			}
