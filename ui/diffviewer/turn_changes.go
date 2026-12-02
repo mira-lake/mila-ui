@@ -503,6 +503,9 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 			}
 		}
 		if !bodyVisible {
+			if len(files) == 0 {
+				cachedTurnChangesIdentities(local, files)
+			}
 			clip.Hidden(true)
 			return
 		}

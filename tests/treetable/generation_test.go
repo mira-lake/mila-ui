@@ -1,6 +1,7 @@
 package treetable_test
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -8,6 +9,79 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
+
+func TestTreeTableEqualCountNativeDisclosureSwap(t *testing.T) {
+	rows := []treetable.TreeTableRow{
+		{ID: "open", Children: []treetable.TreeTableRow{{ID: "old child"}}},
+		{ID: "middle"},
+		{ID: "closed", Children: []treetable.TreeTableRow{{ID: "new child"}}},
+	}
+	rows = append(rows, benchmarkTreeRows(20)[0].Children...)
+	s, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetExpanded("open", true)
+	height := float32(300)
+	var batch func()
+	tt := ui.NewTester(func(c *ui.Context) {
+		table := treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
+			treetable.Options{ReduceMotion: true}).Height(height)
+		table.DrawOver(func(*ui.Painter, ui.Rect) {
+			if batch != nil {
+				f := batch
+				batch = nil
+				f()
+			}
+		})
+	}, 460, 360)
+	oldRow, oldOK := tt.AccessByRole(ui.RoleTreeItem, "open")
+	newRow, newOK := tt.AccessByRole(ui.RoleTreeItem, "closed")
+	if !oldOK || !newOK {
+		t.Fatal("missing branch rows")
+	}
+	// Leave the second arrow clickable but its row partially clipped. Its
+	// child will still need scrolling after the first branch loses one row.
+	height = newRow.Bounds.Y + newRow.Bounds.H/2 + 4
+	tt.Frame()
+	batch = func() {
+		for _, r := range []ui.Rect{oldRow.Bounds, newRow.Bounds} {
+			tt.ClickAt(r.X+18, r.Y+r.H/2)
+		}
+	}
+	tt.Frame()
+	tt.Frame()
+	if batch != nil || s.IsExpanded("open") || !s.IsExpanded("closed") {
+		t.Fatalf("native disclosure batch left open=%t closed=%t", s.IsExpanded("open"), s.IsExpanded("closed"))
+	}
+	child, ok := tt.Find("new child")
+	if !ok || child.H < newRow.Bounds.H || child.Y+child.H > height {
+		t.Fatalf("child of the newly opened branch is clipped: %v, viewport height %g", child, height)
+	}
+}
+
+func TestTreeTableSteadyOpenSetAddsNoFrameAllocations(t *testing.T) {
+	rows := make([]treetable.TreeTableRow, 20)
+	for i := range rows {
+		rows[i].ID = fmt.Sprintf("top-%d", i)
+	}
+	rows = append(rows, benchmarkTreeRows(1000)...)
+	s, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		treetable.TreeTable(c, s, columns, nil, treetable.Options{ReduceMotion: true}).Fill()
+	}, 400, 200)
+	collapsed := testing.AllocsPerRun(20, tt.Frame)
+	s.SetExpanded("root", true)
+	tt.Frame()
+	// Only the open set changes. The same rows occupy the viewport.
+	if expanded := testing.AllocsPerRun(20, tt.Frame); expanded > collapsed {
+		t.Fatalf("steady open set added %g allocations per frame", expanded-collapsed)
+	}
+}
 
 func TestTreeTableProjectionGeneration(t *testing.T) {
 	rows := []treetable.TreeTableRow{{ID: "z", HasChildren: true}, {ID: "a"}}

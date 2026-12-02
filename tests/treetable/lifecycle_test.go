@@ -3,6 +3,7 @@ package treetable_test
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -16,7 +17,7 @@ import (
 )
 
 func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
-	for _, update := range []string{"replace", "reply"} {
+	for _, update := range []string{"replace", "reply", "small branch reply"} {
 		t.Run(update, func(t *testing.T) {
 			children := make([]treetable.TreeTableRow, 64)
 			oldIDs := make([]weak.Pointer[byte], len(children))
@@ -26,7 +27,11 @@ func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
 				children[i].ID = data[:len(name)]
 				oldIDs[i] = weak.Make(unsafe.StringData(data))
 			}
-			s, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "root", Children: children}})
+			roots := []treetable.TreeTableRow{{ID: "root", Children: children}}
+			if update == "small branch reply" {
+				roots = append(roots, treetable.TreeTableRow{ID: "sibling", Disabled: true, Children: benchmarkTreeRows(128)[0].Children})
+			}
+			s, err := treetable.NewTreeTableState(roots)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,6 +70,48 @@ func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
 			}
 			runtime.KeepAlive(tt)
 		})
+	}
+}
+
+func TestTreeTableChildRepliesReleaseOversizedIndex(t *testing.T) {
+	roots := make([]treetable.TreeTableRow, 8)
+	for i := range roots {
+		id := fmt.Sprintf("branch-%d", i)
+		roots[i].ID = id
+		for j := range 16 {
+			roots[i].Children = append(roots[i].Children, treetable.TreeTableRow{ID: fmt.Sprintf("%s-%d", id, j)})
+		}
+	}
+	s, err := treetable.NewTreeTableState(roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := reflect.ValueOf(s).Elem().FieldByName("nodes")
+	initial := index.Pointer()
+	refresh := func(id string, children []treetable.TreeTableRow) {
+		t.Helper()
+		req, ok := s.RequestChildren(id)
+		if !ok {
+			t.Fatalf("cannot refresh %q", id)
+		}
+		if err := s.ReceiveChildren(req, children, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refresh(roots[0].ID, nil)
+	if index.Pointer() != initial {
+		t.Fatal("small reply rebuilt the index of the surviving tree")
+	}
+	for _, branch := range roots[1:6] {
+		refresh(branch.ID, nil)
+	}
+	if index.Pointer() == initial || index.Len() != 40 {
+		t.Fatalf("successive removals kept the oversized index or lost rows: %d nodes", index.Len())
+	}
+	small := index.Pointer()
+	refresh(roots[6].ID, benchmarkTreeRows(64))
+	if index.Pointer() == small || s.Label("row-0063") == "" {
+		t.Fatal("large nested reply did not rebuild a complete index")
 	}
 }
 

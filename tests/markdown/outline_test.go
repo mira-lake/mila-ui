@@ -141,6 +141,34 @@ func BenchmarkHeadingScrollSnapshot(b *testing.B) {
 	}
 }
 
+func BenchmarkScrollToHeading1000(b *testing.B) {
+	var state markdownui.State
+	source := strings.Repeat("## Heading\n\n", 1000)
+	var measure bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{
+			Height: 160, TrackHeadings: true, ReduceMotion: true,
+		})
+		if measure {
+			measure = false
+			headings := state.Headings(c)
+			if len(headings) != 1000 {
+				b.Fatalf("got %d headings", len(headings))
+			}
+			id := headings[len(headings)-1].ID
+			b.ReportAllocs()
+			for b.Loop() {
+				if !state.ScrollToHeading(c, id, 0) {
+					b.Fatal("last heading unavailable")
+				}
+			}
+		}
+	}, 420, 200)
+	tt.Frame()
+	measure = true
+	tt.Frame()
+}
+
 func TestReaderHeadingHandlesStayBoundedAcrossSourceEdits(t *testing.T) {
 	var state markdownui.State
 	var source string
@@ -178,5 +206,113 @@ func TestReaderHeadingHandlesStayBoundedAcrossSourceEdits(t *testing.T) {
 		if registered != want {
 			t.Fatalf("revision %d registered %d handles, want %d", rev, registered, want)
 		}
+	}
+}
+
+func TestHeadingJumpUsesCommittedLayoutWithoutAllocations(t *testing.T) {
+	var state markdownui.State
+	const original = "# First\n\n## Destination"
+	source := original
+	var check func(*ui.Context)
+	tt := ui.NewTester(func(c *ui.Context) {
+		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{
+			Height: 80, TrackHeadings: true, ReduceMotion: true,
+		})
+		if f := check; f != nil {
+			check = nil
+			f(c)
+		}
+	}, 400, 200)
+	var id string
+	check = func(c *ui.Context) {
+		headings := state.Headings(c)
+		if len(headings) != 2 {
+			t.Fatalf("got %d headings", len(headings))
+		}
+		id = headings[1].ID
+		headings[1] = markdownui.Heading{}
+		if allocs := testing.AllocsPerRun(100, func() {
+			if !state.ScrollToHeading(c, id, 0) {
+				t.Fatal("editing a snapshot invalidated the destination")
+			}
+		}); allocs != 0 {
+			t.Errorf("single heading jump allocated %g times", allocs)
+		}
+		if state.ScrollToHeading(c, "unknown", 0) || state.NavigationHeading() != id {
+			t.Error("unknown heading changed the destination")
+		}
+	}
+	tt.Frame()
+	source = "# Replaced"
+	tt.Frame()
+	source = original
+	check = func(c *ui.Context) {
+		if state.ScrollToHeading(c, id, 0) {
+			t.Error("jump used the previous document's layout in the replacement build")
+		}
+	}
+	tt.Frame()
+	check = func(c *ui.Context) {
+		if !state.ScrollToHeading(c, id, 0) {
+			t.Error("committed document refused its destination")
+		}
+	}
+	tt.Frame()
+}
+
+func TestReaderRetiresOutlineContentAndReusesHandles(t *testing.T) {
+	for _, cause := range []string{"disable", "unmount"} {
+		t.Run(cause, func(t *testing.T) {
+			var state markdownui.State
+			mounted, tracking := true, true
+			var headings []markdownui.Heading
+			pin := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				if mounted {
+					markdownui.MarkdownReader(c, &state, "# First\n\n## Second", markdownui.MarkdownReaderOptions{
+						Height: 100, TrackHeadings: tracking, FocusRail: true, ReduceMotion: true,
+					})
+				}
+				headings = state.Headings(c)
+				if pin && len(headings) == 2 {
+					pin = false
+					state.ScrollToHeading(c, headings[1].ID, 0)
+				}
+			}, 400, 220)
+			tt.Frame()
+			if len(headings) != 2 {
+				t.Fatalf("initial headings = %v", headings)
+			}
+			pin = true
+			tt.Frame()
+			if state.NavigationHeading() != headings[1].ID {
+				t.Fatal("could not pin the second heading")
+			}
+			o := reflect.ValueOf(&state).Elem().FieldByName("outline")
+			markers := o.FieldByName("markers")
+			slots := markers.Pointer()
+			mounted, tracking = cause != "unmount", cause != "disable"
+			tt.Frame()
+			tt.Frame()
+			if o.FieldByName("source").String() != "" || o.FieldByName("revision").String() != "" ||
+				o.FieldByName("ready").Bool() || state.NavigationHeading() != "" || len(headings) != 0 || markers.Len() != 0 || markers.Cap() < 2 {
+				t.Fatal("retired outline kept its previous document or discarded its slots")
+			}
+			for m := range 2 {
+				slot := markers.Slice(0, 2).Index(m)
+				if !slot.FieldByName("heading").IsZero() || slot.FieldByName("handle").IsZero() {
+					t.Errorf("retired slot %d kept heading data or lost its handle", m)
+				}
+			}
+			if _, active := state.FocusRailBlock(); cause == "disable" && !active {
+				t.Fatal("disabling headings also disabled the focus rail")
+			}
+			mounted, tracking = true, true
+			tt.Frame()
+			tt.Frame()
+			if len(headings) != 2 || headings[0].Label != "First" || headings[1].Label != "Second" || markers.Pointer() != slots {
+				t.Fatalf("resumed outline did not reuse slots for both headings: %v", headings)
+			}
+		})
 	}
 }

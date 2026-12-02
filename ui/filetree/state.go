@@ -248,14 +248,16 @@ func (s *State) Selection() []Item {
 // host nodes. Selection changes never retarget this draft.
 func (s *State) Edit(item Item, action FileTreeAction) bool {
 	m := s.prepare(s.model().compact)
-	n := m.index[item]
-	if m.pending != nil || n == nil || n.ReadOnly || (action != FileTreeRename && action != FileTreeNewFile && action != FileTreeNewDirectory) || (action != FileTreeRename && !n.Directory) {
+	if action != FileTreeRename && action != FileTreeNewFile && action != FileTreeNewDirectory {
+		return false
+	}
+	if !m.canRequest(action, item) {
 		return false
 	}
 	m.editGen++
 	m.Edit, m.editAction, m.Name, m.errorText, m.focusEdit = item, action, "", "", true
 	if action == FileTreeRename {
-		m.Name = n.Name
+		m.Name = m.index[item].Name
 	}
 	return true
 }
@@ -274,14 +276,21 @@ func (m *fileTreeModel) clearEdit() {
 	m.Edit, m.editAction, m.Name, m.focusEdit = Item{}, "", "", false
 }
 
+func (m *fileTreeModel) canRequest(action FileTreeAction, target Item) bool {
+	n := m.index[target]
+	if m.pending != nil || n == nil || n.ReadOnly {
+		return false
+	}
+	return n.Directory || (action != FileTreeNewFile && action != FileTreeNewDirectory)
+}
+
 // Request freezes an operation for an indexed writable target and items. It
 // rejects concurrent pending writes and returns detached item slices. It does
 // not execute I/O; ResolveAction accepts only a matching authoritative receipt.
-// Call on the owning UI thread.
+// Creation requires a directory target. Call on the owning UI thread.
 func (s *State) Request(action FileTreeAction, target Item, items []Item, name string) (FileTreeActionRequest, bool) {
 	m := s.prepare(s.model().compact)
-	n := m.index[target]
-	if m.pending != nil || n == nil || n.ReadOnly {
+	if !m.canRequest(action, target) {
 		return FileTreeActionRequest{}, false
 	}
 	for _, item := range items {
@@ -353,7 +362,9 @@ func (m *fileTreeModel) matches(nodes []*FileNode, query string) map[*FileNode]b
 		for _, child := range n.Children {
 			match = visit(child) || match
 		}
-		matches[n] = match
+		if match {
+			matches[n] = true
+		}
 		return match
 	}
 	for _, n := range nodes {

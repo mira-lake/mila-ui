@@ -108,7 +108,11 @@ func (s *State) projectRows(m *fileTreeModel, query string, compact bool) {
 	matches := m.matches(s.Nodes, query)
 	var project func([]*FileNode, Item, int) []Item
 	project = func(nodes []*FileNode, parent Item, depth int) []Item {
-		out := make([]Item, 0, len(nodes))
+		capacity := len(nodes)
+		if query != "" {
+			capacity = min(capacity, len(matches))
+		}
+		out := make([]Item, 0, capacity)
 		for _, first := range nodes {
 			if m.excluded(first) {
 				continue

@@ -89,14 +89,14 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	s.findCommands(c, enabledFind, active && visible)
 	indexedQuery := s.find.query
 	s.configureFind(enabledFind)
-	s.outline.tracking = o.TrackHeadings && !windowHidden
-	s.outline.reduceMotion = reduced
-	if !s.outline.tracking || !active || !visible || o.Paused || o.Height <= 0 || s.outline.source != source {
-		s.stopHeadingJump()
-	} else if s.outline.pinned != "" && s.Scroll.Scrolling() && (reduced || c.Instant()) {
-		s.setScrollPosition(0, s.outline.target)
-	}
 	if o.TrackHeadings {
+		s.outline.tracking = !windowHidden
+		s.outline.reduceMotion = reduced
+		if !active || !visible || o.Paused || o.Height <= 0 || s.outline.source != source {
+			s.stopHeadingJump()
+		} else if s.outline.pinned != "" && s.Scroll.Scrolling() && (reduced || c.Instant()) {
+			s.setScrollPosition(0, s.outline.target)
+		}
 		s.outline.sourceChanged = s.outline.source != source
 		if s.outline.sourceChanged {
 			s.outline = outlineState{
@@ -106,6 +106,8 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			c.AnimationFrame()
 		}
 		s.outline.cursor = 0
+	} else {
+		s.releaseOutline()
 	}
 	if o.FocusRail {
 		s.focusRail.beginSource(c, source, !windowHidden)
@@ -209,8 +211,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 }
 
 func (s *State) retire() {
-	s.stopHeadingJump()
-	s.outline.tracking = false
+	s.releaseOutline()
 	s.focusRail.retire()
 	s.find.close(false)
 	s.find.native = nativeFind{}

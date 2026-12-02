@@ -8,6 +8,37 @@ import (
 	"github.com/mira-lake/mila-ui/ui/table"
 )
 
+func TestValueBarEntranceClockFollowsTableState(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state *ui.ListState
+		want  float32
+	}{
+		{"shared", &ui.ListState{}, 1},
+		{"cell-local", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := 0
+			var progress float32
+			tt := ui.NewTester(func(c *ui.Context) {
+				table.Table(c, tc.state, []ui.TableColumn{{Title: "Metric", Width: 200}}, 1, func(_, _ int) {
+					progress = table.ValueBarEntranceProgress(c, ui.Box(c.Key(host)).Size(50, 26),
+						table.ValueBarEntranceOptions{EntranceKey: "open", Duration: 100 * time.Millisecond})
+				}, table.Options{}).Height(120)
+			}, 320, 160)
+			tt.Advance(time.Second)
+			if progress != 1 || tt.FramePending() {
+				t.Fatal("initial entrance did not settle")
+			}
+			host++
+			tt.Frame()
+			if progress != tc.want || tt.FramePending() != (tc.want == 0) {
+				t.Fatalf("new cell progress=%g pending=%t, want progress=%g", progress, tt.FramePending(), tc.want)
+			}
+		})
+	}
+}
+
 func TestValueBarLocalReduceMotionInTable(t *testing.T) {
 	keys := [2]string{"open", "open"}
 	reduced := [2]bool{true, false}

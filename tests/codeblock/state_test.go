@@ -2,8 +2,12 @@ package codeblock_test
 
 import (
 	"math"
+	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+	"unsafe"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -30,6 +34,175 @@ func TestCodeBlockOffsetClamping(t *testing.T) {
 		s.Select(math.MinInt, math.MaxInt)
 		if got := s.SelectedSource(); got != source {
 			t.Errorf("clamped selection=%q, want %q", got, source)
+		}
+	}
+}
+
+func BenchmarkCodeBlockAppend256KiB(b *testing.B) {
+	const line = "const value = 1\n"
+	snapshots := []string{strings.Repeat(line, (256<<10)/len(line))}
+	for range 32 {
+		snapshots = append(snapshots, snapshots[len(snapshots)-1]+line)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		var s codeblock.State
+		for _, source := range snapshots {
+			s.SetSource(source)
+		}
+	}
+}
+
+func TestCodeBlockAppendChecksUTF8AndLineEndings(t *testing.T) {
+	for _, tc := range []struct {
+		name, original, tail string
+		incremental          bool
+	}{
+		{"LF", "ab\n", "中\n", true},
+		{"split rune", "ab\n\xe4\xb8", "\xad\n", false},
+		{"invalid original", "ab\n\xff", "tail\n", false},
+		{"invalid tail", "ab\n", "tail\xff", false},
+		{"bare CR after LF", "a\nb\nc\r", "\nmore\n", false},
+		{"mixed endings", "ab\r\nc\rd\n", "next\n", false},
+		{"CR in tail", "ab\n", "next\r\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s codeblock.State
+			s.SetSource(tc.original)
+			buf := s.Editor().Buffer
+			version := buf.Version()
+			source := tc.original + tc.tail
+			s.SetSource(source)
+			var serialized strings.Builder
+			if _, err := buf.WriteTo(&serialized); err != nil || serialized.String() != source {
+				t.Fatalf("native serialization %q, want %q (error %v)", serialized.String(), source, err)
+			}
+			if buf != s.Editor().Buffer || buf.Modified() || buf.CanUndo() || buf.CanRedo() ||
+				buf.LineCount() != editor.NewBuffer(source).LineCount() {
+				t.Fatal("snapshot changed buffer ownership, history or line count")
+			}
+			// A late diagnostic distinguishes a tail edit from a full reset
+			// even when the two happen to serialize to the same bytes.
+			s.Editor().SetDiagnostics(version, []editor.Diagnostic{{Start: 1, End: 2}})
+			start, end := buf.Len(), buf.Len()
+			if tc.incremental {
+				start, end = 1, 2
+			}
+			if ds := s.Editor().Diagnostics(); len(ds) != 1 || ds[0].Start != start || ds[0].End != end {
+				t.Fatalf("diagnostic after append = %v, want range [%d,%d]", ds, start, end)
+			}
+		})
+	}
+}
+
+func TestCodeBlockAppendAfterExternalBufferChange(t *testing.T) {
+	const initial = "one\ntwo\n"
+	for _, change := range []string{"same version replacement", "saved remote edit", "undo history", "redo history", "saved line ending"} {
+		t.Run(change, func(t *testing.T) {
+			var s codeblock.State
+			s.SetSource(initial)
+			view := s.Editor()
+			switch change {
+			case "same version replacement":
+				old := weak.Make(view.Buffer)
+				view.Buffer = editor.NewBuffer("unrelated\n")
+				_ = view.Selection()
+				runtime.GC()
+				if old.Value() != nil {
+					t.Fatal("reader retained the detached buffer")
+				}
+			case "saved remote edit":
+				view.Buffer.EditRemote(editor.Edit{Start: 0, End: 3, Text: "bad"})
+				view.Buffer.MarkSaved()
+			case "undo history":
+				view.Buffer.Set("local")
+			case "redo history":
+				view.Buffer.Set("local")
+				view.Buffer.Undo()
+			case "saved line ending":
+				view.Buffer.SetLineEnding("\r\n")
+				view.Buffer.MarkSaved()
+			}
+			buf := view.Buffer
+			source := initial + "three\n"
+			s.SetSource(source)
+			var serialized strings.Builder
+			if _, err := buf.WriteTo(&serialized); err != nil || serialized.String() != source ||
+				buf != view.Buffer || buf.Modified() || buf.CanUndo() || buf.CanRedo() {
+				t.Fatalf("external buffer after append = %q, want clean snapshot %q (error %v)", serialized.String(), source, err)
+			}
+		})
+	}
+}
+
+func TestCodeBlockFindAndSelectionAcrossLFAppend(t *testing.T) {
+	var s codeblock.State
+	source := "alpha\nneedle"
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{Controls: true, Height: 120})
+	}, 480, 280)
+	if err := tt.Click("查找代码"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("needle")
+	if n, _ := s.Editor().FindMatches(); n != 1 {
+		t.Fatalf("initial matches = %d", n)
+	}
+	s.Select(len(source), len("alpha\n"))
+	selection := s.Editor().Selection()
+	source += "\nneedle\nneedle"
+	tt.Frame()
+	if n, _ := s.Editor().FindMatches(); n != 3 || s.Editor().Selection() != selection ||
+		s.SelectedSource() != "needle" || !tt.Focused("查找内容") {
+		t.Fatalf("after append: matches=%d selection=%+v text=%q", n, s.Editor().Selection(), s.SelectedSource())
+	}
+	s.ScrollTo(4)
+	tt.Frame()
+	if lines := s.Editor().LineBackgrounds; len(lines) != 1 || lines[0].First != 3 {
+		t.Fatalf("could not locate the last appended line: %v", lines)
+	}
+}
+
+func TestCodeBlockAppendReleasesIntermediateSource(t *testing.T) {
+	var s codeblock.State
+	s.SetSource(strings.Repeat("initial\n", 1024))
+	source := s.Source() + "first append\n"
+	first := weak.Make(unsafe.StringData(source))
+	s.SetSource(source)
+	for range 320 {
+		s.SetSource(s.Source() + "next line\n")
+	}
+	runtime.GC()
+	if first.Value() != nil {
+		t.Fatal("reader retained the storage of an intermediate snapshot")
+	}
+	runtime.KeepAlive(&s)
+}
+
+func TestCodeBlockReleasesOversizedCRLFIndex(t *testing.T) {
+	var s codeblock.State
+	for _, tc := range []struct {
+		source    string
+		raw, view []int
+	}{
+		{"a\nb\n", []int{0, 1, 2, 3, 4}, []int{0, 1, 2, 3, 4}},
+		{"a\r\nb\r\n", []int{0, 1, 3, 4, 6}, []int{0, 1, 1, 2, 3, 3, 4}},
+	} {
+		s.SetSource(strings.Repeat("large\r\n", 8192))
+		s.SetSource(tc.source)
+		index := reflect.ValueOf(&s).Elem().FieldByName("breaks")
+		if index.Cap() > 1024 || (index.Len() == 0 && !index.IsNil()) {
+			t.Errorf("small source kept CRLF index len=%d cap=%d", index.Len(), index.Cap())
+		}
+		for i, want := range tc.raw {
+			if got := s.RawOffset(i); got != want {
+				t.Errorf("source %q RawOffset(%d)=%d, want %d", tc.source, i, got, want)
+			}
+		}
+		for i, want := range tc.view {
+			if got := s.ViewOffset(i); got != want {
+				t.Errorf("source %q ViewOffset(%d)=%d, want %d", tc.source, i, got, want)
+			}
 		}
 	}
 }

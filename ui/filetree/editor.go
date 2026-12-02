@@ -16,7 +16,7 @@ func (v *treeView) nameEditor(c *ui.Context) {
 	target, action, gen := m.Edit, m.editAction, m.editGen
 	v.builtDraft = gen
 	n := m.index[target]
-	readOnly := o.ReadOnly || o.Action == nil || n == nil || n.ReadOnly || m.pending != nil
+	readOnly := o.ReadOnly || o.Action == nil || !m.canRequest(action, target)
 	current := func() bool {
 		return v.canAct() && m.Edit == target && m.editGen == gen
 	}
@@ -30,8 +30,7 @@ func (v *treeView) nameEditor(c *ui.Context) {
 			if m.Edit != target || m.editGen != gen || live.o.ReadOnly || live.o.Action == nil {
 				return
 			}
-			node := live.s.prepare(live.o.Compact).index[target]
-			if node == nil || node.ReadOnly || m.pending != nil {
+			if !live.s.prepare(live.o.Compact).canRequest(action, target) {
 				return
 			}
 			if strings.TrimSpace(name) == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {

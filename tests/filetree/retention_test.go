@@ -25,6 +25,33 @@ func BenchmarkFileRetainWide(b *testing.B) {
 	}
 }
 
+func BenchmarkFileTreeSearch10000(b *testing.B) {
+	root := &filetree.FileNode{ID: "root", Directory: true, Loaded: true}
+	for i := range 10000 {
+		id := fmt.Sprint(i)
+		root.Children = append(root.Children, &filetree.FileNode{ID: id, Name: "file", Path: "/" + id})
+	}
+	root.Children[5000].Name = "needlefile"
+	for _, tc := range []struct {
+		name    string
+		queries [2]string
+	}{
+		{"Miss", [2]string{"absent", "missing"}},
+		{"One", [2]string{"needle", "needlef"}},
+		{"All", [2]string{"fil", "file"}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			s := filetree.State{Nodes: []*filetree.FileNode{root}}
+			s.Selection()
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				s.Query = tc.queries[i%2]
+				s.Selection()
+			}
+		})
+	}
+}
+
 func TestFileTreeMatchingAndRetentionIdentity(t *testing.T) {
 	leaf := &filetree.FileNode{ID: "same", Name: "needle", Path: "/a"}
 	other := &filetree.FileNode{ID: "same", Name: "other", Path: "/b"}
@@ -39,6 +66,47 @@ func TestFileTreeMatchingAndRetentionIdentity(t *testing.T) {
 	filetree.RetainFileNodes([]*filetree.FileNode{leaf, other}, next)
 	if next[0].Expanded || !next[1].Expanded {
 		t.Fatal("literal path identity lost")
+	}
+}
+
+func TestFileTreeSearchProjectsMatchingRootsAndAncestors(t *testing.T) {
+	s := outlineTestTree()
+	docs := s.Nodes[1]
+	match := &filetree.FileNode{ID: "readme", Name: "one.md", Path: "/docs/readme"}
+	docs.Children = []*filetree.FileNode{match}
+	s.Nodes = append(s.Nodes, &filetree.FileNode{ID: "remote", Name: "one-remote", Directory: true})
+	for _, name := range []string{".cache", "ignored"} {
+		s.Nodes = append(s.Nodes, &filetree.FileNode{
+			ID: name, Name: name, Directory: true, Loaded: true, Ignored: name == "ignored",
+			Children: []*filetree.FileNode{{ID: name + "-child", Name: "one.txt"}},
+		})
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.Options{HideDotFiles: true, HideIgnored: true})
+	}, 500, 460)
+	clickFileControl(t, tt, "two.go")
+	s.Query = "one"
+	tt.Frame()
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "one-remote"); !ok || !row.Expandable {
+		t.Fatal("matching unloaded directory lost its disclosure")
+	}
+	if !tt.HasText("src") || !tt.HasText("one.go") || !tt.HasText("docs") || !tt.HasText("one.md") ||
+		tt.HasText("two.go") || tt.HasText(".cache") || tt.HasText("ignored") || tt.HasText("one.txt") {
+		t.Fatalf("filtered tree shows %v", tt.Texts())
+	}
+	match.Name = "guide.md"
+	s.Invalidate()
+	tt.Frame()
+	if tt.HasText("docs") || tt.HasText("one.md") || !tt.HasText("one.go") {
+		t.Fatalf("filtered tree after rename shows %v", tt.Texts())
+	}
+	s.Query = ""
+	tt.Frame()
+	if !tt.HasText("docs") || !tt.HasText("two.go") || tt.HasText("guide.md") || docs.Expanded {
+		t.Fatalf("cleared search changed directory expansion: %v", tt.Texts())
+	}
+	if chosen := s.Selection(); len(chosen) != 1 || chosen[0].ID != "two" {
+		t.Fatalf("cleared search restored selection %v", chosen)
 	}
 }
 

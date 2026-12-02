@@ -73,13 +73,21 @@ func resolvePreviewHeight(h float32) float32 {
 	return h
 }
 
-// syncReadOnlyPreviewDiff mirrors read-only presentation options and buffer
-// references from caller's src into dst while stripping editing, hunk actions,
-// custom write bindings, line selection, and gutter callbacks. Caller's src is
-// never mutated and retains its own configuration and native view ownership.
-func syncReadOnlyPreviewDiff(dst, src *editor.DiffState) {
-	dst.Old = src.Old
-	dst.New = src.New
+type readOnlyPreview struct {
+	diff           editor.DiffState
+	srcOld, srcNew *editor.Buffer
+}
+
+func (p *readOnlyPreview) sync(src *editor.DiffState) {
+	dst := &p.diff
+	// DiffViewer owns the empty buffer for a missing side until the caller
+	// replaces that side. Reassigning nil would reset the reading position.
+	if p.srcOld != src.Old {
+		p.srcOld, dst.Old = src.Old, src.Old
+	}
+	if p.srcNew != src.New {
+		p.srcNew, dst.New = src.New, src.New
+	}
 	dst.Layout = src.Layout
 	dst.SplitPercent = src.SplitPercent
 	dst.Inline = src.Inline
@@ -497,9 +505,9 @@ func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f FileChang
 	if o.RenderPreview != nil {
 		o.RenderPreview(c, f)
 	} else {
-		previewDiff := ui.Local(owner, "readonly-diff", func() editor.DiffState { return editor.DiffState{} })
-		syncReadOnlyPreviewDiff(previewDiff, f.Diff)
-		DiffViewer(c.Key("inline-diff"), previewDiff, Options{
+		preview := ui.Local(owner, "readonly-diff", func() readOnlyPreview { return readOnlyPreview{} })
+		preview.sync(f.Diff)
+		DiffViewer(c.Key("inline-diff"), &preview.diff, Options{
 			Height:     resolvePreviewHeight(o.PreviewHeight),
 			Style:      o.Style,
 			ColorMode:  o.ColorMode,

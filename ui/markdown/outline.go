@@ -94,6 +94,22 @@ func (s *State) finishHeadingMarkers() {
 	}
 }
 
+func (s *State) releaseOutline() {
+	s.stopHeadingJump()
+	o := &s.outline
+	o.cursor = 0
+	s.finishHeadingMarkers()
+	*o = outlineState{root: o.root, markers: o.markers}
+}
+
+func (o *outlineState) committedRoot(c *ui.Context) (ui.Rect, bool) {
+	if !o.tracking || o.sourceChanged || (HeadingTrackingAvailable() && !o.ready) {
+		return ui.Rect{}, false
+	}
+	r := o.root.Bounds(c)
+	return r, r.H > 0
+}
+
 // Headings returns a detached snapshot from the last committed native layout.
 // Call after a reader with TrackHeadings. Source changes invalidate the previous
 // snapshot. The host owns layout invalidation and must allow a committed frame
@@ -101,8 +117,8 @@ func (s *State) finishHeadingMarkers() {
 // read committed marker bounds. No Element or Context is retained.
 func (s *State) Headings(c *ui.Context) []Heading {
 	o := &s.outline
-	r := o.root.Bounds(c)
-	if !o.tracking || r.H <= 0 || o.sourceChanged || (HeadingTrackingAvailable() && !o.ready) {
+	r, ok := o.committedRoot(c)
+	if !ok {
 		return nil
 	}
 	result := make([]Heading, len(o.markers))
@@ -121,15 +137,21 @@ func (s *State) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
 	if s.Scroll.Bounds(c).H <= 0 || math.IsNaN(float64(offset)) {
 		return false
 	}
+	o := &s.outline
+	r, ok := o.committedRoot(c)
+	if !ok {
+		return false
+	}
 	offset = max(0, offset)
-	for _, h := range s.Headings(c) {
-		if h.ID == id {
-			s.outline.pinned = id
-			s.outline.target = max(0, min(s.Scroll.MaxY, h.Position-offset))
-			if motion.Reduced(c, s.outline.reduceMotion) || c.Instant() {
-				s.setScrollPosition(0, s.outline.target)
+	for i := range o.markers {
+		m := &o.markers[i]
+		if m.heading.ID == id {
+			o.pinned = m.heading.ID
+			o.target = max(0, min(s.Scroll.MaxY, m.handle.Bounds(c).Y-r.Y-offset))
+			if motion.Reduced(c, o.reduceMotion) || c.Instant() {
+				s.setScrollPosition(0, o.target)
 			} else {
-				s.Scroll.ScrollTo(0, s.outline.target, ui.Smooth)
+				s.Scroll.ScrollTo(0, o.target, ui.Smooth)
 			}
 			return true
 		}

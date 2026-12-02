@@ -111,6 +111,33 @@ func TestTreeTableStaleReplyAtomicValidationAndRetainedRows(t *testing.T) {
 	}
 }
 
+func TestTreeTableNestedReplyConflictsAreAtomic(t *testing.T) {
+	rows := append(benchmarkTreeRows(20), treetable.TreeTableRow{ID: "branch", Children: []treetable.TreeTableRow{
+		{ID: "kept", Label: "Original"}, {ID: "other"},
+	}})
+	s, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetChecked("kept", true)
+	for _, clash := range []string{"branch", "row-0019", "kept"} {
+		req, ok := s.RequestChildren("branch")
+		if !ok {
+			t.Fatal("could not refresh branch")
+		}
+		err := s.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "kept", Label: "Replaced"}, {ID: "new",
+			Children: []treetable.TreeTableRow{{ID: clash}, {}},
+		}}, nil)
+		if err == nil || !strings.Contains(err.Error(), clash) || s.LoadError("branch") != err.Error() {
+			t.Fatalf("first conflicting ID %q, got %v", clash, err)
+		}
+		if s.Label("kept") != "Original" || s.CheckState("kept") != ui.CheckOn || s.Label("other") == "" ||
+			s.Label("new") != "" || s.Label("row-0019") == "" {
+			t.Fatal("rejected nested reply partially changed the tree")
+		}
+	}
+}
+
 func TestTreeTableSnapshotOwnsMetadataAndRejectsCycles(t *testing.T) {
 	rows := sampleTreeRows()
 	s, err := treetable.NewTreeTableState(rows)

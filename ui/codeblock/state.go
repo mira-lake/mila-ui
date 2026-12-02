@@ -1,12 +1,15 @@
 package codeblock
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
+	"weak"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 )
 
 // State belongs to one reading view of an original code object
@@ -18,6 +21,9 @@ type State struct {
 	source                       string
 	ready                        bool
 	view                         editor.State
+	sourceBuffer                 weak.Pointer[editor.Buffer]
+	bufferVersion                uint64
+	pureLF, validUTF8            bool
 	breaks                       []int // CRLF newline offsets in the normalized view
 	lines                        int
 	revision                     uint64
@@ -60,7 +66,8 @@ func (s *State) setSource(source string, prefixBytes int) {
 	if s.ready && s.source == source {
 		return
 	}
-	unrelated := s.ready && prefixBytes == 0 && (s.source == "" || !strings.HasPrefix(source, s.source))
+	appended := s.ready && prefixBytes == 0 && s.source != "" && strings.HasPrefix(source, s.source)
+	unrelated := s.ready && prefixBytes == 0 && !appended
 	var selections []editor.Selection
 	scroll := s.view.ScrollY()
 	if s.ready {
@@ -70,38 +77,14 @@ func (s *State) setSource(source string, prefixBytes int) {
 			selections[i].Head = prefixBytes + s.rawOffset(selections[i].Head)
 		}
 	}
-	s.source, s.ready = source, true
-	s.revision++
 	prefixLines := 0
-	s.breaks = s.breaks[:0]
-	s.lines = 1
-	for i := 0; i < len(source); i++ {
-		switch source[i] {
-		case '\r':
-			s.lines++
-			if i < prefixBytes {
-				prefixLines++
-			}
-			if i+1 < len(source) && source[i+1] == '\n' {
-				s.breaks = append(s.breaks, i-len(s.breaks))
-				i++
-			}
-		case '\n':
-			s.lines++
-			if i < prefixBytes {
-				prefixLines++
-			}
-		}
+	if !appended || !s.appendLF(source[len(s.source):]) {
+		prefixLines = s.resetSource(source, prefixBytes)
+		s.sourceBuffer = weak.Make(s.view.Buffer)
 	}
-	if s.view.Buffer == nil {
-		s.view = editor.State{Buffer: editor.NewBuffer(source), ReadOnly: true,
-			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
-			NoScrollPastEnd: true, KeepScrollbars: true, Whitespace: editor.WhitespaceNone,
-			Font: ui.Font{Size: 13}, LineHeight: 1.5,
-			RenderFindBar: codechrome.FindBar, RenderGoToLine: codechrome.ReaderGoToLine}
-	} else {
-		s.view.Buffer.Reset(source)
-	}
+	s.source, s.ready = source, true
+	s.bufferVersion = s.view.Buffer.Version()
+	s.revision++
 	if unrelated {
 		s.pendingScrollLine = 0
 		s.clearPulse()
@@ -126,6 +109,62 @@ func (s *State) setSource(source string, prefixBytes int) {
 		s.view.SetSelections(selections...)
 		s.readingScroll, s.restoreReadingScroll = scroll, true
 	}
+}
+
+// The native buffer normalizes CR and inherits the preceding line ending
+// on append. Limit tail edits to complete UTF-8 in LF-only snapshots.
+func (s *State) appendLF(tail string) bool {
+	b := s.view.Buffer
+	if !s.pureLF || !s.validUTF8 || b == nil || b != s.sourceBuffer.Value() || b.Version() != s.bufferVersion ||
+		b.Modified() || b.CanUndo() || b.CanRedo() || b.LineEnding() != "\n" ||
+		strings.IndexByte(tail, '\r') >= 0 || !utf8.ValidString(tail) {
+		return false
+	}
+	end := len(s.source)
+	// The buffer can retain this edit long after the next snapshot arrives.
+	b.EditRemote(editor.Edit{Start: end, End: end, Text: strings.Clone(tail)})
+	b.MarkSaved()
+	s.lines += strings.Count(tail, "\n")
+	return true
+}
+
+func (s *State) resetSource(source string, prefixBytes int) int {
+	s.breaks = s.breaks[:0]
+	s.lines = 1
+	s.pureLF, s.validUTF8 = true, utf8.ValidString(source)
+	prefixLines := 0
+	for i := 0; i < len(source); i++ {
+		switch source[i] {
+		case '\r':
+			s.pureLF = false
+			s.lines++
+			if i < prefixBytes {
+				prefixLines++
+			}
+			if i+1 < len(source) && source[i+1] == '\n' {
+				s.breaks = append(s.breaks, i-len(s.breaks))
+				i++
+			}
+		case '\n':
+			s.lines++
+			if i < prefixBytes {
+				prefixLines++
+			}
+		}
+	}
+	if cap(s.breaks) > 1024 && cap(s.breaks) > 4*len(s.breaks) {
+		s.breaks = append([]int(nil), s.breaks...)
+	}
+	if s.view.Buffer == nil {
+		s.view = editor.State{Buffer: editor.NewBuffer(source), ReadOnly: true,
+			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
+			NoScrollPastEnd: true, KeepScrollbars: true, Whitespace: editor.WhitespaceNone,
+			Font: ui.Font{Size: 13}, LineHeight: 1.5,
+			RenderFindBar: codechrome.FindBar, RenderGoToLine: codechrome.ReaderGoToLine}
+	} else {
+		s.view.Buffer.Reset(source)
+	}
+	return prefixLines
 }
 
 func (s *State) atEnd() bool {

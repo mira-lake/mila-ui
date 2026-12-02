@@ -3,8 +3,12 @@ package diffviewer_test
 import (
 	"fmt"
 	"math"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
+	"unsafe"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -743,6 +747,92 @@ func TestTurnChangesInlinePreviewStrictlyReadOnly(t *testing.T) {
 	}
 	if !callerDiff.Editable || !callerDiff.HunkActions || !callerDiff.LineSelection || len(callerDiff.Bindings) != 1 || callerDiff.OnGutterButton == nil {
 		t.Fatal("TurnChanges mutated caller's DiffState configuration")
+	}
+}
+
+func TestTurnChangesMissingDiffSideKeepsReadingPosition(t *testing.T) {
+	for _, missing := range []string{"old", "new"} {
+		t.Run(missing, func(t *testing.T) {
+			var source strings.Builder
+			for i := range 120 {
+				fmt.Fprintf(&source, "line %03d\n", i)
+			}
+			diff := &editor.DiffState{Old: editor.NewBuffer(source.String())}
+			side, role := &diff.New, ui.RoleDeletion
+			if missing == "old" {
+				diff.Old, diff.New = nil, diff.Old
+				side, role = &diff.Old, ui.RoleInsertion
+			}
+			files := []diffviewer.FileChange{{ID: "first", Diff: diff}, {ID: "second", Diff: diff}}
+			s := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"first": true}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				diffviewer.TurnChanges(c, &s, files, diffviewer.TurnChangesOptions{ReduceMotion: true, PreviewHeight: 120})
+			}, 680, 600)
+			scrollAway := func() ui.AccessInfo {
+				t.Helper()
+				top, ok := tt.AccessByRole(role, "line 000")
+				if !ok {
+					t.Fatal("expected the first line after replacing a buffer")
+				}
+				r := top.Bounds
+				tt.Scroll(r.X+r.W/2, r.Y+r.H/2, 0, 240)
+				tt.Frame()
+				if _, ok := tt.AccessByRole(role, "line 000"); ok {
+					t.Fatal("redraw lost the preview's scroll position")
+				}
+				for _, a := range tt.AccessAll() {
+					if a.Role == role && strings.HasPrefix(a.Name, "line ") {
+						return a
+					}
+				}
+				t.Fatal("no visible lines in the scrolled preview")
+				return ui.AccessInfo{}
+			}
+			line := scrollAway()
+			s.SetFileExpanded("second", true)
+			tt.Frame()
+			secondTop, ok := tt.AccessByRole(role, "line 000")
+			firstLine, stillVisible := tt.AccessByRole(role, line.Name)
+			if !ok || !stillVisible || secondTop.Bounds.Y <= line.Bounds.Y || firstLine.Bounds != line.Bounds || *side != nil {
+				t.Fatal("previews sharing host buffers did not retain independent positions")
+			}
+			s.SetFileExpanded("second", false)
+			for _, replacement := range []*editor.Buffer{editor.NewBuffer(""), editor.NewBuffer(""), nil} {
+				*side = replacement
+				tt.Frame()
+				scrollAway()
+			}
+			if *side != nil {
+				t.Fatal("preview assigned a placeholder to the caller")
+			}
+		})
+	}
+}
+
+func TestTurnChangesClearsIdentitiesAndRestoresExpandedFile(t *testing.T) {
+	oldPath := strings.Repeat("p", 4096)
+	storage := weak.Make(unsafe.StringData(oldPath))
+	files := []diffviewer.FileChange{{ID: "source", Path: "source.go", PreviousPath: oldPath}}
+	s := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"source": true}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.TurnChanges(c, &s, files, diffviewer.TurnChangesOptions{ReduceMotion: true,
+			RenderPreview: func(c *ui.Context, f diffviewer.FileChange) { ui.Text(c, "preview "+f.Path) },
+		})
+	}, 520, 300)
+	if !tt.HasText("preview source.go") {
+		t.Fatal("initial preview missing")
+	}
+	files = nil
+	tt.Frame()
+	tt.Frame()
+	runtime.GC()
+	if storage.Value() != nil {
+		t.Fatal("empty card retained the previous file identity")
+	}
+	files = []diffviewer.FileChange{{ID: "source", Path: "renamed.go"}}
+	tt.Frame()
+	if !s.FileExpanded("source") || !tt.HasText("preview renamed.go") {
+		t.Fatal("restored file lost its host disclosure state")
 	}
 }
 

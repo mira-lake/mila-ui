@@ -17,9 +17,9 @@ const (
 	valueBarMaxInferredDecimals = 9
 )
 
-// ValueBarEntranceOptions configures table-scoped one-shot entrance progress
-// shared by ValueBarCell and custom synchronized numeric cells (for example a
-// plain currency column alongside value-bar columns).
+// ValueBarEntranceOptions configures one-shot entrance progress for ValueBarCell
+// and custom numeric cells. A Table with a non-nil *ui.ListState synchronizes
+// those cells on its shared clock.
 type ValueBarEntranceOptions struct {
 	// RowIndex optionally staggers the one-shot entrance delay (capped at 8
 	// rows). Negative values disable stagger delay.
@@ -101,12 +101,12 @@ func activeTableEntranceClock(c *ui.Context, fallback ui.Element) (clock *valueB
 	return nil, false
 }
 
-// ValueBarEntranceProgress returns the eased entrance progress in [0, 1] for a
-// cell inside the enclosing Table (or anchored to host when called outside a
-// Table), sharing the same table-instance generation clock as ValueBarCell.
+// ValueBarEntranceProgress returns the eased entrance progress in [0, 1].
+// A Table with a non-nil *ui.ListState shares its generation clock with
+// ValueBarCell and other cells in the table. In a Table with nil state or
+// outside a Table, the clock belongs to host.
 //
-// Because the clock lives on the Table element rather than virtualized row
-// elements, scrolling rows out of view and back does not replay a settled
+// With a shared clock, scrolling rows out of view and back preserves a settled
 // entrance. Inside a Hidden(true) container the table remains mounted so
 // elapsed time advances while hidden, matching native MyGo Hidden semantics;
 // unmounting and remounting the table starts a fresh entrance generation.

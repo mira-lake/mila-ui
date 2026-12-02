@@ -16,6 +16,48 @@ func benchmarkTreeRows(n int) []treetable.TreeTableRow {
 	}
 	return []treetable.TreeTableRow{{ID: "root", Label: "Resources", Children: children}}
 }
+
+func BenchmarkTreeTableScroll10000(b *testing.B) {
+	s, err := treetable.NewTreeTableState(benchmarkTreeRows(10000))
+	if err != nil {
+		b.Fatal(err)
+	}
+	s.SetExpanded("root", true)
+	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		treetable.TreeTable(c, s, columns, nil, treetable.Options{ReduceMotion: true}).Fill()
+	}, 420, 210)
+	delta := float32(600)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		if i%128 == 64 {
+			delta = -600
+		} else if i%128 == 0 {
+			delta = 600
+		}
+		tt.Scroll(200, 100, 0, delta)
+	}
+}
+
+func BenchmarkTreeTableSmallReply10000(b *testing.B) {
+	rows := append(benchmarkTreeRows(10000), treetable.TreeTableRow{ID: "branch", HasChildren: true})
+	s, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		b.Fatal(err)
+	}
+	children := []treetable.TreeTableRow{{ID: "child"}}
+	b.ReportAllocs()
+	for b.Loop() {
+		req, ok := s.RequestChildren("branch")
+		if !ok {
+			b.Fatal("could not refresh branch")
+		}
+		if err := s.ReceiveChildren(req, children, nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkTreeTableRebuild(b *testing.B) {
 	for _, n := range []int{300, 3000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {

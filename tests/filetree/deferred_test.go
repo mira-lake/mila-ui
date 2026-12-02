@@ -8,6 +8,53 @@ import (
 	"github.com/mira-lake/mila-ui/ui/filetree"
 )
 
+func TestCreateDraftChecksCurrentDirectory(t *testing.T) {
+	for _, action := range []filetree.FileTreeAction{filetree.FileTreeNewFile, filetree.FileTreeNewDirectory} {
+		for _, finish := range []string{"cancel", "restore"} {
+			t.Run(string(action)+"/"+finish, func(t *testing.T) {
+				s := outlineTestTree()
+				directory := s.Nodes[0]
+				target := s.Item(directory)
+				if !s.Edit(target, action) {
+					t.Fatal("directory refused creation")
+				}
+				var requests []filetree.FileTreeActionRequest
+				tt := ui.NewTester(func(c *ui.Context) {
+					filetree.FileTree(c, &s, filetree.Options{Action: func(q filetree.FileTreeActionRequest) {
+						requests = append(requests, q)
+					}})
+				}, 500, 400)
+				tt.SetLocale("en")
+				tt.Type("draft")
+				file := &filetree.FileNode{ID: directory.ID, Name: directory.Name, Path: directory.Path}
+				s.Replace([]*filetree.FileNode{file})
+				tt.Key(0, ui.KeyEnter)
+				field, ok := tt.AccessByRole(ui.RoleTextField, "Name")
+				confirm, buttonOK := tt.AccessByRole(ui.RoleButton, "Confirm")
+				if len(requests) != 0 || !ok || field.Value != "draft" || !buttonOK || !confirm.Disabled {
+					t.Fatalf("file target: requests=%v draft=%q confirm disabled=%t", requests, field.Value, confirm.Disabled)
+				}
+				if _, ok := s.Request(action, target, nil, "direct"); ok || s.Edit(target, action) {
+					t.Fatal("file accepted creation")
+				}
+				if finish == "cancel" {
+					clickFileControl(t, tt, "Cancel")
+					if _, ok := tt.AccessByRole(ui.RoleTextField, "Name"); ok || !s.Edit(target, filetree.FileTreeRename) {
+						t.Fatal("could not cancel creation and rename the file")
+					}
+					return
+				}
+				s.Replace([]*filetree.FileNode{directory})
+				tt.Frame()
+				tt.Key(0, ui.KeyEnter)
+				if len(requests) != 1 || requests[0].Name != "draft" || requests[0].Target != target || requests[0].Action != action {
+					t.Fatalf("restored directory received %+v", requests)
+				}
+			})
+		}
+	}
+}
+
 func TestMenuReleaseChecksCurrentAncestor(t *testing.T) {
 	for _, mode := range []string{"hidden", "late-disabled", "clipped"} {
 		for _, entry := range []string{"toolbar", "row", "embedded"} {
