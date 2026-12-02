@@ -3,6 +3,7 @@ package motion_test
 import (
 	"bytes"
 	"math"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,33 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestTextShimmerRestsWithoutVisibleText(t *testing.T) {
+	label := "Ready"
+	tt := ui.NewTester(func(c *ui.Context) {
+		motion.TextShimmer(c, label, motion.TextShimmerOptions{Active: true}).Width(140).Height(36)
+	}, 160, 40)
+	rt := reflect.ValueOf(tt).Elem().FieldByName("rt").Elem()
+	paintCount := func() uint64 {
+		return rt.FieldByName("paints").Uint() + uint64(rt.FieldByName("partPaints").Int())
+	}
+	for _, s := range []string{"", " \t\n\u00a0\u3000", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u200b \u200d"} {
+		label = s
+		tt.Frame()
+		before := paintCount()
+		tt.Advance(time.Second)
+		if got := paintCount() - before; got != 0 || tt.FramePending() {
+			t.Errorf("%q repainted %d times, pending=%v", label, got, tt.FramePending())
+		}
+	}
+	for _, s := range []string{"\u200b 处理中 \u2060", "\u0600"} {
+		label = s
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Errorf("visible text %q did not resume shimmer", label)
+		}
+	}
+}
 
 func TestTextShimmerAnimatesWithoutRebuildAcrossModesAndCJK(t *testing.T) {
 	modes := []struct {
@@ -429,6 +457,10 @@ func TestTextShimmerExactWidthCacheAndTransformedLoop(t *testing.T) {
 		}{
 			{"aligned-end-subdip", "Thinking…", ui.End, true, []float32{120.0, 120.25, 120.45, 119.6, 119.3}},
 			{"wrap-threshold-subdip", "Alpha beta gamma", ui.Start, false, []float32{82.0, 82.25, 82.45, 81.75, 81.5}},
+			{"single-line-fit", "A\u0301 正在处理", ui.Start, true, []float32{120, 140.25}},
+			{"single-line-bidi", "جاري…", ui.Start, true, []float32{120, 140.25}},
+			{"explicit-break", "Alpha\n处理", ui.Start, false, []float32{40, 140.25}},
+			{"mixed-script-wrap", "A\u0301 العربية 正在处理", ui.Start, false, []float32{40, 140.25}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				active := false

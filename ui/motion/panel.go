@@ -271,9 +271,8 @@ func (f PanelRevealFrame) ApplyContent(content ui.Element) ui.Element {
 	return content
 }
 
-// NeedsLayerFlush reports whether a retained closed layer previously painted
-// through an offscreen blur or opacity group and needs one unblurred, opaque
-// empty paint pass so MyGo releases its retained effect bitmap immediately.
+// NeedsLayerFlush reports whether a retained closed layer may still own an
+// effect bitmap and needs one opaque, unblurred paint to release it.
 func (f PanelRevealFrame) NeedsLayerFlush() bool {
 	return !f.Visible && f.flushGen != 0 && f.state != nil && f.state.hasEffectLayer && f.state.effectGen == f.flushGen
 }
@@ -282,8 +281,14 @@ func (f PanelRevealFrame) NeedsLayerFlush() bool {
 // released its offscreen bitmap for this reveal generation. Calling it on a
 // zero, visible, or stale frame from an earlier reveal cycle is a safe no-op.
 func (f PanelRevealFrame) MarkLayerFlushed() {
-	if f.flushGen != 0 && f.state != nil && f.state.effectGen == f.flushGen {
-		f.state.hasEffectLayer = false
+	if f.flushGen != 0 && f.state != nil {
+		f.state.markLayerFlushed(f.flushGen)
+	}
+}
+
+func (st *PanelRevealState) markLayerFlushed(gen uint64) {
+	if gen == st.effectGen {
+		st.hasEffectLayer = false
 	}
 }
 
@@ -416,9 +421,6 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 		st.active = false
 		st.reversing = false
 		owner.Jump(key, target)
-		if open && !windowHidden && (!trustInView || inView) {
-			st.hasEffectLayer = false
-		}
 		return st.settledFrame(open, edge)
 	}
 
@@ -434,9 +436,6 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 			st.active = false
 			st.reversing = false
 			owner.Jump(key, target)
-			if open {
-				st.hasEffectLayer = false
-			}
 			return st.settledFrame(open, edge)
 		}
 		baseDur := panelCloseDuration(o.CloseDuration)
@@ -460,22 +459,11 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 		st.lastProgress = target
 		st.lastOpacity = target
 		st.lastBlur = 0
-		if open {
-			st.hasEffectLayer = false
-		}
 		return st.settledFrame(open, edge)
 	}
 
-	dur := st.animDur
-	if dur <= 0 {
-		if open {
-			dur = panelOpenDuration(o.OpenDuration)
-		} else {
-			dur = panelCloseDuration(o.CloseDuration)
-		}
-	}
 	progress := clamp01(owner.AnimateTo(key, target, ui.Animation{
-		Duration: dur,
+		Duration: st.animDur,
 		Ease:     panelRevealEase,
 	}))
 	if owner.Settled(key) {
@@ -485,9 +473,6 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 		st.lastProgress = target
 		st.lastOpacity = target
 		st.lastBlur = 0
-		if open {
-			st.hasEffectLayer = false
-		}
 		return st.settledFrame(open, edge)
 	}
 
@@ -519,8 +504,6 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 			st.effectGen++
 			st.hasEffectLayer = true
 		}
-	} else if open {
-		st.hasEffectLayer = false
 	}
 
 	st.lastProgress = progress
@@ -576,6 +559,7 @@ func (st *PanelRevealState) settledFrame(open bool, edge PanelRevealEdge) PanelR
 }
 
 type panelRevealLocalKey struct{}
+type panelNaturalAxisKey bool
 
 const panelRevealChannel = "panel-reveal"
 
@@ -641,26 +625,26 @@ func PanelReveal(c *ui.Context, open bool, o PanelRevealOptions, body func()) ui
 	st.lastMode, st.hasMode = mode, true
 
 	explicitSize := finitePositive(o.Size)
-	// Before stepping an auto-sized push reveal, harvest the previous frame's
-	// committed natural layout extent along the axis it was open on so dynamic
-	// content updates and immediate closes use the latest live measurement.
-	if mode == PanelRevealPush && !explicitSize && st.reveal.initialized && st.reveal.lastOpen && !st.reveal.active && !modeChanged {
-		b := root.LayoutBounds()
-		prevHorizontal := st.reveal.lastEdge == PanelEdgeLeft || st.reveal.lastEdge == PanelEdgeRight
-		if prevHorizontal && b.W > 0 {
-			st.lastMeasuredW = b.W
-		} else if !prevHorizontal && b.H > 0 {
-			st.lastMeasuredH = b.H
-		}
-	}
-
+	var natural ui.Element
 	targetSize := float32(0)
 	if explicitSize {
 		targetSize = o.Size
 	} else if mode == PanelRevealPush {
+		// Only natural, settled layouts give this axis a box. Committed bounds
+		// survive extra build passes and clipping of a genuinely zero-size slot.
+		root.Children(func() {
+			natural = ui.Box(c.Key(panelNaturalAxisKey(horizontal))).Absolute().Fill().Invisible()
+		})
+		b := natural.LayoutBounds()
 		if horizontal {
+			if b.H > 0 {
+				st.lastMeasuredW = root.LayoutBounds().W
+			}
 			targetSize = st.lastMeasuredW
 		} else {
+			if b.W > 0 {
+				st.lastMeasuredH = root.LayoutBounds().H
+			}
 			targetSize = st.lastMeasuredH
 		}
 	}
@@ -685,6 +669,7 @@ func PanelReveal(c *ui.Context, open bool, o PanelRevealOptions, body func()) ui
 		Snap:          snap,
 		ReduceMotion:  o.ReduceMotion,
 	}, rootInView, trustInView)
+	natural.Hidden(!frame.Open || frame.Active)
 
 	if mode == PanelRevealOverlay {
 		st.builtVisibleBox = false
@@ -711,10 +696,7 @@ func renderOverlayPanelReveal(c *ui.Context, host ui.Element, st *panelRevealLoc
 		layer := ui.Box(c).Absolute().MinWidth(0).MinHeight(0)
 		switch {
 		case !frame.Visible && flushing:
-			anchorEdgeFlushBox(layer, edge).PassThrough().IgnoreInput(true).Disabled(true).DimDisabled(false).AccessHidden(true)
-			layer.Draw(func(_ *ui.Painter, _ ui.Rect) {
-				frame.MarkLayerFlushed()
-			})
+			flushClosedPanelLayer(layer, frame)
 		case !frame.Visible:
 			anchorOverlayEdge(layer, edge, horizontal, size).Hidden(true).Disabled(true).DimDisabled(false).IgnoreInput(true).AccessHidden(true)
 		default:
@@ -725,7 +707,7 @@ func renderOverlayPanelReveal(c *ui.Context, host ui.Element, st *panelRevealLoc
 					layer.TranslatePercent(dx, dy)
 				}
 			}
-			frame.ApplyContent(layer)
+			applyPanelLayer(layer, frame)
 		}
 
 		layer.Children(func() {
@@ -799,7 +781,6 @@ func renderPushPanelReveal(c *ui.Context, slot ui.Element, st *panelRevealLocalS
 		st.builtVisibleBox = true
 	}
 
-	var measuredEl ui.Element
 	slot.Children(func() {
 		if watchingDisabled && (!frame.Visible || !frame.Active || animSize >= 1) {
 			c.Key("panel-disabled-watch")
@@ -811,15 +792,12 @@ func renderPushPanelReveal(c *ui.Context, slot ui.Element, st *panelRevealLocalS
 		layer := ui.Box(c).MinWidth(0).MinHeight(0)
 		switch {
 		case !frame.Visible && flushing:
-			anchorEdgeFlushBox(layer.Absolute(), edge).PassThrough().IgnoreInput(true).Disabled(true).DimDisabled(false).AccessHidden(true)
-			layer.Draw(func(_ *ui.Painter, _ ui.Rect) {
-				frame.MarkLayerFlushed()
-			})
+			flushClosedPanelLayer(layer.Absolute(), frame)
 		case !frame.Visible:
 			layer.Hidden(true).Fill().Disabled(true).DimDisabled(false).IgnoreInput(true).AccessHidden(true)
 		case frame.Active && targetSize > 0:
 			anchorPushLayer(layer.Absolute(), edge, targetSize)
-			frame.ApplyContent(layer)
+			applyPanelLayer(layer, frame)
 		default:
 			if explicitSize {
 				layer.Fill()
@@ -828,7 +806,7 @@ func renderPushPanelReveal(c *ui.Context, slot ui.Element, st *panelRevealLocalS
 			} else {
 				layer.FillWidth()
 			}
-			frame.ApplyContent(layer)
+			applyPanelLayer(layer, frame)
 		}
 
 		layer.Children(func() {
@@ -852,17 +830,21 @@ func renderPushPanelReveal(c *ui.Context, slot ui.Element, st *panelRevealLocalS
 					body()
 				}
 			})
-			measuredEl = content
 		})
 	})
+}
 
-	if !explicitSize && frame.Open && !frame.Active && measuredEl.Valid() {
-		b := measuredEl.LayoutBounds()
-		if horizontal && b.W > 0 {
-			st.lastMeasuredW = b.W
-		} else if !horizontal && b.H > 0 {
-			st.lastMeasuredH = b.H
-		}
+func flushClosedPanelLayer(layer ui.Element, frame PanelRevealFrame) {
+	anchorEdgeFlushBox(layer, frame.Edge).PassThrough().IgnoreInput(true).Disabled(true).DimDisabled(false).AccessHidden(true)
+	layer.Draw(func(_ *ui.Painter, _ ui.Rect) { frame.MarkLayerFlushed() })
+}
+
+func applyPanelLayer(layer ui.Element, frame PanelRevealFrame) {
+	frame.ApplyContent(layer)
+	st := frame.state
+	if st.hasEffectLayer && frame.Opacity == 1 && frame.Blur == 0 {
+		gen := st.effectGen
+		layer.Draw(func(_ *ui.Painter, _ ui.Rect) { st.markLayerFlushed(gen) })
 	}
 }
 

@@ -3,6 +3,7 @@ package motion_test
 import (
 	"bytes"
 	"math"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +12,144 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestTextSwapInterruptionPoses(t *testing.T) {
+	for _, direction := range []motion.TextSwapDirection{motion.TextSwapUp, motion.TextSwapDown} {
+		dir, sign := "up", float32(1)
+		if direction == motion.TextSwapDown {
+			dir, sign = "down", -1
+		}
+		for _, tc := range []struct {
+			name, next string
+			elapsed    time.Duration
+			reverse    bool // the incoming label still has a visible exit pose
+		}{
+			{"early-reverse", "A", 35 * time.Millisecond, true},
+			{"late-reverse", "A", 170 * time.Millisecond, false},
+			{"replace", "C", 35 * time.Millisecond, false},
+		} {
+			t.Run(dir+"/"+tc.name, func(t *testing.T) {
+				const shift = 9
+				label := "A"
+				// Disjoint white marks let each layer's opacity be sampled
+				// independently of its stacking order.
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Row(c).Fill().AlignItems(ui.Start).Background(ui.RGB(0, 0, 0)).Children(func() {
+						motion.TextSwap(c, label, motion.TextSwapOptions{
+							Direction: direction, Shift: shift,
+							Build: func(s string, _ ui.Color, _ bool) ui.Element {
+								return ui.Box(c).Size(90, 40).Children(func() {
+									left := float32(4 + (s[0]-'A')*10)
+									ui.Box(c).Absolute().Left(left).Top(12).Size(6, 16).Background(ui.RGB(255, 255, 255))
+									ui.Text(c, s).Absolute().Left(50).Top(12)
+								})
+							},
+						})
+					})
+				}, 100, 50)
+				type pose struct {
+					y   float32
+					ink uint8
+				}
+				sample := func(s string) pose {
+					t.Helper()
+					r, ok := tt.Find(s)
+					if !ok {
+						t.Fatalf("missing %q", s)
+					}
+					img := tt.Image()
+					x := 6 + int(s[0]-'A')*10
+					var ink uint8
+					for y := 0; y < img.Bounds().Dy(); y++ {
+						ink = max(ink, img.RGBAAt(x, y).R)
+					}
+					return pose{r.Y, ink}
+				}
+				baseline := sample("A")
+				label = "B"
+				tt.Frame()
+				tt.Advance(tc.elapsed)
+				tt.Frame() // sample both sides of the interruption at exactly the same clock
+				old, current := sample("A"), sample("B")
+				if tc.reverse && (old.ink == 0 || current.ink == 0) {
+					t.Fatal("expected two visible marks before reversal")
+				}
+				label = tc.next
+				tt.Frame()
+				if got := sample("B"); got != current {
+					t.Errorf("outgoing B jumped from %+v to %+v", current, got)
+				}
+				want := pose{y: baseline.y + sign*shift}
+				if tc.reverse {
+					want = old
+				}
+				if got := sample(label); got != want {
+					t.Errorf("incoming %s has %+v, want %+v", label, got, want)
+				}
+				tt.Advance(300 * time.Millisecond)
+				if got := sample(label); got != baseline || tt.FramePending() {
+					t.Fatalf("settled pose=%+v, want %+v, pending=%v", got, baseline, tt.FramePending())
+				}
+			})
+		}
+	}
+}
+
+func TestTextSwapFrameKeepsWidthReservations(t *testing.T) {
+	for _, end := range []string{"settle", "cancel"} {
+		t.Run(end, func(t *testing.T) {
+			var state motion.TextSwapState
+			var frame, saved motion.TextSwapFrame
+			var labels []string
+			label, cancel := "A", false
+			tt := ui.NewTester(func(c *ui.Context) {
+				owner := ui.Box(c).Fill()
+				frame = state.Step(c, owner, "label", label, motion.TextSwapStepOptions{Visible: true, Cancel: cancel})
+				if saved.Active() {
+					labels = labels[:0]
+					owner.Children(func() {
+						motion.RenderTextSwap(c, saved, "FFFFFF", motion.TextSwapOptions{
+							Build: func(s string, _ ui.Color, _ bool) ui.Element {
+								labels = append(labels, s)
+								return ui.Text(c, s)
+							},
+						})
+					})
+				}
+			}, 240, 60)
+			for _, label = range []string{"BB", "CCC", "DDDD", "EEEEE", "FFFFFF"} {
+				tt.Frame()
+			}
+			saved = frame
+			tt.Frame()
+			want := slices.Clone(labels)
+			if len(want) != 6 {
+				t.Fatalf("saved frame has %d labels, want 6", len(want))
+			}
+			label = "G"
+			tt.Frame() // replace the shortest of four reservations
+			if !slices.Equal(labels, want) {
+				t.Errorf("displacing a label changed saved frame from %q to %q", want, labels)
+			}
+			if end == "cancel" {
+				cancel = true
+				tt.Frame()
+			} else {
+				tt.Advance(300 * time.Millisecond)
+			}
+			if !reflect.ValueOf(state).FieldByName("reserve").IsNil() {
+				t.Error("idle state still holds the previous reservation storage")
+			}
+			cancel = false
+			for _, label = range []string{"new", "chain"} {
+				tt.Frame()
+			}
+			if !slices.Equal(labels, want) {
+				t.Fatalf("new chain changed saved frame from %q to %q", want, labels)
+			}
+		})
+	}
+}
 
 func TestTextSwapStableWidthAccessibilityAndRapidInterrupt(t *testing.T) {
 	for _, dir := range []motion.TextSwapDirection{motion.TextSwapUp, motion.TextSwapDown} {

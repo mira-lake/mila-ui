@@ -84,15 +84,17 @@ type TextSwapStepOptions struct {
 // and consumed by RenderTextSwap.
 type TextSwapFrame struct {
 	rolling    bool
-	progress   float32
+	enter      textSwapPose
+	exit       textSwapPose
 	oldText    string
 	oldColor   ui.Color
 	reserve    []string
-	shift      float32
-	direction  TextSwapDirection
-	fadeInNew  bool
 	state      *TextSwapState
 	ownerWatch paintutil.DisabledWatch
+}
+
+type textSwapPose struct {
+	y, alpha float32
 }
 
 // Active reports whether a directional text swap is currently animating.
@@ -103,14 +105,17 @@ func (f TextSwapFrame) Active() bool { return f.rolling }
 // on the stable parent element that survives child branch changes; it holds no
 // external resources and requires no Close call.
 type TextSwapState struct {
-	initialized  bool
 	lastText     string
-	lastColor    ui.Color
-	lastVisible  bool
 	oldText      string
+	lastColor    ui.Color
 	oldColor     ui.Color
 	reserve      []string
-	fadeInOnly   bool
+	enterFrom    textSwapPose
+	exitFrom     textSwapPose
+	lastEnter    textSwapPose
+	lastExit     textSwapPose
+	initialized  bool
+	lastVisible  bool
 	rolling      bool
 	lateDisabled bool
 }
@@ -134,7 +139,7 @@ func (st *TextSwapState) retainWidthReservation(label string) {
 		return
 	}
 	if len(st.reserve) < textSwapMaxReservations {
-		st.reserve = append(st.reserve, label)
+		st.reserve = append(slices.Clip(st.reserve), label)
 		return
 	}
 	// Keep the widest byte-length candidates when a caller rapidly cycles more
@@ -146,8 +151,15 @@ func (st *TextSwapState) retainWidthReservation(label string) {
 		}
 	}
 	if len(label) > len(st.reserve[shortest]) {
+		st.reserve = slices.Clone(st.reserve)
 		st.reserve[shortest] = label
 	}
+}
+
+func (st *TextSwapState) finish() {
+	st.rolling = false
+	st.oldText = ""
+	st.reserve = nil
 }
 
 type textSwapStateKey struct{}
@@ -171,7 +183,6 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 		st.lastText = text
 		st.lastColor = o.Color
 		st.lastVisible = o.Visible
-		owner.Jump(key, 1)
 		return TextSwapFrame{}
 	}
 
@@ -183,11 +194,10 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 		st.lastText = text
 		st.lastColor = o.Color
 		st.lastVisible = o.Visible
-		st.rolling = false
-		st.fadeInOnly = false
-		st.oldText = ""
-		st.reserve = st.reserve[:0]
-		owner.Jump(key, 1)
+		st.finish()
+		if !owner.Settled(key) {
+			owner.Jump(key, 1)
+		}
 		if st.lateDisabled && !disabledNow {
 			return TextSwapFrame{
 				state:      st,
@@ -200,20 +210,23 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 	changed := false
 	if !o.Suppress {
 		if st.lastVisible && text != st.lastText && st.lastText != "" && text != "" {
-			if st.rolling && st.oldText != "" {
-				// Preserve the displaced outgoing label's width across rapid
-				// mid-flight interruptions until the entire chain settles.
+			st.enterFrom = textSwapPose{}
+			st.exitFrom = textSwapPose{alpha: 1}
+			if st.rolling {
+				st.exitFrom = st.lastEnter
+				if text == st.oldText && st.lastExit.alpha > 0 {
+					st.enterFrom = st.lastExit
+				}
 				st.retainWidthReservation(st.oldText)
 			}
 			st.oldText = st.lastText
 			st.oldColor = st.lastColor
-			st.fadeInOnly = false
 			changed = true
 		} else if !st.lastVisible && o.AllowEnterFromHidden && text != "" {
 			st.oldText = ""
 			st.oldColor = o.Color
-			st.reserve = st.reserve[:0]
-			st.fadeInOnly = true
+			st.reserve = nil
+			st.enterFrom = textSwapPose{}
 			changed = true
 		}
 	}
@@ -229,21 +242,36 @@ func (st *TextSwapState) Step(c *ui.Context, owner ui.Element, key string, text 
 	}
 	progress := owner.AnimateTo(key, 1, ui.Animation{Duration: swapDuration(o.Duration), Ease: ui.Linear})
 	if progress >= 1 && owner.Settled(key) {
-		st.rolling = false
-		st.fadeInOnly = false
-		st.oldText = ""
-		st.reserve = st.reserve[:0]
+		st.finish()
 		return TextSwapFrame{}
+	}
+	shift := swapShift(o.Shift)
+	if st.oldText == "" {
+		shift = min(shift, textSwapFadeInOnlyShift)
+	}
+	if o.Direction == TextSwapDown {
+		shift = -shift
+	}
+	enter := st.enterFrom
+	if enter.alpha == 0 {
+		// A ghost that already faded out enters from the configured side.
+		enter.y = shift
+	}
+	enter.y *= 1 - easeOutCubic(progress)
+	enter.alpha += (1 - enter.alpha) * easeOutCubic(progress/.82)
+	exitT := easeOutCubic(progress / .68)
+	st.lastEnter = enter
+	st.lastExit = textSwapPose{
+		y:     st.exitFrom.y + (-shift-st.exitFrom.y)*exitT,
+		alpha: st.exitFrom.alpha * (1 - exitT),
 	}
 	return TextSwapFrame{
 		rolling:    true,
-		progress:   progress,
+		enter:      st.lastEnter,
+		exit:       st.lastExit,
 		oldText:    st.oldText,
 		oldColor:   st.oldColor,
 		reserve:    st.reserve,
-		shift:      swapShift(o.Shift),
-		direction:  o.Direction,
-		fadeInNew:  st.fadeInOnly,
 		state:      st,
 		ownerWatch: paintutil.BindDisabledWatch(c, owner),
 	}
@@ -291,10 +319,7 @@ func populateTextSwap(c *ui.Context, wrap ui.Element, frame TextSwapFrame, curre
 		watch := paintutil.BindDisabledWatch(c, wrap)
 		wrap.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			if disabled, changed := watch.Sample(c, &st.lateDisabled, owner); changed && disabled {
-				st.rolling = false
-				st.fadeInOnly = false
-				st.oldText = ""
-				st.reserve = st.reserve[:0]
+				st.finish()
 			}
 		})
 	}
@@ -318,29 +343,14 @@ func populateTextSwap(c *ui.Context, wrap ui.Element, frame TextSwapFrame, curre
 		if !frame.rolling {
 			return
 		}
-		enterT := easeOutCubic(frame.progress)
-		enterAlpha := easeOutCubic(clamp01(frame.progress / .82))
-		shift := frame.shift
-		if frame.fadeInNew {
-			shift = min(shift, textSwapFadeInOnlyShift)
-		}
-		sign := float32(1)
-		if frame.direction == TextSwapDown {
-			sign = -1
-		}
-		enterY := sign * shift * (1 - enterT)
-		incoming.Translate(0, enterY).Opacity(enterAlpha)
-
-		exitT := easeOutCubic(clamp01(frame.progress / .68))
-		exitY := -sign * shift * exitT
-		exitAlpha := 1 - exitT
+		incoming.Translate(0, frame.enter.y).Opacity(frame.enter.alpha)
 		// Keep the outgoing layer mounted through the entire roll (even once
 		// exitAlpha hits 0 in the second half) so the 1-column Grid keeps a
 		// stable max(old, new) width and clickable target geometry until settle.
 		if frame.oldText != "" {
 			outgoing := build(frame.oldText, frame.oldColor, true)
 			outgoing.ColumnStart(1).RowStart(1).PassThrough().IgnoreInput(true).Unselectable().AccessHidden(true).
-				Translate(0, exitY).Opacity(exitAlpha)
+				Translate(0, frame.exit.y).Opacity(frame.exit.alpha)
 		}
 		// Hold invisible noninteractive width reservations for earlier labels
 		// displaced mid-flight so interrupted handoff chains never collapse

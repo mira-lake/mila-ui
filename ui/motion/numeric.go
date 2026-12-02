@@ -54,25 +54,29 @@ type NumericOptions struct {
 type numericRollKey struct{}
 
 type numericRollState struct {
-	valid        bool
 	value        float64
-	down         bool
-	hasText      bool
 	lastText     string
 	animUntil    time.Time
+	valid        bool
+	down         bool
+	hasText      bool
+	syncFormat   bool
+	watchSpring  bool
 	lateDisabled bool
 }
 
-func numericSettleWindow(o NumericOptions) time.Duration {
-	a := numericAnimation(o)
-	d := a.Duration
-	if a.Spring.Duration > d {
-		d = a.Spring.Duration
+func (st *numericRollState) observeRoll(now time.Time, a *ui.Animation, custom bool) {
+	st.animUntil = time.Time{}
+	st.watchSpring = false
+	switch {
+	case a.Duration > 0:
+		st.animUntil = now.Add(max(a.Delay, 0)).Add(a.Duration)
+	case a.Duration == 0 && custom:
+		// A spring's perceptual duration is not a bound on its settling time.
+		st.watchSpring = true
+	case a.Duration == 0:
+		st.animUntil = now.Add(2*a.Spring.Duration + 100*time.Millisecond)
 	}
-	if d <= 0 {
-		d = 350 * time.Millisecond
-	}
-	return d*2 + 100*time.Millisecond
 }
 
 func numericAnimation(o NumericOptions) *ui.Animation {
@@ -116,60 +120,58 @@ func applyNumeric(c *ui.Context, el ui.Element, text string, hasText bool, value
 	}
 	st := ui.Local(el, numericRollKey{}, func() numericRollState { return numericRollState{} })
 	if math.IsNaN(value) || math.IsInf(value, 0) {
-		st.valid = false
-		st.down = false
-		st.hasText = false
-		st.lastText = ""
+		*st = numericRollState{lateDisabled: st.lateDisabled}
 		return el
 	}
 	valueChanged := st.valid && value != st.value
 	if valueChanged {
 		st.down = value < st.value
 	}
-	formatOnly := st.valid && !valueChanged && hasText && st.hasText && text != st.lastText
+	textChanged := hasText && st.hasText && text != st.lastText
+	formatOnly := st.valid && !valueChanged && textChanged
+	if formatOnly {
+		st.syncFormat = !o.AnimateFormatChanges
+	} else if valueChanged || !hasText {
+		st.syncFormat = false
+	}
 	st.value = value
 	st.valid = true
-	if hasText {
-		st.hasText = true
-		st.lastText = text
-	}
+	st.hasText, st.lastText = hasText, text
 
 	disabledNow := el.IsDisabled()
 	if disabledNow {
 		st.lateDisabled = true
-		st.animUntil = time.Time{}
 	}
 	now := c.Now()
+	animation := numericAnimation(o)
 	suppressed := Reduced(c, o.ReduceMotion) || disabledNow || st.lateDisabled || c.WindowHidden()
-	if (valueChanged || formatOnly && o.AnimateFormatChanges) && !suppressed {
-		st.animUntil = now.Add(numericSettleWindow(o))
-	} else if suppressed {
+	if suppressed || st.syncFormat {
 		st.animUntil = time.Time{}
+		st.watchSpring = false
+	} else if textChanged {
+		st.observeRoll(now, animation, o.Animation != nil)
 	}
-	if (!st.animUntil.IsZero() && now.Before(st.animUntil)) || (st.lateDisabled && !disabledNow) {
+	// ApplyNumeric does not receive the native text. Its formatting can start
+	// a roll even when the value has not changed.
+	watchText := !hasText && !suppressed && animation.Duration >= 0
+	if watchText || st.watchSpring || now.Before(st.animUntil) || (st.lateDisabled && !disabledNow) {
 		watch := paintutil.BindDisabledWatch(c, el)
 		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			if disabled, changed := watch.Sample(c, &st.lateDisabled); changed && disabled {
-				st.animUntil = time.Time{}
-			}
+			watch.Sample(c, &st.lateDisabled)
 		})
 	}
 
 	if suppressed {
 		return el
 	}
-	if formatOnly && !o.AnimateFormatChanges {
+	if st.syncFormat {
 		// Synchronize MyGo's content record immediately without animating, so
 		// the next genuine value change still rolls cleanly from the new text.
-		return el.ContentTransition(ui.ContentTransition{
-			Numeric:   true,
-			Down:      st.down && !o.RollUpOnly,
-			Animation: &numericInstantAnim,
-		})
+		animation = &numericInstantAnim
 	}
 	return el.ContentTransition(ui.ContentTransition{
 		Numeric:   true,
 		Down:      st.down && !o.RollUpOnly,
-		Animation: numericAnimation(o),
+		Animation: animation,
 	})
 }

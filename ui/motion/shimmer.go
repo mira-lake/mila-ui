@@ -2,7 +2,9 @@ package motion
 
 import (
 	"math"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -98,6 +100,8 @@ type shimmerState struct {
 	active       bool
 	started      time.Time
 	lateDisabled bool
+	inkText      string
+	hasInk       bool
 
 	// A fallback uses native text until the shaping inputs or available width change.
 	fallbackActive bool
@@ -113,11 +117,48 @@ type shimmerState struct {
 	minY, maxY     float32
 }
 
+func hasShimmerInk(r rune) bool {
+	switch r {
+	case '\u200b', '\u200c', '\u200d', '\u2060', '\ufeff':
+		return false
+	}
+	return !unicode.IsSpace(r)
+}
+
+func (key shimmerLayoutKey) plainLayout(width float32) *ui.TextLayout {
+	if key.align != ui.Start || key.dir != ui.LeftToRight {
+		return nil
+	}
+	if !key.singleLine {
+		return ui.ShapeText(key.text, key.font, width)
+	}
+	if strings.ContainsAny(key.text, "\r\n") {
+		return nil
+	}
+	// Check the natural width before wrapping a potentially long label.
+	layout := ui.ShapeText(key.text, key.font, 0)
+	if width > 0 {
+		if w, _ := layout.Size(); w > width {
+			return nil
+		}
+		// The available width positions bidi paragraphs even when they fit.
+		layout = ui.ShapeText(key.text, key.font, width)
+	}
+	if len(layout.Lines()) != 1 {
+		return nil
+	}
+	return layout
+}
+
 func (st *shimmerState) ensureLayout(key shimmerLayoutKey, width float32) (*ui.TextLayout, bool) {
 	if st.layoutReady && st.layoutKey == key && st.layoutW == width {
 		return st.layout, st.layoutFallback
 	}
-	layout, aligned, fallback := shapeShimmerLayout(key.text, key.font, width, key.align, key.dir, key.singleLine, key.ellipsis)
+	layout := key.plainLayout(width)
+	aligned, fallback := width > 0, false
+	if layout == nil {
+		layout, aligned, fallback = shapeShimmerLayout(key.text, key.font, width, key.align, key.dir, key.singleLine, key.ellipsis)
+	}
 	st.layoutKey, st.layoutW, st.layoutReady = key, width, true
 	st.layout, st.layoutAligned, st.layoutFallback = layout, aligned, fallback
 	st.layoutSizeW = 0
@@ -243,6 +284,9 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 	// leaf to the exact content rect shared by both static and active paint.
 	host := ui.Box(c).MinWidth(0)
 	st := ui.Local(host, shimmerStateKey{}, func() shimmerState { return shimmerState{} })
+	if text != st.inkText {
+		st.inkText, st.hasInk = text, strings.ContainsFunc(text, hasShimmerInk)
+	}
 	key := shimmerLayoutKey{text: text, font: font, align: align, dir: dir, singleLine: singleLine, ellipsis: ellipsis}
 	if st.layoutReady && st.layoutKey != key {
 		st.layoutKey = shimmerLayoutKey{}
@@ -256,7 +300,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 	}
 	reduced := Reduced(c, o.ReduceMotion)
 	buildFallback := shimmerNeedsBuildFallback(text, singleLine)
-	canShimmer := o.Active && !reduced && !st.lateDisabled && !c.WindowHidden() && c.WindowActive() && text != "" && !buildFallback
+	canShimmer := o.Active && !reduced && !st.lateDisabled && !c.WindowHidden() && c.WindowActive() && st.hasInk && !buildFallback
 	if !canShimmer && shimmerNeedsWidthProbe(singleLine) {
 		st.layout = nil
 		st.layoutReady, st.layoutFallback, st.fallbackActive = false, false, false

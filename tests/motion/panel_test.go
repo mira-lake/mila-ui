@@ -464,6 +464,109 @@ func TestPanelRevealUnmountOnCloseAndAutoSize(t *testing.T) {
 	})
 }
 
+func TestPanelRevealNaturalExtentCanShrinkToZero(t *testing.T) {
+	for _, axis := range []string{"width", "height"} {
+		t.Run(axis, func(t *testing.T) {
+			open := true
+			extent := float32(180)
+			tt := ui.NewTester(func(c *ui.Context) {
+				var parent ui.Element
+				edge := motion.PanelEdgeLeft
+				if axis == "width" {
+					parent = ui.Row(c)
+				} else {
+					parent = ui.Column(c)
+					edge = motion.PanelEdgeTop
+				}
+				parent.Fill().Children(func() {
+					ui.Box(c).Grow(1).Children(func() {
+						ui.Text(c, "neighbor").Absolute().Right(0).Bottom(0)
+					})
+					motion.PanelReveal(c, open, motion.PanelRevealOptions{Edge: edge}, func() {
+						if axis == "width" {
+							ui.Box(c).Width(extent).FillHeight()
+						} else {
+							ui.Box(c).Height(extent).FillWidth()
+						}
+					}).Clip()
+				})
+			}, 360, 320)
+			position := func() float32 {
+				t.Helper()
+				b, ok := tt.Find("neighbor")
+				if !ok {
+					t.Fatal("missing neighbor")
+				}
+				if axis == "width" {
+					return 360 - b.X - b.W
+				}
+				return 320 - b.Y - b.H
+			}
+			if got := position(); got != 180 {
+				t.Fatalf("initial neighbor at %v, want 180", got)
+			}
+			extent = 0
+			tt.Frame()
+			for _, next := range []bool{false, true} {
+				open = next
+				tt.Frame()
+				for range 6 {
+					tt.Advance(50 * time.Millisecond)
+					if got := position(); got != 0 {
+						t.Fatalf("open=%v with zero content moved neighbor to %v", open, got)
+					}
+				}
+			}
+			extent = 90
+			tt.Frame()
+			if got := position(); got != 90 {
+				t.Fatalf("resized neighbor at %v, want 90", got)
+			}
+			for _, next := range []bool{false, true} {
+				open = next
+				tt.Frame()
+				tt.Advance(50 * time.Millisecond)
+				if got := position(); got <= 0 || got >= 90 {
+					t.Fatalf("open=%v with resized content: mid-animation neighbor at %v", open, got)
+				}
+				tt.Advance(250 * time.Millisecond)
+			}
+			if got := position(); got != 90 {
+				t.Fatalf("reopened neighbor at %v, want 90", got)
+			}
+		})
+	}
+}
+
+func TestPanelRevealMeasuresOnlyCommittedNaturalLayouts(t *testing.T) {
+	open, closeNextPass := true, false
+	size, zoom := float32(0), float32(1)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			motion.PanelReveal(c, open, motion.PanelRevealOptions{Size: size}, func() {
+				ui.Box(c).Width(180).FillHeight()
+			})
+			ui.Text(c, "neighbor")
+		})
+		if closeNextPass {
+			open, closeNextPass = false, false
+			zoom = 1.1
+		}
+		c.SetZoom(zoom)
+	}, 500, 80)
+	tt.Frame() // commit and sample the natural width
+	size = 240
+	tt.Frame()
+	// The first pass requests a natural layout but the second closes the
+	// panel before layout. The committed 240 DIP box was explicitly sized.
+	size, closeNextPass = 0, true
+	tt.Frame()
+	r, ok := tt.Find("neighbor")
+	if !ok || math.Abs(float64(r.X/zoom-180)) > .01 || !tt.FramePending() {
+		t.Fatalf("close started at %v DIP, want the last natural 180, pending=%v", r.X/zoom, tt.FramePending())
+	}
+}
+
 func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 	t.Run("envelopes-and-continuous-reversal", func(t *testing.T) {
 		open := false
@@ -853,6 +956,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 				t.Fatal("stale frame from cycle 1 cleared cycle 2's layer flush flag")
 			}
 			currentFrame.MarkLayerFlushed()
+			currentFrame.MarkLayerFlushed()
 			if currentFrame.NeedsLayerFlush() {
 				t.Fatal("current frame MarkLayerFlushed did not clear cycle 2's flush flag")
 			}
@@ -871,10 +975,17 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					open := false
 					reduce := false
+					hidden := false
+					restoring, firstCloseLayers := false, -1
 					var rtVal reflect.Value
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(theme.Theme(true))
 						rtVal = reflect.ValueOf(c).Elem().FieldByName("rt")
+						afterPanel := func(*ui.Painter, ui.Rect) {
+							if restoring && firstCloseLayers < 0 {
+								firstCloseLayers = countEffectLayers(t, rtVal)
+							}
+						}
 						panelBody := func() {
 							// Overlapping background + card + text forces real offscreen group/blur canvas allocation.
 							ui.Box(c).Fill().Background(ui.RGB(36, 42, 54)).Padding(12).Children(func() {
@@ -885,7 +996,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 							})
 						}
 						if tc.mode == motion.PanelRevealOverlay {
-							ui.Box(c).Fill().Background(c.Theme().Background).Children(func() {
+							ui.Box(c).Fill().Hidden(hidden).DrawOver(afterPanel).Background(c.Theme().Background).Children(func() {
 								ui.Box(c.Key("main")).Fill()
 								c.Key("panel")
 								motion.PanelReveal(c, open, motion.PanelRevealOptions{
@@ -896,7 +1007,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 								}, panelBody)
 							})
 						} else {
-							ui.Row(c).Fill().Gap(0).Background(c.Theme().Background).Children(func() {
+							ui.Row(c).Fill().Hidden(hidden).DrawOver(afterPanel).Gap(0).Background(c.Theme().Background).Children(func() {
 								ui.Box(c.Key("main")).Grow(1).FillHeight()
 								c.Key("panel")
 								motion.PanelReveal(c, open, motion.PanelRevealOptions{
@@ -959,6 +1070,33 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					}
 					if got := countEffectLayers(t, rtVal); got != 0 {
 						t.Fatalf("mid-blur snap to closed leaked %d MyGo effect layers, want 0", got)
+					}
+
+					reduce = false
+					tt.Frame()
+					open = true
+					tt.Frame()
+					tt.Advance(32 * time.Millisecond)
+					if got := countEffectLayers(t, rtVal); got != 1 {
+						t.Fatalf("mid-open retained %d layers before hiding, want 1", got)
+					}
+					// The build settles open, but the hidden route skips its paint.
+					hidden, reduce = true, true
+					tt.Frame()
+					open = false
+					tt.Frame()
+					tt.Frame()
+					if got := countEffectLayers(t, rtVal); got != 1 {
+						t.Fatalf("hidden route retained %d layers before paint, want 1", got)
+					}
+					hidden, restoring = false, true
+					tt.Frame()
+					if firstCloseLayers != 0 {
+						t.Fatalf("first visible closed frame retained %d layers", firstCloseLayers)
+					}
+					tt.Frame()
+					if got := countEffectLayers(t, rtVal); got != 0 || tt.FramePending() {
+						t.Fatalf("repeated close: layers=%d pending=%v", got, tt.FramePending())
 					}
 				})
 			}

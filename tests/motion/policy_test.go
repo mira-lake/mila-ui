@@ -153,3 +153,35 @@ func TestFramePaceLiterals(t *testing.T) {
 		}
 	}
 }
+
+func TestFramePaceInvalidLiteralRates(t *testing.T) {
+	for _, invalid := range []float32{-1, float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		for _, tc := range []struct {
+			pace                motion.FramePace
+			gpu, software       float32
+			cappedGPU, cappedSW float32
+		}{
+			{motion.FramePace{FPS: invalid}, 0, 0, 20, 20},
+			{motion.FramePace{FPS: invalid, SoftwareFPS: 12}, 0, 12, 20, 12},
+			{motion.FramePace{FPS: 12, SoftwareFPS: invalid}, 12, 12, 12, 12},
+			{motion.FramePace{FPS: 60, SoftwareFPS: invalid}, 60, 60, 20, 20},
+			{motion.FramePace{FPS: invalid, SoftwareFPS: invalid}, 0, 0, 20, 20},
+		} {
+			if gpu, sw := tc.pace.EffectiveFPS(true), tc.pace.EffectiveFPS(false); gpu != tc.gpu || sw != tc.software {
+				t.Errorf("%+v resolves to %v/%v, want %v/%v", tc.pace, gpu, sw, tc.gpu, tc.software)
+			}
+			p := tc.pace.Cap(20)
+			if gpu, sw := p.EffectiveFPS(true), p.EffectiveFPS(false); gpu != tc.cappedGPU || sw != tc.cappedSW {
+				t.Errorf("%+v capped to %v/%v, want %v/%v", tc.pace, gpu, sw, tc.cappedGPU, tc.cappedSW)
+			}
+		}
+	}
+	pace := motion.FramePace{FPS: float32(math.Inf(1)), SoftwareFPS: -1}
+	if n := testing.AllocsPerRun(100, func() {
+		if pace.Cap(20).EffectiveFPS(false) != 20 {
+			t.Fatal("invalid rate bypassed the cap")
+		}
+	}); n != 0 {
+		t.Fatalf("normalizing literal rates allocated %v times", n)
+	}
+}

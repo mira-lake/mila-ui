@@ -148,12 +148,7 @@ func renderBlurOutUpWhole(c *ui.Context, text string, o BlurOutUpOptions) ui.Ele
 		st.initialized = true
 		st.lastText = text
 		st.lastKey = key
-		if o.RevealOnMount && !unavailable && text != "" {
-			st.pendingMount = true
-			el.Jump(blurWholeChannel, 0)
-		} else {
-			el.Jump(blurWholeChannel, 1)
-		}
+		st.pendingMount = o.RevealOnMount && !unavailable && text != ""
 	} else if text != st.lastText || key != st.lastKey {
 		st.lastText = text
 		st.lastKey = key
@@ -161,15 +156,10 @@ func renderBlurOutUpWhole(c *ui.Context, text string, o BlurOutUpOptions) ui.Ele
 		if !unavailable && inView && text != "" {
 			st.active = true
 			el.Jump(blurWholeChannel, 0)
-		} else {
-			st.active = false
-			el.Jump(blurWholeChannel, 1)
 		}
 	} else if st.pendingMount {
 		if unavailable || text == "" {
 			st.pendingMount = false
-			st.active = false
-			el.Jump(blurWholeChannel, 1)
 		} else if inView {
 			st.pendingMount = false
 			st.active = true
@@ -177,9 +167,11 @@ func renderBlurOutUpWhole(c *ui.Context, text string, o BlurOutUpOptions) ui.Ele
 		}
 	}
 
-	if st.active && (unavailable || !inView || text == "") {
+	if unavailable || !inView || text == "" {
 		st.active = false
-		el.Jump(blurWholeChannel, 1)
+		if !el.Settled(blurWholeChannel) {
+			el.Jump(blurWholeChannel, 1)
+		}
 	}
 
 	if st.pendingMount {

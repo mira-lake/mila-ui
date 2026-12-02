@@ -35,14 +35,25 @@ type Policy struct {
 
 // FramePace contains build-time paint rates for capture by a Draw callback.
 type FramePace struct {
-	// FPS is the accelerated rate. Zero follows the display.
+	// FPS is the accelerated rate. Nonpositive or nonfinite values follow the display.
 	FPS float32
-	// SoftwareFPS further limits the software renderer's rate. Zero uses FPS.
+	// SoftwareFPS further limits the software rate. Nonpositive or nonfinite values use FPS.
 	SoftwareFPS float32
+}
+
+func (p FramePace) normalized() FramePace {
+	if !finitePositive(p.FPS) {
+		p.FPS = FPSAuto
+	}
+	if !finitePositive(p.SoftwareFPS) {
+		p.SoftwareFPS = 0
+	}
+	return p
 }
 
 // Cap limits both rates to a finite positive content frame rate.
 func (p FramePace) Cap(fps float32) FramePace {
+	p = p.normalized()
 	if finitePositive(fps) {
 		if p.FPS == 0 || p.FPS > fps {
 			p.FPS = fps
@@ -56,6 +67,7 @@ func (p FramePace) Cap(fps float32) FramePace {
 
 // EffectiveFPS returns the paint rate for the current renderer.
 func (p FramePace) EffectiveFPS(accelerated bool) float32 {
+	p = p.normalized()
 	if accelerated || p.SoftwareFPS <= 0 {
 		return p.FPS
 	}

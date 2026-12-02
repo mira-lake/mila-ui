@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -14,6 +15,65 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestTextMotionAllocatesChannelsOnPlayback(t *testing.T) {
+	for _, component := range []string{"BlurOutUp", "TextSwapStep"} {
+		t.Run(component, func(t *testing.T) {
+			hidden, cancel, label := true, false, "Ready"
+			var rt reflect.Value
+			var settled bool
+			tt := ui.NewTester(func(c *ui.Context) {
+				rt = reflect.ValueOf(c).Elem().FieldByName("rt").Elem()
+				ui.Box(c).Fill().Hidden(hidden).Children(func() {
+					for i := range 64 {
+						value := "Ready"
+						if i == 0 {
+							value = label
+						}
+						if component == "BlurOutUp" {
+							el := motion.BlurOutUp(c, value, motion.BlurOutUpOptions{Mode: motion.BlurOutUpWhole, ReduceMotion: cancel})
+							if i == 0 {
+								settled = el.Settled("blur-out-up")
+							}
+						} else {
+							owner := ui.Box(c).Size(24, 18)
+							st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
+							st.Step(c, owner, "label", value, motion.TextSwapStepOptions{Visible: true, Cancel: cancel})
+							if i == 0 {
+								settled = owner.Settled("label")
+							}
+						}
+					}
+				})
+			}, 48, 40)
+			channels := func() int {
+				count := 0
+				it := rt.FieldByName("states").MapRange()
+				for it.Next() {
+					count += it.Value().Elem().FieldByName("motions").Len()
+				}
+				return count
+			}
+			hidden, cancel = false, true
+			tt.Frame()
+			cancel = false
+			tt.Frame()
+			if got := channels(); got != 0 || tt.FramePending() {
+				t.Fatalf("64 cold mounts: channels=%d pending=%v", got, tt.FramePending())
+			}
+			label = "Busy"
+			tt.Frame()
+			if got := channels(); got != 1 || settled || !tt.FramePending() {
+				t.Fatalf("first play: channels=%d settled=%v pending=%v", got, settled, tt.FramePending())
+			}
+			cancel = true
+			tt.Frame()
+			if !settled || tt.FramePending() {
+				t.Fatalf("canceled play: settled=%v pending=%v", settled, tt.FramePending())
+			}
+		})
+	}
+}
 
 func saveInspectPNG(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()

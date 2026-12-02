@@ -243,3 +243,125 @@ func TestNumericTextCanPreserveExistingNumericTransition(t *testing.T) {
 		}
 	}
 }
+
+func TestNumericLateDisableDuringNativeRoll(t *testing.T) {
+	const ms = time.Millisecond
+	for _, tc := range []struct {
+		name       string
+		animation  ui.Animation
+		wait       time.Duration
+		formatOnly bool
+	}{
+		{"delay", ui.Animation{Duration: 100 * ms, Delay: time.Second}, 400 * ms, false},
+		{"delayed-curve", ui.Animation{Duration: 100 * ms, Delay: time.Second}, 1050 * ms, false},
+		{"physical-spring", ui.Animation{Spring: ui.SpringOptions{Stiffness: 1, Damping: .1}}, time.Second, false},
+		{"apply-format", ui.Animation{Duration: 100 * ms}, 16 * ms, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			label, value := "1", 1.0
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				row := ui.Row(c)
+				row.Children(func() {
+					o := motion.NumericOptions{Animation: &tc.animation}
+					if tc.formatOnly {
+						motion.ApplyNumeric(c, ui.Text(c, label), value, o)
+					} else {
+						motion.NumericText(c, label, value, o)
+					}
+				})
+				row.Disabled(disabled)
+			}, 120, 40)
+			label = "1.0"
+			if !tc.formatOnly {
+				label, value = "2", 2
+			}
+			tt.Frame()
+			tt.Advance(tc.wait)
+			if !tt.FramePending() {
+				t.Fatal("expected a pending native roll before disabling")
+			}
+			disabled = true
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("late disable left the native roll running")
+			}
+			disabled = false
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("re-enabling replayed a previous roll")
+			}
+			label, value = "3", 3
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatal("new finite value did not roll")
+			}
+		})
+	}
+}
+
+func TestNumericIdleReadingsReleaseDisabledWatch(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reset     float64
+		animation *ui.Animation
+	}{
+		{"nan", math.NaN(), nil},
+		{"infinity", math.Inf(1), nil},
+		{"instant", 0, &ui.Animation{Duration: -1, Delay: time.Second}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			label, value := "1", 1.0
+			builds, disabled := 0, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				row := ui.Row(c)
+				row.Children(func() {
+					motion.NumericText(c, label, value, motion.NumericOptions{Animation: tc.animation})
+				})
+				row.Disabled(disabled)
+			}, 120, 40)
+			label, value = "2", 2
+			tt.Frame()
+			if tc.reset != 0 {
+				label, value = "—", tc.reset
+				tt.Frame()
+				label, value = "3", 3
+				tt.Frame()
+			}
+			if tt.FramePending() {
+				t.Fatal("idle reading left a pending frame")
+			}
+			before := builds
+			disabled = true
+			tt.Frame()
+			if builds != before+1 {
+				t.Fatalf("idle disabled observation requested %d extra builds", builds-before-1)
+			}
+		})
+	}
+}
+
+func TestNumericFormatDecisionAcrossBuildPasses(t *testing.T) {
+	for _, animate := range []bool{false, true} {
+		label, value := "10", 10.0
+		zoom, builds := float32(1), 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			motion.NumericText(c, label, value, motion.NumericOptions{AnimateFormatChanges: animate})
+			c.SetZoom(zoom)
+		}, 120, 40)
+		before := builds
+		label, zoom = "10.0", 1.1
+		tt.Frame()
+		if builds-before < 2 || tt.FramePending() != animate {
+			t.Fatalf("animate=%v: format update built %d passes, pending=%v", animate, builds-before, tt.FramePending())
+		}
+		tt.Advance(time.Second)
+		label, value, zoom = "11.0", 11, 1
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatalf("animate=%v: real value change after format sync did not roll", animate)
+		}
+	}
+}
