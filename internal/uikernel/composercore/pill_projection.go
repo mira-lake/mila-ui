@@ -438,9 +438,16 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 		maxSuffix++
 	}
 
-	if p.HasPads {
-		// Whitespace shared at an edit boundary may belong to the new prose.
-		// Let short edits resolve it together with its original wrapper.
+	if p.HasPads && nNew > nOld && maxPrefix+maxSuffix == nOld && newDisplaySelStart == newDisplaySelEnd {
+		// When inserted text repeats a pad, prefer the alignment that
+		// places the caret just after the insertion.
+		at := newDisplaySelEnd - (nNew - nOld)
+		if at >= 0 && at < maxPrefix && slices.Equal(oldRunes[at:maxPrefix], newRunes[newDisplaySelEnd:nNew-maxSuffix]) {
+			maxPrefix, maxSuffix = at, nOld-at
+		}
+	}
+	if p.HasPads && maxPrefix < nOld-maxSuffix && maxPrefix < nNew-maxSuffix {
+		// Only a replacement can reuse old padding as part of the new prose.
 		start, end := maxPrefix, nOld-maxSuffix
 		for start > 0 && p.isPad[start-1] {
 			start--
@@ -458,7 +465,7 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 	oldSuffixStart := nOld - maxSuffix
 
 	var midPadMask []bool
-	if p.HasPads && hasPadInRange(p.isPad, prefixEnd, oldSuffixStart) && newMidEnd > prefixEnd {
+	if p.HasPads && newMidEnd > prefixEnd && hasPadInRange(p.isPad, prefixEnd, oldSuffixStart) {
 		midPadMask = p.alignMiddlePads(oldRunes, newRunes, prefixEnd, oldSuffixStart, newMidEnd)
 	}
 
@@ -634,16 +641,32 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 		}
 		if newLeft >= 0 {
 			mark(newLeft)
-			if left > start && p.isPad[left-1] && newLeft > start && newRunes[newLeft-1] == PillOuterPad {
-				mark(newLeft - 1)
+			if left > start && p.isPad[left-1] {
+				if newLeft > start && newRunes[newLeft-1] == PillOuterPad {
+					mark(newLeft - 1)
+				} else if match != nil && left >= 2 {
+					// An insertion can leave the outer pad beside the prose.
+					outer := match(left - 1)
+					if outer >= start && outer > 0 && outer < newLeft && match(left-2) == outer-1 && newRunes[outer] == PillOuterPad {
+						mark(outer)
+					}
+				}
 			}
 		}
 		if newRight >= 0 {
 			mark(newRight)
 			after := newRight + 1
-			if right+1 < oldEnd && p.isPad[right+1] && after < newEnd && newRunes[after] == PillOuterPad {
-				mark(after)
-				after++
+			if right+1 < oldEnd && p.isPad[right+1] {
+				if after < newEnd && newRunes[after] == PillOuterPad {
+					mark(after)
+					after++
+				} else if match != nil && right+2 < len(oldRunes) {
+					outer := match(right + 1)
+					if outer >= after && outer < newEnd && outer+1 == match(right+2) && newRunes[outer] == PillOuterPad {
+						mark(outer)
+						after = outer + 1
+					}
+				}
 			}
 			searchFrom = min(after, newEnd)
 		}

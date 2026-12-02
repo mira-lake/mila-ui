@@ -2,6 +2,7 @@ package composercore
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -24,6 +25,7 @@ func TestDecodePillReplacementAndEditedEdges(t *testing.T) {
 		{"a\u00a0b", "a\u00a0b"},
 		{"a\u00a0b\u00a0c", "a\u00a0b\u00a0c"},
 		{"a\u00a0box\u00a0c", "a\u00a0box\u00a0c"},
+		{" z\u00a0@x\u00a0 乙尾", " z@x乙尾"},
 		{"新甲 \u00a0@b\u00a0 乙尾", "新甲@b乙尾"},
 		{"新甲 \u00a0新名\u00a0 乙尾", "新甲新名乙尾"},
 	} {
@@ -78,6 +80,33 @@ func TestDecodePlainUnknownSelection(t *testing.T) {
 	}
 }
 
+func TestDecodePillEdgeInsertionsAndCuts(t *testing.T) {
+	const draft = "甲@x乙"
+	refs := []TrackedRef{{Token: "@x", Trigger: TriggerAttachment, ByteStart: len("甲"), ByteEnd: len("甲@x")}}
+	p := ProjectInlinePills(draft, ComputeHighlights(draft, refs, nil))
+	lo, hi := p.CanonSelectionToDisplay(1, 3, refs)
+	display := []rune(p.Display)
+	check := func(p PillProjection, edited string, caret int, want string, wantCaret int) {
+		t.Helper()
+		got, start, end := p.DecodeDisplayEdit(edited, caret, caret)
+		if got != want || start != wantCaret || end != wantCaret {
+			t.Errorf("decode(%q, %d) = %q [%d,%d], want %q at %d", edited, caret, got, start, end, want, wantCaret)
+		}
+		if got, _, _ := p.DecodeDisplayEdit(edited, -1, -1); got != want {
+			t.Errorf("decode(%q) with unknown selection = %q, want %q", edited, got, want)
+		}
+	}
+	for _, insert := range []string{"z", "\u00a0"} {
+		check(p, string(display[:lo])+insert+string(display[lo:]), lo+1, "甲"+insert+"@x乙", 2)
+		check(p, string(display[:hi])+insert+string(display[hi:]), hi+1, "甲@x"+insert+"乙", 4)
+	}
+	check(p, string(display[:lo])+string(display[hi:]), lo, "甲乙", 1)
+	check(p, "甲 z\u00a0@x\u00a0 乙尾", 3, "甲z@x乙尾", 2)
+	check(p, "新甲 \u00a0@x\u00a0z 乙", 8, "新甲@xz乙", 5)
+	solo := ProjectInlinePills("@x", []HighlightSpan{{RuneEnd: 2, ByteEnd: 2, RefIndex: 0}})
+	check(solo, "\u00a0", 1, "", 0)
+}
+
 func FuzzPillProjectionEdit(f *testing.F) {
 	f.Add("甲", "@x", "\u00a0乙", -1, 30)
 	f.Add("a\r\n", "", "👩‍💻", -1, -2)
@@ -105,6 +134,16 @@ func FuzzPillProjectionEdit(f *testing.F) {
 		want := string(canon[p.DisplayToCanon(lo):p.DisplayToCanon(hi)])
 		if got := p.SliceCanonical(a, b); got != want || p.SliceCanonical(0, n) != draft {
 			t.Fatalf("copy [%d,%d] = %q, want %q; display %q", a, b, got, want, p.Display)
+		}
+		c := max(0, min(a, len(canon)))
+		d := p.CanonToDisplay(c)
+		edited := string(slices.Insert([]rune(p.Display), d, 'z'))
+		want = string(canon[:c]) + "z" + string(canon[c:])
+		if got, cs, ce := p.DecodeDisplayEdit(edited, d+1, d+1); got != want || cs != c+1 || ce != c+1 {
+			t.Fatalf("insert at %d: got %q [%d,%d], want %q at %d", d, got, cs, ce, want, c+1)
+		}
+		if got, cs, ce := p.DecodeDisplayEdit(p.Display, -1, -1); got != draft || cs != -1 || ce != -1 {
+			t.Fatalf("unchanged display returned %q [%d,%d], want %q [-1,-1]", got, cs, ce, draft)
 		}
 	})
 }
