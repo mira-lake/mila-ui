@@ -32,6 +32,8 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
+	s.Calendars = calendarFamily{}
+	s.DateReels = dateReelFamily{}
 	s.closeImageViewers()
 	s.Dropzones.close()
 	s.Composers.close()

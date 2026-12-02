@@ -3,13 +3,157 @@ package gallery
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func BenchmarkLegacyPageNames(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		legacyPageNames()
+	}
+}
+
+// Isolate the first access to process-wide caches without resetting live readers.
+func inFreshGalleryProcess(t *testing.T) bool {
+	t.Helper()
+	const key = "MILA_GALLERY_COLD_TEST"
+	if os.Getenv(key) == t.Name() {
+		return true
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+regexp.QuoteMeta(t.Name())+"$")
+	cmd.Env = append(os.Environ(), key+"="+t.Name())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("isolated %s: %v\n%s", t.Name(), err, out)
+	}
+	return false
+}
+
+func TestCatalogFirstLocale(t *testing.T) {
+	for _, language := range []string{"en", "zh-Hans"} {
+		t.Run(language, func(t *testing.T) {
+			if !inFreshGalleryProcess(t) {
+				return
+			}
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components")
+			// Mount the gallery after the host has set the first window locale.
+			tt := ui.NewTester(func(c *ui.Context) {
+				if c.Locale() == language {
+					s.View(c)
+				}
+			}, 1280, 900)
+			tt.SetLocale(language)
+			if !tt.HasText(galleryText(language, "shellLibrary")) {
+				t.Fatalf("missing %s catalog", language)
+			}
+			for tag, slot := range catalogLocaleSlots() {
+				if built := slot.names.byIndex != nil; built != (tag == language) {
+					t.Fatalf("%s startup: %s labels built=%v", language, tag, built)
+				}
+			}
+		})
+	}
+}
+
+func TestCatalogConcurrentLocales(t *testing.T) {
+	if !inFreshGalleryProcess(t) {
+		return
+	}
+	start := make(chan struct{})
+	var readers sync.WaitGroup
+	for range 2 {
+		for _, language := range []string{"zh-Hans", "en", "en-GB", "unknown"} {
+			readers.Go(func() {
+				<-start
+				for _, entry := range catalogEntries {
+					if got := componentNames(language, entry); got != buildCatalogNames(language, entry) {
+						t.Errorf("%s: incorrect names for %s", language, entry.Code)
+						return
+					}
+					mod := entry.NavigationModule
+					if navigationText(language, mod) != navigationShortText(language, mod, navigationEnglishNames[mod]) {
+						t.Errorf("%s: incorrect module name for %s", language, entry.Code)
+						return
+					}
+				}
+			})
+		}
+	}
+	close(start)
+	readers.Wait()
+	if len(catalogLocaleSlots()) != len(galleryCatalog.Languages()) {
+		t.Fatal("locale lookup retained an undeclared language")
+	}
+}
+
+func TestCatalogSidebarBadgeUsesEntryOrder(t *testing.T) {
+	entry, _ := LookupCatalogCode("MenuBar-01")
+	for _, tc := range []struct {
+		position int
+		want     string
+	}{{-1, ""}, {0, ""}, {1, "01"}, {9, "09"}, {10, "10"}, {100, "100"}} {
+		entry.NavigationOrder = tc.position
+		if got := sidebarBadge(entry); got != tc.want {
+			t.Errorf("badge for position %d = %q, want %q", tc.position, got, tc.want)
+		}
+	}
+}
+
+func TestCatalogLookupCopiesAndSparsePageNames(t *testing.T) {
+	checkMiss := func(entry CatalogEntry, ok bool) {
+		t.Helper()
+		if ok || !reflect.ValueOf(entry).IsZero() {
+			t.Fatalf("missing locator returned %q, ok=%v", entry.Code, ok)
+		}
+	}
+	checkMiss(LookupCatalogCode("Unknown-01"))
+	checkMiss(LookupCatalogID("MENUBAR-BASIC"))
+	checkMiss(LookupCatalogPage(-1))
+	if code, references := catalogReferences("Unknown-01"); code != "" || len(references) != 0 {
+		t.Fatal("unregistered code produced catalog references")
+	}
+	entries := Catalog()
+	names := legacyPageNames()
+	if len(names) != entries[len(entries)-1].Index+1 {
+		t.Fatalf("unexpected sparse page limit %d", len(names))
+	}
+	for index, name := range names {
+		entry, ok := LookupCatalogPage(index)
+		if !ok {
+			checkMiss(entry, ok)
+		}
+		if name != entry.Name {
+			t.Fatalf("legacy name at %d = %q, want %q", index, name, entry.Name)
+		}
+	}
+	for i := range catalogSearch.numeric {
+		entry := &catalogSearch.numeric[i]
+		if catalogSearch.byPage[entry.Index] != entry || catalogSearch.byID[entry.ID] != entry ||
+			catalogSearch.byCode[strings.ToLower(entry.Code)] != entry {
+			t.Fatalf("inconsistent lookup targets for %s", entry.Code)
+		}
+		byPage, _ := LookupCatalogPage(entry.Index)
+		byID, _ := LookupCatalogID(entry.ID)
+		byCode, _ := LookupCatalogCode(strings.ToUpper(entry.Code))
+		if byPage.ID != entry.ID || byID.Code != entry.Code || byCode.ID != entry.ID {
+			t.Fatalf("lookup lost identity for %s", entry.Code)
+		}
+		byPage.Name, byID.Name, byCode.Name = "", "", ""
+		if entry.Name != entries[i].Name || entry.Name == "" {
+			t.Fatalf("lookup modified registered name for %s", entry.Code)
+		}
+	}
+}
 
 func TestCatalogIdentitiesAreUniqueAndResolvable(t *testing.T) {
 	codes := map[string]bool{}

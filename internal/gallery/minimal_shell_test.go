@@ -3,11 +3,81 @@ package gallery
 import (
 	"go/parser"
 	"go/token"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
+
+// Run alone with -benchtime=1x in a fresh process to measure a first lookup.
+func BenchmarkLookupAgentGuide(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, ok := lookupAgentGuide("expandable-text"); !ok {
+			b.Fatal("missing expandable-text guide")
+		}
+	}
+}
+
+func BenchmarkAgentGuideCopy(b *testing.B) {
+	entry, ok := LookupCatalogCode("ExpandableText-01")
+	if !ok {
+		b.Fatal("missing expandable text example")
+	}
+	formatAgentGuidePayload(entry)
+	b.ReportAllocs()
+	for b.Loop() {
+		formatAgentGuidePayload(entry)
+	}
+}
+
+func TestMinimalShellColdGuideLookup(t *testing.T) {
+	if !inFreshGalleryProcess(t) {
+		return
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	guide, ok := lookupAgentGuide("expandable-text")
+	runtime.ReadMemStats(&after)
+	if !ok || guide.Body == "" {
+		t.Fatal("missing expandable-text guide")
+	}
+	// Allow parser scratch while detecting a scan of the whole embedded library.
+	if n := after.TotalAlloc - before.TotalAlloc; n > 128<<10 {
+		t.Fatalf("first guide lookup allocated %d bytes", n)
+	}
+}
+
+func TestMinimalShellRegisteredAgentGuides(t *testing.T) {
+	for slug := range agentGuideFallbackPackages {
+		raw, err := embeddedAgentGuidesFS.ReadFile("agent_guides_gen/" + slug + ".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		meta, body, err := catalogref.ParseRegisteredGuide(slug, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		guide, ok := lookupAgentGuide(slug)
+		if !ok || guide.Slug != slug || !slices.Equal(guide.Packages, meta.Packages) ||
+			guide.Extended != meta.Extended || guide.Body != body {
+			t.Fatalf("lookup differs from embedded guide %q", slug)
+		}
+	}
+	for _, slug := range []string{"", "unauthored-sample", "Button", "button.md", "../button", "sub/button", `sub\button`} {
+		if _, ok := lookupAgentGuide(slug); ok {
+			t.Errorf("accepted guide key %q", slug)
+		}
+		payload := formatAgentGuidePayload(CatalogEntry{Code: "Synthetic-01", Guide: slug})
+		if !strings.HasSuffix(payload, "Guide not yet generated; use `mila-ui-mcp` for API details.") {
+			t.Errorf("missing fallback for guide key %q", slug)
+		}
+	}
+}
 
 func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 	catalog := Catalog()
@@ -222,6 +292,16 @@ func TestMinimalDetailShellLazyAgentGuideAndAccessibility(t *testing.T) {
 	if !tt.HasText("Key Contracts & Pitfalls") {
 		t.Fatal("expanded Agent Guide did not render Markdown content")
 	}
+	reader, markdown := d.agentGuideReader, d.agentGuideMarkdown
+	mustClick(t, tt, agentCollapseLabel)
+	if tt.HasText("Key Contracts & Pitfalls") {
+		t.Fatal("collapsed Agent Guide still rendered the reader")
+	}
+	mustClick(t, tt, agentExpandLabel)
+	if d.agentGuideReader != reader || unsafe.StringData(d.agentGuideMarkdown) != unsafe.StringData(markdown) ||
+		!tt.HasText("Key Contracts & Pitfalls") {
+		t.Fatal("reopening lost the retained reader or rebuilt its Markdown")
+	}
 
 	// Expanding Go row shows the Go snippet and source link inside the disclosure, with Expanded == true.
 	s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
@@ -280,12 +360,7 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 		})
 	}
 
-	// Verify every registered form has a real embedded L2 guide and spot-check representative payloads.
-	for _, entry := range Catalog() {
-		if _, found := lookupAgentGuide(entry.Guide); !found {
-			t.Fatalf("%s (%s): missing embedded guide for slug %q", entry.Code, entry.ID, entry.Guide)
-		}
-	}
+	// Spot-check the payload a reader copies for each kind of form.
 	for _, tc := range []struct {
 		code       string
 		wantSubstr string
@@ -306,10 +381,6 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 		if !strings.Contains(payload, tc.wantSubstr) {
 			t.Fatalf("%s Agent Guide payload missing %q:\n%s", tc.code, tc.wantSubstr, payload)
 		}
-	}
-	fallback := formatAgentGuidePayload(CatalogEntry{Code: "Synthetic-01", Guide: "unauthored-sample"})
-	if !strings.Contains(fallback, "Guide not yet generated; use `mila-ui-mcp` for API details.") {
-		t.Fatalf("fallback payload missing expected notice:\n%s", fallback)
 	}
 }
 

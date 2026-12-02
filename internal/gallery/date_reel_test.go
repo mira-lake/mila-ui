@@ -162,11 +162,15 @@ func TestDateReelUsageCacheAndIndependentSurfaces(t *testing.T) {
 		t.Fatal("missing DateReel-03 RolePopUpButton trigger")
 	}
 	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
-	if !s.DateReels.Forms[2].Field.Open {
+	d := s.DateReels.Forms[2]
+	if d == nil {
+		t.Fatal("DateReel-03 form did not mount")
+	}
+	if !d.Field.Open {
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
 	}
-	if !s.DateReels.Forms[2].Field.Open || s.DateReels.Modules[2].Field.Open || s.DateReels.Previews[2].Field.Open {
+	if !d.Field.Open || s.DateReels.Modules[2] != nil || s.DateReels.Previews[2] != nil {
 		t.Fatal("DateReelPicker instances shared across Form/Module/Preview surfaces")
 	}
 }

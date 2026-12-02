@@ -2,10 +2,7 @@ package gallery
 
 import (
 	"embed"
-	"io/fs"
-	"path"
 	"strings"
-	"sync"
 
 	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
@@ -24,41 +21,19 @@ type agentGuide struct {
 	Body     string
 }
 
-var agentGuideIndex = sync.OnceValue(func() map[string]agentGuide {
-	entries, err := fs.ReadDir(embeddedAgentGuidesFS, "agent_guides_gen")
-	if err != nil {
-		return nil
-	}
-	guides := make(map[string]agentGuide, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() || path.Ext(entry.Name()) != ".md" {
-			continue
-		}
-		raw, err := fs.ReadFile(embeddedAgentGuidesFS, "agent_guides_gen/"+entry.Name())
-		if err != nil {
-			continue
-		}
-		slug := strings.TrimSuffix(entry.Name(), ".md")
-		meta, body, err := catalogref.ParseRegisteredGuide(slug, raw)
-		if err != nil {
-			continue
-		}
-		guides[slug] = agentGuide{
-			Slug:     slug,
-			Packages: meta.Packages,
-			Extended: meta.Extended,
-			Body:     body,
-		}
-	}
-	return guides
-})
-
 func lookupAgentGuide(slug string) (agentGuide, bool) {
-	if slug == "" {
+	if _, ok := agentGuideFallbackPackages[slug]; !ok {
 		return agentGuide{}, false
 	}
-	g, ok := agentGuideIndex()[slug]
-	return g, ok
+	raw, err := embeddedAgentGuidesFS.ReadFile("agent_guides_gen/" + slug + ".md")
+	if err != nil {
+		return agentGuide{}, false
+	}
+	meta, body, err := catalogref.ParseRegisteredGuide(slug, raw)
+	if err != nil {
+		return agentGuide{}, false
+	}
+	return agentGuide{Slug: slug, Packages: meta.Packages, Extended: meta.Extended, Body: body}, true
 }
 
 func formatAgentGuidePackages(packages []string) string {

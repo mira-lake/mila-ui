@@ -90,6 +90,94 @@ func TestExpandableTextGalleryRoutesSettle(t *testing.T) {
 	}
 }
 
+func TestModuleExpandableTextFrameCadence(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/expandable-text")
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		s.View(c)
+	}, 1280, 900)
+	tt.Advance(time.Second)
+	for _, key := range []string{"etMore", "etLess"} {
+		mustClick(t, tt, galleryText(s.locale, key))
+		if s.ExpandableTexts.Modules[0].Expanded != (key == "etMore") {
+			t.Fatalf("%s did not toggle the first module example", key)
+		}
+		// Count scheduled builds after the input has been delivered.
+		start, peak := builds, 0
+		for range 48 {
+			if !tt.FramePending() {
+				break
+			}
+			before := builds
+			tt.Advance(time.Second / 60)
+			peak = max(peak, builds-before)
+		}
+		total, settled := builds-start, builds
+		tt.Advance(3 * time.Second)
+		t.Logf("%s: %d builds, peak %d, idle %d, pending %v", key, total, peak, builds-settled, tt.FramePending())
+		if total < 1 || total > 20 || peak > 2 || builds != settled || tt.FramePending() {
+			t.Errorf("%s exceeded the module disclosure frame budget", key)
+		}
+	}
+}
+
+func TestModuleExpandableTextReversalResizeAndContents(t *testing.T) {
+	const route = "#components/module/expandable-text"
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation(route)
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.Advance(time.Second)
+	d := s.activeContentsState()
+	collapsed := d.moduleSections[0].height
+	mustClick(t, tt, galleryText(s.locale, "etMore"))
+	tt.Advance(4 * time.Second / 60)
+	if !tt.FramePending() || d.moduleSections[0].height <= collapsed {
+		t.Fatal("expected an expanding module section before reversal")
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Advance(time.Second)
+	if s.ExpandableTexts.Modules[0].Expanded || d.moduleSections[0].height != collapsed || tt.FramePending() {
+		t.Fatal("reversed section did not settle at its original height")
+	}
+
+	mustClick(t, tt, galleryText(s.locale, "etMore"))
+	tt.SetSize(390, 600)
+	tt.Advance(time.Second)
+	if !s.ExpandableTexts.Modules[0].Expanded || d.Width > 390 || tt.FramePending() {
+		t.Fatal("expanded section did not settle at the narrower width")
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	jump := func(code string) {
+		t.Helper()
+		entry, _ := LookupCatalogCode(code)
+		mustClick(t, tt, galleryText(s.locale, "shellContents"))
+		section := sidebarBadge(entry) + " · " + sidebarLabel(s.locale, entry)
+		mustClick(t, tt, galleryText(s.locale, "browserContents01", map[string]any{"section": section}))
+		tt.Advance(time.Second)
+		heading, ok := tt.Find(displayName(s.locale, entry))
+		if !ok || heading.Y < 0 || heading.Y+heading.H > 600 || d.Pending != "" ||
+			d.Scroll.Y <= 0 || s.Browser.InfoOpen || s.BrowserLocation() != route {
+			t.Fatalf("jump to %s left heading=%v, pending=%q, scroll=%g", code, heading, d.Pending, d.Scroll.Y)
+		}
+	}
+	jump("ExpandableText-02")
+	if d.Active != expandableTextIDs[1] {
+		t.Fatalf("middle section jump left %q active", d.Active)
+	}
+	mustClick(t, tt, galleryText(s.locale, "etMore"))
+	tt.Advance(2 * time.Second / 60)
+	if !s.ExpandableTexts.Modules[1].Expanded || tt.FramePending() {
+		t.Fatal("reduced-motion disclosure did not settle after measuring the target")
+	}
+	jump("ExpandableText-03")
+}
+
 func TestExpandableTextFormsAndFullCopy(t *testing.T) {
 	for _, language := range []string{"en", "zh-Hans"} {
 		for index := 0; index < 3; index++ {

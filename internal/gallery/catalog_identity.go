@@ -143,9 +143,9 @@ var navigationEnglishNames = map[string]string{
 }
 
 type catalogNames struct {
-	title, sidebar, sidebarLabel, sidebarBadge, local, purpose, short string
-	id, code, english, rawPurpose, purposeKey, rawShort               string
-	legacy                                                            bool
+	title, sidebar, sidebarLabel, local, purpose, short string
+	id, code, english, rawPurpose, purposeKey, rawShort string
+	legacy                                              bool
 }
 
 func (n catalogNames) matches(entry CatalogEntry) bool {
@@ -165,19 +165,29 @@ type catalogLocaleNames struct {
 	navigation map[string]string
 }
 
-// Embedded translations/registrations are immutable. Retain only labels for
-// declared languages, with no query history, model pointers or build values.
-var catalogNameIndex = sync.OnceValue(func() map[string]catalogLocaleNames {
-	maxIndex := -1
-	for _, entry := range catalogEntries {
-		if entry.Index > maxIndex {
-			maxIndex = entry.Index
-		}
-	}
-	result := make(map[string]catalogLocaleNames)
+type catalogLocaleSlot struct {
+	once  sync.Once
+	names catalogLocaleNames
+}
+
+// The registry is read-only after publication. Each declared locale builds
+// its own labels on first use.
+var catalogLocaleSlots = sync.OnceValue(func() map[string]*catalogLocaleSlot {
+	slots := make(map[string]*catalogLocaleSlot)
 	for _, language := range galleryCatalog.Languages() {
+		slots[language] = &catalogLocaleSlot{}
+	}
+	return slots
+})
+
+func catalogNameIndex(language string) *catalogLocaleNames {
+	slot := catalogLocaleSlots()[language]
+	if slot == nil {
+		return nil
+	}
+	slot.once.Do(func() {
 		names := catalogLocaleNames{
-			byIndex:    make([]catalogNames, maxIndex+1),
+			byIndex:    make([]catalogNames, len(pageNames)),
 			entries:    make(map[string]catalogNames, len(catalogEntries)),
 			navigation: make(map[string]string, len(navigationEnglishNames)),
 		}
@@ -191,10 +201,10 @@ var catalogNameIndex = sync.OnceValue(func() map[string]catalogLocaleNames {
 		for id, english := range navigationEnglishNames {
 			names.navigation[id] = navigationShortText(language, id, english)
 		}
-		result[language] = names
-	}
-	return result
-})
+		slot.names = names
+	})
+	return &slot.names
+}
 
 func bilingualName(language, english, localized string) string {
 	if english == "" {
@@ -217,23 +227,18 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 	if leaf == "" {
 		leaf = title
 	}
-	badge := ""
-	if entry.NavigationOrder > 0 {
-		badge = fmtModulePosition(entry.NavigationOrder)
-	}
 	if entry.Legacy {
 		title = galleryText(language, "legacyName", map[string]any{"name": title})
 		leaf = galleryText(language, "legacyName", map[string]any{"name": leaf})
 	}
 	sidebar := leaf
-	if badge != "" {
+	if badge := sidebarBadge(entry); badge != "" {
 		sidebar = leaf + " · " + badge
 	}
 	return catalogNames{
 		title:        title,
 		sidebar:      sidebar,
 		sidebarLabel: leaf,
-		sidebarBadge: badge,
 		local:        local,
 		purpose:      purpose,
 		short:        short,
@@ -250,7 +255,7 @@ func componentNames(language string, entry CatalogEntry) catalogNames {
 	if language == "" {
 		language = galleryCatalog.Source()
 	}
-	if names, ok := catalogNameIndex()[language]; ok {
+	if names := catalogNameIndex(language); names != nil {
 		if entry.Index >= 0 && entry.Index < len(names.byIndex) && names.byIndex[entry.Index].matches(entry) {
 			return names.byIndex[entry.Index]
 		}
@@ -267,15 +272,14 @@ func sidebarLabel(language string, entry CatalogEntry) string {
 	return componentNames(language, entry).sidebarLabel
 }
 func sidebarBadge(entry CatalogEntry) string {
-	return componentNames("en", entry).sidebarBadge
+	return fmtModulePosition(entry.NavigationOrder)
 }
 
 // LookupCatalogCode resolves an exact component code independently of locale,
 // classification, display order or numeric page index.
 func LookupCatalogCode(code string) (CatalogEntry, bool) {
 	prepareCatalogNavigation()
-	entry, ok := catalogSearch.byCode[strings.ToLower(strings.TrimSpace(code))]
-	return entry, ok
+	return catalogEntryValue(catalogSearch.byCode[strings.ToLower(strings.TrimSpace(code))])
 }
 
 // Explicit locators accept current codes, entry slugs and numeric page indices.
@@ -296,7 +300,10 @@ func catalogLocator(value string) (CatalogEntry, bool) {
 
 func catalogReferences(query string) (string, []string) {
 	code := func(value string) string {
-		return catalogSearch.byCode[strings.ToLower(value)].Code
+		if entry := catalogSearch.byCode[strings.ToLower(value)]; entry != nil {
+			return entry.Code
+		}
+		return ""
 	}
 	route := func(value string) string {
 		entry, _ := catalogLocator(value)
@@ -315,8 +322,11 @@ func submittedCatalogEntry(query string) (CatalogEntry, bool) {
 }
 
 func fmtModulePosition(position int) string {
+	if position <= 0 {
+		return ""
+	}
 	if position < 10 {
-		return "0" + strconv.Itoa(position)
+		return [...]string{"", "01", "02", "03", "04", "05", "06", "07", "08", "09"}[position]
 	}
 	return strconv.Itoa(position)
 }

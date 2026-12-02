@@ -79,25 +79,29 @@ func catalogEntry(page int) CatalogEntry {
 // LookupCatalogPage resolves a registered numeric page index.
 func LookupCatalogPage(page int) (CatalogEntry, bool) {
 	prepareCatalogNavigation()
-	entry, ok := catalogSearch.byPage[page]
-	return entry, ok
+	return catalogEntryValue(catalogSearch.byPage[page])
 }
 
 // LookupCatalogID resolves stable component identity without depending on row order.
 func LookupCatalogID(id string) (CatalogEntry, bool) {
 	prepareCatalogNavigation()
-	entry, ok := catalogSearch.byID[id]
-	return entry, ok
+	return catalogEntryValue(catalogSearch.byID[id])
+}
+
+func catalogEntryValue(entry *CatalogEntry) (CatalogEntry, bool) {
+	if entry == nil {
+		return CatalogEntry{}, false
+	}
+	return *entry, true
 }
 
 func legacyPageNames() []string {
-	entries := Catalog()
 	limit := 0
-	for _, e := range entries {
+	for _, e := range catalogEntries {
 		limit = max(limit, e.Index+1)
 	}
 	names := make([]string, limit)
-	for _, e := range entries {
+	for _, e := range catalogEntries {
 		names[e.Index] = e.Name
 	}
 	return names
@@ -247,9 +251,9 @@ func buildFilteredCatalogSections(subsections []catalogSubsection, visibleKeys m
 
 var catalogSearch struct {
 	once                   sync.Once
-	numeric                []CatalogEntry
-	byPage                 map[int]CatalogEntry
-	byCode, byID           map[string]CatalogEntry
+	numeric                []CatalogEntry // Frozen in page order; the lookup maps point into this slice.
+	byPage                 map[int]*CatalogEntry
+	byCode, byID           map[string]*CatalogEntry
 	navigation             []CatalogEntry
 	byGroup                map[string][]CatalogEntry
 	byGroupSubsections     map[string][]catalogSubsection
@@ -292,10 +296,11 @@ var catalogDiscoveryAliases = map[string][]string{
 func prepareCatalogNavigation() {
 	catalogSearch.once.Do(func() {
 		catalogSearch.numeric = Catalog()
-		catalogSearch.byPage = make(map[int]CatalogEntry, len(catalogSearch.numeric))
-		catalogSearch.byCode = make(map[string]CatalogEntry, len(catalogSearch.numeric))
-		catalogSearch.byID = make(map[string]CatalogEntry, len(catalogSearch.numeric))
-		for _, entry := range catalogSearch.numeric {
+		catalogSearch.byPage = make(map[int]*CatalogEntry, len(catalogSearch.numeric))
+		catalogSearch.byCode = make(map[string]*CatalogEntry, len(catalogSearch.numeric))
+		catalogSearch.byID = make(map[string]*CatalogEntry, len(catalogSearch.numeric))
+		for i := range catalogSearch.numeric {
+			entry := &catalogSearch.numeric[i]
 			catalogSearch.byPage[entry.Index] = entry
 			catalogSearch.byCode[strings.ToLower(entry.Code)] = entry
 			catalogSearch.byID[entry.ID] = entry

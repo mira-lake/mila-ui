@@ -41,7 +41,17 @@ type dateReelDemo struct {
 	code                             exampleCodeCache[dateReelCodeKey]
 }
 
-type dateReelFamily struct{ Forms, Previews, Modules [4]dateReelDemo }
+type dateReelSlots [4]*dateReelDemo
+type dateReelFamily struct{ Forms, Previews, Modules dateReelSlots }
+
+func (slots *dateReelSlots) at(index int) *dateReelDemo {
+	if slots[index] == nil {
+		d := new(dateReelDemo)
+		d.init(index)
+		slots[index] = d
+	}
+	return slots[index]
+}
 
 func demoReelToday() time.Time {
 	return time.Date(2026, time.November, 12, 9, 0, 0, 0, time.FixedZone("UTC+08", 8*3600))
@@ -402,13 +412,11 @@ func (m *DateReelExample) View(c *ui.Context) {
 }
 
 func (s *State) dateReelSections(index int) documentDetail {
-	d := &s.DateReels.Forms[index]
+	slots := &s.DateReels.Forms
 	if s.Browser.ModuleStageOnly {
-		d = &s.DateReels.Modules[index]
+		slots = &s.DateReels.Modules
 	}
-	d.init(index)
-	code := ""
-	code = d.source(index, s.locale)
+	d := slots.at(index)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
@@ -448,7 +456,7 @@ func (s *State) dateReelSections(index int) documentDetail {
 				})
 			},
 		}},
-		Code: code,
+		Code: d.source(index, s.locale),
 	}
 }
 

@@ -34,7 +34,17 @@ type calendarDemo struct {
 	Disabled, ReadOnly, ShowToday bool
 	code                          exampleCodeCache[calendarCodeKey]
 }
-type calendarFamily struct{ Forms, Previews, Modules [14]calendarDemo }
+type calendarSlots [14]*calendarDemo
+type calendarFamily struct{ Forms, Previews, Modules calendarSlots }
+
+func (slots *calendarSlots) at(index int) *calendarDemo {
+	if slots[index] == nil {
+		d := new(calendarDemo)
+		d.init(index)
+		slots[index] = d
+	}
+	return slots[index]
+}
 
 func demoToday() time.Time {
 	return time.Date(2026, 11, 12, 0, 0, 0, 0, time.FixedZone("UTC+08", 8*3600))
@@ -141,10 +151,11 @@ func (d *calendarDemo) source(index int, language string) string {
 	})
 }
 func (s *State) calendarSections(index int) documentDetail {
-	d := &s.Calendars.Forms[index]
+	slots := &s.Calendars.Forms
 	if s.Browser.ModuleStageOnly {
-		d = &s.Calendars.Modules[index]
+		slots = &s.Calendars.Modules
 	}
+	d := slots.at(index)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",

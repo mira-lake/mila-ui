@@ -28,14 +28,18 @@ func TestCalendarGalleryForms(t *testing.T) {
 			if !tt.HasText(calendarCodes[i]) {
 				t.Fatal("missing", calendarCodes[i], width)
 			}
-			source := s.Calendars.Forms[i].source(i, "zh-Hans")
+			d := s.Calendars.Forms[i]
+			if d == nil {
+				t.Fatalf("%s at width %d did not mount", calendarCodes[i], width)
+			}
+			source := d.source(i, "zh-Hans")
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc example(){\n"+source+"\n}", 0); err != nil {
 				t.Fatal(i, err, source)
 			}
 			if !strings.Contains(source, "calendar.Calendar(") && !strings.Contains(source, "calendar.DatePicker(") && !strings.Contains(source, "calendar.DateRangePicker(") {
 				t.Fatal("missing public API")
 			}
-			if allocs := testing.AllocsPerRun(10, func() { s.Calendars.Forms[i].source(i, "zh-Hans") }); allocs != 0 {
+			if allocs := testing.AllocsPerRun(10, func() { d.source(i, "zh-Hans") }); allocs != 0 {
 				t.Fatal("source cache allocations", allocs)
 			}
 			s.Close()
@@ -66,7 +70,10 @@ func TestCalendarGalleryCurrentShortcutDefaultsAndSource(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
 			tt := ui.NewTester(s.View, 1280, 900)
-			d := &s.Calendars.Forms[i]
+			d := s.Calendars.Forms[i]
+			if d == nil {
+				t.Fatal("calendar form did not mount")
+			}
 			want := i < 8 || i >= 11
 			setting, ok := tt.AccessByRole(ui.RoleCheckBox, "当前日期入口")
 			if !ok || setting.Checked != want || d.ShowToday != want {

@@ -318,7 +318,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderUsageMeter(c, index, &s.UsageMeters.Previews[index]) }
 	}
 	if index := calendarIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderCalendarForm(c, index, &s.Calendars.Previews[index]) }
+		return func(s *State, c *ui.Context) { renderCalendarForm(c, index, s.Calendars.Previews.at(index)) }
 	}
 	if index := listIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) { renderInformationList(c, index, &s.Lists.Previews[index], true) }
@@ -332,7 +332,7 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		}
 	}
 	if index := dateReelIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { renderDateReelForm(c, index, &s.DateReels.Previews[index], true) }
+		return func(s *State, c *ui.Context) { renderDateReelForm(c, index, s.DateReels.Previews.at(index), true) }
 	}
 	if index := timerIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {

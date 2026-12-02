@@ -281,7 +281,7 @@ func (s *State) entryContent(entry CatalogEntry) (detail documentDetail, reading
 				})
 			},
 		}},
-		Code: browserUsage[entry.Topic],
+		Code: browserUsage()[entry.Topic],
 	}, nil, false
 }
 
@@ -748,7 +748,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	})
 	if heightsChanged || d.LastY != d.Scroll.Y || !stableLayout {
 		d.LastY, d.Width = d.Scroll.Y, width
-		c.After(0)
+		c.AnimationFrame()
 	}
 }
 

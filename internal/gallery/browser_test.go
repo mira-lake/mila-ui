@@ -110,7 +110,7 @@ func TestBrowserTaxonomyAndAssets(t *testing.T) {
 				t.Fatalf("duplicate %d", e.Index)
 			}
 			seen[e.Index] = true
-			if browserUsage[e.Topic] == "" {
+			if browserUsage()[e.Topic] == "" {
 				t.Fatalf("missing usage for %d: %s", e.Index, e.Topic)
 			}
 			if !liveBrowserPreview(e.Index) {

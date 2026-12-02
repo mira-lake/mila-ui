@@ -126,6 +126,72 @@ func TestNativeModuleOwnersAreLazyAndSeparate(t *testing.T) {
 	}
 }
 
+func TestBrowserDateExampleSlots(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	var calendars calendarFamily
+	var reels dateReelFamily
+	checkSlots := func() {
+		t.Helper()
+		if s.Calendars != calendars || s.DateReels != reels {
+			t.Fatal("unexpected date example allocated, replaced, or released")
+		}
+	}
+	checkSlots()
+	date, _ := LookupCatalogCode("DatePicker-01")
+	reel, _ := LookupCatalogCode("DateReel-03")
+	for _, e := range []CatalogEntry{date, reel} {
+		s.withModuleStage(e.Index, func() { e.sections(s) })
+	}
+	calendars.Modules[3], reels.Modules[2] = s.Calendars.Modules[3], s.DateReels.Modules[2]
+	if calendars.Modules[3] == nil || reels.Modules[2] == nil {
+		t.Fatal("module did not create its date examples")
+	}
+	checkSlots()
+
+	s.RestoreBrowserLocation("#components?q=" + date.Code)
+	tt := ui.NewTester(s.View, 1280, 900)
+	calendars.Previews[3] = s.Calendars.Previews[3]
+	if calendars.Previews[3] == nil || calendars.Previews[3] == calendars.Modules[3] {
+		t.Fatal("calendar preview needs its own state")
+	}
+	checkSlots()
+	visit := func(route string) {
+		s.RestoreBrowserLocation(route)
+		tt.Frame()
+	}
+	visit("#components?q=" + reel.Code)
+	reels.Previews[2] = s.DateReels.Previews[2]
+	if reels.Previews[2] == nil || reels.Previews[2] == reels.Modules[2] {
+		t.Fatal("date reel preview needs its own state")
+	}
+	checkSlots()
+
+	form := s.Calendars.Forms.at(3)
+	form.Field.Open = true
+	calendars.Forms[3] = form
+	visit("#components/" + date.Code)
+	if !form.Field.Open || form == calendars.Modules[3] || form == calendars.Previews[3] {
+		t.Fatal("calendar form lost its preset or shared state")
+	}
+	checkSlots()
+	other := s.DateReels.Forms.at(2)
+	other.MinuteStep = 20
+	reels.Forms[2] = other
+	visit("#components/" + reel.Code)
+	visit("#components/" + date.Code)
+	visit("#components/" + reel.Code)
+	if other.MinuteStep != 20 || other == reels.Modules[2] || other == reels.Previews[2] {
+		t.Fatal("date reel form lost its preset or shared state")
+	}
+	checkSlots()
+	s.Close()
+	s.Close()
+	calendars, reels = calendarFamily{}, dateReelFamily{}
+	checkSlots()
+}
+
 func TestAllModulesDetailRoundTrips(t *testing.T) {
 	for _, entry := range Catalog() {
 		if entry.Legacy || entry.NavigationGroup == "" || entry.NavigationModule == "" {
@@ -139,7 +205,7 @@ func TestAllModulesDetailRoundTrips(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + entry.Code)
 			if entry.Code == "DatePicker-01" {
-				s.Calendars.Forms[3].Field.Open = true
+				s.Calendars.Forms.at(3).Field.Open = true
 			}
 			tt := ui.NewTester(s.View, 1440, 1000)
 			s.RestoreBrowserLocation("#components/module/" + slug)

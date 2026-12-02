@@ -303,7 +303,7 @@ func navigationText(language, identity string) string {
 	if language == "" {
 		language = galleryCatalog.Source()
 	}
-	if names, ok := catalogNameIndex()[language]; ok {
+	if names := catalogNameIndex(language); names != nil {
 		if label, ok := names.navigation[identity]; ok {
 			return label
 		}
