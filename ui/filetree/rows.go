@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -32,13 +33,23 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 	if !o.HideGuides {
 		m.drawGuides(content, row, tok.Border, rtl)
 	}
+	current := m.current() == key
+	selected := !docked && ((!o.Multiple && current) || (o.Multiple && m.Chosen.Has(key)))
+	fill := ui.Transparent
+	if selected {
+		fill = c.Theme().Accent
+		if !c.WindowActive() {
+			fill = c.Theme().InactiveAccent
+		}
+	}
+	supporting := fileTreeSupportingInk(tok, fill)
 	content.Children(func() {
-		fileTreeDrawGlyph(c, v.iconPalette, n, m.Outline.Open.Has(key), fileTreeIconTint(o, n.Ignored), tok.Text.Muted)
+		fileTreeDrawGlyph(c, v.iconPalette, n, m.Outline.Open.Has(key), fileTreeIconTint(o, n.Ignored), supporting)
 		if m.Edit == key && m.editAction == FileTreeRename {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				v.nameEditor(c)
 				if docked {
-					ui.Text(c, key.Ref.Path).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
+					ui.Text(c, key.Ref.Path).FontSize(tok.Typography.Caption).TextColor(supporting).SingleLine().Ellipsis("…").FillWidth()
 					if missing {
 						ui.Text(c, fileTreeText(c, "Missing")).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text)
 					}
@@ -48,7 +59,7 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				color := tok.Text.Primary
 				if n.Ignored {
-					color = tok.Text.Muted
+					color = supporting
 				} else if n.Status != "" && n.StatusTone != FileTreeStatusNormal {
 					color = fileTreeTone(tok, n.StatusTone)
 				}
@@ -64,14 +75,14 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 				}
 				label.FontSize(tok.Typography.Body).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
 				if m.query != "" && !n.Directory {
-					ui.RichText(c, fileTreeSpans(pathcore.LiteralDir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").FillWidth()
+					ui.RichText(c, fileTreeSpans(pathcore.LiteralDir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(tok.Typography.Caption).TextColor(supporting).SingleLine().Ellipsis("…").FillWidth()
 				}
 				if n.Error != "" {
 					ui.Text(c, n.Error).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).FillWidth()
 				}
 			})
 		}
-		v.accessories(c, key, n)
+		v.accessories(c, key, n, supporting)
 		if o.Trailing != nil {
 			width := positiveSize(o.TrailingWidth, 76)
 			ui.Row(c.Key("host-trailing")).Width(width).MinWidth(0).Shrink(0).AlignItems(ui.Center).Justify(ui.End).
@@ -117,8 +128,6 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 		}
 	}
 	var ring ui.Color
-	current := m.current() == key
-	selected := (!o.Multiple && current) || (o.Multiple && m.Chosen.Has(key))
 	if current && m.Outline.List.Focused(c) && c.WindowActive() {
 		ring = tok.Focus.Ring
 	} else if selected && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
@@ -139,7 +148,15 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 	}
 }
 
-func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
+func fileTreeSupportingInk(tok theme.Tokens, fill ui.Color) ui.Color {
+	if fill.A == 0 {
+		return tok.Text.Muted
+	}
+	bg := theme.Composite(fill, tok.Surface.Canvas)
+	return paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
+}
+
+func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting ui.Color) {
 	o, tok := v.o, v.tok
 	retry := n.Directory && n.Error != "" && o.Read != nil
 	readState := n.Loading || retry || n.Directory && (!n.Loaded || n.Partial)
@@ -152,12 +169,12 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
 		}
 		if n.LinkTarget != "" {
 			slot(func() {
-				ui.Icon(c, icons.Link2()).Size(12, 12).TextColor(tok.Text.Muted).Tooltip(n.LinkTarget).Label(fileTreeText(c, "Link") + ": " + n.LinkTarget)
+				ui.Icon(c, icons.Link2()).Size(12, 12).TextColor(supporting).Tooltip(n.LinkTarget).Label(fileTreeText(c, "Link") + ": " + n.LinkTarget)
 			})
 		}
 		if n.Modified {
 			slot(func() {
-				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(tok.Text.Muted).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified"))
+				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(supporting).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified"))
 			})
 		}
 		if n.Directory && n.ContainsChanges {
@@ -169,7 +186,7 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode) {
 			slot(func() {
 				label := fileTreeText(c, "Loading")
 				if motion.Reduced(c, false) {
-					ui.Icon(c, icons.LoaderCircle()).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).
+					ui.Icon(c, icons.LoaderCircle()).Size(12, 12).Shrink(0).TextColor(supporting).
 						Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
 				} else {
 					ui.Spinner(c).Size(12, 12).Label(label)

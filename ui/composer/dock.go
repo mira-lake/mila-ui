@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -641,18 +642,21 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 		AlignItems(ui.Center).Gap(3).
 		Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.dockScopeOpen).
 		Border(1, tok.Border.Control).Background(tok.Action.Secondary).KeepFocus()
-	if btn.Hovered() || state.dockScopeOpen {
+	active := btn.Hovered() || state.dockScopeOpen
+	if active {
 		btn.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
 	}
 	oledControl(tok, btn, true, state.dockScopeOpen)
+	countInk := dockScopeInk(tok, palette.surface, tok.Action.InlineText, active)
+	muted := dockScopeInk(tok, palette.surface, tok.Text.Muted, active)
 	btn.Children(func() {
 		if includedCount < len(draftAtts) {
 			ui.Text(c, fmt.Sprintf("%d/%d", includedCount, len(draftAtts))).
-				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Action.InlineText).SingleLine()
+				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(countInk).SingleLine()
 		} else if scrollCollapsed {
 			ui.Icon(c, icons.Paperclip()).Size(10.5, 10.5).TextColor(tok.Text.Muted).AccessHidden(true)
 			ui.Text(c, fmt.Sprintf("%d", len(draftAtts))).
-				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(muted).SingleLine()
 		}
 		ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 	})
@@ -758,4 +762,13 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 		})
 	}
 	return btn
+}
+
+func dockScopeInk(tok theme.Tokens, host, preferred ui.Color, active bool) ui.Color {
+	if !active {
+		return preferred
+	}
+	bg := theme.Composite(neutralFace(tok, tok.Selection.SurfaceHover), theme.Composite(host, tok.Surface.Canvas))
+	// Leave room for rounding when the translucent face is rasterized.
+	return paintutil.FitInk(preferred, bg, theme.ContrastNormalText+0.20, tok.Selection.Text)
 }

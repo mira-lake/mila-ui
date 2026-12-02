@@ -143,7 +143,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	}
 	diff := tok.Diff
 	if o.Theme == nil && !app.Options.HighContrastDiff {
-		diff = theme.DiffTokensFor(tok.Surface.Canvas, tok.Mode, nil)
+		diff = theme.DiffTokensFor(syntax.Background, tok.Mode, nil)
 	} else if o.Theme == nil {
 		if outer := theme.AppearanceOf(c); outer != nil && outer.Theme.Dark == face.Dark {
 			diff = theme.DiffTokensFor(tok.Surface.Canvas, tok.Mode, outer.Editor)

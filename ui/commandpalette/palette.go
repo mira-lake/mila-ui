@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -208,12 +209,14 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 					AccessSelected(selected).TabStop(false).KeepFocus().Disabled(item.Disabled).
 					FillWidth().MinHeight(38).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(tok.Radius.Control).Border(1, ui.Transparent).
 					OnClick(func() { choose(item.ID) })
+				var fill ui.Color
+				pressed, hovered := row.Pressed(), row.Hovered()
 				if selected {
-					fill := tok.Selection.Surface
+					fill = tok.Selection.Surface
 					switch {
-					case row.Pressed():
+					case pressed:
 						fill = tok.Selection.SurfacePressed
-					case row.Hovered():
+					case hovered:
 						fill = tok.Selection.SurfaceHover
 					}
 					row.Background(fill).Border(1, tok.Selection.Border).TextColor(tok.Selection.Text)
@@ -227,14 +230,21 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 							p.Fill(ui.Rect{X: x, Y: r.Y + 7, W: 2, H: max(float32(4), r.H-14)}, tok.Selection.Mark, 0)
 						})
 					}
-				} else if row.Pressed() {
-					row.Background(tok.Surface.Pressed)
-				} else if row.Hovered() {
+				} else if pressed {
+					fill = tok.Surface.Pressed
+					row.Background(fill)
+				} else if hovered {
+					fill = tok.Surface.Hover
 					if tok.Mode == theme.AppearanceBlack {
-						row.Background(tok.Surface.Canvas).BorderColor(tok.Border.Subtle)
-					} else {
-						row.Background(tok.Surface.Hover)
+						fill = tok.Surface.Canvas
+						row.BorderColor(tok.Border.Subtle)
 					}
+					row.Background(fill)
+				}
+				active := selected || pressed || hovered
+				muted := tok.Text.Muted
+				if active {
+					muted = paletteRowSupportingInk(tok, fill)
 				}
 				if item.Disabled {
 					row.TextColor(tok.Disabled.Text)
@@ -243,7 +253,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 					editor.ActiveDescendant(row)
 				}
 				row.Children(func() {
-					color := tok.Text.Muted
+					color := muted
 					if item.IconColor != nil {
 						color = *item.IconColor
 					}
@@ -255,16 +265,16 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 						ui.Text(c, item.Label).SingleLine().FontSize(tok.Typography.Body)
 						if item.Detail != "" {
-							ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.4)
+							ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).TextColor(muted).LineHeight(1.4)
 						}
 					})
 					if item.Meta != "" {
-						ui.Text(c, item.Meta).SingleLine().MaxWidth(120).Shrink(1).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+						ui.Text(c, item.Meta).SingleLine().MaxWidth(120).Shrink(1).FontSize(tok.Typography.Caption).TextColor(muted)
 					}
 					if len(item.Shortcut) > 0 {
 						ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
 							for _, k := range item.Shortcut {
-								keycap(c, k)
+								shortcut.Kbd(c, k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: !active}).AccessHidden(true)
 							}
 						})
 					}
@@ -290,6 +300,12 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			}
 		})
 	})
+}
+
+func paletteRowSupportingInk(tok theme.Tokens, fill ui.Color) ui.Color {
+	host := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
+	backdrop := theme.Composite(fill, host)
+	return paintutil.FitInk(tok.Text.Muted, backdrop, theme.ContrastNormalText, tok.Selection.Text)
 }
 
 func keycap(c *ui.Context, label string) {

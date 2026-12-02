@@ -3,6 +3,7 @@ package codeblock
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -75,7 +76,8 @@ func applyHighContrastFace(face *ui.Theme) {
 
 func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	code := editor.DefaultTheme(face)
-	code.Background, code.LineNumber = face.Background, face.TextMuted
+	code.Background = face.Background
+
 	if p := syntaxPaletteFor(style, face.Dark); p != nil {
 		for kind, ink := range p.tokens {
 			if ink != (ui.Color{}) {
@@ -90,9 +92,21 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	} else if theme.ModeOf(face) == theme.AppearanceBlack {
 		code.ActiveLine = transparentEditorInk()
 	}
+	activeBg := theme.Composite(code.ActiveLine, code.Background)
+	// Keep a little headroom for highlighting and 8-bit compositing.
+	const syntaxContrast = theme.ContrastNormalText + 0.35
+	fit := func(ink ui.Color) ui.Color {
+		bg := code.Background
+		if theme.ContrastRatio(ink, activeBg) < theme.ContrastRatio(ink, bg) {
+			bg = activeBg
+		}
+		return paintutil.FitInk(ink, bg, syntaxContrast, face.Text)
+	}
+	code.LineNumber = fit(codeReadable(face.TextMuted, code.Background, face.Text))
+	code.Text = fit(code.Text)
 	for kind, token := range code.Tokens {
 		if token.Color.A != 0 {
-			code.Tokens[kind].Color = codeReadable(token.Color, code.Background, face.Text)
+			code.Tokens[kind].Color = fit(token.Color)
 		}
 	}
 	return code

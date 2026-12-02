@@ -401,7 +401,7 @@ func resolvePluckedColors(o Options, tok theme.Tokens, mark ui.Color) pluckedCol
 	}
 	if o.Accent.A != 0 {
 		tone := tok.ToneFromSeed(o.Accent)
-		c.hoverStroke = tone.Border
+		c.hoverStroke = paintutil.FitInk(tone.Border, tok.Surface.Canvas, theme.ContrastNonText, tone.Mark)
 		c.pressedStroke = tone.Mark
 	}
 	return c

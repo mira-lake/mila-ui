@@ -264,7 +264,7 @@ func renderDraftSlotPreview(
 					c.Key(fmt.Sprintf("draft-pv-slot-%d", slot.Index))
 					bg, border, numBg, numInk, textInk := tok.Surface.Subtle, tok.Border.Subtle, tok.Surface.Base, tok.Text.Muted, tok.Text.Secondary
 					if slot.Active {
-						bg, border, numBg, numInk, textInk = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark, actionText(tok), tok.Selection.Text
+						bg, border, numBg, numInk, textInk = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark, theme.ContrastPole(tok.Selection.Mark), tok.Selection.Text
 						if tok.Mode == theme.AppearanceBlack {
 							bg = tok.Surface.Canvas
 							numBg = tok.Surface.Canvas

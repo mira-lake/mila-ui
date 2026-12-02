@@ -147,8 +147,11 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 	if placeholder == "" {
 		placeholder = i18n.Text(c, "searchResultsSearch", nil)
 	}
+	tok := theme.TokensOf(c)
 	c.Key("search-header")
-	overlay.SearchRow(c, 32, 6).FillWidth().MinWidth(0).Padding(0, 8).Children(func() {
+	searchRow := overlay.SearchRow(c, 32, 6).FillWidth().MinWidth(0).Padding(0, 8)
+	overlay.ApplySearchRowFocus(tok, searchRow, tok.Radius.Control)
+	searchRow.Children(func() {
 		ui.Icon(c, icons.Search()).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
 		c.Key(query)
 		searchInput = ui.TextInputBase(c, query).Bind(st.input).AutoFocus().

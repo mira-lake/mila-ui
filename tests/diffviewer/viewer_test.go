@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"image"
 	"image/png"
 	"math"
@@ -513,44 +514,55 @@ func TestDiffViewerActiveHunkVisualHighlight(t *testing.T) {
 	}
 	oldText := b.String()
 	newText := strings.ReplaceAll(strings.ReplaceAll(oldText, "item04 = 4", "item04 = 40"), "item20 = 20", "item20 = 200")
-	for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
-		t.Run(fmt.Sprint(layout), func(t *testing.T) {
-			d := editor.DiffState{Old: editor.NewBuffer(oldText), New: editor.NewBuffer(newText), Layout: layout, ContextLines: 2}
-			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260})
-			}, 680, 420)
-			tt.SetLocale("en")
-			before := tt.Image()
-			if err := tt.Click("Next change"); err != nil {
-				t.Fatal(err)
-			}
-			if idx, inside := d.CurrentHunk(); !inside || idx != 0 {
-				t.Fatalf("expected active hunk 0, got %d (inside=%t)", idx, inside)
-			}
-			after := tt.Image()
-			hunkLine, ok := tt.AccessByRole(ui.RoleInsertion, "var item04 = 40")
-			if !ok {
-				t.Fatal("missing navigated hunk line")
-			}
-			oldSide, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
-			if !ok {
-				oldSide, ok = tt.AccessByRole(ui.RoleTextField, "New text")
-				if !ok {
-					t.Fatal("missing diff viewport")
+	for _, opts := range contrastAppearances() {
+		app := theme.NewAppearance(opts)
+		for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
+			t.Run(fmt.Sprintf("%s/%s/%v", opts.Mode, opts.LightPreset, layout), func(t *testing.T) {
+				d := editor.DiffState{Old: editor.NewBuffer(oldText), New: editor.NewBuffer(newText), Layout: layout, ContextLines: 2}
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, app)
+					diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260})
+				}, 680, 420)
+				tt.SetLocale("en")
+				before := tt.Image()
+				if err := tt.Click("Next change"); err != nil {
+					t.Fatal(err)
 				}
-			}
-			changed := 0
-			for y := int(hunkLine.Bounds.Y); y < int(hunkLine.Bounds.Y+hunkLine.Bounds.H); y++ {
-				for x := int(oldSide.Bounds.X); x < int(oldSide.Bounds.X)+6; x++ {
-					if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
-						changed++
+				if idx, inside := d.CurrentHunk(); !inside || idx != 0 {
+					t.Fatalf("expected active hunk 0, got %d (inside=%t)", idx, inside)
+				}
+				after := tt.Image()
+				hunkLine, ok := tt.AccessByRole(ui.RoleInsertion, "var item04 = 40")
+				if !ok {
+					t.Fatal("missing navigated hunk line")
+				}
+				oldSide, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
+				if !ok {
+					oldSide, ok = tt.AccessByRole(ui.RoleTextField, "New text")
+					if !ok {
+						t.Fatal("missing diff viewport")
 					}
 				}
-			}
-			if changed == 0 {
-				t.Fatal("navigating to active hunk did not paint a visible left-edge highlight in the diff pane")
-			}
-		})
+				changed := 0
+				for y := int(hunkLine.Bounds.Y); y < int(hunkLine.Bounds.Y+hunkLine.Bounds.H); y++ {
+					for x := int(oldSide.Bounds.X); x < int(oldSide.Bounds.X)+6; x++ {
+						if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+							changed++
+						}
+					}
+				}
+				if changed == 0 {
+					t.Fatal("navigating to active hunk did not paint a visible left-edge highlight in the diff pane")
+				}
+				r := hunkLine.Bounds
+				y := int(r.Y + r.H/2)
+				for x := int(r.X) + 8; x < int(r.X+r.W)-8; x++ {
+					if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+						t.Fatalf("hunk marker changed an interior pixel at (%d,%d)", x, y)
+					}
+				}
+			})
+		}
 	}
 }
 

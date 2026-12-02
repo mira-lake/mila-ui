@@ -132,8 +132,11 @@ func TestCodeBlockPresetTokenContrast(t *testing.T) {
 					for _, style := range codeblock.CodeStyles() {
 						t.Run(string(style), func(t *testing.T) {
 							face, code := resolveFace(&appearance, parent, style, colorMode, nil)
-							if face.Dark != dark || face.Background != code.Background || face.Text != code.Text || face.TextMuted != code.LineNumber {
+							if face.Dark != dark || face.Background != code.Background {
 								t.Fatal("native palette and local face disagree")
+							}
+							if ratio := themeui.ContrastRatio(code.LineNumber, code.Background); ratio < themeui.ContrastNormalText {
+								t.Errorf("resting gutter ink contrast = %.4f, want at least %.1f", ratio, themeui.ContrastNormalText)
 							}
 							wantFace := codeblock.ApplyFace(parent, style, dark)
 							if mode == themeui.AppearanceBlack && colorMode == codeblock.CodeColorDark && style == codeblock.CodeStyleMila {

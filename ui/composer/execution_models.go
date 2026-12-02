@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -97,7 +98,9 @@ func renderExecutionModels(c *ui.Context, state *ExecutionState, o ExecutionOpti
 func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOptions, placeholder string, submit func()) (step int, escape bool) {
 	tok := theme.TokensOf(c)
 	c.Key("exec-search-row")
-	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
+	searchRow := overlay.SearchRow(c, execModelHeaderHeight, 6).FillWidth().Padding(0, 8, 0, 10)
+	overlay.ApplySearchRowFocus(tok, searchRow, tok.Radius.Control)
+	searchRow.Children(func() {
 		ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		c.Key("exec-search-input")
 		inp := ui.TextInputBase(c, &state.Query).
@@ -110,7 +113,6 @@ func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOpti
 			FocusRing(false).
 			Disabled(o.Disabled).
 			Label(placeholder)
-		oledControl(tok, inp, false, false)
 		keys := overlay.TrackPreedit(inp)
 		if o.Disabled {
 			return
@@ -255,17 +257,20 @@ func renderExecutionModelList(
 				rowWrap.ScrollIntoView()
 				state.revealHighlight = false
 			}
+			var fill ui.Color
 			switch {
 			case !disabled && rowWrap.Pressed():
-				rowWrap.Background(tok.Surface.Pressed)
+				fill = tok.Surface.Pressed
 			case selected:
-				rowWrap.Background(tok.Selection.Surface)
-			case highlighted:
-				rowWrap.Background(tok.Surface.Hover)
-			case !disabled && rowWrap.Hovered():
-				rowWrap.Background(tok.Surface.Hover)
+				fill = tok.Selection.Surface
+			case highlighted || !disabled && rowWrap.Hovered():
+				fill = tok.Surface.Hover
 			}
+			rowWrap.Background(fill)
 			oledControl(tok, rowWrap, false, id == state.highlightID || rowWrap.FocusWithin())
+			bg := executionModelBackdrop(tok, fill)
+			metaInk := paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
+			iconInk := paintutil.FitInk(tok.Text.Secondary, bg, theme.ContrastNonText, tok.Selection.Text)
 			showFavDot := model.Favorite && !scope.favorites() && !disabled
 			ambiguous := rows.sources != nil && rows.sources[pos].ambiguous
 			sourceBadge := ""
@@ -333,7 +338,7 @@ func renderExecutionModelList(
 				row.Children(func() {
 					if model.Icon != nil {
 						c.Key("icon")
-						icColor := tok.Text.Secondary
+						icColor := iconInk
 						if disabled {
 							icColor = tok.Text.Muted
 						} else if selected {
@@ -356,7 +361,7 @@ func renderExecutionModelList(
 						}
 					})
 					if displayMeta != "" {
-						ui.Text(c, displayMeta).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
+						ui.Text(c, displayMeta).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(metaInk).SingleLine().Shrink(0).AccessHidden(true)
 					}
 				})
 
@@ -373,7 +378,7 @@ func renderExecutionModelList(
 						Cursor(ui.CursorPointer).KeepFocus().
 						Label(favLabel).Tooltip(favLabel).AccessSelected(model.Favorite)
 					starIcon := icons.Star()
-					starColor := tok.Text.Muted
+					starColor := metaInk
 					starActiveVisual := starBtn.Hovered() || starBtn.FocusVisible()
 					if model.Favorite {
 						starIcon = execFilledStarIcon()
@@ -408,4 +413,13 @@ func formatExecutionCompactMeta(meta string) string {
 		}
 	}
 	return s
+}
+
+func executionModelBackdrop(tok theme.Tokens, fill ui.Color) ui.Color {
+	if tok.Mode == theme.AppearanceBlack {
+		// oledControl paints a black face and uses the border for state.
+		return tok.Surface.Canvas
+	}
+	host := theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas)
+	return theme.Composite(fill, host)
 }
