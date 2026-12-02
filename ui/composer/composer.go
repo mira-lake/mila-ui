@@ -23,7 +23,14 @@ import (
 // more of the transition visible.
 var composerExpansionEase = ui.CubicBezier(1.0/3, 0, 2.0/3, 1)
 
+// A private control can share a parent with host-provided slots.
+type composerControlKey struct {
+	owner *State
+	name  string
+}
+
 type composerLayoutState struct {
+	owner     *State
 	narrow    bool
 	narrowSet bool
 	extent    float32
@@ -120,6 +127,13 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 
 	layout := ui.Local(root, "composer-layout", func() composerLayoutState { return composerLayoutState{} })
+	if layout.owner != state {
+		if layout.owner != nil && !o.Disabled && c.WindowActive() && root.FocusWithin() && layout.owner.editorHandle.Focused(c) {
+			state.pendingFocusEditor = true
+		}
+		layout.owner = state
+		layout.extent = 0
+	}
 	width := root.Bounds().W
 	if width <= 0 {
 		if o.MaxWidth > 0 {
@@ -201,7 +215,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 				renderAttachmentErrorRow(c, state, files, o, tok)
 
-				c.Key("editor-region")
+				c.Key(&state.editorHandle)
 				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start)
 				regionHovered := region.Hovered()
 				target := float32(0)
@@ -399,6 +413,7 @@ func onUnmarkedTextKey(editor ui.Element, preedit *overlay.PreeditTracker, handl
 
 func handleTextKey(
 	k ui.TextKey,
+	repeatedEscape bool,
 	now time.Time,
 	state *State,
 	o Options,
@@ -448,6 +463,9 @@ func handleTextKey(
 		}
 		if status == StatusStreaming && !o.Disabled && o.OnStop != nil &&
 			o.EscapeStop != EscapeStopOff && strings.TrimSpace(liveCanonicalKeyText(k, state)) == "" {
+			if repeatedEscape {
+				return true
+			}
 			switch o.EscapeStop {
 			case EscapeStopSingle:
 				state.lastEscapeStopAt = time.Time{}
@@ -466,6 +484,10 @@ func handleTextKey(
 		return false
 	}
 
+	return handleSubmitKey(k, state, o, submitText) || handleDraftBoxKey(k, now, state, o)
+}
+
+func handleSubmitKey(k ui.TextKey, state *State, o Options, submitText func(string, *SendMode) bool) bool {
 	override, opposite := oppositeSendModeShortcut(k, state, o)
 	var sendMode *SendMode
 	if opposite && !state.HasActiveCheckout() {
@@ -474,13 +496,9 @@ func handleTextKey(
 	if sendMode != nil || isSubmitKey(k, o.SubmitShortcut) {
 		current := liveCanonicalKeyText(k, state)
 		state.clearDraftPreviewImmediate()
-		if submitText(current, sendMode) && state.Text != current {
+		if submitText(current, sendMode) {
 			commitCanonicalKeyText(k, state, o)
 		}
-		return true
-	}
-
-	if handleDraftBoxKey(k, now, state, o) {
 		return true
 	}
 
@@ -501,13 +519,19 @@ func isSubmitKey(k ui.TextKey, shortcut SubmitShortcut) bool {
 	}
 }
 
+// submitComposerText reports whether the live native editor needs the resulting draft.
 func submitComposerText(state *State, o Options, status Status, files *dropzone.State, text string, explicitMode *SendMode) bool {
 	if o.Disabled || o.ReadOnly {
 		return false
 	}
-	if state.HasActiveCheckout() {
-		state.Text = text
-		state.reconcileRefsWithCaret(-1)
+	checkout := state.HasActiveCheckout()
+	if !checkout && (status == StatusSubmitting || o.OnSubmit == nil || composerAttachmentsPreparing(o, files)) {
+		return false
+	}
+	if !state.syncActionDraft(text, files) {
+		return true
+	}
+	if checkout {
 		if state.CommitCheckout() {
 			if o.Orchestration.OnChange != nil {
 				o.Orchestration.OnChange()
@@ -516,17 +540,10 @@ func submitComposerText(state *State, o Options, status Status, files *dropzone.
 		}
 		return false
 	}
-	if status == StatusSubmitting || o.OnSubmit == nil {
-		return false
-	}
-	if composerAttachmentsPreparing(o, files) {
-		return false
-	}
 	if state.draftEmpty(text, o.HasAttachments, files) {
 		return false
 	}
-	state.Text = text
-	state.reconcileRefsWithCaret(-1)
+	revision := state.draftRevision
 	var fileSummaries []dropzone.ItemSummary
 	var readData func(string) ([]byte, bool)
 	if o.Attachments.Enabled && files != nil {
@@ -558,7 +575,7 @@ func submitComposerText(state *State, o Options, status Status, files *dropzone.
 			o.OnExpandedChange(false)
 		}
 	}
-	return true
+	return state.Text != text || state.draftRevision != revision
 }
 
 func styleComposerCard(card ui.Element, tok theme.Tokens, palette composerPalette, planMode, focused, disabled bool) {

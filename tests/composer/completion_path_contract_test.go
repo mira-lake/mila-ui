@@ -348,3 +348,49 @@ func TestComposerPathIconTint(t *testing.T) {
 		t.Fatal("highlight did not change the folder glyph")
 	}
 }
+
+func TestDirectoryOrderKeepsEqualFoldedLabelsAndQueryOrder(t *testing.T) {
+	items := []composer.CompletionItem{
+		pathCompletionItem("dup", "Ärger", "src/first", "file"),
+		pathCompletionItem("z", "Zulu", "src/last", "file"),
+		pathCompletionItem("dup", "ärger", "src/second", "file"),
+		pathCompletionItem("folder", "Zoo/", "src/Zoo/", "folder"),
+		pathCompletionItem("dup", "ÄRGER", "src/top", "file"),
+	}
+	items[4].RecentRank = 1
+	for _, tc := range []struct {
+		name    string
+		want    []int
+		dynamic bool
+	}{
+		{name: "static", want: []int{3, 1, 4, 0, 2}},
+		{name: "query", want: []int{0, 1, 2, 3, 4}, dynamic: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.Completion.Items = items
+			if tc.dynamic {
+				f.opts.Completion.Query = func(composer.TriggerKind, string) []composer.CompletionItem { return items }
+			}
+			var selected string
+			f.opts.Completion.OnSelect = func(ref composer.Reference) { selected = ref.FullToken }
+			f.Frame()
+			click(t, f.Tester, "Message composer")
+			f.Type("@src/")
+			for i, idx := range tc.want {
+				if i > 0 {
+					f.Key(0, ui.KeyDown)
+				}
+				row, ok := f.AccessByRole(ui.RoleButton, items[idx].Label)
+				if !ok || !row.Checked {
+					t.Fatalf("row %d: want selected %q, got %+v", i, items[idx].Label, row)
+				}
+			}
+			last := items[tc.want[len(tc.want)-1]]
+			f.Key(0, ui.KeyEnter)
+			if selected != "@"+last.ShortToken {
+				t.Fatalf("selected full token %q, want @%s", selected, last.ShortToken)
+			}
+		})
+	}
+}

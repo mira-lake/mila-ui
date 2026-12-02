@@ -208,7 +208,10 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	if target.Kind != composercore.TurnBlockMessage || target.IsSystemManaged() {
 		return false
 	}
-	current, fileStash := s.captureDraftSnapshot(firstCheckout)
+	current, fileStash, ok := s.captureDraftSnapshot(firstCheckout)
+	if !ok {
+		return false
+	}
 	block, ok := s.orchestration.BeginCheckout(blockID, current)
 	if !ok {
 		if fileStash.stashID != 0 && fileStash.files != nil {
@@ -238,7 +241,10 @@ func (s *State) CommitCheckout() bool {
 		(s.draftFiles() != nil && s.draftFiles().PendingAsync()) {
 		return false
 	}
-	edited, _ := s.captureDraftSnapshot(false)
+	edited, _, ok := s.captureDraftSnapshot(false)
+	if !ok {
+		return false
+	}
 	restored, ok := s.orchestration.CommitCheckout(edited)
 	if !ok {
 		return false

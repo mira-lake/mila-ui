@@ -282,7 +282,10 @@ func (s *State) SelectDraftSlot(index int) bool {
 	}
 
 	cur := s.draftBox.active
-	snap, fileStash := s.captureDraftSnapshot(true)
+	snap, fileStash, ok := s.captureDraftSnapshot(true)
+	if !ok {
+		return false
+	}
 	s.draftBox.slots[cur] = snap
 	s.draftBox.fileStashes[cur].discard()
 	s.draftBox.fileStashes[cur] = fileStash
@@ -291,7 +294,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 	s.pendingTextAnchors = nil
 	s.pendingFileAnchors = nil
 
-	next := s.draftBox.slots[index].Clone()
+	next := s.draftBox.slots[index]
 	nextFileStash := s.draftBox.fileStashes[index]
 	nextPendingTexts := s.draftBox.pendingTexts[index]
 	nextPendingFiles := s.draftBox.pendingFiles[index]
@@ -301,6 +304,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 	s.draftBox.pendingFiles[index] = nil
 
 	s.draftBox.active = index
+	s.draftBox.editorEpoch++
 	s.applyDraftSnapshotWithStash(next, nextFileStash)
 	s.pendingTextAnchors = nextPendingTexts
 	s.pendingFileAnchors = nextPendingFiles
@@ -438,9 +442,9 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) boo
 	}
 
 	// Preserve any same-frame edits in the native editor before snapshotting.
-	if live := liveCanonicalKeyText(k, state); live != state.Text {
-		state.Text = live
-		state.reconcileRefsWithCaret(-1)
+	if !state.syncActionDraft(liveCanonicalKeyText(k, state), state.draftFiles()) {
+		commitCanonicalKeyText(k, state, o)
+		return true
 	}
 	if !state.StepDraftSlot(delta, slots) {
 		return false
@@ -455,6 +459,8 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) boo
 	if o.DraftBox.OnSlotChange != nil {
 		o.DraftBox.OnSlotChange(state.draftBox.active)
 	}
+	// Publish the incoming draft after the host has had a chance to edit it.
+	commitCanonicalKeyText(k, state, o)
 	return true
 }
 

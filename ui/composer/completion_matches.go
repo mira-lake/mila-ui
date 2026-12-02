@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"sort"
@@ -335,17 +336,8 @@ func evaluateCompletionMatches(
 				selectedVariant: selectedVariant,
 			})
 		}
-		if browsingDir {
-			sort.SliceStable(out, func(i, j int) bool {
-				a, b := out[i].item, out[j].item
-				if aFolder, bFolder := isFolderMention(trig.Kind, a), isFolderMention(trig.Kind, b); aFolder != bFolder {
-					return aFolder
-				}
-				if byLabel := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); byLabel != 0 {
-					return byLabel < 0
-				}
-				return a.RecentRank > b.RecentRank
-			})
+		if browsingDir && len(out) > 1 {
+			sortDirectoryMatches(out, trig.Kind)
 		}
 		return out
 	}
@@ -382,6 +374,45 @@ func evaluateCompletionMatches(
 		})
 	}
 	return out
+}
+
+func sortDirectoryMatches(matches []completionMatch, kind composercore.TriggerKind) {
+	type sortKey struct {
+		index, recentRank int
+		folder            bool
+		label             string
+	}
+	keys := make([]sortKey, len(matches))
+	for i := range matches {
+		item := &matches[i].item
+		keys[i] = sortKey{index: i, recentRank: item.RecentRank, folder: isFolderMention(kind, *item), label: strings.ToLower(item.Label)}
+	}
+	slices.SortFunc(keys, func(a, b sortKey) int {
+		if a.folder != b.folder {
+			if a.folder {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(strings.Compare(a.label, b.label), cmp.Compare(b.recentRank, a.recentRank), cmp.Compare(a.index, b.index))
+	})
+	// Each index names the source for its destination. Move each cycle once,
+	// marking filled positions in the key slice to avoid a second match buffer.
+	for i := range keys {
+		if keys[i].index == i {
+			continue
+		}
+		saved := matches[i]
+		j := i
+		for keys[j].index != i {
+			source := keys[j].index
+			matches[j] = matches[source]
+			keys[j].index = j
+			j = source
+		}
+		matches[j] = saved
+		keys[j].index = j
+	}
 }
 
 func isFolderMention(kind composercore.TriggerKind, item CompletionItem) bool {

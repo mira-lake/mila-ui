@@ -216,7 +216,11 @@ func hasItemsForTrigger(opts CompletionOptions, kind TriggerKind) bool {
 }
 
 func resolveCompletionSession(state *State, o Options, selStart, selEnd int, composing, editorFocused bool) completionSession {
-	if state == nil || o.Disabled || o.ReadOnly || (composing && !state.completionOpen) || !editorFocused || !completionConfigured(o.Completion) {
+	configured := completionConfigured(o.Completion)
+	if !configured && state != nil && state.rankCache.sourceValid {
+		state.rankCache.clear()
+	}
+	if state == nil || o.Disabled || o.ReadOnly || (composing && !state.completionOpen) || !editorFocused || !configured {
 		if state != nil {
 			if state.chooserKind != "" && (state.completionWasOpen || o.Disabled || o.ReadOnly) {
 				state.resetCompletionPopup()

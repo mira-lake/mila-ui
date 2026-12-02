@@ -42,7 +42,7 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, tok theme.Toke
 	saveText := checkoutCommitLabel(c, o.SubmitShortcut, narrow)
 	saveFullTip := checkoutCommitLabel(c, o.SubmitShortcut, false)
 
-	c.Key("orch-checkout-banner")
+	c.Key(composerControlKey{state, "orch-checkout-banner"})
 	banner := ui.Row(c).FillWidth().MinWidth(0).Height(26).Padding(0, 8).Radius(tok.Radius.Control).Gap(6).
 		Background(tok.Selection.Surface).Border(1, tok.Selection.Border).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween)

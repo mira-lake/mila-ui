@@ -932,7 +932,7 @@ func TestQueuePointerOwnsPreviewWithKeyboardFocusElsewhere(t *testing.T) {
 }
 
 func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
-	for _, mode := range []string{"queue disabled", "hidden route", "window hidden", "disabled ancestor"} {
+	for _, mode := range []string{"queue disabled", "filtered queue disabled", "hidden route", "window hidden", "disabled ancestor"} {
 		t.Run(mode, func(t *testing.T) {
 			state := composer.NewState()
 			state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
@@ -941,8 +941,11 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 				ui.Column(c).Hidden(unavailable && mode == "hidden route").
 					Disabled(unavailable && mode == "disabled ancestor").Children(func() {
 					composer.Composer(c, state, composer.Options{
-						TopTray:       func(c *ui.Context) { ui.Text(c, "Top tray") },
-						Orchestration: composer.OrchestrationOptions{Enabled: !(unavailable && mode == "queue disabled")},
+						TopTray: func(c *ui.Context) { ui.Text(c, "Top tray") },
+						Orchestration: composer.OrchestrationOptions{
+							Enabled:        !(unavailable && (mode == "queue disabled" || mode == "filtered queue disabled")),
+							HideBatchCards: mode == "filtered queue disabled",
+						},
 					})
 				})
 			}, 760, 480)

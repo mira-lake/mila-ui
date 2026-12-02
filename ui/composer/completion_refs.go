@@ -230,7 +230,7 @@ func handleAtomicRefDeleteKey(
 		removeTrackedReferenceAt(state, idx)
 		shrinkShortRefsIfNeeded(state, o, state.pendingSelStart, state.pendingSelEnd)
 		if dropped := collectDroppedAttachmentRefs(before, state.refs); len(dropped) > 0 {
-			removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
+			removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped)
 		}
 		state.dismissDraftPreview()
 		commitCanonicalKeyText(k, state, o)

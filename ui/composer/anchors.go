@@ -411,19 +411,27 @@ func syncInlineAttachmentAnchors(
 	}
 }
 
+// syncActionDraft reconciles the live edit before sampling references or attachments.
+// A synchronous removal callback can replace the draft and take over the action.
+func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
+	s.Text = text
+	return text == s.lastText || reconcileTextAndPruneDroppedAnchors(s, files, s.onAttachmentsChange, -1)
+}
+
 func reconcileTextAndPruneDroppedAnchors(
 	state *State,
 	files *dropzone.State,
-	o Options,
+	onChange func(),
 	caret int,
-) {
+) bool {
 	if state == nil {
-		return
+		return false
 	}
 	prevText := state.lastText
 	var beforeRefs []composercore.TrackedRef
 	if state.Text != prevText && len(state.refs) > 0 {
-		beforeRefs = composercore.CloneTrackedRefs(state.refs)
+		// Reconciliation builds a new slice. Only archived refs need a copy.
+		beforeRefs = state.refs
 	}
 	hasAttachments := false
 	for _, ref := range state.refs {
@@ -441,9 +449,10 @@ func reconcileTextAndPruneDroppedAnchors(
 	}
 	if hasAttachments && len(beforeRefs) > 0 {
 		if dropped := collectDroppedAttachmentRefs(beforeRefs, state.refs); len(dropped) > 0 {
-			removeBackingAttachmentsForDroppedAnchors(state, files, o, dropped)
+			return removeBackingAttachmentsForDroppedAnchors(state, files, onChange, dropped)
 		}
 	}
+	return true
 }
 
 func reconcileAttachmentAnchorsFromRefs(state *State) {
@@ -521,14 +530,40 @@ func collectDroppedAttachmentRefs(before, after []composercore.TrackedRef) []com
 	if len(before) == 0 {
 		return nil
 	}
+	if len(before) == len(after) {
+		same := true
+		for i := range before {
+			if before[i].Trigger != after[i].Trigger || before[i].ID != after[i].ID {
+				same = false
+				break
+			}
+		}
+		if same {
+			return nil
+		}
+	}
+	var surviving map[string]bool
+	if len(before) > 16 && len(after) > 16 {
+		surviving = make(map[string]bool, len(after))
+		for i := range after {
+			if after[i].Trigger == composercore.TriggerAttachment {
+				surviving[after[i].ID] = true
+			}
+		}
+	}
 	var dropped []composercore.TrackedRef
 	for _, ref := range before {
 		if ref.Trigger != composercore.TriggerAttachment || ref.ID == "" {
 			continue
 		}
-		if !hasAttachmentAnchorForID(after, ref.ID) {
-			dropped = append(dropped, ref)
+		if surviving != nil {
+			if surviving[ref.ID] {
+				continue
+			}
+		} else if hasAttachmentAnchorForID(after, ref.ID) {
+			continue
 		}
+		dropped = append(dropped, ref)
 	}
 	return dropped
 }
@@ -536,13 +571,18 @@ func collectDroppedAttachmentRefs(before, after []composercore.TrackedRef) []com
 func removeBackingAttachmentsForDroppedAnchors(
 	state *State,
 	files *dropzone.State,
-	o Options,
+	onChange func(),
 	dropped []composercore.TrackedRef,
-) {
+) bool {
 	if state == nil || len(dropped) == 0 {
-		return
+		return true
 	}
-	changed := false
+	text, revision, fileEpoch := state.Text, state.draftRevision, files.Epoch()
+	stillCurrent := func() bool {
+		return state.Text == text && state.draftRevision == revision && files.Epoch() == fileEpoch
+	}
+	pasteChanged, fileChanged := false, false
+	var fileIDs []string
 	seen := make(map[string]struct{}, len(dropped))
 	for _, ref := range dropped {
 		if _, dup := seen[ref.ID]; dup {
@@ -550,23 +590,29 @@ func removeBackingAttachmentsForDroppedAnchors(
 		}
 		seen[ref.ID] = struct{}{}
 		delete(state.attachmentAnchors, ref.ID)
-		if ref.Category == "paste" {
-			if state.RemovePastedSnippet(ref.ID) {
-				changed = true
-			}
-			continue
-		}
-		if files != nil {
-			if state.viewerFiles == files && state.viewerRequest.Origin.Item == ref.ID {
-				state.invalidateAttachmentViewer()
-			}
-			if files.Remove(ref.ID) {
-				delete(state.knownFileIDs, ref.ID)
-				changed = true
-			}
+		if ref.Category != "paste" {
+			fileIDs = append(fileIDs, ref.ID)
+		} else if state.RemovePastedSnippet(ref.ID) {
+			pasteChanged = true
 		}
 	}
-	if changed && o.Attachments.OnAttachmentsChange != nil {
-		o.Attachments.OnAttachmentsChange()
+	// Remove snippets before files so synchronous file observers see the updated draft.
+	for _, id := range fileIDs {
+		if state.viewerFiles == files && state.viewerRequest.Origin.Item == id {
+			state.invalidateAttachmentViewer()
+		}
+		if files.Remove(id) {
+			if !stillCurrent() {
+				return false
+			}
+			delete(state.knownFileIDs, id)
+			fileChanged = true
+		}
 	}
+	// A successful file removal has already notified the attachment observer.
+	if pasteChanged && !fileChanged && onChange != nil {
+		onChange()
+		return stillCurrent()
+	}
+	return true
 }

@@ -3,6 +3,7 @@ package composer
 import (
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -43,28 +44,39 @@ func buildPastedSnippet(id, text string) PastedSnippet {
 }
 
 func pastedSnippetPreview(normText string) string {
-	first := ""
-	for line := range strings.SplitSeq(normText, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed != "" {
-			first = strings.Join(strings.Fields(trimmed), " ")
+	var out [pastedPreviewMaxRunes * utf8.UTFMax]byte
+	size, count, lastRune := 0, 0, 0
+	space := false
+	for i := 0; i < len(normText); {
+		r, w := utf8.DecodeRuneInString(normText[i:])
+		if r == '\n' && count > 0 {
 			break
 		}
-	}
-	if first == "" {
-		return ""
-	}
-	if utf8.RuneCountInString(first) <= pastedPreviewMaxRunes {
-		return first
-	}
-	count := 0
-	for i := range first {
-		if count == pastedPreviewMaxRunes-1 {
-			return first[:i] + "…"
+		if unicode.IsSpace(r) {
+			space = count > 0
+			i += w
+			continue
 		}
+		// The next word proves that the folded line exceeds the preview.
+		if count == pastedPreviewMaxRunes || (space && count == pastedPreviewMaxRunes-1) {
+			if count == pastedPreviewMaxRunes {
+				size = lastRune
+			}
+			size += copy(out[size:], "…")
+			break
+		}
+		if space {
+			out[size] = ' '
+			size++
+			count++
+			space = false
+		}
+		lastRune = size
+		size += copy(out[size:], normText[i:i+w])
 		count++
+		i += w
 	}
-	return first
+	return string(out[:size])
 }
 
 func shouldCollapseLongPaste(text string, opts AttachmentOptions) bool {

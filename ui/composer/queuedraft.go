@@ -116,8 +116,10 @@ func (s *State) draftFiles() *dropzone.State {
 	return s.internalFiles
 }
 
-func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash) {
-	s.reconcileRefsWithCaret(-1)
+func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash, bool) {
+	if !s.syncActionDraft(s.Text, s.draftFiles()) {
+		return composercore.DraftSnapshot{}, draftFileStash{}, false
+	}
 	var attachments []QueuedAttachment
 	var excluded []string
 	if stash {
@@ -148,7 +150,7 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 	return composercore.DraftSnapshot{
 		Text: s.Text, References: composercore.CloneTrackedRefs(s.refs),
 		Attachments: toCoreAttachments(attachments), ExcludedAttachmentIDs: excluded,
-	}, fileStash
+	}, fileStash, true
 }
 
 func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
@@ -158,6 +160,9 @@ func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
 func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {
 	refs := composercore.ValidateRefs(snap.Text, snap.References)
 	s.replaceDraft(snap.Text, refs)
+	for id := range s.attachmentAnchors {
+		s.observeAttachmentID(id)
+	}
 	s.knownFileIDs = nil
 	s.knownFilesSynced = false
 	s.draftAttachments = nil
@@ -166,6 +171,7 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 	activeFiles := s.draftFiles()
 	var files []dropzone.Item
 	for _, a := range fromCoreAttachments(snap.Attachments) {
+		s.observeAttachmentID(a.ID)
 		switch item := a.content.(type) {
 		case *dropzone.Item:
 			if activeFiles != nil {

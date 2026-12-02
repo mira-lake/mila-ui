@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -163,6 +162,7 @@ type DockOptions struct {
 }
 
 type editorState struct {
+	draftRevision        uint64 // Advances on draft replacement, including same-text replacements.
 	editorHandle         ui.Handle
 	editorLines          ui.TextLines
 	editorScroll         ui.ScrollState
@@ -220,6 +220,7 @@ type completionState struct {
 }
 
 type attachmentState struct {
+	onAttachmentsChange func()
 	pastedSnippets      []PastedSnippet
 	nextSnippetID       uint64
 	expandedSnippetID   string
@@ -356,6 +357,8 @@ func (s *State) retireMount() {
 	}
 	s.activeFiles = nil
 	s.mountedFiles = nil
+	s.onAttachmentsChange = nil
+	s.editorLines = ui.TextLines{}
 	s.retireTransientUI()
 }
 
@@ -399,6 +402,7 @@ func (s *State) Close() {
 		return
 	}
 	s.retireMount()
+	s.draftRevision++
 	s.discardAllFileStashes()
 	if s.internalFiles != nil {
 		s.internalFiles.Close()
@@ -412,6 +416,9 @@ func (s *State) Close() {
 	s.attachmentAnchors = nil
 	s.editorText = ""
 	s.lastEditorText = ""
+	s.lastText = ""
+	s.lastVariants = nil
+	s.queryCatalog = queryCatalog{}
 	s.pillProj = composercore.PillProjection{}
 	s.pillProjKey = pillProjCacheKey{}
 	s.pillProjValid = false
@@ -506,8 +513,8 @@ func (s *State) AddPastedSnippet(text string) PastedSnippet {
 	if s == nil || text == "" {
 		return PastedSnippet{}
 	}
-	s.nextSnippetID++
-	snip := buildPastedSnippet(fmt.Sprintf("paste-%d", s.nextSnippetID), text)
+	id := s.nextAttachmentID("paste-", &s.nextSnippetID)
+	snip := buildPastedSnippet(id, text)
 	s.pastedSnippets = append(s.pastedSnippets, snip)
 	return snip
 }

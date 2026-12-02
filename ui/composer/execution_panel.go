@@ -63,7 +63,7 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o ExecutionOptions, narrow, inPopover bool) ui.Element {
 	tok := theme.TokensOf(c)
 	scope := state.executionScope(o)
-	c.Key("exec-root")
+	c.Key(&state.panelRoot)
 	var container ui.Element
 	if narrow || len(o.Models) == 0 {
 		container = ui.Column(c).FillWidth().MinWidth(0)

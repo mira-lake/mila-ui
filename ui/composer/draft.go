@@ -80,6 +80,7 @@ func (s *State) replaceDraft(text string, refs []composercore.TrackedRef) {
 }
 
 func (s *State) setEditorDraft(text string, refs []composercore.TrackedRef) {
+	s.draftRevision++
 	s.Text = text
 	s.lastText = text
 	s.refs = refs

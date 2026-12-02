@@ -1,8 +1,11 @@
 package composer
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
 // DraftAttachments returns a copy of the lightweight draft attachments managed
@@ -21,14 +24,70 @@ func (s *State) AddDraftAttachment(att QueuedAttachment) QueuedAttachment {
 		return QueuedAttachment{}
 	}
 	if att.ID == "" {
-		s.nextDraftAttachSeq++
-		att.ID = fmt.Sprintf("da-%d", s.nextDraftAttachSeq)
+		att.ID = s.nextAttachmentID("da-", &s.nextDraftAttachSeq)
 	}
 	if att.Kind == "" {
 		att.Kind = "file"
 	}
 	s.draftAttachments = append(s.draftAttachments, att)
 	return att
+}
+
+// Files, cards, snippets and queued or live inline anchors share dock identities.
+func (s *State) nextAttachmentID(prefix string, seq *uint64) string {
+	for {
+		*seq++
+		if *seq == 0 {
+			continue
+		}
+		id := prefix + strconv.FormatUint(*seq, 10)
+		if !s.attachmentIDInUse(id) {
+			return id
+		}
+	}
+}
+
+func (s *State) attachmentIDInUse(id string) bool {
+	if _, ok := s.attachmentAnchors[id]; ok {
+		return true
+	}
+	for _, pending := range s.pendingTextAnchors {
+		if pending.id == id {
+			return true
+		}
+	}
+	for _, card := range s.draftAttachments {
+		if card.ID == id {
+			return true
+		}
+	}
+	for _, paste := range s.pastedSnippets {
+		if paste.ID == id {
+			return true
+		}
+	}
+	var found bool
+	s.draftFiles().ForEach(func(file dropzone.ItemSummary) bool {
+		found = file.ID == id
+		return !found
+	})
+	return found
+}
+
+func (s *State) observeAttachmentID(id string) {
+	prefix, digits, ok := strings.Cut(id, "-")
+	if !ok || (prefix != "da" && prefix != "paste") {
+		return
+	}
+	n, err := strconv.ParseUint(digits, 10, 64)
+	if err != nil {
+		return
+	}
+	if prefix == "da" {
+		s.nextDraftAttachSeq = max(s.nextDraftAttachSeq, n)
+	} else {
+		s.nextSnippetID = max(s.nextSnippetID, n)
+	}
 }
 
 // RemoveDraftAttachment removes the draft attachment matching id and reports

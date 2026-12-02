@@ -98,6 +98,7 @@ func (s *State) invalidateAttachmentViewer() {
 func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *imageviewer.State) {
 	if !o.Attachments.Enabled {
 		if state != nil {
+			state.onAttachmentsChange = nil
 			state.invalidateAttachmentViewer()
 			state.dragActive = false
 			state.pendingFocusID = ""
@@ -110,6 +111,7 @@ func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *
 		return nil, viewer
 	}
 
+	state.onAttachmentsChange = o.Attachments.OnAttachmentsChange
 	dzOpts := o.Attachments.Dropzone
 	userOnChange := dzOpts.OnChange
 	if userOnChange != nil || o.Attachments.OnAttachmentsChange != nil {
@@ -256,7 +258,7 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 	if errMsg == "" {
 		return
 	}
-	c.Key("attachment-error")
+	c.Key(composerControlKey{state, "attachment-error"})
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
 		Padding(2, 4, 2, 4).Role(ui.RoleAlert).Children(func() {
 		ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)

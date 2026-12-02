@@ -230,7 +230,7 @@ func (s *State) insertDraggedFileReferences(
 	s.invalidateDisplaySync()
 	if len(beforeRefs) > 0 {
 		if dropped := collectDroppedAttachmentRefs(beforeRefs, s.refs); len(dropped) > 0 {
-			removeBackingAttachmentsForDroppedAnchors(s, files, o, dropped)
+			removeBackingAttachmentsForDroppedAnchors(s, files, o.Attachments.OnAttachmentsChange, dropped)
 		}
 	}
 	s.resetCompletionPopup()

@@ -119,7 +119,10 @@ func renderOrchestrationRail(
 	if inCard {
 		railH = orchRailHeightCard
 	}
-	blocks := visibleOrchBlocks(state.orchestration.Blocks, o.Orchestration.HideBatchCards)
+	var blocks []composercore.TurnBlock
+	if o.Orchestration.Enabled {
+		blocks = visibleOrchBlocks(state.orchestration.Blocks, o.Orchestration.HideBatchCards)
+	}
 	showPauseToggle := o.Orchestration.OnPausedChange != nil || o.Orchestration.Paused
 	showEmptyRail := showPauseToggle && (o.Orchestration.Paused || o.Orchestration.HasInFlightWork)
 	d := &state.orchDrag
@@ -164,7 +167,7 @@ func renderOrchestrationRail(
 	}
 
 	buildRail := func() {
-		c.Key("orchestration-rail")
+		c.Key(composerControlKey{state, "orchestration-rail"})
 		rail = ui.Row(c).FillWidth().MinWidth(0).Height(railH).AlignItems(ui.Center).Gap(6)
 		if inCard {
 			// Edge-to-edge integrated top header shelf with a single full-width

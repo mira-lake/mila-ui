@@ -40,23 +40,6 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 		state.DockCollapsed = o.Dock.DefaultCollapsed
 	}
 
-	var images, documents []dropzone.ItemSummary
-	var previews map[string]dropzone.ItemSummary
-	if files != nil && files.Len() > 0 {
-		for _, item := range files.Summaries() {
-			if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
-				images = append(images, item)
-				if item.Thumbnail != nil && len(state.draftAttachments) > 0 {
-					if previews == nil {
-						previews = make(map[string]dropzone.ItemSummary)
-					}
-					previews[item.ID] = item
-				}
-			} else {
-				documents = append(documents, item)
-			}
-		}
-	}
 	showRefs := o.Dock.ShowReferences
 	visibleRefCount := 0
 	if showRefs {
@@ -70,7 +53,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	if preparing {
 		prepCount = 1
 	}
-	visibleCount := len(images) + len(documents) + len(state.pastedSnippets) + len(state.draftAttachments) + visibleRefCount + prepCount
+	visibleCount := files.Len() + len(state.pastedSnippets) + len(state.draftAttachments) + visibleRefCount + prepCount
 	if visibleCount == 0 {
 		state.dockScopeOpen = false
 		return
@@ -80,13 +63,29 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	if collapsed {
 		state.dockScopeOpen = false
 		state.expandedSnippetID = ""
-		c.Key("compact-draft-dock")
+		c.Key(&state.DockCollapsed)
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
 			renderDockCollapseToggle(c, state, o, tok, palette, visibleCount, true)
 		})
 		return
 	}
 
+	var images, documents []dropzone.ItemSummary
+	var previews map[string]dropzone.ItemSummary
+	files.ForEach(func(item dropzone.ItemSummary) bool {
+		if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
+			images = append(images, item)
+			if item.Thumbnail != nil && len(state.draftAttachments) > 0 {
+				if previews == nil {
+					previews = make(map[string]dropzone.ItemSummary)
+				}
+				previews[item.ID] = item
+			}
+		} else {
+			documents = append(documents, item)
+		}
+		return true
+	})
 	chipOrder := make([]string, 0, len(images)+len(documents)+len(state.pastedSnippets))
 	for _, item := range images {
 		chipOrder = append(chipOrder, "file-"+item.ID)
@@ -98,7 +97,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 		chipOrder = append(chipOrder, "paste-"+sn.ID)
 	}
 
-	c.Key("compact-draft-dock")
+	c.Key(&state.DockCollapsed)
 	dock := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5)
 	ov := ui.Local(dock, "dock-overflow", func() dockOverflowState { return dockOverflowState{} })
 	svc := c.Services()
@@ -635,7 +634,12 @@ func dockPopoverPlacement(c *ui.Context, anchor ui.Element, height float32) surf
 
 func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, scrollCollapsed bool) ui.Element {
 	draftAtts := state.draftAttachments
-	includedCount := len(state.IncludedDraftAttachments())
+	includedCount := 0
+	for _, att := range draftAtts {
+		if !state.draftExcludedIDs[att.ID] {
+			includedCount++
+		}
+	}
 	c.Key("dock-scope-btn")
 	tip := i18n.Text(c, "composerDockScopeTooltip", nil)
 	btn := ui.ButtonBase(c).Height(compactDockChipHeight).Padding(0, 6).Radius(tok.Radius.Control).Shrink(0).

@@ -2,6 +2,8 @@ package composer_test
 
 import (
 	"image/color"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -120,5 +122,66 @@ func TestComposerRemoveLinkedLightweightReference(t *testing.T) {
 	refs := f.state.References()
 	if f.state.Text != "@notes.md" || len(refs) != 1 || refs[0].RuneStart != 0 || len(f.state.DraftAttachments()) != 0 {
 		t.Fatalf("linked removal left text=%q refs=%+v attachments=%+v", f.state.Text, refs, f.state.DraftAttachments())
+	}
+}
+
+func TestCollapsedDockCountsBackingOnceAndScopeCountsIncludedCards(t *testing.T) {
+	var s composer.State
+	t.Cleanup(s.Close)
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	files.Replace([]dropzone.Item{{ID: "f", Name: "doc.txt"}})
+	sn := s.AddPastedSnippet("paste")
+	s.ReplaceDraftWithReferences("@note", []composer.Reference{{ID: "note", Trigger: composer.TriggerMention, Token: "@note", RuneEnd: 5}})
+	s.InsertAttachmentAnchor("f", "file", "file", "[File]", "File", -1, -1)
+	s.InsertAttachmentAnchor(sn.ID, "paste", "paste", "[Paste]", "Paste", -1, -1)
+	for _, id := range []string{"yes", "no", "also-no"} {
+		s.AddDraftAttachment(composer.QueuedAttachment{ID: id, Name: id})
+	}
+	for _, id := range []string{"no", "also-no", "missing"} {
+		s.ToggleDraftAttachmentIncluded(id)
+	}
+	o := composer.Options{
+		Dock:        composer.DockOptions{DefaultCollapsed: true, ShowReferences: true},
+		Attachments: composer.AttachmentOptions{Enabled: true, Files: files, InlineAnchors: true},
+	}
+	var svc ui.Services
+	tt := newComposerTester(860, 480, false, func(c *ui.Context) {
+		svc = c.Services()
+		composer.Composer(c, &s, o)
+	})
+	func() {
+		probe := blockComposerPreparation(t)
+		defer func() {
+			close(probe.release)
+			files.FlushAsync()
+		}()
+		path := filepath.Join(t.TempDir(), "pending.png")
+		if err := os.WriteFile(path, []byte("mila-comp-prep-payload"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if !files.EnqueuePaths(svc, []string{path}) {
+			t.Fatal("could not queue image")
+		}
+		<-probe.started
+		tt.Frame()
+		if _, ok := tt.Find("Expand dock (7)"); !ok {
+			t.Fatalf("folded count with preparing attachment: %q", tt.Texts())
+		}
+	}()
+	items := files.Summaries()
+	if len(items) != 2 || !files.Remove(items[1].ID) {
+		t.Fatalf("prepared files = %+v", items)
+	}
+	tt.Frame()
+	click(t, tt, "Expand dock (6)")
+	if !tt.HasText("1/3") {
+		t.Fatalf("included count did not reflect live cards: %q", tt.Texts())
+	}
+	click(t, tt, "Collapse dock")
+	files.Remove("f")
+	tt.Frame()
+	if _, ok := tt.Find("Expand dock (5)"); !ok {
+		t.Fatalf("collapsed dock did not update after external removal: %q", tt.Texts())
 	}
 }

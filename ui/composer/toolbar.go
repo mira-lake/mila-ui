@@ -107,12 +107,12 @@ func buildToolbar(
 				if narrow {
 					execOpts.CompactTrigger = true
 				}
-				c.Key("execution-picker")
+				c.Key(&state.execState.trigger)
 				ExecutionPicker(c, &state.execState, execOpts)
 			} else {
 				state.execState.Close()
 			}
-			renderContextCapacity(c, o, reduced)
+			renderContextCapacity(c, state, o, reduced)
 			if !o.Disabled && status == StatusStreaming && draftEmpty && o.EscapeStop == EscapeStopDouble {
 				if now := c.Now(); state.EscapeStopArmed(now) {
 					remaining := escapeStopDoubleWindow - now.Sub(state.lastEscapeStopAt)
@@ -130,21 +130,21 @@ func buildToolbar(
 				renderSendModeMenu(c, state, o, tok, mode, narrow, reduced)
 			}
 			if o.Voice.Enabled {
-				renderVoiceButton(c, o, reduced)
+				renderVoiceButton(c.Key(composerControlKey{state, "voice-recorder"}), o, reduced)
 			}
-			renderSendButton(c, o, status, mode, draftEmpty, preparing, state.HasActiveCheckout(), reduced, submit)
+			renderSendButton(c.Key(&state.SendMode), o, status, mode, draftEmpty, preparing, state.HasActiveCheckout(), reduced, submit)
 		})
 	})
 }
 
-func renderContextCapacity(c *ui.Context, o Options, reduced bool) {
+func renderContextCapacity(c *ui.Context, state *State, o Options, reduced bool) {
 	if o.Toolbar.Context.State == nil {
 		return
 	}
 	if o.Disabled {
 		o.Toolbar.Context.State.Close()
 	}
-	c.Key("context-capacity-wrap")
+	c.Key(composerControlKey{state, "context-capacity-wrap"})
 	ui.Row(c).Shrink(0).AlignItems(ui.Center).Disabled(o.Disabled).Children(func() {
 		meter.ContextCapacityWith(c, o.Toolbar.Context.State, meter.ContextCapacityOptions{
 			Read:            o.Toolbar.Context.Read,
@@ -162,7 +162,7 @@ func renderContextCapacity(c *ui.Context, o Options, reduced bool) {
 }
 
 func renderPlanModePill(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow bool) {
-	c.Key("plan-mode")
+	c.Key(&state.PlanMode)
 	tip := i18n.Text(c, "composerPlanModeTooltip", nil)
 	activeLabel := i18n.Text(c, "composerPlanModeActive", nil)
 	b := ui.ButtonBase(c).Height(toolbarControlHeight).Shrink(0).Radius(theme.RadiusPill).
@@ -246,7 +246,7 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens
 	}}
 
 	activeLabel := sendModeLabel(c, mode)
-	c.Key("send-mode")
+	c.Key(&state.sendMenuOpen)
 	trigger := menu.DropdownMenu(c, &state.sendMenuOpen, groups, menu.Options{
 		Label:     activeLabel,
 		Placement: menu.MenuAboveEnd,
@@ -285,7 +285,6 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens
 }
 
 func renderVoiceButton(c *ui.Context, o Options, reduced bool) {
-	c.Key("voice-recorder")
 	recorder.Recorder(c, recorder.Options{
 		Expansion:    recorder.InPlace,
 		Size:         recorder.SizeSmall,
@@ -322,7 +321,6 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 	if checkoutActive {
 		commitLabel := checkoutCommitLabel(c, o.SubmitShortcut, false)
 		disabled := o.Disabled || o.ReadOnly || preparing
-		c.Key("send-action")
 		b := button.IconButton(c, commitLabel, icons.Check(), button.Style{
 			Variant:      button.Primary,
 			Size:         button.Small,
@@ -360,7 +358,6 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 		onStop = o.OnStop
 	}
 	empty := draftEmpty && !preparing
-	c.Key("send-action")
 	btn := button.SendButton(c, button.SendButtonOptions{
 		Status:       sendStatus,
 		Empty:        empty,

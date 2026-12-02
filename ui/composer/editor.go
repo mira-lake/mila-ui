@@ -163,7 +163,10 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o Options) {
 	}
 	// If the caller mutated state.Text directly, canonical text wins.
 	if state.Text != state.lastText {
-		reconcileTextAndPruneDroppedAnchors(state, files, o, -1)
+		if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, -1) {
+			state.invalidateDisplaySync()
+			return
+		}
 		shrinkShortRefsIfNeeded(state, o, state.lastSelStart, state.lastSelEnd)
 		state.invalidateDisplaySync()
 		return
@@ -179,7 +182,10 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o Options) {
 	}
 	decoded, caretStart, _ := state.pillProj.DecodeDisplayEdit(rawDisplay, -1, -1)
 	state.Text = decoded
-	reconcileTextAndPruneDroppedAnchors(state, files, o, caretStart)
+	if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart) {
+		state.invalidateDisplaySync()
+		return
+	}
 	shrinkShortRefsIfNeeded(state, o, caretStart, caretStart)
 	// Keep track of where the edit landed so that if re-projection adds or
 	// removes synthetic pill padding (e.g. settling a manual /command after a
@@ -343,7 +349,8 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 		syncDisplayProjection(state, o)
 	}
 
-	c.Key(fmt.Sprintf("editor-slot-%d-%d", state.draftBox.active, state.draftBox.editorEpoch))
+	builtSlot, builtEpoch := state.draftBox.active, state.draftBox.editorEpoch
+	c.Key(fmt.Sprintf("editor-slot-%d-%d", builtSlot, builtEpoch))
 	editor := textarea.TextArea(c, &state.editorText, textarea.Options{
 		Label:       label,
 		Placeholder: placeholder,
@@ -464,6 +471,7 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 
 	// Observe on the wrapper so OnEditor keeps the field's input hook.
 	now := c.Now()
+	var repeatedEscape bool
 	pendingEdit := ui.Local(editor, "path-editor-folder-edit", func() folderEdit { return folderEdit{} })
 	var session completionSession
 	editSource := overlay.TrackEditSourceOn(editor, editorWrap, func(ev ui.InputEvent, _ bool, directChar bool) {
@@ -479,6 +487,7 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 		case ui.InputKeyDown:
 			// The field may have been idle since the last build.
 			now = ev.Time
+			repeatedEscape = ev.Key == ui.KeyEscape && ev.Repeat
 			if state.inlinePills.suppressHover() {
 				svc.Invalidate()
 			}
@@ -510,6 +519,15 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 	})
 	batchSelectAll := false
 	onUnmarkedTextKey(editor, preedit, func(k ui.TextKey) bool {
+		if builtSlot != state.draftBox.active || builtEpoch != state.draftBox.editorEpoch {
+			// Only the incoming draft can be submitted or cycled between builds.
+			// The retiring field still holds its own native undo history.
+			commitCanonicalKeyText(k, state, o)
+			if !handleSubmitKey(k, state, o, submitText) {
+				handleDraftBoxKey(k, now, state, o)
+			}
+			return true
+		}
 		if k.Mods == ui.Cmd && k.Key == ui.KeyA {
 			batchSelectAll = true
 			return false
@@ -530,7 +548,7 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 		if handleAtomicRefDeleteKey(k, state, files, o, selStart, selEnd) {
 			return true
 		}
-		return handleTextKey(k, now, state, o, status, selStart, selEnd, submitText)
+		return handleTextKey(k, repeatedEscape, now, state, o, status, selStart, selEnd, submitText)
 	})
 	if o.Attachments.Enabled {
 		editor.OnPaste(func(pasted string) bool {

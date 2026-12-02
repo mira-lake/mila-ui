@@ -87,7 +87,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 		state.plusMenuOpen = false
 	}
 	label := i18n.Text(c, "composerPlusMenuLabel", nil)
-	c.Key("plus-menu")
+	c.Key(composerControlKey{state, "plus-menu"})
 	plusBtn := button.IconButton(c, label, icons.Plus(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
@@ -338,7 +338,7 @@ func renderPinnedActions(c *ui.Context, state *State, o Options, tok theme.Token
 			continue
 		}
 		seen[id] = true
-		c.Key("pinned-" + id)
+		c.Key(composerControlKey{state, "pinned-" + id})
 		renderPinnedActionButton(c, state, o, a, tok, palette, narrow)
 	}
 }

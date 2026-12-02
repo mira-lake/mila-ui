@@ -17,6 +17,7 @@ const (
 	inlinePillUnpaddedPad float32 = 1.0
 	inlinePillBorderWidth float32 = 1
 	inlinePillTooltipGap  float32 = 4
+	inlinePillOverscan            = 2 // paragraphs above and below the viewport
 )
 
 type inlinePillCacheKey struct {
@@ -39,15 +40,16 @@ type renderedInlinePill struct {
 }
 
 type inlinePillState struct {
-	key               inlinePillCacheKey
-	rects             []inlinePillRect
-	rendered          []renderedInlinePill
-	hoveredRef        int
-	hoveredRect       ui.Rect
-	hoverValid        bool
-	suppressUntilMove bool
-	lastPointerX      float32
-	lastPointerY      float32
+	key                     inlinePillCacheKey
+	cachedFirst, cachedLast int
+	rects                   []inlinePillRect
+	rendered                []renderedInlinePill
+	hoveredRef              int
+	hoveredRect             ui.Rect
+	hoverValid              bool
+	suppressUntilMove       bool
+	lastPointerX            float32
+	lastPointerY            float32
 }
 
 func (s *inlinePillState) clearHover() bool {
@@ -62,6 +64,7 @@ func (s *inlinePillState) clearHover() bool {
 
 func (s *inlinePillState) reset() {
 	s.key = inlinePillCacheKey{}
+	s.cachedFirst, s.cachedLast = 0, -1
 	s.rects = nil
 	s.rendered = nil
 	s.clearHover()
@@ -148,6 +151,7 @@ func inlinePillSpansDigest(spans []composercore.ProjectedSpan) uint64 {
 }
 
 func (s *inlinePillState) ensureLayout(
+	visFirst, visLast int,
 	text string,
 	spans []composercore.ProjectedSpan,
 	cw float32,
@@ -156,6 +160,7 @@ func (s *inlinePillState) ensureLayout(
 ) []inlinePillRect {
 	if text == "" || len(spans) == 0 || cw <= 0 {
 		s.key = inlinePillCacheKey{}
+		s.cachedFirst, s.cachedLast = 0, -1
 		s.rects = s.rects[:0]
 		return nil
 	}
@@ -166,16 +171,19 @@ func (s *inlinePillState) ensureLayout(
 		font:        font,
 		direction:   dir,
 	}
-	if s.key == key {
+	if s.key == key && visFirst >= s.cachedFirst && visLast <= s.cachedLast {
 		return s.rects
 	}
 	s.key = key
-	s.rects = computeInlinePillRects(s.rects[:0], text, spans, cw, font, dir)
+	s.cachedFirst = max(0, visFirst-inlinePillOverscan)
+	s.cachedLast = visLast + inlinePillOverscan
+	s.rects = computeInlinePillRects(s.rects[:0], s.cachedFirst, s.cachedLast, text, spans, cw, font, dir)
 	return s.rects
 }
 
 func computeInlinePillRects(
 	dst []inlinePillRect,
+	first, last int,
 	text string,
 	spans []composercore.ProjectedSpan,
 	cw float32,
@@ -186,7 +194,7 @@ func computeInlinePillRects(
 	paraByteStart := 0
 	spanCursor := 0
 
-	for paraByteStart <= len(text) {
+	for paraByteStart <= len(text) && paraIdx <= last {
 		relNL := strings.IndexByte(text[paraByteStart:], '\n')
 		paraByteEnd := len(text)
 		if relNL >= 0 {
@@ -201,7 +209,7 @@ func computeInlinePillRects(
 			spanCursor++
 		}
 
-		if firstSpan < spanCursor && paraByteEnd > paraByteStart {
+		if paraIdx >= first && firstSpan < spanCursor && paraByteEnd > paraByteStart {
 			paraText := text[paraByteStart:paraByteEnd]
 			dst = shapeParagraphPills(dst, paraIdx, paraText, paraByteStart, spans, firstSpan, spanCursor, cw, font, dir)
 		}
@@ -400,8 +408,6 @@ func attachInlinePills(
 	}
 
 	textSnapshot := proj.Display
-	spansCopy := make([]composercore.ProjectedSpan, len(spans))
-	copy(spansCopy, spans)
 	font := ui.Font{
 		Family:     tok.Typography.UIFont,
 		Size:       tok.Typography.Body,
@@ -429,16 +435,17 @@ func attachInlinePills(
 		if dir == ui.RightToLeft {
 			originX = trailClearance
 		}
-		cached := state.inlinePills.ensureLayout(textSnapshot, spansCopy, cw, font, dir)
 		scrollY := state.editorScroll.Y
+		first, last := state.editorLines.At(scrollY), state.editorLines.At(scrollY+r.H)
+		cached := state.inlinePills.ensureLayout(first, last, textSnapshot, spans, cw, font, dir)
 		rendered := state.inlinePills.rendered[:0]
 
 		p.Clip(r, 0, func() {
 			for _, item := range cached {
-				if item.spanIndex < 0 || item.spanIndex >= len(spansCopy) {
+				if item.spanIndex < 0 || item.spanIndex >= len(spans) {
 					continue
 				}
-				sp := spansCopy[item.spanIndex]
+				sp := spans[item.spanIndex]
 				if composePara >= 0 && item.paraIndex == composePara && sp.PillDisplayRuneEnd > caretDisplayRune {
 					continue
 				}
