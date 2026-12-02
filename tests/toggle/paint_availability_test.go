@@ -98,15 +98,16 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 				p.After(time.Hour)
 			})
 		}, 400, 250)
+		// Measure across 3 s, an exact multiple of both 75 ms (40 paints) and 500 ms (6 paints).
 		tt.Advance(time.Second)
 		before := paints
-		tt.Advance(time.Second)
-		want := 13
+		tt.Advance(3 * time.Second)
+		want := 40
 		if fps == 2 {
-			want = 2
+			want = 6
 		}
 		if got := paints - before; got != want {
-			t.Errorf("MaxFPS=%v: got %d paints in one second, want %d", fps, got, want)
+			t.Errorf("MaxFPS=%v: got %d paints in 3s, want %d", fps, got, want)
 		}
 	}
 }
