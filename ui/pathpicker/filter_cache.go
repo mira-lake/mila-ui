@@ -3,6 +3,7 @@ package pathpicker
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
@@ -84,7 +85,19 @@ func (s *State) validateCreateName(name string, style pathcore.Style) pathcore.N
 func canonicalPathKey(path string, style pathcore.Style) string {
 	norm := pathcore.Normalize(path, style)
 	if style == pathcore.StyleWindows {
-		return strings.ToLower(norm)
+		return strings.Map(func(r rune) rune {
+			if r > unicode.MaxASCII {
+				first := r
+				for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+					first = min(first, next)
+				}
+				r = first
+			}
+			if r >= 'A' && r <= 'Z' {
+				return r + ('a' - 'A')
+			}
+			return r
+		}, norm)
 	}
 	return norm
 }

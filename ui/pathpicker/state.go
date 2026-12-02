@@ -199,6 +199,7 @@ func (s *State) SetPath(raw string) {
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.invalidateCreate(true)
 	if !pathcore.EqualPath(s.loadedDir, norm, style) {
+		s.loadedDir = ""
 		s.invalidateLoad()
 		s.loadedIncludeHidden = false
 		s.status = LoadIdle

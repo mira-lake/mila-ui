@@ -135,22 +135,7 @@ func treeMultiToggle(selected *[]string, nodes []TreeSelectNode, id string, casc
 				if len(targets) == 0 {
 					return
 				}
-				remove := true
-				for _, target := range targets {
-					if !slices.Contains(*selected, target) {
-						remove = false
-						break
-					}
-				}
-				for _, target := range targets {
-					i := slices.Index(*selected, target)
-					if remove && i >= 0 {
-						*selected = slices.Delete(*selected, i, i+1)
-					}
-					if !remove && i < 0 {
-						*selected = append(*selected, target)
-					}
-				}
+				*selected = toggleTreeTargets(*selected, targets)
 				if changed != nil {
 					changed()
 				}
@@ -160,6 +145,34 @@ func treeMultiToggle(selected *[]string, nodes []TreeSelectNode, id string, casc
 		}
 	}
 	walk(nodes, false)
+}
+
+func toggleTreeTargets(selected, targets []string) []string {
+	if len(targets) == 1 {
+		if i := slices.Index(selected, targets[0]); i >= 0 {
+			return slices.Delete(selected, i, i+1)
+		}
+		return append(selected, targets[0])
+	}
+	selectedSet := make(map[string]struct{}, len(selected))
+	for _, id := range selected {
+		selectedSet[id] = struct{}{}
+	}
+	initial := len(selected)
+	for _, target := range targets {
+		if _, ok := selectedSet[target]; !ok {
+			selected = append(selected, target)
+			selectedSet[target] = struct{}{}
+		}
+	}
+	if len(selected) != initial {
+		return selected
+	}
+	remove := make(map[string]struct{}, len(targets))
+	for _, target := range targets {
+		remove[target] = struct{}{}
+	}
+	return slices.DeleteFunc(selected, func(id string) bool { _, ok := remove[id]; return ok })
 }
 
 func treeMultiRemove(selected *[]string, id string, changed func()) {

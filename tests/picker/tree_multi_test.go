@@ -2,6 +2,7 @@ package picker_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,8 @@ func TestTreeMultiIndependentAndNativeCheckbox(t *testing.T) {
 }
 func TestTreeMultiCascadeMixedAndPreservation(t *testing.T) {
 	f := newMultiTree(true)
+	// A collapsed branch can contain multiple leaves with the same selection ID.
+	f.nodes[0].Children = append(f.nodes[0].Children, picker.TreeSelectNode{ID: "additional", Label: "Additional", Children: []picker.TreeSelectNode{{ID: "a", Label: "Other alpha", Selectable: true}}})
 	f.ids = []string{"unknown", "locked"}
 	f.tt.Frame()
 	f.open(t)
@@ -540,5 +543,43 @@ func TestTreeMultiWrappedTagHeightConvergesAndSupportsRTL(t *testing.T) {
 	}
 	if btn.Bounds.X >= chipTextBounds.X {
 		t.Fatalf("RTL remove button should sit left of chip label: btn=%v text=%v", btn.Bounds, chipTextBounds)
+	}
+}
+
+func BenchmarkTreeMultiToggle(b *testing.B) {
+	for _, size := range []int{2000, 4000} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			f := newMultiTree(true)
+			f.state.SetExpanded("group", false)
+			leaves := make([]picker.TreeSelectNode, size)
+			for i := range leaves {
+				id := strconv.Itoa(i)
+				leaves[i] = picker.TreeSelectNode{ID: id, Label: id, Selectable: true}
+			}
+			f.nodes[0].Children = leaves
+			// Restore an empty selection after each action to exclude chip layout.
+			f.options.OnChange = func() {
+				if len(f.ids) != size {
+					b.Fatalf("selected %d leaves", len(f.ids))
+				}
+				f.ids = f.ids[:0]
+				f.changes++
+			}
+			f.tt.Frame()
+			if err := f.tt.Click("Choices"); err != nil {
+				b.Fatal(err)
+			}
+			row, ok := f.tt.AccessByRole(ui.RoleTreeItem, "Category")
+			if !ok {
+				b.Fatal("missing branch")
+			}
+			x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
+			for b.Loop() {
+				f.tt.ClickAt(x, y)
+			}
+			if f.changes != b.N {
+				b.Fatalf("received %d changes for %d toggles", f.changes, b.N)
+			}
+		})
 	}
 }

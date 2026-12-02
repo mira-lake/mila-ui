@@ -63,7 +63,8 @@ type SlideConfirmOptions struct {
 	// and orbital spin while keeping pointer dragging and keyboard confirmation
 	// fully functional. System ReduceMotion is always respected.
 	ReduceMotion bool
-	// OnConfirm runs once during the confirmation build after *confirmed becomes true.
+	// OnConfirm runs once in the action phase when the completed tree permits
+	// confirmation, after *confirmed becomes true.
 	// Defer collection mutations to the host and never retain build-scoped elements.
 	OnConfirm func()
 }
@@ -110,14 +111,15 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 
 	targetSwitched := reconcileSlideIdentity(track, st, confirmed, o.TargetKey, disabled, o.Busy, initiallyDone, hidden)
 	handleSlideKeyboard(c, track, st, threshold, rtl, unavailable, hidden, reduced, now)
-	done := commitSlideConfirm(track, st, confirmed, o, disabled, hidden, reduced, now)
+	done := commitSlideConfirm(c, track, st, confirmed, o, disabled, hidden, reduced, now)
 	if done {
 		unavailable = true
 	}
 
 	attachSlideInput(c, track, st, h, threshold, disabled, o.Busy, done, unavailable, rtl, reduced)
 	still := reduced || disabled || !c.WindowActive() || availability != nil && availability.disabled
-	frame := sampleSlideMotion(track, st, threshold, disabled, o.Busy, done, unavailable, hidden, still, targetSwitched, now)
+	frame := sampleSlideMotion(track, st, threshold, disabled, o.Busy, done, unavailable, hidden, still, targetSwitched || st.snapToRest, now)
+	st.snapToRest = false
 
 	pal := resolveSlidePalette(tok, o.Variant, disabled)
 	configureSlideAccessAndLabels(c, track, tok, pal, label, o, frame, h, rtl, done, reduced, st.keyMode)

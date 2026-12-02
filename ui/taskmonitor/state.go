@@ -284,14 +284,19 @@ func (target taskActionTarget) lookup(tasks []Task) (Task, bool) {
 		if task.ID != key.id {
 			continue
 		}
-		sameTask := target.nonUnique && fingerprint(task) == target.fingerprint
+		if !target.nonUnique {
+			matches++
+			if matches > 1 {
+				return Task{}, false
+			}
+			found = task
+			continue
+		}
+		sameTask := fingerprint(task) == target.fingerprint
 		if sameTask {
 			matches++
 		}
 		if key.occurrence == 0 {
-			if !target.nonUnique {
-				return task, true
-			}
 			if !sameTask {
 				return Task{}, false
 			}
@@ -299,7 +304,7 @@ func (target taskActionTarget) lookup(tasks []Task) (Task, bool) {
 		}
 		key.occurrence--
 	}
-	return found, key.occurrence < 0 && matches == 1
+	return found, matches == 1 && (!target.nonUnique || key.occurrence < 0)
 }
 
 func resolveTitle(c *ui.Context, o Options) string {

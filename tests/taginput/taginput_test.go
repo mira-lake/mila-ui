@@ -1222,3 +1222,55 @@ func BenchmarkTagInputHotFrame200Tags(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestRepeatedTagOccurrencesHaveIndependentFocus(t *testing.T) {
+	want := []string{"a", "b", "b", "z"}
+	host := tagHost{values: slices.Clone(want)}
+	changes := 0
+	tt := host.tester(taginput.Options{OnChange: func([]string) { changes++ }})
+	check := func() {
+		t.Helper()
+		count := 0
+		for _, row := range tt.AccessAll() {
+			if row.Name == "Remove b" && row.Role == ui.RoleButton {
+				count++
+			}
+		}
+		if count != 2 || !slices.Equal(host.values, want) {
+			t.Fatalf("chips=%d values=%q", count, host.values)
+		}
+	}
+	check()
+	host.values[2] = "c"
+	tt.Frame()
+	host.values[2] = "b"
+	tt.Frame()
+	check()
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	for range want {
+		tt.Key(0, ui.KeyLeft)
+	}
+	if !tt.Focused("Remove a") {
+		t.Fatal("missing first chip focus")
+	}
+	for _, name := range []string{"Remove b", "Remove b", "Remove z", "Tags"} {
+		tt.Key(0, ui.KeyRight)
+		focused := false
+		for _, row := range tt.AccessAll() {
+			if row.Name == name && row.Focused {
+				focused = true
+			}
+		}
+		if !focused {
+			t.Fatalf("expected focus on %q", name)
+		}
+	}
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyDelete)
+	if changes != 1 || !slices.Equal(host.values, []string{"a", "b", "z"}) {
+		t.Fatalf("values=%q changes=%d", host.values, changes)
+	}
+}

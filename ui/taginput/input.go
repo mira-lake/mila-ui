@@ -15,6 +15,33 @@ import (
 	"unicode/utf8"
 )
 
+type tagKey struct {
+	value string
+	occ   int
+}
+
+func (key tagKey) index(values []string) int {
+	for i, value := range values {
+		if value == key.value {
+			if key.occ == 0 {
+				return i
+			}
+			key.occ--
+		}
+	}
+	return -1
+}
+
+func tagAt(values []string, i int) tagKey {
+	key := tagKey{value: values[i]}
+	for _, v := range values[:i] {
+		if v == key.value {
+			key.occ++
+		}
+	}
+	return key
+}
+
 // State retains the current draft and native focus identities for one instance.
 // Keep it on the window model, separate from the application's confirmed values.
 // Assign Draft directly to replace or clear current text; no backup is retained.
@@ -22,8 +49,8 @@ type State struct {
 	Draft     string
 	editor    ui.Handle
 	field     ui.Handle
-	tags      map[string]*ui.Handle
-	present   map[string]struct{}
+	tags      map[tagKey]*ui.Handle
+	counts    map[string]int
 	duplicate string
 	input     editorInput
 }
@@ -53,7 +80,7 @@ type Options struct {
 // Blur preserves the draft. With an empty draft, Left/Backspace focuses the last
 // tag; arrows navigate tags, Escape returns to editing, Delete/Backspace removes.
 // The host may replace values and State.Draft directly, including explicit clears.
-// Tag actions locate the rendered string in the host's current values.
+// Tag actions locate the rendered occurrence in the host's current values.
 // Give each instance a stable Context key and its own State. Returns the frame.
 func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element {
 	previous, next := ui.KeyLeft, ui.KeyRight
@@ -72,7 +99,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		values = new([]string)
 	}
 	if state.tags == nil {
-		state.tags = make(map[string]*ui.Handle)
+		state.tags = make(map[tagKey]*ui.Handle)
 	}
 	pool := handlepool.For(c)
 	mount.Bind(c, root, "tag-input-mount", state, func(s *State) {
@@ -80,44 +107,30 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			pool.Put(*h)
 		}
 		clear(s.tags)
-		s.present = nil
+		s.counts = nil
 		pool.Put(s.field)
 		pool.Put(s.editor)
 		s.field, s.editor = ui.Handle{}, ui.Handle{}
 		s.input = editorInput{}
 	})
-	if len(state.tags) > 8 {
-		const maxReusablePresent = 256
-		var present map[string]struct{}
-		reusePresent := len(*values) <= maxReusablePresent
-		if reusePresent {
-			if state.present == nil {
-				state.present = make(map[string]struct{}, len(*values))
-			}
-			present = state.present
-		} else {
-			present = make(map[string]struct{}, len(*values))
-		}
-		for _, v := range *values {
-			present[v] = struct{}{}
-		}
-		for value, handle := range state.tags {
-			if _, ok := present[value]; !ok {
-				pool.Put(*handle)
-				delete(state.tags, value)
-			}
-		}
-		if reusePresent {
-			clear(present)
-		}
-	} else {
-		for value, handle := range state.tags {
-			if !slices.Contains(*values, value) {
-				pool.Put(*handle)
-				delete(state.tags, value)
-			}
+	const maxReusableCounts = 256
+	counts := state.counts
+	if counts == nil || len(*values) > maxReusableCounts {
+		counts = make(map[string]int, len(*values))
+		if len(*values) <= maxReusableCounts {
+			state.counts = counts
 		}
 	}
+	for _, value := range *values {
+		counts[value]++
+	}
+	for key, h := range state.tags {
+		if key.occ >= counts[key.value] {
+			pool.Put(*h)
+			delete(state.tags, key)
+		}
+	}
+	clear(counts)
 	pool = handlepool.For(c)
 	if state.field == (ui.Handle{}) {
 		state.field = pool.Take()
@@ -125,7 +138,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 	if state.editor == (ui.Handle{}) {
 		state.editor = pool.Take()
 	}
-	tagHandle := func(value string) *ui.Handle {
+	tagHandle := func(value tagKey) *ui.Handle {
 		if h := state.tags[value]; h != nil {
 			return h
 		}
@@ -149,12 +162,12 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			o.OnChange(slices.Clone(*values))
 		}
 	}
-	remove := func(value string) {
+	remove := func(value tagKey) {
 		if !canEdit() {
 			return
 		}
 		state.editor.Focus(c)
-		index := slices.Index(*values, value)
+		index := value.index(*values)
 		if index < 0 {
 			return
 		}
@@ -162,14 +175,14 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		state.duplicate = ""
 		notify()
 	}
-	focusNeighbor := func(value string, offset int) {
-		index := slices.Index(*values, value)
+	focusNeighbor := func(value tagKey, offset int) {
+		index := value.index(*values)
 		next := index + offset
 		switch {
 		case index < 0 || next >= len(*values):
 			state.editor.Focus(c)
 		case next >= 0:
-			tagHandle((*values)[next]).Focus(c)
+			tagHandle(tagAt(*values, next)).Focus(c)
 		}
 	}
 	commit := func(draft string, allowNew bool) {
@@ -234,8 +247,10 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		frame.Children(func() {
 			var focusedChip ui.Handle
 			for _, value := range *values {
-				c.Key(value)
-				h := tagHandle(value)
+				key := tagKey{value: value, occ: counts[value]}
+				counts[value]++
+				c.Key(key)
+				h := tagHandle(key)
 				chipID := *h
 				if h.Focused(c) {
 					focusedChip = chipID
@@ -292,10 +307,10 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					chipComposing := func() bool {
 						return state.input.chipMarked && state.input.chipOwner == chipID
 					}
-					removeTag := func() { remove(value) }
+					removeTag := func() { remove(key) }
 					keyRemoveTag := func() {
 						if !chipComposing() {
-							remove(value)
+							remove(key)
 						}
 					}
 					chip.OnClick(removeTag).OnShortcut(0, ui.KeyBackspace, keyRemoveTag).OnShortcut(0, ui.KeyDelete, keyRemoveTag)
@@ -309,12 +324,12 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					})
 					chip.OnShortcut(0, previous, func() {
 						if !chipComposing() {
-							focusNeighbor(value, -1)
+							focusNeighbor(key, -1)
 						}
 					})
 					chip.OnShortcut(0, next, func() {
 						if !chipComposing() {
-							focusNeighbor(value, 1)
+							focusNeighbor(key, 1)
 						}
 					})
 					chip.ObserveInput(func(ev ui.InputEvent) {
@@ -376,7 +391,8 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					state.input.chipCandidate = awaitingText
 				}
 			}
-			c.Key(0) // Tag keys are strings, including user-entered "editor".
+			clear(counts)
+			c.Key(0)
 			var editor ui.Element
 			if completion {
 				cb = ui.ComboboxBase(c, &state.Draft)
@@ -406,7 +422,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					if len(*values) == 0 {
 						return false
 					}
-					tagHandle((*values)[len(*values)-1]).Focus(c)
+					tagHandle(tagAt(*values, len(*values)-1)).Focus(c)
 					return true
 				})
 			} else {

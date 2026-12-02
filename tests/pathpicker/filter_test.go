@@ -165,3 +165,60 @@ func TestBrowserReloadsRetiredSnapshotOnReuse(t *testing.T) {
 		t.Fatal("reused browser did not reload the directory after Close")
 	}
 }
+
+func TestWindowsReturnSelectionAndFavoritesUseFoldedPaths(t *testing.T) {
+	const parent = `C:\work`
+	for _, group := range [][]string{{"Σ", "ς", "σ"}, {"K", "k", "K"}, {"S", "s", "ſ"}} {
+		for _, entry := range group {
+			for _, alias := range group {
+				t.Run(entry+"/"+alias, func(t *testing.T) {
+					path := parent + `\` + alias
+					s := pathpicker.NewState(path)
+					defer s.Close()
+					fs := newFakeFS()
+					fs.dirs[path] = nil
+					fs.dirs[parent] = []pathpicker.Entry{{Name: "aaa", IsDir: true}, {Name: entry, IsDir: true}}
+					tt := newEnTester(func(c *ui.Context) {
+						pathpicker.Browser(c, s, pathpicker.Options{PathStyle: pathpicker.PathStyleWindows, OnLoadDirectory: fs.load(s), Favorites: []pathpicker.Place{{Path: path}}, OnToggleFavorite: func(string, bool) {}})
+					}, 780, 540)
+					focusOmnibar(t, tt)
+					tt.Key(0, ui.KeyEnd)
+					tt.Key(0, ui.KeyBackspace)
+					row, ok := tt.AccessByRole(ui.RoleOption, entry)
+					if !ok || !row.Selected {
+						t.Fatalf("selected path = %q, want %q", s.SelectedPath(), entry)
+					}
+					if _, ok := tt.AccessByRole(ui.RoleButton, "Remove from favorites "+entry); !ok {
+						t.Fatal("missing favorite")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestWindowsDistinctFilesConfirmTheirOriginalPaths(t *testing.T) {
+	const dir = `C:\work`
+	for _, name := range []string{"İ.txt", "i.txt"} {
+		t.Run(name, func(t *testing.T) {
+			s := pathpicker.NewState(dir)
+			defer s.Close()
+			fs := newFakeFS()
+			fs.dirs[dir] = []pathpicker.Entry{{Name: "İ.txt"}, {Name: "i.txt"}}
+			var got string
+			tt := newEnTester(func(c *ui.Context) {
+				pathpicker.Browser(c, s, pathpicker.Options{Mode: pathpicker.ModeFile, PathStyle: pathpicker.PathStyleWindows, OnLoadDirectory: fs.load(s), OnConfirm: func(e pathpicker.ConfirmEvent) { got = e.Path }})
+			}, 780, 540)
+			row, ok := tt.AccessByRole(ui.RoleOption, name)
+			if !ok {
+				t.Fatal("missing row")
+			}
+			tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			if got != dir+`\`+name {
+				t.Fatalf("confirmed %q", got)
+			}
+		})
+	}
+}

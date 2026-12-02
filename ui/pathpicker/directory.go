@@ -47,6 +47,7 @@ func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeH
 	}
 	s.errorMessage = ""
 	if !sameListing {
+		s.loadedDir = ""
 		s.loadedIncludeHidden = false
 		s.setEntries(nil, style)
 	}

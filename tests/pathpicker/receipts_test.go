@@ -308,3 +308,32 @@ func TestPathlessReceiptAndSpacedFolderName(t *testing.T) {
 		t.Fatalf("created %#v", req)
 	}
 }
+
+func TestBrowserReloadsDirectoryWhenReturningBeforeReceipt(t *testing.T) {
+	const a, b = "/a", "/b"
+	fs := newFakeFS()
+	fs.deferL = true
+	fs.dirs[a] = []pathpicker.Entry{{Name: "first", IsDir: true}}
+	s := pathpicker.NewState(a)
+	defer s.Close()
+	tt := newEnTester(func(c *ui.Context) { pathpicker.Browser(c, s, pathpicker.Options{OnLoadDirectory: fs.load(s)}) }, 780, 540)
+	if len(fs.reqs) != 1 || !fs.deliver(s, fs.reqs[0]) {
+		t.Fatal("missing initial request")
+	}
+	tt.Frame()
+	s.SetPath(b)
+	tt.Frame()
+	s.SetPath(a)
+	tt.Frame()
+	if len(fs.reqs) != 3 || fs.reqs[1].Path != b || fs.reqs[2].Path != a || fs.reqs[1].RequestID == fs.reqs[2].RequestID {
+		t.Fatalf("requests = %+v", fs.reqs)
+	}
+	fs.dirs[a][0].Name = "returned"
+	if fs.deliver(s, fs.reqs[1]) || !fs.deliver(s, fs.reqs[2]) {
+		t.Fatal("incorrect receipt ownership")
+	}
+	tt.Frame()
+	if !tt.HasText("returned") {
+		t.Fatal("returned snapshot is missing")
+	}
+}

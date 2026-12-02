@@ -86,6 +86,7 @@ func TestTaskActionChecksCurrentTask(t *testing.T) {
 				{name: "waiting", button: stop, edit: func(tasks []taskmonitor.Task) { tasks[1].Status = taskmonitor.TaskWaiting }, want: "stop/build"},
 				{name: "finished", button: stop, edit: func(tasks []taskmonitor.Task) { tasks[1].Status = taskmonitor.TaskCompleted }},
 				{name: "cannot stop", button: stop, edit: func(tasks []taskmonitor.Task) { tasks[1].CanStop = false }},
+				{name: "new duplicate", button: stop, edit: func(tasks []taskmonitor.Task) { tasks[0].ID = "build"; tasks[1].CanStop = false }},
 				{name: "replaced", button: stop, edit: func(tasks []taskmonitor.Task) { tasks[1].ID = "test" }},
 				{name: "rebuilt finished", button: stop, edit: func(tasks []taskmonitor.Task) { tasks[1].Status = taskmonitor.TaskCompleted }, rebuild: true},
 				{name: "open after completion", button: open, edit: func(tasks []taskmonitor.Task) { tasks[1].Status = taskmonitor.TaskCompleted }, want: "open/build"},
@@ -97,7 +98,7 @@ func TestTaskActionChecksCurrentTask(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					h := taskActionHost{}
 					h.Tasks = []taskmonitor.Task{
-						{ID: "docs", Title: "Docs", Status: taskmonitor.TaskCanceled},
+						{ID: "other", Title: "Other", Status: taskmonitor.TaskRunning, CanStop: true},
 						{ID: "build", Title: "Build", Status: tc.status, CanOpen: true, CanStop: true, CanDismiss: true},
 						{ID: "lint", Title: "Lint", Status: taskmonitor.TaskRunning, CanStop: true},
 					}

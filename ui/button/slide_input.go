@@ -21,6 +21,7 @@ type slideState struct {
 	keyProgress float32
 
 	pendingConfirm bool
+	snapToRest     bool
 	wasArmed       bool
 	wasWake        bool
 	wasActive      bool
@@ -146,6 +147,7 @@ func handleSlideKeyboard(
 }
 
 func commitSlideConfirm(
+	c *ui.Context,
 	track ui.Element,
 	st *slideState,
 	confirmed *bool,
@@ -153,21 +155,28 @@ func commitSlideConfirm(
 	disabled, hidden, reduced bool,
 	now time.Time,
 ) bool {
-	fired := false
 	if st.pendingConfirm {
 		st.pendingConfirm = false
 		if !disabled && !o.Busy && !hidden && confirmed != nil && !*confirmed {
-			*confirmed = true
-			fired = true
-			// Clear all gesture state before running OnConfirm so a host that
-			// synchronously resets *confirmed = false never inherits stale progress.
-			st.cancelGesture()
-			if !reduced {
-				st.confirmStart = now
-			}
-			if o.OnConfirm != nil {
-				o.OnConfirm()
-			}
+			onButtonDeadline(c, track, func() {
+				if st.lastConfirmed != confirmed || st.lastTargetKey != o.TargetKey || *confirmed {
+					return
+				}
+				*confirmed = true
+				// Clear all gesture state before running OnConfirm so a host that
+				// synchronously resets *confirmed = false never inherits stale progress.
+				st.cancelGesture()
+				if !reduced {
+					st.confirmStart = now
+				}
+				if o.OnConfirm != nil {
+					o.OnConfirm()
+				}
+				if !*confirmed {
+					st.snapToRest = true
+					st.clearPulses()
+				}
+			})
 		}
 	}
 
@@ -175,9 +184,8 @@ func commitSlideConfirm(
 	if done && !o.Busy {
 		track.Disabled(true)
 	}
-	if !done && (st.wasDone || fired) {
-		// Host reset confirmed from true back to false (asynchronously or inside
-		// OnConfirm): clear confirmation pulse and let the handle spring home.
+	if !done && st.wasDone {
+		// A later host reset clears the pulse and lets the handle spring home.
 		st.confirmStart = time.Time{}
 		st.cancelGesture()
 	}

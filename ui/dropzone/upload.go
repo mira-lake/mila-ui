@@ -46,7 +46,7 @@ func (a UploadAttempt) Complete() bool {
 	if it == nil {
 		return false
 	}
-	delete(cancels, a.itemID)
+	delete(*cancels, a.itemID)
 	it.Status = StatusUploaded
 	it.Progress = 100
 	it.Error = ""
@@ -65,7 +65,7 @@ func (a UploadAttempt) Fail(reason string, retryable bool) bool {
 		return false
 	}
 	s := a.state
-	delete(cancels, a.itemID)
+	delete(*cancels, a.itemID)
 	msg := strings.TrimSpace(reason)
 	if msg == "" {
 		msg = s.msg("dropzoneFailedDefault", nil)
@@ -97,54 +97,51 @@ func (s *State) Retry(id string) bool {
 	s.setAnnouncement(s.msg("dropzoneAnnounceRetrying", map[string]any{"name": it.Name}))
 	s.pendingFocusID = id
 	s.pendingFocusPrompt = false
-	s.beginUpload(id, s.rules.OnUpload, true)
+	s.beginUpload(s.epoch, id, s.rules.OnUpload, true)
 	return true
 }
 
-func (s *State) beginUpload(id string, upload UploadHandler, notifyStart bool) {
-	idx := s.indexOf(id)
-	if idx < 0 {
+func (s *State) beginUpload(epoch uint64, id string, upload UploadHandler, notifyStart bool) {
+	attempt := UploadAttempt{state: s, epoch: epoch, itemID: id}
+	it, _, _ := attempt.target()
+	if it == nil {
 		return
 	}
-	it := &s.items[idx]
 	it.attemptSeq++
 	it.Status = StatusUploading
 	it.Progress = 0
 	it.Error = ""
-	seq := it.attemptSeq
-	epoch := s.epoch
+	attempt.seq = it.attemptSeq
 	snapshot := cloneItem(*it)
-	attempt := UploadAttempt{
-		state:  s,
-		itemID: id,
-		epoch:  epoch,
-		seq:    seq,
-	}
-	if s.cancels == nil {
-		s.cancels = make(map[string]func())
-	}
-	// The host can stash this selection in either callback.
-	cancels := s.cancels
 	if notifyStart {
 		s.notifyChange()
-		if !attempt.Active() {
-			return
-		}
 	}
 	// The host may detach the row before returning its cancel callback.
 	// Terminal receipts remove this marker before notifying the host.
 	canceled := false
-	cancels[id] = func() { canceled = true }
+	if !attempt.setCancel(func() { canceled = true }) {
+		return
+	}
 	cancel := upload(snapshot, attempt)
-	if attempt.Active() {
-		if cancel == nil {
-			delete(cancels, id)
-		} else {
-			cancels[id] = cancel
-		}
-	} else if canceled && cancel != nil {
+	if !attempt.setCancel(cancel) && canceled && cancel != nil {
 		cancel()
 	}
+}
+
+func (a UploadAttempt) setCancel(cancel func()) bool {
+	it, cancels, _ := a.activeTarget()
+	if it == nil {
+		return false
+	}
+	if cancel == nil {
+		delete(*cancels, a.itemID)
+	} else {
+		if *cancels == nil {
+			*cancels = make(map[string]func())
+		}
+		(*cancels)[a.itemID] = cancel
+	}
+	return true
 }
 
 func (s *State) detachUploads() map[string]func() {
@@ -160,17 +157,22 @@ func cancelUploads(detached map[string]func()) {
 	}
 }
 
-func (a UploadAttempt) activeTarget() (item *Item, cancels map[string]func(), live bool) {
+func (a UploadAttempt) activeTarget() (*Item, *map[string]func(), bool) {
+	it, cancels, live := a.target()
+	if it == nil || it.attemptSeq != a.seq || it.Status != StatusUploading {
+		return nil, nil, false
+	}
+	return it, cancels, live
+}
+
+func (a UploadAttempt) target() (*Item, *map[string]func(), bool) {
 	s := a.state
 	if s == nil || s.closed {
 		return nil, nil, false
 	}
 	if s.epoch == a.epoch {
 		if idx := s.indexOf(a.itemID); idx >= 0 {
-			it := &s.items[idx]
-			if it.attemptSeq == a.seq && it.Status == StatusUploading {
-				return it, s.cancels, true
-			}
+			return &s.items[idx], &s.cancels, true
 		}
 		return nil, nil, false
 	}
@@ -180,11 +182,7 @@ func (a UploadAttempt) activeTarget() (item *Item, cancels map[string]func(), li
 		}
 		for i := range st.items {
 			if st.items[i].ID == a.itemID {
-				it := &st.items[i]
-				if it.attemptSeq == a.seq && it.Status == StatusUploading {
-					return it, st.cancels, false
-				}
-				return nil, nil, false
+				return &st.items[i], &st.cancels, false
 			}
 		}
 		return nil, nil, false

@@ -438,6 +438,9 @@ func TestSlideConfirmKeyboardCommitSyncResetClearsProgress(t *testing.T) {
 	if confirmed || calls != 1 {
 		t.Fatalf("initial sync-reset confirm failed: confirmed=%v calls=%d", confirmed, calls)
 	}
+	if tt.FramePending() {
+		t.Fatal("synchronous reset kept animation frames pending")
+	}
 
 	// Single Right press must advance from 0% to 25% only; Enter MUST NOT confirm.
 	tt.Key(0, ui.KeyRight)
@@ -614,5 +617,38 @@ func TestSlideConfirmRTLReducedMotionNarrowAndThemes(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSlideConfirmChecksParentOnRelease(t *testing.T) {
+	var confirmed, disabled bool
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		parent := ui.Column(c)
+		parent.Children(func() {
+			button.SlideConfirm(c, &confirmed, "Confirm", button.SlideConfirmOptions{ReduceMotion: true, OnConfirm: func() { calls++ }})
+		})
+		parent.Disabled(disabled)
+	}, 420, 140)
+	row, ok := tt.AccessByRole(ui.RoleSlider, "Confirm")
+	if !ok {
+		t.Fatal("missing slider")
+	}
+	x, y := slideHandleCenter(row.Bounds, false)
+	end := row.Bounds.X + row.Bounds.W - 16
+	tt.Press(x, y)
+	tt.Move(end, y)
+	disabled = true
+	tt.Release(end, y)
+	disabled = false
+	tt.Frame()
+	if confirmed || calls != 0 {
+		t.Fatalf("disabled release confirmed=%v calls=%d", confirmed, calls)
+	}
+	tt.Press(x, y)
+	tt.Move(end, y)
+	tt.Release(end, y)
+	if !confirmed || calls != 1 {
+		t.Fatalf("fresh release confirmed=%v calls=%d", confirmed, calls)
 	}
 }

@@ -267,11 +267,8 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	}
 
 	for _, it := range added {
-		if s.epoch != epoch {
-			break // A host callback may have replaced the selection with reused IDs.
-		}
 		if it.Status == StatusUploading {
-			s.beginUpload(it.ID, upload, false)
+			s.beginUpload(epoch, it.ID, upload, false)
 		}
 	}
 	if fromPreparationQueue {

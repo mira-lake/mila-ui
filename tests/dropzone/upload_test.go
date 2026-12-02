@@ -151,3 +151,111 @@ func TestRetrySummarySurvivesReentrantCancellation(t *testing.T) {
 		})
 	}
 }
+
+func TestBatchUploadFollowsSelectionAcrossCallbacks(t *testing.T) {
+	for _, during := range []string{"change", "upload"} {
+		for _, action := range []string{"restore", "discard", "clear", "discard immediately", "close"} {
+			t.Run(during+"/"+action, func(t *testing.T) {
+				s := dropzone.NewState()
+				defer s.Close()
+				var stash uint64
+				var started []string
+				var attempts []dropzone.UploadAttempt
+				cancels := map[string]int{}
+				changed := false
+				detach := func() {
+					if changed {
+						return
+					}
+					changed = true
+					switch action {
+					case "clear":
+						s.Clear()
+					case "close":
+						s.Close()
+					default:
+						stash = s.StashSelection()
+						if action == "discard immediately" {
+							s.DiscardSelection(stash)
+						}
+					}
+				}
+				s.Configure(dropzone.Rules{OnChange: func(items []dropzone.ItemSummary) {
+					if during == "change" && len(items) > 0 {
+						detach()
+					}
+				}, OnUpload: func(it dropzone.Item, a dropzone.UploadAttempt) func() {
+					started = append(started, it.Name)
+					attempts = append(attempts, a)
+					if during == "upload" {
+						detach()
+					}
+					return func() { cancels[it.Name]++ }
+				}})
+				s.AddCandidates([]dropzone.Candidate{{Name: "a"}, {Name: "b"}})
+				switch action {
+				case "restore", "discard":
+					if !slices.Equal(started, []string{"a", "b"}) {
+						t.Fatalf("started %v", started)
+					}
+					if action == "discard" {
+						s.DiscardSelection(stash)
+						if cancels["a"] != 1 || cancels["b"] != 1 {
+							t.Fatalf("cancels %v", cancels)
+						}
+						return
+					}
+					for _, a := range attempts {
+						if !a.Complete() {
+							t.Fatal("stashed upload rejected completion")
+						}
+					}
+					if !s.RestoreSelection(stash) || len(s.Items()) != 2 {
+						t.Fatal("restore lost selection")
+					}
+					for _, it := range s.Items() {
+						if it.Status != dropzone.StatusUploaded {
+							t.Fatalf("status %v", it.Status)
+						}
+					}
+				default:
+					want := 0
+					if during == "upload" {
+						want = 1
+					}
+					if len(started) != want || cancels["a"] != want || cancels["b"] != 0 {
+						t.Fatalf("started %v cancels %v", started, cancels)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestBatchUploadCanRestoreAndRestashInHandler(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	var stash uint64
+	var starts, cancels []string
+	s.Configure(dropzone.Rules{
+		OnChange: func(items []dropzone.ItemSummary) {
+			if len(items) > 0 && stash == 0 {
+				stash = s.StashSelection()
+			}
+		},
+		OnUpload: func(it dropzone.Item, a dropzone.UploadAttempt) func() {
+			starts = append(starts, it.Name)
+			if !s.RestoreSelection(stash) || !a.Active() {
+				t.Fatal("restored upload is inactive")
+			}
+			stash = s.StashSelection()
+			return func() { cancels = append(cancels, it.Name) }
+		},
+	})
+	s.AddCandidates([]dropzone.Candidate{{Name: "one"}, {Name: "two"}})
+	s.DiscardSelection(stash)
+	slices.Sort(cancels)
+	if !slices.Equal(starts, []string{"one", "two"}) || !slices.Equal(starts, cancels) {
+		t.Fatalf("started %v canceled %v", starts, cancels)
+	}
+}
