@@ -287,7 +287,9 @@ instead of overlaying a hidden editor:
   caret, selection, IME, invalid draft feedback, Escape cancellation, and
   optional `ClampOnBlur`.
 
-`ReduceMotion` (instance or system), `Disabled`, `ReadOnly`, and hidden windows
+`Step` defaults to `"1"` and must be a positive decimal; non-empty `Min` and
+`Max` must be valid decimals with at most `Step`'s decimal places (invalid
+`Step` or bounds panic, matching `DecimalInput`). `ReduceMotion` (instance or system), `Disabled`, `ReadOnly`, and hidden windows
 suppress rolling and clear active scrub gestures immediately.
 
 ## Presentation and scope

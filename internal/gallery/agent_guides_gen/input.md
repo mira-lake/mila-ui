@@ -36,7 +36,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 - For an external password toggle button, bind `Options.Password` to `!visible` on every build instead of using `Options.Reveal`; never prefill stored credentials into a draft.
 - `ActionInput` fires `Submit(string)` on Enter (ignoring IME composition confirm) or button click; `Busy: true` disables repeat submission while keeping text editable, and `Progress: true` draws border progress.
 - `CodeInput` supports digits by default, letters with `Alphanumeric`, and uppercase normalization with `Uppercase`; paste ignores spaces/hyphens, fills from slot 0 if full-length, and never auto-submits.
-- `NumberInput` and `DecimalInput` use exact decimal strings (never binary float); `NumberOptions.Step` defaults to `"1"` and must be positive, and `Scrub` commits steps live while canceling cleanly without entering edit mode.
+- `NumberInput` and `DecimalInput` use exact decimal strings (never binary float); `NumberOptions.Step` defaults to `"1"`, must be positive, and non-empty `Min`/`Max` must fit its decimal places (invalid `Step` or bounds panic), while `Scrub` commits steps live and cancels cleanly without entering edit mode.
 
 ## Layout & Sizing
 

@@ -19,7 +19,9 @@ import (
 // NumberOptions configures NumberInput, an exact-decimal numeric stepper that
 // rolls changing digits via motion.NumericText while stepping or scrubbing and
 // switches cleanly to a native TextInputBase during direct text editing.
-// Min and Max may be empty. Step defaults to "1" and must be a positive decimal.
+// Min and Max may be empty. Step defaults to "1" and must be a positive decimal;
+// non-empty Min and Max must be valid decimals with at most Step's decimal
+// places (matching DecimalInput, invalid Step or bounds panic).
 // Omitted fields keep horizontal scrubbing and blur clamping disabled.
 // Scrubbing commits steps live; a canceled pointer release ends the scrub
 // without entering text editing.
@@ -113,33 +115,34 @@ func (s *numberInputState) syncLimits(lo, hi, step string) bool {
 	if s.ready && lo == s.lo && hi == s.hi && step == s.step {
 		return false
 	}
-	s.ready, s.lo, s.hi, s.step = true, lo, hi, step
 	_, frac, _ := strings.Cut(strings.TrimSpace(step), ".")
-	s.scale = len(frac)
-	u, f := parseExactDecimal(step, s.scale)
+	scale := len(frac)
+	u, f := parseExactDecimal(step, scale)
 	if f != numberFine || u == nil || u.Sign() <= 0 {
-		s.scale = 0
-		u = big.NewInt(1)
+		panic("input: NumberInput step " + strconv.Quote(step) + " is not a positive decimal")
 	}
-	s.unit = u
 	parseBound := func(raw string, fallback float64) (*big.Int, float64, bool) {
 		if strings.TrimSpace(raw) == "" {
 			return nil, fallback, false
 		}
-		v, bf := parseExactDecimal(raw, s.scale)
+		v, bf := parseExactDecimal(raw, scale)
 		if bf != numberFine || v == nil {
-			return nil, fallback, false
+			panic("input: NumberInput bound " + strconv.Quote(raw) + " is not a decimal with at most the decimals of its step " + strconv.Quote(step))
 		}
-		fv, finite := exactDecimalFloat(v, s.scale)
+		fv, finite := exactDecimalFloat(v, scale)
 		return v, fv, finite
 	}
-	s.min, s.minF, s.minFinite = parseBound(lo, math.Inf(-1))
-	s.max, s.maxF, s.maxFinite = parseBound(hi, math.Inf(1))
-	if s.min != nil && s.max != nil && s.min.Cmp(s.max) > 0 {
-		s.min, s.max = s.max, s.min
-		s.minF, s.maxF = s.maxF, s.minF
-		s.minFinite, s.maxFinite = s.maxFinite, s.minFinite
+	minV, minF, minFinite := parseBound(lo, math.Inf(-1))
+	maxV, maxF, maxFinite := parseBound(hi, math.Inf(1))
+	if minV != nil && maxV != nil && minV.Cmp(maxV) > 0 {
+		minV, maxV = maxV, minV
+		minF, maxF = maxF, minF
+		minFinite, maxFinite = maxFinite, minFinite
 	}
+	s.ready, s.lo, s.hi, s.step = true, lo, hi, step
+	s.scale, s.unit = scale, u
+	s.min, s.minF, s.minFinite = minV, minF, minFinite
+	s.max, s.maxF, s.maxFinite = maxV, maxF, maxFinite
 	return true
 }
 

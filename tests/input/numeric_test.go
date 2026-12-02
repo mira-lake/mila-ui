@@ -467,3 +467,53 @@ func TestNumberInputHugeExactDecimalRollsWithoutNaNRange(t *testing.T) {
 		t.Fatal("Huge decimal roll did not settle")
 	}
 }
+
+func TestNumberInputRejectsInvalidStepAndOverpreciseBounds(t *testing.T) {
+	cases := []struct {
+		name string
+		opts input.NumberOptions
+	}{
+		{name: "overprecise max", opts: input.NumberOptions{Step: "1", Max: "1.5"}},
+		{name: "overprecise min", opts: input.NumberOptions{Step: "1", Min: "0.5"}},
+		{name: "overprecise decimal max", opts: input.NumberOptions{Step: "0.1", Max: "1.25"}},
+		{name: "non-numeric bound", opts: input.NumberOptions{Step: "1", Max: "abc"}},
+		{name: "zero step", opts: input.NumberOptions{Step: "0"}},
+		{name: "negative step", opts: input.NumberOptions{Step: "-1"}},
+		{name: "non-numeric step", opts: input.NumberOptions{Step: "abc"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			value := "1"
+			var panicked any
+			func() {
+				defer func() { panicked = recover() }()
+				ui.NewTester(func(c *ui.Context) {
+					input.NumberInput(c, &value, tc.opts)
+				}, 240, 120)
+			}()
+			if panicked == nil {
+				t.Fatalf("expected panic for options %+v", tc.opts)
+			}
+		})
+	}
+
+	// Trailing zeros past Step's scale remain exact and valid, matching DecimalInput.
+	value := "1"
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(240).Padding(16).Children(func() {
+			input.NumberInput(c, &value, input.NumberOptions{Label: "Exact", Step: "1", Min: "0.0", Max: "1.0"})
+		})
+	}, 280, 120)
+	tt.SetLocale("en")
+	inc, ok := tt.AccessByRole(ui.RoleButton, "Increase")
+	if !ok || !inc.Disabled {
+		t.Fatalf("Increase button should be disabled at trailing-zero max bound: ok=%v inc=%+v", ok, inc)
+	}
+	if err := tt.Click("Increase"); err != nil {
+		t.Fatal(err)
+	}
+	if value != "1" {
+		t.Fatalf("trailing-zero max bound was not enforced: got %q, want %q", value, "1")
+	}
+}
