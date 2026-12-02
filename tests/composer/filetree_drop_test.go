@@ -18,6 +18,51 @@ func dragBetween(tt *ui.Tester, from, to ui.Rect) {
 	tt.Release(tx, ty)
 }
 
+func TestFileTreeDropYieldsToAttachmentCallback(t *testing.T) {
+	state := composer.NewState()
+	t.Cleanup(state.Close)
+	snippet := state.AddPastedSnippet("original paste")
+	state.InsertAttachmentAnchor(snippet.ID, "paste", snippet.Preview, "[Paste]", "Paste", 0, 0)
+	tree := filetree.State{Nodes: []*filetree.FileNode{{ID: "file", Name: "main.go", Path: "main.go"}}}
+	const replacement = "@host keep the caret at the end"
+	var selected []string
+	opts := composer.Options{
+		Attachments: composer.AttachmentOptions{
+			Enabled: true, InlineAnchors: true,
+			OnAttachmentsChange: func() {
+				state.ReplaceDraftWithReferences(replacement, []composer.Reference{{
+					ID: "host", Trigger: composer.TriggerMention, Token: "@host", RuneEnd: len("@host"),
+				}})
+			},
+		},
+		Completion: composer.CompletionOptions{
+			OnSelect: func(ref composer.Reference) { selected = append(selected, ref.ID) },
+		},
+	}
+	tt := newComposerTester(720, 360, false, func(c *ui.Context) {
+		ui.Row(c).FillWidth().Children(func() {
+			ui.Column(c).Width(200).Children(func() {
+				filetree.FileTree(c, &tree, filetree.Options{Height: 180, ReadOnly: true, AllowExternalDrag: true})
+			})
+			ui.Column(c).Grow(1).Children(func() { composer.Composer(c, state, opts) })
+		})
+	})
+	click(t, tt, "Message composer")
+	tt.Key(ui.Cmd, ui.KeyA)
+	from, fileOK := tt.Find("main.go")
+	to, editorOK := tt.Find("Message composer")
+	if !fileOK || !editorOK {
+		t.Fatal("missing file row or composer")
+	}
+	dragBetween(tt, from, to)
+	if state.Text != replacement || len(state.PastedSnippets()) != 0 {
+		t.Fatalf("draft after drop = %q, pasted snippets = %v", state.Text, state.PastedSnippets())
+	}
+	if start, end := state.TextSelection(); start != len(replacement) || end != start || len(selected) != 0 {
+		t.Fatalf("caret = (%d, %d), selections reported by drop = %q", start, end, selected)
+	}
+}
+
 func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	ref := func(p string) filetree.FileRef {
 		return filetree.FileRef{

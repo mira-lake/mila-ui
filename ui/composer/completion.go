@@ -217,7 +217,8 @@ func hasItemsForTrigger(opts CompletionOptions, kind TriggerKind) bool {
 
 func resolveCompletionSession(state *State, o Options, selStart, selEnd int, composing, editorFocused bool) completionSession {
 	configured := completionConfigured(o.Completion)
-	if !configured && state != nil && state.rankCache.sourceValid {
+	if state != nil && state.rankCache.sourceValid &&
+		(!configured || o.Completion.Query != nil || (len(o.Completion.Items) == 0 && len(state.rankCache.sourceItems) > 0)) {
 		state.rankCache.clear()
 	}
 	if state == nil || o.Disabled || o.ReadOnly || (composing && !state.completionOpen) || !editorFocused || !configured {

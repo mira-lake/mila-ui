@@ -93,15 +93,16 @@ func TestCloseReleasesRememberedVariantsAndDraftText(t *testing.T) {
 	runtime.KeepAlive(s)
 }
 
+func staticCatalogWithMetadata() ([]composer.CompletionItem, weak.Pointer[byte]) {
+	value := strings.Repeat("metadata", 1024)
+	rows := []composer.CompletionItem{{ID: "choice", Label: "Choice", Meta: map[string]string{"data": value}}}
+	return rows, weak.Make(unsafe.StringData(value))
+}
+
 func TestWithdrawingStaticCatalogReleasesMetadata(t *testing.T) {
 	s := composer.NewState()
 	t.Cleanup(s.Close)
-	var rows []composer.CompletionItem
-	metadata := func() weak.Pointer[byte] {
-		value := strings.Repeat("metadata", 1024)
-		rows = []composer.CompletionItem{{ID: "choice", Label: "Choice", Meta: map[string]string{"data": value}}}
-		return weak.Make(unsafe.StringData(value))
-	}()
+	rows, metadata := staticCatalogWithMetadata()
 	tt := newComposerTester(640, 480, false, func(c *ui.Context) {
 		composer.Composer(c, s, composer.Options{Completion: composer.CompletionOptions{Items: rows}})
 	})
@@ -126,4 +127,44 @@ func TestWithdrawingStaticCatalogReleasesMetadata(t *testing.T) {
 		t.Fatal("replacement catalog did not open")
 	}
 	runtime.KeepAlive(tt)
+}
+
+func TestClosedCompletionReleasesReplacedStaticCatalog(t *testing.T) {
+	query := func(composer.TriggerKind, string) []composer.CompletionItem { return nil }
+	for _, tc := range []struct {
+		name string
+		next composer.CompletionOptions
+	}{
+		{"query", composer.CompletionOptions{Query: query}},
+		{"query with items", composer.CompletionOptions{Query: query, Items: []composer.CompletionItem{{ID: "new"}}}},
+		{"loading", composer.CompletionOptions{Loading: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := composer.NewState()
+			t.Cleanup(s.Close)
+			rows, metadata := staticCatalogWithMetadata()
+			opts := composer.CompletionOptions{Items: rows}
+			tt := newComposerTester(640, 480, false, func(c *ui.Context) {
+				composer.Composer(c, s, composer.Options{Completion: opts})
+			})
+			click(t, tt, "Message composer")
+			tt.Type("#")
+			if _, ok := tt.Access("Choice"); !ok {
+				t.Fatal("static catalog did not open")
+			}
+			tt.Key(0, ui.KeyBackspace)
+			if _, ok := tt.Access("Choice"); ok {
+				t.Fatal("removing the trigger left the popup open")
+			}
+			// Release the host's reference so the weak pointer measures the cached copy.
+			rows[0].Meta = nil
+			opts = tc.next
+			tt.Frame()
+			runtime.GC()
+			if metadata.Value() != nil {
+				t.Fatal("old static metadata survived the first frame with the new source")
+			}
+			runtime.KeepAlive(tt)
+		})
+	}
 }
