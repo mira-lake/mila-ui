@@ -139,8 +139,12 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 		t.Inverse, t.InverseText = t.Background, t.Text
 	}
 	alpha := float32(1)
-	if o.PanelMaterial == PanelTranslucent && (mode == AppearanceLight || (mode == AppearanceDark && !o.HighContrast)) {
+	if mode != AppearanceBlack && o.PanelMaterial == PanelTranslucent {
 		alpha = spec.translucentAlpha
+		if mode == AppearanceDark && o.HighContrast {
+			// Limit bright backdrop bleed while keeping the panel translucent.
+			alpha = .96
+		}
 	}
 	overlay := overlaySurfaceColor(t).Alpha(alpha)
 	if o.Accent.A != 0 {

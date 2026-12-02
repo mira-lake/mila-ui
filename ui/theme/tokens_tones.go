@@ -7,7 +7,16 @@ import (
 
 // ToneFromSeed derives a coordinated tone for the resolved appearance.
 func (tok Tokens) ToneFromSeed(seed ui.Color) Tone {
-	return toneFromSeed(seed, tok.Mode, tok.HighContrast, tok.Surface.inkContrastReference(tok.Mode != AppearanceLight))
+	ref := tok.Surface.inkContrastReference(tok.Mode != AppearanceLight)
+	tone := toneFromSeed(seed, tok.Mode, tok.HighContrast, ref)
+	if floor := tok.floatingTextFloor(); floor > ContrastNormalText {
+		opacity := darkWashOpacity(tone.SurfacePressed, ref, rgbFFFFFF, floor)
+		tone.Surface = tone.Surface.Alpha(opacity)
+		tone.SurfaceHover = tone.SurfaceHover.Alpha(opacity)
+		tone.SurfacePressed = tone.SurfacePressed.Alpha(opacity)
+		tone.Text = adjustContrast(tone.Text, Composite(tone.SurfacePressed, ref), floor, true)
+	}
+	return tone
 }
 
 func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef ui.Color) Tone {

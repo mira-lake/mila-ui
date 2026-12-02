@@ -17,34 +17,39 @@ func menuPureBlack(tok theme.Tokens, whitePole ui.Color) ui.Color {
 	return tok.ToneFromSeed(whitePole).OnFill
 }
 
-// resolveDangerRowSurface returns the highlighted background for a default
-// danger menu row. On standard opaque panels it stays translucent
-// DangerSurfaceHover; on translucent overlay panels where arbitrary backdrops
-// could push DangerText below AA (>= 4.5:1), it promotes the row to the exact
-// deterministic opaque rose surface derived from the theme panel.
+// resolveDangerRowSurface keeps the danger wash when the label and hold edge
+// stay legible across host backdrops, including under the hold progress wash.
 func resolveDangerRowSurface(tok theme.Tokens) ui.Color {
 	bg := tok.Action.DangerSurfaceHover
 	if bg.A == 255 || tok.Surface.Overlay.A == 255 {
 		return bg
 	}
-	whitePole := tok.Status.Danger.OnFill
-	pureBlack := menuPureBlack(tok, whitePole)
-	surfaceDark := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, pureBlack))
-	surfaceLight := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, whitePole))
-	fg := tok.Action.DangerText
-	lMin := theme.RelativeLuminance(surfaceDark)
-	lMax := theme.RelativeLuminance(surfaceLight)
-	if lMin > lMax {
-		lMin, lMax = lMax, lMin
+	white := tok.Status.Neutral.OnFill
+	black := theme.ContrastPole(white)
+	dark := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, black))
+	light := theme.Composite(bg, theme.Composite(tok.Surface.Overlay, white))
+	wash := tok.Status.Danger.SurfaceHover
+	darkFilled, lightFilled := theme.Composite(wash, dark), theme.Composite(wash, light)
+	if theme.RelativeLuminance(darkFilled) < theme.RelativeLuminance(dark) {
+		dark = darkFilled
 	}
-	lf := theme.RelativeLuminance(fg)
-	if (lf <= lMin || lf >= lMax) &&
-		theme.ContrastRatio(fg, surfaceDark) >= theme.ContrastNormalText &&
-		theme.ContrastRatio(fg, surfaceLight) >= theme.ContrastNormalText {
+	if theme.RelativeLuminance(lightFilled) > theme.RelativeLuminance(light) {
+		light = lightFilled
+	}
+	fg, edge := tok.Action.DangerText, tok.Status.Danger.Mark
+	if dangerContrastAcross(fg, dark, light, theme.ContrastNormalText) &&
+		dangerContrastAcross(edge, dark, light, theme.ContrastNonText) &&
+		edgeLabelContrast(fg, dark, light, edge) >= 1.30 {
 		return bg
 	}
 	panelBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
 	return theme.Composite(bg, panelBg)
+}
+
+func dangerContrastAcross(ink, darkest, brightest ui.Color, floor float64) bool {
+	luminance := theme.RelativeLuminance(ink)
+	return (luminance <= theme.RelativeLuminance(darkest) || luminance >= theme.RelativeLuminance(brightest)) &&
+		theme.ContrastRatio(ink, darkest) >= floor && theme.ContrastRatio(ink, brightest) >= floor
 }
 
 // The row remains a native menu item. KeepOpen prevents short clicks from

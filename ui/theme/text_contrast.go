@@ -26,6 +26,14 @@ func (s SurfaceTokens) inkContrastReference(lightInk bool) ui.Color {
 	return ref
 }
 
+func (t Tokens) floatingTextFloor() float64 {
+	if t.Mode == AppearanceDark && t.HighContrast && t.Surface.Overlay.A < 255 {
+		// Leave room for rounding when the renderer composites the tint.
+		return ContrastAAA + .25
+	}
+	return ContrastNormalText
+}
+
 func (t *Tokens) adjustNeutralText() {
 	s := t.Surface
 	lightInk := t.Mode != AppearanceLight
@@ -39,6 +47,12 @@ func (t *Tokens) adjustNeutralText() {
 
 	t.Text.Primary = fitTextInk(t.Text.Primary, rest, lightInk)
 	t.adjustSupportingText(rest, interactive, lightInk)
+	floatingFloor := t.floatingTextFloor()
+	if floatingFloor > ContrastNormalText {
+		for _, ink := range [...]*ui.Color{&t.Text.Primary, &t.Text.Secondary, &t.Text.Tertiary, &t.Text.Muted} {
+			*ink = adjustContrast(*ink, worstOverlay, floatingFloor, lightInk)
+		}
+	}
 
 	var actionFaces [3]textBackdrop
 	inverse := appendTextBackdrops(actionFaces[:0], s.Canvas, s.Inverse)
@@ -52,7 +66,16 @@ func (t *Tokens) adjustNeutralText() {
 	neutralFaces := appendTextWashes(layered[:0], rest, [3]ui.Color{neutral.Surface, neutral.SurfaceHover, neutral.SurfacePressed})
 	t.Status.Neutral.Text = fitTextInk(neutral.Text, neutralFaces, lightInk)
 	if lightInk && s.Overlay.A < 255 {
-		fitDarkSelectionWashes(&t.Selection, worstOverlay)
+		sel := &t.Selection
+		ink := rgbFFFFFF
+		if floatingFloor > ContrastNormalText {
+			sel.Text = adjustContrast(sel.Text, worstOverlay, floatingFloor, true)
+			ink = sel.Text
+		}
+		opacity := darkWashOpacity(sel.SurfacePressed, worstOverlay, ink, floatingFloor)
+		sel.Surface = sel.Surface.Alpha(opacity)
+		sel.SurfaceHover = sel.SurfaceHover.Alpha(opacity)
+		sel.SurfacePressed = sel.SurfacePressed.Alpha(opacity)
 	}
 	sel := t.Selection
 	selectionFaces := appendTextWashes(layered[:0], rest, [3]ui.Color{sel.Surface, sel.SurfaceHover, sel.SurfacePressed})
@@ -67,15 +90,15 @@ func (t *Tokens) adjustNeutralText() {
 	}
 }
 
-// A bright accent wash can leave too little room even for white ink over
+// A bright accent wash can leave too little room for light ink over
 // glass. Reduce the opacity of the whole ramp by the same factor so the
 // selected faces retain their hue and state order.
-func fitDarkSelectionWashes(sel *SelectionTokens, backdrop ui.Color) {
+func darkWashOpacity(pressed, backdrop, ink ui.Color, floor float64) float32 {
 	passes := func(amount float32) bool {
-		return ContrastRatio(rgbFFFFFF, Composite(sel.SurfacePressed.Alpha(amount), backdrop)) >= ContrastNormalText
+		return ContrastRatio(ink, Composite(pressed.Alpha(amount), backdrop)) >= floor
 	}
 	if passes(1) {
-		return
+		return 1
 	}
 	lo, hi := float32(0), float32(1)
 	for range 12 {
@@ -86,9 +109,7 @@ func fitDarkSelectionWashes(sel *SelectionTokens, backdrop ui.Color) {
 			hi = mid
 		}
 	}
-	sel.Surface = sel.Surface.Alpha(lo)
-	sel.SurfaceHover = sel.SurfaceHover.Alpha(lo)
-	sel.SurfacePressed = sel.SurfacePressed.Alpha(lo)
+	return lo
 }
 
 func (t *Tokens) adjustTranslucentToneText(bases []textBackdrop, lightInk bool) {

@@ -21,7 +21,13 @@ type solidStates struct {
 }
 
 func nativeSolidStates(t *ui.Theme) solidStates {
-	return solidStates{t.Accent, t.AccentHover, t.AccentPressed, t.AccentText}
+	opaqueFill := func(c ui.Color) ui.Color {
+		if c.A != 0 && c.A != 255 {
+			return ui.RGB(c.R, c.G, c.B)
+		}
+		return c
+	}
+	return solidStates{opaqueFill(t.Accent), opaqueFill(t.AccentHover), opaqueFill(t.AccentPressed), t.AccentText}
 }
 
 func (s solidStates) apply(t *ui.Theme) {

@@ -62,17 +62,22 @@ func TestInteractiveContrastAcrossPresets(t *testing.T) {
 						}
 					}
 
-					if material == theme.PanelTranslucent && tok.Mode != theme.AppearanceLight {
-						if (s.Overlay.A == 255) != (opts.HighContrast || tok.Mode == theme.AppearanceBlack) {
-							t.Fatalf("unexpected dark panel opacity %d", s.Overlay.A)
+					floatingTextFloor := theme.ContrastNormalText
+					if material == theme.PanelTranslucent {
+						if (s.Overlay.A == 255) != (tok.Mode == theme.AppearanceBlack) {
+							t.Fatalf("unexpected %s panel opacity %d", tok.Mode, s.Overlay.A)
+						}
+						if opts.HighContrast && tok.Mode == theme.AppearanceDark {
+							floatingTextFloor = theme.ContrastAAA
 						}
 					}
 					for _, host := range []ui.Color{ui.Hex("#000000"), ui.Hex("#FFFFFF")} {
 						bg := theme.Composite(s.Overlay, host)
 						bases = append(bases, bg)
 						for _, ink := range []ui.Color{tok.Text.Primary, tok.Text.Secondary, tok.Text.Tertiary, tok.Text.Muted} {
-							checkInk(t, "floating text", ink, bg, theme.ContrastNormalText)
+							checkInk(t, "floating text", ink, bg, floatingTextFloor)
 						}
+						checkInk(t, "floating selection text", tok.Selection.Text, theme.Composite(tok.Selection.SurfacePressed, bg), floatingTextFloor)
 						for _, tone := range []theme.Tone{tok.Status.Neutral, tok.Status.Danger, tok.Status.Info, tok.Accent.Brand, tok.Accent.Green} {
 							checkInk(t, "floating quiet text", tone.Text, theme.Composite(tone.SurfacePressed, bg), theme.ContrastNormalText)
 						}
@@ -103,6 +108,8 @@ func TestInteractiveContrastAcrossPresets(t *testing.T) {
 								checkInk(t, "seeded quiet text", tone.Text, wash, theme.ContrastNormalText)
 							}
 						}
+						brightOverlay := theme.Composite(s.Overlay, ui.Hex("#FFFFFF"))
+						checkInk(t, "floating seeded text", tone.Text, theme.Composite(tone.SurfacePressed, brightOverlay), floatingTextFloor)
 						for percent := 0; percent <= 100; percent++ {
 							got := tok.TintTone(tone, theme.TintPercent(float32(percent)))
 							checkStateGroup(t, [3]ui.Color{got.Fill, got.FillHover, got.FillPressed}, got.OnFill)
