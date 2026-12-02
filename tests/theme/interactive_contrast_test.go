@@ -21,7 +21,7 @@ func TestInteractiveContrastAcrossPresets(t *testing.T) {
 		}
 		for _, material := range []theme.PanelMaterial{theme.PanelSolid, theme.PanelTranslucent} {
 			opts.PanelMaterial = material
-			for _, accent := range append([]ui.Color{{}}, interactiveSeeds...) {
+			for _, accent := range append([]ui.Color{{}, theme.NewAppearance(opts).Theme.Accent}, interactiveSeeds...) {
 				opts.Accent = accent
 				t.Run(fmt.Sprintf("%s/material=%d/accent=%s", comboName(opts), material, theme.FormatHex(accent)), func(t *testing.T) {
 					app := theme.NewAppearance(opts)
@@ -43,9 +43,22 @@ func TestInteractiveContrastAcrossPresets(t *testing.T) {
 					if action != [3]ui.Color{app.Theme.Accent, app.Theme.AccentHover, app.Theme.AccentPressed} || a.OnPrimary != app.Theme.AccentText {
 						t.Fatalf("native and token primary states differ: %v, ink %v", action, a.OnPrimary)
 					}
-					for _, fill := range action {
+					boundaryFills := action[:]
+					boundaryFloor := floor
+					if accent.A == 0 && nativeWhiteCobalt(tok) {
+						if a.OnPrimary != ui.Hex("#FFFFFF") || direction >= 0 {
+							t.Fatalf("native cobalt must use white ink and darker shades, got %v with %v", action, a.OnPrimary)
+						}
+						// Native cobalt buttons use a painted perimeter wherever
+						// their authored fill is too close to the surround.
+						boundaryFloor = theme.ContrastNonText
+						if tok.Mode != theme.AppearanceBlack || opts.HighContrast {
+							boundaryFills = action[:1]
+						}
+					}
+					for _, fill := range boundaryFills {
 						for _, bg := range bases {
-							checkInk(t, "primary boundary", fill, bg, floor)
+							checkInk(t, "primary boundary", fill, bg, boundaryFloor)
 						}
 					}
 
@@ -101,6 +114,34 @@ func TestInteractiveContrastAcrossPresets(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func nativeWhiteCobalt(tok theme.Tokens) bool {
+	return tok.Mode == theme.AppearanceBlack ||
+		tok.Mode == theme.AppearanceDark && (tok.Preset == theme.PresetMoon || tok.Preset == theme.PresetGraphiteEmber)
+}
+
+func TestNativePrimaryPalette(t *testing.T) {
+	for _, opts := range allPresetCombos() {
+		if opts.HighContrastDiff {
+			continue
+		}
+		t.Run(comboName(opts), func(t *testing.T) {
+			tok := theme.NewAppearance(opts).Tokens()
+			a := tok.Action
+			t.Logf("%s → %s → %s, ink %s", theme.FormatHex(a.Primary), theme.FormatHex(a.PrimaryHover),
+				theme.FormatHex(a.PrimaryPressed), theme.FormatHex(a.OnPrimary))
+			if nativeWhiteCobalt(tok) {
+				want := [3]ui.Color{ui.Hex("#3875B8"), ui.Hex("#326CAA"), ui.Hex("#2C639D")}
+				if tok.Preset == theme.PresetGraphiteEmber {
+					want = [3]ui.Color{ui.Hex("#3D76BC"), ui.Hex("#376AA9"), ui.Hex("#32619A")}
+				}
+				if got := [3]ui.Color{a.Primary, a.PrimaryHover, a.PrimaryPressed}; got != want {
+					t.Fatalf("native cobalt ramp = %v, want %v", got, want)
+				}
+			}
+		})
 	}
 }
 

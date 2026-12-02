@@ -43,6 +43,7 @@ type paletteSpec struct {
 	PresetInfo
 	canvas, subtle, base, inset, raised, overlay                    ui.Color
 	text, secondary, muted, control, action, onAction, brand, focus ui.Color
+	actionShades                                                    [2]ui.Color
 	accents                                                         *accentFamilies
 	native                                                          ui.Theme
 	highContrastAction                                              solidStates
@@ -52,6 +53,8 @@ type paletteSpec struct {
 	shadow                                                          ShadowTokens
 	roles                                                           [2]paletteRoles
 }
+
+var cobaltActionShades = [2]ui.Color{ui.Hex("#326CAA"), ui.Hex("#2C639D")}
 
 var builtinSpecs = func() [8]paletteSpec {
 	specs := [...]paletteSpec{
@@ -98,7 +101,8 @@ var builtinSpecs = func() [8]paletteSpec {
 			text: ui.Hex("#E8E6E0"), secondary: ui.Hex("#C2BFB6"),
 			muted: ui.Hex("#9D9A91"), control: ui.Hex("#78766E"),
 			action: ui.Hex("#3875B8"), onAction: ui.Hex("#FFFFFF"),
-			brand: ui.Hex("#D97757"), focus: ui.Hex("#88B9F0"),
+			actionShades: cobaltActionShades,
+			brand:        ui.Hex("#D97757"), focus: ui.Hex("#88B9F0"),
 			accents: &moonAccents},
 		{PresetInfo: PresetInfo{ID: PresetQuietNoir, Mode: AppearanceDark, Name: "Quiet Noir"},
 			canvas: ui.Hex("#0E0E10"), subtle: ui.Hex("#141417"),
@@ -116,7 +120,8 @@ var builtinSpecs = func() [8]paletteSpec {
 			text: ui.Hex("#E8E6E2"), secondary: ui.Hex("#C1BFB9"),
 			muted: ui.Hex("#9F9C96"), control: ui.Hex("#7C7A77"),
 			action: ui.Hex("#3D76BC"), onAction: ui.Hex("#FFFFFF"),
-			brand: ui.Hex("#DA702C"), focus: ui.Hex("#88B9F0"),
+			actionShades: [2]ui.Color{ui.Hex("#376AA9"), ui.Hex("#32619A")},
+			brand:        ui.Hex("#DA702C"), focus: ui.Hex("#88B9F0"),
 			accents: &inkAccents},
 		{PresetInfo: PresetInfo{ID: PresetMidnightSlate, Mode: AppearanceDark, Name: "Midnight Slate"},
 			canvas: ui.Hex("#11161D"), subtle: ui.Hex("#151B22"),
@@ -137,12 +142,9 @@ var builtinSpecs = func() [8]paletteSpec {
 
 var oledSpec = func() paletteSpec {
 	p := paletteSpec{PresetInfo: PresetInfo{Mode: AppearanceBlack}, canvas: rgb000000, base: rgb000000, inset: rgb000000, raised: rgb000000, overlay: rgb000000, subtle: rgb000000, control: rgb6B6B6B,
-		text: rgbEDEDED, secondary: rgbC6C6C6, muted: rgbA8A8A8, action: rgb3875B8, onAction: rgbFFFFFF, brand: rgbD97757, focus: rgbDEDEDE, accents: &inkAccents}
+		text: rgbEDEDED, secondary: rgbC6C6C6, muted: rgbA8A8A8, action: rgb3875B8, onAction: rgbFFFFFF,
+		actionShades: cobaltActionShades, brand: rgbD97757, focus: rgbDEDEDE, accents: &inkAccents}
 	p.initialize()
-	// Both dark appearances share the same default action hue and state ramp.
-	states := nativeSolidStates(&resolveColorSpec(AppearanceDark, PresetMoon).native)
-	states.apply(&p.native)
-	p.highContrastAction = fitSolidStates(states, true, p.canvas, controlBoundaryFloor(true))
 	return p
 }()
 
@@ -165,10 +167,6 @@ func resolveSpec(mode AppearanceMode, id PresetID) *paletteSpec {
 	if mode == AppearanceBlack {
 		return &oledSpec
 	}
-	return resolveColorSpec(mode, id)
-}
-
-func resolveColorSpec(mode AppearanceMode, id PresetID) *paletteSpec {
 	fallback := &builtinSpecs[0]
 	for i := range builtinSpecs {
 		p := &builtinSpecs[i]

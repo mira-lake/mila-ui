@@ -71,8 +71,15 @@ func (p *paletteSpec) initialize() {
 		families := p.accents.forMode(p.Mode, false)
 		t.Success, t.Warning, t.Danger = families.Green.Mark, families.Amber.Mark, p.invalidRing
 	}
-	fitNativePrimary(t, surfaces, false)
-	p.highContrastAction = fitSolidStates(nativeSolidStates(t), dark, surfaces.contrastReference(dark), controlBoundaryFloor(true))
+	if p.actionShades[0].A != 0 {
+		// The authored ramp pairs with a perimeter when its fill alone
+		// cannot distinguish a button from the surrounding surface.
+		t.AccentHover, t.AccentPressed = p.actionShades[0], p.actionShades[1]
+		p.highContrastAction = nativeSolidStates(t)
+	} else {
+		fitNativePrimary(t, surfaces, false)
+		p.highContrastAction = fitSolidStates(nativeSolidStates(t), dark, surfaces.contrastReference(dark), controlBoundaryFloor(true))
+	}
 	for i, hc := range [...]bool{false, true} {
 		face := *t
 		if hc {

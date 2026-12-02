@@ -162,8 +162,8 @@ func applyAccent(t *ui.Theme, seed ui.Color, surface SurfaceTokens, hc bool) {
 	if seed != t.Accent {
 		t.Accent, t.AccentHover, t.AccentPressed = seed, seed, seed
 		t.AccentText = ContrastPole(seed)
-		fitNativePrimary(t, surface, hc)
 	}
+	fitNativePrimary(t, surface, hc)
 	if ModeOf(t) != AppearanceBlack {
 		target := 3.2
 		if hc {

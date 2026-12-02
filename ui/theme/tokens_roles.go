@@ -327,7 +327,9 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 		}
 	}
 
-	states = fitSolidStates(states, t.Dark, surface.contrastReference(t.Dark), controlBoundaryFloor(highContrast))
+	if seededAccent || states != native || spec.actionShades[0].A == 0 {
+		states = fitSolidStates(states, t.Dark, surface.contrastReference(t.Dark), controlBoundaryFloor(highContrast))
+	}
 
 	inlineText, inlineHover := spec.inlineText, spec.inlineHover
 	if customFill {

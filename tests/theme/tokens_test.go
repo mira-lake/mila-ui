@@ -758,6 +758,8 @@ func TestLivePrimaryActionContrast(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 					native := app.Theme
+					raised := app.Tokens().Surface.Raised
+					nativeRampClearsBoundary := theme.ContrastRatio(native.AccentPressed, raised) >= theme.ContrastNonText
 					switch name {
 					case "ink":
 						native.AccentText = native.Accent
@@ -774,10 +776,10 @@ func TestLivePrimaryActionContrast(t *testing.T) {
 						checkStateGroup(t, fills, action.OnPrimary)
 						for i, fill := range fills {
 							checkInk(t, "primary boundary", fill, tok.Surface.Base, theme.ContrastNonText)
-							if name == "ink" && action.Primary != original[0] {
+							if nativeRampClearsBoundary && name == "ink" && action.Primary != original[0] {
 								t.Errorf("resting fill changed from %v to %v while repairing the ink", original[0], action.Primary)
 							}
-							if name != "ink" && theme.ContrastRatio(native.AccentText, original[i]) >= theme.ContrastNormalText && fill != original[i] {
+							if nativeRampClearsBoundary && name != "ink" && theme.ContrastRatio(native.AccentText, original[i]) >= theme.ContrastNormalText && fill != original[i] {
 								t.Errorf("passing fill %d changed from %v to %v", i, original[i], fill)
 							}
 						}
