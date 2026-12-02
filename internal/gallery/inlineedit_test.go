@@ -231,8 +231,8 @@ func TestInlineEditFallbackRewriteAndPlacement(t *testing.T) {
 	for _, tc := range []struct {
 		lang, text, want string
 	}{
-		{"zh-Hans", "如有建议，请联系产品团队。", "大料llm精简"},
-		{"en", "Please send your suggestions to the product team.", "staranise llm"},
+		{"zh-Hans", "如有建议，请联系产品团队。", "AI 精简"},
+		{"en", "Please send your suggestions to the product team.", "AI shortened"},
 	} {
 		var family inlineEditFamily
 		d := family.owner(0, false, false, tc.lang)
@@ -304,5 +304,31 @@ func TestInlineEditDemoUndoAndCompareOriginal(t *testing.T) {
 	tt.Frame()
 	if len(d.History) != 0 {
 		t.Fatalf("manual edit retained stale undo history: %d", len(d.History))
+	}
+}
+
+func TestInlineEditLocaleSwitchPreservesEditAndResetsInCurrentLocale(t *testing.T) {
+	var family inlineEditFamily
+	d := family.owner(3, false, false, "zh-Hans")
+	d.Text = "已修改的中文正文"
+	d.History = []inlineEditStep{{before: d.Original, after: d.Text}}
+	d.Feedback = galleryText("zh-Hans", "inlineEditAccepted")
+
+	// Switching to English preserves edited content while updating Language.
+	d = family.owner(3, false, false, "en")
+	if d.Language != "en" {
+		t.Fatalf("owner language = %q, want en", d.Language)
+	}
+	if d.Text != "已修改的中文正文" {
+		t.Fatalf("locale switch discarded edited text: %q", d.Text)
+	}
+
+	// Explicit reset reloads the English document instead of stale Chinese.
+	d.reset()
+	if want := galleryText("en", "inlineEditDocument"); d.Text != want {
+		t.Fatalf("reset after locale switch loaded %q, want %q", d.Text, want)
+	}
+	if want := galleryText("en", "inlineEditInstruction"); d.Edit.Instruction != want {
+		t.Fatalf("reset instruction = %q, want %q", d.Edit.Instruction, want)
 	}
 }

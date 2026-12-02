@@ -36,9 +36,11 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 		d := &inlineEditDemo{Index: i, Language: language, Embedded: i == 1 || module, PlacementChoice: "below"}
 		d.reset()
 		owners[i] = d
-	} else if owners[i].Language != language && owners[i].Text == owners[i].Original && len(owners[i].History) == 0 && owners[i].Feedback == "" {
+	} else if owners[i].Language != language {
 		owners[i].Language = language
-		owners[i].reset()
+		if owners[i].Text == owners[i].Original && len(owners[i].History) == 0 && owners[i].Feedback == "" {
+			owners[i].reset()
+		}
 	}
 	return owners[i]
 }

@@ -100,12 +100,13 @@ taginput.Input(c, &draftState, &tags, taginput.Options{
 					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tagInputCopy(c.Locale(), "Reduced")})
 				})
 				button.ActionGroup(c).Children(func() {
-					button.Button(c, tagInputCopy(c.Locale(), "Replace"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
-						d.Values = []string{"design", "本周发布", "accessibility"}
+					locale := c.Locale()
+					button.Button(c, tagInputCopy(locale, "Replace"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+						d.Values = []string{"design", tagInputCopy(locale, "ReplaceRelease"), "accessibility"}
 						d.State.Draft = ""
 						d.Seeded = true
 					})
-					button.Button(c, tagInputCopy(c.Locale(), "Clear"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Values = nil; d.State.Draft = ""; d.Seeded = true })
+					button.Button(c, tagInputCopy(locale, "Clear"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Values = nil; d.State.Draft = ""; d.Seeded = true })
 				})
 			},
 		}},

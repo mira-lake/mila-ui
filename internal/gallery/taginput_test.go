@@ -21,13 +21,13 @@ func TestTagInputRoutesAndHostActions(t *testing.T) {
 		if err := tt.Click("Apply release tags"); err != nil {
 			t.Fatal(err)
 		}
-		if !tt.HasText("本周发布") {
-			t.Fatal("host replacement not displayed")
+		if !tt.HasText("this-release") || tt.HasText("本周发布") {
+			t.Fatal("host replacement did not use localized English tag")
 		}
 		if err := tt.Click("Clear tags and text"); err != nil {
 			t.Fatal(err)
 		}
-		if tt.HasText("本周发布") {
+		if tt.HasText("this-release") {
 			t.Fatal("host clear failed")
 		}
 		s.Close()
