@@ -563,17 +563,30 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 				p.FillPath(&m.scratchPath, tok.Selection.SurfaceHover)
 			}
 		}
+		light := tok.Mode == theme.AppearanceLight
 		for faceIndex, face := range scene.Faces {
 			hour := s.adopted.hours[face.Cell]
 			value := float32(0)
 			if s.summary.Peak.Value > 0 {
 				value = float32(hour.Value / s.summary.Peak.Value)
 			}
-			fill := base.Mix(accent, .16+value*.84)
-			if value == 0 {
-				fill = tok.Border.Subtle
+			var fill ui.Color
+			if light {
+				// Light mode keeps low-value facets separated from the pale floor
+				// and shades side faces darker toward Border.Strong instead of
+				// washing them lighter toward Surface.Subtle.
+				fill = base.Mix(accent, .24+value*.76)
+				if value == 0 {
+					fill = tok.Border.Base
+				}
+				fill = fill.Mix(tok.Border.Strong, (1-face.Shade)*.22)
+			} else {
+				fill = base.Mix(accent, .16+value*.84)
+				if value == 0 {
+					fill = tok.Border.Subtle
+				}
+				fill = fill.Mix(base, (1-face.Shade)*.2)
 			}
-			fill = fill.Mix(base, (1-face.Shade)*.2)
 			selected := hour.ID != "" && s.Selected == hour.ID
 			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
 				// Hue distinguishes interaction from the neutral value scale.
@@ -606,7 +619,11 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 					m.scratchPath.Reset()
 					m.scratchPath.MoveTo(face.Points[0].X, face.Points[0].Y)
 					m.scratchPath.LineTo(face.Points[2].X, face.Points[2].Y)
-					p.StrokePath(&m.scratchPath, .7, tok.Border.Control)
+					slashWidth, slashColor := float32(.7), tok.Border.Control
+					if light {
+						slashWidth, slashColor = 1, tok.Border.Strong
+					}
+					p.StrokePath(&m.scratchPath, slashWidth, slashColor)
 				}
 			}
 		}

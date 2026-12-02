@@ -231,6 +231,8 @@ func renderHeatmapCell(
 		level := heatmapLevel(day.Value, cfg.thresholds)
 		focusColor := cfg.tok.Focus.Ring
 		strokeColor := cfg.tok.Text.Primary
+		oledZero := cfg.tok.Mode == theme.AppearanceBlack && level == 0
+		zeroOutline := cfg.tok.Border.Hairline
 		// Handle.Focus preserves pointer-origin focus visibility for week shortcuts.
 		shortcutFocus := focused && cfg.animation.keyboardReadout && !cell.FocusVisible()
 		cell.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -242,7 +244,8 @@ func renderHeatmapCell(
 			effReduced := cfg.reduced || paintDisabled
 			progress := heatmapProgress(p.Now(), cfg.animation.started, col, cfg.columns, effReduced)
 			fill := cfg.animation.from[i].Mix(cfg.animation.to[i], progress)
-			if cfg.animation.highlight != 0 && cfg.animation.highlight != level+1 {
+			dimmed := cfg.animation.highlight != 0 && cfg.animation.highlight != level+1
+			if dimmed {
 				fill = cfg.colors[0].Mix(fill, .2)
 			}
 			if effDisabled {
@@ -257,6 +260,16 @@ func renderHeatmapCell(
 				r.Y += (1 - progress) * 3
 			}
 			p.Fill(r, fill, cfg.radius)
+			if oledZero && !selected {
+				outline := zeroOutline
+				if dimmed {
+					outline = cfg.colors[0].Mix(outline, .35)
+				}
+				if effDisabled {
+					outline = cfg.colors[0].Mix(outline, .4)
+				}
+				p.Stroke(r, outline, cfg.radius, theme.BorderWidthBase)
+			}
 			if selected {
 				// Selection stays inside the cell; native keyboard focus owns the blue outer ring.
 				p.Stroke(r, strokeColor, cfg.radius, 1)
@@ -625,7 +638,10 @@ func renderHeatmapLegend(c *ui.Context, s *ActivityHeatmapState, motion *heatmap
 				}
 			})
 			b.Children(func() {
-				ui.Box(c).Size(legendSize, legendSize).Radius(min(tok.Radius.Small, radius)).Background(color)
+				swatch := ui.Box(c).Size(legendSize, legendSize).Radius(min(tok.Radius.Small, radius)).Background(color)
+				if tok.Mode == theme.AppearanceBlack && level == 0 {
+					swatch.Border(theme.BorderWidthBase, tok.Border.Hairline)
+				}
 			})
 			if motion.highlight == level+1 {
 				b.Background(tok.Selection.Surface).Radius(tok.Radius.Small)

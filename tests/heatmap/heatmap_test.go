@@ -687,3 +687,59 @@ func TestActivityHeatmapWindowHideDismissesKeyboardReadout(t *testing.T) {
 		t.Fatal("keyboard browsing did not regain the readout")
 	}
 }
+
+func TestActivityHeatmapOLEDZeroLevelCellsAndLegendVisible(t *testing.T) {
+	for _, highContrast := range []bool{false, true} {
+		t.Run(fmt.Sprintf("highContrast=%t", highContrast), func(t *testing.T) {
+			app := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack, HighContrast: highContrast})
+			tok := app.Tokens()
+			var s heatmap.ActivityHeatmapState
+			if err := s.Replace("2025-01-01", "2025-01-21", []heatmap.HeatmapDay{
+				{Date: "2025-01-02", Value: 8},
+				{Date: "2025-01-03", Value: 16},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				themeui.Adopt(c, app)
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{
+						Unit:         "events",
+						ShowLegend:   true,
+						ReduceMotion: true,
+					})
+				})
+			}, 480, 260)
+			tt.SetLocale("en")
+			tt.Move(2, 2)
+			tt.Frame()
+
+			zeroCell, ok := tt.Find("2025-01-01 · 0")
+			if !ok || zeroCell.W <= 0 || zeroCell.H <= 0 {
+				t.Fatalf("missing zero-level cell: %+v", zeroCell)
+			}
+			zeroLegend, ok := tt.AccessByRole(ui.RoleToggleButton, "Highlight level 0: 0")
+			if !ok || zeroLegend.Bounds.W <= 0 {
+				t.Fatalf("missing level-0 legend swatch: %+v", zeroLegend)
+			}
+			img := tt.Image()
+			hasVisibleOutline := func(b ui.Rect) bool {
+				for y := int(b.Y); y < int(b.Y+b.H); y++ {
+					for x := int(b.X); x < int(b.X+b.W); x++ {
+						px := img.RGBAAt(x, y)
+						if px.R >= tok.Border.Hairline.R-4 && px.G >= tok.Border.Hairline.G-4 && px.B >= tok.Border.Hairline.B-4 && (px.R > 0 || px.G > 0 || px.B > 0) {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			if !hasVisibleOutline(zeroCell) {
+				t.Fatalf("OLED zero-level heatmap cell %+v is invisible without hover", zeroCell)
+			}
+			if !hasVisibleOutline(zeroLegend.Bounds) {
+				t.Fatalf("OLED level-0 legend swatch %+v is invisible without hover", zeroLegend.Bounds)
+			}
+		})
+	}
+}

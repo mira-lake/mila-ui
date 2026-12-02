@@ -208,7 +208,9 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 
 		fade := float32(0)
 		if dimmed {
-			fade = .66
+			// Keep unfocused legend choices clearly legible as clickable options
+			// while still receding behind the active or pinned spotlight pill.
+			fade = .32
 		}
 		if reduced {
 			pill.Opacity(1 - fade)

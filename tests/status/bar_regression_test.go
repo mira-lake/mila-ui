@@ -780,3 +780,65 @@ func TestBarInlineLegendCountsReuseAndUnrecognizedFallback(t *testing.T) {
 		t.Fatalf("expected Outage 0 after update; texts=%v", tt.Texts())
 	}
 }
+
+func TestBarLegendSpotlightDimmedItemsRemainLegible(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			var insp status.BarInspection
+			insp.SetPinned(status.BarOutage)
+			counts := map[status.BarStatusID]int{
+				status.BarOperational: 621,
+				status.BarDegraded:    4,
+				status.BarOutage:      2,
+				status.BarMaintenance: 2,
+				status.BarUnknown:     1,
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+					status.BarLegend(c, status.BarLegendOptions{
+						Counts:       counts,
+						ShowCounts:   true,
+						Inspection:   &insp,
+						ReduceMotion: true,
+					})
+				})
+			}, 640, 120)
+			tt.SetLocale("en")
+			tt.Move(2, 2)
+			tt.Frame()
+
+			opPill, ok := tt.AccessByRole(ui.RoleToggleButton, "Operational 621")
+			if !ok {
+				t.Fatal("missing unfocused Operational legend item")
+			}
+			outagePill, ok := tt.AccessByRole(ui.RoleToggleButton, "Outage 2")
+			if !ok {
+				t.Fatal("missing pinned Outage legend item")
+			}
+			img := tt.Image()
+			peakTextContrast := func(b ui.Rect, bg ui.Color) float64 {
+				// Skip leading swatch on the left edge so we measure text pixels.
+				best := 1.0
+				for y := int(b.Y + 2); y < int(b.Y+b.H-2); y++ {
+					for x := int(b.X + 16); x < int(b.X+b.W-4); x++ {
+						px := img.RGBAAt(x, y)
+						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+					}
+				}
+				return best
+			}
+			dimmedPeak := peakTextContrast(opPill.Bounds, tok.Surface.Canvas)
+			activeBg := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+			activePeak := peakTextContrast(outagePill.Bounds, activeBg)
+			if dimmedPeak < theme.ContrastNonText {
+				t.Errorf("%s: unfocused spotlight legend text contrast %.2f < %.2f", mode, dimmedPeak, theme.ContrastNonText)
+			}
+			if dimmedPeak >= activePeak {
+				t.Errorf("%s: unfocused legend text contrast %.2f should remain quieter than active pill %.2f", mode, dimmedPeak, activePeak)
+			}
+		})
+	}
+}

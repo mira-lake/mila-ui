@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func barData() chart.BarChartSnapshot {
@@ -424,6 +425,94 @@ func TestBarChartReducedMotionSnapsBarsAndTargets(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestBarChartNegativeReadoutSwatchMatchesNegativeColor(t *testing.T) {
+	var state chart.BarChartState
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{
+			{ID: "mon", Label: "Mon"},
+			{ID: "tue", Label: "Tue"},
+			{ID: "thu", Label: "Thu"},
+		},
+		Series: []chart.BarChartSeries{
+			{ID: "delta", Label: "Delta", Values: []float64{12, 18, -9}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	negColor := ui.RGB(232, 108, 146)
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := app.Tokens()
+	posColor := tok.Chart.Series[0]
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			chart.BarChart(c, &state, chart.BarChartOptions{
+				Label:         "Daily Delta",
+				NegativeColor: negColor,
+				ReduceMotion:  true,
+			})
+		})
+	}, 640, 360)
+	tt.Frame()
+
+	colorMatches := func(a, b ui.Color) bool {
+		dr := int(a.R) - int(b.R)
+		dg := int(a.G) - int(b.G)
+		db := int(a.B) - int(b.B)
+		return dr >= -12 && dr <= 12 && dg >= -12 && dg <= 12 && db >= -12 && db <= 12
+	}
+	hasSwatchColor := func(want ui.Color) bool {
+		// Locate the readout value text and scan the swatch area immediately to the left of the series label on the same row.
+		labelBox, ok := tt.Find("-9")
+		if !ok {
+			labelBox, ok = tt.Find("18")
+		}
+		if !ok {
+			return false
+		}
+		img := tt.Image()
+		// Scan across the readout row to the left of the numeric value.
+		x0 := max(0, int(labelBox.X-160))
+		x1 := int(labelBox.X)
+		y0 := max(0, int(labelBox.Y-4))
+		y1 := min(img.Bounds().Dy(), int(labelBox.Y+labelBox.H+4))
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				px := img.RGBAAt(x, y)
+				if colorMatches(ui.RGB(px.R, px.G, px.B), want) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	// Inspect negative category ("Thu", value -9) by moving pointer onto its bar.
+	negBar, ok := tt.Find("Thu, Delta: -9")
+	if !ok {
+		t.Fatal("missing negative bar mark")
+	}
+	tt.Move(negBar.X+negBar.W/2, negBar.Y+negBar.H/2)
+	tt.Frame()
+	if !hasSwatchColor(negColor) {
+		t.Fatalf("negative bar readout swatch did not use NegativeColor %v", negColor)
+	}
+	if hasSwatchColor(posColor) {
+		t.Fatalf("negative bar readout swatch erroneously painted positive series color %v", posColor)
+	}
+
+	// Inspect positive category ("Tue", value +18).
+	posBar, ok := tt.Find("Tue, Delta: 18")
+	if !ok {
+		t.Fatal("missing positive bar mark")
+	}
+	tt.Move(posBar.X+posBar.W/2, posBar.Y+posBar.H/2)
+	tt.Frame()
+	if !hasSwatchColor(posColor) {
+		t.Fatalf("positive bar readout swatch did not use positive series color %v", posColor)
 	}
 }
 

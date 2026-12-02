@@ -44,8 +44,48 @@ func TestDividerUsesSemanticRuleAndFilledSurface(t *testing.T) {
 				if got, want := img.RGBAAt(80, 12), (color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}); got != want {
 					t.Errorf("filled strip = %v, want %v", got, want)
 				}
+				if mode == theme.AppearanceBlack {
+					// On OLED, Filled renders a subtle border so the strip stays visible on pure black.
+					wantEdge := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}
+					if got := img.RGBAAt(80, 9); got != wantEdge {
+						t.Errorf("OLED filled top edge = %v, want %v", got, wantEdge)
+					}
+					if got := img.RGBAAt(80, 16); got != wantEdge {
+						t.Errorf("OLED filled bottom edge = %v, want %v", got, wantEdge)
+					}
+				}
 			})
 		}
+	}
+}
+
+func TestFilledDividerRemainsVisibleOnOLED(t *testing.T) {
+	for _, highContrast := range []bool{false, true} {
+		t.Run(fmt.Sprintf("highContrast=%t", highContrast), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
+			tok := app.Tokens()
+			wantEdge := tok.Border.Subtle
+			if highContrast {
+				wantEdge = tok.Border.Base
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					divider.Divider(c, divider.Options{Variant: divider.Filled, Text: "Today", Label: "Date break"})
+				})
+			}, 320, 96)
+			group, ok := tt.AccessByRole(ui.RoleGroup, "Date break")
+			if !ok {
+				t.Fatal("missing populated filled divider")
+			}
+			img := tt.Image()
+			want := color.RGBA{R: wantEdge.R, G: wantEdge.G, B: wantEdge.B, A: 255}
+			top := img.RGBAAt(int(group.Bounds.X+group.Bounds.W/2), int(group.Bounds.Y))
+			bottom := img.RGBAAt(int(group.Bounds.X+group.Bounds.W/2), int(group.Bounds.Y+group.Bounds.H-1))
+			if top != want || bottom != want {
+				t.Fatalf("OLED filled divider edges = (%v, %v), want %v", top, bottom, want)
+			}
+		})
 	}
 }
 

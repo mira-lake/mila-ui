@@ -81,7 +81,9 @@ func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []
 					if action.Icon != nil {
 						highlighted := item.Highlighted() && !item.IsDisabled()
 						ink := tok.Text.Muted
-						if highlighted {
+						if item.IsDisabled() {
+							ink = tok.Disabled.Icon
+						} else if highlighted {
 							ink = tok.Text.Primary
 						}
 						menuGlyph(c, action.Icon, 14, ink, highlighted)

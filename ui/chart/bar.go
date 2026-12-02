@@ -340,10 +340,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 						if o.Horizontal {
 							x, y = numeric, chart.Span{Lo: 1 - category.Hi, Hi: 1 - category.Lo}
 						}
-						color := s.lineColor(t, series)
-						if series.Values[i] < 0 && o.NegativeColor != (ui.Color{}) {
-							color = o.NegativeColor
-						}
+						color := barSeriesColor(s, t, series, series.Values[i], o.NegativeColor)
 						if highlighted != "" && highlighted != series.ID {
 							color = color.Mix(t.Surface.Canvas, .78)
 						}

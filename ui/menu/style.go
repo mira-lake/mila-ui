@@ -108,7 +108,11 @@ func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bo
 	disabled := item.IsDisabled()
 	highlighted := item.Highlighted() && !disabled
 	pressed := item.Pressed() && !disabled
-	item.TextColor(tok.Text.Primary)
+	if disabled {
+		item.DimDisabled(false).TextColor(tok.Disabled.Text)
+	} else {
+		item.TextColor(tok.Text.Primary)
+	}
 	if tok.Mode == theme.AppearanceBlack {
 		item.Background(tok.Surface.Canvas)
 		if pressed || highlighted {

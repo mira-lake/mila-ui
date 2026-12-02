@@ -68,7 +68,13 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 		}
 	}
 	if disabled {
-		foreground, secondary, iconColor = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
+		disabledBackdrop := cutout
+		if tok.Surface.Overlay.A < 255 {
+			disabledBackdrop = theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
+		}
+		disabledText := paintutil.FitInk(tok.Disabled.Text, disabledBackdrop, theme.ContrastNonText, tok.Text.Muted)
+		disabledIcon := paintutil.FitInk(tok.Disabled.Icon, disabledBackdrop, theme.ContrastNonText, tok.Text.Muted)
+		foreground, secondary, iconColor = disabledText, disabledText, disabledIcon
 	}
 	fitSupporting := !disabled && (selected || highlighted || item.Pressed())
 	backdrop := cutout

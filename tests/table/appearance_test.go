@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/table"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -82,7 +84,7 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 						t.Fatalf("selection styling moved the cell from %v to %v", before, row)
 					}
 					want := palette.Accent
-					if enhanced && quiet && !cells {
+					if quiet && !cells {
 						want = theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
 					}
 					img := tt.Image()
@@ -91,7 +93,7 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 					if !tablePixelWithinRounding(got, tableRGBA(want)) {
 						t.Fatalf("chosen row/cell fill=%v, want %v (quiet=%v)", got, want, quiet)
 					}
-					if enhanced && quiet && !cells && options.Mode == theme.AppearanceBlack {
+					if quiet && !cells && options.Mode == theme.AppearanceBlack {
 						black := ui.RGB(0, 0, 0)
 						if want == black || theme.ContrastRatio(tok.Selection.Border, want) < 3 || theme.ContrastRatio(tok.Selection.Text, want) < 4.5 {
 							t.Fatalf("OLED selection fill=%v, border=%v, text=%v", got, tok.Selection.Border, tok.Selection.Text)
@@ -137,4 +139,97 @@ func tablePixelWithinRounding(got, want color.RGBA) bool {
 		int(max(got.R, want.R))-int(min(got.R, want.R)) <= 1 &&
 		int(max(got.G, want.G))-int(min(got.G, want.G)) <= 1 &&
 		int(max(got.B, want.B))-int(min(got.B, want.B)) <= 1
+}
+
+func TestTableSubtleSelectionPreservesInlineTagAndCheckboxColors(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			var sel ui.Selection[string]
+			sel.Add("aurora")
+			list := ui.ListState{
+				Selection: &sel,
+				Key:       func(i int) any { return []string{"aurora", "billing"}[i] },
+				Label:     func(i int) string { return []string{"Aurora redesign", "Billing migration"}[i] },
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					table.Table(c, &list, []ui.TableColumn{
+						{ID: "sel", Width: 48, Fixed: true},
+						{ID: "name", Title: "Project", Width: 200},
+						{ID: "status", Title: "Status", Width: 120},
+					}, 2, func(row, col int) {
+						id := []string{"aurora", "billing"}[row]
+						switch col {
+						case 0:
+							v := ui.CheckOff
+							if sel.Has(id) {
+								v = ui.CheckOn
+							}
+							checkbox.CheckboxState(c, &v, checkbox.Options{Label: "Select " + id, HideLabel: true})
+						case 1:
+							ui.Text(c, []string{"Aurora redesign", "Billing migration"}[row]).Height(30)
+						case 2:
+							tag.Tag(c, []string{"In review", "Active"}[row], tag.Options{Tone: tag.TagProcessing, Borderless: true})
+						}
+					}, table.Options{Label: "Projects", ReduceMotion: true, SubtleSelection: true}).Height(180)
+				})
+			}, 440, 240)
+			tt.Move(2, 2)
+			tt.Frame()
+			img := tt.Image()
+
+			// Selected row fill must be subtle Selection.Surface over Canvas, never saturated Action.Primary.
+			selectedRow, ok := tt.AccessByRole(ui.RoleRow, "Aurora redesign")
+			if !ok {
+				t.Fatal("missing selected row")
+			}
+			wantRow := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+			gotRow := img.RGBAAt(int(selectedRow.Bounds.X+selectedRow.Bounds.W-6), int(selectedRow.Bounds.Y+selectedRow.Bounds.H/2))
+			if !tablePixelWithinRounding(gotRow, tableRGBA(wantRow)) {
+				t.Fatalf("subtle selected row fill = %v, want %v (primary=%v)", gotRow, wantRow, tok.Action.Primary)
+			}
+
+			// Inline checked checkbox must keep Action.Primary rather than inheriting subtle row accent.
+			cb, ok := tt.AccessByRole(ui.RoleCheckBox, "Select aurora")
+			if !ok {
+				t.Fatal("missing inline row checkbox")
+			}
+			foundPrimary := false
+			wantPrimary := tableRGBA(tok.Action.Primary)
+			for y := int(cb.Bounds.Y); y < int(cb.Bounds.Y+cb.Bounds.H); y++ {
+				for x := int(cb.Bounds.X); x < int(cb.Bounds.X+cb.Bounds.W); x++ {
+					if tablePixelWithinRounding(img.RGBAAt(x, y), wantPrimary) {
+						foundPrimary = true
+						break
+					}
+				}
+			}
+			if !foundPrimary {
+				t.Fatalf("inline checked checkbox lost Action.Primary (%v) inside subtle selected row", wantPrimary)
+			}
+
+			// Inline processing tag text must remain clearly legible on the subtle selected row.
+			badgeBox, ok := tt.Find("In review")
+			if !ok {
+				t.Fatal("missing inline status tag")
+			}
+			tagBgPx := img.RGBAAt(int(badgeBox.X), int(badgeBox.Y))
+			tagBg := ui.RGB(tagBgPx.R, tagBgPx.G, tagBgPx.B)
+			bestOnTag, bestOnRow := 1.0, 1.0
+			for y := int(badgeBox.Y); y < int(badgeBox.Y+badgeBox.H); y++ {
+				for x := int(badgeBox.X); x < int(badgeBox.X+badgeBox.W); x++ {
+					px := img.RGBAAt(x, y)
+					c := ui.RGB(px.R, px.G, px.B)
+					bestOnTag = max(bestOnTag, theme.ContrastRatio(c, tagBg))
+					bestOnRow = max(bestOnRow, theme.ContrastRatio(c, wantRow))
+				}
+			}
+			if bestOnTag < 4.2 || bestOnRow < 4.2 {
+				t.Fatalf("inline status tag contrast too low: onTag=%.2f onRow=%.2f (tagBg=%v row=%v)", bestOnTag, bestOnRow, tagBg, wantRow)
+			}
+		})
+	}
 }

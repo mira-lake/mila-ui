@@ -192,13 +192,14 @@ func buildBarReadoutModel(
 	rows := make([]readoutRow, 0, len(orderedIdx)+2)
 	for _, k := range orderedIdx {
 		series := s.data.Series[k]
-		display, accessible := formatSeries(series.Values[index])
+		val := series.Values[index]
+		display, accessible := formatSeries(val)
 		rows = append(rows, readoutRow{
 			seriesID:        series.ID,
 			label:           series.Label,
 			value:           display,
 			accessibleValue: accessible,
-			color:           s.lineColor(t, series),
+			color:           barSeriesColor(s, t, series, val, o.NegativeColor),
 		})
 	}
 	if g != nil && g.mode != AreaOverlay {
@@ -226,6 +227,14 @@ func buildBarReadoutModel(
 		rows:    rows,
 		compact: o.Segmented || o.ShowShares || o.SortReadoutByValue,
 	}
+}
+
+func barSeriesColor(s *LineChartState, t theme.Tokens, series LineChartSeries, value float64, negativeColor ui.Color) ui.Color {
+	color := s.lineColor(t, series)
+	if value < 0 && negativeColor != (ui.Color{}) {
+		return negativeColor
+	}
+	return color
 }
 
 func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *barReadoutLayoutState, band chart.Span, horizontal bool, readout chartReadout) bool {

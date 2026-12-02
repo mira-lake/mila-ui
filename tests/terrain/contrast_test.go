@@ -84,3 +84,79 @@ func TestTerrainInteractionUsesSelectionWashAndInverseEdges(t *testing.T) {
 		}
 	}
 }
+
+func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := app.Tokens()
+	var s terrain.ActivityTerrainState
+	hours := make([]terrain.TerrainHour, 0, 160)
+	for day := 0; day < 7; day++ {
+		for hour := 0; hour < 24; hour++ {
+			// Leave the first day's early hours missing so diagonal slashes render clearly.
+			if day == 0 && hour < 8 {
+				continue
+			}
+			val := 5.0
+			if day == 3 && hour == 12 {
+				val = 100.0
+			}
+			hours = append(hours, terrain.TerrainHour{
+				ID:    fmt.Sprintf("d%d-h%02d", day, hour),
+				Day:   day,
+				Hour:  hour,
+				Value: val,
+			})
+		}
+	}
+	if err := s.Replace([7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}, hours); err != nil {
+		t.Fatal(err)
+	}
+	s.TopView = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+			terrain.ActivityTerrain(c, &s, terrain.ActivityTerrainOptions{
+				Label:        "Activity",
+				Unit:         "events",
+				Height:       320,
+				ReduceMotion: true,
+			})
+		})
+	}, 680, 420)
+	tt.Move(2, 2)
+	tt.Frame()
+
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("missing terrain stage")
+	}
+	img := tt.Image()
+	wantSlash := tok.Border.Strong
+	slashPixels := 0
+	floor := tok.Surface.Subtle
+	lowValueDistinct := 0
+	for y := int(stage.Bounds.Y) + 12; y < int(stage.Bounds.Y+stage.Bounds.H)-12; y++ {
+		for x := int(stage.Bounds.X) + 12; x < int(stage.Bounds.X+stage.Bounds.W)-12; x++ {
+			px := img.RGBAAt(x, y)
+			if absDiff(px.R, wantSlash.R) <= 4 && absDiff(px.G, wantSlash.G) <= 4 && absDiff(px.B, wantSlash.B) <= 4 {
+				slashPixels++
+			}
+			if px.R < floor.R-12 && px.G < floor.G-12 && px.B < floor.B-12 {
+				lowValueDistinct++
+			}
+		}
+	}
+	if slashPixels < 15 {
+		t.Fatalf("light terrain missing-data diagonal slashes too faint: found %d pixels near Border.Strong (%v)", slashPixels, wantSlash)
+	}
+	if lowValueDistinct < 200 {
+		t.Fatalf("light terrain low-value tiles lack separation from floor (%v): %d distinct pixels", floor, lowValueDistinct)
+	}
+}
+
+func absDiff(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}

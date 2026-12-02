@@ -20,7 +20,9 @@ type Options struct {
 	Label        string
 	ReduceMotion bool
 	EmptyMessage string
-	// SubtleSelection uses a quiet row fill and an OLED outline in the enhanced SDK.
+	// SubtleSelection uses a quiet semantic row fill across appearances so
+	// inline tags and checkboxes remain legible, plus an OLED outline in the
+	// enhanced SDK.
 	SubtleSelection bool
 	// HideSortColumnSurface omits the sorted column's vertical background tint
 	// in the enhanced SDK so inline cell visuals (such as ValueBarCell bars)
@@ -36,11 +38,6 @@ type Options struct {
 // Table applies SubtleSelection and shows EmptyMessage for zero rows.
 // Set a bounded Height or Grow on the returned table in its host layout.
 func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o Options) ui.Element {
-	if state != nil && o.HeaderCell != nil {
-		previous := state.HeaderCell
-		state.HeaderCell = o.HeaderCell
-		defer func() { state.HeaderCell = previous }()
-	}
 	motion.SetRowMotion(state, motion.Reduced(c, o.ReduceMotion))
 	tok := theme.TokensOf(c)
 	sortedSurface := tok.Surface.Base
@@ -48,16 +45,87 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 		sortedSurface = ui.Transparent
 	}
 	motion.SetTableSurfaces(state, tok.Surface.Canvas, sortedSurface)
-	ApplySelectionStyle(state, tok, o.SubtleSelection)
-	wrappedCell := cell
-	if cell != nil && state != nil {
-		wrappedCell = func(row, col int) {
-			withActiveTableEntranceClock(c, c.Resolve(state.Handle), func() {
-				cell(row, col)
-			})
+	subtleEnhanced := ApplySelectionStyle(state, tok, o.SubtleSelection)
+	subtleOfficial := o.SubtleSelection && !subtleEnhanced && (state == nil || !state.CellSelect)
+
+	origTheme := c.Theme()
+	origApp := theme.AppearanceOf(c)
+	if subtleOfficial && origApp == nil && origTheme != nil {
+		origApp = &theme.Appearance{
+			Options: theme.AppearanceOptions{
+				Mode:         tok.Mode,
+				LightPreset:  tok.Preset,
+				DarkPreset:   tok.Preset,
+				HighContrast: tok.HighContrast,
+			},
+			Theme: origTheme,
 		}
 	}
-	table := ApplyStyle(c, ui.Table(c, state, tablecolumns.Sanitize(state, columns), max(count, 0), wrappedCell), o.Label)
+	sanitized := tablecolumns.Sanitize(state, columns)
+	if state != nil && (o.HeaderCell != nil || (subtleOfficial && state.HeaderCell != nil)) {
+		previous := state.HeaderCell
+		activeHeader := o.HeaderCell
+		if activeHeader == nil {
+			activeHeader = previous
+		}
+		if subtleOfficial && origApp != nil {
+			state.HeaderCell = func(el ui.Element, col int) {
+				theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().AlignItems(ui.Center).Children(func() {
+					activeHeader(el, col)
+				})
+			}
+		} else {
+			state.HeaderCell = activeHeader
+		}
+		defer func() { state.HeaderCell = previous }()
+	}
+
+	wrappedCell := cell
+	if cell != nil {
+		baseCell := cell
+		if state != nil {
+			baseCell = func(row, col int) {
+				withActiveTableEntranceClock(c, c.Resolve(state.Handle), func() {
+					cell(row, col)
+				})
+			}
+		}
+		if subtleOfficial && origApp != nil {
+			wrappedCell = func(row, col int) {
+				cellHost := theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().Grow(1).MinWidth(0).AlignItems(ui.Center)
+				if col >= 0 && col < len(sanitized) {
+					switch sanitized[col].Align {
+					case ui.Center:
+						cellHost.Justify(ui.Center)
+					case ui.End:
+						cellHost.Justify(ui.End)
+					}
+				}
+				cellHost.Children(func() {
+					baseCell(row, col)
+				})
+			}
+		} else {
+			wrappedCell = baseCell
+		}
+	}
+
+	var tbl ui.Element
+	if subtleOfficial && origApp != nil && origTheme != nil {
+		subtleTheme := *origTheme
+		selFill := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+		subtleTheme.Accent = selFill
+		subtleTheme.InactiveAccent = selFill
+		subtleTheme.AccentText = tok.Selection.Text
+		subtleApp := *origApp
+		subtleApp.Theme = &subtleTheme
+		theme.WithAppearance(c, &subtleApp, nil).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+			tbl = ui.Table(c, state, sanitized, max(count, 0), wrappedCell)
+		})
+	} else {
+		tbl = ui.Table(c, state, sanitized, max(count, 0), wrappedCell)
+	}
+	table := ApplyStyle(c, tbl, o.Label)
 	if count <= 0 {
 		EmptyState(c, table, o.EmptyMessage)
 	}

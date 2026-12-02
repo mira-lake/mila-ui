@@ -84,11 +84,17 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 			disabled := card.IsDisabled()
 			bg, edge := tok.Surface.Canvas, tok.Border.Control
 			ring, mark := tok.Selection.Border, tok.Selection.Mark
+			supportInk := tok.Text.Secondary
+			iconBase := tok.Text.Muted
 			switch {
 			case disabled:
 				bg, edge = tok.Disabled.Surface, tok.Disabled.Border
 				ring, mark = tok.Disabled.Border, tok.Disabled.Icon
-				card.TextColor(tok.Disabled.Text)
+				iconBase = tok.Disabled.Icon
+				supportInk = tok.Disabled.Text
+				// Keep disabled titles above supporting text and metadata while
+				// remaining clearly quieter than enabled cards across all appearances.
+				card.TextColor(tok.Text.Muted)
 			case chosen && card.Pressed():
 				bg = tok.Selection.SurfacePressed
 			case chosen && card.Hovered():
@@ -123,7 +129,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Stretch).AccessHidden(true).Children(func() {
 					radioCardIndicator(c, edge, mark, chosen, reduced)
 					if option.Icon != nil {
-						ink := tok.Text.Muted
+						ink := iconBase
 						if chosen {
 							ink = mark
 						}
@@ -132,21 +138,21 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 						ui.Text(c, option.Label).FontSize(tok.Typography.Body).FontWeight(600)
 						if option.Description != "" {
-							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(tok.Text.Secondary)
+							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(supportInk)
 						}
 						if option.DisabledReason != "" {
 							ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Start).Children(func() {
-								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(tok.Text.Secondary)
-								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Text.Secondary)
+								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(supportInk)
+								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(supportInk)
 							})
 						}
 						if option.Meta != "" && o.Layout != RadioCardsList {
 							ui.Spacer(c)
-							ui.Text(c, option.Meta).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).Padding(4, 0, 0, 0)
+							ui.Text(c, option.Meta).FontSize(tok.Typography.Caption).TextColor(supportInk).Padding(4, 0, 0, 0)
 						}
 					})
 					if option.Meta != "" && o.Layout == RadioCardsList {
-						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
+						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(tok.Typography.Caption).TextColor(supportInk)
 					}
 				})
 			})

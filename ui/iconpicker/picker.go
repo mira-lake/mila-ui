@@ -189,7 +189,8 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			bounds := s.trigger.Bounds(c)
 			room := max(h-bounds.Y-bounds.H-edgeMargin, bounds.Y-edgeMargin)
 			height := min(panelMaxHeight, room)
-			minBody := float32(gridHeaderHeight) + gridRowHeightFor(tok)
+			rowHeight := gridRowHeightFor(tok)
+			minBody := float32(gridHeaderHeight) + rowHeight
 			if len(s.results) == 0 {
 				minBody = 42
 			}
@@ -200,6 +201,12 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			height = max(0, height)
 			if len(s.results) == 0 {
 				height = min(height, chromeHeight+noticeHeight+emptyHeight)
+			} else if bodyAvail := height - chromeHeight - noticeHeight; bodyAvail >= minBody {
+				// Fit an exact integer count of icon rows beneath the sticky
+				// category header so the resting viewport never clips a partial
+				// row above the footer.
+				visibleRows := int((bodyAvail - float32(gridHeaderHeight)) / rowHeight)
+				height = chromeHeight + noticeHeight + float32(gridHeaderHeight) + float32(visibleRows)*rowHeight
 			}
 			panel.Size(width, height)
 			if notice != "" {

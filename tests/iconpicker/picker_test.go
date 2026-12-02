@@ -3,6 +3,7 @@ package iconpicker_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"testing"
 	"time"
 
@@ -999,6 +1000,65 @@ func TestIconPickerHighContrastFocusRingUnclippedAtScrollEdges(t *testing.T) {
 			bottomHalo := img.RGBAAt(int(lastTile.Bounds.X+lastTile.Bounds.W/2), int(lastTile.Bounds.Y+lastTile.Bounds.H)+6)
 			if bottomHalo == overlay {
 				t.Fatalf("HC outer halo clipped at bottom scroll edge: bottomHalo=%v overlay=%v", bottomHalo, overlay)
+			}
+		})
+	}
+}
+
+func TestIconPickerInitialViewportFitsWholeRowsWithoutBottomSliver(t *testing.T) {
+	for _, hc := range []bool{false, true} {
+		t.Run(fmt.Sprintf("highContrast=%t", hc), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: hc})
+			tok := app.Tokens()
+			value := "folder"
+			var state iconpicker.State
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(40).Children(func() {
+					c.Key("picker")
+					iconpicker.Picker(c, &value, &state, iconpicker.Options{Label: "Icon", Clearable: true})
+				})
+			}, 640, 640)
+			if err := tt.Click("Icon"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			grid, ok := tt.AccessByRole(ui.RoleList, "Icon")
+			if !ok {
+				t.Fatal("missing icon picker grid")
+			}
+			// Row height is 36 + 2*ringInset (48 standard, 50 HC); header height is 28.
+			rowHeight := float32(48)
+			if hc {
+				rowHeight = 50
+			}
+			bodyAfterHeader := grid.Bounds.H - 28
+			if bodyAfterHeader < rowHeight {
+				t.Fatalf("grid too short for one whole row: grid=%+v", grid.Bounds)
+			}
+			rem := float32(math.Mod(float64(bodyAfterHeader), float64(rowHeight)))
+			if rem > 0.5 && rowHeight-rem > 0.5 {
+				t.Fatalf("grid height %v does not fit an integer multiple of %v DIP rows below 28 DIP header (remainder=%v)", grid.Bounds.H, rowHeight, rem)
+			}
+			// Verify the very bottom 4px strip inside the grid (below the last visible
+			// row's 36px buttons and inside its bottom focus inset) has pure overlay
+			// background rather than clipped icon strokes from a partial next row.
+			img := tt.Image()
+			overlayBg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+			y0 := int(grid.Bounds.Y + grid.Bounds.H - 3)
+			y1 := int(grid.Bounds.Y + grid.Bounds.H)
+			x0 := int(grid.Bounds.X + 8)
+			x1 := int(grid.Bounds.X + grid.Bounds.W - 20)
+			for y := y0; y < y1; y++ {
+				for x := x0; x < x1; x++ {
+					px := img.RGBAAt(x, y)
+					dr := int(px.R) - int(overlayBg.R)
+					dg := int(px.G) - int(overlayBg.G)
+					db := int(px.B) - int(overlayBg.B)
+					if dr < -2 || dr > 2 || dg < -2 || dg > 2 || db < -2 || db > 2 {
+						t.Fatalf("unexpected clipped pixel at (%d,%d)=%v inside bottom margin of grid (overlay=%v)", x, y, px, overlayBg)
+					}
+				}
 			}
 		})
 	}

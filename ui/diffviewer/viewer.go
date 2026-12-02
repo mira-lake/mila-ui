@@ -165,7 +165,8 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		s.Theme = local.diffSyntax
 	}
 	local.syncOwner(s)
-	needStats := o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers)
+	emptyOldSplit := s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
+	needStats := o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers) || emptyOldSplit
 	height := o.Height
 	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 340

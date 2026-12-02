@@ -15,14 +15,19 @@ type diffAnnotationKey struct {
 }
 
 func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *diffViewerLocal, face *ui.Theme) {
-	if s.NoBackground || s.NoLineNumbers || local.comparing || len(local.hunks) == 0 {
+	needGutter := !s.NoBackground && !s.NoLineNumbers
+	needEmptyOldFiller := s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
+	if local.comparing || len(local.hunks) == 0 || (!needGutter && !needEmptyOldFiller) {
 		return
 	}
 	def := editor.DefaultTheme(face)
-	bg, added, deleted := def.Background, def.Added, def.Deleted
+	bg, fg, added, deleted := def.Background, def.Text, def.Added, def.Deleted
 	if s.Theme != nil {
 		if s.Theme.Background != (ui.Color{}) {
 			bg = s.Theme.Background
+		}
+		if s.Theme.Text != (ui.Color{}) {
+			fg = s.Theme.Text
 		}
 		if s.Theme.Added != (ui.Color{}) {
 			added = s.Theme.Added
@@ -31,31 +36,31 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			deleted = s.Theme.Deleted
 		}
 	}
-	dark := codechrome.IsDarkBackground(bg)
-	addTint := codechrome.SolveDiffGutterTint(bg, added, dark)
-	delTint := codechrome.SolveDiffGutterTint(bg, deleted, dark)
-	if addTint.A == 0 && delTint.A == 0 {
+	var addTint, delTint ui.Color
+	if needGutter {
+		dark := codechrome.IsDarkBackground(bg)
+		addTint = codechrome.SolveDiffGutterTint(bg, added, dark)
+		delTint = codechrome.SolveDiffGutterTint(bg, deleted, dark)
+		if addTint.A == 0 && delTint.A == 0 {
+			needGutter = false
+		}
+	}
+	if !needGutter && !needEmptyOldFiller {
 		return
 	}
 	font := codechrome.EditorFont(s.Font)
 	hunks := local.hunks
 	input.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 || s.NoBackground || s.NoLineNumbers || len(hunks) == 0 {
+		if r.W <= 0 || r.H <= 0 || len(hunks) == 0 {
 			return
 		}
 		charW, oneLineH := codechrome.MeasureCharSize(p, font)
 		maxLines := max(s.Old.LineCount(), s.New.LineCount())
-		gutterW := codechrome.DiffGutterWidth(charW, maxLines)
-		if !(gutterW > 0) {
-			return
+		gutterW := float32(6)
+		if !s.NoLineNumbers {
+			gutterW = codechrome.DiffGutterWidth(charW, maxLines)
 		}
-		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
 		scrollY := s.ScrollY()
-		visBottom := scrollY + float64(r.H)
-		sel, hasSel := s.SelectedLines()
-		isSelected := func(side editor.DiffSide, line int) bool {
-			return hasSel && sel.Side == side && line >= sel.Start && line <= sel.End
-		}
 		unified := s.Layout == editor.DiffUnified
 		oldX := r.X
 		newX := r.X
@@ -66,6 +71,18 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			oldW = leftW
 			newX = r.X + leftW + 1
 			newW = max(float32(0), r.W-leftW-1)
+		}
+		if needEmptyOldFiller && !unified && s.Old.Len() == 0 && s.New.Len() > 0 {
+			paintEmptyOldSideFiller(p, r, s, hunks, gutterW, oldW, scrollY, bg, fg)
+		}
+		if !needGutter || s.NoBackground || s.NoLineNumbers || !(gutterW > 0) {
+			return
+		}
+		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
+		visBottom := scrollY + float64(r.H)
+		sel, hasSel := s.SelectedLines()
+		isSelected := func(side editor.DiffSide, line int) bool {
+			return hasSel && sel.Side == side && line >= sel.Start && line <= sel.End
 		}
 		var annHeights map[diffAnnotationKey]float64
 		if s.Wrap && len(s.Annotations) > 0 {
@@ -221,4 +238,63 @@ func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font ui.Font, 
 	}
 	_, h := p.MeasureText(wrapW, ui.Span{Text: text, Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
 	return max(1, int(math.Round(float64(h/oneH))))
+}
+
+// paintEmptyOldSideFiller corrects the 1-line downward shift of hatched filler
+// stripes on the empty left pane of a split added-file diff when the native
+// layout places the filler block below line 0 instead of aligning it with the
+// added hunk on the right pane.
+func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, s *editor.DiffState, hunks []editor.DiffHunk, gutterW, oldW float32, scrollY float64, bg, fg ui.Color) {
+	bandTop, bandBottom := math.Inf(1), math.Inf(-1)
+	for _, h := range hunks {
+		if h.NewEnd > h.NewStart {
+			bandTop = min(bandTop, s.LineTop(editor.DiffNew, h.NewStart))
+			bandBottom = max(bandBottom, s.LineTop(editor.DiffNew, h.NewEnd))
+		}
+	}
+	if math.IsInf(bandTop, 1) || !(bandBottom > bandTop) {
+		return
+	}
+	oldTop0 := s.LineTop(editor.DiffOld, 0)
+	oldBottom := s.LineTop(editor.DiffOld, 1)
+	if oldTop0 != 0 || !(oldBottom > bandBottom+0.5) {
+		return
+	}
+	textX := r.X + gutterW
+	textW := max(float32(0), oldW-gutterW)
+	if textW <= 0 {
+		return
+	}
+	clearY0 := max(float32(0), float32(-scrollY))
+	clearY1 := min(r.H, float32(oldBottom-scrollY))
+	if clearY1 > clearY0 {
+		p.Fill(ui.Rect{X: textX, Y: r.Y + clearY0, W: textW, H: clearY1 - clearY0}, bg, 0)
+	}
+	fillY0 := max(float32(0), float32(bandTop-scrollY))
+	fillY1 := min(r.H, float32(bandBottom-scrollY))
+	if fillY1 <= fillY0 {
+		return
+	}
+	target := ui.Rect{X: textX, Y: r.Y + fillY0, W: textW, H: fillY1 - fillY0}
+	corner := [2]float64{float64(textX), float64(r.Y) + bandBottom - scrollY}
+	stripe := bg.Mix(fg, 0.07)
+	p.Clip(target, 0, func() {
+		paintDiffFillerStripes(p, p.Visible(), corner, stripe)
+	})
+}
+
+func paintDiffFillerStripes(p *ui.Painter, v ui.Rect, corner [2]float64, c ui.Color) {
+	if v.W <= 0 || v.H <= 0 || c.A == 0 {
+		return
+	}
+	x0, y0 := float64(v.X), float64(v.Y)
+	x1, y1 := x0+float64(v.W), y0+float64(v.H)
+	phase := corner[0] + corner[1]
+	lo, hi := x0+y0, x1+y1
+	for s := phase + 8*(math.Floor((lo-phase)/8)+1); s < hi; s += 8 {
+		p.StrokePolyline([][2]float32{
+			{float32(s - y1), float32(y1)},
+			{float32(s - y0), float32(y0)},
+		}, 1, c)
+	}
 }

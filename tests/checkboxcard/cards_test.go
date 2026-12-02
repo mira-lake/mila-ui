@@ -411,3 +411,53 @@ func TestCheckboxCardsRejectsNonFiniteMinCardWidth(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckboxCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
+	for _, o := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", o.Mode, o.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(o)
+			tok := app.Tokens()
+			enabledChecked, disabledChecked := true, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					checkboxcard.CheckboxCards(c, []checkboxcard.Option{
+						{ID: "enabled", Label: "Desktop alerts", Description: "Immediate notifications", Meta: "Instant", Checked: &enabledChecked},
+						{ID: "disabled", Label: "Mobile push", Description: "Deliver reminders away", Meta: "When away", Checked: &disabledChecked, DisabledReason: "Bind mobile device"},
+					}, checkboxcard.Options{Layout: checkboxcard.List, ReduceMotion: true})
+				})
+			}, 560, 260)
+			enabledCard := access(t, tt, "Desktop alerts").Bounds
+			disabledCard := access(t, tt, "Mobile push").Bounds
+			img := tt.Image()
+			peakContrast := func(box ui.Rect, bg ui.Color) float64 {
+				best := 1.0
+				for y := int(box.Y); y < int(box.Y+box.H); y++ {
+					for x := int(box.X); x < int(box.X+box.W); x++ {
+						px := img.RGBAAt(x, y)
+						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+					}
+				}
+				return best
+			}
+			// Sample the title line, description line, and trailing meta inside the disabled card.
+			bgDisabled := tok.Disabled.Surface
+			bgEnabled := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+			enabledTitle := peakContrast(ui.Rect{X: enabledCard.X + 46, Y: enabledCard.Y + 14, W: 160, H: 22}, bgEnabled)
+			disabledTitle := peakContrast(ui.Rect{X: disabledCard.X + 46, Y: disabledCard.Y + 14, W: 160, H: 22}, bgDisabled)
+			disabledDesc := peakContrast(ui.Rect{X: disabledCard.X + 46, Y: disabledCard.Y + 38, W: 220, H: 22}, bgDisabled)
+			disabledMeta := peakContrast(ui.Rect{X: disabledCard.X + disabledCard.W - 120, Y: disabledCard.Y + 14, W: 100, H: 24}, bgDisabled)
+			if disabledTitle <= disabledDesc || disabledTitle <= disabledMeta {
+				t.Fatalf("disabled title contrast %.2f must exceed description %.2f and meta %.2f", disabledTitle, disabledDesc, disabledMeta)
+			}
+			if disabledTitle >= enabledTitle {
+				t.Fatalf("disabled title contrast %.2f must stay quieter than enabled title %.2f", disabledTitle, enabledTitle)
+			}
+		})
+	}
+}

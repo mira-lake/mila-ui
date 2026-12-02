@@ -154,3 +154,62 @@ func checkSelectedMenuRowSupportingInk(t *testing.T, a *theme.Appearance, host u
 	tt.Press(x, y)
 	check("pressed", tok.Selection.SurfacePressed)
 }
+
+func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
+	for _, o := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceDark, HighContrast: true},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc=%t", o.Mode, o.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(o)
+			tok := app.Tokens()
+			bg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+			open := false
+			const enabledLabel = "MMMEnabled"
+			const disabledLabel = "MMMDisabled"
+			const disabledReason = "MMMRequiredAlways"
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
+					menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{
+						{ID: "enabled", Label: enabledLabel},
+						{ID: "disabled", Label: disabledLabel, Description: disabledReason, Disabled: true},
+					}}}, menu.Options{Label: "Columns", Width: 280, OnAction: func(string) {}})
+				})
+			}, 760, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			menuClick(t, tt, "Columns")
+			tt.Advance(time.Second)
+			img := tt.Image()
+			peakContrast := func(text string) float64 {
+				t.Helper()
+				b, ok := tt.Find(text)
+				if !ok {
+					t.Fatalf("missing menu text %q", text)
+				}
+				best := 1.0
+				for y := int(b.Y); y < int(b.Y+b.H); y++ {
+					for x := int(b.X); x < int(b.X+b.W); x++ {
+						px := img.RGBAAt(x, y)
+						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+					}
+				}
+				return best
+			}
+			enabledPeak := peakContrast(enabledLabel)
+			disabledTitlePeak := peakContrast(disabledLabel)
+			disabledReasonPeak := peakContrast(disabledReason)
+			if disabledTitlePeak < theme.ContrastNonText-.1 {
+				t.Errorf("disabled label contrast %.2f < %.2f on %s", disabledTitlePeak, theme.ContrastNonText, o.Mode)
+			}
+			if disabledReasonPeak < theme.ContrastNonText-.1 {
+				t.Errorf("disabled reason contrast %.2f < %.2f on %s", disabledReasonPeak, theme.ContrastNonText, o.Mode)
+			}
+			if disabledTitlePeak >= enabledPeak {
+				t.Errorf("disabled label contrast %.2f must stay quieter than enabled %.2f", disabledTitlePeak, enabledPeak)
+			}
+		})
+	}
+}
