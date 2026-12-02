@@ -7,6 +7,108 @@ import (
 	"unicode/utf8"
 )
 
+func BenchmarkDecodePlainEdit(b *testing.B) {
+	flank := strings.Repeat("a界", 2048)
+	p := ProjectInlinePills(flank+"x"+flank, nil)
+	edited := flank + "乙" + flank
+	for b.Loop() {
+		p.DecodeDisplayEdit(edited, -1, -1)
+	}
+}
+
+func TestDecodePillReplacementAndEditedEdges(t *testing.T) {
+	p := ProjectInlinePills("甲@x乙", []HighlightSpan{{RuneStart: 1, RuneEnd: 3, ByteStart: 3, ByteEnd: 5, RefIndex: 0}})
+	for _, tc := range []struct{ display, want string }{
+		{"hello world", "hello world"},
+		{"甲 hello", "甲 hello"},
+		{"a\u00a0b", "a\u00a0b"},
+		{"a\u00a0b\u00a0c", "a\u00a0b\u00a0c"},
+		{"a\u00a0box\u00a0c", "a\u00a0box\u00a0c"},
+		{"新甲 \u00a0@b\u00a0 乙尾", "新甲@b乙尾"},
+		{"新甲 \u00a0新名\u00a0 乙尾", "新甲新名乙尾"},
+	} {
+		for _, caret := range []int{-1, utf8.RuneCountInString(tc.display)} {
+			got, a, b := p.DecodeDisplayEdit(tc.display, caret, caret)
+			if got != tc.want || a != utf8.RuneCountInString(tc.want) || b != a {
+				t.Errorf("decode(%q, %d) = %q [%d,%d], want %q at end", tc.display, caret, got, a, b, tc.want)
+			}
+		}
+	}
+	p = ProjectInlinePills("@x", []HighlightSpan{{RuneEnd: 2, ByteEnd: 2, RefIndex: 0}})
+	for _, tc := range []struct{ display, want string }{
+		{"\u00a0开头", "\u00a0开头"}, {"结尾\u00a0", "结尾\u00a0"},
+		{"a\u00a0b" + p.Display + "z", "a\u00a0b@xz"},
+		{"前\u00a0@y\u00a0后", "前@y后"},
+	} {
+		if got, _, _ := p.DecodeDisplayEdit(tc.display, -1, -1); got != tc.want {
+			t.Errorf("decode(%q) = %q, want %q", tc.display, got, tc.want)
+		}
+	}
+}
+
+func TestDecodePlainUnknownSelection(t *testing.T) {
+	for _, tc := range []struct {
+		old, next, want string
+		caret           int
+	}{
+		{"甲ab乙", "甲aZb乙", "甲aZb乙", 3},
+		{"xÀ尾", "xĀ尾", "xĀ尾", 2},
+		{"aaa", "aa", "aa", 2},
+		{"same", "same", "same", -1},
+		{"\xffa", "\uFFFDa", "\uFFFDa", 2},
+		{"x尾", "\xff尾", "\uFFFD尾", 1},
+	} {
+		got, a, b := ProjectInlinePills(tc.old, nil).DecodeDisplayEdit(tc.next, -1, -1)
+		if got != tc.want || a != tc.caret || b != a {
+			t.Errorf("%q -> %q: got %q [%d,%d], want %q at %d", tc.old, tc.next, got, a, b, tc.want, tc.caret)
+		}
+	}
+	flank := strings.Repeat("a界", 2048)
+	p := ProjectInlinePills(flank+flank, nil)
+	edited := flank + "乙" + flank
+	if allocs := testing.AllocsPerRun(20, func() {
+		if got, a, b := p.DecodeDisplayEdit(edited, -1, -1); got != edited || a != 4097 || b != a {
+			t.Fatalf("plain edit returned caret [%d,%d] or changed text", a, b)
+		}
+	}); allocs != 0 {
+		t.Errorf("plain edit allocated %.0f times", allocs)
+	}
+	if got := p.SliceCanonical(-1, -2); got != "" {
+		t.Errorf("negative selection copied %q", got)
+	}
+}
+
+func FuzzPillProjectionEdit(f *testing.F) {
+	f.Add("甲", "@x", "\u00a0乙", -1, 30)
+	f.Add("a\r\n", "", "👩‍💻", -1, -2)
+	f.Fuzz(func(t *testing.T, left, token, right string, a, b int) {
+		draft := left + token + right
+		if len(draft) > 512 || !utf8.ValidString(draft) {
+			return
+		}
+		start := utf8.RuneCountInString(left)
+		p := ProjectInlinePills(draft, []HighlightSpan{{RuneStart: start, RuneEnd: start + utf8.RuneCountInString(token),
+			ByteStart: len(left), ByteEnd: len(left) + len(token), RefIndex: 0}})
+		canon := []rune(draft)
+		for c := 0; c <= len(canon); c++ {
+			if d := p.CanonToDisplay(c); p.DisplayToCanon(d) != c {
+				t.Fatalf("canonical boundary %d failed to round-trip via %d", c, d)
+			}
+		}
+		n := utf8.RuneCountInString(p.Display)
+		for d := 1; d <= n; d++ {
+			if p.DisplayToCanon(d) < p.DisplayToCanon(d-1) {
+				t.Fatalf("mapping went backwards at %d", d)
+			}
+		}
+		lo, hi := max(0, min(a, b, n)), min(n, max(a, b, 0))
+		want := string(canon[p.DisplayToCanon(lo):p.DisplayToCanon(hi)])
+		if got := p.SliceCanonical(a, b); got != want || p.SliceCanonical(0, n) != draft {
+			t.Fatalf("copy [%d,%d] = %q, want %q; display %q", a, b, got, want, p.Display)
+		}
+	})
+}
+
 func TestProjectInlinePillsAdjacentAndForcedOuterGaps(t *testing.T) {
 	// Case 1: Space-separated pills + CJK prose get inner NBSP padding only (no duplicate spaces).
 	canon := "#claude-opus-4.6(high) @toolbar_test.go $go-engineering 你打"

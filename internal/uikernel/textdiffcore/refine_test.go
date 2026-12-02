@@ -5,8 +5,18 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"unicode/utf8"
 )
+
+func BenchmarkShiftPunctuation(b *testing.B) {
+	for _, n := range []int{1, 16, 64} {
+		b.Run(fmt.Sprintf("%dKiB", n), func(b *testing.B) {
+			segs := []Segment{{Kind: Equal, Text: "L"}, {Kind: Insert, Text: strings.Repeat("a", n<<10)}, {Kind: Equal, Text: "R"}}
+			for b.Loop() {
+				shiftTrailingPunctuationInsertions(segs)
+			}
+		})
+	}
+}
 
 func verifyRefined(t *testing.T, a, b string) Result {
 	t.Helper()
@@ -15,28 +25,21 @@ func verifyRefined(t *testing.T, a, b string) Result {
 		t.Fatal(err)
 	}
 	r := RefineWordSegments(base.Segments)
-	var old, next strings.Builder
-	x, y := 0, 0
-	for _, s := range r.Segments {
-		if s.Text == "" || s.OldStart != x || s.NewStart != y {
-			t.Fatalf("invalid refined segment: %+v", s)
-		}
-		if s.Kind != Insert {
-			old.WriteString(s.Text)
-			x += utf8.RuneCountInString(s.Text)
-		}
-		if s.Kind != Delete {
-			next.WriteString(s.Text)
-			y += utf8.RuneCountInString(s.Text)
-		}
-		if s.OldEnd != x || s.NewEnd != y {
-			t.Fatalf("wrong refined offsets: %+v", s)
-		}
-	}
-	if old.String() != a || next.String() != b {
-		t.Fatalf("refined lost input: %q -> %q, segments=%+v", a, b, r)
-	}
+	verifySegments(t, a, b, r.Segments)
 	return r
+}
+
+func TestPunctuationShiftRequiresMatchingGrapheme(t *testing.T) {
+	for _, tc := range []struct{ insert, next, prefix string }{
+		{"letters", ".", "L"}, {"! more", ".", "L"}, {".\u0301 more", ".\u0308", "L"},
+		{".\u0301\nmore", ".\u0301", "L.\u0301"},
+	} {
+		r := RefineWordSegments([]Segment{{Kind: Equal, Text: "L"}, {Kind: Insert, Text: tc.insert}, {Kind: Equal, Text: tc.next}})
+		verifySegments(t, "L"+tc.next, "L"+tc.insert+tc.next, r.Segments)
+		if r.Segments[0].Text != tc.prefix {
+			t.Errorf("insert %q before %q: equal prefix %q, want %q", tc.insert, tc.next, r.Segments[0].Text, tc.prefix)
+		}
+	}
 }
 
 func TestRefineWordSegmentsPreservesPunctuationAndCollapsesSandwichedSpaces(t *testing.T) {

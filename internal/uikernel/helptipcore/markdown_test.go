@@ -1,9 +1,36 @@
 package helptipcore
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
+
+func BenchmarkParseInline(b *testing.B) {
+	for _, n := range []int{512, 2048, 8192} {
+		for _, tc := range []struct{ name, piece string }{{"Escaped", "\\*"}, {"Literal", "***a"}} {
+			b.Run(fmt.Sprintf("%s/%d", tc.name, n), func(b *testing.B) {
+				input := strings.Repeat(tc.piece, n)
+				for b.Loop() {
+					ParseInline(input)
+				}
+			})
+		}
+	}
+}
+
+func TestParseInlineCoalescesEscapesAndLiteralMarkers(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{strings.Repeat("\\*", 512), strings.Repeat("*", 512)},
+		{strings.Repeat("***a", 512), strings.Repeat("***a", 512)},
+	} {
+		got := ParseInline(tc.input)
+		if len(got) != 1 || got[0] != (InlineRun{Kind: RunText, Text: tc.want}) {
+			t.Fatalf("literal text did not coalesce: %+v", got)
+		}
+	}
+}
 
 func TestParseInlineStylesAndFallback(t *testing.T) {
 	runs := ParseInline("Press `Tab` to **drill in** or *preview* `~/workspaces`.")

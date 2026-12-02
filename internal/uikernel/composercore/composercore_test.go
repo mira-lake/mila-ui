@@ -1,10 +1,33 @@
 package composercore
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"unicode/utf8"
 )
+
+func BenchmarkComputeHighlights(b *testing.B) {
+	for _, n := range []int{128, 512, 2048} {
+		draft := strings.Repeat("@界 ", n)
+		refs := make([]TrackedRef, n)
+		for i := range refs {
+			start := i * len("@界 ")
+			refs[i] = TrackedRef{Trigger: TriggerMention, Token: "@界", ByteStart: start, ByteEnd: start + len("@界")}
+		}
+		for _, tc := range []struct {
+			name string
+			refs []TrackedRef
+		}{{"Manual", nil}, {"Tracked", refs}} {
+			b.Run(fmt.Sprintf("%s/%d", tc.name, n), func(b *testing.B) {
+				for b.Loop() {
+					ComputeHighlights(draft, tc.refs, nil)
+				}
+			})
+		}
+	}
+}
 
 func TestCategoryPrefixesAreScopedToTrigger(t *testing.T) {
 	tests := []struct {
@@ -69,6 +92,24 @@ func TestMentionPathReplacementAcrossUnwrittenQuerySuffix(t *testing.T) {
 		if !ok || trig.Kind != TriggerMention || trig.Query != prefix[1:] ||
 			trig.ReplaceByteEnd != len("@../mila-ui/docs/guide.md") || !ValidateTrigger(text, trig) {
 			t.Errorf("ParseTrigger at %q = %+v, %t", prefix, trig, ok)
+		}
+	}
+}
+
+func TestMentionReplacementCrossesOnlyAPrefixColonWithABody(t *testing.T) {
+	p := NewParser(ParserConfig{MentionCategoryPrefixes: map[string]string{"f": "file", "目录": "folder"}})
+	for _, tc := range []struct{ token, suffix string }{
+		{"@C:\\work", " next"}, {"@f:main.go", ":42"}, {"@目录:子", "，正文"},
+		{"@f", ": next"}, {"@f", ":."}, {"@f", ":「后」"}, {"@main.go", ":42"},
+	} {
+		head := "see " + tc.token
+		draft := head + tc.suffix
+		end := utf8.RuneCountInString(head)
+		for caret := len("see @"); caret <= end; caret++ {
+			trig, ok := p.ParseTrigger(draft, caret)
+			if !ok || !ValidateTrigger(draft, trig) || trig.ReplaceByteEnd != len(head) || trig.ReplaceRuneEnd != end {
+				t.Errorf("parse %q at %d = %+v, %t; want replacement through %q", draft, caret, trig, ok, head)
+			}
 		}
 	}
 }
@@ -390,6 +431,24 @@ func TestComputeHighlightsLooksUpOnlyUnclaimedLeadingCommand(t *testing.T) {
 	command.Category, command.RefIndex = ref.Category, 0
 	if want := []HighlightSpan{command, mention, skill}; !slices.Equal(got, want) {
 		t.Fatalf("tracked command spans %+v, want %+v", got, want)
+	}
+}
+
+func TestHighlightsPreserveInputPriorityAndRuneOffsets(t *testing.T) {
+	const text = "界 @ab @ab $技"
+	refs := []TrackedRef{
+		{Token: "b", ByteStart: 10, ByteEnd: 11, Trigger: TriggerAttachment},
+		{Token: "@ab", ByteStart: 8, ByteEnd: 11, Trigger: TriggerMention},
+		{Token: text[1:2], ByteStart: 1, ByteEnd: 2, Trigger: TriggerAttachment},
+	}
+	want := []HighlightSpan{
+		{RuneStart: 1, RuneEnd: 2, ByteStart: 1, ByteEnd: 2, Kind: TriggerAttachment, RefIndex: 2},
+		{RuneStart: 2, RuneEnd: 5, ByteStart: 4, ByteEnd: 7, Kind: TriggerMention, Category: "file", RefIndex: -1},
+		{RuneStart: 8, RuneEnd: 9, ByteStart: 10, ByteEnd: 11, Kind: TriggerAttachment, RefIndex: 0},
+		{RuneStart: 10, RuneEnd: 12, ByteStart: 12, ByteEnd: 16, Kind: TriggerSkill, Category: "skill", RefIndex: -1},
+	}
+	if got := ComputeHighlights(text, refs, nil); !slices.Equal(got, want) {
+		t.Fatalf("highlights = %+v, want %+v", got, want)
 	}
 }
 

@@ -6,6 +6,15 @@ import (
 	"testing"
 )
 
+func TestPickRejectsNonFiniteCoordinates(t *testing.T) {
+	faces := []terraincore.Face{{Cell: 9, Points: [4]terraincore.Point{{X: 0, Y: 0}, {X: 1, Y: 0}, {X: 1, Y: 1}, {X: 0, Y: 1}}}}
+	for _, v := range []float32{float32(math.NaN()), float32(math.Inf(-1)), float32(math.Inf(1))} {
+		if terraincore.Pick(faces, v, .5) != -1 || terraincore.Pick(faces, .5, v) != -1 {
+			t.Errorf("picked a cell with coordinate %g", v)
+		}
+	}
+}
+
 // Ray/axis-aligned-box intersection is an independent visibility oracle: it
 // tests the projected painter order rather than comparing it to another sort.
 func terrainRayPick(p terraincore.Projection, heights *[168]float32, x, y float32) int {

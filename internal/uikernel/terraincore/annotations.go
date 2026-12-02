@@ -113,6 +113,9 @@ func readoutBox(area, cap, column, day, hour, size Rect) Rect {
 // LayoutAnnotations fits measured labels around the original hour's column.
 // Text, fonts, formatting, focus and painting remain in the public component.
 func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMetrics, cell int) AnnotationLayout {
+	if cell < 0 || cell >= len(heights) {
+		cell = -1
+	}
 	area := Rect{X: 8, Y: 8, W: max(1, p.Width-16), H: max(1, p.Height-16)}
 	var a AnnotationLayout
 	if cell >= 0 {

@@ -501,6 +501,7 @@ func TestReflowGridMatchesReferenceAcrossEdgeAndRandomCases(t *testing.T) {
 		{"insufficient cells", LayoutFanUp, 12, 22, 20, 10, Point{60, 60}, 120, 120, 12},
 		{"tiny degenerate viewport", LayoutCornerTopLeft, 4, 22, 20, 10, Point{20, 20}, 40, 40, 12},
 		{"symmetric tie-break", LayoutFanUp, 6, 22, 20, 10, Point{200, 150}, 400, 300, 12},
+		{"subpixel reading order", LayoutFanUp, 9, .25, .2, .2, Point{2.2, 2.2}, 4.4, 4.4, .1},
 	}
 
 	rng := rand.New(rand.NewPCG(42, 99))

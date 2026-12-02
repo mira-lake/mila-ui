@@ -206,12 +206,16 @@ func shiftTrailingPunctuationInsertions(segs []Segment) []Segment {
 		if prev == "" || next == "" || endsWithSpace(prev) {
 			continue
 		}
-		insLead := firstGrapheme(ins)
-		if insLead == "" || len(insLead) >= len(ins) {
+		p, _ := utf8.DecodeRuneInString(ins)
+		if !unicode.IsPunct(p) {
 			continue
 		}
-		p, _ := utf8.DecodeRuneInString(insLead)
-		if !unicode.IsPunct(p) {
+		nextFirst, _ := utf8.DecodeRuneInString(next)
+		if nextFirst != p {
+			continue
+		}
+		insLead := firstGrapheme(ins)
+		if insLead == "" || len(insLead) >= len(ins) {
 			continue
 		}
 		after, _ := utf8.DecodeRuneInString(ins[len(insLead):])

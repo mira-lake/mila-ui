@@ -160,6 +160,9 @@ func Scene(dst []Face, projection Projection, heights *[168]float32) []Face {
 
 // Pick returns the nearest visible column in painter order, or -1 for a gap.
 func Pick(faces []Face, x, y float32) int {
+	if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) || math.IsNaN(float64(y)) || math.IsInf(float64(y), 0) {
+		return -1
+	}
 	for i := len(faces) - 1; i >= 0; i-- {
 		if faces[i].contains(x, y) {
 			return faces[i].Cell

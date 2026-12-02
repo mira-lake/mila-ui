@@ -2,6 +2,7 @@ package clustercore
 
 import (
 	"cmp"
+	"container/heap"
 	"math"
 	"slices"
 )
@@ -257,10 +258,44 @@ func centersOverlap(anchor Point, r0 float64, centers []Point, r1, gap float64) 
 	return false
 }
 
+type gridSlot struct {
+	pt       Point
+	score    float64
+	fallback bool
+}
+
+func compareGridSlots(a, b gridSlot) int {
+	if a.fallback != b.fallback {
+		if a.fallback {
+			return 1
+		}
+		return -1
+	}
+	return cmp.Or(cmp.Compare(a.score, b.score), cmp.Compare(a.pt.Y, b.pt.Y), cmp.Compare(a.pt.X, b.pt.X))
+}
+
+// The worst retained slot sits at the root.
+type slotHeap []gridSlot
+
+func (h slotHeap) Len() int           { return len(h) }
+func (h slotHeap) Less(i, j int) bool { return compareGridSlots(h[i], h[j]) > 0 }
+func (h slotHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *slotHeap) Push(x any)        { *h = append(*h, x.(gridSlot)) }
+func (h *slotHeap) Pop() any {
+	last := len(*h) - 1
+	s := (*h)[last]
+	*h = (*h)[:last]
+	return s
+}
+
 // reflowGridInViewport arranges n circles in non-overlapping rows/columns
 // inside [margin+r1, view-margin-r1], preferring the requested direction and
 // skipping any grid cell that would overlap the trigger circle.
 func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point, vw, vh, margin float64) []Point {
+	out := make([]Point, 0, n)
+	if n == 0 {
+		return out
+	}
 	step := 2*r1 + gap
 	loX, hiX := margin+r1, vw-margin-r1
 	loY, hiY := margin+r1, vh-margin-r1
@@ -273,12 +308,6 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 		loY, hiY = mid, mid
 	}
 
-	// Build candidate grid points sorted by directional preference and proximity
-	// to the trigger while excluding any cell overlapping the trigger circle.
-	type slot struct {
-		pt    Point
-		score float64
-	}
 	cols := max(1, int(math.Floor((hiX-loX)/step))+1)
 	rows := max(1, int(math.Floor((hiY-loY)/step))+1)
 
@@ -291,8 +320,7 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 	prefX, prefY := layoutPreferredDir(kind)
 	minTrig := r0 + r1 + gap*0.5
 
-	candidates := make([]slot, 0, cols*rows)
-	fallback := make([]slot, 0, min(cols*rows, 16))
+	selected := make(slotHeap, 0, min(n, max(cols, rows)))
 	for row := range rows {
 		y := originY + float64(row)*step
 		if y > hiY+0.5 {
@@ -313,38 +341,26 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 				dot := (dx*prefX + dy*prefY) / dist
 				alignPenalty = (1.0 - dot) * step * 0.85
 			}
-			sc := dist + alignPenalty
-			if dist >= minTrig-0.5 {
-				candidates = append(candidates, slot{pt: Point{X: x, Y: y}, score: sc})
-			} else {
-				fallback = append(fallback, slot{pt: Point{X: x, Y: y}, score: sc + 1e4})
+			clearTrigger := dist >= minTrig-0.5
+			slot := gridSlot{pt: Point{X: x, Y: y}, score: dist + alignPenalty, fallback: !clearTrigger}
+			if slot.fallback {
+				slot.score += 1e4
+			}
+			if len(selected) < n {
+				selected = append(selected, slot)
+				if len(selected) == n {
+					heap.Init(&selected)
+				}
+			} else if compareGridSlots(slot, selected[0]) < 0 {
+				selected[0] = slot
+				heap.Fix(&selected, 0)
 			}
 		}
 	}
 
-	cmpSlot := func(a, b slot) int {
-		if c := cmp.Compare(a.score, b.score); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(a.pt.Y, b.pt.Y); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.pt.X, b.pt.X)
-	}
-	slices.SortFunc(candidates, cmpSlot)
-	slices.SortFunc(fallback, cmpSlot)
-
-	out := make([]Point, 0, n)
-	for _, s := range candidates {
-		if len(out) == n {
-			break
-		}
-		out = append(out, s.pt)
-	}
-	for _, s := range fallback {
-		if len(out) == n {
-			break
-		}
+	// The tolerance used for reading order makes its input order significant.
+	slices.SortFunc(selected, compareGridSlots)
+	for _, s := range selected {
 		out = append(out, s.pt)
 	}
 	// If the viewport is physically too tiny for n non-overlapping circles,

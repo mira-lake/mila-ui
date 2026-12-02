@@ -6,6 +6,18 @@ import (
 	"testing"
 )
 
+func TestOutOfRangeAnnotationCellIsInactive(t *testing.T) {
+	p := NewProjection(Camera{Pitch: .7, Zoom: 1}, 400, 280)
+	var heights [168]float32
+	metrics := AnnotationMetrics{Day: Size{24, 16}, Hour: Size{24, 16}}
+	want := LayoutAnnotations(p, &heights, metrics, -1)
+	for _, cell := range []int{-2, len(heights)} {
+		if got := LayoutAnnotations(p, &heights, metrics, cell); got != want {
+			t.Errorf("cell %d: active layout %+v", cell, got)
+		}
+	}
+}
+
 func TestAnnotationsStayInsideAndAvoidActiveCap(t *testing.T) {
 	var heights [168]float32
 	for i := range heights {

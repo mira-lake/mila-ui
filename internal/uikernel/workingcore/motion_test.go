@@ -6,6 +6,26 @@ import (
 	"time"
 )
 
+func TestMotionIgnoresElapsedTimeAlreadyIntegrated(t *testing.T) {
+	start := time.Unix(1, 0)
+	var orb workingcore.WorkingOrbMotion
+	var particle workingcore.ParticleOrbMotion
+	step := func(at time.Time) {
+		orb.Step(at, workingcore.OrbWorking, true)
+		particle.Step(at, workingcore.OrbWorking, true, workingcore.ParticleSphere)
+	}
+	step(start)
+	last := start.Add(100 * time.Millisecond)
+	step(last)
+	wantOrb, wantParticle := orb, particle
+	for _, at := range []time.Time{start, last, {}, last} {
+		step(at)
+		if orb != wantOrb || particle != wantParticle {
+			t.Fatalf("replayed timestamp %v changed the integrated motion", at)
+		}
+	}
+}
+
 func TestWorkingAfterglowIsFiniteAndRespectsMotionDenial(t *testing.T) {
 	now := time.Unix(1, 0)
 	var fade workingcore.WorkingAfterglow

@@ -51,29 +51,19 @@ func posixBreadcrumbs(norm string) []Segment {
 		return []Segment{{Label: "~", Path: "~", IsHome: true}}
 	}
 	var segs []Segment
-	var cur, rest string
+	start := 0
 	switch {
 	case strings.HasPrefix(norm, "/"):
 		segs = append(segs, Segment{Label: "/", Path: "/", IsRoot: true})
-		cur = "/"
-		rest = strings.TrimPrefix(norm, "/")
+		start = 1
 	case strings.HasPrefix(norm, "~/"):
 		segs = append(segs, Segment{Label: "~", Path: "~", IsHome: true})
-		cur = "~"
-		rest = strings.TrimPrefix(norm, "~/")
-	default:
-		rest = norm
+		start = 2
 	}
-	for _, part := range strings.Split(rest, "/") {
-		if part == "" {
-			continue
-		}
-		if cur == "" {
-			cur = part
-		} else {
-			cur = Join(cur, part, StylePOSIX)
-		}
-		segs = append(segs, Segment{Label: part, Path: cur})
+	for part := range strings.SplitSeq(norm[start:], "/") {
+		end := start + len(part)
+		segs = append(segs, Segment{Label: part, Path: norm[:end]})
+		start = end + 1
 	}
 	return segs
 }
@@ -107,7 +97,7 @@ func windowsBreadcrumbs(norm string) []Segment {
 	case strings.HasPrefix(norm, `\`):
 		cur, rest = `\`, norm[1:]
 		segs = append(segs, Segment{Label: cur, Path: cur, IsRoot: true})
-	case hasWindowsDrive(norm):
+	case len(norm) >= 3 && norm[2] == '\\' && hasWindowsDrive(norm):
 		root := norm[:3]
 		segs = append(segs, Segment{Label: root, Path: root, IsRoot: true})
 		cur = root

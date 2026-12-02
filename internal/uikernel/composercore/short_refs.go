@@ -85,15 +85,9 @@ func parseShortenableRef(ref TrackedRef) parsedRefPath {
 	if body == "" {
 		return p
 	}
-	rawParts := strings.FieldsFunc(body, func(r rune) bool {
+	segments := strings.FieldsFunc(body, func(r rune) bool {
 		return r == '/' || r == '\\'
 	})
-	segments := make([]string, 0, len(rawParts))
-	for _, seg := range rawParts {
-		if seg != "" {
-			segments = append(segments, seg)
-		}
-	}
 	if len(segments) == 0 {
 		return p
 	}
@@ -262,7 +256,6 @@ func RewriteRefTokens(
 
 	var b strings.Builder
 	b.Grow(len(text))
-	outRefs := make([]TrackedRef, len(valid))
 	prevByte := 0
 	prevRune := 0
 	for i, r := range valid {
@@ -279,20 +272,15 @@ func RewriteRefTokens(
 		newByteEnd := b.Len()
 		targetRunes := utf8.RuneCountInString(target)
 
-		updated := r
-		updated.FullToken = CanonicalFullToken(r)
-		updated.Token = target
-		updated.ByteStart = newByteStart
-		updated.ByteEnd = newByteEnd
-		updated.RuneStart = prevRune
-		updated.RuneEnd = prevRune + targetRunes
-		updated.Meta = CloneMeta(r.Meta)
-		outRefs[i] = updated
-
 		prevByte = r.ByteEnd
-		prevRune = updated.RuneEnd
+		r.FullToken = CanonicalFullToken(r)
+		r.Token = target
+		r.ByteStart, r.ByteEnd = newByteStart, newByteEnd
+		r.RuneStart, r.RuneEnd = prevRune, prevRune+targetRunes
+		valid[i] = r
+		prevRune = r.RuneEnd
 	}
 	b.WriteString(text[prevByte:])
 
-	return b.String(), outRefs, newSelStart, newSelEnd, true
+	return b.String(), valid, newSelStart, newSelEnd, true
 }

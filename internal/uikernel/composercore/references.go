@@ -287,9 +287,17 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 	}
 
 	spans := make([]HighlightSpan, 0, len(refs)+4)
-	claimed := make([]byteRange, 0, len(refs)+4)
+	overlaps := func(start, end int) bool {
+		for _, s := range spans {
+			if start < s.ByteEnd && s.ByteStart < end {
+				return true
+			}
+		}
+		return false
+	}
 
 	// 1. Add spans for tracked refs that match text at their recorded offsets.
+	maxEnd := 0
 	for i, ref := range refs {
 		if ref.Token == "" || ref.ByteStart < 0 || ref.ByteEnd > len(text) || ref.ByteStart >= ref.ByteEnd {
 			continue
@@ -297,14 +305,13 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 		if text[ref.ByteStart:ref.ByteEnd] != ref.Token {
 			continue
 		}
-		r := byteRange{start: ref.ByteStart, end: ref.ByteEnd}
-		if overlapsAny(r, claimed) {
+		// Reconciled refs arrive in order. For overlapping inputs the first
+		// accepted ref in the caller's order owns the bytes.
+		if ref.ByteStart < maxEnd && overlaps(ref.ByteStart, ref.ByteEnd) {
 			continue
 		}
-		claimed = append(claimed, r)
+		maxEnd = max(maxEnd, ref.ByteEnd)
 		spans = append(spans, HighlightSpan{
-			RuneStart: byteToRuneOffset(text, ref.ByteStart),
-			RuneEnd:   byteToRuneOffset(text, ref.ByteEnd),
 			ByteStart: ref.ByteStart,
 			ByteEnd:   ref.ByteEnd,
 			Kind:      ref.Trigger,
@@ -316,9 +323,7 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 	// 2. Highlight manually typed leading known slash command.
 	if knownCommand != nil {
 		if cmd, ok := DetectLeadingCommand(text); ok {
-			r := byteRange{start: cmd.ByteStart, end: cmd.ByteEnd}
-			if !overlapsAny(r, claimed) && knownCommand(cmd.Command) {
-				claimed = append(claimed, r)
+			if !overlaps(cmd.ByteStart, cmd.ByteEnd) && knownCommand(cmd.Command) {
 				spans = append(spans, HighlightSpan{
 					RuneStart: cmd.RuneStart,
 					RuneEnd:   cmd.RuneEnd,
@@ -332,28 +337,48 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 		}
 	}
 
+	byStart := func(a, b HighlightSpan) int { return cmp.Compare(a.ByteStart, b.ByteStart) }
+	slices.SortFunc(spans, byStart)
+	lastByte, lastRune := 0, 0
+	for i := range spans {
+		s := &spans[i]
+		if isUTF8Boundary(text, s.ByteStart) && isUTF8Boundary(text, s.ByteEnd) {
+			s.RuneStart = lastRune + utf8.RuneCountInString(text[lastByte:s.ByteStart])
+			s.RuneEnd = s.RuneStart + utf8.RuneCountInString(text[s.ByteStart:s.ByteEnd])
+			lastByte, lastRune = s.ByteEnd, s.RuneEnd
+		} else {
+			s.RuneStart = byteToRuneOffset(text, s.ByteStart)
+			s.RuneEnd = byteToRuneOffset(text, s.ByteEnd)
+		}
+	}
+
 	// 3. Highlight manually typed @mention and $skill tokens.
-	for pos := 0; pos < len(text); {
+	claimed := spans
+	nClaimed := len(claimed)
+	for pos, runePos := 0, 0; pos < len(text); {
+		start, runeStart := pos, runePos
 		r, size := utf8.DecodeRuneInString(text[pos:])
+		pos += size
+		runePos++
 		if r != '@' && r != '$' {
-			pos += size
 			continue
 		}
-		if pos > 0 {
-			prevR, _ := utf8.DecodeLastRuneInString(text[:pos])
+		if start > 0 {
+			prevR, _ := utf8.DecodeLastRuneInString(text[:start])
 			if !isTriggerBoundary(prevR) {
-				pos += size
 				continue
 			}
 		}
-		end := scanManualTokenEnd(text, pos+size, r)
-		if end <= pos+size {
-			pos += size
+		end := scanManualTokenEnd(text, pos, r)
+		if end == pos {
 			continue
 		}
-		br := byteRange{start: pos, end: end}
-		if !overlapsAny(br, claimed) && validTrailingBoundary(text, end) {
-			claimed = append(claimed, br)
+		runePos += utf8.RuneCountInString(text[pos:end])
+		pos = end
+		for len(claimed) > 0 && claimed[0].ByteEnd <= start {
+			claimed = claimed[1:]
+		}
+		if (len(claimed) == 0 || end <= claimed[0].ByteStart) && validTrailingBoundary(text, end) {
 			kind := TriggerMention
 			category := "file"
 			if r == '$' {
@@ -361,24 +386,20 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 				category = "skill"
 			}
 			spans = append(spans, HighlightSpan{
-				RuneStart: byteToRuneOffset(text, pos),
-				RuneEnd:   byteToRuneOffset(text, end),
-				ByteStart: pos,
+				RuneStart: runeStart,
+				RuneEnd:   runePos,
+				ByteStart: start,
 				ByteEnd:   end,
 				Kind:      kind,
 				Category:  category,
 				RefIndex:  -1,
 			})
 		}
-		pos = end
 	}
 
-	sort.Slice(spans, func(i, j int) bool {
-		if spans[i].ByteStart != spans[j].ByteStart {
-			return spans[i].ByteStart < spans[j].ByteStart
-		}
-		return spans[i].ByteEnd < spans[j].ByteEnd
-	})
+	if nClaimed > 0 && len(spans) > nClaimed {
+		slices.SortFunc(spans, byStart)
+	}
 	return spans
 }
 

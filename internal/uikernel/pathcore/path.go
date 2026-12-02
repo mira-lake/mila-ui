@@ -120,6 +120,9 @@ func normalizePOSIX(s string) string {
 		if len(segs) == 0 {
 			return "."
 		}
+		if len(segs) == 1 && strings.TrimSpace(segs[0]) == "" {
+			return ""
+		}
 		return strings.Join(segs, "/")
 	}
 }
@@ -175,6 +178,9 @@ func normalizeWindows(s string) string {
 	}
 	if len(segs) == 0 {
 		return "."
+	}
+	if hasWindowsDrive(segs[0]) {
+		return strings.ToUpper(segs[0]) + `\` + strings.Join(segs[1:], `\`)
 	}
 	return strings.Join(segs, `\`)
 }
@@ -500,14 +506,22 @@ func trimPathPrefix(path, parent string, resolved Style) (string, bool) {
 	if !strings.HasSuffix(prefix, sep) {
 		prefix += sep
 	}
-	if resolved == StyleWindows {
-		if len(path) > len(prefix) && strings.EqualFold(path[:len(prefix)], prefix) {
-			return path[len(prefix):], true
-		}
-		return "", false
-	}
 	if strings.HasPrefix(path, prefix) {
 		return path[len(prefix):], true
+	}
+	if resolved == StyleWindows {
+		// Equal-fold components may have different byte lengths. Consume
+		// complete components on both sides and return the target's tail.
+		for prefix != "" {
+			var a, b string
+			var found bool
+			a, prefix, _ = strings.Cut(prefix, sep)
+			b, path, found = strings.Cut(path, sep)
+			if !found || !strings.EqualFold(a, b) {
+				return "", false
+			}
+		}
+		return path, path != ""
 	}
 	return "", false
 }

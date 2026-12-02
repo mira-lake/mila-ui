@@ -2,8 +2,55 @@ package colorcore
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
+
+func TestSplitFunctionalArgsAllocations(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		ok   bool
+	}{
+		{"1 2 3 / 50%", true}, {"1, 2, 3, .5", true},
+		{strings.Repeat("1 ", 1024), false}, {strings.Repeat("1,", 1024), false},
+	} {
+		if n := testing.AllocsPerRun(20, func() {
+			if _, _, _, _, ok := splitFunctionalArgs(tc.body, true); ok != tc.ok {
+				t.Fatalf("accepted = %t for %q", ok, tc.body)
+			}
+		}); n != 0 {
+			t.Errorf("split allocated %.0f times", n)
+		}
+	}
+}
+
+func FuzzColorContracts(f *testing.F) {
+	f.Add(uint32(0x2266cccc), "rgb(1 2 3 / 50%)")
+	f.Add(uint32(0), "oklch(75% 1e300 145)")
+	f.Add(^uint32(0), "\xff")
+	f.Fuzz(func(t *testing.T, bits uint32, input string) {
+		c := RGBA8{uint8(bits >> 24), uint8(bits >> 16), uint8(bits >> 8), uint8(bits)}
+		if got := FromRGBA8(c).ToRGBA8(); got != c {
+			t.Fatalf("HSV round trip %v -> %v", c, got)
+		}
+		for _, format := range []Format{FormatHex, FormatRGB} {
+			got, err := Parse(FormatRGBA8(c, format))
+			if err != nil || got.RGBA != c {
+				t.Fatalf("%s round trip %v -> %v, %v", format, c, got.RGBA, err)
+			}
+		}
+		bg := RGBA8{c.B, c.R, c.G, 255}
+		if ratio, _, _ := Contrast(c, bg, true); !(ratio >= 1 && ratio <= 21) {
+			t.Fatalf("contrast(%v, %v) = %v", c, bg, ratio)
+		}
+		if got, err := Parse(input); err == nil {
+			h := got.HSV
+			if !(h.H >= 0 && h.H < 360 && h.S >= 0 && h.S <= 1 && h.V >= 0 && h.V <= 1 && h.A >= 0 && h.A <= 1) {
+				t.Fatalf("Parse(%q) returned HSV %+v", input, h)
+			}
+		}
+	})
+}
 
 func approxRGBA8(a, b RGBA8, tol int) bool {
 	diff := func(x, y uint8) int {

@@ -81,6 +81,9 @@ type WorkingOrbMotion struct {
 // Step eases active phase changes without resetting pose, and freezes movement
 // on stop. Gaps over 250ms do not integrate hidden time.
 func (m *WorkingOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bool) {
+	if !m.last.IsZero() && now.Before(m.last) {
+		now = m.last
+	}
 	target := OrbProfile(phase)
 	moving := active && target.Speed > 0
 	if m.last.IsZero() {
@@ -95,7 +98,7 @@ func (m *WorkingOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active boo
 		m.exit = m.Profile
 	}
 	m.Glow = m.Afterglow.Step(now, moving, true)
-	if !m.Moving || !moving || dt < 0 || dt > .25 {
+	if !m.Moving || !moving || dt > .25 {
 		dt = 0
 	}
 	if moving {
@@ -149,6 +152,9 @@ type ParticleOrbMotion struct {
 // and excludes hidden gaps from elapsed movement. A resting sphere is static;
 // a resting ring retains its separate slow drift.
 func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bool, figure ParticleFigure) {
+	if !m.last.IsZero() && now.Before(m.last) {
+		now = m.last
+	}
 	light, speed := .45, .7
 	rate := .5
 	switch phase {
@@ -190,7 +196,7 @@ func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bo
 		m.exitLight = m.Light
 	}
 	m.Glow = m.Afterglow.Step(now, moving, true)
-	if !m.Moving || !moving || dt < 0 || dt > .25 {
+	if !m.Moving || !moving || dt > .25 {
 		dt = 0
 	}
 	if figure == ParticleSphere {

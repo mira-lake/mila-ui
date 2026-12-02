@@ -265,7 +265,7 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 							}
 						}
 					}
-					replaceByteEnd, replaceRuneEnd := scanReplaceEnd(text, caretByte, clampedRune, spec.Kind)
+					replaceByteEnd, replaceRuneEnd := p.scanReplaceEnd(text, pos, caretByte, clampedRune, spec.Kind)
 					return ActiveTrigger{
 						Kind:           spec.Kind,
 						Rune:           spec.Rune,
@@ -366,7 +366,24 @@ func validSpaceQuery(rawQuery string) bool {
 	return true
 }
 
-func scanReplaceEnd(text string, caretByte, caretRune int, kind TriggerKind) (int, int) {
+func (p *Parser) scanReplaceEnd(text string, queryStart, caretByte, caretRune int, kind TriggerKind) (int, int) {
+	end, runeEnd := scanReplaceBody(text, caretByte, caretRune, kind)
+	if kind != TriggerMention || end+1 >= len(text) || text[end] != ':' {
+		return end, runeEnd
+	}
+	head := text[queryStart:end]
+	drive := IsDrivePrefix(text[queryStart:end+1]) && (text[end+1] == '/' || text[end+1] == '\\')
+	if !drive && (strings.Contains(head, ":") || p.mentionCategoryPrefixes[strings.ToLower(head)] == "") {
+		return end, runeEnd
+	}
+	// A prefix colon belongs to the replacement only together with its body.
+	if tail, runeTail := scanReplaceBody(text, end+1, runeEnd+1, kind); tail > end+1 {
+		return tail, runeTail
+	}
+	return end, runeEnd
+}
+
+func scanReplaceBody(text string, caretByte, caretRune int, kind TriggerKind) (int, int) {
 	pos := caretByte
 	runePos := caretRune
 	for pos < len(text) {

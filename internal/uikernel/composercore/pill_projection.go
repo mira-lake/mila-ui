@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -359,6 +360,9 @@ func (p PillProjection) SliceCanonical(dStart, dEnd int) string {
 	if dStart > dEnd {
 		dStart, dEnd = dEnd, dStart
 	}
+	if dEnd <= 0 {
+		return ""
+	}
 	if dStart < 0 {
 		dStart = 0
 	}
@@ -406,8 +410,14 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 		}
 		return p.Canonical, cStart, cEnd
 	}
-	if !p.HasPads && (newDisplaySelStart >= 0 || newDisplaySelEnd >= 0) {
-		return newDisplay, newDisplaySelStart, newDisplaySelEnd
+	if !p.HasPads {
+		if newDisplaySelStart >= 0 || newDisplaySelEnd >= 0 {
+			return newDisplay, newDisplaySelStart, newDisplaySelEnd
+		}
+		if utf8.ValidString(p.Display) && utf8.ValidString(newDisplay) {
+			end := plainEditEnd(p.Display, newDisplay)
+			return newDisplay, end, end
+		}
 	}
 
 	oldRunes := []rune(p.Display)
@@ -426,6 +436,21 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 	for maxSuffix < nOld-maxPrefix && maxSuffix < nNew-maxPrefix &&
 		oldRunes[nOld-1-maxSuffix] == newRunes[nNew-1-maxSuffix] {
 		maxSuffix++
+	}
+
+	if p.HasPads {
+		// Whitespace shared at an edit boundary may belong to the new prose.
+		// Let short edits resolve it together with its original wrapper.
+		start, end := maxPrefix, nOld-maxSuffix
+		for start > 0 && p.isPad[start-1] {
+			start--
+		}
+		for end < nOld && p.isPad[end] {
+			end++
+		}
+		if end > start && nNew-(nOld-end)-start <= maxDecodeEditDPCells/(end-start) {
+			maxPrefix, maxSuffix = start, nOld-end
+		}
 	}
 
 	prefixEnd := maxPrefix
@@ -491,6 +516,25 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 	return b.String(), cStart, cEnd
 }
 
+// plainEditEnd finds the caret after an edit to unpadded, valid UTF-8 text.
+func plainEditEnd(old, next string) int {
+	prefix := 0
+	for prefix < min(len(old), len(next)) && old[prefix] == next[prefix] {
+		prefix++
+	}
+	prefix = clampToRuneBoundary(next, prefix)
+	i, j := len(old), len(next)
+	for i > prefix && j > prefix && old[i-1] == next[j-1] {
+		i--
+		j--
+	}
+	// A shared suffix may begin in the trailing bytes of distinct runes.
+	for j < len(next) && !utf8.RuneStart(next[j]) {
+		j++
+	}
+	return utf8.RuneCountInString(next[:j])
+}
+
 func hasPadInRange(isPad []bool, start, end int) bool {
 	if start < 0 {
 		start = 0
@@ -518,95 +562,140 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 	if m == 0 || n == 0 {
 		return nil
 	}
-	mask := make([]bool, n)
+	var match func(int) int
 	if n <= maxDecodeEditDPCells/m {
-		// Standard LCS DP weighting real runes heavily over synthetic pads so
-		// tokens anchor first and each surviving pill's exact synthetic pads
-		// align cleanly without stealing user-typed literal NBSPs.
-		cols := n + 1
-		dp := make([]int, (m+1)*cols)
-		for i := m - 1; i >= 0; i-- {
-			weight := 4
-			if oldPads[i] {
-				weight = 1
+		matches := matchEditRunes(oldMid, newMid, oldPads, start)
+		match = func(i int) int {
+			if i < start {
+				return i
 			}
-			row := i * cols
-			nextRow := (i + 1) * cols
-			for j := n - 1; j >= 0; j-- {
-				best := dp[nextRow+j]
-				if right := dp[row+j+1]; right > best {
-					best = right
-				}
-				if oldMid[i] == newMid[j] {
-					if diag := dp[nextRow+j+1] + weight; diag > best {
-						best = diag
-					}
-				}
-				dp[row+j] = best
+			if i >= oldEnd {
+				return newEnd + (i - oldEnd)
 			}
+			return matches[i-start] - 1
 		}
-		i, j := 0, 0
-		for i < m && j < n {
-			weight := 4
-			if oldPads[i] {
-				weight = 1
-			}
-			cur := dp[i*cols+j]
-			if oldMid[i] == newMid[j] && cur == dp[(i+1)*cols+j+1]+weight {
-				if oldPads[i] {
-					mask[j] = true
-				}
-				i++
-				j++
-			} else if dp[(i+1)*cols+j] >= dp[i*cols+j+1] {
-				i++
-			} else {
-				j++
-			}
-		}
-		return mask
 	}
-
-	// Match exact wrappers first. When the payload changed, use the authored
-	// text adjoining both wrapper edges to locate the remaining pads.
+	mask := make([]bool, n)
+	mark := func(i int) {
+		if i >= start && i < newEnd {
+			mask[i-start] = true
+		}
+	}
 	searchFrom := start
-	mark := func(index int) {
-		if index >= start && index < newEnd {
-			mask[index-start] = true
-		}
-	}
 	for _, sp := range p.Spans {
 		left, right := sp.PillDisplayRuneStart, sp.PillDisplayRuneEnd-1
 		if !sp.Padded || right < start || left >= oldEnd {
 			continue
 		}
 		newLeft, newRight := -1, -1
-		if left >= start && right < oldEnd {
-			pill := oldRunes[left : right+1]
-			if idx := indexRunes(newRunes[searchFrom:newEnd], pill); idx >= 0 {
-				newLeft = searchFrom + idx
-				newRight = newLeft + len(pill) - 1
+		if match != nil {
+			first, last := match(left+1), match(right-1)
+			if first > 0 && newRunes[first-1] == PillInnerPad {
+				newLeft = first - 1
 			}
-		}
-		if newLeft < 0 {
-			newLeft, newRight = p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
+			if last >= 0 && last+1 < len(newRunes) && newRunes[last+1] == PillInnerPad {
+				newRight = last + 1
+			}
+			// A draft-edge wrapper has no exterior text to match when a
+			// batch also inserts prose there. Its opposite payload edge
+			// can still identify the pair.
+			if newLeft >= 0 && newRight < 0 && right == len(oldRunes)-1 {
+				newRight = match(right)
+			}
+			if newRight >= 0 && newLeft < 0 && left == 0 {
+				newLeft = match(left)
+			}
+			// Two surviving payload edges can anchor an edited label. A
+			// lone edge needs the entire token to retain its identity.
+			if newLeft < 0 || newRight < 0 {
+				token := oldRunes[left+1 : right]
+				if first < 0 || last-first+1 != len(token) || !slices.Equal(token, newRunes[first:last+1]) {
+					newLeft, newRight = -1, -1
+				}
+				if match(left) >= 0 && match(right) >= 0 {
+					l, r := p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
+					if l >= 0 {
+						newLeft, newRight = l, r
+					}
+				}
+			}
+		} else {
+			// Above the alignment budget, use exact wrappers or paired flanks.
+			if left >= start && right < oldEnd {
+				pill := oldRunes[left : right+1]
+				if idx := indexRunes(newRunes[searchFrom:newEnd], pill); idx >= 0 {
+					newLeft = searchFrom + idx
+					newRight = newLeft + len(pill) - 1
+				}
+			}
 			if newLeft < 0 {
-				continue
+				newLeft, newRight = p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
 			}
 		}
-		mark(newLeft)
-		mark(newRight)
-		if left > start && p.isPad[left-1] && newLeft > start && newRunes[newLeft-1] == PillOuterPad {
-			mark(newLeft - 1)
+		if newLeft >= 0 {
+			mark(newLeft)
+			if left > start && p.isPad[left-1] && newLeft > start && newRunes[newLeft-1] == PillOuterPad {
+				mark(newLeft - 1)
+			}
 		}
-		after := newRight + 1
-		if right+1 < oldEnd && p.isPad[right+1] && after < newEnd && newRunes[after] == PillOuterPad {
-			mark(after)
-			after++
+		if newRight >= 0 {
+			mark(newRight)
+			after := newRight + 1
+			if right+1 < oldEnd && p.isPad[right+1] && after < newEnd && newRunes[after] == PillOuterPad {
+				mark(after)
+				after++
+			}
+			searchFrom = min(after, newEnd)
 		}
-		searchFrom = min(after, newEnd)
 	}
 	return mask
+}
+
+// matchEditRunes aligns the changed runs, preferring authored text to pads.
+// Matches use one-based display positions, with zero for unmatched runes.
+func matchEditRunes(oldMid, newMid []rune, oldPads []bool, start int) []int {
+	m, n := len(oldMid), len(newMid)
+	cols := n + 1
+	dp := make([]int, (m+1)*cols)
+	for i := m - 1; i >= 0; i-- {
+		weight := 4
+		if oldPads[i] {
+			weight = 1
+		}
+		row := i * cols
+		nextRow := (i + 1) * cols
+		for j := n - 1; j >= 0; j-- {
+			best := dp[nextRow+j]
+			if right := dp[row+j+1]; right > best {
+				best = right
+			}
+			if oldMid[i] == newMid[j] {
+				if diag := dp[nextRow+j+1] + weight; diag > best {
+					best = diag
+				}
+			}
+			dp[row+j] = best
+		}
+	}
+	matches := make([]int, m)
+	i, j := 0, 0
+	for i < m && j < n {
+		weight := 4
+		if oldPads[i] {
+			weight = 1
+		}
+		cur := dp[i*cols+j]
+		if oldMid[i] == newMid[j] && cur == dp[(i+1)*cols+j+1]+weight {
+			matches[i] = start + j + 1
+			i++
+			j++
+		} else if dp[(i+1)*cols+j] >= dp[i*cols+j+1] {
+			i++
+		} else {
+			j++
+		}
+	}
+	return matches
 }
 
 // alignChangedPill aligns the two wrapper edges, each including its old pads

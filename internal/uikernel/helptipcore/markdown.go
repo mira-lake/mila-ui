@@ -156,14 +156,24 @@ func ParseInline(s string) []InlineRun {
 	// Pass 1: tokenize into literal text, atomic single-backtick code spans,
 	// and contiguous asterisk runs.
 	var toks []inlineTok
+	var joined strings.Builder
+	// Keep borrowing the first piece until another piece needs joining.
+	extend := func(dst *string, piece string) {
+		if joined.Len() == 0 {
+			joined.WriteString(*dst)
+		}
+		joined.WriteString(piece)
+		*dst = joined.String()
+	}
 	pushText := func(t string) {
 		if t == "" {
 			return
 		}
 		if len(toks) > 0 && toks[len(toks)-1].kind == tokText {
-			toks[len(toks)-1].text += t
+			extend(&toks[len(toks)-1].text, t)
 			return
 		}
+		joined.Reset()
 		toks = append(toks, inlineTok{kind: tokText, text: t})
 	}
 
@@ -232,9 +242,10 @@ func ParseInline(s string) []InlineRun {
 			return
 		}
 		if len(runs) > 0 && runs[len(runs)-1].Kind == kind && kind != RunCode {
-			runs[len(runs)-1].Text += text
+			extend(&runs[len(runs)-1].Text, text)
 			return
 		}
+		joined.Reset()
 		runs = append(runs, InlineRun{Kind: kind, Text: text})
 	}
 

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestDetectAndNormalizePaths(t *testing.T) {
@@ -27,6 +28,10 @@ func TestDetectAndNormalizePaths(t *testing.T) {
 		{`C:/Projects/a/../b`, StyleAuto, `C:\Projects\b`},
 		{`C:\..\..\`, StyleWindows, `C:\`},
 		{`C:`, StyleWindows, `C:\`},
+		{`.\C:`, StyleWindows, `C:\`},
+		{`dir\..\c:`, StyleWindows, `C:\`},
+		{`.\c:\child`, StyleWindows, `C:\child`},
+		{"   /a/..", StylePOSIX, ""},
 		{`\`, StyleWindows, `\`},
 		{`\a\..`, StyleWindows, `\`},
 		{`~\a\..`, StyleWindows, "~"},
@@ -41,6 +46,75 @@ func TestDetectAndNormalizePaths(t *testing.T) {
 			t.Errorf("Normalize(%q, %v) = %q, want %q", tc.raw, tc.style, got, tc.want)
 		}
 	}
+}
+
+func TestCollapsedDriveAndSpaceBreadcrumbs(t *testing.T) {
+	for _, raw := range []string{`.\C:`, `dir\..\c:`, `.\c:\child`} {
+		segs := Breadcrumbs(raw, "", StyleWindows)
+		if len(segs) == 0 || !segs[0].IsRoot || segs[0].Path != `C:\` || segs[len(segs)-1].Path != Normalize(raw, StyleWindows) {
+			t.Errorf("drive breadcrumbs for %q = %+v", raw, segs)
+		}
+	}
+	want := []Segment{{Label: "   ", Path: "   "}, {Label: "a", Path: "   /a"}}
+	if got := Breadcrumbs("   /a", "", StylePOSIX); !slices.Equal(got, want) {
+		t.Errorf("space directory breadcrumbs = %+v, want %+v", got, want)
+	}
+}
+
+func TestWindowsFoldedSuffixUsesTargetBoundaries(t *testing.T) {
+	for _, tc := range []struct{ path, parent, tail string }{
+		{`C:\K\子\file`, `C:\K`, `子\file`}, {`C:\K\子\file`, `C:\K`, `子\file`},
+		{`C:\Key`, `C:\K`, ""},
+	} {
+		got, ok := MissingSuffix(tc.path, tc.parent, StyleWindows)
+		if got != tc.tail || ok != (tc.tail != "") {
+			t.Errorf("suffix of %q below %q = %q, %t", tc.path, tc.parent, got, ok)
+		}
+	}
+}
+
+func FuzzPathContracts(f *testing.F) {
+	f.Add("   /a/..", "a")
+	f.Add(`.\c:\K\子`, "k")
+	f.Add(`\\srv\share\..\文`, "文")
+	f.Fuzz(func(t *testing.T, raw, query string) {
+		if len(raw)+len(query) > 512 {
+			return
+		}
+		for _, style := range []Style{StylePOSIX, StyleWindows} {
+			norm := Normalize(raw, style)
+			crumbs := Breadcrumbs(raw, "", style)
+			root := "/"
+			if style == StyleWindows {
+				root = `C:\`
+				// Windows entry names are trimmed at input. Exercise lexical
+				// round trips on components that retain their spelling there.
+				parts := strings.FieldsFunc(raw, func(r rune) bool { return r == '/' || r == '\\' })
+				if slices.ContainsFunc(parts, func(p string) bool { return strings.TrimSpace(p) != p }) {
+					continue
+				}
+			}
+			if again := Normalize(norm, style); norm != again {
+				t.Fatalf("style %d: %q normalized to %q then %q", style, raw, norm, again)
+			}
+			if (len(crumbs) == 0) != (norm == "") || len(crumbs) > 0 && crumbs[len(crumbs)-1].Path != norm {
+				t.Fatalf("style %d: breadcrumbs %+v for %q, want tail %q", style, crumbs, raw, norm)
+			}
+			parent := Join(root, raw, style)
+			child := Join(parent, "leaf", style)
+			if tail, ok := MissingSuffix(child, parent, style); !ok || Join(parent, tail, style) != child {
+				t.Fatalf("style %d: suffix %q below %q did not restore %q", style, tail, parent, child)
+			}
+		}
+		_, spans, _ := FuzzyMatch(raw, query)
+		prev, n := 0, utf8.RuneCountInString(raw)
+		for _, s := range spans {
+			if s.Start < prev || s.Start >= s.End || s.End > n {
+				t.Fatalf("unordered or out-of-range spans %+v for %q", spans, raw)
+			}
+			prev = s.End
+		}
+	})
 }
 
 func TestParentAndRoots(t *testing.T) {

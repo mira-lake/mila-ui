@@ -5,7 +5,53 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"unicode/utf8"
 )
+
+func FuzzReferenceTriggerEdit(f *testing.F) {
+	f.Add("看 @f:文件:2", 2, 7, 4)
+	f.Add("@C:\\work", 6, -2, 2)
+	f.Add("👩‍💻 #a #a", 0, 3, 7)
+	f.Fuzz(func(t *testing.T, text string, a, b, caret int) {
+		if len(text) > 512 || !utf8.ValidString(text) {
+			return
+		}
+		lo, _ := runeToByteOffset(text, min(a, b))
+		hi, last := runeToByteOffset(text, max(a, b))
+		meta := map[string]string{"source": "input"}
+		refs := []TrackedRef{
+			{Token: text[lo:hi], ByteStart: a, ByteEnd: b, Trigger: TriggerAttachment, Meta: meta},
+			{Token: text[hi:], RuneStart: last, RuneEnd: math.MaxInt, Trigger: TriggerAttachment, Meta: meta},
+			{Token: text[:hi], ByteEnd: hi, Trigger: TriggerAttachment, Meta: meta},
+		}
+		valid := ValidateRefs(text, refs)
+		again := ValidateRefs(text, valid)
+		if !slices.EqualFunc(valid, again, func(a, b TrackedRef) bool { return reflect.DeepEqual(a, b) }) {
+			t.Fatalf("validation changed on second pass: %+v -> %+v", valid, again)
+		}
+		prev := 0
+		for _, r := range valid {
+			if r.ByteStart < prev || r.ByteEnd <= r.ByteStart || text[r.ByteStart:r.ByteEnd] != r.Token ||
+				r.RuneStart != utf8.RuneCountInString(text[:r.ByteStart]) || r.RuneEnd != utf8.RuneCountInString(text[:r.ByteEnd]) {
+				t.Fatalf("invalid accepted span %+v in %q", r, text)
+			}
+			if r.Meta["source"] != "input" {
+				t.Fatal("accepted references share metadata")
+			}
+			r.Meta["source"] = "output"
+			prev = r.ByteEnd
+		}
+		if meta["source"] != "input" {
+			t.Fatal("validation exposed the input metadata")
+		}
+		if tr, ok := ParseTrigger(text, caret); ok {
+			if !ValidateTrigger(text, tr) || !isUTF8Boundary(text, tr.ReplaceByteEnd) ||
+				tr.ReplaceRuneEnd != utf8.RuneCountInString(text[:tr.ReplaceByteEnd]) {
+				t.Fatalf("invalid replacement in %q at %d: %+v", text, caret, tr)
+			}
+		}
+	})
+}
 
 func TestValidateRefsOrdersMixedSpans(t *testing.T) {
 	const text = "📎文e\u0301稿"

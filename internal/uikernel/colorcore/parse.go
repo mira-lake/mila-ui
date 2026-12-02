@@ -212,23 +212,21 @@ func splitFunctionalArgs(body string, allowComma bool) (channels [3]string, alph
 		if !allowComma || hasSlash {
 			return channels, "", false, false, false
 		}
-		parts := strings.Split(body, ",")
-		if len(parts) != 3 && len(parts) != 4 {
-			return channels, "", false, true, false
-		}
-		for i := range parts {
-			p := strings.TrimSpace(parts[i])
-			if p == "" || strings.ContainsAny(p, " \t\r\n") {
+		count := 0
+		for part := range strings.SplitSeq(body, ",") {
+			p := strings.TrimSpace(part)
+			if count >= 4 || p == "" || strings.ContainsAny(p, " \t\r\n") {
 				return channels, "", false, true, false
 			}
-			if i < 3 {
-				channels[i] = p
+			if count < len(channels) {
+				channels[count] = p
 			} else {
 				alpha = p
 				hasAlpha = true
 			}
+			count++
 		}
-		return channels, alpha, hasAlpha, true, true
+		return channels, alpha, hasAlpha, true, count >= len(channels)
 	}
 
 	mainPart := body
@@ -244,11 +242,17 @@ func splitFunctionalArgs(body string, allowComma bool) (channels [3]string, alph
 		}
 		hasAlpha = true
 	}
-	fields := strings.Fields(mainPart)
-	if len(fields) != 3 {
+	count := 0
+	for field := range strings.FieldsSeq(mainPart) {
+		if count == len(channels) {
+			return channels, "", false, false, false
+		}
+		channels[count] = field
+		count++
+	}
+	if count != len(channels) {
 		return channels, "", false, false, false
 	}
-	copy(channels[:], fields)
 	return channels, alpha, hasAlpha, false, true
 }
 

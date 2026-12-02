@@ -69,6 +69,8 @@ func TestRewriteRefTokensRoundTripAndSelectionMapping(t *testing.T) {
 	}
 
 	// Arm selection on the second ref and verify exact remapping to short mode.
+	meta := map[string]string{"origin": "draft"}
+	valid[0].Meta, valid[1].Meta = meta, meta
 	shortText, shortRefs, s0, s1, changed := RewriteRefTokens(orig, valid, true, valid[1].RuneStart, valid[1].RuneEnd)
 	if !changed {
 		t.Fatal("expected RewriteRefTokens to shorten colliding paths")
@@ -82,6 +84,10 @@ func TestRewriteRefTokensRoundTripAndSelectionMapping(t *testing.T) {
 	}
 	if shortRefs[0].FullToken != "@pkg/alpha/config.go" || shortRefs[1].FullToken != "@pkg/beta/config.go" {
 		t.Fatalf("FullToken lost: %+v", shortRefs)
+	}
+	shortRefs[0].Meta["origin"] = "short"
+	if meta["origin"] != "draft" || shortRefs[1].Meta["origin"] != "draft" || valid[0].Token != refs[0].Token {
+		t.Fatal("rewritten references alias their input or each other's metadata")
 	}
 
 	// Deleting the second ref leaves only alpha/config.go, which collapses to @config.go.

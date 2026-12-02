@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/go-text/typesetting/segmenter"
 )
 
 func verify(t *testing.T, a, b string, words bool) Result {
@@ -13,10 +15,16 @@ func verify(t *testing.T, a, b string, words bool) Result {
 	if err != nil {
 		t.Fatal(err)
 	}
+	verifySegments(t, a, b, r.Segments)
+	return r
+}
+
+func verifySegments(t *testing.T, a, b string, segs []Segment) {
+	t.Helper()
 	var old, next strings.Builder
 	x, y := 0, 0
-	for _, s := range r.Segments {
-		if s.Text == "" || s.OldStart != x || s.NewStart != y {
+	for _, s := range segs {
+		if s.Kind < Equal || s.Kind > Insert || s.Text == "" || s.OldStart != x || s.NewStart != y {
 			t.Fatalf("invalid segment: %+v", s)
 		}
 		if s.Kind != Insert {
@@ -32,9 +40,52 @@ func verify(t *testing.T, a, b string, words bool) Result {
 		}
 	}
 	if old.String() != a || next.String() != b {
-		t.Fatalf("lost input: %q -> %q, segments=%+v", a, b, r)
+		t.Fatalf("lost input: %q -> %q, segments=%+v", a, b, segs)
 	}
-	return r
+}
+
+func FuzzCompareAndRefine(f *testing.F) {
+	f.Add("e\u0301\r\n🇨🇳", "é\n🇨🇦", false)
+	f.Add("👩‍💻.", "👩‍💻. More.", true)
+	f.Fuzz(func(t *testing.T, old, next string, words bool) {
+		if len(old)+len(next) > 1024 {
+			return
+		}
+		r, err := Compare(old, next, words)
+		if !utf8.ValidString(old) || !utf8.ValidString(next) {
+			if err == nil {
+				t.Fatal("accepted invalid UTF-8")
+			}
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		boundaries := func(text string) map[int]bool {
+			ends := map[int]bool{0: true}
+			var seg segmenter.Segmenter
+			seg.InitWithString(text)
+			it := seg.GraphemeIterator()
+			for it.Next() {
+				g := it.Grapheme()
+				ends[g.Offset+len(g.Text)] = true
+			}
+			return ends
+		}
+		a, b := boundaries(old), boundaries(next)
+		check := func(segs []Segment) {
+			verifySegments(t, old, next, segs)
+			for _, s := range segs {
+				if !a[s.OldEnd] || !b[s.NewEnd] {
+					t.Fatalf("split a grapheme in %q -> %q at %+v", old, next, s)
+				}
+			}
+		}
+		check(r.Segments)
+		if words && !r.Coarse {
+			check(RefineWordSegments(r.Segments).Segments)
+		}
+	})
 }
 
 func TestUnicodeWhitespaceAndReconstruction(t *testing.T) {
