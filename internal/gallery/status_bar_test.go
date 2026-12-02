@@ -1,7 +1,7 @@
 package gallery
 
 import (
-	"image/color"
+	"image"
 	"strings"
 	"testing"
 	"time"
@@ -90,7 +90,7 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 	// all 3 bars inherit the window material in their tooltip.
 	opaqueApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, PanelMaterial: theme.PanelSolid})
 	translucentApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, PanelMaterial: theme.PanelTranslucent})
-	sampleTooltipBg := func(app *theme.Appearance, barLabel string) color.RGBA {
+	captureTooltip := func(app *theme.Appearance, barLabel string) (*image.RGBA, ui.Rect) {
 		var local statusBarDemo
 		local.init("en")
 		local.ReduceMotion = true
@@ -112,8 +112,7 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 		if !ok || tip.Bounds.W <= 8 || tip.Bounds.H <= 8 {
 			t.Fatalf("bar %q did not show RoleTooltip on hover: ok=%v bounds=%+v", barLabel, ok, tip.Bounds)
 		}
-		// Sample an interior corner inside the tooltip border/padding away from text glyphs.
-		return tt.Image().RGBAAt(int(tip.Bounds.X+4), int(tip.Bounds.Y+4))
+		return tt.Image(), tip.Bounds
 	}
 
 	for _, barLabel := range []string{
@@ -121,11 +120,26 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 		statusBarCopy("en", "StyleBlockLabel"),
 		statusBarCopy("en", "CustomHeading"),
 	} {
-		opaqueBg := sampleTooltipBg(opaqueApp, barLabel)
-		translucentBg := sampleTooltipBg(translucentApp, barLabel)
-		if opaqueBg == translucentBg {
-			t.Fatalf("bar %q tooltip interior background did not reflect Appearance PanelMaterial (opaque=%+v translucent=%+v)",
-				barLabel, opaqueBg, translucentBg)
+		opaqueImg, opaqueBounds := captureTooltip(opaqueApp, barLabel)
+		translucentImg, translucentBounds := captureTooltip(translucentApp, barLabel)
+		if opaqueBounds != translucentBounds {
+			t.Fatalf("bar %q tooltip bounds shifted between materials: opaque=%+v translucent=%+v",
+				barLabel, opaqueBounds, translucentBounds)
+		}
+		differ := false
+		minX, maxX := int(opaqueBounds.X+2), int(opaqueBounds.X+opaqueBounds.W-2)
+		minY, maxY := int(opaqueBounds.Y+2), int(opaqueBounds.Y+opaqueBounds.H-2)
+		for y := minY; y < maxY && !differ; y++ {
+			for x := minX; x < maxX; x++ {
+				if opaqueImg.RGBAAt(x, y) != translucentImg.RGBAAt(x, y) {
+					differ = true
+					break
+				}
+			}
+		}
+		if !differ {
+			t.Fatalf("bar %q tooltip interior did not reflect Appearance PanelMaterial (bounds=%+v corner=%+v)",
+				barLabel, opaqueBounds, opaqueImg.RGBAAt(int(opaqueBounds.X+4), int(opaqueBounds.Y+4)))
 		}
 	}
 }
