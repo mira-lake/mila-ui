@@ -214,7 +214,7 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, 
 		{ID: "files", Label: galleryText(c.Locale(), "callGroupFileHistory")},
 	}, segmented.Options{Size: button.Small, Label: galleryText(c.Locale(), "callSessionSource"),
 		OnChange: func(id string) { *d = executionGroupDemo{source: id} },
-	})
+	}).AlignSelf(ui.Center)
 	if d.source == "files" {
 		d.files.render(c, prefs)
 		return

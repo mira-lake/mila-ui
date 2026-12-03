@@ -129,12 +129,12 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 	d.prepare()
 	locale := c.Locale()
 	columns := []ui.TableColumn{
-		{ID: "selection", Title: "", Width: 52, Fixed: true},
-		{ID: "name", Title: tableCopy(locale, "Project"), MinWidth: 220, Sortable: true},
-		{ID: "owner", Title: tableCopy(locale, "Owner"), Width: 170, MinWidth: 120, Sortable: true},
-		{ID: "status", Title: tableCopy(locale, "Status"), Width: 120, MinWidth: 100},
-		{ID: "due", Title: tableCopy(locale, "Due"), Width: 110, MinWidth: 90, Sortable: true},
-		{ID: "score", Title: tableCopy(locale, "Score"), Width: 90, MinWidth: 70, Align: ui.End, Sortable: true},
+		{ID: "selection", Title: "", Width: 48, Fixed: true},
+		{ID: "name", Title: tableCopy(locale, "Project"), MinWidth: 168, Sortable: true},
+		{ID: "owner", Title: tableCopy(locale, "Owner"), Width: 140, MinWidth: 112, Sortable: true},
+		{ID: "status", Title: tableCopy(locale, "Status"), Width: 96, MinWidth: 84},
+		{ID: "due", Title: tableCopy(locale, "Due"), Width: 88, MinWidth: 76, Sortable: true},
+		{ID: "score", Title: tableCopy(locale, "Score"), Width: 76, MinWidth: 64, Align: ui.End, Sortable: true},
 	}
 	catalog := columns
 	if d.Managed {
@@ -244,12 +244,12 @@ list.Label = func(i int) string { return rows[i].Name }
 list.Selection, list.Sort = &selected, &sort
 list.KeepOffset = true
 columns := []ui.TableColumn{
-    {ID: "selection", Width: 52, Fixed: true},
-    {ID: "name", Title: "Project", MinWidth: 220, Sortable: true},
-    {ID: "owner", Title: "Owner", Width: 170, Sortable: true},
-    {ID: "status", Title: "Status", Width: 120},
-    {ID: "due", Title: "Due", Width: 110, Sortable: true},
-    {ID: "score", Title: "Score", Width: 90, Align: ui.End, Sortable: true},
+    {ID: "selection", Width: 48, Fixed: true},
+    {ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
+    {ID: "owner", Title: "Owner", Width: 140, Sortable: true},
+    {ID: "status", Title: "Status", Width: 96},
+    {ID: "due", Title: "Due", Width: 88, Sortable: true},
+    {ID: "score", Title: "Score", Width: 76, Align: ui.End, Sortable: true},
 }%s
 headerCell := func(_ ui.Element, col int) {
     if columns[col].ID != "selection" { return }

@@ -6,6 +6,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func showExpandingTooltip(b ui.Element, labelWidth float32) bool {
+	expanded := !b.IsDisabled() && (b.Hovered() || b.Focused())
+	return !expanded || labelWidth > 200
+}
+
 // ExpandingIconButton is a native action which reveals its visible label on
 // hover or focus. It executes on the first activation, including touch, and
 // keeps a meaningful accessible name while collapsed. Set c.Key first.
@@ -14,10 +19,9 @@ func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style Style)
 	style.IconOnly = true
 	b := StyleButton(c, ui.ButtonBase(c), style).AlignSelf(ui.Start).Label(label)
 	labelWidth := buttonLabelWidth(c, label)
-	expanded := !b.IsDisabled() && (b.Hovered() || b.Focused())
 	// Suppress the duplicate tooltip while the label is visibly expanded; keep
 	// it when collapsed, disabled, or truncated beyond the 200-DIP cap.
-	if !expanded || labelWidth > 200 {
+	if showExpandingTooltip(b, labelWidth) {
 		b.Tooltip(label)
 	}
 	expandingButtonContent(c, b, label, labelWidth, style, func() {

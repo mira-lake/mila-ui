@@ -82,13 +82,13 @@ func TestColorPickerRoutesAndIndependentGalleryOwners(t *testing.T) {
 			}
 			mustClick(t, tt, "强调色")
 			tt.Advance(time.Second)
-			hdr, ok := tt.AccessByRole(ui.RoleButton, "收起颜色选择器")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "强调色")
 			if !ok {
-				t.Fatalf("route %s %dx%d: collapse header missing", route, width, height)
+				t.Fatalf("route %s %dx%d: color picker popup missing", route, width, height)
 			}
-			if dx, dy := hdr.Bounds.X-well.Bounds.X, hdr.Bounds.Y-well.Bounds.Y; dx < -2 || dx > 2 || dy < -2 || dy > 2 {
-				t.Fatalf("route %s %dx%d: header %+v not flush over trigger %+v (dx=%.2f dy=%.2f)",
-					route, width, height, hdr.Bounds, well.Bounds, dx, dy)
+			if popup.Bounds.Y+popup.Bounds.H > well.Bounds.Y && popup.Bounds.Y < well.Bounds.Y+well.Bounds.H {
+				t.Fatalf("route %s %dx%d: popup %+v overlapped trigger %+v",
+					route, width, height, popup.Bounds, well.Bounds)
 			}
 			shot(t, tt, fmt.Sprintf("colorpicker-route-%d-module-%t", width, strings.Contains(route, "module")))
 

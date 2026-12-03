@@ -40,10 +40,14 @@ func CopyButton(c *ui.Context, label, content string, o CopyButtonOptions) ui.El
 	case clipboard.Failed:
 		shown = failed
 	}
-	b.Description(shown).Tooltip(shown)
+	b.Description(shown)
 	if o.ExpandLabel {
+		if showExpandingTooltip(b, buttonLabelWidth(c, shown)) {
+			b.Tooltip(shown)
+		}
 		expandingButtonContent(c, b, shown, max(buttonLabelWidth(c, label), buttonLabelWidth(c, copied), buttonLabelWidth(c, failed)), style, func() { copyButtonIcon(c, b, status, style) })
 	} else {
+		b.Tooltip(shown)
 		if !style.IconOnly {
 			width := max(buttonLabelWidth(c, label), buttonLabelWidth(c, copied), buttonLabelWidth(c, failed))
 			b.MinWidth(width + style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2)

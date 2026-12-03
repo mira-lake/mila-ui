@@ -32,6 +32,30 @@ func TestExpandingIconButtonSuppressesDuplicateTooltipWhenExpanded(t *testing.T)
 	}
 }
 
+func TestCopyButtonExpandLabelSuppressesDuplicateTooltipWhenExpanded(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
+			c.Key("copy-expand")
+			button.CopyButton(c, "Copy reply", "hello", button.CopyButtonOptions{
+				Style:       button.Style{Size: button.Small, Variant: button.Quiet},
+				ExpandLabel: true,
+			})
+		})
+	}, 360, 160)
+	tt.Frame()
+
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Copy reply")
+	if !ok {
+		t.Fatal("missing expanding copy button")
+	}
+	tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.Advance(800 * time.Millisecond)
+	if _, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); hasTip {
+		t.Fatal("expanding copy button unexpectedly showed duplicate tooltip over its visible label")
+	}
+}
+
 func TestToggleButtonOLEDActiveUsesBlackSurfaceAndCrispBorder(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := app.Tokens()

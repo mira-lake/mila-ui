@@ -32,6 +32,32 @@ func renderContextMenu(c *ui.Context, d *menuDemo) {
 	c.Key("context-menu")
 	menu.ContextMenu(c, target, &d.Open, groups, menu.ContextMenuOptions{Label: menuCopy(c.Locale(), "ContextLabel"), Disabled: d.Disabled, OnAction: func(id string) { d.Last = menuIntentLabel(groups, id) }})
 }
+func styleActionMenuDemoRow(c *ui.Context, row ui.Element, selected bool) {
+	if !selected {
+		return
+	}
+	tok := theme.TokensOf(c)
+	if tok.Mode == theme.AppearanceBlack {
+		rtl := c.Direction() == ui.RightToLeft
+		mark := tok.Selection.Mark
+		radius := tok.Radius.Micro
+		row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Base).DrawOver(func(p *ui.Painter, r ui.Rect) {
+			w := theme.BorderWidthStrong
+			h := max(float32(0), r.H-16)
+			if h <= 0 {
+				return
+			}
+			x := r.X + 4
+			if rtl {
+				x = r.X + r.W - 4 - w
+			}
+			p.Fill(ui.Rect{X: x, Y: r.Y + 8, W: w, H: h}, mark, radius)
+		})
+		return
+	}
+	row.Background(tok.Selection.Surface)
+}
+
 func renderSessionContextMenu(c *ui.Context, d *menuDemo) {
 	language := c.Locale()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
@@ -41,9 +67,7 @@ func renderSessionContextMenu(c *ui.Context, d *menuDemo) {
 				c.Key(id)
 				name := contextSessionName(language, id)
 				row := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet}).FillWidth().Height(48).MinWidth(0).Role(ui.RoleListItem).Label(name).OnClick(func() { d.Current = id })
-				if d.Current == id {
-					row.Background(c.Theme().Accent.Alpha(.12))
-				}
+				styleActionMenuDemoRow(c, row, d.Current == id)
 				row.Children(func() {
 					ui.Icon(c, icons.MessageSquare()).Size(theme.IconDefault, theme.IconDefault).AccessHidden(true)
 					ui.Text(c, name).MinWidth(0).Grow(1).SingleLine()

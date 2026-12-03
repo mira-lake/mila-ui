@@ -39,9 +39,7 @@ func renderHoldMenu(c *ui.Context, d *holdMenuDemo) {
 			c.Key(id)
 			name := contextSessionName(language, id)
 			row := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet}).FillWidth().Height(44).MinWidth(0).Role(ui.RoleListItem).Label(name).OnClick(func() { d.Current = id })
-			if d.Current == id {
-				row.Background(c.Theme().Accent.Alpha(.12))
-			}
+			styleActionMenuDemoRow(c, row, d.Current == id)
 			row.Children(func() {
 				ui.Icon(c, icons.MessageSquare()).Size(theme.IconDefault, theme.IconDefault).AccessHidden(true)
 				ui.Text(c, name).Grow(1).MinWidth(0).SingleLine()
