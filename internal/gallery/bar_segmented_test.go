@@ -88,7 +88,16 @@ func TestBarSegmentedGalleryFormsAndInteractions(t *testing.T) {
 						t.Fatalf("%s orientation checkbox did not toggle Horizontal", f.code)
 					}
 					src := s.BarSegmented.Forms[idx].source(idx, "en")
-					for _, want := range []string{"Segmented: true", "HideLabel: true", "HideLegend: true", "HighlightSeriesID: highlighted", "strings.TrimRight"} {
+					for _, want := range []string{
+						"Segmented: true",
+						"HideLabel: true",
+						"HideLegend: true",
+						"HighlightSeriesID: highlighted",
+						"strings.TrimRight",
+						"formatTokens(subtotal)",
+						`FontFeatures("tnum")`,
+						"val.TextColor(tok.Text.Muted).Strikethrough()",
+					} {
 						if !strings.Contains(src, want) {
 							t.Fatalf("%s copyable source missing %q:\n%s", f.code, want, src)
 						}

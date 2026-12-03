@@ -133,7 +133,13 @@ func statusBarUsageCode(d *statusBarDemo) string {
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one status.BarInspection per window or group to share legend spotlighting.\n")
-		b.WriteString("// Label host uptime badges explicitly (e.g. \"91.1% uptime\") using status.CountBarSegments.\n")
+		b.WriteString("counts := status.CountBarSegments(segments, nil)\n")
+		b.WriteString("uptimePct := float64(counts[status.BarOperational]) / float64(max(1, len(segments))) * 100\n")
+		uptimeFmt := "%.1f%% uptime"
+		if strings.HasPrefix(d.locale, "zh") {
+			uptimeFmt = "可用率 %.1f%%"
+		}
+		fmt.Fprintf(&b, "ui.Text(c, fmt.Sprintf(%q, uptimePct)).FontFeatures(\"tnum\")\n", uptimeFmt)
 		b.WriteString("status.Bar(c.Key(\"api-history\"), status.BarOptions{\n")
 		b.WriteString("    Label:      \"API Gateway\",\n")
 		b.WriteString("    Segments:   segments,\n")
@@ -158,7 +164,6 @@ func statusBarUsageCode(d *statusBarDemo) string {
 			b.WriteString("    ReduceMotion: true,\n")
 		}
 		b.WriteString("    Inspection: &inspection,\n")
-		b.WriteString("    \n")
 		b.WriteString("})")
 		return b.String()
 	})

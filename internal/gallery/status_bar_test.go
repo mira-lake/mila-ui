@@ -35,14 +35,26 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	if !strings.Contains(statusBarUsageCode(&s.StatusBars.Form), "status.Bar(") {
-		t.Fatal("missing status.Bar call in usage code")
+	enCode := statusBarUsageCode(&s.StatusBars.Form)
+	for _, want := range []string{
+		"status.CountBarSegments(segments, nil)",
+		"uptimePct :=",
+		`fmt.Sprintf("%.1f%% uptime", uptimePct)`,
+		"status.Bar(",
+	} {
+		if !strings.Contains(enCode, want) {
+			t.Fatalf("English StatusBar-01 usage code missing %q:\n%s", want, enCode)
+		}
 	}
 	if !slices.Contains(tt.Texts(), "91.1% uptime") || slices.Contains(tt.Texts(), "91.1%") {
 		t.Fatalf("English StatusBar-01 badge must label uptime explicitly, got texts=%v", tt.Texts())
 	}
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	zhCode := statusBarUsageCode(&s.StatusBars.Form)
+	if !strings.Contains(zhCode, `fmt.Sprintf("可用率 %.1f%%", uptimePct)`) {
+		t.Fatalf("Chinese StatusBar-01 usage code missing localized uptime format:\n%s", zhCode)
+	}
 	if !slices.Contains(tt.Texts(), "可用率 91.1%") || slices.Contains(tt.Texts(), "91.1%") {
 		t.Fatalf("Chinese StatusBar-01 badge must label uptime explicitly, got texts=%v", tt.Texts())
 	}
