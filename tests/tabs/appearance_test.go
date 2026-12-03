@@ -75,7 +75,11 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 						}
 					}
 					if mode == theme.AppearanceBlack {
-						assertPixel("OLED selection face", x, y+7, tabPixel(tok.Selection.Surface))
+						if variant.kind == tabs.TabsLine {
+							assertPixel("OLED line selection face", x, y+7, tabPixel(host))
+						} else {
+							assertPixel("OLED selection face", x, y+7, tabPixel(tok.Selection.Surface))
+						}
 						assertPixel("outside OLED strip", x, int(b.Y+b.H)+6, tabPixel(host))
 					}
 					tt.Key(0, ui.KeyTab)

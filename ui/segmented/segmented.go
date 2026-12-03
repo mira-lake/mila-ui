@@ -72,6 +72,8 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	group.FocusGroup(orientation).Orientation(orientation)
 	if o.Block {
 		group.FillWidth()
+	} else if !o.Vertical {
+		group.AlignSelf(ui.Start)
 	}
 	owner := ui.Local(group, "mila-segmented-motion", func() segmentedMotionOwner { return segmentedMotionOwner{} })
 	groupWatch := paintutil.BindDisabledWatch(c, group)

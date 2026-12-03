@@ -213,8 +213,12 @@ func TestCheckboxMarkAndFocusAcrossAppearances(t *testing.T) {
 					t.Fatal("native focus did not leave the unchecked mark boundary intact")
 				}
 				tt.Key(0, ui.KeySpace)
-				if !checked || !hasColor(9, 13, tok.Action.Primary) {
-					t.Fatal("native activation did not paint the primary action fill")
+				wantChecked := tok.Action.Primary
+				if mode == theme.AppearanceBlack {
+					wantChecked = tok.Text.Primary
+				}
+				if !checked || !hasColor(9, 13, wantChecked) {
+					t.Fatal("native activation did not paint the checked fill")
 				}
 				invalid = true
 				tt.Frame()

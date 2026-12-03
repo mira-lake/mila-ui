@@ -108,9 +108,13 @@ func renderMenuInlineCheckbox(c *ui.Context, tok theme.Tokens, checked, disabled
 			})
 		}
 	case checked:
-		box.Background(tok.Action.Primary)
+		bg, ink := tok.Action.Primary, tok.Action.OnPrimary
+		if tok.Mode == theme.AppearanceBlack {
+			bg, ink = tok.Text.Primary, tok.Surface.Canvas
+		}
+		box.Background(bg)
 		box.Children(func() {
-			ui.Icon(c, icons.Check()).Size(11, 11).TextColor(tok.Action.OnPrimary)
+			ui.Icon(c, icons.Check()).Size(11, 11).TextColor(ink)
 		})
 	default:
 		box.Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Control)
@@ -140,7 +144,9 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, ho
 	track := ui.Box(c).Size(menuSwitchTrackW, menuSwitchTrackH).Shrink(0).
 		Radius(radius).Background(trackColor).AccessHidden(true)
 	if edge.A != 0 {
-		track.Border(theme.BorderWidthBase, edge)
+		track.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Stroke(r, edge, radius, theme.BorderWidthBase)
+		})
 	}
 	travel := menuSwitchTrackW - menuSwitchThumb - 4
 	track.Children(func() {
@@ -151,9 +157,14 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, ho
 }
 
 func menuSwitchColors(tok theme.Tokens, host ui.Color, pos float32) (track, thumb ui.Color) {
-	track = tok.Surface.Inset.Mix(tok.Action.Primary, pos)
-	backdrop := theme.Composite(track, host)
+	offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
 	off, on := tok.Text.Secondary, tok.Action.OnPrimary
+	if tok.Mode == theme.AppearanceBlack {
+		offTrack, onTrack = tok.Surface.Canvas, tok.Text.Primary
+		off, on = tok.Text.Muted, tok.Surface.Canvas
+	}
+	track = offTrack.Mix(onTrack, pos)
+	backdrop := theme.Composite(track, host)
 	thumb = off.Mix(on, pos)
 	if theme.ContrastRatio(thumb, backdrop) < theme.ContrastNonText {
 		thumb = paintutil.FitAnimatedInk(backdrop, off, on, theme.ContrastNonText)

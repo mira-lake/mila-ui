@@ -128,15 +128,19 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				c.Key("content")
 				ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Stretch).AccessHidden(true).Children(func() {
 					radioCardIndicator(c, edge, mark, chosen, reduced)
-					if option.Icon != nil {
-						ink := iconBase
-						if chosen {
-							ink = mark
-						}
-						ui.Icon(c, option.Icon).Size(theme.IconLarge, theme.IconLarge).Shrink(0).TextColor(ink)
-					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-						ui.Text(c, option.Label).FontSize(tok.Typography.Body).FontWeight(600)
+						if option.Icon != nil {
+							ink := iconBase
+							if chosen {
+								ink = mark
+							}
+							ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+								ui.Icon(c, option.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(ink)
+								ui.Text(c, option.Label).MinWidth(0).Shrink(1).FontSize(tok.Typography.Body).FontWeight(600)
+							})
+						} else {
+							ui.Text(c, option.Label).FontSize(tok.Typography.Body).FontWeight(600)
+						}
 						if option.Description != "" {
 							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(supportInk)
 						}

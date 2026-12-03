@@ -64,8 +64,13 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 					edge = tok.Selection.Border
 				}
 				fill := face
+				checkInk := tok.Action.OnPrimary
 				if checked {
 					fill = tok.Action.Primary
+					if tok.Mode == theme.AppearanceBlack {
+						fill = tok.Text.Primary
+						checkInk = tok.Surface.Canvas
+					}
 				}
 				for _, pixel := range []struct {
 					name string
@@ -82,8 +87,8 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 				}
 				if checked {
 					// Sample the opaque part of the check's bend.
-					if got := img.RGBAAt(x+6, y+3); got != pickerPixel(tok.Action.OnPrimary) {
-						t.Errorf("check glyph = %v, want %v", got, tok.Action.OnPrimary)
+					if got := img.RGBAAt(x+6, y+3); got != pickerPixel(checkInk) {
+						t.Errorf("check glyph = %v, want %v", got, checkInk)
 					}
 				}
 			}

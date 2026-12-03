@@ -179,8 +179,9 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 				}
 				nested = nested || len(a.Children) > 0
 			}
-			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions)
-			width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, true), nested)
+			rootLeadingSlot := actionMenuHasLeadingSlot(o.Actions)
+			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions, rootLeadingSlot)
+			width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, rootLeadingSlot), nested)
 			tok := theme.TokensOf(c)
 			stylePopup(c, &tok, panel, width, height).Label(o.TriggerLabel)
 			if isButton {
@@ -203,6 +204,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			menuHeader(c, panel, &tok, o.Title, o.Detail, o.HeaderIcon)
 			var actions func([]ActionItem, ui.Element, float32)
 			actions = func(list []ActionItem, panel ui.Element, prefixWidth float32) {
+				leadingSlot := actionMenuHasLeadingSlot(list)
 				shown := false
 				for section := range actionSectionCount {
 					has := false
@@ -237,11 +239,12 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.dispatched == a.ID)
-						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, true, prefixWidth, "", &tok)
+						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, leadingSlot, prefixWidth, "", &tok)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
-								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children)
-								width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, true), true)
+								subLeadingSlot := actionMenuHasLeadingSlot(a.Children)
+								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children, subLeadingSlot)
+								width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, subLeadingSlot), true)
 								stylePopup(c, &tok, p, width, height)
 								attachSubmenu(p, item, width, 4)
 								actions(a.Children, p, prefixWidth)
@@ -286,7 +289,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			if s.armed != "" {
 				c.Key(actionMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, true, 0, "", &tok)
+				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, rootLeadingSlot, 0, "", &tok)
 				item.OnClick(func() { s.armed = "" })
 			}
 			if o.Outcome != "" {
@@ -380,7 +383,19 @@ func actionMenuEstimatedHeight(o ActionMenuOptions, armed bool) float32 {
 	return h
 }
 
-func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, panelWidth float32) {
+func actionMenuHasLeadingSlot(actions []ActionItem) bool {
+	for _, action := range actions {
+		if action.Section < 0 || action.Section >= actionSectionCount {
+			continue
+		}
+		if action.LeadingIcon != nil || action.Icon != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func objectMenuCommandLayout(c *ui.Context, actions []ActionItem, leadingSlot bool) (prefixWidth, panelWidth float32) {
 	for _, action := range actions {
 		if action.Section < 0 || action.Section >= actionSectionCount {
 			continue
@@ -401,10 +416,10 @@ func objectMenuCommandLayout(c *ui.Context, actions []ActionItem) (prefixWidth, 
 		if len(action.Children) > 0 {
 			e.Children = childMarker[:]
 		}
-		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, true))
+		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
 		if action.ConfirmLabel != "" {
 			e.Label = action.ConfirmLabel
-			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, true))
+			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
 		}
 	}
 	return

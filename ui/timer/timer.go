@@ -153,6 +153,14 @@ func Timer(c *ui.Context, o Options) ui.Element {
 	row := ui.Row(c).Height(height).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center).
 		Padding(0, 12).Radius(height / 2).Role(ui.RoleTimer).Label(label).Value(text).Description(stateText).Disabled(o.Disabled).DimDisabled(false)
 	outline := tok.Border.Base
+	if tok.Mode == theme.AppearanceBlack {
+		bg = tok.Surface.Canvas.Mix(tok.Text.Primary, .10)
+		if tok.HighContrast {
+			border = tok.Border.Subtle
+		} else {
+			border = tok.Border.Hairline
+		}
+	}
 	if row.IsDisabled() {
 		foreground, ink = tok.Disabled.Text, tok.Disabled.Icon
 		bg, border = tok.Disabled.Surface, tok.Disabled.Border

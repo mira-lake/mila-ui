@@ -135,10 +135,12 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					btn.Width(itemHeight).Padding(0)
 				}
 			}
-			activeFill := tok.Action.SecondaryPressed
+			activeFill := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
+			activeEdge := tok.Selection.Border
 			light := tok.Mode == theme.AppearanceLight
 			if black {
-				activeFill = tok.Selection.Mark
+				activeFill = tok.Surface.Canvas
+				activeEdge = tok.Text.Primary
 			} else if light {
 				// Separate active items cleanly from the warm inset track and
 				// keep hover on inactive items visually distinct from active.
@@ -152,9 +154,9 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			enabled := !btn.IsDisabled()
 			switch {
 			case !enabled:
-				ink, activeFill = tok.Disabled.Text, tok.Disabled.Border
+				ink, activeFill, activeEdge = tok.Disabled.Text, tok.Disabled.Border, tok.Disabled.Border
 				if black {
-					activeFill = tok.Disabled.Icon
+					activeFill, activeEdge = tok.Disabled.Surface, tok.Disabled.Icon
 				}
 			case on:
 				ink = tok.Text.Primary
@@ -273,12 +275,9 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					moving := faceMotion.advance(now)
 					if faceMotion.curOpacity > .001 {
 						box, radii := faceMotion.geometry(r)
-						ink := activeFill.Alpha(faceMotion.curOpacity)
-						if black {
-							p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + box.H - 3, W: max(0, box.W-4), H: 2}, ink, 1)
-						} else {
-							p.FillRadii(box, radii, ink)
-						}
+						joinLeft := faceMotion.target.on && ((faceMotion.target.prevOn && !faceMotion.target.rtl) || (faceMotion.target.nextOn && faceMotion.target.rtl))
+						joinRight := faceMotion.target.on && ((faceMotion.target.nextOn && !faceMotion.target.rtl) || (faceMotion.target.prevOn && faceMotion.target.rtl))
+						paintToggleCapsule(p, box, radii, trackBg, activeFill, activeEdge, faceMotion.curOpacity, joinLeft, joinRight)
 					}
 					if moving && paintutil.PaintActive(c, r, p.Visible()) {
 						motion.RequestFrame(p, pace)
@@ -537,6 +536,38 @@ func toggleGroupMetrics(tok theme.Tokens, size Size) (padX, gap, fontSize float3
 	default:
 		return 10, theme.SpaceInline, tok.Typography.Body
 	}
+}
+
+func paintToggleCapsule(p *ui.Painter, box ui.Rect, radii [4]float32, trackBg, fill, edge ui.Color, opacity float32, joinLeft, joinRight bool) {
+	if box.W <= 0 || box.H <= 0 {
+		return
+	}
+	edgeColor := edge.Alpha(opacity)
+	p.FillRadii(box, radii, edgeColor)
+	inner := ui.Rect{
+		X: box.X,
+		Y: box.Y + theme.BorderWidthBase,
+		W: box.W,
+		H: max(float32(0), box.H-2*theme.BorderWidthBase),
+	}
+	if !joinLeft {
+		inner.X += theme.BorderWidthBase
+		inner.W = max(float32(0), inner.W-theme.BorderWidthBase)
+	}
+	if !joinRight {
+		inner.W = max(float32(0), inner.W-theme.BorderWidthBase)
+	}
+	if inner.W <= 0 || inner.H <= 0 {
+		return
+	}
+	innerRadii := [4]float32{
+		max(float32(0), radii[0]-theme.BorderWidthBase),
+		max(float32(0), radii[1]-theme.BorderWidthBase),
+		max(float32(0), radii[2]-theme.BorderWidthBase),
+		max(float32(0), radii[3]-theme.BorderWidthBase),
+	}
+	interior := trackBg.Mix(fill, opacity)
+	p.FillRadii(inner, innerRadii, interior)
 }
 
 func toggleGroupNoHitTest(float32, float32, ui.Rect) bool { return false }

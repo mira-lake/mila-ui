@@ -134,16 +134,20 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 
 		c.Key(badgeBoxKey("indicator"))
 		ind := renderBadgeIndicator(c, tok, renderOpts, last.text, cutout, ringWidth, true).Absolute().ZIndex(1).IgnoreInput(true)
-		tx, ty := float32(-50), float32(-50)
+		overhang := float32(50)
+		if renderOpts.Size == BadgeSmall && renderOpts.Overlap == BadgeRectangular {
+			overhang = 34
+		}
+		tx, ty := -overhang, -overhang
 		if onRight {
 			ind.RightPercent(insetPct)
-			tx = 50
+			tx = overhang
 		} else {
 			ind.LeftPercent(insetPct)
 		}
 		if onBottom {
 			ind.BottomPercent(insetPct)
-			ty = 50
+			ty = overhang
 		} else {
 			ind.TopPercent(insetPct)
 		}

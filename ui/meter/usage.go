@@ -85,11 +85,11 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 					Height: theme.CapacityTrackCompactHeight, Gap: 1, Used: used, Limit: v.Window.Amount, Label: label, Keyboard: true, ReduceMotion: reduced,
 				})
 				if v.CategoriesEstimated {
-					track.Background(tok.Border.Base).Radius(capacityTrackRadius(theme.CapacityTrackCompactHeight, tok.Radius.Control))
+					track.Background(meterEmptyTrackColor(tok, false)).Radius(capacityTrackRadius(theme.CapacityTrackCompactHeight, tok.Radius.Control))
 				}
 				cells = parts
 			} else {
-				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(tok.Border.Base).Label(i18n.Text(c, "usageUnknown", nil))
+				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(meterEmptyTrackColor(tok, false)).Label(i18n.Text(c, "usageUnknown", nil))
 			}
 			notices.render(c)
 		}}, func() {

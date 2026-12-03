@@ -498,6 +498,15 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 		tab.TextColor(ink).FontWeight(600)
 		if o.Variant == TabsPlucked {
 			tab.Background(ui.Transparent).BorderWidth(0)
+		} else if o.Variant == TabsLine && tok.Mode == theme.AppearanceBlack {
+			switch {
+			case pressed:
+				tab.Background(tok.Surface.Pressed)
+			case hovered:
+				tab.Background(tok.Surface.Hover)
+			default:
+				tab.Background(ui.Transparent)
+			}
 		} else {
 			switch {
 			case pressed:

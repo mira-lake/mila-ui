@@ -303,9 +303,9 @@ func TestTreeMultiHighlightedCheckboxKeepsVisibleBox(t *testing.T) {
 		row, _ := f.tt.AccessByRole(ui.RoleTreeItem, "Category")
 		f.tt.Move(row.Bounds.X+row.Bounds.W-8, row.Bounds.Y+row.Bounds.H/2)
 		img := f.tt.Image()
-		// Read the checkbox fill near its corner, away from the check/dash,
-		// and the highlighted row's empty trailing area.
-		mark := img.At(int(row.Bounds.X+47), int(row.Bounds.Y+12))
+		// Read the checkbox fill near its corner (12 start + 20 arrow + 12 gap + 5 box inset = 49),
+		// away from the check/dash, and the highlighted row's empty trailing area.
+		mark := img.At(int(row.Bounds.X+51), int(row.Bounds.Y+12))
 		background := img.At(int(row.Bounds.X+row.Bounds.W-8), int(row.Bounds.Y+12))
 		mr, mg, mb, _ := mark.RGBA()
 		br, bg, bb, _ := background.RGBA()

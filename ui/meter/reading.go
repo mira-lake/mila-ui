@@ -95,7 +95,7 @@ func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlight
 	root.Children(func() {
 		track := capacityTrack(c, geometry.track).Absolute().Left(0).Top(trackTop).WidthPercent(100).AccessHidden(true)
 		if known {
-			track.Background(tok.Border.Base).Children(func() {
+			track.Background(meterEmptyTrackColor(tok, false)).Children(func() {
 				fill := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(ink)
 				if reduced {
 					fill.TranslatePercent((share-1)*100, 0)

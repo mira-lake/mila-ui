@@ -355,10 +355,18 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 
 	tok.ApplyControl(frame).Radius(tok.Radius.Control)
 
+	focusWithin := !disabled && frame.FocusWithin()
 	edge := tok.Border.Control
+	filledQuiet := false
 	switch o.Appearance {
 	case InputFilled:
-		frame.Background(tok.Surface.Base)
+		frame.Background(filledInputSurface(tok))
+		if !invalid && !focusWithin && !tok.HighContrast {
+			edge = ui.Transparent
+			filledQuiet = true
+		} else if !invalid {
+			edge = tok.Border.Strong
+		}
 	case InputUnderlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
 	}
@@ -371,11 +379,15 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	ink, hint := tok.Text.Primary, tok.Text.Muted
 	if disabled {
 		ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
+		filledQuiet = false
 		if !o.ReadOnly && o.Appearance != InputUnderlined {
 			frame.Background(tok.Disabled.Surface)
 		}
 	}
 	frame.BorderColor(edge)
+	if filledQuiet && tok.Mode == theme.AppearanceBlack {
+		paintFilledBottomRule(frame, tok.Border.Control, tok.Radius.Control)
+	}
 
 	var primaryControl ui.Element
 	frame.Children(func() {

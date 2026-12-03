@@ -34,6 +34,19 @@ func capacityTrack(c *ui.Context, height float32) ui.Element {
 	return ui.Row(c).FillWidth().MinWidth(0).Height(height).Radius(capacityTrackRadius(height, theme.TokensOf(c).Radius.Control)).Clip()
 }
 
+func meterEmptyTrackColor(tok theme.Tokens, subtle bool) ui.Color {
+	if tok.Mode == theme.AppearanceBlack {
+		if tok.HighContrast {
+			return tok.Progress.Track
+		}
+		return tok.Surface.Canvas.Mix(tok.Text.Primary, .13)
+	}
+	if subtle {
+		return tok.Border.Subtle
+	}
+	return tok.Border.Base
+}
+
 func paintUnknownTrack(p *ui.Painter, r ui.Rect, ink ui.Color, radius float32) {
 	if paintutil.VisibleOverlap(r, p.Visible()) {
 		p.StrokeDashed(r, ink, capacityTrackRadius(r.H, radius), 1)

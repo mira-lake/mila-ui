@@ -1,0 +1,68 @@
+package descriptions_test
+
+import (
+	"image/color"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestDescriptionsBorderedOLEDVerticalLabelDivider(t *testing.T) {
+	items := []descriptions.DescriptionItem{
+		{ID: "model", Label: "Model", Value: "Sol"},
+		{ID: "region", Label: "Region", Value: "US West"},
+	}
+	for _, hc := range []bool{false, true} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc})
+		tok := app.Tokens()
+		wantDivider := tok.Border.Subtle
+		if hc {
+			wantDivider = tok.Border.Base
+		}
+		wantDivRGBA := color.RGBA{R: wantDivider.R, G: wantDivider.G, B: wantDivider.B, A: 255}
+		wantBlack := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			ui.Column(c).Fill().Padding(20).Children(func() {
+				descriptions.Descriptions(c, descriptions.Options{
+					Label:      "Specs",
+					Items:      items,
+					Bordered:   true,
+					LabelWidth: 110,
+				})
+			})
+		}, 480, 200)
+		tt.Frame()
+		img := tt.Image()
+
+		labelRect, ok := tt.Find("Model")
+		if !ok {
+			t.Fatal("missing Model label")
+		}
+		valueRect, ok := tt.Find("Sol")
+		if !ok {
+			t.Fatal("missing Sol value")
+		}
+
+		// Label background stays pure OLED black (#000000).
+		if got := img.RGBAAt(int(labelRect.X+4), int(labelRect.Y+4)); got != wantBlack {
+			t.Fatalf("hc=%t OLED bordered label background = %v, want %v", hc, got, wantBlack)
+		}
+
+		// Between the label cell edge (~X+110) and value text, a 1px vertical column divider must be painted.
+		midY := int(valueRect.Y + valueRect.H/2)
+		foundDivider := false
+		for x := int(labelRect.X + 90); x < int(valueRect.X); x++ {
+			if img.RGBAAt(x, midY) == wantDivRGBA {
+				foundDivider = true
+				break
+			}
+		}
+		if !foundDivider {
+			t.Fatalf("hc=%t OLED bordered descriptions missing 1px vertical divider (%v) between label (%+v) and value (%+v)", hc, wantDivRGBA, labelRect, valueRect)
+		}
+	}
+}

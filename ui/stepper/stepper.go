@@ -59,14 +59,14 @@ func Stepper(c *ui.Context, items []StepItem, o Options) ui.Element {
 			return
 		}
 		if o.Vertical {
-			buildSteps(c, items, o)
+			buildSteps(c, root, items, o)
 		} else {
-			ui.ScrollHorizontal(c).FillWidth().MinWidth(0).Children(func() { buildSteps(c, items, o) })
+			ui.ScrollHorizontal(c).FillWidth().MinWidth(0).Children(func() { buildSteps(c, root, items, o) })
 		}
 	})
 	return root
 }
-func buildSteps(c *ui.Context, items []StepItem, o Options) {
+func buildSteps(c *ui.Context, root ui.Element, items []StepItem, o Options) {
 	var group ui.Element
 	if o.Vertical {
 		group = ui.Column(c).FillWidth().MinWidth(0)
@@ -74,6 +74,26 @@ func buildSteps(c *ui.Context, items []StepItem, o Options) {
 		group = ui.Row(c).MinWidthPercent(100).AlignItems(ui.Start)
 		if o.LabelsBelow || o.Style == StepperDots {
 			group.WidthPercent(100).MinWidth(float32(len(items)) * 180)
+		} else {
+			var minTotal float32
+			for i, item := range items {
+				if i < len(items)-1 || item.Detail != "" || item.Caption != "" {
+					minTotal += 148
+				} else {
+					minTotal += 100
+				}
+			}
+			hostW := root.Bounds().W
+			prevW := ui.Local(root, "stepper-host-width", func() float32 { return 0 })
+			if *prevW != hostW {
+				*prevW = hostW
+				c.Invalidate()
+			}
+			if hostW > 0 {
+				group.Width(max(hostW, minTotal))
+			} else {
+				group.WidthPercent(100).MinWidth(minTotal)
+			}
 		}
 	}
 	group.Children(func() {
@@ -94,7 +114,9 @@ func buildSteps(c *ui.Context, items []StepItem, o Options) {
 				if o.LabelsBelow || o.Style == StepperDots {
 					row.WidthPercent(100 / float32(len(items))).Shrink(0)
 				} else if i < len(items)-1 {
-					row.MinWidth(180).Grow(1)
+					row.Basis(0).MinWidth(148).Grow(1)
+				} else if item.Detail != "" || item.Caption != "" {
+					row.Basis(0).MinWidth(148).Grow(1)
 				} else {
 					row.Shrink(0).MaxWidth(240)
 				}
@@ -189,13 +211,13 @@ func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, 
 	tok := theme.TokensOf(c)
 	ui.Column(c).FillWidth().MinWidth(0).PaddingStart(indent).Gap(theme.SpaceMicro).AlignItems(align).Children(func() {
 		if item.Caption != "" {
-			ui.Text(c, item.Caption).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).TextAlign(align)
+			ui.Text(c, item.Caption).FillWidth().MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).TextAlign(align)
 		}
 		if o.Style == StepperDots {
-			ui.Text(c, stateName).FontSize(tok.Typography.Caption).TextColor(stepTextColor(c, item, o)).TextAlign(align)
+			ui.Text(c, stateName).FillWidth().MinWidth(0).FontSize(tok.Typography.Caption).TextColor(stepTextColor(c, item, o)).TextAlign(align)
 		}
 		if item.Detail != "" {
-			ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(stepTextColor(c, item, o)).TextAlign(align)
+			ui.Text(c, item.Detail).FillWidth().MinWidth(0).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(stepTextColor(c, item, o)).TextAlign(align)
 		}
 	})
 }

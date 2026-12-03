@@ -51,6 +51,28 @@ func PasswordInput(c *ui.Context, value *string, o Options) ui.Element {
 	return Input(c, value, o)
 }
 
+func filledInputSurface(tok theme.Tokens) ui.Color {
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		return tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
+	case theme.AppearanceDark:
+		return tok.Surface.Raised.Mix(tok.Text.Primary, .045)
+	default:
+		return tok.Surface.Base.Mix(tok.Text.Primary, .06)
+	}
+}
+
+func paintFilledBottomRule(frame ui.Element, color ui.Color, radius float32) {
+	frame.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 {
+			return
+		}
+		inset := min(radius*0.5, r.W*0.25)
+		y := r.Y + r.H - theme.BorderWidthBase*0.5
+		p.Line(r.X+inset, y, r.X+r.W-inset, y, theme.BorderWidthBase, color)
+	})
+}
+
 // inputControl keeps layout handles local to the current build. The native
 // editor and frame are separate temporary return values, never retained parts.
 func inputControl(c *ui.Context, value *string, o Options, before, after func()) (ui.Element, ui.Element) {
@@ -59,13 +81,22 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		Disabled(o.Disabled).DimDisabled(false)
 	tok.ApplyControl(frame).Radius(tok.Radius.Control)
 
+	disabled := frame.IsDisabled()
+	focusWithin := !disabled && frame.FocusWithin()
 	edge := tok.Border.Control
 	if o.BorderColor != nil {
 		edge = *o.BorderColor
 	}
+	filledQuiet := false
 	switch o.Appearance {
 	case InputFilled:
-		frame.Background(tok.Surface.Base)
+		frame.Background(filledInputSurface(tok))
+		if !o.Invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil {
+			edge = ui.Transparent
+			filledQuiet = true
+		} else if !o.Invalid && o.BorderColor == nil {
+			edge = tok.Border.Strong
+		}
 	case InputUnderlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
 	}
@@ -76,14 +107,17 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		edge = tok.Status.Danger.Mark
 	}
 	ink, hint := tok.Text.Primary, tok.Text.Muted
-	disabled := frame.IsDisabled()
 	if disabled {
 		ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
+		filledQuiet = false
 		if !o.ReadOnly && o.Appearance != InputUnderlined {
 			frame.Background(tok.Disabled.Surface)
 		}
 	}
 	frame.BorderColor(edge)
+	if filledQuiet && tok.Mode == theme.AppearanceBlack {
+		paintFilledBottomRule(frame, tok.Border.Control, tok.Radius.Control)
+	}
 	var editor ui.Element
 	frame.Children(func() {
 		if before != nil {
@@ -137,7 +171,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 			after()
 		}
 	})
-	if !disabled && frame.FocusWithin() {
+	if focusWithin {
 		tok.ApplyFocusRing(frame.ZIndex(1), o.Invalid)
 	}
 	return frame, editor

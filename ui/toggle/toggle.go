@@ -65,16 +65,26 @@ func switchInput(c *ui.Context, tok theme.Tokens, on *bool, o SwitchOptions, too
 
 func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailable bool, o SwitchOptions, width float32) ui.Element {
 	active, onInk := tok.Action.Primary, tok.Action.OnPrimary
+	onThumb := onInk
 	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
+	if tok.Mode == theme.AppearanceBlack {
+		if o.OnColor.A == 0 {
+			active, onInk, onThumb = tok.Text.Primary, tok.Surface.Canvas, tok.Surface.Canvas
+		}
+		if o.OffColor.A == 0 {
+			inactive, offThumb = tok.Surface.Canvas, tok.Text.Muted
+		}
+	}
 	if o.OnColor.A != 0 || active.A != 255 {
 		if o.OnColor.A != 0 {
 			active = o.OnColor
 		}
 		active, onInk = checkbox.StateColors(c, active)
+		onThumb = switchOnThumbColor(tok, active, onInk)
 	}
 	if o.OffColor.A != 0 {
 		inactive, offInk = checkbox.StateColors(c, o.OffColor)
-		offThumb = offInk
+		offThumb = switchOnThumbColor(tok, inactive, offInk)
 	}
 	target := float32(0)
 	if on {
@@ -95,7 +105,7 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 	}
 	trackColor := inactive.Mix(active, pos)
 	backdrop := theme.Composite(trackColor, tok.Surface.Canvas)
-	ink, thumb := switchInks(backdrop, offInk, offThumb, onInk, pos)
+	ink, thumb := switchInks(backdrop, offInk, offThumb, onInk, onThumb, pos)
 	glyphInk := backdrop
 	edge := tok.Border.Control.Alpha(1 - pos)
 	if o.OffColor.A != 0 {
@@ -148,14 +158,22 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 	return track
 }
 
-func switchInks(backdrop, offInk, offThumb, onInk ui.Color, pos float32) (ink, thumb ui.Color) {
+func switchOnThumbColor(tok theme.Tokens, track, fallbackInk ui.Color) ui.Color {
+	white := tok.Status.Neutral.OnFill
+	if theme.ContrastRatio(white, track) >= theme.ContrastNonText {
+		return white
+	}
+	return fallbackInk
+}
+
+func switchInks(backdrop, offInk, offThumb, onInk, onThumb ui.Color, pos float32) (ink, thumb ui.Color) {
 	switch pos {
 	case 0:
 		return offInk, paintutil.FitInk(offThumb, backdrop, theme.ContrastNonText, offInk)
 	case 1:
-		return onInk, paintutil.FitInk(onInk, backdrop, theme.ContrastNonText, offThumb)
+		return onInk, paintutil.FitInk(onThumb, backdrop, theme.ContrastNonText, onInk)
 	default:
-		return theme.ContrastInk(backdrop, offInk, onInk), paintutil.FitAnimatedInk(backdrop, offThumb, onInk, theme.ContrastNonText)
+		return theme.ContrastInk(backdrop, offInk, onInk), paintutil.FitAnimatedInk(backdrop, offThumb, onThumb, theme.ContrastNonText)
 	}
 }
 

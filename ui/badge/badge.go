@@ -3,6 +3,7 @@ package badge
 import (
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -235,6 +236,29 @@ func AccessibleSummary(c *ui.Context, o Options) string {
 	return ""
 }
 
+type defaultAccentKey struct {
+	mode   theme.AppearanceMode
+	preset theme.PresetID
+	hc     bool
+}
+
+var defaultAccentCache sync.Map
+
+func defaultThemeAccent(tok theme.Tokens) ui.Color {
+	key := defaultAccentKey{mode: tok.Mode, preset: tok.Preset, hc: tok.HighContrast}
+	if v, ok := defaultAccentCache.Load(key); ok {
+		return v.(ui.Color)
+	}
+	accent := theme.NewAppearance(theme.AppearanceOptions{
+		Mode:         tok.Mode,
+		LightPreset:  tok.Preset,
+		DarkPreset:   tok.Preset,
+		HighContrast: tok.HighContrast,
+	}).Theme.Accent
+	defaultAccentCache.Store(key, accent)
+	return accent
+}
+
 func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 	if o.Color.A != 0 {
 		return tok.ToneFromSeed(o.Color)
@@ -259,7 +283,7 @@ func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 	case BadgeBrand:
 		return tok.Accent.Brand
 	case BadgeAccent:
-		if accent.A != 0 {
+		if accent.A != 0 && (tok.Mode == theme.AppearanceLight || accent != defaultThemeAccent(tok)) {
 			return tok.ToneFromSeed(accent)
 		}
 		return tok.Status.Info

@@ -101,6 +101,9 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 			base, edge := tok.Surface.Canvas, tok.Border.Control
 			selectedFace, selectedEdge := tok.Selection.Surface, tok.Selection.Border
 			boxFill, boxInk := tok.Action.Primary, tok.Action.OnPrimary
+			if tok.Mode == theme.AppearanceBlack {
+				boxFill, boxInk = tok.Text.Primary, tok.Surface.Canvas
+			}
 			mark := tok.Selection.Mark
 			supportInk := tok.Text.Secondary
 			iconBase := tok.Text.Muted
@@ -134,11 +137,15 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 						Background(tok.Surface.Canvas.Mix(boxFill, progress)).Center().Children(func() {
 						ui.Icon(c, icons.Check()).Size(14, 14).TextColor(boxInk).Opacity(progress)
 					})
-					if option.Icon != nil {
-						ui.Icon(c, option.Icon).Size(theme.IconLarge, theme.IconLarge).Shrink(0).TextColor(iconBase.Mix(mark, progress))
-					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-						ui.Text(c, option.Label).FontSize(tok.Typography.Body).FontWeight(600)
+						if option.Icon != nil {
+							ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+								ui.Icon(c, option.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(iconBase.Mix(mark, progress))
+								ui.Text(c, option.Label).MinWidth(0).Shrink(1).FontSize(tok.Typography.Body).FontWeight(600)
+							})
+						} else {
+							ui.Text(c, option.Label).FontSize(tok.Typography.Body).FontWeight(600)
+						}
 						if option.Description != "" {
 							ui.Text(c, option.Description).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(supportInk)
 						}

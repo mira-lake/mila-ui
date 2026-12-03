@@ -47,13 +47,16 @@ func TestOpenCloseFocusReturnAndFlushHeaderGeometry(t *testing.T) {
 	if !state.Open || !slices.Equal(openEvents, []bool{true}) {
 		t.Fatalf("open state=%v events=%v", state.Open, openEvents)
 	}
-	hdr, ok := tt.AccessByRole(ui.RoleButton, "Collapse color picker")
+	popup, ok := tt.AccessByRole(ui.RolePopup, "Accent")
 	if !ok {
-		t.Fatal("expanded collapse header not found")
+		t.Fatal("expanded color picker popup not found")
 	}
-	// Panel attaches flush at top-start of trigger so swatch/header aligns with trigger.
-	if math.Abs(float64(hdr.Bounds.X-well.Bounds.X)) > 2 || math.Abs(float64(hdr.Bounds.Y-well.Bounds.Y)) > 2 {
-		t.Fatalf("header bounds %+v not aligned with trigger %+v", hdr.Bounds, well.Bounds)
+	// Panel attaches below the trigger without covering it or duplicating a header.
+	if math.Abs(float64(popup.Bounds.X-well.Bounds.X)) > 2 || popup.Bounds.Y < well.Bounds.Y+well.Bounds.H+4 {
+		t.Fatalf("popup bounds %+v not anchored below trigger %+v", popup.Bounds, well.Bounds)
+	}
+	if _, dup := tt.AccessByRole(ui.RoleButton, "Collapse color picker"); dup {
+		t.Fatal("expanded panel should not duplicate the trigger header")
 	}
 
 	// Escape with clean canonical draft closes immediately and restores focus to trigger.
@@ -553,15 +556,18 @@ func TestNarrowUpwardShortViewportFlushGeometryAndSystemReduceMotion(t *testing.
 				t.Fatal("system-level ReduceMotion still left animation frames pending on open")
 			}
 
-			hdr, ok := tt.AccessByRole(ui.RoleButton, "Collapse color picker")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "Accent")
 			if !ok {
-				t.Fatal("expanded collapse header missing")
+				t.Fatal("expanded color picker popup missing")
 			}
-			dx := math.Abs(float64(hdr.Bounds.X - well.Bounds.X))
-			dy := math.Abs(float64(hdr.Bounds.Y - well.Bounds.Y))
-			if dx > 2 || dy > 2 {
-				t.Fatalf("%s: header bounds %+v did not stay flush over trigger %+v (dx=%.2f dy=%.2f)",
-					tc.name, hdr.Bounds, well.Bounds, dx, dy)
+			dx := math.Abs(float64(popup.Bounds.X - well.Bounds.X))
+			if dx > 2 {
+				t.Fatalf("%s: popup X %+v not aligned with trigger %+v (dx=%.2f)", tc.name, popup.Bounds, well.Bounds, dx)
+			}
+			below := popup.Bounds.Y >= well.Bounds.Y+well.Bounds.H+4
+			above := popup.Bounds.Y+popup.Bounds.H <= well.Bounds.Y-4
+			if !below && !above {
+				t.Fatalf("%s: popup %+v overlaps trigger %+v", tc.name, popup.Bounds, well.Bounds)
 			}
 		})
 	}
@@ -976,13 +982,16 @@ func TestColorPickerWellSwatchAndBadgeRadiiAcrossAppearances(t *testing.T) {
 				}
 			}
 
-			// 2. Open panel: verify header well, selected+focused swatch, and context menu.
+			// 2. Open panel: verify trigger well remains uncovered, selected+focused swatch, and context menu.
 			if err := tt.Click("Accent"); err != nil {
 				t.Fatal(err)
 			}
-			hdr, ok := tt.AccessByRole(ui.RoleButton, "Collapse color picker")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "Accent")
 			if !ok {
-				t.Fatal("header missing")
+				t.Fatal("popup missing")
+			}
+			if popup.Bounds.Y < well.Bounds.Y+well.Bounds.H+4 {
+				t.Fatalf("popup %+v overlapped trigger %+v", popup.Bounds, well.Bounds)
 			}
 			swatchBtn, ok := tt.AccessByRole(ui.RoleButton, "Select swatch #2F6BFF")
 			if !ok {
@@ -1003,17 +1012,15 @@ func TestColorPickerWellSwatchAndBadgeRadiiAcrossAppearances(t *testing.T) {
 			}
 			imgOpen := tt.Image()
 
-			// Header leading well (32x32 at header + (5,5), unified RadiusControl = 4).
-			hx0, hy0 := int(hdr.Bounds.X)+5, int(hdr.Bounds.Y)+5
-			hx1, hy1 := hx0+31, hy0+31
+			// Trigger leading well stays uncovered while the panel is open below it.
 			for _, pt := range [][2]int{
-				{hx0 + 4, hy0 + 1},
-				{hx1 - 4, hy0 + 1},
-				{hx0 + 4, hy1 - 1},
-				{hx1 - 4, hy1 - 1},
+				{wx0 + 4, wy0 + 1},
+				{wx1 - 4, wy0 + 1},
+				{wx0 + 4, wy1 - 1},
+				{wx1 - 4, wy1 - 1},
 			} {
 				if p := imgOpen.RGBAAt(pt[0], pt[1]); !isBlueFill(p) {
-					t.Errorf("header well corner (%d,%d) = %v, expected RadiusControl(4) blue fill", pt[0], pt[1], p)
+					t.Errorf("trigger well corner while open (%d,%d) = %v, expected blue fill", pt[0], pt[1], p)
 				}
 			}
 

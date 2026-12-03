@@ -129,9 +129,17 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 			case state == ui.CheckOn:
 				fill := tok.Selection.Surface
 				ink = tok.Action.InlineText
+				if tok.Mode == theme.AppearanceBlack {
+					fill = tok.Surface.Canvas
+					ink = tok.Text.Primary
+					e.Border(theme.BorderWidthBase, tok.Selection.Border)
+				}
 				if o.Color.A != 0 {
 					tone := tok.ToneFromSeed(o.Color)
 					fill, ink = tone.Surface, tone.Text
+					if tok.Mode == theme.AppearanceBlack {
+						e.Border(theme.BorderWidthBase, tone.Border)
+					}
 				}
 				e.Background(fill)
 			case e.Hovered():
@@ -164,6 +172,8 @@ func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.Chec
 		fill = tok.Action.Primary
 		if o.Color.A != 0 {
 			fill, ink = opaqueCheckColors(o.Color)
+		} else if tok.Mode == theme.AppearanceBlack {
+			fill, ink = tok.Text.Primary, tok.Surface.Canvas
 		} else if fill.A != 255 {
 			fill, ink = opaqueCheckColors(fill)
 		}

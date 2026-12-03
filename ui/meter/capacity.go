@@ -228,7 +228,7 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 				key:         remKey,
 				label:       remLabel,
 				value:       v.Remaining.Amount,
-				color:       tok.Border.Subtle,
+				color:       meterEmptyTrackColor(tok, true),
 				amountLabel: remAmt,
 			})
 		}
@@ -414,11 +414,11 @@ func renderCapacityPopoverTrack(c *ui.Context, v ContextSnapshot, data contextCa
 	c.Key("track-wrap")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 		if !known {
-			capacityTrack(c, contextCapacityTrackHeight).Background(tok.Border.Base).
+			capacityTrack(c, contextCapacityTrackHeight).Background(meterEmptyTrackColor(tok, false)).
 				Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
 			ui.Text(c, i18n.Text(c, "capacityUnknown", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
 		} else if len(data.items) == 0 {
-			capacityTrack(c, contextCapacityTrackHeight).Background(tok.Border.Base).
+			capacityTrack(c, contextCapacityTrackHeight).Background(meterEmptyTrackColor(tok, false)).
 				Role(ui.RoleMeter).Range(0, data.denominator, 0).Label(meterLabel)
 		} else {
 			trackOpts := usageTrackOptions{
@@ -450,7 +450,7 @@ func renderCapacityPopoverTrack(c *ui.Context, v ContextSnapshot, data contextCa
 				}
 			}
 			track, parts := usageTrack(c, data.items, data.denominator, inspect, &inspection.hovered, &inspection.focused, trackOpts)
-			track.Background(tok.Border.Subtle).Radius(capacityTrackRadius(contextCapacityTrackHeight, tok.Radius.Control))
+			track.Background(meterEmptyTrackColor(tok, true)).Radius(capacityTrackRadius(contextCapacityTrackHeight, tok.Radius.Control))
 			cells = parts
 		}
 	})
@@ -538,7 +538,7 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 							ink := tok.Text.Tertiary
 							mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, ink, surf, 2) })
 						} else {
-							mark.Background(tok.Border.Base)
+							mark.Background(meterEmptyTrackColor(tok, false))
 						}
 						if br.trackIndex >= 0 {
 							rowIndices = append(rowIndices, br.trackIndex)
@@ -649,7 +649,7 @@ func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 			unknown = true
 		}
 		if unknown {
-			capacityTrack(c, 8).Background(tok.Border.Subtle).Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
+			capacityTrack(c, 8).Background(meterEmptyTrackColor(tok, true)).Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
 		} else if known && ratio > 1 {
 			// This is observed overage, not an invalid category decomposition.
 			status.CompositionTrack(c, total, []status.CompositionPart{{Amount: total, Color: tone}}, "")

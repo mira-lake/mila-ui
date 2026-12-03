@@ -94,6 +94,11 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 					on, disabled := false, false
 					opts := toggle.SwitchOptions{Label: "Setting", ReduceMotion: true}
 					wantOff, wantOn := tok.Surface.Inset, tok.Action.Primary
+					wantOffThumb, wantOnThumb := tok.Border.Control, tok.Action.OnPrimary
+					if mode == theme.AppearanceBlack {
+						wantOff, wantOn = tok.Surface.Canvas, tok.Text.Primary
+						wantOffThumb, wantOnThumb = tok.Text.Muted, tok.Surface.Canvas
+					}
 					if custom {
 						opts.OffColor = ui.RGBA(26, 92, 190, .35)
 						opts.OnColor = ui.RGBA(196, 88, 43, .6)
@@ -117,7 +122,7 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 					check(32, r.H/2, wantOff)
 					if !custom {
 						check(28, (r.H-24)/2, tok.Border.Control)
-						check(12, r.H/2, tok.Border.Control)
+						check(12, r.H/2, wantOffThumb)
 					}
 					tt.Key(0, ui.KeyTab)
 					if !tt.Focused("Setting") {
@@ -130,7 +135,7 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 					}
 					check(12, r.H/2, wantOn)
 					if !custom {
-						check(32, r.H/2, tok.Action.OnPrimary)
+						check(32, r.H/2, wantOnThumb)
 					}
 					disabled = true
 					tt.Frame()

@@ -1,9 +1,13 @@
 package input
 
 import (
+	"math/big"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -167,11 +171,11 @@ type DecimalInputOptions struct {
 	Disabled              bool
 }
 
-// DecimalInput uses MyGo's exact-decimal editor and minus/plus controls.
-// Its native contract retains invalid typed text separately, formats valid text
-// on blur, and restores the last value after an empty edit loses focus.
-// The native field displays the editor's validation reason below the stepper.
-// Explicit stepping from an invalid draft starts from the last accepted value.
+// DecimalInput uses an exact-decimal editor with shared vector minus/plus
+// stepper icons. Its contract retains invalid typed text separately, formats
+// valid text on blur, and restores the last value after an empty edit loses
+// focus. Validation reasons display below the stepper, and explicit stepping
+// from an invalid draft starts from the last accepted value.
 func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Element {
 	step := o.Step
 	if step == "" {
@@ -180,29 +184,129 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	inner := *t
-	inner.Surface = tok.Surface.Inset
-	inner.Border = ui.Transparent
-	inner.Accent, inner.Focus = tok.Action.Primary, tok.Focus.Ring
-	inner.Text, inner.TextMuted = tok.Text.Primary, tok.Text.Muted
 	inner.Danger = tok.Status.Danger.Text
-	inner.Radius = theme.NestedRadius(tok.Radius.Control, 4)
+	if value == nil {
+		value = new(string)
+	}
 	var field ui.Element
 	// A private form lets the empty label collapse horizontally and keeps it
 	// out of the label alignment of any enclosing host form.
 	ui.Form(c, func() {
-		ui.Field(c, "", func() {
+		var faultMsg string
+		innerField := ui.Field(c, "", func() {
 			ui.Themed(c, &inner).AlignSelf(ui.Start).MinWidth(0).Shrink(1).Children(func() {
-				field = ui.DecimalInput(c, value, o.Min, o.Max, step).
-					MinWidth(0).Shrink(1).Height(buttonpkg.Medium.Height()).Padding(4).Gap(4).
-					Label(o.Label).Disabled(o.Disabled)
-				if field.IsDisabled() {
+				field = ui.Row(c).AlignSelf(ui.Start).MinWidth(0).Shrink(1).
+					Height(buttonpkg.Medium.Height()).Padding(3, 4).Gap(4).
+					AlignItems(ui.Center).Label(o.Label).Disabled(o.Disabled).DimDisabled(false)
+				disabled := field.IsDisabled()
+				if disabled {
 					tok.ApplyDisabled(field)
 				} else {
 					tok.ApplyControl(field)
 				}
 				field.Radius(tok.Radius.Control)
+
+				st := ui.Local(field, "mila-decimal-state", func() numberInputState { return numberInputState{} })
+				if st.syncLimits(o.Min, o.Max, step) || *value != st.shown {
+					st.adoptHost(*value)
+				}
+				applyValid := func(v *big.Int, keepDraft string) {
+					clamped := st.clamp(v)
+					s := formatExactDecimal(clamped, st.scale)
+					if s != *value {
+						*value = s
+						field.SetChanged()
+					}
+					st.adoptHost(*value)
+					if keepDraft != "" {
+						st.draft = keepDraft
+					}
+				}
+				stepBy := func(sign int64) {
+					if disabled {
+						return
+					}
+					v := new(big.Int)
+					if st.v != nil {
+						v.Set(st.v)
+					}
+					delta := new(big.Int).Mul(st.unit, big.NewInt(sign))
+					v.Add(v, delta)
+					applyValid(v, "")
+				}
+
+				ink := tok.Text.Primary
+				if disabled {
+					ink = tok.Disabled.Text
+				}
+				btnSide := max(float32(22), buttonpkg.Medium.Height()-10)
+				btnRadius := theme.NestedRadius(tok.Radius.Control, 2)
+
+				field.Children(func() {
+					c.Key("editor")
+					ed := ui.TextInputBase(c, &st.draft).
+						Width(t.Space(20)).Shrink(1).MinWidth(0).Height(buttonpkg.Medium.Height()-8).
+						Padding(0, 6).FontSize(tok.Typography.Body).FontFeatures("tnum").
+						TextColor(ink).PlaceholderColor(tok.Text.Muted).
+						Invalid(st.fault != numberFine).Disabled(disabled).DimDisabled(false)
+					if st.nowFinite && (st.min == nil || st.minFinite) && (st.max == nil || st.maxFinite) && (st.min != nil || st.max != nil) {
+						ed.Range(st.minF, st.maxF, st.nowF)
+					}
+					if !disabled {
+						if ed.Changed() {
+							trimmed := strings.TrimSpace(st.draft)
+							if trimmed == "" {
+								st.fault = numberFine
+							} else {
+								v, f := parseExactDecimal(trimmed, st.scale)
+								if f == numberFine {
+									f = st.rangeFault(v)
+								}
+								if f == numberFine {
+									applyValid(v, st.draft)
+								} else {
+									st.fault = f
+								}
+							}
+						}
+						if ed.Shortcut(0, ui.KeyUp) {
+							stepBy(1)
+						}
+						if ed.Shortcut(0, ui.KeyDown) {
+							stepBy(-1)
+						}
+						if !ed.Focused() && st.fault == numberFine && st.draft != st.canonical() {
+							st.draft = st.canonical()
+						}
+					}
+
+					stepper := func(key, label string, icon *ui.SVG, direction int64) {
+						limited := st.atLimit(direction)
+						if limited {
+							key += "-disabled"
+						}
+						c.Key(key)
+						btn := buttonpkg.IconButton(c, label, icon, buttonpkg.Style{
+							Variant:  buttonpkg.Quiet,
+							Size:     buttonpkg.Medium,
+							Disabled: disabled || limited,
+						}).Size(btnSide, btnSide).Radius(btnRadius).Border(0, ui.Transparent)
+						if !disabled && !limited && btn.Clicked() {
+							stepBy(direction)
+						}
+					}
+					stepper("decrease", "Decrease", icons.Minus(), -1)
+					stepper("increase", "Increase", icons.Plus(), 1)
+					ed.Invalid(st.fault != numberFine)
+				})
+				if st.fault != numberFine {
+					faultMsg = st.faultMessage(c)
+				}
 			})
 		}).Gap(0).MinWidth(0)
+		if faultMsg != "" {
+			innerField.Error(faultMsg)
+		}
 	}).MinWidth(0).AlignSelf(ui.Start)
 	return field
 }

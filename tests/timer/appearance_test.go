@@ -44,10 +44,16 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 						t.Errorf("timer face = %v, want %v", got, want)
 					}
 				}
-				assertSurface(tok.Status.Warning.Surface)
+				wantWarn := tok.Status.Warning.Surface
+				wantDanger := tok.Status.Danger.Surface
+				if mode == theme.AppearanceBlack {
+					wantWarn = tok.Surface.Canvas.Mix(tok.Text.Primary, .10)
+					wantDanger = wantWarn
+				}
+				assertSurface(wantWarn)
 				o.Status = timer.Overdue
 				tt.Frame()
-				assertSurface(tok.Status.Danger.Surface)
+				assertSurface(wantDanger)
 				o.Disabled = true
 				tt.Frame()
 				assertSurface(tok.Disabled.Surface)

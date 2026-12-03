@@ -142,47 +142,50 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		label += " +" + fmt.Sprint(len(*multiple)-1)
 	}
 	wasOpen := state.shown
+	hasChip := multiple != nil && len(*multiple) > 0
 	var trigger ui.Element
 	frame.Children(func() {
-		buildValue := func() {
-			c.Key("trigger")
-			trigger = ui.ButtonBase(c).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
-				Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
-				Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
-				MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8)
-			trigger.OnClick(func() { state.open = !state.open; trigger.Focus() })
-			trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
-			trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
-			trigger.Children(func() {
-				if glyph != nil {
-					ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
-				}
-				text := label
-				if multiple != nil {
-					text = firstLabel
-				}
-				if *selected == "" {
-					text = selectPlaceholder(c, options)
-				}
-				value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
-				if *selected == "" {
-					value.TextColor(c.Theme().TextMuted)
-				}
-				if multiple != nil && len(*multiple) > 1 {
-					ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).FontFeatures("tnum").TextColor(theme.TokensOf(c).Text.Secondary).Shrink(0).AccessHidden(true)
-				}
-			})
-		}
-		if multiple == nil {
-			buildValue()
+		c.Key("trigger")
+		trigger = ui.ButtonBase(c).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
+			Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
+			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
+			MinWidth(0).Grow(1).Height(button.Medium.Height()-2).AlignItems(ui.Center)
+		if hasChip {
+			trigger.Padding(3, 2, 3, 4)
 		} else {
-			c.Key("value-chip")
-			chip := ui.Row(c).MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Radius(theme.TokensOf(c).Radius.Small)
-			if len(*multiple) > 0 {
-				styleSelectChip(c, chip)
-			}
-			chip.Children(buildValue)
+			trigger.Padding(0, 12).Gap(8)
 		}
+		trigger.OnClick(func() { state.open = !state.open; trigger.Focus() })
+		trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
+		trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
+		buildValueContent := func() {
+			if glyph != nil {
+				ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+			}
+			text := label
+			if multiple != nil {
+				text = firstLabel
+			}
+			if *selected == "" {
+				text = selectPlaceholder(c, options)
+			}
+			value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
+			if *selected == "" {
+				value.TextColor(c.Theme().TextMuted)
+			}
+			if multiple != nil && len(*multiple) > 1 {
+				ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).FontFeatures("tnum").TextColor(theme.TokensOf(c).Text.Secondary).Shrink(0).AccessHidden(true)
+			}
+		}
+		trigger.Children(func() {
+			if hasChip {
+				c.Key("value-chip")
+				chip := ui.Row(c).MinWidth(0).Grow(1).Height(26).Padding(0, 8).Gap(8).AlignItems(ui.Center).Radius(theme.TokensOf(c).Radius.Small)
+				styleSelectChip(c, chip).Children(buildValueContent)
+			} else {
+				buildValueContent()
+			}
+		})
 		var ids []string
 		if *selected != "" {
 			ids = []string{*selected}
@@ -264,7 +267,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 						c.Key("tree")
 						tree := ui.TreeBase(c)
 						trigger.Controls(tree.Root)
-						tree.Root.Label(o.Label).Multiselectable(multiple != nil).FillWidth().MinWidth(0).Children(func() {
+						tree.Root.Label(o.Label).Multiselectable(multiple != nil).FillWidth().MinWidth(0).Padding(2, 4, 6, 4).Children(func() {
 							if multiple == nil {
 								treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
 							} else {

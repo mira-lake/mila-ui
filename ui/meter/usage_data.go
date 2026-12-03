@@ -101,7 +101,7 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 	reserveValid, complete := contextUsageBudget(v, o.Buffer)
 	if complete {
 		rows[len(v.Categories)].trackIndex = len(parts)
-		parts = append(parts, contextTrackItem(usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, tok.Border.Base))
+		parts = append(parts, contextTrackItem(usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, meterEmptyTrackColor(tok, false)))
 	}
 	if reserveValid && o.Buffer != nil {
 		rows[len(rows)-1].trackIndex = len(parts)
@@ -143,7 +143,7 @@ func appendContextUsageBudgetRows(c *ui.Context, rows []contextUsageRow, v Conte
 	tok := theme.TokensOf(c)
 	rows = append(rows, contextUsageRow{
 		key: usageItemKey{kind: 1}, label: i18n.Text(c, "usageFree", nil), value: v.Remaining,
-		color: tok.Border.Base, percent: contextUsagePercent(v.Remaining, v.Window), trackIndex: -1,
+		color: meterEmptyTrackColor(tok, false), percent: contextUsagePercent(v.Remaining, v.Window), trackIndex: -1,
 	})
 	if o.Buffer != nil {
 		rows = append(rows, contextUsageRow{

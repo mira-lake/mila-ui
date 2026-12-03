@@ -12,8 +12,15 @@ import (
 // Text is capped at 200 DIPs; the tooltip retains the complete label.
 func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style Style) ui.Element {
 	style.IconOnly = true
-	b := StyleButton(c, ui.ButtonBase(c), style).AlignSelf(ui.Start).Label(label).Tooltip(label)
-	expandingButtonContent(c, b, label, buttonLabelWidth(c, label), style, func() {
+	b := StyleButton(c, ui.ButtonBase(c), style).AlignSelf(ui.Start).Label(label)
+	labelWidth := buttonLabelWidth(c, label)
+	expanded := !b.IsDisabled() && (b.Hovered() || b.Focused())
+	// Suppress the duplicate tooltip while the label is visibly expanded; keep
+	// it when collapsed, disabled, or truncated beyond the 200-DIP cap.
+	if !expanded || labelWidth > 200 {
+		b.Tooltip(label)
+	}
+	expandingButtonContent(c, b, label, labelWidth, style, func() {
 		ui.Icon(c, icon).Size(style.Size.IconSize(), style.Size.IconSize()).AccessHidden(true)
 	})
 	return b

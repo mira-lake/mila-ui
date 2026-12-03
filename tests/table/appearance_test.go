@@ -192,13 +192,17 @@ func TestTableSubtleSelectionPreservesInlineTagAndCheckboxColors(t *testing.T) {
 				t.Fatalf("subtle selected row fill = %v, want %v (primary=%v)", gotRow, wantRow, tok.Action.Primary)
 			}
 
-			// Inline checked checkbox must keep Action.Primary rather than inheriting subtle row accent.
+			// Inline checked checkbox must keep its crisp checked fill rather than inheriting subtle row accent.
 			cb, ok := tt.AccessByRole(ui.RoleCheckBox, "Select aurora")
 			if !ok {
 				t.Fatal("missing inline row checkbox")
 			}
 			foundPrimary := false
-			wantPrimary := tableRGBA(tok.Action.Primary)
+			wantFill := tok.Action.Primary
+			if mode == theme.AppearanceBlack {
+				wantFill = tok.Text.Primary
+			}
+			wantPrimary := tableRGBA(wantFill)
 			for y := int(cb.Bounds.Y); y < int(cb.Bounds.Y+cb.Bounds.H); y++ {
 				for x := int(cb.Bounds.X); x < int(cb.Bounds.X+cb.Bounds.W); x++ {
 					if tablePixelWithinRounding(img.RGBAAt(x, y), wantPrimary) {
@@ -208,7 +212,7 @@ func TestTableSubtleSelectionPreservesInlineTagAndCheckboxColors(t *testing.T) {
 				}
 			}
 			if !foundPrimary {
-				t.Fatalf("inline checked checkbox lost Action.Primary (%v) inside subtle selected row", wantPrimary)
+				t.Fatalf("inline checked checkbox lost expected fill (%v) inside subtle selected row", wantPrimary)
 			}
 
 			// Inline processing tag text must remain clearly legible on the subtle selected row.

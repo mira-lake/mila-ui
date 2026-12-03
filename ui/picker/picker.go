@@ -564,8 +564,12 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 			}
 			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(tok.Radius.Small).Border(1, border).Center().AccessHidden(true)
 			if selected {
-				mark.Background(tok.Action.Primary).Children(func() {
-					ui.Icon(c, icons.Check()).Size(12, 12).TextColor(tok.Action.OnPrimary).AccessHidden(true)
+				bg, ink := tok.Action.Primary, tok.Action.OnPrimary
+				if tok.Mode == theme.AppearanceBlack {
+					bg, ink = tok.Text.Primary, tok.Surface.Canvas
+				}
+				mark.Background(bg).Children(func() {
+					ui.Icon(c, icons.Check()).Size(12, 12).TextColor(ink).AccessHidden(true)
 				})
 			}
 		}

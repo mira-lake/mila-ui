@@ -372,8 +372,14 @@ func TestSkeletonSemanticPaintAcrossAppearances(t *testing.T) {
 						})
 					}, 96, 40)
 					base, shine := tok.Border.Hairline, tok.Border.Subtle
-					if mode == theme.AppearanceLight {
+					switch mode {
+					case theme.AppearanceLight:
 						base, shine = shine, base
+					case theme.AppearanceBlack:
+						if !hc {
+							base = tok.Surface.Canvas.Mix(tok.Text.Primary, .13)
+							shine = tok.Surface.Canvas.Mix(tok.Text.Primary, .195)
+						}
 					}
 					check := func(phase int64, tone ui.Color) {
 						t.Helper()

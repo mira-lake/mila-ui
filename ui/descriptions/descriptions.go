@@ -89,12 +89,12 @@ func Descriptions(c *ui.Context, o Options) ui.Element {
 					field.BorderWidth(0, 0, 1, 0).BorderColor(divider)
 				}
 			}
-			field.Children(func() { descriptionField(c, item, o, withIcons, tok) })
+			field.Children(func() { descriptionField(c, item, o, withIcons, tok, divider) })
 		}
 	})
 }
 
-func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons bool, tok theme.Tokens) {
+func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons bool, tok theme.Tokens, divider ui.Color) {
 	padding, font := float32(10), tok.Typography.Body
 	if o.Compact {
 		padding, font = 5, tok.Typography.Label
@@ -135,6 +135,9 @@ func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons 
 			}
 		})
 	})
+	if o.Bordered && !o.Vertical && tok.Mode == theme.AppearanceBlack {
+		ui.Box(c).Width(theme.BorderWidthBase).AlignSelf(ui.Stretch).Shrink(0).Background(divider).AccessHidden(true)
+	}
 	value := ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro).Padding(padding, 0)
 	if !o.Vertical {
 		value.Grow(1)

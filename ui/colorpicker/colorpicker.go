@@ -130,20 +130,23 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 
 	buildPanel := func(panel, layer ui.Element) {
 		const edgeMargin float32 = 12
-		const idealPanelH float32 = 416
+		const anchorGap float32 = 6
+		const idealPanelH float32 = 376
 		w, h := c.Size()
 		pw := min(float32(292), max(float32(216), w-2*edgeMargin))
 
 		tb := trigger.Bounds()
-		downRoom := (h - edgeMargin) - tb.Y
-		upRoom := (tb.Y + tb.H) - edgeMargin
+		downRoom := (h - edgeMargin) - (tb.Y + tb.H + anchorGap)
+		upRoom := tb.Y - edgeMargin - anchorGap
 		openUp := tb.H > 0 && downRoom < idealPanelH && upRoom > downRoom
 
-		anchor := ui.AnchorTopStart
+		at, self := ui.AnchorBottomStart, ui.AnchorTopStart
+		marginTop, marginBottom := anchorGap, float32(0)
 		maxH := max(float32(88), h-2*edgeMargin)
 		if tb.H > 0 {
 			if openUp {
-				anchor = ui.AnchorBottomStart
+				at, self = ui.AnchorTopStart, ui.AnchorBottomStart
+				marginTop, marginBottom = 0, anchorGap
 				maxH = max(float32(88), upRoom)
 			} else {
 				maxH = max(float32(88), downRoom)
@@ -152,7 +155,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 
 		stylePickerPanel(panel, &tok).
 			Column().Width(pw).MaxHeight(maxH).MinWidth(0).
-			AttachTo(trigger, anchor, anchor).
+			AttachTo(trigger, at, self).Margin(marginTop, 0, marginBottom, 0).
 			AttachEdgeMargin(edgeMargin).AttachedOrigin().
 			Label(label)
 		if !reduced {
@@ -168,81 +171,25 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		}
 
 		var editor ui.Element
-		buildHeader := func() {
-			// Header mirrors trigger swatch/title geometry pixel-for-pixel at
-			// (5, 5) inside the 1-DIP border at whichever edge sits over trigger.
-			c.Key("header")
-			collapseLabel := i18n.Text(c, "colorPickerClose", nil)
-			hdr := ui.ButtonBase(c).
-				Row().FillWidth().MinWidth(0).Height(42).
-				Padding(5, 9, 5, 5).Gap(10).AlignItems(ui.Center).
-				Radius(tok.Radius.Card).Background(ui.Transparent).
-				Label(collapseLabel)
-			tok.ConfigureFocusRing(hdr, false)
-			if hdr.Pressed() {
-				hdr.Background(tok.Action.GhostPressed)
-			} else if hdr.Hovered() {
-				hdr.Background(tok.Action.GhostHover).Tooltip(collapseLabel)
-			}
-			hdr.OnClick(func() {
-				focusTrigger := act != nil && act()
-				state.Open = false
-				if focusTrigger {
-					trigger.Focus()
-				}
-			})
-			chevron := icons.ChevronUp()
-			if openUp {
-				chevron = icons.ChevronDown()
-			}
-			hdr.Children(func() {
-				c.Key("hdr-well")
-				wellRadius := tok.Radius.Control
-				ui.Box(c).Size(32, 32).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-					paintColorWell(p, r, wellRadius, current, tok.Mode, tok.Border.Subtle)
+		scrollMaxH := max(float32(44), maxH-2)
+		c.Key(state)
+		ui.Scroll(c).FillWidth().MaxHeight(scrollMaxH).MinHeight(0).Children(func() {
+			// A new binding starts with fresh native capture, focus and text buffers.
+			c.Key(state.binding)
+			ui.Column(c).FillWidth().MinWidth(0).Padding(10).Gap(10).Children(func() {
+				spectrumCanvas(c, state, color, o, reduced, &tok, canEdit)
+
+				c.Key("sliders")
+				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+					channelSlider(c, hueChannel, state, color, o, reduced, &tok, canEdit)
+					channelSlider(c, opacityChannel, state, color, o, reduced, &tok, canEdit)
 				})
-				c.Key("hdr-meta")
-				ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
-					ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(600).LineHeight(1.2).TextColor(tok.Text.Primary).SingleLine().MinWidth(0)
-					ui.Text(c, hexCode).FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").LineHeight(1.2).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
-				})
-				ui.Icon(c, chevron).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
+
+				editor = formatAndInputSection(c, state, color, o, reduced, &tok, canAct, canEdit)
+				contrastSection(c, *color, o, &tok)
+				swatchesStrip(c, layer, state, color, o, reduced, &tok, canEdit)
 			})
-		}
-
-		buildScrollableBody := func() {
-			scrollMaxH := max(float32(44), maxH-44)
-			padTop, padBottom := float32(4), float32(10)
-			if openUp {
-				padTop, padBottom = 10, 4
-			}
-			c.Key(state)
-			ui.Scroll(c).FillWidth().MaxHeight(scrollMaxH).MinHeight(0).Children(func() {
-				// A new binding starts with fresh native capture, focus and text buffers.
-				c.Key(state.binding)
-				ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, 10, padBottom, 10).Gap(10).Children(func() {
-					spectrumCanvas(c, state, color, o, reduced, &tok, canEdit)
-
-					c.Key("sliders")
-					ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-						channelSlider(c, hueChannel, state, color, o, reduced, &tok, canEdit)
-						channelSlider(c, opacityChannel, state, color, o, reduced, &tok, canEdit)
-					})
-
-					editor = formatAndInputSection(c, state, color, o, reduced, &tok, canAct, canEdit)
-					contrastSection(c, *color, o, &tok)
-					swatchesStrip(c, layer, state, color, o, reduced, &tok, canEdit)
-				})
-			})
-		}
-
-		if openUp {
-			buildScrollableBody()
-			buildHeader()
-		} else {
-			buildHeader()
-			buildScrollableBody()
-		}
+		})
 		bindDraftKeys(panel, editor, state, color, canAct)
 	}
 
@@ -257,7 +204,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 				panel := ui.Box(c.Key("panel")).Role(ui.RolePopup)
 				_ = panel.Clicked() // Presses on the panel stay inside it.
 				panel.Children(func() { buildPanel(panel, layer) })
-				outside := panel.PressedOutside()
+				outside := panel.PressedOutside() && trigger.PressedOutside()
 				if layer.OverlayShortcut(0, ui.KeyEscape) && canAct() {
 					escapeDraft(state, color)
 					if !state.Open && !outside {

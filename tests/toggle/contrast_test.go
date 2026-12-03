@@ -41,7 +41,11 @@ func TestSwitchThumbContrastDuringTravel(t *testing.T) {
 							trackX = r.X + 4
 						}
 						under, thumb := img.RGBAAt(int(trackX), y), img.RGBAAt(int(x), y)
-						want := theme.Composite(tok.Surface.Inset.Mix(tok.Action.Primary, pos), tok.Surface.Canvas)
+						offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
+						if tok.Mode == theme.AppearanceBlack {
+							offTrack, onTrack = tok.Surface.Canvas, tok.Text.Primary
+						}
+						want := theme.Composite(offTrack.Mix(onTrack, pos), tok.Surface.Canvas)
 						delta := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 						if delta(under.R, want.R)+delta(under.G, want.G)+delta(under.B, want.B) > 5 {
 							t.Errorf("travel %.2f: sampled track %v, want %v", pos, under, want)

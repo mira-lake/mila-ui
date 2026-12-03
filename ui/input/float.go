@@ -229,6 +229,8 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		c.Key("frame")
 		frame := ui.Row(c).FillWidth().MinWidth(0).Height(frameH).AlignItems(ui.Center).Gap(0).DimDisabled(false)
 		labelHandle := handlepool.Local(c, frame, floatLabelHandleKey{})
+		focusWithin := !disabled && frame.FocusWithin()
+		filledQuiet := false
 		if notched {
 			if o.Appearance == InputUnderlined {
 				frameRadius = 0
@@ -238,7 +240,13 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			} else {
 				frame.BorderWidth(0).Padding(theme.BorderWidthBase).Radius(frameRadius)
 				if o.Appearance == InputFilled {
-					frame.Background(tok.Surface.Base)
+					frame.Background(filledInputSurface(tok))
+					if !invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil {
+						edge = ui.Transparent
+						filledQuiet = true
+					} else if !invalid && o.BorderColor == nil {
+						edge = tok.Border.Strong
+					}
 				} else {
 					frame.Background(ui.Transparent)
 				}
@@ -247,7 +255,13 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			tok.ApplyControl(frame).Radius(frameRadius)
 			switch o.Appearance {
 			case InputFilled:
-				frame.Background(tok.Surface.Base)
+				frame.Background(filledInputSurface(tok))
+				if !invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil {
+					edge = ui.Transparent
+					filledQuiet = true
+				} else if !invalid && o.BorderColor == nil {
+					edge = tok.Border.Strong
+				}
 			case InputUnderlined:
 				frameRadius = 0
 				borderV = theme.BorderWidthBase
@@ -267,6 +281,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		if disabled {
 			ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
 			iconRest = tok.Disabled.Icon
+			filledQuiet = false
 			if !o.ReadOnly && o.Appearance != InputUnderlined {
 				frame.Background(tok.Disabled.Surface)
 			}
@@ -481,12 +496,17 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		}
 		frame.Draw(func(p *ui.Painter, r ui.Rect) {
 			disabledWatch.Sample(c, &mount.lateDisabled)
-			if notched && o.Appearance != InputUnderlined {
+			if filledQuiet && tok.Mode == theme.AppearanceBlack {
+				if r.W > 0 && r.H > 0 {
+					inset := min(frameRadius*0.5, r.W*0.25)
+					y := r.Y + r.H - theme.BorderWidthBase*0.5
+					p.Line(r.X+inset, y, r.X+r.W-inset, y, theme.BorderWidthBase, tok.Border.Control)
+				}
+			} else if notched && o.Appearance != InputUnderlined && edge.A > 0 {
 				paintFloatNotchedBorder(c, p, r, edge, notchSpec, &mount.notchPath)
 			}
 		})
 
-		focusWithin := !disabled && frame.FocusWithin()
 		if focusWithin || (notched && floatProgress > 0) {
 			frame.ZIndex(1)
 		}

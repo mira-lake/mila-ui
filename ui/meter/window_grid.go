@@ -58,7 +58,7 @@ func contextWindowMap(c *ui.Context, v ContextSnapshot, items []usageTrackItem) 
 		case center(i) >= reserveStart:
 			out[i] = contextWindowCell{usageItemKey{kind: 3}, tok.Text.Tertiary}
 		case free:
-			out[i] = contextWindowCell{usageItemKey{kind: 1}, tok.Border.Subtle}
+			out[i] = contextWindowCell{usageItemKey{kind: 1}, meterEmptyTrackColor(tok, true)}
 		default:
 			out[i] = unknown
 		}

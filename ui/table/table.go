@@ -90,27 +90,33 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 		scope.subtleApp.Theme = &scope.subtleTheme
 	}
 
-	if state != nil && (o.HeaderCell != nil || (subtleOfficial && scope != nil)) {
+	if state != nil {
 		previous := state.HeaderCell
 		activeHeader := o.HeaderCell
 		if activeHeader == nil {
 			activeHeader = previous
 		}
-		if subtleOfficial && scope != nil {
-			grip := origTheme.Space(2)
-			gripAccent := origTheme.Accent
-			state.HeaderCell = func(el ui.Element, col int) {
-				if activeHeader != nil {
+		lastCol := lastDisplayedTableColumn(state, sanitized)
+		grip := float32(8)
+		gripAccent := tok.Action.Primary
+		if origTheme != nil {
+			grip = origTheme.Space(2)
+			gripAccent = origTheme.Accent
+		}
+		preserveAccent := subtleOfficial && scope != nil
+		state.HeaderCell = func(el ui.Element, col int) {
+			if activeHeader != nil {
+				if preserveAccent {
 					theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().AlignItems(ui.Center).Children(func() {
 						activeHeader(el, col)
 					})
-				}
-				if tableColumnHasResizeGrip(state, sanitized, col) {
-					preserveResizeGripAccent(c, el, grip, gripAccent)
+				} else {
+					activeHeader(el, col)
 				}
 			}
-		} else {
-			state.HeaderCell = activeHeader
+			if tableColumnHasResizeGrip(state, sanitized, col) {
+				styleHeaderResizeGrip(c, el, tok, grip, gripAccent, col == lastCol, preserveAccent, tableHeaderHoverable(state, sanitized, col))
+			}
 		}
 		defer func() { state.HeaderCell = previous }()
 	}
@@ -169,20 +175,7 @@ func tableColumnID(col *ui.TableColumn) string {
 	return col.Title
 }
 
-func tableColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col int) bool {
-	if col < 0 || col >= len(columns) || columns[col].Fixed {
-		return false
-	}
-	c := &columns[col]
-	if c.Width > 0 {
-		return true
-	}
-	if state != nil && state.Columns.Widths != nil {
-		if w, ok := state.Columns.Widths[tableColumnID(c)]; ok && w > 0 {
-			return true
-		}
-	}
-	// Match MyGo's native tableHeader: the last displayed flex column has no resize grip.
+func lastDisplayedTableColumn(state *ui.ListState, columns []ui.TableColumn) int {
 	lastCol := len(columns) - 1
 	if state != nil && len(state.Columns.Order) > 0 {
 		seen := make(map[int]bool, len(columns))
@@ -205,13 +198,44 @@ func tableColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col
 			lastCol = last
 		}
 	}
-	return col != lastCol
+	return lastCol
 }
 
-// preserveResizeGripAccent repaints the column header's native resize grip with
-// the original Accent color when hovered or pressed while SubtleSelection uses a
-// quiet selection Accent on the table scope.
-func preserveResizeGripAccent(c *ui.Context, el ui.Element, grip float32, accent ui.Color) {
+func tableColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col int) bool {
+	if col < 0 || col >= len(columns) || columns[col].Fixed {
+		return false
+	}
+	c := &columns[col]
+	if c.Width > 0 {
+		return true
+	}
+	if state != nil && state.Columns.Widths != nil {
+		if w, ok := state.Columns.Widths[tableColumnID(c)]; ok && w > 0 {
+			return true
+		}
+	}
+	// Match MyGo's native tableHeader: the last displayed flex column has no resize grip.
+	return col != lastDisplayedTableColumn(state, columns)
+}
+
+func tableHeaderHoverable(state *ui.ListState, columns []ui.TableColumn, col int) bool {
+	if state == nil || col < 0 || col >= len(columns) {
+		return false
+	}
+	c := &columns[col]
+	sorts := (state.Sort != nil || state.SortBy != nil) && c.Sortable
+	choosesAll := c.RowHeader && state.CellSelect
+	return sorts || choosesAll
+}
+
+// styleHeaderResizeGrip suppresses the trailing resting separator on the last
+// displayed column header while preserving interactive column resizing, and
+// repaints the active resize grip with the original accent when SubtleSelection
+// scopes the table to quiet selection colors.
+func styleHeaderResizeGrip(c *ui.Context, el ui.Element, tok theme.Tokens, grip float32, accent ui.Color, maskTrailing, preserveAccent, hoverable bool) {
+	if !maskTrailing && !preserveAccent {
+		return
+	}
 	rtl := c.Direction() == ui.RightToLeft
 	gripState := ui.Local(el, "mila-table-grip-state", func() tableResizeGripState { return tableResizeGripState{} })
 	if !el.InView() || c.WindowHidden() || el.IsDisabled() {
@@ -238,13 +262,38 @@ func preserveResizeGripAccent(c *ui.Context, el ui.Element, grip float32, accent
 		}
 	})
 	px, _, over := el.PointerPosition()
-	if (over && inGrip(px)) || gripState.pressed {
+	gripActive := (over && inGrip(px)) || gripState.pressed
+	if gripActive {
+		if preserveAccent {
+			el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				x := r.X + r.W - 1
+				if rtl {
+					x = r.X
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + r.H/4, W: 1, H: r.H / 2}, accent, 0)
+			})
+		}
+		return
+	}
+	if maskTrailing {
+		fill := tok.Surface.Canvas
+		if hoverable && el.Hovered() {
+			fill = theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
+		}
 		el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			x := r.X + r.W - 1
+			if r.W <= 0 || r.H <= 2 {
+				return
+			}
+			const maskW float32 = 1.5
+			x := r.X + r.W - maskW
 			if rtl {
 				x = r.X
 			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + r.H/4, W: 1, H: r.H / 2}, accent, 0)
+			top := max(r.Y+1, r.Y+r.H/4-1)
+			bottom := min(r.Y+r.H-1, r.Y+r.H*3/4+1)
+			if bottom > top {
+				p.Fill(ui.Rect{X: x, Y: top, W: maskW, H: bottom - top}, fill, 0)
+			}
 		})
 	}
 }

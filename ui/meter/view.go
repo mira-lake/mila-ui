@@ -101,7 +101,7 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usag
 	}
 	// Keep the zero remainder keyed while crossing the allowance, so its native
 	// width transition can shrink to zero instead of disappearing mid-flight.
-	items = append(items, usageTrackItem{key: usageItemKey{kind: 1}, label: i18n.Text(c, "usageFree", nil), value: math.Max(0, o.Limit-o.Used), color: tok.Border.Base})
+	items = append(items, usageTrackItem{key: usageItemKey{kind: 1}, label: i18n.Text(c, "usageFree", nil), value: math.Max(0, o.Limit-o.Used), color: meterEmptyTrackColor(tok, false)})
 	return items
 }
 

@@ -207,7 +207,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				}
 				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, options)
 				if v.CategoriesEstimated {
-					track.Background(tok.Border.Base).Radius(capacityTrackRadius(4, tok.Radius.Control))
+					track.Background(meterEmptyTrackColor(tok, false)).Radius(capacityTrackRadius(4, tok.Radius.Control))
 				}
 			}
 			if v.CategoriesEstimated {

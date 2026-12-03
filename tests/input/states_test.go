@@ -81,7 +81,14 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 					x, y := int(r.X+r.W/2), int(r.Y)-1
 					backdrop := tok.Surface.Inset
 					if face == input.InputFilled {
-						backdrop = tok.Surface.Base
+						switch mode {
+						case theme.AppearanceBlack:
+							backdrop = tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
+						case theme.AppearanceDark:
+							backdrop = tok.Surface.Raised.Mix(tok.Text.Primary, .045)
+						default:
+							backdrop = tok.Surface.Base.Mix(tok.Text.Primary, .06)
+						}
 					}
 					if face == input.InputUnderlined {
 						y = int(r.Y + r.H + .5)
@@ -100,18 +107,26 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 							t.Fatalf("missing outer focus ring %v above %v", want, r)
 						}
 					}
-					checkBoundary(tok.Border.Control)
+					activeBoundary := tok.Border.Control
+					if face == input.InputFilled {
+						activeBoundary = tok.Border.Strong
+					}
+					if face == input.InputFilled && !highContrast {
+						checkBoundary(backdrop)
+					} else {
+						checkBoundary(activeBoundary)
+					}
 					if got := tt.Image().RGBAAt(x, int(r.Y+r.H/2)); got != inputColor(backdrop) {
 						t.Fatalf("input backdrop = %v, want %v", got, backdrop)
 					}
-					if contrast := theme.ContrastRatio(tok.Border.Control, backdrop); contrast < theme.ContrastNonText {
+					if contrast := theme.ContrastRatio(activeBoundary, backdrop); contrast < theme.ContrastNonText {
 						t.Fatalf("input boundary contrast = %.2f", contrast)
 					}
 					tt.Key(0, ui.KeyTab)
 					if !tt.Focused("Draft") {
 						t.Fatal("native input did not take keyboard focus")
 					}
-					checkBoundary(tok.Border.Control)
+					checkBoundary(activeBoundary)
 					checkRing(tok.Focus.Ring)
 					invalid = true
 					tt.Frame()
