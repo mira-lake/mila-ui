@@ -40,34 +40,34 @@ func TestBarSegmentedGalleryFormsAndInteractions(t *testing.T) {
 					if !tt.HasText("3.56M") {
 						t.Fatalf("%s switching to 14D did not update period total: %v", f.code, tt.Texts())
 					}
-					// Toggle Grok series inactive and confirm total updates cleanly and its
+					// Toggle series inactive and confirm total updates cleanly and its
 					// right-hand value dims/strikes through visibly.
-					grokValBefore, okBefore := tt.Find("388K")
+					seriesValBefore, okBefore := tt.Find("388K")
 					if !okBefore {
-						t.Fatalf("%s missing 14D Grok value 388K", f.code)
+						t.Fatalf("%s missing 14D series value 388K", f.code)
 					}
 					imgBefore := tt.Image()
 					mustClick(t, tt, "Grok")
 					tt.Frame()
 					if tt.HasText("3.56M") {
-						t.Fatalf("%s toggling Grok inactive did not recalculate period total", f.code)
+						t.Fatalf("%s toggling series inactive did not recalculate period total", f.code)
 					}
-					grokValAfter, okAfter := tt.Find("388K")
+					seriesValAfter, okAfter := tt.Find("388K")
 					if !okAfter {
-						t.Fatalf("%s missing inactive Grok value 388K", f.code)
+						t.Fatalf("%s missing inactive series value 388K", f.code)
 					}
 					imgAfter := tt.Image()
 					changedPixels := 0
-					for y := int(grokValBefore.Y); y < int(grokValBefore.Y+grokValBefore.H); y++ {
-						for x := int(grokValBefore.X); x < int(grokValBefore.X+grokValBefore.W); x++ {
+					for y := int(seriesValBefore.Y); y < int(seriesValBefore.Y+seriesValBefore.H); y++ {
+						for x := int(seriesValBefore.X); x < int(seriesValBefore.X+seriesValBefore.W); x++ {
 							if imgBefore.RGBAAt(x, y) != imgAfter.RGBAAt(x, y) {
 								changedPixels++
 							}
 						}
 					}
-					if changedPixels == 0 || grokValBefore.W != grokValAfter.W {
+					if changedPixels == 0 || seriesValBefore.W != seriesValAfter.W {
 						t.Fatalf("%s inactive series value 388K did not visibly dim/strikethrough with tabular width: changed=%d before=%+v after=%+v",
-							f.code, changedPixels, grokValBefore, grokValAfter)
+							f.code, changedPixels, seriesValBefore, seriesValAfter)
 					}
 					// Switch back to 7D and re-enable Grok.
 					mustClick(t, tt, "Grok")
