@@ -42,7 +42,7 @@ Theme-styled virtualized data table (`table.Table`), column visibility projectio
 
 ## SDK Differences
 
-- Enhanced SDK builds support opt-in whole-row position springs (`motion.SetRowMotion`), `Options.SubtleSelection` row styling, and the sorted-column surface tint (suppressed by `Options.HideSortColumnSurface`); official MyGo v0.10.0 builds use immediate row reordering and standard native selection appearance.
+- `Table` applies `Options.SubtleSelection` quiet semantic row fill on both official MyGo v0.10.0 and enhanced SDK builds; enhanced SDK builds additionally add opt-in whole-row position springs (`motion.SetRowMotion`), Pure Black 1 DIP row selection outlines (`ApplySelectionStyle`), and the sorted-column surface tint (suppressed by `Options.HideSortColumnSurface`).
 
 ## Related & Next Hop
 

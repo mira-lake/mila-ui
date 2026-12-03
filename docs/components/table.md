@@ -87,12 +87,14 @@ of omitted rows. Both the settings and matching usage stay local to the example.
 
 `table.Options.EmptyMessage` replaces the localized empty message; an empty string
 uses the library default. The native header remains visible for zero rows.
-`SubtleSelection` opts into a quiet chosen-row fill and regular text color in the
-enhanced SDK. Pure Black uses a black fill and a 1 DIP selection outline.
-Official MyGo retains native chosen-row colors. These options never change
-which rows are chosen. `Table` already applies `SubtleSelection` and builds
-the empty state from `EmptyMessage`. Use `ApplySelectionStyle` and `EmptyState`
-when composing those features directly with native collections.
+`SubtleSelection` opts into a quiet semantic chosen-row fill and regular text
+color in `Table` across both official MyGo v0.10.0 and enhanced SDK builds
+(while preserving column-resize grip accents); Pure Black adds a 1 DIP
+selection outline in the enhanced SDK. These options never change which rows
+are chosen. `Table` already applies `SubtleSelection` and builds the empty
+state from `EmptyMessage`. Use `ApplySelectionStyle` (enhanced SDK hook for
+direct native collection callers) and `EmptyState` when composing those
+features directly with native collections.
 
 Parent/child selection, lazy children and row reveal/exit poses are provided by
 [TreeTable](tree-table.md), with their own interaction contracts. Tree expansion
