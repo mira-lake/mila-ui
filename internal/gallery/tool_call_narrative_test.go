@@ -653,13 +653,13 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 			mustClick(t, tt, text("callStorySkipToEnd"))
 
 			for _, want := range []string{
-				script.userText(0, tc.locale),                     // turn 1 user bubble
-				script.prose(8, "", tc.locale).full,               // the proposal excerpt
-				script.prose(30, "", tc.locale).full,              // the line delivery
+				script.userText(0, tc.locale),                          // turn 1 user bubble
+				script.prose(8, "", tc.locale).full,                    // the proposal excerpt
+				script.prose(30, "", tc.locale).full,                   // the line delivery
 				script.prose(script.final, "approved", tc.locale).full, // the pie delivery
-				"449k → 34k",                                      // real compaction counts
-				"1:57",                                            // the recorded compaction span
-				text("callStorySpeed"),                            // the speed control
+				"449k → 34k",           // real compaction counts
+				"1:57",                 // the recorded compaction span
+				text("callStorySpeed"), // the speed control
 			} {
 				if !tt.HasText(want) {
 					t.Fatalf("%s missing expected text %q", tc.name, want)

@@ -44,9 +44,9 @@ func TestIconPickerLocalizedCatalogAndSource(t *testing.T) {
 	s.RestoreBrowserLocation("#components/IconPicker-01")
 
 	for _, tc := range []struct {
-		locale      string
-		wantSample  string
-		wantLabel   string
+		locale     string
+		wantSample string
+		wantLabel  string
 	}{
 		{"zh-Hans", `"files": "文件"`, `Label: "项目图标"`},
 		{"en", `"files": "Files"`, `Label: "Project icon"`},

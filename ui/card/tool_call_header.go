@@ -384,7 +384,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				IgnoreInput(true).AccessHidden(true)
 			if hasTrailing && reveal > 0 {
 				markScale := 1 - .15*reveal
-				markLayer.Opacity(1 - reveal).Scale(markScale, markScale)
+				markLayer.Opacity(1-reveal).Scale(markScale, markScale)
 			}
 			markLayer.Children(func() {
 				if visualBusy {

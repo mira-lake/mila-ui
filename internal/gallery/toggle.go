@@ -142,6 +142,7 @@ func switchOptions(index int, d *switchDemo, language string) toggle.SwitchOptio
 	}
 	return o
 }
+
 var switchDemoColors = []string{"#2d74a8", "#7d51a0", "#327c55", "#ab6b1b", "#be4774"}
 
 func renderSwitch(c *ui.Context, index int, d *switchDemo, preview bool) {

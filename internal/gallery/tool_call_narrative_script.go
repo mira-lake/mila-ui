@@ -501,9 +501,9 @@ func narrativeThinkPrefixes(reasoning narrativeText) [][1]string {
 }
 
 var narrativeUserLocaleKeys = map[string]string{
-	"Which chart fits a sequence of response-time measurements?":           "callStoryUser0",
-	"Show the median and the slowest response time together.":              "callStoryUser9",
-	"Can the same dashboard show how requests are divided by outcome?":     "callStoryUser32",
+	"Which chart fits a sequence of response-time measurements?":       "callStoryUser0",
+	"Show the median and the slowest response time together.":          "callStoryUser9",
+	"Can the same dashboard show how requests are divided by outcome?": "callStoryUser32",
 }
 
 var narrativeProseLocaleKeys = map[string]string{
@@ -522,14 +522,14 @@ var narrativeProseLocaleKeys = map[string]string{
 }
 
 var narrativeThinkLocaleKeys = map[string]string{
-	"Choosing a chart for ordered samples":         "callStoryThink7",
-	"Reading the visible series":                   "callStoryThink16",
-	"Matching the readout to the active point":     "callStoryThink18",
-	"Preserving gaps in a series":                  "callStoryThink20",
-	"Checking the available chart methods":         "callStoryThink23",
-	"Waiting for chart tests":                      "callStoryThink28",
-	"Selecting an outcome":                         "callStoryThink41",
-	"Sharing the active segment with the legend":   "callStoryThink47",
+	"Choosing a chart for ordered samples":       "callStoryThink7",
+	"Reading the visible series":                 "callStoryThink16",
+	"Matching the readout to the active point":   "callStoryThink18",
+	"Preserving gaps in a series":                "callStoryThink20",
+	"Checking the available chart methods":       "callStoryThink23",
+	"Waiting for chart tests":                    "callStoryThink28",
+	"Selecting an outcome":                       "callStoryThink41",
+	"Sharing the active segment with the legend": "callStoryThink47",
 }
 
 var narrativePlanStepLocaleKeys = map[string]string{

@@ -149,7 +149,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		trigger = ui.ButtonBase(c).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
 			Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
 			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
-			MinWidth(0).Grow(1).Height(button.Medium.Height()-2).AlignItems(ui.Center)
+			MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center)
 		if hasChip {
 			trigger.Padding(3, 2, 3, 4)
 		} else {
