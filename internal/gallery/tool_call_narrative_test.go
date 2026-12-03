@@ -996,3 +996,76 @@ func TestToolCallStoryRunningCommandDoesNotPrematurelyPromoteToFailed(t *testing
 		t.Fatalf("completed failing command did not surface group header %q and exit 2: texts=%v", failedHead, tt.Texts())
 	}
 }
+
+func TestToolCallStoryLocaleMappingCompleteness(t *testing.T) {
+	script := narrativePlayback()
+	seenUser := map[string]bool{}
+	seenProse := map[string]bool{}
+	seenThink := map[string]bool{}
+	seenStep := map[string]bool{}
+	seenNote := map[string]bool{}
+	seenQuestion := map[string]bool{}
+	seenOption := map[string]bool{}
+
+	checkMapped := func(kind, raw string, table map[string]string, seen map[string]bool) {
+		t.Helper()
+		key, ok := table[raw]
+		if !ok {
+			t.Errorf("unmapped %s text: %q", kind, raw)
+			return
+		}
+		seen[raw] = true
+		if gotEN := galleryText("en", key); gotEN != raw {
+			t.Errorf("%s key %q English = %q, want %q", kind, key, gotEN, raw)
+		}
+		if gotZH := galleryText("zh-Hans", key); strings.TrimSpace(gotZH) == "" || gotZH == raw {
+			t.Errorf("%s key %q zh-Hans = %q, want distinct Chinese translation", kind, key, gotZH)
+		}
+	}
+
+	for i := range script.events {
+		e := &script.events[i]
+		switch e.Kind {
+		case "user":
+			checkMapped("user", e.Text, narrativeUserLocaleKeys, seenUser)
+		case "prose":
+			checkMapped("prose", e.Text, narrativeProseLocaleKeys, seenProse)
+		case "tool":
+			for _, th := range e.Think {
+				checkMapped("think", th, narrativeThinkLocaleKeys, seenThink)
+			}
+		case "plan":
+			for _, st := range e.Steps {
+				checkMapped("plan step", st.Text, narrativePlanStepLocaleKeys, seenStep)
+			}
+			if e.Note != "" {
+				checkMapped("plan note", e.Note, narrativePlanNoteLocaleKeys, seenNote)
+			}
+		case "question":
+			checkMapped("question", e.Question, narrativeQuestionLocaleKeys, seenQuestion)
+			for _, opt := range e.Options {
+				checkMapped("question option", opt, narrativeQuestionOptionLocaleKeys, seenOption)
+			}
+			checkMapped("question answer", e.Answer, narrativeQuestionOptionLocaleKeys, seenOption)
+		}
+	}
+
+	for name, tc := range map[string]struct {
+		table map[string]string
+		seen  map[string]bool
+	}{
+		"user":            {narrativeUserLocaleKeys, seenUser},
+		"prose":           {narrativeProseLocaleKeys, seenProse},
+		"think":           {narrativeThinkLocaleKeys, seenThink},
+		"plan step":       {narrativePlanStepLocaleKeys, seenStep},
+		"plan note":       {narrativePlanNoteLocaleKeys, seenNote},
+		"question":        {narrativeQuestionLocaleKeys, seenQuestion},
+		"question option": {narrativeQuestionOptionLocaleKeys, seenOption},
+	} {
+		for raw := range tc.table {
+			if !tc.seen[raw] {
+				t.Errorf("stale %s mapping entry not present in recording: %q", name, raw)
+			}
+		}
+	}
+}

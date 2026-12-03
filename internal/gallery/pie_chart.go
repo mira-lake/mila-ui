@@ -162,7 +162,7 @@ func (d *pieChartDemo) source(index int, language string) string {
 		}
 		b.WriteString("})")
 		if index == 3 {
-			b.WriteString("\n// The host renders category details from the original snapshot.\nfor _, item := range snapshot.Items {\n    if model.SelectedID != \"\" && model.SelectedID != item.ID { continue }\n    ui.Row(c).FillWidth().Children(func() {\n        ui.Text(c, item.Label).Grow(1)\n        value := fmt.Sprintf(\"%.0f kToken\", item.Value)\n        if math.IsNaN(item.Value) { value = \"—\" }\n        ui.Text(c, value).FontFeatures(\"tnum\")\n    })\n}")
+			b.WriteString("\n// The host renders category details from the original snapshot.\ntok := theme.TokensOf(c)\nfor idx, item := range snapshot.Items {\n    if model.SelectedID != \"\" && model.SelectedID != item.ID { continue }\n    slot := idx\n    if n, err := fmt.Sscanf(item.ID, \"model-%d\", &slot); n != 1 || err != nil { slot = idx }\n    dotColor := tok.Chart.Series[slot%len(tok.Chart.Series)]\n    ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(6, 0).Children(func() {\n        ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(dotColor).Shrink(0).AccessHidden(true)\n        ui.Text(c, item.Label).Grow(1)\n        value := fmt.Sprintf(\"%.0f kToken\", item.Value)\n        if math.IsNaN(item.Value) { value = \"—\" }\n        ui.Text(c, value).FontFeatures(\"tnum\")\n    })\n}")
 		}
 		return b.String()
 	})

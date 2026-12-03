@@ -151,3 +151,29 @@ func TestPieChart03HideReadoutToggle(t *testing.T) {
 		})
 	}
 }
+
+func TestPieChart04DetailSourceAndReversedPaletteStability(t *testing.T) {
+	d := pieChartDemo{}
+	normal := d.source(3, "zh-Hans")
+	d.Reversed = true
+	reversed := d.source(3, "zh-Hans")
+
+	for label, src := range map[string]string{"normal": normal, "reversed": reversed} {
+		for _, want := range []string{
+			"tok := theme.TokensOf(c)",
+			`fmt.Sscanf(item.ID, "model-%d", &slot)`,
+			"dotColor := tok.Chart.Series[slot%len(tok.Chart.Series)]",
+			"ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(dotColor)",
+		} {
+			if !strings.Contains(src, want) {
+				t.Fatalf("PieChart-04 %s source missing %q:\n%s", label, want, src)
+			}
+		}
+	}
+	if strings.Index(normal, `"model-0"`) > strings.Index(normal, `"model-3"`) {
+		t.Fatalf("expected normal order to place model-0 before model-3:\n%s", normal)
+	}
+	if strings.Index(reversed, `"model-3"`) > strings.Index(reversed, `"model-0"`) {
+		t.Fatalf("expected reversed order to place model-3 before model-0:\n%s", reversed)
+	}
+}

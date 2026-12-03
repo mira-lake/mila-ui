@@ -78,7 +78,7 @@ func (s *State) iconPickerSections() documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.IconPickers.Module
 	}
-	code := d.source()
+	code := d.sourceFor(s.locale)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
@@ -103,22 +103,44 @@ func iconPickerCatalogEntry() CatalogEntry {
 }
 
 func (d *iconPickerExample) source() string {
+	return d.sourceFor("en")
+}
+
+func (d *iconPickerExample) sourceFor(locale string) string {
+	sampleFiles := galleryText(locale, "iconPickerCat_files")
 	return fmt.Sprintf(`import (
     "github.com/egoist/mygo/ui"
     "github.com/mira-lake/mila-ui/ui/iconpicker"
     "github.com/mira-lake/mila-ui/ui/icons"
 )
 
+// Build and retain a localized Catalog once per locale outside View.
+func localizedIconCatalog(labels map[string]string) *iconpicker.Catalog {
+    base := iconpicker.DefaultCatalog()
+    cats := base.Categories()
+    for i := range cats {
+        if label := labels[cats[i].ID]; label != "" {
+            cats[i].Label = label
+        }
+    }
+    cat, err := iconpicker.NewCatalog(base.Entries(), cats)
+    if err != nil {
+        return base
+    }
+    return cat
+}
+
 type IconExample struct {
-    Picker iconpicker.State
-    Icon string
+    Picker  iconpicker.State
+    Catalog *iconpicker.Catalog // e.g. localizedIconCatalog(map[string]string{"files": %q})
+    Icon    string
 }
 
 func (m *IconExample) View(c *ui.Context) {
     if glyph, ok := icons.ByName(m.Icon); ok { ui.Icon(c, glyph).Size(28, 28) }
     c.Key("project-icon")
     iconpicker.Picker(c, &m.Icon, &m.Picker, iconpicker.Options{
-        Label: "Project icon", Clearable: true, Disabled: %t, IconOnly: %t,
+        Label: %q, Catalog: m.Catalog, Clearable: true, Disabled: %t, IconOnly: %t,
     })
-}`, d.Disabled, d.Compact)
+}`, sampleFiles, iconPickerCopy(locale, "Label"), d.Disabled, d.Compact)
 }

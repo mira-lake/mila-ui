@@ -180,7 +180,7 @@ func readNarrativePlayback() *narrativeScript {
 		switch e.Kind {
 		case "prose":
 			s.text[i] = newNarrativeText(e.Text)
-			s.textZH[i] = newNarrativeText(narrativeLocalizedProse(i, "zh-Hans", e.Text))
+			s.textZH[i] = newNarrativeText(narrativeLocalizedProse("zh-Hans", e.Text))
 			s.proseDur[i] = s.text[i].duration().Milliseconds()
 		case "user":
 			turn++
@@ -197,7 +197,7 @@ func readNarrativePlayback() *narrativeScript {
 					reasoning := newNarrativeText(strings.Join(e.Think, "\n\n"))
 					s.busyDur[i] = clampNarrativeMs(reasoning.duration().Milliseconds(), narrativeMinBusyMs, narrativeBusyCapMs)
 					s.thinkPrefixes[i] = narrativeThinkPrefixes(reasoning)
-					reasoningZH := newNarrativeText(strings.Join(narrativeLocalizedThink(i, "zh-Hans", e.Think), "\n\n"))
+					reasoningZH := newNarrativeText(strings.Join(narrativeLocalizedThink("zh-Hans", e.Think), "\n\n"))
 					s.thinkPrefixesZH[i] = narrativeThinkPrefixes(reasoningZH)
 				}
 			}
@@ -500,68 +500,90 @@ func narrativeThinkPrefixes(reasoning narrativeText) [][1]string {
 	return prefixes
 }
 
-var narrativeUserLocaleKeys = map[int]string{
-	0:  "callStoryUser0",
-	9:  "callStoryUser9",
-	32: "callStoryUser32",
+var narrativeUserLocaleKeys = map[string]string{
+	"Which chart fits a sequence of response-time measurements?":           "callStoryUser0",
+	"Show the median and the slowest response time together.":              "callStoryUser9",
+	"Can the same dashboard show how requests are divided by outcome?":     "callStoryUser32",
 }
 
-var narrativeProseLocaleKeys = map[int]string{
-	1:  "callStoryProse1",
-	2:  "callStoryProse2",
-	6:  "callStoryProse6",
-	8:  "callStoryProse8",
-	10: "callStoryProse10",
-	13: "callStoryProse13",
-	22: "callStoryProse22",
-	26: "callStoryProse26",
-	30: "callStoryProse30",
-	33: "callStoryProse33",
-	35: "callStoryProse35",
-	51: "callStoryProse51",
+var narrativeProseLocaleKeys = map[string]string{
+	"A line chart shows how values change between samples. I will check the available series and the input used by the chart.": "callStoryProse1",
+	"The chart package includes line, area, bar and pie views. A sparkline can fit beside a single metric.":                    "callStoryProse2",
+	"The line chart supports gaps. A missing measurement leaves an empty interval in the line.":                                "callStoryProse6",
+	"Use a common time axis for the series. Readouts can then compare visible values at the same instant.":                     "callStoryProse8",
+	"Two line series can share the same axis. The legend provides one visibility control for each series.":                     "callStoryProse10",
+	"I will keep the samples in their original order, then check how the readout behaves when a series is hidden.":             "callStoryProse13",
+	"Both series share a time axis. Selecting a point shows its timestamp and the values of the visible series.":               "callStoryProse22",
+	"The interaction test now covers missing values, keyboard movement and series visibility.":                                 "callStoryProse26",
+	"The line chart is ready. The highlighted sample remains selected when the window changes size.":                           "callStoryProse30",
+	"A pie or donut chart can show the share of successful, failed and canceled requests.":                                     "callStoryProse33",
+	"I will display the request count in the center and use the legend for selecting one outcome.":                             "callStoryProse35",
+	"The donut chart shows the total request count. Select an outcome in the legend to inspect its share.":                     "callStoryProse51",
 }
 
-var narrativeThinkLocaleKeys = map[int]string{
-	7:  "callStoryThink7",
-	16: "callStoryThink16",
-	18: "callStoryThink18",
-	20: "callStoryThink20",
-	23: "callStoryThink23",
-	28: "callStoryThink28",
-	41: "callStoryThink41",
-	47: "callStoryThink47",
+var narrativeThinkLocaleKeys = map[string]string{
+	"Choosing a chart for ordered samples":         "callStoryThink7",
+	"Reading the visible series":                   "callStoryThink16",
+	"Matching the readout to the active point":     "callStoryThink18",
+	"Preserving gaps in a series":                  "callStoryThink20",
+	"Checking the available chart methods":         "callStoryThink23",
+	"Waiting for chart tests":                      "callStoryThink28",
+	"Selecting an outcome":                         "callStoryThink41",
+	"Sharing the active segment with the legend":   "callStoryThink47",
 }
 
 var narrativePlanStepLocaleKeys = map[string]string{
-	"Read the series model":   "callStoryPlanReadSeries",
+	"Read the series model":    "callStoryPlanReadSeries",
 	"Add the combined readout": "callStoryPlanAddReadout",
-	"Run chart tests":         "callStoryPlanRunChartTests",
-	"Read the slice model":    "callStoryPlanReadSlice",
-	"Add the outcome legend":  "callStoryPlanAddLegend",
-	"Run pie chart tests":     "callStoryPlanRunPieTests",
+	"Run chart tests":          "callStoryPlanRunChartTests",
+	"Read the slice model":     "callStoryPlanReadSlice",
+	"Add the outcome legend":   "callStoryPlanAddLegend",
+	"Run pie chart tests":      "callStoryPlanRunPieTests",
 }
 
-func narrativeLocalizedProse(index int, locale, fallback string) string {
-	if key, ok := narrativeProseLocaleKeys[index]; ok {
+var narrativePlanNoteLocaleKeys = map[string]string{
+	"Keyboard and pointer input select the same sample.": "callStoryPlanNote29",
+}
+
+var narrativeQuestionLocaleKeys = map[string]string{
+	"How should the dashboard display request outcomes?": "callStoryQuestionText",
+}
+
+var narrativeQuestionOptionLocaleKeys = map[string]string{
+	"Donut with a total": "callStoryQuestionOpt0",
+	"Pie with a legend":  "callStoryQuestionOpt1",
+}
+
+func narrativeLocalizedProse(locale, fallback string) string {
+	if key, ok := narrativeProseLocaleKeys[fallback]; ok {
 		return galleryText(locale, key)
 	}
 	return fallback
 }
 
-func narrativeLocalizedThink(index int, locale string, fallback []string) []string {
-	if key, ok := narrativeThinkLocaleKeys[index]; ok {
-		return []string{galleryText(locale, key)}
+func narrativeLocalizedThink(locale string, fallback []string) []string {
+	if len(fallback) == 0 {
+		return fallback
 	}
-	return fallback
+	out := make([]string, len(fallback))
+	for i, part := range fallback {
+		if key, ok := narrativeThinkLocaleKeys[part]; ok {
+			out[i] = galleryText(locale, key)
+		} else {
+			out[i] = part
+		}
+	}
+	return out
 }
 
 func (s *narrativeScript) userText(index int, locale string) string {
+	raw := s.events[index].Text
 	if !strings.HasPrefix(locale, "en") {
-		if key, ok := narrativeUserLocaleKeys[index]; ok {
+		if key, ok := narrativeUserLocaleKeys[raw]; ok {
 			return galleryText(locale, key)
 		}
 	}
-	return s.events[index].Text
+	return raw
 }
 
 func (s *narrativeScript) prose(index int, decision, locale string) narrativeText {
@@ -579,7 +601,7 @@ func (s *narrativeScript) prose(index int, decision, locale string) narrativeTex
 
 func (s *narrativeScript) thinkSummary(index int, locale string) []string {
 	if !strings.HasPrefix(locale, "en") {
-		return narrativeLocalizedThink(index, locale, s.events[index].Think)
+		return narrativeLocalizedThink(locale, s.events[index].Think)
 	}
 	return s.events[index].Think
 }
@@ -608,8 +630,10 @@ func (s *narrativeScript) planSteps(index int, locale string) toolPlanSteps {
 
 func (s *narrativeScript) planNote(index int, locale string) string {
 	note := s.events[index].Note
-	if note != "" && !strings.HasPrefix(locale, "en") && index == 29 {
-		return galleryText(locale, "callStoryPlanNote29")
+	if note != "" && !strings.HasPrefix(locale, "en") {
+		if key, ok := narrativePlanNoteLocaleKeys[note]; ok {
+			return galleryText(locale, key)
+		}
 	}
 	return note
 }
@@ -808,16 +832,19 @@ func (s *narrativeScript) questionMaterial(locale string) inventoryMaterial {
 	questionText := e.Question
 	answerText := e.Answer
 	if !en {
-		questionText = galleryText(locale, "callStoryQuestionText")
+		if key, ok := narrativeQuestionLocaleKeys[e.Question]; ok {
+			questionText = galleryText(locale, key)
+		}
+		if key, ok := narrativeQuestionOptionLocaleKeys[e.Answer]; ok {
+			answerText = galleryText(locale, key)
+		}
 	}
-	optKeys := []string{"callStoryQuestionOpt0", "callStoryQuestionOpt1"}
 	options := make([]questionOption, len(e.Options))
 	for i, label := range e.Options {
 		display := label
-		if !en && i < len(optKeys) {
-			display = galleryText(locale, optKeys[i])
-			if label == e.Answer {
-				answerText = display
+		if !en {
+			if key, ok := narrativeQuestionOptionLocaleKeys[label]; ok {
+				display = galleryText(locale, key)
 			}
 		}
 		options[i] = questionOption{Label: display, Description: display}
