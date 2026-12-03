@@ -30,9 +30,11 @@ type ToolCallDiffStats struct {
 	Added, Deleted int
 }
 
-// ToolCallAction describes a permanently mounted compact icon button placed at
-// the trailing edge of a ToolCall header behind a subtle divider (for example,
-// opening a file diff or jumping to a destination workspace view).
+// ToolCallAction describes a compact icon button revealed in place over the
+// settled status-dot slot when a ToolCall header is hovered or focused (for
+// example, opening a file diff or jumping to a destination workspace view).
+// At rest the slot renders the normal status indicator so sibling rows keep
+// one aligned status column without extra trailing chrome.
 type ToolCallAction struct {
 	Icon        *ui.SVG
 	Label       string
@@ -192,9 +194,10 @@ type ToolCallOptions struct {
 	// DiffStats optionally displays read-only inline addition and deletion
 	// counts immediately beside the summary text.
 	DiffStats *ToolCallDiffStats
-	// TrailingAction optionally mounts a permanent compact icon button at the
-	// trailing edge of the header behind a subtle divider, without shifting
-	// layout on hover.
+	// TrailingAction optionally mounts a compact icon button in place over the
+	// settled status-dot slot, revealed on header hover or keyboard focus while
+	// keeping resting rows aligned as a single quiet column of status dots
+	// without shifting layout.
 	TrailingAction         *ToolCallAction
 	NameWidth              float32
 	Icon, StatusIcon       *ui.SVG
@@ -299,7 +302,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		if o.Detail != nil {
 			disclosure = expanded
 		}
-		row, triggerEl := toolCallHeaderWithTrailing(c.Key("head"), root, disclosure, o, -1, tok, activity)
+		row, triggerEl := toolCallHeader(c.Key("head"), root, ui.Element{}, disclosure, o, -1, toolHeadLayout{}, tok, activity)
 		activity.observe(c, root, row)
 		if disclosure != nil {
 			triggerEl.Bind(trigger)

@@ -183,7 +183,7 @@ func TestToolCallSessionFileLinksAndMultiFileActions(t *testing.T) {
 	const targetPath = "ui/messagenav/directory.go"
 	diffBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · "+targetPath)
 	if !ok {
-		t.Fatal("missing permanent trailing diff button on directory session single-file edit")
+		t.Fatal("missing in-place trailing diff button on directory session single-file edit")
 	}
 	tt.ClickAt(diffBtn.Bounds.X+diffBtn.Bounds.W/2, diffBtn.Bounds.Y+diffBtn.Bounds.H/2)
 	tt.Advance(time.Second)
@@ -258,7 +258,7 @@ func TestToolCallSettingsLivePreviewFileDrawer(t *testing.T) {
 	}
 	diffBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · ui/card/tool_call.go")
 	if !ok {
-		t.Fatal("ToolCall-07 live preview edit row missing permanent trailing diff button")
+		t.Fatal("ToolCall-07 live preview edit row missing in-place trailing diff button")
 	}
 	tt.ClickAt(diffBtn.Bounds.X+diffBtn.Bounds.W/2, diffBtn.Bounds.Y+diffBtn.Bounds.H/2)
 	tt.Advance(time.Second)

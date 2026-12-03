@@ -2,7 +2,7 @@
 
 `card.ToolCall` renders a single invocation with caller-localized name, status, detail and optional actions. Retain disclosure state per invocation and use a stable key when the surrounding list changes order. The host supplies the input, output and execution outcome. [Tool call implementation](../../ui/card/tool_call.go)
 
-Set `OnOpenSummary` to make the summary a focusable action. `DiffStats` displays inline addition and deletion counts, and `TrailingAction` keeps an action visible with the detail closed. Use `card.ToolCallHeader` to render the heading on its own.
+Set `OnOpenSummary` to make the summary a focusable action. `DiffStats` displays inline addition and deletion counts, and `TrailingAction` mounts a compact icon action in place over the settled status-dot slot—revealed on header hover or keyboard focus so resting rows stay aligned as a single quiet column of status dots. Use `card.ToolCallHeader` to render the heading on its own.
 
 ## Status and disclosure
 

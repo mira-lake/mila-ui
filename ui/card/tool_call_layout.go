@@ -90,7 +90,6 @@ type toolCallRowPlanKey struct {
 	diffDeleted    int
 	showFailure    bool
 	failureText    string
-	hasTrailing    bool
 }
 
 type toolCallRowPlanCache struct {
@@ -111,7 +110,6 @@ func cachedToolCallRowPlan(
 	hasDiffStats bool,
 	showFailure bool,
 	failureText string,
-	hasTrailing bool,
 ) toolCallRowPlan {
 	key := toolCallRowPlanKey{
 		availW:         availW,
@@ -132,7 +130,6 @@ func cachedToolCallRowPlan(
 		showStatusPill: showStatusPill,
 		hasDiffStats:   hasDiffStats,
 		showFailure:    showFailure,
-		hasTrailing:    hasTrailing,
 	}
 	if hasDiffStats && o.DiffStats != nil {
 		key.diffAdded = o.DiffStats.Added
@@ -145,7 +142,7 @@ func cachedToolCallRowPlan(
 	if cache != nil && cache.valid && cache.key == key {
 		return cache.plan
 	}
-	plan := planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, hasTrailing)
+	plan := planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText)
 	if cache != nil {
 		cache.valid = true
 		cache.key = key
@@ -168,7 +165,6 @@ func planToolCallRowLayout(
 	hasDiffStats bool,
 	showFailure bool,
 	failureText string,
-	hasTrailing bool,
 ) toolCallRowPlan {
 	tok := theme.TokensOf(c)
 	compact := availW > 0 && availW < toolCallNarrowCardWidth
@@ -209,9 +205,6 @@ func planToolCallRowLayout(
 
 	font := c.Theme().Font
 	innerW := availW - plan.padStart - plan.padEnd
-	if hasTrailing && !fromBoxBounds {
-		innerW -= 33 // 1px divider + 6px wrapper padding + 26px action button
-	}
 
 	// Leading icon (14), flexible summary slot, trailing status slot (16), and
 	// chevron/spacer (13) are always mounted; count gaps for visible siblings.

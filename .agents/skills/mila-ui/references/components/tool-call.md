@@ -32,6 +32,7 @@ Collapsible AI tool invocation row (`card.ToolCall`, `card.ToolCallHeader`), chr
 - Set `NameWidth` consistently across sibling `ToolCall` rows (default 92 DIP) to align summaries; narrow rows compress summary first, then drop `NameWidth` padding or fall back to icon-only before truncating `Status` (`CompactStatus` provides a shorter narrow badge while keeping full `Status` on hover/a11y).
 - `Attention` frames a blocking pending decision in warning tint, whereas `SoftAttention` uses neutral framing with a quiet pill and subdued amber dot; `Failed` and `Attention` always take color priority over `IconTone`, `IconColor`, and `BusyIconAccent`.
 - Pass `ToolGroupOptions.FollowingText: true` when assistant prose arrives after the stage, `Reading: true` to protect an expanded child from auto-collapse, and `RevealIDs` to admit attention-requesting rows through active filters.
+- `TrailingAction` renders a compact icon action in place over the settled status-dot slot on row hover or keyboard focus, keeping resting rows aligned as a single quiet column of status dots without shifting layout.
 - `ToolGroupFilterPriority` ranks urgent categories first (`Pending` > `Failed` > `Running` > `Completed`) so completed filters fold into the overflow menu before pending/failed ones.
 
 ## Related & Next Hop

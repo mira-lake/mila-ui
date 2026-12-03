@@ -500,7 +500,7 @@ func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		t.Fatalf("missing elements: +24=%v −3=%v diffBtn=%v elapsed=%v", ok1, ok2, ok3, ok4)
 	}
-	// Diff stats sit immediately after the filename, before the trailing clock and permanent tail button.
+	// Diff stats sit immediately after the filename, before the trailing clock and in-place trailing action.
 	if addedRect.X <= fileLink.Bounds.X+fileLink.Bounds.W || deletedRect.X <= addedRect.X+addedRect.W {
 		t.Fatalf("diff stats out of order: file=%v +24=%v −3=%v", fileLink.Bounds, addedRect, deletedRect)
 	}
@@ -538,7 +538,7 @@ func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
 		t.Fatalf("filename click: openedFile=%d openedDiff=%d open=%v", openedFile, openedDiff, open)
 	}
 
-	// Clicking the permanent trailing action opens the diff without toggling disclosure.
+	// Clicking the in-place trailing action opens the diff without toggling disclosure.
 	if err := tt.Click(openDiffLabel); err != nil {
 		t.Fatal(err)
 	}
@@ -1045,13 +1045,18 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 	})
 }
 
-func TestTrailingActionMirrorsHeaderCorners(t *testing.T) {
+func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
+	// Symmetric header corners in both LTR and RTL because TrailingAction lives
+	// inside the status-dot slot instead of appending a squared-off tail strip.
 	for _, open := range []bool{false, true} {
 		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
 				ui.Column(c).Fill().Padding(16).Direction(direction).Children(func() {
-					card.ToolCallHeader(c, &open, card.ToolCallOptions{Name: "Read", Status: "Ready", ReduceMotion: true, TrailingAction: &card.ToolCallAction{Icon: icons.Copy(), Label: "Copy", OnClick: func() {}}})
+					card.ToolCallHeader(c, &open, card.ToolCallOptions{
+						Name: "Read", Status: "Ready", ReduceMotion: true,
+						TrailingAction: &card.ToolCallAction{Icon: icons.Copy(), Label: "Copy", OnClick: func() {}},
+					})
 				})
 			}, 320, 120)
 			head, ok := tt.Access("Read  Ready")
@@ -1062,13 +1067,164 @@ func TestTrailingActionMirrorsHeaderCorners(t *testing.T) {
 			tt.Move(r.X+r.W/2, r.Y+r.H/2)
 			img := tt.Image()
 			left, right, y := int(r.X+1), int(r.X+r.W-2), int(r.Y+1)
-			if direction == ui.RightToLeft {
-				left, right = right, left
-			}
 			face := img.RGBAAt(int(r.X+r.W/2), y)
-			if img.RGBAAt(right, y) != face || img.RGBAAt(left, y) == face {
-				t.Fatalf("corner fill direction=%v open=%v leading=%v trailing=%v face=%v", direction, open, img.RGBAAt(left, y), img.RGBAAt(right, y), face)
+			if img.RGBAAt(left, y) == face || img.RGBAAt(right, y) == face {
+				t.Fatalf("expected symmetric rounded top corners direction=%v open=%v left=%v right=%v face=%v",
+					direction, open, img.RGBAAt(left, y), img.RGBAAt(right, y), face)
 			}
 		}
+	}
+
+	// Sibling rows with and without TrailingAction keep identical Elapsed X
+	// alignment, render byte-for-byte identical resting status dots, and swap in
+	// place to the action icon on row hover (verified without hover background
+	// contamination) or keyboard focus.
+	open := false
+	clickedPlain, clickedExpandable := 0, 0
+	darkApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := darkApp.Tokens()
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, darkApp)
+		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Gap(8).Children(func() {
+			card.ToolCall(c.Key("plain"), nil, card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Read", NameWidth: 72, Summary: "a.go",
+				Icon: icons.FileText(), Status: "Done", Elapsed: "0.1 s", Succeeded: true,
+			})
+			card.ToolCall(c.Key("edit-static"), nil, card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 72, Summary: "b.go",
+				Icon: icons.FilePenLine(), Status: "Done", Elapsed: "0.2 s", Succeeded: true,
+				TrailingAction: &card.ToolCallAction{
+					Icon: icons.FileDiff(), Label: "Open static diff",
+					OnClick: func() { clickedPlain++ },
+				},
+			})
+			card.ToolCall(c.Key("edit-open"), &open, card.ToolCallOptions{
+				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 72, Summary: "c.go",
+				Icon: icons.FilePenLine(), Status: "Done", Elapsed: "0.3 s", Succeeded: true,
+				TrailingAction: &card.ToolCallAction{
+					Icon: icons.FileDiff(), Label: "Open diff",
+					OnClick: func() { clickedExpandable++ },
+				},
+				Detail: func() { ui.Text(c, "body") },
+			})
+		})
+	}, 420, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	plainElapsed, ok1 := tt.Find("0.1 s")
+	staticElapsed, ok2 := tt.Find("0.2 s")
+	expandElapsed, ok3 := tt.Find("0.3 s")
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("missing elapsed texts: plain=%v static=%v expand=%v", ok1, ok2, ok3)
+	}
+	if plainElapsed.X+plainElapsed.W != staticElapsed.X+staticElapsed.W || plainElapsed.X+plainElapsed.W != expandElapsed.X+expandElapsed.W {
+		t.Fatalf("Elapsed right edge drifted across rows: plain=%.1f static=%.1f expand=%.1f",
+			plainElapsed.X+plainElapsed.W, staticElapsed.X+staticElapsed.W, expandElapsed.X+expandElapsed.W)
+	}
+	staticDiffBtn, ok := tt.AccessByRole(ui.RoleButton, "Open static diff")
+	if !ok {
+		t.Fatal("missing static in-place diff button")
+	}
+	expandDiffBtn, ok := tt.AccessByRole(ui.RoleButton, "Open diff")
+	if !ok {
+		t.Fatal("missing expandable in-place diff button")
+	}
+	staticName, ok := tt.Find("b.go")
+	if !ok {
+		t.Fatal("missing static row summary")
+	}
+
+	crop := func(r ui.Rect) []byte {
+		im := tt.Image()
+		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
+		x1, y1 := min(im.Rect.Dx(), int(r.X+r.W)), min(im.Rect.Dy(), int(r.Y+r.H))
+		var out []byte
+		for y := y0; y < y1; y++ {
+			out = append(out, im.Pix[y*im.Stride+x0*4:y*im.Stride+x1*4]...)
+		}
+		return out
+	}
+	countNear := func(r ui.Rect, want ui.Color, tol int) int {
+		im := tt.Image()
+		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
+		x1, y1 := min(im.Rect.Dx(), int(r.X+r.W)), min(im.Rect.Dy(), int(r.Y+r.H))
+		n := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				px := im.RGBAAt(x, y)
+				dr := int(px.R) - int(want.R)
+				dg := int(px.G) - int(want.G)
+				db := int(px.B) - int(want.B)
+				if dr < 0 {
+					dr = -dr
+				}
+				if dg < 0 {
+					dg = -dg
+				}
+				if db < 0 {
+					db = -db
+				}
+				if dr <= tol && dg <= tol && db <= tol {
+					n++
+				}
+			}
+		}
+		return n
+	}
+
+	// Build exact 16x16 status-slot rects for the plain row and static TrailingAction row.
+	slotOffsetX := staticDiffBtn.Bounds.X + 3
+	plainSlotRect := ui.Rect{X: slotOffsetX, Y: plainElapsed.Y + plainElapsed.H/2 - 8, W: 16, H: 16}
+	staticSlotRect := ui.Rect{X: slotOffsetX, Y: staticDiffBtn.Bounds.Y + 3, W: 16, H: 16}
+
+	// Capture resting status-slot pixels (pointer outside all cards).
+	tt.Move(4, 4)
+	tt.Frame()
+	plainResting := crop(plainSlotRect)
+	staticResting := crop(staticSlotRect)
+	if !bytes.Equal(plainResting, staticResting) {
+		t.Fatal("resting TrailingAction status slot differed from plain sibling status dot")
+	}
+	if got := countNear(staticSlotRect, tok.Text.Secondary, 18); got != 0 {
+		t.Fatalf("resting status slot unexpectedly painted %d action-icon pixels", got)
+	}
+	bgSamplePt := [2]int{int(staticSlotRect.X - 3), int(staticSlotRect.Y + 8)}
+	bgBefore := tt.Image().RGBAAt(bgSamplePt[0], bgSamplePt[1])
+
+	// Hover the non-expandable Edit row's summary: row background stays constant while the dot swaps to FileDiff.
+	tt.Move(staticName.X+staticName.W/2, staticName.Y+staticName.H/2)
+	tt.Frame()
+	bgAfter := tt.Image().RGBAAt(bgSamplePt[0], bgSamplePt[1])
+	if bgBefore != bgAfter {
+		t.Fatalf("non-expandable row background unexpectedly changed on hover: before=%v after=%v", bgBefore, bgAfter)
+	}
+	if got := countNear(staticSlotRect, tok.Text.Secondary, 24); got < 12 {
+		t.Fatalf("hovering row did not render FileDiff icon ink inside status slot: got %d matching pixels, want >= 12", got)
+	}
+
+	// Moving pointer away restores the exact resting status dot pixels.
+	tt.Move(4, 4)
+	tt.Frame()
+	if !bytes.Equal(plainResting, crop(staticSlotRect)) {
+		t.Fatal("leaving ToolCall row did not restore resting status dot pixels")
+	}
+
+	// Keyboard focus on the expandable row's diff button reveals the icon strictly inside the inner 14x14 glyph box
+	// (excluding the outer focus ring) even while the pointer remains outside the card.
+	innerGlyphRect := ui.Rect{X: expandDiffBtn.Bounds.X + 4, Y: expandDiffBtn.Bounds.Y + 4, W: 14, H: 14}
+	if got := countNear(innerGlyphRect, tok.Text.Primary, 24); got != 0 {
+		t.Fatalf("unfocused expandable status slot unexpectedly had %d bright icon pixels", got)
+	}
+	tt.Key(0, ui.KeyTab) // Open static diff
+	tt.Key(0, ui.KeyTab) // expandable disclosure
+	tt.Key(0, ui.KeyTab) // Open diff
+	if !tt.Focused("Open diff") {
+		t.Fatal("expected Tab to focus in-place Open diff button")
+	}
+	if got := countNear(innerGlyphRect, tok.Text.Primary, 24); got < 12 {
+		t.Fatalf("keyboard focus on TrailingAction did not render FileDiff glyph pixels inside slot: got %d, want >= 12", got)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if clickedExpandable != 1 || open {
+		t.Fatalf("activating focused TrailingAction: clicked=%d open=%v", clickedExpandable, open)
 	}
 }

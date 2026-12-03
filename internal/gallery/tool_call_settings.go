@@ -772,7 +772,7 @@ func (s *toolCallIconSettings) renderLivePreviewBody(c *ui.Context) {
 			HideStatusText:  true,
 		},
 		Rows: func() {
-			const previewSource = "package card\n\n// ToolCall renders one disclosure row with optional summary links,\n// read-only diff stats and a permanent trailing workspace action.\nfunc ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {\n\treturn root\n}"
+			const previewSource = "package card\n\n// ToolCall renders one disclosure row with optional summary links,\n// read-only diff stats and an in-place hover-revealed trailing action.\nfunc ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {\n\treturn root\n}"
 			const previewDiff = "@@ -178,3 +178,9 @@ type ToolCallOptions struct {\n \tExpandedSummary string\n+\tOnOpenSummary    func()\n+\tOpenSummaryLabel string\n+\tDiffStats        *ToolCallDiffStats\n+\tTrailingAction   *ToolCallAction\n \tNameWidth       float32\n"
 			previewStats := &card.ToolCallDiffStats{Added: 18, Deleted: 4}
 			for _, sample := range samples {

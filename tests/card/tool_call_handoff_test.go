@@ -991,12 +991,14 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 			t.Fatalf("late TrailingAction did not settle cleanly (pending=%v mounts=%d)", tt.FramePending(), resultMarkMounts)
 		}
 
-		// Standalone ToolCallHeader adding TrailingAction on completion preserves handoff.
+		// Standalone ToolCallHeader with ResultMark adding TrailingAction 80ms mid-handoff
+		// preserves both status handoff and the mounted ResultMark instance.
 		hdrBusy := true
 		hdrSucceeded := false
 		hdrTrailing := false
 		hdrSummary := "Running standalone..."
 		hdrOpen := false
+		hdrResultMarkMounts := 0
 		hdrTT := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(true))
 			ui.Column(c).Fill().Background(c.Theme().Background).Padding(8).Children(func() {
@@ -1009,6 +1011,13 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 					Busy:               hdrBusy,
 					Succeeded:          hdrSucceeded,
 					ActivityMarkerOnly: true,
+					ResultMark: func() {
+						box := ui.Box(c.Key("standalone-mark")).Size(10, 10).Radius(5).Background(c.Theme().Accent)
+						ui.Local(box, "mount-counter", func() int {
+							hdrResultMarkMounts++
+							return hdrResultMarkMounts
+						})
+					},
 				}
 				if hdrTrailing {
 					o.TrailingAction = &card.ToolCallAction{
@@ -1022,15 +1031,23 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		}, 420, 72)
 		hdrBusy = false
 		hdrSucceeded = true
-		hdrTrailing = true
 		hdrSummary = "Standalone done"
 		hdrTT.Frame()
 		if !hdrTT.FramePending() {
-			t.Fatal("standalone ToolCallHeader dropped status handoff when TrailingAction was added on completion")
+			t.Fatal("standalone ToolCallHeader dropped status handoff on completion")
+		}
+		hdrTT.Advance(80 * time.Millisecond)
+		if hdrResultMarkMounts != 1 {
+			t.Fatalf("standalone ResultMark mounted %d times before late TrailingAction, want 1", hdrResultMarkMounts)
+		}
+		hdrTrailing = true
+		hdrTT.Frame()
+		if hdrResultMarkMounts != 1 {
+			t.Fatalf("standalone ToolCallHeader remounted ResultMark when TrailingAction was added 80ms mid-handoff (%d mounts, want 1)", hdrResultMarkMounts)
 		}
 		hdrTT.Advance(700 * time.Millisecond)
-		if hdrTT.FramePending() {
-			t.Fatal("standalone ToolCallHeader did not settle")
+		if hdrTT.FramePending() || hdrResultMarkMounts != 1 {
+			t.Fatalf("standalone ToolCallHeader did not settle cleanly (pending=%v mounts=%d)", hdrTT.FramePending(), hdrResultMarkMounts)
 		}
 	})
 
