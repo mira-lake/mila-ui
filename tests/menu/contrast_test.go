@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -209,6 +210,96 @@ func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
 			}
 			if disabledTitlePeak >= enabledPeak {
 				t.Errorf("disabled label contrast %.2f must stay quieter than enabled %.2f", disabledTitlePeak, enabledPeak)
+			}
+		})
+	}
+}
+
+func TestStyleMenuItemAndDisabledFooterContrastOnDarkAndOLED(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			bg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+			open := false
+			const footerTextLabel = "MMMLocked"
+			const footerIconLabel = " "
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
+					menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{
+						{ID: "open", Label: "Open"},
+					}}}, menu.Options{
+						Label:    "Actions",
+						Width:    260,
+						OnAction: func(string) {},
+						Footer: []menu.MenuFooterAction{
+							{ID: "locked-text", Label: footerTextLabel, Disabled: true},
+							{ID: "locked-icon", Label: footerIconLabel, Icon: icons.Lock(), Disabled: true},
+						},
+					})
+				})
+			}, 720, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			menuClick(t, tt, "Actions")
+			tt.Advance(time.Second)
+
+			footerTextItem := menuAccess(t, tt, ui.RoleMenuItem, footerTextLabel)
+			footerIconItem := menuAccess(t, tt, ui.RoleMenuItem, footerIconLabel)
+			if !footerTextItem.Disabled || !footerIconItem.Disabled {
+				t.Fatal("expected disabled footer menu items")
+			}
+			img := tt.Image()
+			peakIn := func(b ui.Rect) float64 {
+				// Inset by 4 DIP to avoid the 1 DIP control border and sample only interior text/icon ink.
+				best := 1.0
+				for y := int(b.Y + 4); y < int(b.Y+b.H-4); y++ {
+					for x := int(b.X + 4); x < int(b.X+b.W-4); x++ {
+						px := img.RGBAAt(x, y)
+						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+					}
+				}
+				return best
+			}
+			if got := peakIn(footerTextItem.Bounds); got < theme.ContrastNonText-.1 {
+				t.Errorf("%s disabled footer text contrast %.2f < %.2f", mode, got, theme.ContrastNonText)
+			}
+			if got := peakIn(footerIconItem.Bounds); got < theme.ContrastNonText-.1 {
+				t.Errorf("%s disabled footer icon contrast %.2f < %.2f", mode, got, theme.ContrastNonText)
+			}
+
+			// Exercise the public menu.StyleMenuItem entrypoint directly on a disabled native menu item.
+			openDirect := false
+			const directLabel = "MMMDirectDisabled"
+			ttDirect := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
+					m := ui.MenuBase(c, &openDirect)
+					m.Trigger.Label("DirectTrigger").Children(func() { ui.Text(c, "DirectTrigger") })
+					m.Popup(func(panel ui.Element) {
+						menu.StyleMenuPanel(c, panel).AttachTo(m.Trigger, ui.AnchorBottomStart, ui.AnchorTopStart)
+						item := m.Item().Label(directLabel).Disabled(true)
+						menu.StyleMenuItem(c, item).Children(func() {
+							ui.Text(c, directLabel)
+						})
+					})
+				})
+			}, 720, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			menuClick(t, ttDirect, "DirectTrigger")
+			ttDirect.Advance(time.Second)
+			directBox, ok := ttDirect.Find(directLabel)
+			if !ok {
+				t.Fatalf("missing direct StyleMenuItem text %q", directLabel)
+			}
+			imgDirect := ttDirect.Image()
+			directPeak := 1.0
+			for y := int(directBox.Y); y < int(directBox.Y+directBox.H); y++ {
+				for x := int(directBox.X); x < int(directBox.X+directBox.W); x++ {
+					px := imgDirect.RGBAAt(x, y)
+					directPeak = max(directPeak, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+				}
+			}
+			if directPeak < theme.ContrastNonText-.1 {
+				t.Errorf("%s direct StyleMenuItem disabled text contrast %.2f < %.2f", mode, directPeak, theme.ContrastNonText)
 			}
 		})
 	}

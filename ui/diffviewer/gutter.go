@@ -72,13 +72,13 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			newX = r.X + leftW + 1
 			newW = max(float32(0), r.W-leftW-1)
 		}
+		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
 		if needEmptyOldFiller && !unified && s.Old.Len() == 0 && s.New.Len() > 0 {
-			paintEmptyOldSideFiller(p, r, s, hunks, gutterW, oldW, scrollY, bg, fg)
+			paintEmptyOldSideFiller(p, r, s, hunks, gutterW, oldW, lh, scrollY, bg, fg)
 		}
 		if !needGutter || s.NoBackground || s.NoLineNumbers || !(gutterW > 0) {
 			return
 		}
-		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
 		visBottom := scrollY + float64(r.H)
 		sel, hasSel := s.SelectedLines()
 		isSelected := func(side editor.DiffSide, line int) bool {
@@ -243,8 +243,9 @@ func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font ui.Font, 
 // paintEmptyOldSideFiller corrects the 1-line downward shift of hatched filler
 // stripes on the empty left pane of a split added-file diff when the native
 // layout places the filler block below line 0 instead of aligning it with the
-// added hunk on the right pane.
-func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, s *editor.DiffState, hunks []editor.DiffHunk, gutterW, oldW float32, scrollY float64, bg, fg ui.Color) {
+// added hunk on the right pane. Clearing stops at the end of the native filler
+// block so any old-side line-0 annotations rendered beneath it remain intact.
+func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, s *editor.DiffState, hunks []editor.DiffHunk, gutterW, oldW, lh float32, scrollY float64, bg, fg ui.Color) {
 	bandTop, bandBottom := math.Inf(1), math.Inf(-1)
 	for _, h := range hunks {
 		if h.NewEnd > h.NewStart {
@@ -265,8 +266,13 @@ func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, s *editor.DiffState, hunk
 	if textW <= 0 {
 		return
 	}
-	clearY0 := max(float32(0), float32(-scrollY))
-	clearY1 := min(r.H, float32(oldBottom-scrollY))
+	// Limit clearing strictly to the shifted native filler extent (line 0 +
+	// fillerH) so any old-side DiffAnnotation placed after the filler block is
+	// never covered.
+	fillerH := bandBottom - bandTop
+	clearEnd := min(oldBottom, bandTop+float64(lh)+fillerH)
+	clearY0 := max(float32(0), float32(bandTop-scrollY))
+	clearY1 := min(r.H, float32(clearEnd-scrollY))
 	if clearY1 > clearY0 {
 		p.Fill(ui.Rect{X: textX, Y: r.Y + clearY0, W: textW, H: clearY1 - clearY0}, bg, 0)
 	}

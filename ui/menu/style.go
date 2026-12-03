@@ -2,6 +2,7 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -102,17 +103,21 @@ func StyleMenuItem(c *ui.Context, item ui.Element) ui.Element {
 	return item
 }
 
+func menuDisabledInks(tok theme.Tokens, backdrop ui.Color) (text, icon ui.Color) {
+	if tok.Surface.Overlay.A < 255 {
+		backdrop = theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
+	}
+	text = paintutil.FitInk(tok.Disabled.Text, backdrop, theme.ContrastNonText, tok.Text.Muted)
+	icon = paintutil.FitInk(tok.Disabled.Icon, backdrop, theme.ContrastNonText, tok.Text.Muted)
+	return text, icon
+}
+
 func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bool) (fill, cutout ui.Color) {
 	radius := c.Theme().Radius
 	item.Padding(8, 10).Radius(radius).MinWidth(0)
 	disabled := item.IsDisabled()
 	highlighted := item.Highlighted() && !disabled
 	pressed := item.Pressed() && !disabled
-	if disabled {
-		item.DimDisabled(false).TextColor(tok.Disabled.Text)
-	} else {
-		item.TextColor(tok.Text.Primary)
-	}
 	if tok.Mode == theme.AppearanceBlack {
 		item.Background(tok.Surface.Canvas)
 		if pressed || highlighted {
@@ -122,17 +127,26 @@ func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bo
 			}
 			item.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
 		}
-		return tok.Surface.Canvas, tok.Surface.Canvas
+		fill, cutout = tok.Surface.Canvas, tok.Surface.Canvas
+	} else {
+		fill = tok.InteractiveSurface(selected, highlighted, pressed)
+		item.Background(fill)
+		if !selected {
+			item.Border(0, ui.Transparent)
+		}
+		if selected || highlighted || pressed {
+			cutout = theme.Composite(fill, tok.Surface.Overlay)
+		} else {
+			cutout = tok.Surface.Overlay
+		}
 	}
-	fill = tok.InteractiveSurface(selected, highlighted, pressed)
-	item.Background(fill)
-	if !selected {
-		item.Border(0, ui.Transparent)
+	if disabled {
+		disabledText, _ := menuDisabledInks(tok, cutout)
+		item.DimDisabled(false).TextColor(disabledText)
+	} else {
+		item.TextColor(tok.Text.Primary)
 	}
-	if selected || highlighted || pressed {
-		return fill, theme.Composite(fill, tok.Surface.Overlay)
-	}
-	return fill, tok.Surface.Overlay
+	return fill, cutout
 }
 
 func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {

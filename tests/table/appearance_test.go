@@ -233,3 +233,140 @@ func TestTableSubtleSelectionPreservesInlineTagAndCheckboxColors(t *testing.T) {
 		})
 	}
 }
+
+func TestTableSubtleSelectionPreservesResizeGripAccent(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, subtle := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/subtle=%t", mode, subtle), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				var sel ui.Selection[string]
+				sel.Add("row-0")
+				list := ui.ListState{
+					Selection: &sel,
+					Key:       func(i int) any { return fmt.Sprintf("row-%d", i) },
+					Label:     func(i int) string { return fmt.Sprintf("Row %d", i) },
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, app)
+					ui.Column(c).Fill().Padding(16).Children(func() {
+						table.Table(c, &list, []ui.TableColumn{
+							{ID: "name", Title: "Name", Width: 180},
+							{ID: "owner", Title: "Owner", Width: 160},
+						}, 2, func(row, col int) {
+							ui.Text(c, fmt.Sprintf("r%dc%d", row, col)).Height(28)
+						}, table.Options{Label: "Projects", ReduceMotion: true, SubtleSelection: subtle}).Height(180)
+					})
+				}, 440, 240)
+				tt.Move(2, 2)
+				tt.Frame()
+
+				header, ok := tt.AccessByRole(ui.RoleColumnHeader, "Name")
+				if !ok {
+					t.Fatal("missing Name column header")
+				}
+				gripX := header.Bounds.X + header.Bounds.W - 2
+				gripY := header.Bounds.Y + header.Bounds.H/2
+				wantAccent := tableRGBA(app.Theme.Accent)
+				hasAccentGrip := func() bool {
+					img := tt.Image()
+					pxX := int(header.Bounds.X + header.Bounds.W - 1)
+					for dx := -1; dx <= 0; dx++ {
+						if tablePixelWithinRounding(img.RGBAAt(pxX+dx, int(gripY)), wantAccent) {
+							return true
+						}
+					}
+					return false
+				}
+
+				// Hover over the column resize grip must highlight with the original Accent.
+				tt.Move(gripX, gripY)
+				tt.Frame()
+				if !hasAccentGrip() {
+					t.Fatalf("resize grip hover did not paint original Accent %v (subtle=%t)", wantAccent, subtle)
+				}
+
+				// Pressing and dragging the resize grip must keep the original Accent visible.
+				tt.Press(gripX, gripY)
+				tt.Move(gripX+20, gripY)
+				tt.Frame()
+				headerAfter, ok := tt.AccessByRole(ui.RoleColumnHeader, "Name")
+				if !ok {
+					t.Fatal("missing Name column header during drag")
+				}
+				img := tt.Image()
+				pxX := int(headerAfter.Bounds.X + headerAfter.Bounds.W - 1)
+				pressedAccent := false
+				for dx := -1; dx <= 0; dx++ {
+					if tablePixelWithinRounding(img.RGBAAt(pxX+dx, int(gripY)), wantAccent) {
+						pressedAccent = true
+						break
+					}
+				}
+				tt.Release(gripX+20, gripY)
+				if !pressedAccent {
+					t.Fatalf("resize grip drag did not paint original Accent %v (subtle=%t)", wantAccent, subtle)
+				}
+			})
+		}
+	}
+}
+
+func TestTableSubtleSelectionReusesStableAppearanceSlotAcrossFrames(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := app.Tokens()
+	var sel ui.Selection[string]
+	sel.Add("r0")
+	list := ui.ListState{
+		Selection: &sel,
+		Key:       func(i int) any { return fmt.Sprintf("r%d", i) },
+		Label:     func(i int) string { return fmt.Sprintf("Row %d", i) },
+	}
+	var seenCellThemes []*ui.Theme
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			table.Table(c, &list, []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 200},
+			}, 1, func(row, col int) {
+				seenCellThemes = append(seenCellThemes, c.Theme())
+				ui.Text(c, "Alpha").Height(28)
+			}, table.Options{Label: "Records", ReduceMotion: true, SubtleSelection: true}).Height(140)
+		})
+	}, 320, 200)
+	// Warm up before measuring repeated frames on the same root.
+	for range 10 {
+		tt.Frame()
+	}
+	seenCellThemes = seenCellThemes[:0]
+	// Run 120 frames; if SubtleSelection allocated a fresh *ui.Theme each frame,
+	// appearanceScope.overflow would grow linearly with every build pass.
+	allocs := testing.AllocsPerRun(120, func() {
+		tt.Frame()
+	})
+	if len(seenCellThemes) == 0 {
+		t.Fatal("table cell builder did not run across repeated frames")
+	}
+	for i, th := range seenCellThemes {
+		if th != app.Theme {
+			t.Fatalf("frame %d cell theme pointer %p != adopted %p", i, th, app.Theme)
+		}
+	}
+	// Verify subtle selection fill remains accurate after >120 frames on the same root.
+	row, ok := tt.AccessByRole(ui.RoleRow, "Row 0")
+	if !ok {
+		t.Fatal("missing selected row after 120 frames")
+	}
+	wantRow := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+	gotRow := tt.Image().RGBAAt(int(row.Bounds.X+row.Bounds.W-6), int(row.Bounds.Y+row.Bounds.H/2))
+	if !tablePixelWithinRounding(gotRow, tableRGBA(wantRow)) {
+		t.Fatalf("selected row fill after 120 frames = %v, want %v", gotRow, wantRow)
+	}
+	// Measure a second batch of 120 frames: allocations per frame must not grow
+	// relative to the first batch (which would happen if overflow grew linearly).
+	allocsLater := testing.AllocsPerRun(120, func() {
+		tt.Frame()
+	})
+	if allocsLater > allocs+25 {
+		t.Fatalf("allocations per frame grew across repeated builds: first=%.1f later=%.1f", allocs, allocsLater)
+	}
+}

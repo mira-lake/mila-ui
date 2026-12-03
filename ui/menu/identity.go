@@ -74,7 +74,7 @@ func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []
 			for _, action := range actions {
 				c.Key(action.ID)
 				item := parts.Item().Label(action.Label).Disabled(action.Disabled || invoke == nil)
-				styleMenuItem(c, item, *tok, false)
+				_, cutout := styleMenuItem(c, item, *tok, false)
 				item.Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
 					Border(1, tok.Border.Control).FontSize(tok.Typography.Caption).FontWeight(500)
 				item.Children(func() {
@@ -82,7 +82,7 @@ func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []
 						highlighted := item.Highlighted() && !item.IsDisabled()
 						ink := tok.Text.Muted
 						if item.IsDisabled() {
-							ink = tok.Disabled.Icon
+							_, ink = menuDisabledInks(*tok, cutout)
 						} else if highlighted {
 							ink = tok.Text.Primary
 						}

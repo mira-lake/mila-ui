@@ -31,6 +31,16 @@ type Options struct {
 	HideSortColumnSurface bool
 }
 
+type subtleTableScope struct {
+	subtleTheme ui.Theme
+	subtleApp   theme.Appearance
+	fallbackApp theme.Appearance
+}
+
+type tableResizeGripState struct {
+	pressed bool
+}
+
 // Table styles a native virtualized MyGo table and enables shared row motion
 // where the explicit enhanced SDK is available. Sort/SortBy report the desired
 // order; the host supplies rows in that order. All native column resizing,
@@ -50,29 +60,54 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 
 	origTheme := c.Theme()
 	origApp := theme.AppearanceOf(c)
-	if subtleOfficial && origApp == nil && origTheme != nil {
-		origApp = &theme.Appearance{
-			Options: theme.AppearanceOptions{
-				Mode:         tok.Mode,
-				LightPreset:  tok.Preset,
-				DarkPreset:   tok.Preset,
-				HighContrast: tok.HighContrast,
-			},
-			Theme: origTheme,
-		}
-	}
 	sanitized := tablecolumns.Sanitize(state, columns)
-	if state != nil && (o.HeaderCell != nil || (subtleOfficial && state.HeaderCell != nil)) {
+
+	var scope *subtleTableScope
+	var shell ui.Element
+	if subtleOfficial && origTheme != nil {
+		// Retain stable Theme/Appearance pointers in ui.Local so theme.WithAppearance
+		// reuses one appearance slot across frames instead of growing overflow.
+		shell = ui.Box(c).FillWidth().MinWidth(0)
+		scope = ui.Local(shell, "mila-table-subtle-scope", func() subtleTableScope { return subtleTableScope{} })
+		if origApp == nil {
+			scope.fallbackApp = theme.Appearance{
+				Options: theme.AppearanceOptions{
+					Mode:         tok.Mode,
+					LightPreset:  tok.Preset,
+					DarkPreset:   tok.Preset,
+					HighContrast: tok.HighContrast,
+				},
+				Theme: origTheme,
+			}
+			origApp = &scope.fallbackApp
+		}
+		scope.subtleTheme = *origTheme
+		selFill := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+		scope.subtleTheme.Accent = selFill
+		scope.subtleTheme.InactiveAccent = selFill
+		scope.subtleTheme.AccentText = tok.Selection.Text
+		scope.subtleApp = *origApp
+		scope.subtleApp.Theme = &scope.subtleTheme
+	}
+
+	if state != nil && (o.HeaderCell != nil || (subtleOfficial && scope != nil)) {
 		previous := state.HeaderCell
 		activeHeader := o.HeaderCell
 		if activeHeader == nil {
 			activeHeader = previous
 		}
-		if subtleOfficial && origApp != nil {
+		if subtleOfficial && scope != nil {
+			grip := origTheme.Space(2)
+			gripAccent := origTheme.Accent
 			state.HeaderCell = func(el ui.Element, col int) {
-				theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().AlignItems(ui.Center).Children(func() {
-					activeHeader(el, col)
-				})
+				if activeHeader != nil {
+					theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().AlignItems(ui.Center).Children(func() {
+						activeHeader(el, col)
+					})
+				}
+				if tableColumnHasResizeGrip(state, sanitized, col) {
+					preserveResizeGripAccent(c, el, grip, gripAccent)
+				}
 			}
 		} else {
 			state.HeaderCell = activeHeader
@@ -111,16 +146,11 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 	}
 
 	var tbl ui.Element
-	if subtleOfficial && origApp != nil && origTheme != nil {
-		subtleTheme := *origTheme
-		selFill := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
-		subtleTheme.Accent = selFill
-		subtleTheme.InactiveAccent = selFill
-		subtleTheme.AccentText = tok.Selection.Text
-		subtleApp := *origApp
-		subtleApp.Theme = &subtleTheme
-		theme.WithAppearance(c, &subtleApp, nil).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-			tbl = ui.Table(c, state, sanitized, max(count, 0), wrappedCell)
+	if subtleOfficial && scope != nil {
+		shell.Children(func() {
+			theme.WithAppearance(c, &scope.subtleApp, nil).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+				tbl = ui.Table(c, state, sanitized, max(count, 0), wrappedCell)
+			})
 		})
 	} else {
 		tbl = ui.Table(c, state, sanitized, max(count, 0), wrappedCell)
@@ -130,6 +160,93 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 		EmptyState(c, table, o.EmptyMessage)
 	}
 	return table
+}
+
+func tableColumnID(col *ui.TableColumn) string {
+	if col.ID != "" {
+		return col.ID
+	}
+	return col.Title
+}
+
+func tableColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col int) bool {
+	if col < 0 || col >= len(columns) || columns[col].Fixed {
+		return false
+	}
+	c := &columns[col]
+	if c.Width > 0 {
+		return true
+	}
+	if state != nil && state.Columns.Widths != nil {
+		if w, ok := state.Columns.Widths[tableColumnID(c)]; ok && w > 0 {
+			return true
+		}
+	}
+	// Match MyGo's native tableHeader: the last displayed flex column has no resize grip.
+	lastCol := len(columns) - 1
+	if state != nil && len(state.Columns.Order) > 0 {
+		seen := make(map[int]bool, len(columns))
+		last := -1
+		for _, id := range state.Columns.Order {
+			for i := range columns {
+				if !seen[i] && tableColumnID(&columns[i]) == id {
+					seen[i] = true
+					last = i
+					break
+				}
+			}
+		}
+		for i := range columns {
+			if !seen[i] {
+				last = i
+			}
+		}
+		if last >= 0 {
+			lastCol = last
+		}
+	}
+	return col != lastCol
+}
+
+// preserveResizeGripAccent repaints the column header's native resize grip with
+// the original Accent color when hovered or pressed while SubtleSelection uses a
+// quiet selection Accent on the table scope.
+func preserveResizeGripAccent(c *ui.Context, el ui.Element, grip float32, accent ui.Color) {
+	rtl := c.Direction() == ui.RightToLeft
+	gripState := ui.Local(el, "mila-table-grip-state", func() tableResizeGripState { return tableResizeGripState{} })
+	if !el.InView() || c.WindowHidden() || el.IsDisabled() {
+		gripState.pressed = false
+	}
+	w := el.LayoutBounds().W
+	inGrip := func(x float32) bool {
+		if !(w > 0) {
+			return false
+		}
+		if rtl {
+			return x >= 0 && x <= grip
+		}
+		return x >= w-grip && x <= w
+	}
+	el.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 && inGrip(ev.X) {
+				gripState.pressed = true
+			}
+		case ui.InputPointerUp:
+			gripState.pressed = false
+		}
+	})
+	px, _, over := el.PointerPosition()
+	if (over && inGrip(px)) || gripState.pressed {
+		el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			x := r.X + r.W - 1
+			if rtl {
+				x = r.X
+			}
+			p.Fill(ui.Rect{X: x, Y: r.Y + r.H/4, W: 1, H: r.H / 2}, accent, 0)
+		})
+	}
 }
 
 // ApplySelectionStyle configures the shared Table and TreeTable row appearance

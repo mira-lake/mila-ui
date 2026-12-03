@@ -97,7 +97,10 @@ func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
 				continue
 			}
 			val := 5.0
-			if day == 3 && hour == 12 {
+			if day == 0 && hour == 10 {
+				// Known zero-value cell used as an unslashed control beside missing cells.
+				val = 0
+			} else if day == 3 && hour == 12 {
 				val = 100.0
 			}
 			hours = append(hours, terrain.TerrainHour{
@@ -131,26 +134,81 @@ func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
 		t.Fatal("missing terrain stage")
 	}
 	img := tt.Image()
-	wantSlash := tok.Border.Strong
-	slashPixels := 0
-	floor := tok.Surface.Subtle
-	lowValueDistinct := 0
-	for y := int(stage.Bounds.Y) + 12; y < int(stage.Bounds.Y+stage.Bounds.H)-12; y++ {
-		for x := int(stage.Bounds.X) + 12; x < int(stage.Bounds.X+stage.Bounds.W)-12; x++ {
-			px := img.RGBAAt(x, y)
-			if absDiff(px.R, wantSlash.R) <= 4 && absDiff(px.G, wantSlash.G) <= 4 && absDiff(px.B, wantSlash.B) <= 4 {
-				slashPixels++
+	b := stage.Bounds
+	fit := min((b.W-72)/24, (b.H-54)/7)
+	cellCenter := func(day, hour int) (float32, float32) {
+		return b.X + b.W/2 + (float32(hour)-11.5)*fit, b.Y + b.H/2 + (float32(day)-3)*fit
+	}
+
+	// 1. Sample a known missing cell (day=0, hour=2) inside its own interior only,
+	// completely disjoint from axis labels and populated low-value cells, and compare
+	// against the known zero-value unslashed control cell (day=0, hour=10).
+	baseLum := theme.RelativeLuminance(tok.Border.Base)
+	countDarkerThanBase := func(day, hour int) (int, float64) {
+		cx, cy := cellCenter(day, hour)
+		half := fit * 0.40
+		count := 0
+		minLum := 1.0
+		for y := int(cy - half); y <= int(cy+half); y++ {
+			for x := int(cx - half); x <= int(cx+half); x++ {
+				px := img.RGBAAt(x, y)
+				lum := theme.RelativeLuminance(ui.RGB(px.R, px.G, px.B))
+				if lum < minLum {
+					minLum = lum
+				}
+				if lum < baseLum-0.08 {
+					count++
+				}
 			}
-			if px.R < floor.R-12 && px.G < floor.G-12 && px.B < floor.B-12 {
-				lowValueDistinct++
+		}
+		return count, minLum
+	}
+	ctrlDark, _ := countDarkerThanBase(0, 10)
+	if ctrlDark != 0 {
+		t.Fatalf("known zero-value control cell (0,10) unexpectedly had %d dark slash pixels", ctrlDark)
+	}
+	slashPixels, slashMinLum := countDarkerThanBase(0, 2)
+	if slashPixels < 8 || slashMinLum > baseLum-0.18 {
+		t.Fatalf("missing cell (0,2) diagonal slash too faint: count=%d minLum=%.3f (baseLum=%.3f)", slashPixels, slashMinLum, baseLum)
+	}
+
+	// 2. Sample the pure interior of a known low-value, non-missing cell (day=5, hour=18,
+	// value=5/100=0.05), far from both axis labels and missing cells, and assert it
+	// matches the deepened light-mode fill rather than the pale floor or old 0.16 ramp.
+	lx, ly := cellCenter(5, 18)
+	gotLow := img.RGBAAt(int(lx), int(ly))
+	wantLow := tok.Surface.Subtle.Mix(tok.Status.Neutral.Mark, .24+0.05*.76)
+	oldLow := tok.Surface.Subtle.Mix(tok.Status.Neutral.Mark, .16+0.05*.84)
+	if absDiff(gotLow.R, wantLow.R) > 3 || absDiff(gotLow.G, wantLow.G) > 3 || absDiff(gotLow.B, wantLow.B) > 3 {
+		t.Fatalf("low-value cell (5,18) center pixel = %v, want %v (floor=%v, old=%v)", gotLow, wantLow, tok.Surface.Subtle, oldLow)
+	}
+	if theme.RelativeLuminance(ui.RGB(gotLow.R, gotLow.G, gotLow.B)) >= theme.RelativeLuminance(oldLow) {
+		t.Fatalf("low-value cell (5,18) pixel %v was not deepened beyond pre-fix ramp %v", gotLow, oldLow)
+	}
+
+	// 3. In perspective view, verify shaded side facets of low-value columns darken
+	// below the top face (toward Border.Strong) instead of washing lighter toward floor.
+	s.TopView = false
+	tt.Frame()
+	perspImg := tt.Image()
+	topLum := theme.RelativeLuminance(wantLow)
+	darkerFacetPixels := 0
+	// Restrict scan to the lower-left low-value column cluster away from peak (day=3, hour=12) and axis labels.
+	for y := int(b.Y + b.H*0.52); y < int(b.Y+b.H*0.78); y++ {
+		for x := int(b.X + b.W*0.30); x < int(b.X+b.W*0.44); x++ {
+			px := perspImg.RGBAAt(x, y)
+			c := ui.RGB(px.R, px.G, px.B)
+			if c == tok.Surface.Canvas || c == tok.Surface.Subtle {
+				continue
+			}
+			lum := theme.RelativeLuminance(c)
+			if lum < topLum-0.01 && lum > theme.RelativeLuminance(tok.Status.Neutral.Mark)+0.05 {
+				darkerFacetPixels++
 			}
 		}
 	}
-	if slashPixels < 15 {
-		t.Fatalf("light terrain missing-data diagonal slashes too faint: found %d pixels near Border.Strong (%v)", slashPixels, wantSlash)
-	}
-	if lowValueDistinct < 200 {
-		t.Fatalf("light terrain low-value tiles lack separation from floor (%v): %d distinct pixels", floor, lowValueDistinct)
+	if darkerFacetPixels < 20 {
+		t.Fatalf("light perspective view lacks darkened low-value side facets below top luminance %.3f: got %d pixels", topLum, darkerFacetPixels)
 	}
 }
 
