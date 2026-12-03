@@ -33,11 +33,17 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if !tt.HasText("chore/sandbox") {
 		t.Fatal("empty 0-session worktree chore/sandbox missing")
 	}
-	// Toggling ShowWorktreeNodes off hides worktree node badges and updates generated source.
+	// Debug lab controls sit above quick display toggles under the Debug & Controls heading.
+	debugHeading, okDbg := tt.Find(navWorkbenchCopy("zh-Hans", "DebugControlsTitle"))
+	labBtn, okLab := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActNewWorktreeSession"))
 	nodeSw, ok := tt.AccessByRole(ui.RoleSwitch, navWorkbenchCopy("zh-Hans", "ShowWorktreeNodesToggle"))
-	if !ok {
-		t.Fatal("missing ShowWorktreeNodesToggle switch")
+	if !okDbg || !okLab || !ok {
+		t.Fatalf("missing workbench control layout elements: debugHeading=%v labBtn=%v nodeSw=%v", okDbg, okLab, ok)
 	}
+	if !(debugHeading.Y < labBtn.Bounds.Y && labBtn.Bounds.Y < nodeSw.Bounds.Y) {
+		t.Fatalf("workbench control order wrong: headingY=%.1f labBtnY=%.1f nodeSwY=%.1f", debugHeading.Y, labBtn.Bounds.Y, nodeSw.Bounds.Y)
+	}
+	// Toggling ShowWorktreeNodes off hides worktree node badges and updates generated source.
 	tt.ClickAt(nodeSw.Bounds.X+nodeSw.Bounds.W/2, nodeSw.Bounds.Y+nodeSw.Bounds.H/2)
 	tt.Frame()
 	if s.NavWorkbench.Form.ShowWorktreeNodes {

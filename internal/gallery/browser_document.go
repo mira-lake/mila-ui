@@ -20,6 +20,7 @@ type documentStage struct {
 	ID              string
 	Title           string
 	Preview         func(*ui.Context, float32) // mandatory visual stage; receives available content width
+	SettingsTitle   string                     // optional custom controls heading; defaults to documentExample01
 	Settings        func(*ui.Context)          // optional interactive controls below stage
 	Feedback        func(*ui.Context)          // optional live status/receipt below settings
 	Inset           float32                    // optional custom inset matching existing documentExampleOptions.Inset
@@ -1202,7 +1203,7 @@ func (s *State) renderDocumentStage(c *ui.Context, st documentStage, width float
 				s.originalSizeAction(c, st.OriginalSizeKey)
 			}
 			st.Preview(c, width)
-			s.renderStageControls(c, st.Settings, st.Feedback)
+			s.renderStageControls(c, st.SettingsTitle, st.Settings, st.Feedback)
 		})
 		return
 	}
@@ -1233,16 +1234,19 @@ func (s *State) renderDocumentStage(c *ui.Context, st documentStage, width float
 		stageBox.Children(func() {
 			ui.Column(c.Key("preview-body")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() { st.Preview(c, width) })
 		})
-		s.renderStageControls(c, st.Settings, st.Feedback)
+		s.renderStageControls(c, st.SettingsTitle, st.Settings, st.Feedback)
 	})
 }
 
-func (s *State) renderStageControls(c *ui.Context, settingsFn, feedbackFn func(*ui.Context)) {
+func (s *State) renderStageControls(c *ui.Context, settingsTitle string, settingsFn, feedbackFn func(*ui.Context)) {
 	tok := theme.TokensOf(c)
 	if settingsFn != nil {
 		c.Key("settings")
+		if settingsTitle == "" {
+			settingsTitle = galleryText(c.Locale(), "documentExample01")
+		}
 		ui.Column(c).FillWidth().Padding(16, 0, 0, 0).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+			ui.Text(c, settingsTitle).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 			settingsFn(c)
 		})
 	}

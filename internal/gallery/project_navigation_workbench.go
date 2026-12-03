@@ -453,6 +453,7 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 					ui.Text(c, navWorkbenchCopy(locale, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 				})
 			},
+			SettingsTitle: navWorkbenchCopy(s.locale, "DebugControlsTitle"),
 			Settings: func(c *ui.Context) {
 				renderNavWorkbenchSideControls(c, d, openFullSettings)
 			},
@@ -464,101 +465,10 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 
 func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFullSettings func()) {
 	locale := c.Locale()
+	tok := theme.TokensOf(c)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "ShowWorktreesToggle")
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-			c.Key("wb-show-worktrees")
-			toggle.Switch(c, &d.ShowWorktrees, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
-		})
-		ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "ShowWorktreeNodesToggle")
-			textColor := c.Theme().Text
-			if !d.ShowWorktrees {
-				textColor = theme.TokensFor(c.Theme()).Disabled.Text
-			}
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
-			c.Key("wb-show-worktree-nodes")
-			toggle.Switch(c, &d.ShowWorktreeNodes, toggle.SwitchOptions{
-				Label:        label,
-				Disabled:     !d.ShowWorktrees,
-				ReduceMotion: d.Reduced,
-			})
-		})
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "ShowWorkerBadgesToggle")
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-			c.Key("wb-show-worker-badges")
-			toggle.Switch(c, &d.ShowWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
-		})
-		settings.TintRow(c.Key("wb-badge-tint"), &d.BadgeTintEdit, &d.BadgeTint, settings.TintRowOptions{
-			Title: navWorkbenchCopy(locale, "BadgeTintLabel"),
-		})
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-			c.Key("wb-show-runtime-tag")
-			toggle.Switch(c, &d.ShowRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
-		})
-		ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "AlwaysShowRuntimeToggle")
-			textColor := c.Theme().Text
-			if !d.ShowRuntimeTag {
-				textColor = theme.TokensFor(c.Theme()).Disabled.Text
-			}
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
-			c.Key("wb-always-runtime-tag")
-			toggle.Switch(c, &d.AlwaysShowRuntimeTag, toggle.SwitchOptions{
-				Label:        label,
-				Disabled:     !d.ShowRuntimeTag,
-				ReduceMotion: d.Reduced,
-			})
-		})
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "DotSemanticsLabel")
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-			ui.Box(c).Width(188).Shrink(0).Children(func() {
-				c.Key("wb-dot-sem")
-				segmented.Segmented(c, &d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
-					Label: label, Size: button.Small, Block: true,
-				})
-			})
-		})
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "DotSaturationLabel")
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-			ui.Box(c).Width(220).Shrink(0).Children(func() {
-				c.Key("wb-dot-sat")
-				segmented.Segmented(c, &d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
-					Label: label, Size: button.Small, Block: true,
-				})
-			})
-		})
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "JumpEnabledToggle")
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-			c.Key("wb-jump-enabled")
-			toggle.Switch(c, &d.JumpEnabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
-		})
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			label := navWorkbenchCopy(locale, "WorktreePeekEnabledToggle")
-			textColor := c.Theme().Text
-			if !d.ShowWorktrees {
-				textColor = theme.TokensFor(c.Theme()).Disabled.Text
-			}
-			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
-			c.Key("wb-wt-peek-enabled")
-			toggle.Switch(c, &d.WorktreePeekEnabled, toggle.SwitchOptions{
-				Label:        label,
-				Disabled:     !d.ShowWorktrees,
-				ReduceMotion: d.Reduced,
-			})
-		})
-		c.Key("wb-reduced")
-		checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
-
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-			ui.Text(c, navWorkbenchCopy(locale, "LabTitle")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
+			ui.Text(c, navWorkbenchCopy(locale, "LabTitle")).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
 				c.Key("lab-sim-jump")
 				jumpVariant := button.Neutral
@@ -629,15 +539,111 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 			})
 		})
 
-		if openFullSettings != nil {
-			ui.Row(c).FillWidth().Justify(ui.Start).Children(func() {
-				c.Key("lab-open-settings-overview")
-				button.Button(c, navWorkbenchCopy(locale, "OpenFullSettings"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
-					Icon:  icons.SlidersHorizontal(),
-				}).OnClick(openFullSettings)
+		ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceControl, 0, 0, 0).Gap(theme.SpaceControl).
+			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				ui.Text(c, navWorkbenchCopy(locale, "QuickTogglesTitle")).
+					FontSize(tok.Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
+				if openFullSettings != nil {
+					c.Key("lab-open-settings-overview")
+					button.Button(c, navWorkbenchCopy(locale, "OpenFullSettings"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
+						Icon:  icons.SlidersHorizontal(),
+					}).OnClick(openFullSettings)
+				}
 			})
-		}
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "ShowWorktreesToggle")
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+				c.Key("wb-show-worktrees")
+				toggle.Switch(c, &d.ShowWorktrees, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+			})
+			ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "ShowWorktreeNodesToggle")
+				textColor := c.Theme().Text
+				if !d.ShowWorktrees {
+					textColor = theme.TokensFor(c.Theme()).Disabled.Text
+				}
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
+				c.Key("wb-show-worktree-nodes")
+				toggle.Switch(c, &d.ShowWorktreeNodes, toggle.SwitchOptions{
+					Label:        label,
+					Disabled:     !d.ShowWorktrees,
+					ReduceMotion: d.Reduced,
+				})
+			})
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "ShowWorkerBadgesToggle")
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+				c.Key("wb-show-worker-badges")
+				toggle.Switch(c, &d.ShowWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+			})
+			settings.TintRow(c.Key("wb-badge-tint"), &d.BadgeTintEdit, &d.BadgeTint, settings.TintRowOptions{
+				Title: navWorkbenchCopy(locale, "BadgeTintLabel"),
+			})
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+				c.Key("wb-show-runtime-tag")
+				toggle.Switch(c, &d.ShowRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+			})
+			ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "AlwaysShowRuntimeToggle")
+				textColor := c.Theme().Text
+				if !d.ShowRuntimeTag {
+					textColor = theme.TokensFor(c.Theme()).Disabled.Text
+				}
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
+				c.Key("wb-always-runtime-tag")
+				toggle.Switch(c, &d.AlwaysShowRuntimeTag, toggle.SwitchOptions{
+					Label:        label,
+					Disabled:     !d.ShowRuntimeTag,
+					ReduceMotion: d.Reduced,
+				})
+			})
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "DotSemanticsLabel")
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+				ui.Box(c).Width(188).Shrink(0).Children(func() {
+					c.Key("wb-dot-sem")
+					segmented.Segmented(c, &d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
+						Label: label, Size: button.Small, Block: true,
+					})
+				})
+			})
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "DotSaturationLabel")
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+				ui.Box(c).Width(220).Shrink(0).Children(func() {
+					c.Key("wb-dot-sat")
+					segmented.Segmented(c, &d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
+						Label: label, Size: button.Small, Block: true,
+					})
+				})
+			})
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "JumpEnabledToggle")
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
+				c.Key("wb-jump-enabled")
+				toggle.Switch(c, &d.JumpEnabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+			})
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+				label := navWorkbenchCopy(locale, "WorktreePeekEnabledToggle")
+				textColor := c.Theme().Text
+				if !d.ShowWorktrees {
+					textColor = theme.TokensFor(c.Theme()).Disabled.Text
+				}
+				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
+				c.Key("wb-wt-peek-enabled")
+				toggle.Switch(c, &d.WorktreePeekEnabled, toggle.SwitchOptions{
+					Label:        label,
+					Disabled:     !d.ShowWorktrees,
+					ReduceMotion: d.Reduced,
+				})
+			})
+			c.Key("wb-reduced")
+			checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
+		})
 	})
 }
 
