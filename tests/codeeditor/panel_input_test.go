@@ -31,6 +31,10 @@ func TestFindPanelWhitespace(t *testing.T) {
 	query := bounds(ui.RoleTextField, "Find text")
 	replace := bounds(ui.RoleTextField, "Replacement text")
 	action := bounds(ui.RoleButton, "Replace all")
+	outsideX := panel.X - 20
+	if outsideX < 10 {
+		outsideX = panel.X + panel.W + 20
+	}
 	for _, point := range []struct {
 		name string
 		x, y float32
@@ -39,7 +43,7 @@ func TestFindPanelWhitespace(t *testing.T) {
 		{"row gap", query.X + query.W/2, query.Y + query.H + 2},
 		{"action row", replace.X + replace.W - 8, action.Y + action.H/2},
 	} {
-		tt.ClickAt(panel.X+panel.W+20, point.y)
+		tt.ClickAt(outsideX, point.y)
 		tt.Key(0, ui.KeyHome)
 		before := state.Selection()
 		tt.ClickAt(point.x, point.y)
@@ -54,7 +58,7 @@ func TestFindPanelWhitespace(t *testing.T) {
 	if n, _ := state.FindMatches(); n != 16 {
 		t.Fatalf("query after Tab found %d matches", n)
 	}
-	tt.ClickAt(panel.X+panel.W+20, replace.Y+replace.H/2)
+	tt.ClickAt(outsideX, replace.Y+replace.H/2)
 	tt.Type("outside")
 	if !strings.Contains(state.Buffer.String(), "outside") {
 		t.Fatal("click beside the open panel did not allow editing")

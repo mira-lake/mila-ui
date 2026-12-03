@@ -100,13 +100,15 @@ func drawParticleOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, accen
 	if animation.Moving || animation.Glow > 0 {
 		motion.RequestFrame(p, pace)
 	}
-	// Leave room after the 38% projection radius for dots scaled by up to 1.35.
+	// Leave room after the 38% projection radius for dots scaled by depth and beam.
 	maxDotFraction := .085
-	if figure == particleCircle {
-		// Ring points use a narrower depth range than sphere points.
-		maxDotFraction = .1
-	}
 	dot := min(max(.65, float64(size)/150), maxDotFraction*float64(size))
+	if figure == particleCircle {
+		// Ring particles use a wider multi-scale size hierarchy across bands;
+		// cap the base radius so outer-band highlights stay inside the bounds.
+		maxDotFraction = .052
+		dot = min(max(.68, float64(size)/120), maxDotFraction*float64(size))
+	}
 	set := 1
 	if size < 72 {
 		set = 0
@@ -142,11 +144,27 @@ func drawParticleOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, accen
 	}
 	for i, point := range points {
 		var x, y, z, beam float64
+		pointRadius := float32(0)
 		if figure == particleCircle {
+			// Distribute particles across three concentric orbital bands with
+			// golden-angle phase offsets so the ring reads as a dimensional
+			// particle band while keeping an evenly circular outer silhouette.
+			ringR, bandScale := 1.0, 0.96
+			switch i % 3 {
+			case 1:
+				ringR, bandScale = 0.915, 1.38
+			case 2:
+				ringR, bandScale = 0.835, 0.74
+			}
 			orbit := point.orbit + angle
-			y, x = math.Sincos(orbit)
-			z = y * .4
-			beam = math.Pow(max(0, math.Cos(point.orbit-angle*1.8)), 8)
+			sinO, cosO := math.Sincos(orbit)
+			x = cosO * ringR
+			y = sinO * ringR
+			z = max(-1.0, min(1.0, sinO*0.48+point.z*0.52))
+			beam = math.Pow(max(0, math.Cos(point.orbit-angle*1.8)), 6)
+			depth := max(0.0, min(1.0, (z+1)/2))
+			sizeMod := 0.78 + 0.44*math.Abs(point.x)
+			pointRadius = float32(dot * bandScale * sizeMod * (0.62 + 0.78*depth + 0.32*beam*light))
 		} else {
 			x, z = point.x*cos+point.z*sin, -point.x*sin+point.z*cos
 			y, z = point.y*.951-z*.309, point.y*.309+z*.951
@@ -161,11 +179,18 @@ func drawParticleOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, accen
 		pointColor := ink.Mix(accent, float32(tint))
 		if figure == particleSphere {
 			pointColor = pointColor.Mix(specular, float32(.22*focus*beam))
+			pointRadius = float32(dot * (.65 + .7*depth))
+		} else {
+			pointColor = pointColor.Mix(specular, float32(.18*beam*light))
 		}
+		quant := func(v float64) float32 { return float32(math.Round(v*16)) / 16 }
+		localX := quant(float64(r.W/2) + x*radius)
+		localY := quant(float64(r.H/2) + y*radius)
+		pointRadius = quant(float64(pointRadius))
 		animation.projected[i] = orbProjection{
-			x: r.X + r.W/2 + float32(x*radius),
-			y: r.Y + r.H/2 + float32(y*radius),
-			z: float32(z), radius: float32(dot * (.65 + .7*depth)),
+			x: r.X + localX,
+			y: r.Y + localY,
+			z: float32(z), radius: pointRadius,
 			color: pointColor.Alpha(alpha), alpha: alpha,
 		}
 	}

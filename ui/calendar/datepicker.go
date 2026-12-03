@@ -140,12 +140,17 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		if o.Label != "" {
 			caption = ui.Text(c, o.Label).FontSize(styleTokens.Typography.Body).FontWeight(500)
 		}
-		ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+		showClear := o.Clearable && !value.Start.IsZero()
+		clearInset := c.Theme().Space(3) + theme.IconDefault + 4
+		ui.Row(c).AlignSelf(ui.Start).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
-			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).Role(ui.RolePopUpButton).Expanded(false).Label(o.Label).MinWidth(220).MaxWidth(330).Justify(ui.Start)
+			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).Role(ui.RolePopUpButton).Expanded(false).Label(o.Label).MinWidth(220).MaxWidth(356).Justify(ui.Start)
 			anchor.Children(func() {
 				ui.Icon(c, icons.Calendar()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-				ui.Text(c, text).SingleLine().Grow(1)
+				ui.Text(c, text).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+				if showClear {
+					ui.Box(c).Size(24, 1).Shrink(0).AccessHidden(true)
+				}
 				ui.Icon(c, icons.ChevronDown()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 			})
 			if caption.Valid() {
@@ -158,9 +163,16 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 					s.Open = true
 				}
 			})
-			if o.Clearable && !value.Start.IsZero() {
+			if showClear {
+				clearText := calendarText(c, "Clear")
 				c.Key("clear")
-				button.Button(c, calendarText(c, "Clear"), button.Options{Icon: icons.X(), Style: button.Style{Variant: button.Quiet, IconOnly: true, Disabled: o.Disabled || o.ReadOnly}}).Tooltip(calendarText(c, "Clear")).OnClick(func() {
+				clearBtn := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: o.Disabled || o.ReadOnly}).
+					Size(22, 22).Radius(styleTokens.Radius.Small).Label(clearText).Tooltip(clearText).
+					Attach(ui.AnchorEnd, ui.AnchorEnd).Left(-clearInset).Right(clearInset)
+				clearBtn.Children(func() {
+					ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
+				})
+				clearBtn.OnClick(func() {
 					s.dismiss()
 					adopt(CalendarValue{})
 				})

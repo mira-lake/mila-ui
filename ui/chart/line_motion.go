@@ -214,12 +214,38 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 		// Fill all layers first, so overlapping areas never recolor another
 		// series' boundary or selected marker.
 		if area != nil {
+			oledOverlay := t.Mode == theme.AppearanceBlack && area.Mode == AreaOverlay
+			visibleSeries := 0
+			if oledOverlay {
+				for _, v := range m.series {
+					if !v.hidden {
+						visibleSeries++
+					}
+				}
+			}
 			for _, v := range m.series {
 				if v.hidden {
 					continue
 				}
 				dimmed := highlight != "" && highlight != v.id
-				if area.Gradient {
+				if oledOverlay {
+					fade := float32(0.60)
+					if visibleSeries > 1 {
+						fade = 0.66
+					}
+					if dimmed {
+						fade = 0.80
+					}
+					from, to := v.color.Mix(ui.Transparent, fade), ui.Transparent
+					if v.gradientTop != 0 || v.gradientBottom != 1 {
+						from, to = from.MixOklab(to, v.gradientTop), from.MixOklab(to, v.gradientBottom)
+					}
+					p.FillPathGradient(v.fill, ui.LinearGradient{
+						Angle: 180,
+						From:  from,
+						To:    to,
+					})
+				} else if area.Gradient {
 					from, to := v.tone.SurfacePressed, v.tone.Surface
 					if area.Mode != AreaOverlay {
 						from, to = v.tone.SurfacePressed, v.tone.SurfaceHover

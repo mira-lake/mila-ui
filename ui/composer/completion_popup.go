@@ -76,11 +76,35 @@ func renderCompletionPopup(
 		popupWidth = completionPopupMaxWidth
 	}
 
-	listMaxH := max(float32(120), maxH-float32(completionHeaderHeight)-4)
+	placement := surface.PopoverAboveStart
+	_, vh := c.Size()
+	anchorRect := card.Bounds()
+	if anchorRect.W > 0 || anchorRect.H > 0 {
+		const (
+			edge           = float32(12)
+			gap            = float32(6)
+			desktopTopSafe = float32(64)
+		)
+		topSafe := edge
+		if vh >= 520 {
+			topSafe = desktopTopSafe
+		}
+		spaceAbove := max(float32(0), anchorRect.Y-topSafe-gap)
+		spaceBelow := max(float32(0), vh-(anchorRect.Y+anchorRect.H)-edge-gap)
+		minAboveRoom := min(maxH, float32(completionHeaderHeight+3*completionRowEstimateHeight+12))
+		if spaceAbove < minAboveRoom && spaceBelow > spaceAbove {
+			placement = surface.PopoverBelowStart
+			maxH = min(maxH, max(float32(80), spaceBelow))
+		} else {
+			maxH = min(maxH, max(float32(80), spaceAbove))
+		}
+	}
+
+	listMaxH := max(float32(48), maxH-float32(completionHeaderHeight)-4)
 
 	c.Key(&state.completionOpen)
 	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
-		Placement:        surface.PopoverAboveStart,
+		Placement:        placement,
 		MatchAnchorWidth: true,
 		MaxWidth:         completionPopupMaxWidth,
 		NoPadding:        true,

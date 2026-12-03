@@ -48,6 +48,11 @@ type reelDrumPaint struct {
 	align                ui.Align
 	padL, padR           float32
 	base, lens, disabled ui.Color
+	focusVisible         bool
+	focusRing            ui.Color
+	focusSurface         ui.Color
+	focusRadius          float32
+	focusWidth           float32
 }
 
 func (d reelDrum) paint(c *ui.Context, elem ui.Element, tok *theme.Tokens) {
@@ -57,6 +62,14 @@ func (d reelDrum) paint(c *ui.Context, elem ui.Element, tok *theme.Tokens) {
 		paint.base, paint.lens = paint.disabled, paint.disabled
 	} else if elem.FocusVisible() {
 		paint.lens = d.focusInk
+		paint.focusVisible = true
+		paint.focusRing = tok.Focus.Ring
+		paint.focusSurface = tok.Selection.Surface
+		if tok.Mode == theme.AppearanceBlack {
+			paint.focusSurface = tok.Surface.Canvas.Mix(tok.Focus.Ring, 0.14)
+		}
+		paint.focusRadius = max(2, tok.Radius.Control-2)
+		paint.focusWidth = max(1, min(tok.Focus.Width, 1.5))
 	}
 	if d.rtl {
 		switch paint.align {
@@ -124,7 +137,17 @@ func (p *reelDrumPaint) draw(painter *ui.Painter, r ui.Rect) {
 	if r.Y+r.H > lensBot {
 		painter.Clip(ui.Rect{X: r.X, Y: lensBot, W: r.W, H: r.Y + r.H - lensBot}, 0, func() { p.drawSlots(painter, r, false) })
 	}
-	painter.Clip(ui.Rect{X: r.X, Y: lensTop, W: r.W, H: p.rowH}, 0, func() { p.drawSlots(painter, r, true) })
+	painter.Clip(ui.Rect{X: r.X, Y: lensTop, W: r.W, H: p.rowH}, 0, func() {
+		if p.focusVisible && r.W > 6 && p.rowH > 6 {
+			const inset = float32(2)
+			lensFocus := ui.Rect{X: r.X + inset, Y: lensTop + inset, W: r.W - 2*inset, H: p.rowH - 2*inset}
+			if p.focusSurface.A > 0 {
+				painter.Fill(lensFocus, p.focusSurface, p.focusRadius)
+			}
+			painter.Stroke(lensFocus, p.focusRing, p.focusRadius, p.focusWidth)
+		}
+		p.drawSlots(painter, r, true)
+	})
 }
 
 func (p *reelDrumPaint) drawSlots(painter *ui.Painter, r ui.Rect, lensPass bool) {

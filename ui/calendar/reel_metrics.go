@@ -101,11 +101,19 @@ func (p reelDomain) columns() ([maxReelColumns]reelColSpec, int) {
 	specs := columns[:0]
 	switch p.layout {
 	case DateReelCalendar:
-		specs = append(specs,
-			reelColSpec{kind: reelColMonth, key: "month", label: "Month", count: 12, cyclic: true, align: ui.Center, pageStep: 3},
-			reelColSpec{kind: reelColCalendarDay, key: "day", label: "Day", count: 31, align: ui.Center, pageStep: 7},
-			reelColSpec{kind: reelColYear, key: "year", label: "Year", count: max(1, p.maxDay.Year()-p.minDay.Year()+1), align: ui.Center, pageStep: 10},
-		)
+		if p.ymdOrder {
+			specs = append(specs,
+				reelColSpec{kind: reelColYear, key: "year", label: "Year", count: max(1, p.maxDay.Year()-p.minDay.Year()+1), align: ui.Center, pageStep: 10},
+				reelColSpec{kind: reelColMonth, key: "month", label: "Month", count: 12, cyclic: true, align: ui.Center, pageStep: 3},
+				reelColSpec{kind: reelColCalendarDay, key: "day", label: "Day", count: 31, align: ui.Center, pageStep: 7},
+			)
+		} else {
+			specs = append(specs,
+				reelColSpec{kind: reelColMonth, key: "month", label: "Month", count: 12, cyclic: true, align: ui.Center, pageStep: 3},
+				reelColSpec{kind: reelColCalendarDay, key: "day", label: "Day", count: 31, align: ui.Center, pageStep: 7},
+				reelColSpec{kind: reelColYear, key: "year", label: "Year", count: max(1, p.maxDay.Year()-p.minDay.Year()+1), align: ui.Center, pageStep: 10},
+			)
+		}
 	case DateReelTime:
 	default:
 		specs = append(specs, reelColSpec{kind: reelColRelativeDay, key: "day", label: "Day", count: max(1, dateDays(p.minDay, p.maxDay)), align: ui.End, pageStep: 7})

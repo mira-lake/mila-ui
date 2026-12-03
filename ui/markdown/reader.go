@@ -114,23 +114,41 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	} else {
 		s.focusRail.disable()
 	}
-	if o.TrackHeadings || o.FocusRail {
-		original := s.Native.Block
-		s.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
-			handled := false
-			if original != nil {
-				handled = original(c, d, i)
-			}
-			if o.FocusRail {
-				s.focusRail.trackBlock(c, d, i)
-			}
-			if !handled && o.TrackHeadings {
-				s.outline.trackHeading(c, d, i)
-			}
-			return handled
-		}
-		defer func() { s.Native.Block = original }()
+	availW := root.Bounds().W
+	measuredAvail := availW > 0
+	if !measuredAvail {
+		availW, _ = c.Size()
 	}
+	if o.FocusRail {
+		availW -= focusRailGutter
+	}
+	if o.Height > 0 {
+		availW -= s.scrollbarGutter()
+	}
+	tableFallback := false
+	original := s.Native.Block
+	s.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
+		handled := false
+		if original != nil {
+			handled = original(c, d, i)
+		}
+		if o.FocusRail {
+			s.focusRail.trackBlock(c, d, i)
+		}
+		if !handled && o.TrackHeadings {
+			s.outline.trackHeading(c, d, i)
+		}
+		if !handled && d.Block(i).Kind == parser.Table {
+			if s.renderFittedTable(c, d, i, availW) {
+				handled = true
+				if !measuredAvail {
+					tableFallback = true
+				}
+			}
+		}
+		return handled
+	}
+	defer func() { s.Native.Block = original }()
 	s.Native.Theme = s.theme
 	s.copyCode = o.CopyCode
 	if s.Native.CodeBlock == nil {
@@ -165,6 +183,9 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			view.FillWidth().MinWidth(0)
 			if o.FocusRail {
 				view.PaddingStart(focusRailGutter)
+			}
+			if o.Height > 0 {
+				view.PaddingEnd(s.scrollbarGutter())
 			}
 			if o.TrackHeadings || o.FocusRail {
 				view.Bind(&s.outline.root)
@@ -201,6 +222,9 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			findSlot.Children(func() { s.findBar(c, source, indexedQuery) })
 		}
 	})
+	if tableFallback {
+		c.AnimationFrame()
+	}
 	if o.TrackHeadings {
 		s.finishHeadingMarkers()
 	}
@@ -208,6 +232,17 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		afterReaderLayout(c, s)
 	}
 	return view
+}
+
+func (s *State) scrollbarGutter() float32 {
+	trackW := float32(0)
+	if s.local.Theme != nil {
+		trackW = s.local.Theme.ScrollbarStyle.TrackWidth
+	}
+	if trackW <= 0 {
+		trackW = 10
+	}
+	return max(float32(12), trackW+4)
 }
 
 func (s *State) retire() {

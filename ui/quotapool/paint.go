@@ -274,14 +274,27 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 				topColor = priTone.SurfaceHover
 				botColor = priTone.Border
 			}
+		} else if tok.Mode == theme.AppearanceLight && params.variant == VariantSubmergedLogo {
+			// Light warm paper basins need slightly deeper neutral liquid shades
+			// and a delicate meniscus rule so 64%–100% levels read clearly at a glance.
+			backColor = priTone.SurfacePressed.Mix(tok.Border.Control, 0.25)
+			topColor = priTone.SurfacePressed.Mix(tok.Border.Control, 0.42)
+			botColor = tok.Border.Control.Mix(priTone.Mark, 0.28)
+			crestColor = tok.Border.Strong.Mix(priTone.Mark, 0.35)
 		} else if params.hasCenterText {
 			topColor = priTone.Surface
 			botColor = priTone.SurfacePressed
 		}
 		if params.hovered || params.selected {
-			topColor = priTone.SurfacePressed
-			botColor = priTone.Border.Mix(priTone.Mark, 0.25)
-			crestColor = priTone.Mark
+			if tok.Mode == theme.AppearanceLight && !isAlert && !customPrimary && params.variant == VariantSubmergedLogo {
+				topColor = priTone.SurfacePressed.Mix(tok.Border.Strong, 0.48)
+				botColor = tok.Border.Strong.Mix(priTone.Mark, 0.36)
+				crestColor = priTone.Mark
+			} else {
+				topColor = priTone.SurfacePressed
+				botColor = priTone.Border.Mix(priTone.Mark, 0.25)
+				crestColor = priTone.Mark
+			}
 		}
 
 		stops := [2]ui.GradientStop{
@@ -289,13 +302,17 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 			{At: 1, Color: botColor},
 		}
 		waterGrad := ui.LinearGradient{Angle: 180, Stops: stops[:]}
+		crestStroke := clampFloat32(side*0.022, 0.75, 1.25)
+		if tok.Mode == theme.AppearanceLight && !isAlert && !customPrimary && params.variant == VariantSubmergedLogo {
+			crestStroke = max(1.0, crestStroke)
+		}
 		p.Clip(innerRect, innerR, func() {
 			if partial {
 				p.FillPath(&backWave, backColor)
 			}
 			p.FillPathGradient(&frontWave, waterGrad)
 			if partial {
-				p.StrokePath(&crest, clampFloat32(side*0.022, 0.75, 1.25), crestColor)
+				p.StrokePath(&crest, crestStroke, crestColor)
 			}
 		})
 	} else if params.primaryTier == healthDanger && params.primaryFrac <= 0.001 {

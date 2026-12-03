@@ -570,16 +570,18 @@ func (motion *heatmapMotion) renderReadout(c *ui.Context, ownerID uint64, snapsh
 		day := days[active]
 		col := (offset + active) / 7
 		// Float above the months, outside the scroller's clip and all seven rows.
-		tooltipWidth := float32(220)
+		maxTooltipWidth := float32(260)
 		if viewWidth > 0 {
-			tooltipWidth = min(tooltipWidth, max(60, viewWidth-2*theme.SpaceControl))
+			maxTooltipWidth = min(maxTooltipWidth, max(60, viewWidth-2*theme.SpaceControl))
 		}
+		textW, _ := c.MeasureText(0, ui.Span{Text: day.Label, Size: tok.Typography.Caption})
+		tooltipWidth := min(maxTooltipWidth, float32(math.Ceil(float64(textW)))+2*theme.SpaceControl+4)
 		left := max(motion.scroll.X, min(motion.scroll.X+max(0, viewWidth-tooltipWidth), (float32(col)+.5)*pitch-tooltipWidth/2))
 		anchor := ui.Box(c).Absolute().Size(0, 0).Left(left + tooltipWidth/2).Top(0)
 		ownerKey := heatmapReadoutKey{id: ownerID, state: motion.owner, reduced: reduced}
 		layer := overlay.Owner(c, ownerKey)
 		layer.Children(func() {
-			readout := ui.Text(c.Key("readout"), day.Label).Role(ui.RoleTooltip).Width(tooltipWidth).MinWidth(0).MaxLines(2).FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).Background(tok.Surface.Overlay).Padding(theme.SpaceInline, theme.SpaceControl).Radius(tok.Radius.Control).Border(1, tok.Border.Floating).PassThrough()
+			readout := ui.Text(c.Key("readout"), day.Label).Role(ui.RoleTooltip).MaxWidth(maxTooltipWidth).MinWidth(0).MaxLines(2).FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).Background(tok.Surface.Overlay).Padding(theme.SpaceInline, theme.SpaceControl).Radius(tok.Radius.Control).Border(1, tok.Border.Floating).PassThrough()
 			readout.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 18+2*theme.SpaceInline, 0)
 			if !reduced {
 				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: theme.DurationNormal}})

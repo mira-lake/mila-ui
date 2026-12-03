@@ -88,12 +88,15 @@ func TestWorkingStatesDistinguishFailedAndWaitingAndSoftOverflowEdges(t *testing
 		if string(completed) == string(failed) {
 			t.Fatalf("dark=%v: failed status ink did not distinguish from completed", dark)
 		}
-		if string(completed) == string(waiting) {
-			t.Fatalf("dark=%v: waiting status ink did not distinguish from completed", dark)
+		if string(completed) != string(waiting) {
+			t.Fatalf("dark=%v: waiting status ink should use quiet neutral ink like completed", dark)
 		}
-		if completedBorder == failedBorder || completedBorder == waitingBorder || completedBorder == disconnectedBorder || failedBorder == disconnectedBorder {
-			t.Fatalf("dark=%v: semantic borders did not distinguish states: completed=%v waiting=%v failed=%v disconnected=%v",
-				dark, completedBorder, waitingBorder, failedBorder, disconnectedBorder)
+		if completedBorder == failedBorder || completedBorder == disconnectedBorder || failedBorder == disconnectedBorder {
+			t.Fatalf("dark=%v: semantic borders did not distinguish states: completed=%v failed=%v disconnected=%v",
+				dark, completedBorder, failedBorder, disconnectedBorder)
+		}
+		if waitingBorder != completedBorder {
+			t.Fatalf("dark=%v: waiting border should use quiet neutral border %v, got %v", dark, completedBorder, waitingBorder)
 		}
 		if waitingBorder == activeBorder {
 			t.Fatalf("dark=%v: waiting border matched active Working border instead of staying subtler: %v", dark, waitingBorder)

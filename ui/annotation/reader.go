@@ -70,6 +70,9 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			renderRevisionBar(c, s, o)
 		}
 		scope := ui.Column(c.Key(s)).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
+		if tok.Mode == theme.AppearanceBlack {
+			scope.Padding(14).Radius(tok.Radius.Card).Border(theme.BorderWidthBase, tok.Border.Hairline)
+		}
 		if available {
 			capture := func() { s.capture = true }
 			scope.OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)

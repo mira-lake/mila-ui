@@ -89,14 +89,16 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 		if o.Label != "" {
 			caption = ui.Text(c, o.Label).FontSize(tok.Typography.Body).FontWeight(500)
 		}
-		ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+		showClear := o.Clearable && !current.IsZero()
+		clearInset := c.Theme().Space(3) + theme.IconDefault + 4
+		ui.Row(c).AlignSelf(ui.Start).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
 			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).
 				Role(ui.RolePopUpButton).
 				Expanded(false).
 				Label(groupLabel).
 				MinWidth(240).
-				MaxWidth(360).
+				MaxWidth(380).
 				Justify(ui.Start)
 			if current.IsZero() {
 				anchor.TextColor(theme.TokensOf(c).Text.Muted)
@@ -107,7 +109,10 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 					triggerIcon = icons.Clock()
 				}
 				ui.Icon(c, triggerIcon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-				ui.Text(c, display).SingleLine().FontFeatures("tnum").Grow(1)
+				ui.Text(c, display).SingleLine().Ellipsis("…").MinWidth(0).FontFeatures("tnum").Grow(1)
+				if showClear {
+					ui.Box(c).Size(24, 1).Shrink(0).AccessHidden(true)
+				}
 				ui.Icon(c, icons.ChevronDown()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 			})
 			if caption.Valid() {
@@ -119,17 +124,20 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 				}
 				s.Open = !s.Open
 			})
-			if o.Clearable && !current.IsZero() {
+			if showClear {
 				clearText := reelModeText(c, o.Layout, "Clear")
 				c.Key("clear")
-				button.Button(c, clearText, button.Options{
-					Icon: icons.X(),
-					Style: button.Style{
-						Variant:  button.Quiet,
-						IconOnly: true,
-						Disabled: o.Disabled || o.ReadOnly,
-					},
-				}).Tooltip(clearText).OnClick(func() {
+				clearBtn := button.StyleButton(c, ui.ButtonBase(c), button.Style{
+					Variant:  button.Quiet,
+					Size:     button.Small,
+					IconOnly: true,
+					Disabled: o.Disabled || o.ReadOnly,
+				}).Size(22, 22).Radius(tok.Radius.Small).Label(clearText).Tooltip(clearText).
+					Attach(ui.AnchorEnd, ui.AnchorEnd).Left(-clearInset).Right(clearInset)
+				clearBtn.Children(func() {
+					ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
+				})
+				clearBtn.OnClick(func() {
 					s.closePopup()
 					*value = time.Time{}
 					if o.OnChange != nil {

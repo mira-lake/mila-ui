@@ -167,10 +167,15 @@ func (s *PieChartState) composition(donut bool) *pieChartGeometry {
 		}
 		// Solid pies have inner radius 0, where angular padding creates tapered
 		// V-shaped cracks. Keep solid pies flush and seamless; reserve parallel
-		// padding for donuts where inner > 0 produces uniform-width gaps.
+		// geometric gaps for donuts where inner > 0 produces uniform-width
+		// breathing space against the enclosing surface, capped for tiny slices.
 		pad := 0.0
 		if donut && len(values) > 1 {
-			pad = .02
+			minShare := values[0]
+			for _, v := range values[1:] {
+				minShare = min(minShare, v)
+			}
+			pad = min(0.028, minShare*2*math.Pi*0.25)
 		}
 		g.slices = chart.Pie(values, pad)
 	} else {

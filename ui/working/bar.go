@@ -76,7 +76,7 @@ func workingFacePaletteFor(tok theme.Tokens, kind workingFaceKind) workingFacePa
 		face.codexInk = workingActiveInk(tok)
 		face.sheen = 1
 	case workingFaceWaiting:
-		face.border = tok.Selection.Border
+		face.border = tok.Border.Base
 		face.codexInk = tok.Text.Secondary
 	case workingFaceFailed:
 		face.border = tok.Status.Danger.Border
@@ -215,7 +215,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		case o.Execution == ExecutionFailed:
 			statusColor = tok.Status.Danger.Text
 		case o.Execution == ExecutionWaiting:
-			statusColor = tok.Status.Info.Text
+			statusColor = tok.Text.Secondary
 		}
 		active := running && o.AnimateActivity
 		if !o.HideActivity {

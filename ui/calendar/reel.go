@@ -110,6 +110,7 @@ type DateReelState struct {
 	lastColCount    int
 	lastLayout      DateReelLayout
 	lastTwentyFour  bool
+	lastYMDOrder    bool
 	lastStep        int
 	lastTodayNum    int
 	lastMinDayNum   int

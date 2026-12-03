@@ -16,6 +16,13 @@ func reelLocale(c *ui.Context) string {
 	return "zh-Hans"
 }
 
+func isReelYMDLocale(locale string) bool {
+	l := strings.ToLower(strings.TrimSpace(locale))
+	return l == "zh" || strings.HasPrefix(l, "zh-") || strings.HasPrefix(l, "zh_") ||
+		l == "ja" || strings.HasPrefix(l, "ja-") || strings.HasPrefix(l, "ja_") ||
+		l == "ko" || strings.HasPrefix(l, "ko-") || strings.HasPrefix(l, "ko_")
+}
+
 func reelText(c *ui.Context, key string, args map[string]any) string {
 	return sharedi18n.Text(c, "calendarReel"+key, args)
 }

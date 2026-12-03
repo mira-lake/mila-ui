@@ -300,14 +300,17 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					w, _ := c.Size()
 					width = w - 24
 				}
-				surface.StylePopover(c, panel).Width(max(0, min(420, width))).Padding(12).Gap(8)
+				surface.StylePopover(c, panel).Width(max(0, min(420, width))).Padding(8).Gap(8)
 				if above {
 					panel.Margin(0, 0, 6, 0)
 				}
 				barTransition(c, panel, o.ReduceMotion, true, above)
-				room := max(spaceAbove, spaceBelow) - 62
+				room := max(spaceAbove, spaceBelow) - 54
 				panel.Children(func() {
-					ui.Scroll(c.Key("bar-scroll")).FillWidth().MaxHeight(max(24, room)).MinHeight(0).Children(bar)
+					// Keep 4 DIP inset inside the clipping scroll viewport so outer
+					// focus rings (2 DIP offset + 2 DIP width) on leading/bottom
+					// controls stay symmetrical and unclipped.
+					ui.Scroll(c.Key("bar-scroll")).FillWidth().MaxHeight(max(24, room)).MinHeight(0).Padding(4).Children(bar)
 				})
 				// The animated shell keeps its identity across bar replacements.
 				// Its last frame owns outside presses and unscoped Escape.

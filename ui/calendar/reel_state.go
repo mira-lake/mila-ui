@@ -11,6 +11,7 @@ type reelDomain struct {
 	layout                DateReelLayout
 	constraints           DateConstraints
 	twentyFour            bool
+	ymdOrder              bool
 	minuteStep            int
 }
 
@@ -21,7 +22,7 @@ func newReelDomain(c *ui.Context, now time.Time, o DateReelOptions) reelDomain {
 	}
 	minDay, maxDay := reelBounds(now, o.Layout, cons)
 	return reelDomain{today: civil(now), minDay: minDay, maxDay: maxDay, layout: o.Layout, constraints: cons,
-		twentyFour: resolveTwentyFourHour(c, o.Clock), minuteStep: normalizeMinuteStep(o.MinuteStep)}
+		twentyFour: resolveTwentyFourHour(c, o.Clock), ymdOrder: isReelYMDLocale(reelLocale(c)), minuteStep: normalizeMinuteStep(o.MinuteStep)}
 }
 
 func (p reelDomain) resolve(candidate time.Time) (time.Time, bool) {
@@ -53,7 +54,7 @@ func (s *DateReelState) update(c *ui.Context, value, now time.Time, p reelDomain
 		s.observed = value
 		s.syncColumns(p, !s.initialized || reduced)
 		s.initialized = true
-	} else if s.lastLayout != p.layout || s.lastTwentyFour != p.twentyFour || s.lastStep != p.minuteStep || boundsChanged {
+	} else if s.lastLayout != p.layout || s.lastTwentyFour != p.twentyFour || s.lastYMDOrder != p.ymdOrder || s.lastStep != p.minuteStep || boundsChanged {
 		s.keyCommits = nil
 		// Read committed focus before rebinding the columns of a changed layout.
 		for i := 0; i < s.lastColCount; i++ {
@@ -85,7 +86,7 @@ func (s *DateReelState) update(c *ui.Context, value, now time.Time, p reelDomain
 func (s *DateReelState) syncColumns(p reelDomain, direct bool) {
 	kinds, n := p.columns()
 
-	shapeChanged := s.lastColCount != n || s.lastLayout != p.layout || s.lastTwentyFour != p.twentyFour || s.lastStep != p.minuteStep
+	shapeChanged := s.lastColCount != n || s.lastLayout != p.layout || s.lastTwentyFour != p.twentyFour || s.lastYMDOrder != p.ymdOrder || s.lastStep != p.minuteStep
 	if shapeChanged {
 		oldDateCols := reelDateColumnCount(s.lastLayout)
 		newDateCols := reelDateColumnCount(p.layout)
@@ -102,6 +103,7 @@ func (s *DateReelState) syncColumns(p reelDomain, direct bool) {
 	s.lastColCount = n
 	s.lastLayout = p.layout
 	s.lastTwentyFour = p.twentyFour
+	s.lastYMDOrder = p.ymdOrder
 	s.lastStep = p.minuteStep
 	s.lastTodayNum = dateNumber(p.today)
 	s.lastMinDayNum = dateNumber(p.minDay)

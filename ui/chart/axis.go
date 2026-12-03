@@ -389,8 +389,12 @@ func chartHeader(c *ui.Context, s *LineChartState, label, unit string, hideLegen
 }
 
 func chartHeaderWithCallback(c *ui.Context, s *LineChartState, label, unit string, hideLegend, disabled bool, onVisibility func(string, bool)) string {
+	return chartHeaderWithTarget(c, s, label, unit, hideLegend, disabled, "", onVisibility)
+}
+
+func chartHeaderWithTarget(c *ui.Context, s *LineChartState, label, unit string, hideLegend, disabled bool, targetLabel string, onVisibility func(string, bool)) string {
 	hasTitle := label != "" || unit != ""
-	hasLegend := !hideLegend && len(s.data.Series) > 0
+	hasLegend := !hideLegend && (len(s.data.Series) > 0 || targetLabel != "")
 	if !hasTitle && !hasLegend {
 		return ""
 	}
@@ -409,13 +413,13 @@ func chartHeaderWithCallback(c *ui.Context, s *LineChartState, label, unit strin
 			})
 		}
 		if hasLegend {
-			highlighted = chartLegendWithCallback(c, s, disabled, onVisibility)
+			highlighted = chartLegendWithCallback(c, s, disabled, targetLabel, onVisibility)
 		}
 	})
 	return highlighted
 }
 
-func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, onVisibility func(string, bool)) string {
+func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, targetLabel string, onVisibility func(string, bool)) string {
 	t := theme.TokensOf(c)
 	var hoveredID, focusedID string
 	c.Key("legend")
@@ -470,6 +474,12 @@ func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, on
 						onVisibility(seriesID, after)
 					}
 				}
+			})
+		}
+		if targetLabel != "" {
+			ui.Row(c.Key("target-legend")).Padding(3, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Width(12).Height(2).Radius(theme.RadiusPill).Background(t.Chart.Threshold)
+				ui.Text(c, targetLabel).FontSize(t.Typography.Caption).FontWeight(500).TextColor(t.Text.Secondary).NoWrap()
 			})
 		}
 	})

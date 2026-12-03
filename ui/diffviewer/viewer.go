@@ -127,6 +127,9 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	if s.RenderHunkActions == nil {
 		s.RenderHunkActions = diffHunkActions
 	}
+	if s.RenderSeparator == nil {
+		s.RenderSeparator = diffSeparator
+	}
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	local := ui.Local(root, "diff-viewer", func() diffViewerLocal { return diffViewerLocal{hunkIndex: -1} })
 	app, syntax := local.appearance.Resolve(c, o.Style, o.ColorMode, o.Theme)
@@ -244,7 +247,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 func diffEmptyOverlay(c *ui.Context, face *ui.Theme, tok theme.Tokens) {
 	title := i18n.Text(c, "diffEmptyTitle", nil)
 	detail := i18n.Text(c, "diffEmptyDetail", nil)
-	ui.Column(c.Key("empty-state")).Absolute().Fill().Center().Padding(12).PassThrough().Children(func() {
+	ui.Column(c.Key("empty-state")).Absolute().Fill().Center().Padding(12).Background(face.Background).PassThrough().Children(func() {
 		ui.Column(c).AlignItems(ui.Center).Gap(4).Padding(10, 16).Background(face.Background).Radius(tok.Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Hairline).PassThrough().Children(func() {
 			ui.Icon(c, icons.FileText()).Size(16, 16).TextColor(tok.Text.Muted).AccessHidden(true)
 			ui.Text(c, title).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
@@ -460,4 +463,19 @@ func diffFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 }
 func diffGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 	diffToolPanel(c, bar, i18n.Text(c, "codeEditorGoToLine", nil), func(panel ui.Element) { codechrome.GoToLine(c, panel, g) })
+}
+
+func diffSeparator(c *ui.Context, sep ui.Element, s *editor.DiffSeparator) {
+	editor.DefaultSeparator(c, sep, s)
+	tok := theme.TokensOf(c)
+	if tok.Mode == theme.AppearanceBlack {
+		border := tok.Border.Hairline
+		sep.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			const pad = 4
+			if r.W <= 2*pad || r.H <= 2*pad {
+				return
+			}
+			p.Stroke(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: r.W - 2*pad, H: r.H - 2*pad}, border, 6, theme.BorderWidthBase)
+		})
+	}
 }

@@ -59,8 +59,7 @@ func (d reelDrum) build(c *ui.Context, tok *theme.Tokens) bool {
 	value, _ := d.entry(c, idx)
 	lo, hi := columnBoundsRange(sp, s.draft)
 	e := ui.Box(c).Size(sp.width, d.height).Shrink(0).
-		Radius(styleTokens.Radius.Control).Focusable().FocusRing(true).
-		FocusRingColor(tok.Focus.Ring).FocusRingOffset(-tok.Focus.Width).
+		Radius(styleTokens.Radius.Control).Focusable().FocusRing(false).
 		Role(ui.RoleStepper).Label(sp.label).Value(value).
 		Range(float64(lo), float64(hi), float64(idx)).Step(1).
 		Disabled(d.options.Disabled).ReadOnly(d.options.ReadOnly).Bind(&s.handles[d.index])

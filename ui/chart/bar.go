@@ -87,7 +87,11 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		}
 		highlighted := ""
 		if hasData {
-			highlighted = chartHeaderWithCallback(c, s, headerLabel, headerUnit, o.HideLegend, o.Disabled, o.OnVisibilityChange)
+			targetLegend := ""
+			if len(state.targets) > 0 && o.Mode != BarNormalized {
+				targetLegend = barTargetsLegendLabel(c, state.targets)
+			}
+			highlighted = chartHeaderWithTarget(c, s, headerLabel, headerUnit, o.HideLegend, o.Disabled, targetLegend, o.OnVisibilityChange)
 		} else if headerLabel != "" || headerUnit != "" {
 			chartHeaderWithCallback(c, s, headerLabel, headerUnit, true, o.Disabled, nil)
 		}
@@ -415,11 +419,24 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					c.Key("target-" + point.ID)
 					var mark ui.Element
 					if o.Horizontal {
-						mark = chart.Rect(c, chart.Span{Lo: at, Hi: at}, chart.Span{Lo: 1 - category.Hi, Hi: 1 - category.Lo}).Width(2.5).Margin(0, 0, 0, -1.25).Radius(theme.RadiusPill)
+						mark = chart.Rect(c, chart.Span{Lo: at, Hi: at}, chart.Span{Lo: 1 - category.Hi, Hi: 1 - category.Lo}).Width(2).Margin(0, 0, 0, -1)
 					} else {
-						mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2.5).Margin(-1.25, 0, 0, 0).Radius(theme.RadiusPill)
+						mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2).Margin(-1, 0, 0, 0)
 					}
-					mark.Background(t.Chart.Threshold).Label(barTargetLabel(c, target) + ": " + format(target.Value))
+					thresholdColor := t.Chart.Threshold
+					isHoriz := o.Horizontal
+					mark.Draw(func(p *ui.Painter, r ui.Rect) {
+						scale := max(float32(1), p.Scale())
+						thick := max(1/scale, float32(math.Round(float64(2*scale)))/scale)
+						if isHoriz {
+							x := float32(math.Round(float64(r.X*scale))) / scale
+							p.Fill(ui.Rect{X: x, Y: r.Y, W: thick, H: r.H}, thresholdColor, thick/2)
+							return
+						}
+						y := float32(math.Round(float64(r.Y*scale))) / scale
+						p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, thresholdColor, thick/2)
+					})
+					mark.Label(barTargetLabel(c, target) + ": " + format(target.Value))
 					motion.apply(mark, 280*time.Millisecond)
 				}
 			})
@@ -489,6 +506,25 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 func barTargetLabel(c *ui.Context, t BarChartTarget) string {
 	if t.Label != "" {
 		return t.Label
+	}
+	return i18n.Text(c, "barTarget", nil)
+}
+
+func barTargetsLegendLabel(c *ui.Context, targets []BarChartTarget) string {
+	if len(targets) == 0 {
+		return ""
+	}
+	shared := targets[0].Label
+	if shared != "" {
+		for _, target := range targets[1:] {
+			if target.Label != shared {
+				shared = ""
+				break
+			}
+		}
+	}
+	if shared != "" {
+		return shared
 	}
 	return i18n.Text(c, "barTarget", nil)
 }

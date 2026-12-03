@@ -53,6 +53,7 @@ type State struct {
 	pulseActive                  bool
 	pulsePending                 bool
 	pulseStarted                 time.Time
+	hostWidth                    float32
 }
 
 // SetSource replaces the snapshot for this same reading object. It keeps raw
@@ -160,7 +161,7 @@ func (s *State) resetSource(source string, prefixBytes int) int {
 			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
 			NoScrollPastEnd: true, KeepScrollbars: true, Whitespace: editor.WhitespaceNone,
 			Font: ui.Font{Size: 13}, LineHeight: 1.5,
-			RenderFindBar: codechrome.FindBar, RenderGoToLine: codechrome.ReaderGoToLine}
+			RenderFindBar: codeBlockFindBar, RenderGoToLine: codechrome.ReaderGoToLine}
 	} else {
 		s.view.Buffer.Reset(source)
 	}

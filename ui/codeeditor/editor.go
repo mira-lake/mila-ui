@@ -2,6 +2,7 @@ package codeeditor
 
 import (
 	"math"
+	"reflect"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -55,7 +56,7 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 		s.Buffer = editor.NewBuffer("")
 	}
 	if s.RenderFindBar == nil {
-		s.RenderFindBar = codechrome.FindBar
+		s.RenderFindBar = codeEditorFindBar
 	}
 	if s.RenderGoToLine == nil {
 		s.RenderGoToLine = codechrome.GoToLine
@@ -118,12 +119,24 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 			if o.Controls {
 				find, replace, line = codeEditorToolbar(c, s, local, o.Copy)
 			}
+			hostW := frame.Bounds().W
+			restoreFind := false
+			origFind := s.RenderFindBar
+			if origFind != nil && reflect.ValueOf(origFind).Pointer() == defaultCodeEditorFindBarPtr {
+				restoreFind = true
+				s.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+					codeEditorFindBarWithWidth(c, bar, f, hostW)
+				}
+			}
 			if o.Controls {
 				var panels codechrome.PanelParts
 				input, panels = codechrome.ViewWithPanels(c.Key("editor"), s)
 				panels.Bind(c, s, find, replace, line)
 			} else {
 				input = editor.View(c.Key("editor"), s)
+			}
+			if restoreFind {
+				s.RenderFindBar = origFind
 			}
 			input.Label(label).FillWidth().MinWidth(0).Height(height)
 			if !o.HideStatus {
@@ -215,4 +228,33 @@ func codeEditorStatus(c *ui.Context, s *editor.State, local *codeEditorLocal, mo
 		ui.Spacer(c)
 		ui.Text(c, local.positionLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine()
 	})
+}
+
+var defaultCodeEditorFindBarPtr = reflect.ValueOf(codeEditorFindBar).Pointer()
+
+func codeEditorFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	codeEditorFindBarWithWidth(c, bar, f, 0)
+}
+
+func codeEditorFindBarWithWidth(c *ui.Context, bar ui.Element, f *editor.FindBar, hostW float32) {
+	codechrome.FindBar(c, bar, f)
+	if hostW <= 0 {
+		hostW, _ = c.Size()
+	}
+	t := c.Theme()
+	rightInset := float32(14)
+	if t != nil && t.ScrollbarStyle.TrackWidth > 0 {
+		rightInset = max(rightInset, t.ScrollbarStyle.TrackWidth+4)
+	}
+	const leftSafe = float32(6)
+	const maxPanelW = float32(360)
+	panelW := min(maxPanelW, max(float32(0), hostW-2-rightInset-leftSafe))
+	bar.Attach(ui.AnchorTopRight, ui.AnchorTopRight).
+		Margin(0).
+		Top(t.Space(1)).
+		Left(-rightInset).
+		Right(rightInset).
+		Width(panelW).
+		MaxWidth(panelW)
+	theme.TokensOf(c).Shadow.Card.Apply(bar)
 }

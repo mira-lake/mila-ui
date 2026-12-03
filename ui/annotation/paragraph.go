@@ -50,18 +50,32 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 			for j, run := range s.runs[index].text() {
 				span := run.span
 				if len(run.notes) > 0 {
-					span.Background = tok.Accent.Blue.Surface
+					if tok.Mode == theme.AppearanceBlack {
+						span.Background = tok.Accent.Blue.SurfaceHover
+						span.DottedUnderline = true
+					} else {
+						span.Background = tok.Accent.Blue.Surface
+					}
 					if len(run.notes) > 1 {
 						span.Underline = true
+						span.DottedUnderline = false
 					}
 					if slices.Contains(run.notes, s.selected) {
 						span.Background = tok.Accent.Blue.SurfacePressed
+						if tok.Mode == theme.AppearanceBlack {
+							span.Background = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.34)
+						}
 						span.Underline = true
+						span.DottedUnderline = false
 					}
 				}
 				if run.draft {
 					if len(run.notes) == 0 {
-						span.Background = tok.Accent.Blue.Surface
+						if tok.Mode == theme.AppearanceBlack {
+							span.Background = tok.Accent.Blue.SurfaceHover
+						} else {
+							span.Background = tok.Accent.Blue.Surface
+						}
 					}
 					span.DottedUnderline = true
 				}

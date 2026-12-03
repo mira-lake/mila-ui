@@ -71,6 +71,9 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 			}
 			if s.selected == note.ID {
 				card.Background(tok.Selection.Surface).BorderColor(tok.Selection.Border)
+				if tok.Mode == theme.AppearanceBlack {
+					card.BorderColor(tok.Focus.Ring).BorderStartWidth(3)
+				}
 			}
 			card.Children(func() {
 				ui.Row(c.Key("quote-row")).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(8).Children(func() {
