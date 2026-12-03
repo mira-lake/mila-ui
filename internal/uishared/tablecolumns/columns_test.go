@@ -69,3 +69,46 @@ func TestSanitizePreservesCleanInputs(t *testing.T) {
 		t.Fatalf("Sanitize(nil, nil) = %v, want nil", got)
 	}
 }
+
+func TestLastDisplayedColumnMatchesNativeFixedSlotOrdering(t *testing.T) {
+	if got := LastDisplayedColumn(nil, nil); got != -1 {
+		t.Fatalf("empty columns = %d, want -1", got)
+	}
+
+	cols := []ui.TableColumn{
+		{ID: "sel", Title: "Select", Fixed: true},
+		{ID: "name", Title: "Name"},
+		{ID: "role", Title: "Role"},
+		{Title: "Status"},
+	}
+
+	// Default order without state.
+	if got := LastDisplayedColumn(nil, cols); got != 3 {
+		t.Fatalf("nil state = %d, want 3", got)
+	}
+
+	// Order puts the fixed first column at the end, plus duplicates and unknown IDs.
+	// Fixed slot 0 stays first; movable slots become [Status(3), Role(2), Name(1)].
+	var st ui.ListState
+	st.Columns.Order = []string{"Status", "missing", "role", "Status", "name", "sel"}
+	if got := LastDisplayedColumn(&st, cols); got != 1 {
+		t.Fatalf("fixed first + order with fixed at end = %d, want 1 (name)", got)
+	}
+
+	// Unnamed non-fixed columns append after named non-fixed columns.
+	st.Columns.Order = []string{"Status", "sel"}
+	if got := LastDisplayedColumn(&st, cols); got != 2 {
+		t.Fatalf("partial order with fixed = %d, want 2 (role)", got)
+	}
+
+	// Fixed last column stays last regardless of Order.
+	fixedEnd := []ui.TableColumn{
+		{ID: "name", Title: "Name"},
+		{ID: "role", Title: "Role"},
+		{ID: "actions", Title: "Actions", Fixed: true},
+	}
+	st.Columns.Order = []string{"actions", "role", "name"}
+	if got := LastDisplayedColumn(&st, fixedEnd); got != 2 {
+		t.Fatalf("fixed last column = %d, want 2 (actions)", got)
+	}
+}

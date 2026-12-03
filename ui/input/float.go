@@ -241,10 +241,10 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				frame.BorderWidth(0).Padding(theme.BorderWidthBase).Radius(frameRadius)
 				if o.Appearance == InputFilled {
 					frame.Background(filledInputSurface(tok))
-					if !invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil {
+					if !invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil && !o.ReadOnly {
 						edge = ui.Transparent
 						filledQuiet = true
-					} else if !invalid && o.BorderColor == nil {
+					} else if !invalid && o.BorderColor == nil && (focusWithin || tok.HighContrast) {
 						edge = tok.Border.Strong
 					}
 				} else {
@@ -256,10 +256,10 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			switch o.Appearance {
 			case InputFilled:
 				frame.Background(filledInputSurface(tok))
-				if !invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil {
+				if !invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil && !o.ReadOnly {
 					edge = ui.Transparent
 					filledQuiet = true
-				} else if !invalid && o.BorderColor == nil {
+				} else if !invalid && o.BorderColor == nil && (focusWithin || tok.HighContrast) {
 					edge = tok.Border.Strong
 				}
 			case InputUnderlined:

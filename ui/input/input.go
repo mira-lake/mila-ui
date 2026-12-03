@@ -91,10 +91,10 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 	switch o.Appearance {
 	case InputFilled:
 		frame.Background(filledInputSurface(tok))
-		if !o.Invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil {
+		if !o.Invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil && !o.ReadOnly {
 			edge = ui.Transparent
 			filledQuiet = true
-		} else if !o.Invalid && o.BorderColor == nil {
+		} else if !o.Invalid && o.BorderColor == nil && (focusWithin || tok.HighContrast) {
 			edge = tok.Border.Strong
 		}
 	case InputUnderlined:

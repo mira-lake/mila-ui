@@ -35,21 +35,51 @@ func TestBadgeAccentDarkAndOLEDUseSaturatedInfoFillAndWhiteInk(t *testing.T) {
 			if got := img.RGBAAt(int(badgeRect.X+3), int(badgeRect.Y+badgeRect.H/2)); got != wantFill {
 				t.Fatalf("mode=%s default BadgeAccent fill = %v, want saturated info %v", mode, got, wantFill)
 			}
-			foundWhiteInk := false
+			foundExactInk := false
 			for y := int(badgeRect.Y); y < int(badgeRect.Y+badgeRect.H); y++ {
 				for x := int(badgeRect.X); x < int(badgeRect.X+badgeRect.W); x++ {
-					px := img.RGBAAt(x, y)
-					if px.R > 210 && px.G > 210 && px.B > 210 {
-						foundWhiteInk = true
+					if img.RGBAAt(x, y) == wantInk {
+						foundExactInk = true
 						break
 					}
 				}
-				if foundWhiteInk {
+				if foundExactInk {
 					break
 				}
 			}
-			if !foundWhiteInk {
-				t.Fatalf("mode=%s default BadgeAccent missing bright white ink (%v) in %+v", mode, wantInk, badgeRect)
+			if !foundExactInk {
+				t.Fatalf("mode=%s default BadgeAccent missing exact solid ink pixel %v in %+v", mode, wantInk, badgeRect)
+			}
+
+			// Negative case: a custom non-default window accent must still resolve via
+			// tok.ToneFromSeed instead of being overridden by tok.Status.Info.
+			customApp := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			customAccent := ui.RGB(0xf5, 0x9e, 0x0b)
+			customTheme := *customApp.Theme
+			customTheme.Accent = customAccent
+			customApp.Theme = &customTheme
+			customTok := customApp.Tokens()
+			wantCustomTone := customTok.ToneFromSeed(customAccent)
+			wantCustomFill := color.RGBA{R: wantCustomTone.Fill.R, G: wantCustomTone.Fill.G, B: wantCustomTone.Fill.B, A: 255}
+			if wantCustomFill == wantFill {
+				t.Fatalf("test setup error: custom tone fill %v collided with default info fill %v", wantCustomFill, wantFill)
+			}
+
+			var customRect ui.Rect
+			ttCustom := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, customApp)
+				ui.Box(c).Fill().Padding(20).Center().Children(func() {
+					customRect = badge.Badge(c, badge.Options{
+						Text:  "12",
+						Label: "CustomAccent",
+						Tone:  badge.BadgeAccent,
+					}).Bounds()
+				})
+			}, 160, 80)
+			ttCustom.Frame()
+			gotCustomFill := ttCustom.Image().RGBAAt(int(customRect.X+3), int(customRect.Y+customRect.H/2))
+			if gotCustomFill != wantCustomFill {
+				t.Fatalf("mode=%s custom window accent BadgeAccent fill = %v, want ToneFromSeed fill %v", mode, gotCustomFill, wantCustomFill)
 			}
 		})
 	}

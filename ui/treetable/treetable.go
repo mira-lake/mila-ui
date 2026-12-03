@@ -166,7 +166,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	outline.Indent = 20
 	tok := theme.TokensOf(c)
 	cleanColumns := tablecolumns.Sanitize(&outline.List, columns)
-	lastCol := lastDisplayedTreeColumn(&outline.List, cleanColumns)
+	lastCol := tablecolumns.LastDisplayedColumn(&outline.List, cleanColumns)
 	grip := c.Theme().Space(2)
 	headerStart := c.Theme().Space(2.5) + c.Theme().Space(4) + theme.SpaceInline
 	if o.Selectable {
@@ -372,32 +372,6 @@ func treeColumnID(col *ui.TableColumn) string {
 	return col.Title
 }
 
-func lastDisplayedTreeColumn(state *ui.ListState, columns []ui.TableColumn) int {
-	lastCol := len(columns) - 1
-	if state != nil && len(state.Columns.Order) > 0 {
-		seen := make(map[int]bool, len(columns))
-		last := -1
-		for _, id := range state.Columns.Order {
-			for i := range columns {
-				if !seen[i] && treeColumnID(&columns[i]) == id {
-					seen[i] = true
-					last = i
-					break
-				}
-			}
-		}
-		for i := range columns {
-			if !seen[i] {
-				last = i
-			}
-		}
-		if last >= 0 {
-			lastCol = last
-		}
-	}
-	return lastCol
-}
-
 func treeColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col int) bool {
 	if col < 0 || col >= len(columns) || columns[col].Fixed {
 		return false
@@ -411,7 +385,7 @@ func treeColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col 
 			return true
 		}
 	}
-	return col != lastDisplayedTreeColumn(state, columns)
+	return col != tablecolumns.LastDisplayedColumn(state, columns)
 }
 
 func maskTrailingTreeHeaderDivider(c *ui.Context, el ui.Element, tok theme.Tokens, grip float32, hoverable bool) {

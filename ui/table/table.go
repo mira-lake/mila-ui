@@ -96,7 +96,7 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 		if activeHeader == nil {
 			activeHeader = previous
 		}
-		lastCol := lastDisplayedTableColumn(state, sanitized)
+		lastCol := tablecolumns.LastDisplayedColumn(state, sanitized)
 		grip := float32(8)
 		gripAccent := tok.Action.Primary
 		if origTheme != nil {
@@ -175,32 +175,6 @@ func tableColumnID(col *ui.TableColumn) string {
 	return col.Title
 }
 
-func lastDisplayedTableColumn(state *ui.ListState, columns []ui.TableColumn) int {
-	lastCol := len(columns) - 1
-	if state != nil && len(state.Columns.Order) > 0 {
-		seen := make(map[int]bool, len(columns))
-		last := -1
-		for _, id := range state.Columns.Order {
-			for i := range columns {
-				if !seen[i] && tableColumnID(&columns[i]) == id {
-					seen[i] = true
-					last = i
-					break
-				}
-			}
-		}
-		for i := range columns {
-			if !seen[i] {
-				last = i
-			}
-		}
-		if last >= 0 {
-			lastCol = last
-		}
-	}
-	return lastCol
-}
-
 func tableColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col int) bool {
 	if col < 0 || col >= len(columns) || columns[col].Fixed {
 		return false
@@ -215,7 +189,7 @@ func tableColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col
 		}
 	}
 	// Match MyGo's native tableHeader: the last displayed flex column has no resize grip.
-	return col != lastDisplayedTableColumn(state, columns)
+	return col != tablecolumns.LastDisplayedColumn(state, columns)
 }
 
 func tableHeaderHoverable(state *ui.ListState, columns []ui.TableColumn, col int) bool {

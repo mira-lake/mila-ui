@@ -27,10 +27,7 @@ func Sanitize(state *ui.ListState, columns []ui.TableColumn) []ui.TableColumn {
 		if state == nil || column.Fixed {
 			continue
 		}
-		id := column.ID
-		if id == "" {
-			id = column.Title
-		}
+		id := columnID(&column)
 		if !finiteWidth(state.Columns.Widths[id]) {
 			if widths == nil {
 				widths = maps.Clone(state.Columns.Widths)
@@ -45,6 +42,48 @@ func Sanitize(state *ui.ListState, columns []ui.TableColumn) []ui.TableColumn {
 		return clean
 	}
 	return columns
+}
+
+// LastDisplayedColumn returns the original column index rendered last under
+// MyGo's native TableLayout ordering, or -1 when columns is empty. Fixed
+// columns remain in their declared slots, while non-fixed columns take
+// deduplicated IDs from state.Columns.Order followed by remaining non-fixed
+// columns in declaration order.
+func LastDisplayedColumn(state *ui.ListState, columns []ui.TableColumn) int {
+	if len(columns) == 0 {
+		return -1
+	}
+	lastSlot := len(columns) - 1
+	if columns[lastSlot].Fixed {
+		return lastSlot
+	}
+	if state == nil || len(state.Columns.Order) == 0 {
+		return lastSlot
+	}
+	var named []int
+	for _, id := range state.Columns.Order {
+		j := slices.IndexFunc(columns, func(col ui.TableColumn) bool { return columnID(&col) == id })
+		if j >= 0 && !columns[j].Fixed && !slices.Contains(named, j) {
+			named = append(named, j)
+		}
+	}
+	movable := append([]int(nil), named...)
+	for j := range columns {
+		if !columns[j].Fixed && !slices.Contains(named, j) {
+			movable = append(movable, j)
+		}
+	}
+	if len(movable) == 0 {
+		return lastSlot
+	}
+	return movable[len(movable)-1]
+}
+
+func columnID(col *ui.TableColumn) string {
+	if col.ID != "" {
+		return col.ID
+	}
+	return col.Title
 }
 
 func finiteWidth(width float32) bool {
