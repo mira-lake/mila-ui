@@ -71,7 +71,12 @@ func (s *State) todoSections() documentDetail {
 			ID:    "popover",
 			Title: galleryText(s.locale, "aiTodoExample"),
 			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MaxWidth(560).MinWidth(0).MinHeight(270).Padding(20).Gap(8).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Text.Alpha(.025)).Children(func() {
+				tok := theme.TokensOf(c)
+				host := ui.Column(c).FillWidth().MaxWidth(560).MinWidth(0).MinHeight(270).Padding(20).Gap(8).Radius(tok.Radius.Panel).Background(c.Theme().Text.Alpha(.025))
+				if tok.Mode == theme.AppearanceBlack {
+					host.Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle)
+				}
+				host.Children(func() {
 					ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspace")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 					ui.Text(c, galleryText(c.Locale(), "aiTodoWorkspaceBody")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					ui.Box(c).Grow(1).MinHeight(140)

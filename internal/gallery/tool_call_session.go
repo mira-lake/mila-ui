@@ -284,7 +284,7 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 		o.HideStatusText = true
 		o.Name, o.Icon, o.Status = text("callHeadApproachName"), icons.Sparkles(), text("callHeadApproachStatus")
 		if len(i.Summary) > 0 {
-			o.Summary = strings.TrimSpace(strings.Trim(i.Summary[0], "*"))
+			o.Summary = localizedSessionReasoningPlain(locale, i.Summary[0])
 		}
 	}
 	stopped, mark := stoppedToolOutcome(i.Status)
@@ -385,7 +385,7 @@ func (i *sessionItem) detailWithOpener(c *ui.Context, row *sessionRowState, open
 			row.block(c, "stderr", "stderr", "", i.Stderr, false)
 		}
 	case "Reasoning":
-		row.reasoning(c, strings.Join(i.Summary, "\n\n"), sessionRunning(i.Status))
+		row.reasoning(c, localizedSessionReasoningBody(c.Locale(), i.Summary), sessionRunning(i.Status))
 	}
 }
 
@@ -441,9 +441,67 @@ func (i *sessionItem) renderMessage(c *ui.Context) ui.Element {
 	return message.Children(func() {
 		for index, part := range i.Content {
 			state := ui.Local(message, index, func() markdown.State { return markdown.State{} })
-			markdown.MarkdownReader(c.Key(index), state, part.Text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
+			text := localizedSessionMessage(c.Locale(), i.ID, part.Text)
+			markdown.MarkdownReader(c.Key(index), state, text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
 		}
 	})
+}
+
+var sessionMessageLocaleKeys = map[string]string{
+	"tool-session-7":  "callGroupMsg7",
+	"tool-session-13": "callGroupMsg13",
+	"tool-session-16": "callGroupMsg16",
+}
+
+var sessionReasoningLocaleKeys = map[string]string{
+	"Checking row-mask rendering":       "callGroupThinkRowMask",
+	"Waiting for gallery tests":         "callGroupThinkGalleryTests",
+	"Selecting the active row":          "callGroupThinkActiveRow",
+	"Measuring the visible rows":        "callGroupThinkVisibleRows",
+	"Checking label contrast":           "callGroupThinkLabelContrast",
+	"Checking keyboard focus":           "callGroupThinkKeyboardFocus",
+	"Comparing narrow and wide layouts": "callGroupThinkLayouts",
+	"Reading row bounds":                "callGroupThinkRowBounds",
+	"Testing keyboard navigation":       "callGroupThinkKeyboardNav",
+	"Selecting a visible item":          "callGroupThinkVisibleItem",
+	"Checking the current page":         "callGroupThinkCurrentPage",
+	"Restoring focus":                   "callGroupThinkRestoreFocus",
+}
+
+func localizedSessionMessage(locale, id, fallback string) string {
+	if key, ok := sessionMessageLocaleKeys[id]; ok {
+		return galleryText(locale, key)
+	}
+	return fallback
+}
+
+func localizedSessionReasoningPlain(locale, raw string) string {
+	plain := strings.TrimSpace(strings.Trim(raw, "*"))
+	if key, ok := sessionReasoningLocaleKeys[plain]; ok {
+		return galleryText(locale, key)
+	}
+	return plain
+}
+
+func localizedSessionReasoningBody(locale string, parts []string) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	out := make([]string, len(parts))
+	for i, part := range parts {
+		plain := strings.TrimSpace(strings.Trim(part, "*"))
+		if key, ok := sessionReasoningLocaleKeys[plain]; ok {
+			translated := galleryText(locale, key)
+			if strings.HasPrefix(part, "**") && strings.HasSuffix(part, "**") {
+				out[i] = "**" + translated + "**"
+			} else {
+				out[i] = translated
+			}
+			continue
+		}
+		out[i] = part
+	}
+	return strings.Join(out, "\n\n")
 }
 
 func (entry *sessionEntry) categoryID() string {

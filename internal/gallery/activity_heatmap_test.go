@@ -25,8 +25,8 @@ func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
 			})
 		}, 1660, 520)
 		tt.Advance(time.Second)
-		if d.Chart.Summary().ActiveDays != 365 || !strings.Contains(d.source(1, "zh-Hans"), "CellSize: 24") {
-			t.Fatal("annual view omitted activity or large geometry")
+		if d.Chart.Summary().ActiveDays != 365 || !strings.Contains(d.source(1, "zh-Hans"), "CellSize: 9") {
+			t.Fatal("annual view omitted activity or compact geometry")
 		}
 		if dir := os.Getenv("MILA_HEATMAP_EVIDENCE"); dir != "" {
 			if err := os.MkdirAll(dir, 0755); err != nil {

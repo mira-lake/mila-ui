@@ -203,7 +203,7 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		}
 	})
 
-	t.Run("embedded-reveals-partial-fifth-row", func(t *testing.T) {
+	t.Run("embedded-fits-complete-fifth-row", func(t *testing.T) {
 		d := newSelectionToolbarDemo(0)
 		var tableBox ui.Rect
 		tt := ui.NewTester(func(c *ui.Context) {
@@ -220,8 +220,8 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 			t.Fatal("fifth row missing from embedded table")
 		}
 		tableBottom := tableBox.Y + tableBox.H
-		if fifth.Bounds.Y >= tableBottom || fifth.Bounds.Y+fifth.Bounds.H <= tableBottom {
-			t.Fatalf("fifth row %+v does not partially peek across table bottom %v (table=%+v)", fifth.Bounds, tableBottom, tableBox)
+		if fifth.Bounds.Y < tableBox.Y || fifth.Bounds.Y+fifth.Bounds.H > tableBottom {
+			t.Fatalf("fifth row %+v is clipped against table bottom %v (table=%+v)", fifth.Bounds, tableBottom, tableBox)
 		}
 	})
 }

@@ -305,7 +305,10 @@ func renderTagStatus(c *ui.Context, d *tagDemo, compact bool) {
 	muted := c.Theme().TextMuted
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		if !compact {
-			ui.Text(c, tagCopy(locale, "StatusSubtleHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
+			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, tagCopy(locale, "StatusSubtleHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
+				ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
+			})
 		}
 		c.Key("subtle-row")
 		renderStatusRow(c, tag.TagSubtle, d)

@@ -95,7 +95,7 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 		t.Fatalf("source did not track page change:\n%s", code)
 	}
 
-	click(ui.RoleButton, "12 pages")
+	click(ui.RoleRadio, "12 pages")
 	if demo.PageCount != 12 || !strings.Contains(demo.source(0, "en"), "PageCount:    12") {
 		t.Fatalf("preset 12 pages not reflected: count=%d", demo.PageCount)
 	}

@@ -40,7 +40,7 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleStatus, "更新任务，已完成"); !ok {
 				t.Fatal("manual completion did not reach the real public component")
 			}
-			mustClick(t, tt, "减少此示例的动效")
+			mustClick(t, tt, "减少动效")
 			tt.SetLocale("en")
 			if _, ok := tt.AccessByRole(ui.RoleStatus, "Update task, Completed"); !ok || !s.StatusIndicator.ReduceMotion {
 				t.Fatal("switching to English lost the translated status or reduced motion setting")

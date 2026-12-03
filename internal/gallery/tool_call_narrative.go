@@ -202,9 +202,8 @@ func renderToolCallStory(c *ui.Context, story *toolCallStoryDemo, prefs *toolCal
 				if !story.arrived(script, node.event) {
 					continue
 				}
-				e := &script.events[node.event]
 				speechbubble.Bubble(c, speechbubble.Options{
-					Text:         e.Text,
+					Text:         script.userText(node.event, locale),
 					Metadata:     galleryText(locale, "callStoryTurn", map[string]any{"turn": script.turnOf[node.event]}),
 					Alignment:    speechbubble.End,
 					MaxWidth:     640,
@@ -432,7 +431,7 @@ func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScrip
 		m := inventoryMaterials["callHeadPermission"]
 		d.approval.renderRequest(c, nameWidth, m, &d.approval.request, false, prefs)
 	default:
-		entry := narrativeEntryView(script, idx, d.elapsed, busy)
+		entry := narrativeEntryView(script, idx, d.elapsed, busy, c.Locale())
 		row := d.row(narrativeRowID(script, idx))
 		node := entry.renderRowWithFileOpener(c, row, nameWidth, prefs, d.fileDrawer.openTarget)
 		storyRowEnterTransition(c, node, fresh && d.playing)
@@ -442,20 +441,23 @@ func (d *toolCallStoryDemo) renderGroupRow(c *ui.Context, script *narrativeScrip
 // narrativeEntryView projects one recorded event into the portable session
 // shape. Busy rows keep their original receipt hidden while their live clock
 // runs; think rows stream their recorded summary text.
-func narrativeEntryView(script *narrativeScript, i int, elapsed int64, busy bool) sessionEntry {
+func narrativeEntryView(script *narrativeScript, i int, elapsed int64, busy bool, locale string) sessionEntry {
 	e := &script.events[i]
 	item := e.Item
 	if item == nil {
 		item = script.synth[i]
 	}
 	entry := sessionEntry{Line: e.Line, Item: *item}
+	if len(e.Think) > 0 {
+		entry.Item.Summary = script.thinkSummary(i, locale)
+	}
 	if !busy {
 		return entry
 	}
 	entry = entry.runningCommand()
 	live := clampNarrativeMs(elapsed-e.At, narrativeMinBusyMs, narrativeBusyCapMs)
 	entry.Item.Duration = &struct{ Secs, Nanos int64 }{live / 1000, (live % 1000) * 1e6}
-	if prefixes := script.thinkPrefixes[i]; len(prefixes) > 0 {
+	if prefixes := script.thinkPrefixSlice(i, locale); len(prefixes) > 0 {
 		step := int(time.Duration(elapsed-e.At) * time.Millisecond / storyStreamTick)
 		if step >= 0 && step < len(prefixes) {
 			entry.Item.Summary = prefixes[step][:]
@@ -508,20 +510,14 @@ func (d *toolCallStoryDemo) renderWebRow(c *ui.Context, script *narrativeScript,
 // Plan rows replay the recorded update_plan steps with the shared segmented
 // progress ring and a retained per-invocation disclosure.
 func (d *toolCallStoryDemo) renderPlanRow(c *ui.Context, script *narrativeScript, idx int, busy bool, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
-	text := func(key string) string { return galleryText(c.Locale(), key) }
+	locale := c.Locale()
+	text := func(key string) string { return galleryText(locale, key) }
 	e := &script.events[idx]
 	t := c.Theme()
-	steps := make(toolPlanSteps, len(e.Steps))
-	for i, step := range e.Steps {
-		steps[i] = toolPlanStep{Text: step.Text, Status: step.Status}
-	}
+	steps := script.planSteps(idx, locale)
 	var previous toolPlanSteps
 	if p := script.prevPlan[idx]; p >= 0 {
-		prev := script.events[p].Steps
-		previous = make(toolPlanSteps, len(prev))
-		for i, step := range prev {
-			previous[i] = toolPlanStep{Text: step.Text, Status: step.Status}
-		}
+		previous = script.planSteps(p, locale)
 	}
 	row := d.row(fmt.Sprintf("plan-%d", idx))
 	var mark func()
@@ -535,7 +531,7 @@ func (d *toolCallStoryDemo) renderPlanRow(c *ui.Context, script *narrativeScript
 		Icon:           icons.ListTodo(),
 		IconColor:      prefs.colorForCategory(c, "plan"),
 		BusyIconAccent: prefs.busyIconAccentEnabled(),
-		Summary:        steps.summary(c.Locale(), previous),
+		Summary:        steps.summary(locale, previous),
 		Status:         ternaryStr(busy, text("callBusy"), text("callPlanRecorded")),
 		HideStatusText: busy,
 		Busy:           busy,
@@ -543,12 +539,12 @@ func (d *toolCallStoryDemo) renderPlanRow(c *ui.Context, script *narrativeScript
 		ResultMark:     mark,
 		Detail:         func() { steps.render(c) },
 	}
-	if e.Note != "" && !busy {
+	if note := script.planNote(idx, locale); note != "" && !busy {
 		o.Detail = func() {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 				steps.render(c)
 				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.5)).AccessHidden(true)
-				ui.Text(c, e.Note).FontSize(12.5).LineHeight(1.5).TextColor(t.TextMuted)
+				ui.Text(c, note).FontSize(12.5).LineHeight(1.5).TextColor(t.TextMuted)
 			})
 		}
 	}
@@ -621,10 +617,17 @@ func (d *toolCallStoryDemo) renderRecap(c *ui.Context, script *narrativeScript, 
 		o.Summary = text("callRecapGenerating")
 		o.Status = text("callBusy")
 	} else if m.recap != nil && strings.TrimSpace(m.recap.Summary) != "" {
+		localized := m
+		if !strings.HasPrefix(c.Locale(), "en") {
+			rec := *m.recap
+			rec.Summary = text("callStoryRecapSummary")
+			rec.Next = text("callStoryRecapNext")
+			localized.recap = &rec
+		}
 		o.Succeeded = true
 		o.Status = text("callDone")
 		o.Elapsed = toolCallElapsed(interval)
-		setRecapDetail(c, &o, m, func() { d.recapRestart = true })
+		setRecapDetail(c, &o, localized, func() { d.recapRestart = true })
 	} else {
 		o.Summary = text("callRecapMissing")
 		o.Status = text("callDone")

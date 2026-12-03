@@ -110,7 +110,8 @@ func renderPieChart(c *ui.Context, index int, d *pieChartDemo, compact bool) {
 			ui.Text(c, pieCopy(c.Locale(), "Details")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).Grow(1)
 			button.Button(c, pieCopy(c.Locale(), "Clear"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).Disabled(d.Disabled || d.SelectedID == "").OnClick(func() { d.SelectedID = "" })
 		})
-		for _, item := range d.snapshot.Items {
+		tok := theme.TokensOf(c)
+		for idx, item := range d.snapshot.Items {
 			if d.SelectedID != "" && d.SelectedID != item.ID {
 				continue
 			}
@@ -118,10 +119,16 @@ func renderPieChart(c *ui.Context, index int, d *pieChartDemo, compact bool) {
 			if math.IsNaN(item.Value) {
 				value = pieCopy(c.Locale(), "MissingValue")
 			}
+			slot := idx
+			if n, err := fmt.Sscanf(item.ID, "model-%d", &slot); n != 1 || err != nil {
+				slot = idx
+			}
+			dotColor := tok.Chart.Series[slot%len(tok.Chart.Series)]
 			c.Key("detail-" + item.ID)
-			ui.Row(c).FillWidth().Padding(6, 0).Children(func() {
-				ui.Text(c, item.Label).FontSize(theme.TokensOf(c).Typography.Body).Grow(1)
-				ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Body).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(6, 0).Children(func() {
+				ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(dotColor).Shrink(0).AccessHidden(true)
+				ui.Text(c, item.Label).FontSize(tok.Typography.Body).Grow(1)
+				ui.Text(c, value).FontSize(tok.Typography.Body).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 			})
 		}
 	}

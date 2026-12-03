@@ -343,7 +343,7 @@ func (s *State) renderThemeControlDeck(c *ui.Context, st *foundationTryOnState, 
 						info := info
 						label := foundationPresetLabel(locale, info)
 						active := tok.Mode == uitheme.AppearanceDark && tok.Preset == info.ID
-						saved := opts.DarkPreset == info.ID
+						saved := tok.Mode != uitheme.AppearanceBlack && opts.DarkPreset == info.ID
 						variant := button.Neutral
 						if active {
 							variant = button.Primary

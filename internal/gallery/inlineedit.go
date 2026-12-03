@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var inlineEditIDs = []string{"inline-edit-selection", "inline-edit-embedded", "inline-edit-stream", "inline-edit-review", "inline-edit-error", "inline-edit-deletion"}
@@ -423,7 +424,10 @@ func (s *State) inlineEditSections(i int) documentDetail {
 						}, segmented.Options{Label: galleryText(c.Locale(), "inlineEditPlacement"), Size: button.Small})
 					})
 				}
-				textarea.TextArea(c.Key("document"), &d.Text, textarea.Options{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 8})
+				ui.Column(c.Key("source-setting")).FillWidth().MinWidth(0).Gap(6).Children(func() {
+					ui.Text(c, galleryText(c.Locale(), "inlineEditSource")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					textarea.TextArea(c.Key("document"), &d.Text, textarea.Options{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 8})
+				})
 				button.Button(c.Key("reset"), galleryText(c.Locale(), "inlineEditReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 			},
 			Feedback: feedback,

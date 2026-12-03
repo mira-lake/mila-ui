@@ -16,7 +16,9 @@ func renderSpinnerSizes(c *ui.Context, d *spinnerDemo) {
 		for _, size := range []spinner.Size{spinner.XSmall, spinner.Small, spinner.Medium, spinner.Large, spinner.XLarge} {
 			c.Key(size)
 			ui.Column(c).Width(52).AlignItems(ui.Center).Gap(16).Children(func() {
-				spinner.Spinner(c, spinner.Options{Size: size, Color: c.Theme().Text, HideTrack: d.hideTrack, ReduceMotion: d.reduced})
+				ui.Box(c).Size(float32(spinner.XLarge), float32(spinner.XLarge)).Center().Children(func() {
+					spinner.Spinner(c, spinner.Options{Size: size, Color: c.Theme().Text, HideTrack: d.hideTrack, ReduceMotion: d.reduced})
+				})
 				ui.Text(c, fmt.Sprintf("%d", size)).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 			})
 		}

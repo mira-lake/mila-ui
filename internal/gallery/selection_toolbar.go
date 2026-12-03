@@ -326,8 +326,8 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 	}
 	if !floating {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
-			// Leave the fifth row half-visible at rest so scrollability is immediately apparent.
-			renderTable(260)
+			// Fit all five rows with comfortable bottom clearance so the last row badge is never clipped.
+			renderTable(296)
 			renderBar(false)
 		})
 		return
@@ -340,7 +340,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 	barH := d.Bar.Bounds(c).H
 	bottomInset := float32(12) + selectionToolbarFloatingClearance(d.Selected.Len() > 0 || barH > 0, barH)
 	services := c.Services()
-	ui.Box(c).FillWidth().Height(304).Clip().MinWidth(0).Background(t.Background).
+	ui.Box(c).FillWidth().Height(348).Clip().MinWidth(0).Background(t.Background).
 		Border(1, t.Border).Radius(theme.TokensOf(c).Radius.Panel).Children(func() {
 		ui.Scroll(c).Fill().MinWidth(0).TrackScroll(&d.Scroll).Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 12, bottomInset, 12).Children(func() {
@@ -474,7 +474,7 @@ services := c.Services()
 
 // Position the bar inside the host's bounded container and retain trailing
 // scroll clearance while the bar is visible or fading out.
-ui.Box(c).FillWidth().Height(304).Clip().Children(func() {
+ui.Box(c).FillWidth().Height(348).Clip().Children(func() {
     ui.Scroll(c).Fill().Children(func() {
         ui.Column(c).FillWidth().Padding(12, 12, bottomInset, 12).Children(func() { renderTable(c) })
     })

@@ -184,14 +184,14 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			script := narrativePlayback()
 
 			// 1. The user bubble is immediate; the opening prose streams.
-			if !tt.HasText(script.events[0].Text) {
+			if !tt.HasText(script.userText(0, tc.locale)) {
 				t.Fatal("missing the first recorded user message")
 			}
-			fullOpen := script.events[1].Text
+			fullOpen := script.prose(1, "", tc.locale).full
 			if tt.HasText(fullOpen) {
 				t.Fatal("opening prose appeared all at once instead of streaming")
 			}
-			advanceStory(t, tt, &story, script.events[1].At+600)
+			advanceStory(t, tt, &story, script.events[1].At+300)
 			var firstStream string
 			for _, s := range tt.Texts() {
 				trimmed := strings.TrimSuffix(s, "|")
@@ -273,14 +273,15 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if qCard.Bounds.X != compaction.Bounds.X {
 				t.Fatalf("standalone question must align with top-level compaction card: question=%+v compaction=%+v", qCard.Bounds, compaction.Bounds)
 			}
-			if !tt.HasText(script.events[script.question].Question) || !tt.HasText(text("callAskWait")) {
+			qMat := script.questionMaterial(tc.locale)
+			if !tt.HasText(qMat.question.Question) || !tt.HasText(text("callAskWait")) {
 				t.Fatal("pending question card missing its recorded question")
 			}
 			mustClick(t, tt, compactHeader)
 			if !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") {
 				t.Fatal("opening the completed card should show the exact readings")
 			}
-			mustClick(t, tt, script.events[script.question].Options[0])
+			mustClick(t, tt, qMat.question.Options[0].Label)
 			if !story.question.open || story.answered {
 				t.Fatal("selecting an option should keep the question open and pending")
 			}
@@ -288,7 +289,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if !story.answered || !story.playing || story.question.open {
 				t.Fatalf("the reply did not settle, collapse, and resume: answered=%v playing=%v open=%v", story.answered, story.playing, story.question.open)
 			}
-			if !tt.HasText(script.events[script.question].Options[0]) {
+			if !tt.HasText(qMat.question.Options[0].Label) {
 				t.Fatal("the submitted option left the settled card")
 			}
 			// The standalone settled question remains directly visible across following prose.
@@ -297,7 +298,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if !ok || !compaction.Expanded || !tt.HasText("448,948") || !tt.HasText("33,792") || !tt.HasText("−92%") {
 				t.Fatal("following prose closed the compaction card")
 			}
-			choice := script.events[script.question].Options[0]
+			choice := qMat.question.Options[0].Label
 			questionHeader := text("callHeadAskName") + " " + choice + " · " + text("callStoryQuestionTopic") + " " + text("callAskOriginal")
 			qSettled, ok := tt.AccessByRole(ui.RoleDisclosure, questionHeader)
 			if !ok || qSettled.Expanded {
@@ -371,22 +372,22 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 
 			// 8. The closing reply streams and /recap generates, then settles.
 			advanceStory(t, tt, &story, script.events[script.recap].At)
-			if !tt.HasText("The donut chart shows the total request count") || !tt.HasText(text("callRecapGenerating")) {
+			if !tt.HasText(script.prose(script.final, "approved", tc.locale).full) || !tt.HasText(text("callRecapGenerating")) {
 				t.Fatalf("playback did not reach the generating recap")
 			}
 			advanceToEnd(t, tt, &story)
-			m := inventoryMaterials["callHeadRecap"]
-			if tt.HasText(text("callRecapGenerating")) || !tt.HasText(m.recap.Summary) || !tt.HasText(m.recap.Next) {
+			recapSummary, recapNext := text("callStoryRecapSummary"), text("callStoryRecapNext")
+			if tt.HasText(text("callRecapGenerating")) || !tt.HasText(recapSummary) || !tt.HasText(recapNext) {
 				t.Fatal("the recorded /recap receipt did not settle")
 			}
 			tt.SetSize(780, 4000)
-			recapHeader := "/recap " + m.recap.Summary + " " + text("callDone") + " 4.3 s"
+			recapHeader := "/recap " + recapSummary + " " + text("callDone") + " 4.3 s"
 			recap, ok := tt.AccessByRole(ui.RoleDisclosure, recapHeader)
 			if !ok || !recap.Expanded || !tt.HasText(text("callRecapReplay")) {
 				t.Fatal("the full recap card did not settle open")
 			}
 			mustClick(t, tt, recapHeader)
-			if tt.HasText(text("callRecapReplay")) || tt.HasText(m.recap.Next) {
+			if tt.HasText(text("callRecapReplay")) || tt.HasText(recapNext) {
 				t.Fatal("manual disclosure did not fold the whole recap")
 			}
 			// Let the closing reveal animations run out; nothing may schedule
@@ -599,10 +600,10 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 		t.Fatalf("skip to end failed: playing=%v elapsed=%v decision=%q answered=%v", story.playing, story.elapsed, story.decision, story.answered)
 	}
 	for _, want := range []string{
-		script.events[0].Text,
+		script.userText(0, "zh-Hans"),
 		"449k → 34k",
 		"1:57",
-		"The chart displays a shared readout",
+		text("callStoryRecapSummary"),
 		text("callStoryReplayLive"),
 	} {
 		if !tt.HasText(want) {
@@ -610,11 +611,12 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 		}
 	}
 	// The settled standalone question keeps its recorded answer directly on the timeline.
-	qHead := text("callHeadAskName") + " " + text("callStoryQuestionTopic") + " · " + script.events[script.question].Answer + " " + text("callAskOriginal")
+	qAnswer := script.questionMaterial("zh-Hans").question.Answer
+	qHead := text("callHeadAskName") + " " + text("callStoryQuestionTopic") + " · " + qAnswer + " " + text("callAskOriginal")
 	if q, ok := tt.AccessByRole(ui.RoleDisclosure, qHead); !ok || q.Expanded {
 		t.Fatalf("skip to end lost the standalone settled question %q: ok=%v expanded=%v", qHead, ok, q.Expanded)
 	}
-	if !tt.HasText(script.events[script.question].Answer) {
+	if !tt.HasText(qAnswer) {
 		t.Fatal("skip to end lost the question's recorded answer")
 	}
 
@@ -651,13 +653,13 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 			mustClick(t, tt, text("callStorySkipToEnd"))
 
 			for _, want := range []string{
-				script.events[0].Text,            // turn 1 user bubble
-				script.events[8].Text,            // the proposal excerpt
-				script.events[30].Text,           // the line delivery
-				script.events[script.final].Text, // the pie delivery
-				"449k → 34k",                     // real compaction counts
-				"1:57",                           // the recorded compaction span
-				text("callStorySpeed"),           // the speed control
+				script.userText(0, tc.locale),                     // turn 1 user bubble
+				script.prose(8, "", tc.locale).full,               // the proposal excerpt
+				script.prose(30, "", tc.locale).full,              // the line delivery
+				script.prose(script.final, "approved", tc.locale).full, // the pie delivery
+				"449k → 34k",                                      // real compaction counts
+				"1:57",                                            // the recorded compaction span
+				text("callStorySpeed"),                            // the speed control
 			} {
 				if !tt.HasText(want) {
 					t.Fatalf("%s missing expected text %q", tc.name, want)
@@ -692,7 +694,7 @@ func TestToolCallStoryDefaultNarrativeAndViewports(t *testing.T) {
 			}
 
 			// Narrow layouts keep the conversation and closing reply inside the page.
-			for _, snippet := range []string{script.events[0].Text, script.events[script.final].Text} {
+			for _, snippet := range []string{script.userText(0, tc.locale), script.prose(script.final, "approved", tc.locale).full} {
 				r, found := tt.Find(snippet)
 				if !found || r.X < 0 || r.X+r.W > float32(tc.width)+1 {
 					t.Fatalf("%s content %q out of bounds: found=%v rect=%v", tc.name, snippet, found, r)
@@ -756,7 +758,7 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 		})
 	}, 640, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	nilTester.SetLocale("zh-Hans")
-	if !nilTester.HasText(narrativePlayback().events[0].Text) {
+	if !nilTester.HasText(narrativePlayback().userText(0, "zh-Hans")) {
 		t.Fatal("nil fallback did not render story")
 	}
 }
@@ -777,7 +779,7 @@ func TestToolCallStoryVisualMoments(t *testing.T) {
 			script := narrativePlayback()
 
 			// Moment 0: the opening prose types with its cursor.
-			advanceStory(t, tt, &story, script.events[1].At+600)
+			advanceStory(t, tt, &story, script.events[1].At+300)
 			shot(t, tt, fmt.Sprintf("toolcall04-m0-typing-%s", mode))
 
 			// Moment 1: turn 2 streams its chart source listing and edits.
@@ -787,7 +789,7 @@ func TestToolCallStoryVisualMoments(t *testing.T) {
 			// Moment 2: the question gate holds its group open.
 			advanceStory(t, tt, &story, script.events[script.question].At)
 			shot(t, tt, fmt.Sprintf("toolcall04-m2-question-%s", mode))
-			mustClick(t, tt, script.events[script.question].Options[0])
+			mustClick(t, tt, script.questionMaterial("zh-Hans").question.Options[0].Label)
 			mustClick(t, tt, galleryText("zh-Hans", "callAskSend"))
 
 			// Moment 3: the approval gate with amber attention.
@@ -926,7 +928,7 @@ func TestToolCallStoryBlockingQuestionClampsStreamAndDeduplicatesHint(t *testing
 				t.Fatalf("blocking question did not clamp elapsed: playing=%v elapsed=%d want=%d",
 					story.playing, story.elapsed, script.events[script.question].At)
 			}
-			postQuestionProse := script.events[script.question+1].Text
+			postQuestionProse := script.prose(script.question+1, "", locale).full
 			if tt.HasText(postQuestionProse) {
 				t.Fatal("post-question prose leaked below unanswered blocking question")
 			}

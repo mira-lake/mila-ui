@@ -76,14 +76,18 @@ func renderExpandableText(c *ui.Context, index int) {
 }
 
 func renderExpandableTextConfigured(c *ui.Context, index int, open *bool, settings expandableTextSettings, background ui.Color) {
-	root := ui.Column(c).FillWidth().MaxWidth(float32(settings.width())).MinWidth(0).Padding(12, 16).Gap(12).Background(background)
+	tok := theme.TokensOf(c)
+	root := ui.Column(c).FillWidth().MaxWidth(float32(settings.width())).MinWidth(0).Padding(12, 16).Gap(12).Radius(tok.Radius.Card).Background(background)
+	if tok.Mode == theme.AppearanceBlack {
+		root.Border(theme.BorderWidthBase, tok.Border.Subtle)
+	}
 	if open == nil {
 		open = ui.Local(root, "expanded", func() bool { return false })
 	}
 	value := galleryText(c.Locale(), "etBody")
 	root.Children(func() {
 		ui.Row(c).Children(func() {
-			button.CopyButton(c, galleryText(c.Locale(), "etCopy"), value, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Padding(0, 4).MarginStart(-4).BorderWidth(0)
+			button.CopyButton(c, galleryText(c.Locale(), "etCopy"), value, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Justify(ui.Start).Padding(0, 4).MarginStart(-4).BorderWidth(0)
 		})
 		c.Key("message")
 		expandabletext.Text(c, open, value, expandabletext.Options{

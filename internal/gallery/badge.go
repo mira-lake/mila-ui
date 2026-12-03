@@ -462,7 +462,7 @@ func renderBadgePresence(c *ui.Context, d *badgeDemo, locale string, t *ui.Theme
 		})
 
 		ui.Text(c, badgeCopy(locale, "PresenceUsersHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
-		ui.Column(c).FillWidth().MaxWidth(320).MinWidth(0).Padding(10, 12).Gap(12).Radius(8).
+		ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Gap(12).Radius(8).
 			Background(cardCutout).Border(1, t.Border).Children(func() {
 			users := []struct {
 				key      string

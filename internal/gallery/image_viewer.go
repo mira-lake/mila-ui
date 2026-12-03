@@ -507,7 +507,8 @@ func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, window
 			ui.Text(c, imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).
 				FontSize(13).LineHeight(1.55).TextColor(pal.Text.Secondary)
 
-			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.Start).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Padding(12).Justify(ui.Center).AlignItems(ui.Center).
+				Radius(pal.Radius.Card).Background(pal.Surface.Subtle).Border(theme.BorderWidthBase, pal.Border.Hairline).Children(func() {
 				c.Key(item.Origin.Item)
 				imageviewer.Thumbnail(c, &d.Viewer, item, imageviewer.ThumbnailOptions{
 					Width:        cardW,

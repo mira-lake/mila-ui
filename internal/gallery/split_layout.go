@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/split"
 )
 
@@ -137,15 +138,29 @@ func (s *State) resizableSections(index int) documentDetail {
 				})
 			},
 			Settings: func(c *ui.Context) {
-				button.ActionGroup(c).Gap(8).Children(func() {
+				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
 					if index == 5 {
-						for mode, key := range []string{"Both", "OnlyA", "OnlyB"} {
-							mode := split.SplitMode(mode)
-							c.Key(key)
-							button.Button(c, layoutCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Mode = mode })
-						}
+						modeID := []string{"both", "only-a", "only-b"}[d.Mode]
+						segmented.Segmented(c.Key("mode"), &modeID, []segmented.SegmentOption{
+							{ID: "both", Label: layoutCopy(c.Locale(), "Both")},
+							{ID: "only-a", Label: layoutCopy(c.Locale(), "OnlyA")},
+							{ID: "only-b", Label: layoutCopy(c.Locale(), "OnlyB")},
+						}, segmented.Options{
+							Label: layoutCopy(c.Locale(), "Title5"),
+							Size:  button.Small,
+							OnChange: func(id string) {
+								switch id {
+								case "only-a":
+									d.Mode = split.SplitMain
+								case "only-b":
+									d.Mode = split.SplitSide
+								default:
+									d.Mode = split.SplitBoth
+								}
+							},
+						})
 					}
-					button.Button(c, layoutCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+					button.Button(c, layoutCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 						*d = newResizableDemo(index)
 					})
 				})

@@ -15,7 +15,7 @@ func TestSpinnerGallerySettingsAndLocalizedMetadata(t *testing.T) {
 	*s.documentState().collapsed("go-code") = false
 	tt := ui.NewTester(s.View, 1200, 900)
 	mustClick(t, tt, "隐藏轨道")
-	mustClick(t, tt, "减少动态")
+	mustClick(t, tt, "减少动效")
 	if !s.Spinner.hideTrack || !s.Spinner.reduced || !tt.HasText("HideTrack: true, ReduceMotion: true") {
 		t.Fatal("spinner settings or current usage did not update")
 	}

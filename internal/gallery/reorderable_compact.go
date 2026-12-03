@@ -28,6 +28,10 @@ func renderCompactReorder(c *ui.Context, index int, d *reorderListDemo, preview 
 		}
 	}
 	frame.Children(func() {
+		maxHeight := float32(420)
+		if index == 3 {
+			maxHeight = 444
+		}
 		opts := reorderlist.Options{
 			Surface:      d.surface(),
 			DragHandle:   d.dragHandle(),
@@ -35,7 +39,7 @@ func renderCompactReorder(c *ui.Context, index int, d *reorderListDemo, preview 
 			HideNumbers:  true,
 			Disabled:     d.Disabled,
 			ReduceMotion: d.ReduceMotion,
-			MaxHeight:    420,
+			MaxHeight:    maxHeight,
 			Label:        reorderListCopy(lang, "Section2"),
 		}
 		c.Key(reorderListIDs[index])
@@ -119,7 +123,7 @@ groups[0].RejectIncoming = %t
 c.Key("personal-commands")
 reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{
     List: reorderlist.Options{
-        %s%sCompact: true, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,
+        %s%sCompact: true, MaxHeight: 444, Disabled: %t, ReduceMotion: %t,
     },%s
     OnMove: func(m reorderlist.GroupMove) {
         %sgroups = reorderlist.ApplyGroupMove(groups, m)

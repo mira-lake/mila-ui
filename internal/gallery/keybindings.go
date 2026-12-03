@@ -636,7 +636,7 @@ func (d *keybindingsDemo) renderKeybindingRow(c *ui.Context, tok theme.Tokens, i
 		} else {
 			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Children(func() {
 				ui.Row(c).Grow(1).Basis(0).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-					renderTitleContent()
+					ui.Row(c).MinWidth(176).AlignItems(ui.Center).Gap(6).Children(renderTitleContent)
 					renderWhenSelect()
 				})
 				renderControl()

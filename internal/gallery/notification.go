@@ -303,7 +303,7 @@ func (s *State) notificationSections(index int) documentDetail {
 	if index == 4 {
 		settings = func(c *ui.Context) {
 			c.Key("clear")
-			uibutton.Button(c, noticeCopy(c.Locale(), "Clear"), uibutton.Options{Style: uibutton.Style{Variant: uibutton.Neutral, Size: uibutton.Small}}).OnClick(func() {
+			uibutton.Button(c, noticeCopy(c.Locale(), "Clear"), uibutton.Options{Style: uibutton.Style{Variant: uibutton.Neutral, Size: uibutton.Small}}).AlignSelf(ui.Start).OnClick(func() {
 				s.NoticeFamily.Stack.DismissAll(c)
 			})
 		}

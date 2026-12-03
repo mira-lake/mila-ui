@@ -142,12 +142,14 @@ func switchOptions(index int, d *switchDemo, language string) toggle.SwitchOptio
 	}
 	return o
 }
+var switchDemoColors = []string{"#2d74a8", "#7d51a0", "#327c55", "#ab6b1b", "#be4774"}
+
 func renderSwitch(c *ui.Context, index int, d *switchDemo, preview bool) {
 	o := switchOptions(index, d, c.Locale())
 	switch index {
 	case 1:
 		ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-			for i, color := range checkboxDemoColors {
+			for i, color := range switchDemoColors {
 				c.Key(i)
 				colored := o
 				colored.OnColor = ui.Hex(color)
@@ -239,7 +241,7 @@ func buildSwitchCode(index int, d *switchDemo, language string) string {
 	}
 	if index == 1 {
 		b.WriteString("ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {\n")
-		for i, color := range checkboxDemoColors {
+		for i, color := range switchDemoColors {
 			o.Label = galleryText(language, fmt.Sprint("checkColor", i))
 			write(i, color, o)
 		}

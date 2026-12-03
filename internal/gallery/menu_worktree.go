@@ -325,16 +325,19 @@ func (s *State) worktreeMenuSections() documentDetail {
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
 						ui.Text(c, worktreeMenuCopy(locale, "ScenarioHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
 						ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
+							tok := theme.TokensOf(c)
 							for _, p := range presets {
 								presetID := p.id
+								selected := d.Preset == presetID
 								c.Key("wt-preset-" + string(presetID))
-								variant := button.Neutral
-								if d.Preset == presetID {
-									variant = button.Primary
-								}
-								button.Button(c, worktreeMenuCopy(locale, p.key), button.Options{
-									Style: button.Style{Variant: variant, Size: button.Small},
+								btn := button.Button(c, worktreeMenuCopy(locale, p.key), button.Options{
+									Style: button.Style{Variant: button.Quiet, Size: button.Small},
 								}).OnClick(func() { d.applyPreset(presetID) })
+								if selected {
+									btn.Background(tok.Selection.Surface).Border(theme.BorderWidthBase, tok.Selection.Border).TextColor(tok.Selection.Text)
+								} else {
+									btn.Border(theme.BorderWidthBase, tok.Border.Subtle)
+								}
 							}
 						})
 					})

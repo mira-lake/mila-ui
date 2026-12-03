@@ -420,11 +420,11 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		}
 		// Hide collapses sandbox body while keeping Show button reachable.
 		clickNodeCenter(t, tt, ui.RoleButton, "Hide")
-		if !s.appearanceSettings.previewCollapsed || tt.HasText("Inspect design tokens") {
+		if !s.appearanceSettings.previewCollapsed || tt.HasText("Inspect tokens") {
 			t.Fatal("Hide button did not collapse live sandbox")
 		}
 		clickNodeCenter(t, tt, ui.RoleButton, "Show")
-		if s.appearanceSettings.previewCollapsed || !tt.HasText("Inspect design tokens") {
+		if s.appearanceSettings.previewCollapsed || !tt.HasText("Inspect tokens") {
 			t.Fatal("Show button did not restore live sandbox")
 		}
 		clickNodeCenter(t, tt, ui.RoleButton, "Unpin preview")

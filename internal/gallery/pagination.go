@@ -2,10 +2,12 @@ package gallery
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -165,93 +167,104 @@ func renderPaginationSettings(c *ui.Context, d *paginationDemo, index int) {
 	d.ensureInit(index)
 	lang := c.Locale()
 	if index == 0 {
-		ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-			for _, count := range []int{3, 6, 12, 50} {
-				preset := count
-				variant := button.Quiet
-				if d.PageCount == preset {
-					variant = button.Neutral
-				}
-				c.Key(fmt.Sprintf("preset-%d", preset))
-				button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": preset})), button.Style{
+		pageCountID := strconv.Itoa(d.PageCount)
+		ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
+			segmented.Segmented(c.Key("page-presets"), &pageCountID, []segmented.SegmentOption{
+				{ID: "3", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 3})},
+				{ID: "6", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 6})},
+				{ID: "12", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 12})},
+				{ID: "50", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 50})},
+			}, segmented.Options{
+				Label:        galleryText(lang, "catalog_pagination_pages_name"),
+				Size:         button.Small,
+				ReduceMotion: d.Reduced,
+				OnChange: func(id string) {
+					if preset, err := strconv.Atoi(id); err == nil && preset > 0 {
+						d.PageCount = preset
+						d.Page = min(max(d.Page, 1), preset)
+					}
+				},
+			})
+
+			ui.Row(c.Key("jump-actions")).AlignItems(ui.Center).Gap(6).Children(func() {
+				c.Key("jump-first")
+				button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoJumpFirst")), button.Style{
 					Size:    button.Small,
-					Variant: variant,
-				}).OnClick(func() {
-					d.PageCount = preset
-					d.Page = min(max(d.Page, 1), preset)
+					Variant: button.Neutral,
+				}).Disabled(d.Page <= 1).OnClick(func() { d.Page = 1 })
+
+				c.Key("jump-last")
+				button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoJumpLast")), button.Style{
+					Size:    button.Small,
+					Variant: button.Neutral,
+				}).Disabled(d.Page >= d.PageCount).OnClick(func() { d.Page = d.PageCount })
+			})
+
+			ui.Row(c.Key("page-flags")).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
+				c.Key("disabled")
+				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{
+					Label: galleryText(lang, "paginationDemoDisabled"),
 				})
-			}
-			c.Key("jump-first")
-			button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoJumpFirst")), button.Style{
-				Size:    button.Small,
-				Variant: button.Quiet,
-			}).Disabled(d.Page <= 1).OnClick(func() { d.Page = 1 })
 
-			c.Key("jump-last")
-			button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoJumpLast")), button.Style{
-				Size:    button.Small,
-				Variant: button.Quiet,
-			}).Disabled(d.Page >= d.PageCount).OnClick(func() { d.Page = d.PageCount })
+				c.Key("busy")
+				checkbox.Checkbox(c, &d.Busy, checkbox.Options{
+					Label: galleryText(lang, "paginationDemoBusy"),
+				})
 
-			c.Key("disabled")
-			checkbox.Checkbox(c, &d.Disabled, checkbox.Options{
-				Label: galleryText(lang, "paginationDemoDisabled"),
-			})
-
-			c.Key("busy")
-			checkbox.Checkbox(c, &d.Busy, checkbox.Options{
-				Label: galleryText(lang, "paginationDemoBusy"),
-			})
-
-			c.Key("reduced")
-			checkbox.Checkbox(c, &d.Reduced, checkbox.Options{
-				Label: galleryText(lang, "paginationDemoReduceMotion"),
+				c.Key("reduced")
+				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{
+					Label: galleryText(lang, "paginationDemoReduceMotion"),
+				})
 			})
 		})
 		return
 	}
 
-	ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-		modeLabel := galleryText(lang, "paginationDemoModeCursor")
-		if !d.More {
-			modeLabel = galleryText(lang, "paginationDemoModeAppend")
-		}
-		c.Key("toggle-mode")
-		button.StyleButton(c, ui.Button(c, modeLabel), button.Style{
-			Size:    button.Small,
-			Variant: button.Neutral,
-		}).OnClick(func() {
-			d.More = !d.More
-			if d.More {
-				d.HasMore = d.Loaded < 30
-			} else {
-				d.HasMore = d.StatusPage < 3
+	ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
+		ui.Row(c.Key("load-mode-actions")).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+			modeLabel := galleryText(lang, "paginationDemoModeCursor")
+			if !d.More {
+				modeLabel = galleryText(lang, "paginationDemoModeAppend")
 			}
+			c.Key("toggle-mode")
+			button.StyleButton(c, ui.Button(c, modeLabel), button.Style{
+				Size:    button.Small,
+				Variant: button.Neutral,
+			}).OnClick(func() {
+				d.More = !d.More
+				if d.More {
+					d.HasMore = d.Loaded < 30
+				} else {
+					d.HasMore = d.StatusPage < 3
+				}
+			})
+
+			totalLabel := galleryText(lang, "paginationDemoTotalKnown")
+			if d.KnownTotal {
+				totalLabel = galleryText(lang, "paginationDemoTotalUnknown")
+			}
+			c.Key("toggle-total")
+			button.StyleButton(c, ui.Button(c, totalLabel), button.Style{
+				Size:    button.Small,
+				Variant: button.Neutral,
+			}).OnClick(func() {
+				d.KnownTotal = !d.KnownTotal
+			})
 		})
 
-		totalLabel := galleryText(lang, "paginationDemoTotalKnown")
-		if d.KnownTotal {
-			totalLabel = galleryText(lang, "paginationDemoTotalUnknown")
-		}
-		c.Key("toggle-total")
-		button.StyleButton(c, ui.Button(c, totalLabel), button.Style{
-			Size:    button.Small,
-			Variant: button.Quiet,
-		}).OnClick(func() {
-			d.KnownTotal = !d.KnownTotal
-		})
+		ui.Row(c.Key("load-mode-flags")).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
+			c.Key("busy")
+			checkbox.Checkbox(c, &d.Busy, checkbox.Options{
+				Label: galleryText(lang, "paginationDemoBusy"),
+			})
 
-		c.Key("busy")
-		checkbox.Checkbox(c, &d.Busy, checkbox.Options{
-			Label: galleryText(lang, "paginationDemoBusy"),
-		})
-
-		c.Key("reset")
-		button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoReset")), button.Style{
-			Size:    button.Small,
-			Variant: button.Quiet,
-		}).OnClick(func() {
-			d.resetLoadMore()
+			c.Key("reset")
+			button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoReset")), button.Style{
+				Size:    button.Small,
+				Variant: button.Quiet,
+			}).OnClick(func() {
+				d.resetLoadMore()
+			})
 		})
 	})
 }

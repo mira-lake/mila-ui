@@ -39,11 +39,7 @@ type heatmapSourceKey struct {
 func (f *heatmapFamily) form(index int) *heatmapDemo {
 	forms := &f.Forms
 	if forms[index] == nil {
-		cellSize := float32(9)
-		if index == 0 || index == 1 {
-			cellSize = 24
-		}
-		forms[index] = &heatmapDemo{Year: 2025, CellSize: cellSize}
+		forms[index] = &heatmapDemo{Year: 2025, CellSize: 9}
 	}
 	return forms[index]
 }
@@ -108,11 +104,12 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 		o.WeekStartsOn = time.Monday
 	}
 	if index == 3 {
+		tok := theme.TokensOf(c)
 		switch d.Tone {
 		case 0:
-			o.Color = c.Theme().Focus
+			o.Color = tok.Chart.Series[0]
 		case 1:
-			o.Color = theme.TokensOf(c).Brand.Primary
+			o.Color = tok.Brand.Primary
 		case 2:
 			o.Color = ui.Hex("#9671c9")
 		}
@@ -142,13 +139,13 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 			})
 		}
 		c.Key("calendar")
+		wrap := ui.Column(c).FillWidth().MinWidth(0)
 		if index == 4 {
-			ui.Column(c).FillWidth().MaxWidth(212).MinWidth(0).Children(func() { heatmap.ActivityHeatmap(c, &d.Chart, o) })
-		} else if index == 2 || index == 3 || index == 5 {
-			ui.Column(c).FillWidth().MaxWidth(676).MinWidth(0).Children(func() { heatmap.ActivityHeatmap(c, &d.Chart, o) })
-		} else {
-			heatmap.ActivityHeatmap(c, &d.Chart, o)
+			wrap.MaxWidth(212)
+		} else if index == 2 || index == 3 || index == 5 || d.CellSize <= 9 {
+			wrap.MaxWidth(676)
 		}
+		wrap.Children(func() { heatmap.ActivityHeatmap(c, &d.Chart, o) })
 		if index == 1 {
 			summary := d.Chart.Summary()
 			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
@@ -180,7 +177,7 @@ for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
 		case 2:
 			extra += "    Thresholds: [3]float64{3, 6, 10}, WeekStartsOn: time.Monday,\n"
 		case 3:
-			extra += []string{"    Color: c.Theme().Focus,\n", "    Color: theme.TokensOf(c).Brand.Primary,\n", "    Color: ui.Hex(\"#9671c9\"),\n"}[d.Tone]
+			extra += []string{"    Color: theme.TokensOf(c).Chart.Series[0],\n", "    Color: theme.TokensOf(c).Brand.Primary,\n", "    Color: ui.Hex(\"#9671c9\"),\n"}[d.Tone]
 		case 5:
 			extra += fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status == 1, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status == 2])
 		}
@@ -231,7 +228,12 @@ func (s *State) heatmapSections(index int) documentDetail {
 					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
 					if index == 3 {
 						for tone, key := range []string{"Blue", "Clay", "Violet"} {
-							button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Tone = tone })
+							variant := button.Quiet
+							if d.Tone == tone {
+								variant = button.Primary
+							}
+							c.Key("tone-" + key)
+							button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.Tone = tone })
 						}
 					}
 					if index == 5 {

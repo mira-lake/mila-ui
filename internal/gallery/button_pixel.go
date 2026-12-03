@@ -113,8 +113,8 @@ func renderPixelButtonState(c *ui.Context, d *pixelButtonDemo) {
 
 func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 	t := c.Theme()
-	ui.Column(c).AlignItems(ui.Center).Gap(14).Children(func() {
-		ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
+	ui.Column(c).AlignItems(ui.Start).Gap(14).Children(func() {
+		ui.Column(c).AlignItems(ui.Start).Gap(6).Children(func() {
 			ui.Text(c, pixelButtonCopy(c.Locale(), "Motion")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).Children(func() {
 				for _, item := range []struct {
@@ -130,7 +130,7 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 				}
 			})
 		})
-		ui.Column(c).Gap(6).Children(func() {
+		ui.Column(c).AlignItems(ui.Start).Gap(6).Children(func() {
 			ui.Text(c, pixelButtonCopy(c.Locale(), "Sizes")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.End).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
@@ -141,7 +141,7 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 				}
 			})
 		})
-		ui.Column(c).Gap(6).Children(func() {
+		ui.Column(c).AlignItems(ui.Start).Gap(6).Children(func() {
 			ui.Text(c, pixelButtonCopy(c.Locale(), "Faces")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				c.Key("primary")
@@ -198,7 +198,7 @@ button.PixelButton(c, label, button.PixelButtonOptions{
 					})
 					ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 						button.Button(c, pixelButtonCopy(c.Locale(), "Reset"), button.Options{
-							Style: button.Style{Size: button.Small, Variant: button.Quiet},
+							Style: button.Style{Size: button.Small, Variant: button.Neutral},
 						}).OnClick(d.reset)
 						ui.Text(c, pixelButtonCopy(c.Locale(), "SettingsNote")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					})

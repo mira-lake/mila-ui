@@ -52,9 +52,9 @@ func contentsViewWithDemo(c *ui.Context, width float32, codeStyle codeblock.Code
 		width = actual
 	}
 	root.Children(func() {
-		navHeight := float32(360)
+		navHeight := float32(370)
 		if width < 620 {
-			navHeight = 132
+			navHeight = 146
 		}
 		showNav := func() {
 			headings := d.reader.Headings(c)

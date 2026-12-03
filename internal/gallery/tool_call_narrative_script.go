@@ -111,18 +111,20 @@ type narrativeNode struct {
 
 // narrativeScript is the immutable parsed recording with derived pacing.
 type narrativeScript struct {
-	events         []narrativeEvent
-	synth          []*sessionItem // think and edit rows without a recorded item
-	nodes          []narrativeNode
-	proseDur       []int64 // assistant typing span per event
-	text           []narrativeText
-	thinkPrefixes  [][][1]string
-	outputPrefixes [][]string
-	deniedText     [2]narrativeText
-	busyDur        []int64 // running span per event
-	prevPlan       []int   // preceding plan snapshot per plan event, -1 when none
-	turnOf         []int   // 1-based user turn per event
-	endAt          int64
+	events          []narrativeEvent
+	synth           []*sessionItem // think and edit rows without a recorded item
+	nodes           []narrativeNode
+	proseDur        []int64 // assistant typing span per event
+	text            []narrativeText
+	textZH          []narrativeText
+	thinkPrefixes   [][][1]string
+	thinkPrefixesZH [][][1]string
+	deniedText      [2]narrativeText
+	outputPrefixes  [][]string
+	busyDur         []int64 // running span per event
+	prevPlan        []int   // preceding plan snapshot per plan event, -1 when none
+	turnOf          []int   // 1-based user turn per event
+	endAt           int64
 
 	question, approval int // gate event indices
 	final              int // prose replaced after a denial
@@ -137,12 +139,14 @@ func readNarrativePlayback() *narrativeScript {
 		panic(err)
 	}
 	s := &narrativeScript{
-		events:         doc.Events,
-		synth:          make([]*sessionItem, len(doc.Events)),
-		proseDur:       make([]int64, len(doc.Events)),
-		text:           make([]narrativeText, len(doc.Events)),
-		thinkPrefixes:  make([][][1]string, len(doc.Events)),
-		outputPrefixes: make([][]string, len(doc.Events)),
+		events:          doc.Events,
+		synth:           make([]*sessionItem, len(doc.Events)),
+		proseDur:        make([]int64, len(doc.Events)),
+		text:            make([]narrativeText, len(doc.Events)),
+		textZH:          make([]narrativeText, len(doc.Events)),
+		thinkPrefixes:   make([][][1]string, len(doc.Events)),
+		thinkPrefixesZH: make([][][1]string, len(doc.Events)),
+		outputPrefixes:  make([][]string, len(doc.Events)),
 		deniedText: [2]narrativeText{
 			newNarrativeText(galleryText("zh-Hans", "callStoryDeniedClose")),
 			newNarrativeText(galleryText("en", "callStoryDeniedClose")),
@@ -176,6 +180,7 @@ func readNarrativePlayback() *narrativeScript {
 		switch e.Kind {
 		case "prose":
 			s.text[i] = newNarrativeText(e.Text)
+			s.textZH[i] = newNarrativeText(narrativeLocalizedProse(i, "zh-Hans", e.Text))
 			s.proseDur[i] = s.text[i].duration().Milliseconds()
 		case "user":
 			turn++
@@ -191,11 +196,9 @@ func readNarrativePlayback() *narrativeScript {
 				if len(e.Think) > 0 {
 					reasoning := newNarrativeText(strings.Join(e.Think, "\n\n"))
 					s.busyDur[i] = clampNarrativeMs(reasoning.duration().Milliseconds(), narrativeMinBusyMs, narrativeBusyCapMs)
-					prefixes := make([][1]string, max(0, len(reasoning.ends)-1))
-					for j := range prefixes {
-						prefixes[j][0] = reasoning.full[:reasoning.ends[j]]
-					}
-					s.thinkPrefixes[i] = prefixes
+					s.thinkPrefixes[i] = narrativeThinkPrefixes(reasoning)
+					reasoningZH := newNarrativeText(strings.Join(narrativeLocalizedThink(i, "zh-Hans", e.Think), "\n\n"))
+					s.thinkPrefixesZH[i] = narrativeThinkPrefixes(reasoningZH)
 				}
 			}
 		}
@@ -489,6 +492,78 @@ func (text narrativeText) at(elapsed time.Duration) (visible string, typing bool
 	return text.full[:text.ends[idx]], true, storyStreamTick - elapsed%storyStreamTick
 }
 
+func narrativeThinkPrefixes(reasoning narrativeText) [][1]string {
+	prefixes := make([][1]string, max(0, len(reasoning.ends)-1))
+	for j := range prefixes {
+		prefixes[j][0] = reasoning.full[:reasoning.ends[j]]
+	}
+	return prefixes
+}
+
+var narrativeUserLocaleKeys = map[int]string{
+	0:  "callStoryUser0",
+	9:  "callStoryUser9",
+	32: "callStoryUser32",
+}
+
+var narrativeProseLocaleKeys = map[int]string{
+	1:  "callStoryProse1",
+	2:  "callStoryProse2",
+	6:  "callStoryProse6",
+	8:  "callStoryProse8",
+	10: "callStoryProse10",
+	13: "callStoryProse13",
+	22: "callStoryProse22",
+	26: "callStoryProse26",
+	30: "callStoryProse30",
+	33: "callStoryProse33",
+	35: "callStoryProse35",
+	51: "callStoryProse51",
+}
+
+var narrativeThinkLocaleKeys = map[int]string{
+	7:  "callStoryThink7",
+	16: "callStoryThink16",
+	18: "callStoryThink18",
+	20: "callStoryThink20",
+	23: "callStoryThink23",
+	28: "callStoryThink28",
+	41: "callStoryThink41",
+	47: "callStoryThink47",
+}
+
+var narrativePlanStepLocaleKeys = map[string]string{
+	"Read the series model":   "callStoryPlanReadSeries",
+	"Add the combined readout": "callStoryPlanAddReadout",
+	"Run chart tests":         "callStoryPlanRunChartTests",
+	"Read the slice model":    "callStoryPlanReadSlice",
+	"Add the outcome legend":  "callStoryPlanAddLegend",
+	"Run pie chart tests":     "callStoryPlanRunPieTests",
+}
+
+func narrativeLocalizedProse(index int, locale, fallback string) string {
+	if key, ok := narrativeProseLocaleKeys[index]; ok {
+		return galleryText(locale, key)
+	}
+	return fallback
+}
+
+func narrativeLocalizedThink(index int, locale string, fallback []string) []string {
+	if key, ok := narrativeThinkLocaleKeys[index]; ok {
+		return []string{galleryText(locale, key)}
+	}
+	return fallback
+}
+
+func (s *narrativeScript) userText(index int, locale string) string {
+	if !strings.HasPrefix(locale, "en") {
+		if key, ok := narrativeUserLocaleKeys[index]; ok {
+			return galleryText(locale, key)
+		}
+	}
+	return s.events[index].Text
+}
+
 func (s *narrativeScript) prose(index int, decision, locale string) narrativeText {
 	if index == s.final && decision == "denied" {
 		if strings.HasPrefix(locale, "en") {
@@ -496,7 +571,47 @@ func (s *narrativeScript) prose(index int, decision, locale string) narrativeTex
 		}
 		return s.deniedText[0]
 	}
+	if !strings.HasPrefix(locale, "en") && s.textZH[index].full != "" {
+		return s.textZH[index]
+	}
 	return s.text[index]
+}
+
+func (s *narrativeScript) thinkSummary(index int, locale string) []string {
+	if !strings.HasPrefix(locale, "en") {
+		return narrativeLocalizedThink(index, locale, s.events[index].Think)
+	}
+	return s.events[index].Think
+}
+
+func (s *narrativeScript) thinkPrefixSlice(index int, locale string) [][1]string {
+	if !strings.HasPrefix(locale, "en") && len(s.thinkPrefixesZH[index]) > 0 {
+		return s.thinkPrefixesZH[index]
+	}
+	return s.thinkPrefixes[index]
+}
+
+func (s *narrativeScript) planSteps(index int, locale string) toolPlanSteps {
+	raw := s.events[index].Steps
+	steps := make(toolPlanSteps, len(raw))
+	for i, step := range raw {
+		label := step.Text
+		if !strings.HasPrefix(locale, "en") {
+			if key, ok := narrativePlanStepLocaleKeys[step.Text]; ok {
+				label = galleryText(locale, key)
+			}
+		}
+		steps[i] = toolPlanStep{Text: label, Status: step.Status}
+	}
+	return steps
+}
+
+func (s *narrativeScript) planNote(index int, locale string) string {
+	note := s.events[index].Note
+	if note != "" && !strings.HasPrefix(locale, "en") && index == 29 {
+		return galleryText(locale, "callStoryPlanNote29")
+	}
+	return note
 }
 
 func ternaryStr(cond bool, a, b string) string {
@@ -689,18 +804,32 @@ func (e *narrativeEvent) countsTowardInvocations() bool {
 // recorded event, reusing the shared question replay machinery.
 func (s *narrativeScript) questionMaterial(locale string) inventoryMaterial {
 	e := &s.events[s.question]
+	en := strings.HasPrefix(locale, "en")
+	questionText := e.Question
+	answerText := e.Answer
+	if !en {
+		questionText = galleryText(locale, "callStoryQuestionText")
+	}
+	optKeys := []string{"callStoryQuestionOpt0", "callStoryQuestionOpt1"}
 	options := make([]questionOption, len(e.Options))
 	for i, label := range e.Options {
-		options[i] = questionOption{Label: label, Description: label}
+		display := label
+		if !en && i < len(optKeys) {
+			display = galleryText(locale, optKeys[i])
+			if label == e.Answer {
+				answerText = display
+			}
+		}
+		options[i] = questionOption{Label: display, Description: display}
 	}
 	return inventoryMaterial{
 		Provider: "Codex",
 		Event:    "narrative-question",
 		Summary:  galleryText(locale, "callStoryQuestionTopic"),
 		question: &recordedQuestion{
-			Question:           e.Question,
+			Question:           questionText,
 			Options:            options,
-			Answer:             e.Answer,
+			Answer:             answerText,
 			Status:             "resolved",
 			ResponseCapability: "live",
 			IsBlocking:         true,

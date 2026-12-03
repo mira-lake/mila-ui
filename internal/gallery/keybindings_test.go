@@ -607,9 +607,8 @@ func TestKeybindingsDesktopSingleRowInlineWhenSelector(t *testing.T) {
 	if dy := titleMidY - whenMidY; dy < -6 || dy > 6 {
 		t.Fatalf("desktop When selector should sit inline on the same row as the title: title=%+v when=%+v", titleNode.Bounds, whenNode.Bounds)
 	}
-	gap := whenNode.Bounds.X - (titleNode.Bounds.X + titleNode.Bounds.W)
-	if gap < 0 || gap > 16 {
-		t.Fatalf("desktop When selector should sit immediately to the right of the title (gap 0..16), got gap=%v title=%+v when=%+v", gap, titleNode.Bounds, whenNode.Bounds)
+	if whenNode.Bounds.X < titleNode.Bounds.X+176 || whenNode.Bounds.X > titleNode.Bounds.X+220 {
+		t.Fatalf("desktop When selector should align to the fixed title column baseline, got title=%+v when=%+v", titleNode.Bounds, whenNode.Bounds)
 	}
 	if _, hasPrefix := tt.AccessByRole(ui.RoleText, "When"); hasPrefix {
 		t.Fatal("desktop keybinding row should not render redundant inline When prefix text")

@@ -38,13 +38,15 @@ func renderProgressRingShowcase(c *ui.Context, d *progressRingDemo) {
 					center = fmt.Sprint(d.completed)
 				}
 				ui.Column(c).Width(56).AlignItems(ui.Center).Gap(12).Children(func() {
-					progressring.Ring(c, progressring.Options{
-						Total:        d.total,
-						Completed:    d.completed,
-						InProgress:   active,
-						Size:         size,
-						Center:       center,
-						ReduceMotion: d.reduced,
+					ui.Box(c).Size(progressring.XLarge, progressring.XLarge).Center().Children(func() {
+						progressring.Ring(c, progressring.Options{
+							Total:        d.total,
+							Completed:    d.completed,
+							InProgress:   active,
+							Size:         size,
+							Center:       center,
+							ReduceMotion: d.reduced,
+						})
 					})
 					ui.Text(c, fmt.Sprintf("%d", int(size))).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 				})

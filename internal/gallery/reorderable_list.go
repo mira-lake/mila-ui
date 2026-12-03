@@ -302,7 +302,7 @@ func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact
 				},
 			}
 			if index == 1 && !compact {
-				opts.MaxHeight = 320
+				opts.MaxHeight = 324
 			}
 			c.Key(reorderListIDs[index])
 			reorderlist.List(c, &d.State, items, opts)
@@ -536,7 +536,7 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 	b.WriteString("                })\n")
 	b.WriteString("            },\n        }\n    }\n")
 	b.WriteString("    c.Key(\"quick-commands\")\n")
-	fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, items, reorderlist.Options{\n        %s%sLabel: %q,\n        MaxHeight: 320, Disabled: %t, Wrap: %t, ReduceMotion: %t,\n        OnReorder: func(mv reorderlist.Move) {\n            m.Commands = reorderlist.MoveSlice(m.Commands, mv.From, mv.To)\n        },\n    })", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section1"), d.Disabled, d.Wrap, d.ReduceMotion)
+	fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, items, reorderlist.Options{\n        %s%sLabel: %q,\n        MaxHeight: 324, Disabled: %t, Wrap: %t, ReduceMotion: %t,\n        OnReorder: func(mv reorderlist.Move) {\n            m.Commands = reorderlist.MoveSlice(m.Commands, mv.From, mv.To)\n        },\n    })", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section1"), d.Disabled, d.Wrap, d.ReduceMotion)
 	if !d.Wide {
 		b.WriteString(".MaxWidth(600)")
 	}

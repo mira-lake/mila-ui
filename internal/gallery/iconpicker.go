@@ -2,11 +2,46 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
+	"sync"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
+
+var (
+	localizedIconCatalogZH = sync.OnceValue(func() *iconpicker.Catalog {
+		return buildLocalizedIconCatalog("zh-Hans")
+	})
+	localizedIconCatalogEN = sync.OnceValue(func() *iconpicker.Catalog {
+		return buildLocalizedIconCatalog("en")
+	})
+)
+
+func buildLocalizedIconCatalog(locale string) *iconpicker.Catalog {
+	base := iconpicker.DefaultCatalog()
+	cats := base.Categories()
+	for i := range cats {
+		key := "iconPickerCat_" + strings.ReplaceAll(cats[i].ID, "-", "_")
+		if label := galleryText(locale, key); label != "" && label != key {
+			cats[i].Label = label
+		}
+	}
+	cat, err := iconpicker.NewCatalog(base.Entries(), cats)
+	if err != nil {
+		return base
+	}
+	return cat
+}
+
+func iconPickerCatalogForLocale(locale string) *iconpicker.Catalog {
+	if strings.HasPrefix(locale, "en") {
+		return localizedIconCatalogEN()
+	}
+	return localizedIconCatalogZH()
+}
 
 type iconPickerExample struct {
 	State                     iconpicker.State
@@ -30,7 +65,7 @@ func (d *iconPickerExample) render(c *ui.Context) {
 			ui.Text(c, iconPickerCopy(c.Locale(), "Project")).FontSize(16).FontWeight(600)
 		})
 		c.Key("icon-picker")
-		iconpicker.Picker(c, &d.Value, &d.State, iconpicker.Options{Label: iconPickerCopy(c.Locale(), "Label"), SearchLabel: iconPickerCopy(c.Locale(), "Search"), EmptyText: iconPickerCopy(c.Locale(), "Empty"), ClearLabel: iconPickerCopy(c.Locale(), "Clear"), ClearSearchLabel: iconPickerCopy(c.Locale(), "ClearSearch"), CountText: iconPickerCopy(c.Locale(), "Count"), Placeholder: iconPickerCopy(c.Locale(), "Placeholder"), UnavailableText: iconPickerCopy(c.Locale(), "Unavailable"), Clearable: true, Disabled: d.Disabled, IconOnly: d.Compact}).Width(func() float32 {
+		iconpicker.Picker(c, &d.Value, &d.State, iconpicker.Options{Label: iconPickerCopy(c.Locale(), "Label"), SearchLabel: iconPickerCopy(c.Locale(), "Search"), EmptyText: iconPickerCopy(c.Locale(), "Empty"), ClearLabel: iconPickerCopy(c.Locale(), "Clear"), ClearSearchLabel: iconPickerCopy(c.Locale(), "ClearSearch"), CountText: iconPickerCopy(c.Locale(), "Count"), Placeholder: iconPickerCopy(c.Locale(), "Placeholder"), UnavailableText: iconPickerCopy(c.Locale(), "Unavailable"), Catalog: iconPickerCatalogForLocale(c.Locale()), Clearable: true, Disabled: d.Disabled, IconOnly: d.Compact}).Width(func() float32 {
 			if d.Compact {
 				return 36
 			}
