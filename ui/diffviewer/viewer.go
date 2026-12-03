@@ -470,12 +470,15 @@ func diffSeparator(c *ui.Context, sep ui.Element, s *editor.DiffSeparator) {
 	tok := theme.TokensOf(c)
 	if tok.Mode == theme.AppearanceBlack {
 		border := tok.Border.Hairline
+		radius := tok.Radius.Control
 		sep.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			const pad = 4
 			if r.W <= 2*pad || r.H <= 2*pad {
 				return
 			}
-			p.Stroke(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: r.W - 2*pad, H: r.H - 2*pad}, border, 6, theme.BorderWidthBase)
+			box := ui.Rect{X: r.X + pad, Y: r.Y + pad, W: r.W - 2*pad, H: r.H - 2*pad}
+			rad := min(radius, min(box.W, box.H)/2)
+			p.Stroke(box, border, rad, theme.BorderWidthBase)
 		})
 	}
 }

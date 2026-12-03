@@ -249,12 +249,15 @@ func codeEditorFindBarWithWidth(c *ui.Context, bar ui.Element, f *editor.FindBar
 	const leftSafe = float32(6)
 	const maxPanelW = float32(360)
 	panelW := min(maxPanelW, max(float32(0), hostW-2-rightInset-leftSafe))
-	bar.Attach(ui.AnchorTopRight, ui.AnchorTopRight).
+	bar.Attach(ui.AnchorTopEnd, ui.AnchorTopEnd).
 		Margin(0).
 		Top(t.Space(1)).
-		Left(-rightInset).
-		Right(rightInset).
 		Width(panelW).
 		MaxWidth(panelW)
+	if c.Direction() == ui.RightToLeft {
+		bar.Left(0).Right(-rightInset)
+	} else {
+		bar.Left(-rightInset).Right(0)
+	}
 	theme.TokensOf(c).Shadow.Card.Apply(bar)
 }

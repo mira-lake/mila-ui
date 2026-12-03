@@ -88,12 +88,25 @@ func (s *DateReelState) syncColumns(p reelDomain, direct bool) {
 
 	shapeChanged := s.lastColCount != n || s.lastLayout != p.layout || s.lastTwentyFour != p.twentyFour || s.lastYMDOrder != p.ymdOrder || s.lastStep != p.minuteStep
 	if shapeChanged {
-		oldDateCols := reelDateColumnCount(s.lastLayout)
-		newDateCols := reelDateColumnCount(p.layout)
-		if s.focusCol >= oldDateCols {
-			s.focusCol = newDateCols + s.focusCol - oldDateCols
-		} else if p.layout != s.lastLayout {
-			s.focusCol = 0
+		remapped := false
+		if s.lastColCount > 0 && s.focusCol >= 0 && s.focusCol < s.lastColCount {
+			prevKind := s.lastColKinds[s.focusCol]
+			for i := 0; i < n; i++ {
+				if kinds[i].kind == prevKind {
+					s.focusCol = i
+					remapped = true
+					break
+				}
+			}
+		}
+		if !remapped {
+			oldDateCols := reelDateColumnCount(s.lastLayout)
+			newDateCols := reelDateColumnCount(p.layout)
+			if s.focusCol >= oldDateCols {
+				s.focusCol = newDateCols + s.focusCol - oldDateCols
+			} else if p.layout != s.lastLayout {
+				s.focusCol = 0
+			}
 		}
 		for i := range s.cols {
 			s.cols[i].halt()
@@ -101,6 +114,9 @@ func (s *DateReelState) syncColumns(p reelDomain, direct bool) {
 	}
 
 	s.lastColCount = n
+	for i := 0; i < n; i++ {
+		s.lastColKinds[i] = kinds[i].kind
+	}
 	s.lastLayout = p.layout
 	s.lastTwentyFour = p.twentyFour
 	s.lastYMDOrder = p.ymdOrder

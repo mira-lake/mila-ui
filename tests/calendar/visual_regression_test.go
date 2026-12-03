@@ -13,108 +13,167 @@ import (
 func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 	today := time.Date(2026, time.November, 12, 14, 30, 0, 0, time.UTC)
 
-	t.Run("DatePicker", func(t *testing.T) {
-		var st calendar.DateFieldState
-		val := today
-		tt := ui.NewTester(func(c *ui.Context) {
-			calendar.DatePicker(c, &st, &val, calendar.DatePickerOptions{
-				Label:     "Due date",
-				Today:     today,
-				Clearable: true,
-			})
-		}, 480, 200)
-		tt.SetLocale("en")
-		tt.Frame()
-		trig, ok := tt.AccessByRole(ui.RolePopUpButton, "Due date")
-		if !ok {
-			t.Fatal("missing DatePicker trigger")
-		}
-		clr, ok := tt.AccessByRole(ui.RoleButton, "Clear date")
-		if !ok {
-			t.Fatal("missing DatePicker clear button")
-		}
-		if clr.Bounds.X < trig.Bounds.X || clr.Bounds.X+clr.Bounds.W > trig.Bounds.X+trig.Bounds.W ||
-			clr.Bounds.Y < trig.Bounds.Y || clr.Bounds.Y+clr.Bounds.H > trig.Bounds.Y+trig.Bounds.H {
-			t.Fatalf("clear button must sit inside trigger frame: clear=%+v trigger=%+v", clr.Bounds, trig.Bounds)
-		}
-		if err := tt.Click("Clear date"); err != nil {
-			t.Fatal(err)
-		}
-		if !val.IsZero() || st.Open {
-			t.Fatalf("clicking inline clear failed or opened popup: val=%v open=%v", val, st.Open)
-		}
-	})
+	for _, dir := range []struct {
+		name string
+		val  ui.Direction
+	}{
+		{"LTR", ui.LeftToRight},
+		{"RTL", ui.RightToLeft},
+	} {
+		t.Run(dir.name+"/DatePicker", func(t *testing.T) {
+			var st calendar.DateFieldState
+			val := today
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DatePicker(c, &st, &val, calendar.DatePickerOptions{
+					Label:     "Due date",
+					Today:     today,
+					Clearable: true,
+				})
+			}, 480, 200)
+			tt.SetLocale("en")
+			tt.SetDirection(dir.val)
+			tt.Frame()
+			trig, ok := tt.AccessByRole(ui.RolePopUpButton, "Due date")
+			if !ok {
+				t.Fatal("missing DatePicker trigger")
+			}
+			clr, ok := tt.AccessByRole(ui.RoleButton, "Clear date")
+			if !ok {
+				t.Fatal("missing DatePicker clear button")
+			}
+			if clr.Bounds.X < trig.Bounds.X || clr.Bounds.X+clr.Bounds.W > trig.Bounds.X+trig.Bounds.W ||
+				clr.Bounds.Y < trig.Bounds.Y || clr.Bounds.Y+clr.Bounds.H > trig.Bounds.Y+trig.Bounds.H {
+				t.Fatalf("%s clear button outside trigger frame: clear=%+v trigger=%+v", dir.name, clr.Bounds, trig.Bounds)
+			}
+			// Verify Tab order: trigger first, then embedded clear button.
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			if cur, _ := tt.AccessByRole(ui.RolePopUpButton, "Due date"); !cur.Focused {
+				t.Fatalf("%s expected trigger focused on first Tab", dir.name)
+			}
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			if cur, _ := tt.AccessByRole(ui.RoleButton, "Clear date"); !cur.Focused {
+				t.Fatalf("%s expected clear button focused on second Tab", dir.name)
+			}
+			if err := tt.Click("Clear date"); err != nil {
+				t.Fatal(err)
+			}
+			if !val.IsZero() || st.Open {
+				t.Fatalf("%s clicking inline clear failed or opened popup: val=%v open=%v", dir.name, val, st.Open)
+			}
+		})
 
-	t.Run("DateRangePicker", func(t *testing.T) {
+		t.Run(dir.name+"/DateRangePicker", func(t *testing.T) {
+			var st calendar.DateFieldState
+			val := calendar.DateRange{Start: today, End: today.AddDate(0, 0, 5)}
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateRangePicker(c, &st, &val, calendar.DateRangePickerOptions{
+					Label:     "Period",
+					Today:     today,
+					Clearable: true,
+				})
+			}, 480, 200)
+			tt.SetLocale("en")
+			tt.SetDirection(dir.val)
+			tt.Frame()
+			trig, ok := tt.AccessByRole(ui.RolePopUpButton, "Period")
+			if !ok {
+				t.Fatal("missing DateRangePicker trigger")
+			}
+			clr, ok := tt.AccessByRole(ui.RoleButton, "Clear date")
+			if !ok {
+				t.Fatal("missing DateRangePicker clear button")
+			}
+			if clr.Bounds.X < trig.Bounds.X || clr.Bounds.X+clr.Bounds.W > trig.Bounds.X+trig.Bounds.W ||
+				clr.Bounds.Y < trig.Bounds.Y || clr.Bounds.Y+clr.Bounds.H > trig.Bounds.Y+trig.Bounds.H {
+				t.Fatalf("%s range clear button outside trigger: clear=%+v trigger=%+v", dir.name, clr.Bounds, trig.Bounds)
+			}
+			if err := tt.Click("Clear date"); err != nil {
+				t.Fatal(err)
+			}
+			if !val.Start.IsZero() || !val.End.IsZero() || st.Open {
+				t.Fatalf("%s clicking inline range clear failed or opened popup: val=%+v open=%v", dir.name, val, st.Open)
+			}
+		})
+
+		t.Run(dir.name+"/DateReelPicker", func(t *testing.T) {
+			var st calendar.DateReelFieldState
+			val := today
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.DateReelPicker(c, &st, &val, calendar.DateReelPickerOptions{
+					DateReelOptions: calendar.DateReelOptions{
+						Label:        "Schedule",
+						Today:        today,
+						ReduceMotion: true,
+					},
+					Clearable: true,
+				})
+			}, 480, 200)
+			tt.SetLocale("en")
+			tt.SetDirection(dir.val)
+			tt.Frame()
+			trig, ok := tt.AccessByRole(ui.RolePopUpButton, "Schedule")
+			if !ok {
+				t.Fatal("missing DateReelPicker trigger")
+			}
+			clr, ok := tt.AccessByRole(ui.RoleButton, "Clear date and time")
+			if !ok {
+				t.Fatal("missing DateReelPicker clear button")
+			}
+			if clr.Bounds.X < trig.Bounds.X || clr.Bounds.X+clr.Bounds.W > trig.Bounds.X+trig.Bounds.W ||
+				clr.Bounds.Y < trig.Bounds.Y || clr.Bounds.Y+clr.Bounds.H > trig.Bounds.Y+trig.Bounds.H {
+				t.Fatalf("%s reel clear button outside trigger: clear=%+v trigger=%+v", dir.name, clr.Bounds, trig.Bounds)
+			}
+			if err := tt.Click("Clear date and time"); err != nil {
+				t.Fatal(err)
+			}
+			if !val.IsZero() || st.Open {
+				t.Fatalf("%s clicking inline reel clear failed or opened popup: val=%v open=%v", dir.name, val, st.Open)
+			}
+		})
+	}
+
+	t.Run("LongTruncatedTextStillHitsInlineClear", func(t *testing.T) {
 		var st calendar.DateFieldState
-		val := calendar.DateRange{Start: today, End: today.AddDate(0, 0, 5)}
+		val := calendar.DateRange{
+			Start: time.Date(2026, time.September, 28, 0, 0, 0, 0, time.UTC),
+			End:   time.Date(2026, time.December, 31, 0, 0, 0, 0, time.UTC),
+		}
 		tt := ui.NewTester(func(c *ui.Context) {
-			calendar.DateRangePicker(c, &st, &val, calendar.DateRangePickerOptions{
-				Label:     "Period",
-				Today:     today,
-				Clearable: true,
+			ui.Column(c).Width(220).Children(func() {
+				calendar.DateRangePicker(c, &st, &val, calendar.DateRangePickerOptions{
+					Label:     "Long period",
+					Today:     today,
+					Clearable: true,
+				})
 			})
-		}, 480, 200)
+		}, 260, 200)
 		tt.SetLocale("en")
 		tt.Frame()
-		trig, ok := tt.AccessByRole(ui.RolePopUpButton, "Period")
+		trig, ok := tt.AccessByRole(ui.RolePopUpButton, "Long period")
 		if !ok {
-			t.Fatal("missing DateRangePicker trigger")
+			t.Fatal("missing trigger")
 		}
 		clr, ok := tt.AccessByRole(ui.RoleButton, "Clear date")
 		if !ok {
-			t.Fatal("missing DateRangePicker clear button")
+			t.Fatal("missing clear button")
 		}
 		if clr.Bounds.X < trig.Bounds.X || clr.Bounds.X+clr.Bounds.W > trig.Bounds.X+trig.Bounds.W {
-			t.Fatalf("range clear button outside trigger: clear=%+v trigger=%+v", clr.Bounds, trig.Bounds)
+			t.Fatalf("narrow clear button escaped trigger: clear=%+v trigger=%+v", clr.Bounds, trig.Bounds)
 		}
-		if err := tt.Click("Clear date"); err != nil {
-			t.Fatal(err)
-		}
+		tt.ClickAt(clr.Bounds.X+clr.Bounds.W/2, clr.Bounds.Y+clr.Bounds.H/2)
+		tt.Frame()
 		if !val.Start.IsZero() || !val.End.IsZero() || st.Open {
-			t.Fatalf("clicking inline range clear failed or opened popup: val=%+v open=%v", val, st.Open)
-		}
-	})
-
-	t.Run("DateReelPicker", func(t *testing.T) {
-		var st calendar.DateReelFieldState
-		val := today
-		tt := ui.NewTester(func(c *ui.Context) {
-			calendar.DateReelPicker(c, &st, &val, calendar.DateReelPickerOptions{
-				DateReelOptions: calendar.DateReelOptions{
-					Label:        "Schedule",
-					Today:        today,
-					ReduceMotion: true,
-				},
-				Clearable: true,
-			})
-		}, 480, 200)
-		tt.SetLocale("en")
-		tt.Frame()
-		trig, ok := tt.AccessByRole(ui.RolePopUpButton, "Schedule")
-		if !ok {
-			t.Fatal("missing DateReelPicker trigger")
-		}
-		clr, ok := tt.AccessByRole(ui.RoleButton, "Clear date and time")
-		if !ok {
-			t.Fatal("missing DateReelPicker clear button")
-		}
-		if clr.Bounds.X < trig.Bounds.X || clr.Bounds.X+clr.Bounds.W > trig.Bounds.X+trig.Bounds.W {
-			t.Fatalf("reel clear button outside trigger: clear=%+v trigger=%+v", clr.Bounds, trig.Bounds)
-		}
-		if err := tt.Click("Clear date and time"); err != nil {
-			t.Fatal(err)
-		}
-		if !val.IsZero() || st.Open {
-			t.Fatalf("clicking inline reel clear failed or opened popup: val=%v open=%v", val, st.Open)
+			t.Fatalf("clicking clear button in narrow truncated trigger failed: val=%+v open=%v", val, st.Open)
 		}
 	})
 }
 
-func TestDateReelCJKColumnOrderAndLensScopedFocus(t *testing.T) {
+func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 	today := time.Date(2026, time.November, 12, 14, 30, 0, 0, time.UTC)
 
-	t.Run("CJK-YMD-order", func(t *testing.T) {
+	t.Run("CJK-YMD-order-and-focus-identity", func(t *testing.T) {
 		val := today
 		var state calendar.DateReelState
 		tt := ui.NewTester(func(c *ui.Context) {
@@ -126,7 +185,27 @@ func TestDateReelCJKColumnOrderAndLensScopedFocus(t *testing.T) {
 				ReduceMotion: true,
 			})
 		}, 620, 460)
+		// Start in English (M-D-Y) and focus the Month column.
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		enMonth, okEM := tt.AccessByRole(ui.RoleStepper, "Month")
+		enDay, okED := tt.AccessByRole(ui.RoleStepper, "Day")
+		enYear, okEY := tt.AccessByRole(ui.RoleStepper, "Year")
+		if !okEM || !okED || !okEY {
+			t.Fatalf("missing English calendar reel columns: m=%v d=%v y=%v", okEM, okED, okEY)
+		}
+		if !(enMonth.Bounds.X < enDay.Bounds.X && enDay.Bounds.X < enYear.Bounds.X) {
+			t.Fatalf("expected en M-D-Y order, got X: month=%.1f day=%.1f year=%.1f", enMonth.Bounds.X, enDay.Bounds.X, enYear.Bounds.X)
+		}
+		if !enMonth.Focused {
+			t.Fatalf("expected English Month column focused before locale switch, got %+v", enMonth)
+		}
+
+		// Switch to zh-Hans (Y-M-D): columns reorder AND logical Month keeps focus.
 		tt.SetLocale("zh-Hans")
+		tt.Frame()
 		tt.Frame()
 		year, okY := tt.AccessByRole(ui.RoleStepper, "年份")
 		month, okM := tt.AccessByRole(ui.RoleStepper, "月份")
@@ -140,18 +219,69 @@ func TestDateReelCJKColumnOrderAndLensScopedFocus(t *testing.T) {
 			t.Fatalf("expected zh-Hans Y-M-D-H-M order, got X: year=%.1f month=%.1f day=%.1f hour=%.1f min=%.1f",
 				year.Bounds.X, month.Bounds.X, day.Bounds.X, hour.Bounds.X, minute.Bounds.X)
 		}
+		if !month.Focused || year.Focused {
+			t.Fatalf("expected logical Month column to keep focus after en->zh-Hans reorder: month.Focused=%v year.Focused=%v",
+				month.Focused, year.Focused)
+		}
 
-		// English locale retains Month-Day-Year order.
+		// Step down once: must advance Month (Nov -> Dec), NOT Year.
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if got := state.Draft(); got.Month() != time.December || got.Year() != 2026 {
+			t.Fatalf("expected KeyDown on preserved Month focus to select 2026-12, got %v", got)
+		}
+
+		// Switch back to English: Month still retains focus.
 		tt.SetLocale("en")
 		tt.Frame()
-		enMonth, okEM := tt.AccessByRole(ui.RoleStepper, "Month")
-		enDay, okED := tt.AccessByRole(ui.RoleStepper, "Day")
-		enYear, okEY := tt.AccessByRole(ui.RoleStepper, "Year")
-		if !okEM || !okED || !okEY {
-			t.Fatalf("missing English calendar reel columns: m=%v d=%v y=%v", okEM, okED, okEY)
+		tt.Frame()
+		if cur, ok := tt.AccessByRole(ui.RoleStepper, "Month"); !ok || !cur.Focused {
+			t.Fatalf("expected Month column to keep focus after zh-Hans->en reorder, got ok=%v node=%+v", ok, cur)
 		}
-		if !(enMonth.Bounds.X < enDay.Bounds.X && enDay.Bounds.X < enYear.Bounds.X) {
-			t.Fatalf("expected en M-D-Y order, got X: month=%.1f day=%.1f year=%.1f", enMonth.Bounds.X, enDay.Bounds.X, enYear.Bounds.X)
+	})
+
+	t.Run("LeapDay2024CrossYearConsistency", func(t *testing.T) {
+		leap := time.Date(2024, time.February, 29, 9, 15, 0, 0, time.UTC)
+		for _, tc := range []struct {
+			locale    string
+			yearLabel string
+		}{
+			{"zh-Hans", "年份"},
+			{"en", "Year"},
+		} {
+			t.Run(tc.locale, func(t *testing.T) {
+				val := leap
+				var state calendar.DateReelState
+				tt := ui.NewTester(func(c *ui.Context) {
+					calendar.DateReel(c, &state, &val, calendar.DateReelOptions{
+						Label:        "Leap",
+						Layout:       calendar.DateReelCalendar,
+						Clock:        calendar.DateReelClock24,
+						Today:        leap,
+						ReduceMotion: true,
+					})
+				}, 620, 460)
+				tt.SetLocale(tc.locale)
+				tt.Frame()
+				yr, ok := tt.AccessByRole(ui.RoleStepper, tc.yearLabel)
+				if !ok {
+					t.Fatalf("missing %s column", tc.yearLabel)
+				}
+				tt.ClickAt(yr.Bounds.X+yr.Bounds.W/2, yr.Bounds.Y+yr.Bounds.H/2)
+				tt.Frame()
+				// Step year 2024 -> 2025: Feb 29 must clamp cleanly to 2025-02-28.
+				tt.Key(0, ui.KeyDown)
+				tt.Frame()
+				if got := state.Draft(); got.Year() != 2025 || got.Month() != time.February || got.Day() != 28 {
+					t.Fatalf("%s stepping 2024-02-29 -> 2025 produced %v, want 2025-02-28", tc.locale, got)
+				}
+				// Type "2024" directly into the Year column to jump back to leap year.
+				tt.Type("2024")
+				tt.Frame()
+				if got := state.Draft(); got.Year() != 2024 || got.Month() != time.February {
+					t.Fatalf("%s typing 2024 into Year column produced %v, want 2024-02", tc.locale, got)
+				}
+			})
 		}
 	})
 

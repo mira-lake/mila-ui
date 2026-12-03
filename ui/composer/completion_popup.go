@@ -79,6 +79,7 @@ func renderCompletionPopup(
 	placement := surface.PopoverAboveStart
 	_, vh := c.Size()
 	anchorRect := card.Bounds()
+	clampedRoom := false
 	if anchorRect.W > 0 || anchorRect.H > 0 {
 		const (
 			edge           = float32(12)
@@ -92,15 +93,25 @@ func renderCompletionPopup(
 		spaceAbove := max(float32(0), anchorRect.Y-topSafe-gap)
 		spaceBelow := max(float32(0), vh-(anchorRect.Y+anchorRect.H)-edge-gap)
 		minAboveRoom := min(maxH, float32(completionHeaderHeight+3*completionRowEstimateHeight+12))
+		var room float32
 		if spaceAbove < minAboveRoom && spaceBelow > spaceAbove {
 			placement = surface.PopoverBelowStart
-			maxH = min(maxH, max(float32(80), spaceBelow))
+			room = spaceBelow
 		} else {
-			maxH = min(maxH, max(float32(80), spaceAbove))
+			room = spaceAbove
 		}
+		maxH = min(maxH, room)
+		clampedRoom = true
 	}
 
-	listMaxH := max(float32(48), maxH-float32(completionHeaderHeight)-4)
+	const chromeAllowance = float32(completionHeaderHeight + 4)
+	listMaxH := max(float32(0), maxH-chromeAllowance)
+	popoverMaxH := maxH
+	if clampedRoom && maxH <= 0 {
+		// Pass a non-zero positive bound so PopoverWith does not treat 0 as
+		// unbounded, then clamp the panel to zero height after construction.
+		popoverMaxH = 1
+	}
 
 	c.Key(&state.completionOpen)
 	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
@@ -108,7 +119,7 @@ func renderCompletionPopup(
 		MatchAnchorWidth: true,
 		MaxWidth:         completionPopupMaxWidth,
 		NoPadding:        true,
-		MaxHeight:        maxH,
+		MaxHeight:        popoverMaxH,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
 			renderCompletionHeader(c, state, o, session, tok)
@@ -116,6 +127,9 @@ func renderCompletionPopup(
 		})
 	})
 	if panel != (ui.Element{}) {
+		if clampedRoom && maxH <= 0 {
+			panel.MaxHeight(0)
+		}
 		panel.Role(ui.RolePopup).Label(i18n.Text(c, "composerCompletionPopupLabel", nil))
 		if !session.trigger.Explicit {
 			panel.KeepFocus()

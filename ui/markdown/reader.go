@@ -1,8 +1,9 @@
 package markdown
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
+	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -12,23 +13,41 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type tableFitState struct {
+	source        string
+	cols          []int
+	committedW    float32
+	appliedMaxCol float32
+	retriedWidth  float32
+	retriedSource string
+	shrinkEpoch   uint64
+}
+
+type markdownViewKey struct {
+	state       *State
+	shrinkEpoch uint64
+}
 
 // State belongs to one mounted reader/window. Native retains host link,
 // image, extension and block callbacks. Do not copy this state after first use.
 // The parser, selection and code caches stay in the keyed native view.
 type State struct {
-	find      readerFind
-	Native    markdown.Options
-	Scroll    ui.ScrollState
-	key       markdownStyleKey
-	local     theme.Appearance
-	theme     *markdown.Theme
-	code      codeblock.AppearanceState
-	outline   outlineState
-	focusRail focusRailState
-	copyCode  bool
+	find           readerFind
+	Native         markdown.Options
+	Scroll         ui.ScrollState
+	key            markdownStyleKey
+	local          theme.Appearance
+	theme          *markdown.Theme
+	effectiveTheme markdown.Theme
+	tableFit       tableFitState
+	code           codeblock.AppearanceState
+	outline        outlineState
+	focusRail      focusRailState
+	copyCode       bool
 }
 
 // MarkdownReaderOptions controls presentation, not transport or persistence.
@@ -114,42 +133,80 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	} else {
 		s.focusRail.disable()
 	}
-	availW := root.Bounds().W
-	measuredAvail := availW > 0
-	if !measuredAvail {
-		availW, _ = c.Size()
+	if o.TrackHeadings || o.FocusRail {
+		original := s.Native.Block
+		s.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
+			handled := false
+			if original != nil {
+				handled = original(c, d, i)
+			}
+			if o.FocusRail {
+				s.focusRail.trackBlock(c, d, i)
+			}
+			if !handled && o.TrackHeadings {
+				s.outline.trackHeading(c, d, i)
+			}
+			return handled
+		}
+		defer func() { s.Native.Block = original }()
 	}
+	s.syncTableColumns(source)
+	customMaxCol := o.Theme != nil && o.Theme.TableMaxColumn > 0
+	s.effectiveTheme = *s.theme
+	var gutterW float32
 	if o.FocusRail {
-		availW -= focusRailGutter
+		gutterW += focusRailGutter
 	}
 	if o.Height > 0 {
-		availW -= s.scrollbarGutter()
+		gutterW += s.scrollbarGutter()
 	}
-	tableFallback := false
-	original := s.Native.Block
-	s.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
-		handled := false
-		if original != nil {
-			handled = original(c, d, i)
+	if !customMaxCol && len(s.tableFit.cols) > 0 {
+		bounds := root.Bounds()
+		if bounds.W > 0 && bounds.H > 0 {
+			s.tableFit.committedW = bounds.W
 		}
-		if o.FocusRail {
-			s.focusRail.trackBlock(c, d, i)
+		availW := s.tableFit.committedW
+		if availW <= 0 && active {
+			availW, _ = c.Size()
 		}
-		if !handled && o.TrackHeadings {
-			s.outline.trackHeading(c, d, i)
-		}
-		if !handled && d.Block(i).Kind == parser.Table {
-			if s.renderFittedTable(c, d, i, availW) {
-				handled = true
-				if !measuredAvail {
-					tableFallback = true
-				}
+		availW = max(0, availW-gutterW)
+		if availW > 0 {
+			nextMaxCol := computeTableMaxColumn(availW, s.theme, s.tableFit.cols)
+			// MyGo retains monotonic column widths on an open trailing table across
+			// frames; bump the view epoch only when TableMaxColumn shrinks so the
+			// table re-measures cleanly to the narrower column cap.
+			if !o.Streaming && s.tableFit.appliedMaxCol > 0 && nextMaxCol < s.tableFit.appliedMaxCol {
+				s.tableFit.shrinkEpoch++
 			}
+			s.effectiveTheme.TableMaxColumn = nextMaxCol
 		}
-		return handled
+		s.tableFit.appliedMaxCol = s.effectiveTheme.TableMaxColumn
+		if active {
+			services := c.Services()
+			baseTheme := s.theme
+			root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+				if r.W <= 0 || r.H <= 0 || len(s.tableFit.cols) == 0 {
+					return
+				}
+				if math.Abs(float64(r.W-s.tableFit.committedW)) <= 0.5 {
+					return
+				}
+				s.tableFit.committedW = r.W
+				nextAvail := max(0, r.W-gutterW)
+				nextMaxCol := computeTableMaxColumn(nextAvail, baseTheme, s.tableFit.cols)
+				if nextMaxCol == s.tableFit.appliedMaxCol {
+					return
+				}
+				if s.tableFit.retriedWidth == r.W && s.tableFit.retriedSource == source {
+					return
+				}
+				s.tableFit.retriedWidth = r.W
+				s.tableFit.retriedSource = source
+				services.Invalidate()
+			})
+		}
 	}
-	defer func() { s.Native.Block = original }()
-	s.Native.Theme = s.theme
+	s.Native.Theme = &s.effectiveTheme
 	s.copyCode = o.CopyCode
 	if s.Native.CodeBlock == nil {
 		s.Native.CodeBlock = s.fence
@@ -175,10 +232,11 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			findSlot = ui.Column(c.Key(s.find.session)).FillWidth().MinWidth(0).Padding(0, 0, 8)
 		}
 		body := func() {
+			viewKey := markdownViewKey{state: s, shrinkEpoch: s.tableFit.shrinkEpoch}
 			if o.Streaming {
-				view = markdown.Stream(c.Key(s), source, &s.Native)
+				view = markdown.Stream(c.Key(viewKey), source, &s.Native)
 			} else {
-				view = markdown.View(c.Key(s), source, &s.Native)
+				view = markdown.View(c.Key(viewKey), source, &s.Native)
 			}
 			view.FillWidth().MinWidth(0)
 			if o.FocusRail {
@@ -222,9 +280,6 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			findSlot.Children(func() { s.findBar(c, source, indexedQuery) })
 		}
 	})
-	if tableFallback {
-		c.AnimationFrame()
-	}
 	if o.TrackHeadings {
 		s.finishHeadingMarkers()
 	}
@@ -232,6 +287,62 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		afterReaderLayout(c, s)
 	}
 	return view
+}
+
+func (s *State) syncTableColumns(source string) {
+	if s.tableFit.source == source {
+		return
+	}
+	s.tableFit.source = source
+	s.tableFit.cols = s.tableFit.cols[:0]
+	if !strings.Contains(source, "|") {
+		return
+	}
+	doc := parser.Parse(source)
+	for i := 0; i < doc.Len(); i++ {
+		b := doc.Block(i)
+		if b.Kind == parser.Table && len(b.Align) > 0 && !slices.Contains(s.tableFit.cols, len(b.Align)) {
+			s.tableFit.cols = append(s.tableFit.cols, len(b.Align))
+		}
+	}
+}
+
+func computeTableMaxColumn(availW float32, th *markdown.Theme, colCounts []int) float32 {
+	base := float32(24)
+	if th != nil && th.TableMaxColumn > 0 {
+		base = th.TableMaxColumn
+	}
+	if !(availW > 0) || len(colCounts) == 0 {
+		return base
+	}
+	fontSize := float32(14)
+	padEm := float32(0.6)
+	if th != nil {
+		if th.FontSize > 0 {
+			fontSize = th.FontSize
+		}
+		if th.TableCellPadding[0] > 0 {
+			padEm = th.TableCellPadding[0]
+		}
+	}
+	padX := padEm * fontSize
+	const minReadableColEm = float32(7)
+	targetCols := 0
+	for _, cols := range colCounts {
+		if cols <= 0 {
+			continue
+		}
+		perColEm := ((availW-2)/float32(cols) - 2*padX - 1) / fontSize
+		if perColEm >= minReadableColEm && cols > targetCols {
+			targetCols = cols
+		}
+	}
+	if targetCols == 0 {
+		return min(base, minReadableColEm)
+	}
+	fitEm := ((availW-2)/float32(targetCols) - 2*padX - 1) / fontSize
+	fitEm = float32(math.Floor(float64(fitEm*4))) / 4
+	return max(minReadableColEm, min(base, fitEm))
 }
 
 func (s *State) scrollbarGutter() float32 {
@@ -251,6 +362,7 @@ func (s *State) retire() {
 	s.find.close(false)
 	s.find.native = nativeFind{}
 	s.configureFind(false)
+	s.tableFit = tableFitState{}
 }
 
 var markdownStillReveal = markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}

@@ -108,6 +108,7 @@ type DateReelState struct {
 	handles         [maxReelColumns]ui.Handle
 	metrics         reelMetricsCache
 	lastColCount    int
+	lastColKinds    [maxReelColumns]reelColKind
 	lastLayout      DateReelLayout
 	lastTwentyFour  bool
 	lastYMDOrder    bool

@@ -133,7 +133,12 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 					IconOnly: true,
 					Disabled: o.Disabled || o.ReadOnly,
 				}).Size(22, 22).Radius(tok.Radius.Small).Label(clearText).Tooltip(clearText).
-					Attach(ui.AnchorEnd, ui.AnchorEnd).Left(-clearInset).Right(clearInset)
+					Attach(ui.AnchorEnd, ui.AnchorEnd)
+				if c.Direction() == ui.RightToLeft {
+					clearBtn.Left(0).Right(-clearInset)
+				} else {
+					clearBtn.Left(-clearInset).Right(0)
+				}
 				clearBtn.Children(func() {
 					ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
 				})
