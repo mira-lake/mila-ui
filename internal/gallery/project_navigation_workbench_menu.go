@@ -176,7 +176,7 @@ func (d *navWorkbenchDemo) viewMenuGroups(locale string, openSettings func()) []
 	visProps := d.visibleDisplayPropCount()
 	var showAllPropLabel string
 	var onShowAllProps func()
-	if visProps < 4 {
+	if visProps < 5 {
 		showAllPropLabel = controlMenuCopy(locale, "ShowAll")
 		onShowAllProps = func() { d.showAllDisplayProps() }
 	}
@@ -313,7 +313,7 @@ func (d *navWorkbenchDemo) viewMenuGroups(locale string, openSettings func()) []
 					Label:  controlMenuCopy(locale, "Visibility"),
 					Icon:   icons.Eye(),
 					Value:  strconv.Itoa(visProps),
-					Active: visProps < 4,
+					Active: visProps < 5,
 					Children: []menu.MenuGroup{{
 						ID:          "vis-props",
 						Label:       controlMenuCopy(locale, "GroupProps"),
@@ -321,6 +321,7 @@ func (d *navWorkbenchDemo) viewMenuGroups(locale string, openSettings func()) []
 						OnAction:    onShowAllProps,
 						Items: []menu.Entry{
 							{ID: "vis-guides", Label: navWorkbenchCopy(locale, "ViewGuides"), Icon: icons.ListTree(), Checked: &d.ShowWorktreeGuides, Control: menu.MenuControlVisibility, Disabled: !d.ShowWorktrees},
+							{ID: "vis-nodes", Label: navWorkbenchCopy(locale, "ViewNodes"), Icon: icons.Server(), Checked: &d.ShowWorktreeNodes, Control: menu.MenuControlVisibility, Disabled: !d.ShowWorktrees},
 							{ID: "vis-workers", Label: navWorkbenchCopy(locale, "QuickShowWorkers"), Icon: icons.Network(), Checked: &d.ShowWorkerBadges, Control: menu.MenuControlVisibility},
 							{ID: "vis-runtime", Label: navWorkbenchCopy(locale, "ViewRuntimeTag"), Icon: icons.Terminal(), Checked: &d.ShowRuntimeTag, Control: menu.MenuControlVisibility},
 							{ID: "vis-hover", Label: navWorkbenchCopy(locale, "QuickShowHover"), Icon: icons.PanelTop(), Checked: &d.HoverEnabled, Control: menu.MenuControlVisibility},

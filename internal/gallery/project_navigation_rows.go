@@ -98,9 +98,9 @@ func renderWorktreeElementRow(c *ui.Context, branch string, expanded bool, runni
 			})
 		}
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted.Mix(tok.Surface.Canvas, 0.20)).AccessHidden(true)
 			ui.Text(c, branch).Grow(1).MinWidth(0).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
-				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+				TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
 		})
 		// Information-conservation summary ordered left-to-right across three
 		// aligned slots: Slot 3 rare active shells -> Slot 2 purple workers

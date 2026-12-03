@@ -62,7 +62,7 @@ func (d *navWorkbenchDemo) showAllProjects() {
 
 func (d *navWorkbenchDemo) visibleDisplayPropCount() int {
 	n := 0
-	for _, on := range []bool{d.ShowWorktreeGuides, d.ShowWorkerBadges, d.ShowRuntimeTag, d.HoverEnabled} {
+	for _, on := range []bool{d.ShowWorktreeGuides, d.ShowWorktreeNodes, d.ShowWorkerBadges, d.ShowRuntimeTag, d.HoverEnabled} {
 		if on {
 			n++
 		}
@@ -72,6 +72,7 @@ func (d *navWorkbenchDemo) visibleDisplayPropCount() int {
 
 func (d *navWorkbenchDemo) showAllDisplayProps() {
 	d.ShowWorktreeGuides = true
+	d.ShowWorktreeNodes = true
 	d.ShowWorkerBadges = true
 	d.ShowRuntimeTag = true
 	d.HoverEnabled = true
@@ -111,7 +112,7 @@ func (d *navWorkbenchDemo) activeViewFilterCount() int {
 func (d *navWorkbenchDemo) isViewMenuModified() bool {
 	return (d.SortMode != "" && d.SortMode != "recent") ||
 		d.activeViewFilterCount() > 0 ||
-		!d.ShowWorktrees || d.visibleDisplayPropCount() < 4
+		!d.ShowWorktrees || d.visibleDisplayPropCount() < 5
 }
 
 func (d *navWorkbenchDemo) resetViewMenu(locale string) {

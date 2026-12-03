@@ -3,6 +3,8 @@ package sidebar_test
 import (
 	"bytes"
 	"fmt"
+	"image/color"
+	"runtime"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -1087,6 +1089,738 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Build · 2 Worker aktiv · Bereit · Ungelesen · Pausiert"); !ok {
 		t.Fatalf("runtime i18n.Register did not refresh cached session label without locale switch: %v", tt.AccessAll())
+	}
+}
+
+func TestWorkspaceTreeOLEDSelectionAndWorktreeHierarchy(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "p1", Label: "repo", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{
+					ID: "w-main", Branch: "main", Node: "west1", Primary: true, Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{
+						{
+							ID: "s-sel", Title: "Selected WWWMMM", ProviderIcon: brands.OpenAI(),
+							Runtime: status.RuntimeAgent,
+							Status:  status.SessionStatusOptions{Tone: status.SessionIdle},
+						},
+						{
+							ID: "s-rest", Title: "Resting WWWMMM", ProviderIcon: brands.Claude(),
+							Runtime: status.RuntimeAgent,
+							Status:  status.SessionStatusOptions{Tone: status.SessionIdle},
+						},
+					},
+				},
+				{
+					ID: "w-feat", Branch: "feat/hierarchy", Node: "desk", Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{
+						{
+							ID: "s-feat", Title: "Feature session", ProviderIcon: brands.Gemini(),
+							Runtime: status.RuntimeAgent,
+							Status:  status.SessionStatusOptions{Tone: status.SessionIdle},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := theme.TokensFor(app.Theme)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:         "Workspace",
+			SelectedID:    "s-sel",
+			ShowWorktrees: true,
+			ReduceMotion:  true,
+		}).Width(340).Height(320).Background(app.Theme.Background)
+	}, 360, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	selRow, okS := tt.AccessByRole(ui.RoleTreeItem, "Selected WWWMMM · Idle, round finished or interrupted")
+	restRow, okR := tt.AccessByRole(ui.RoleTreeItem, "Resting WWWMMM · Idle, round finished or interrupted")
+	mainWT, okM := tt.AccessByRole(ui.RoleTreeItem, "main · west1")
+	featWT, okF := tt.AccessByRole(ui.RoleTreeItem, "feat/hierarchy · desk")
+	if !okS || !okR || !okM || !okF {
+		t.Fatalf("missing expected rows: sel=%v rest=%v main=%v feat=%v", okS, okR, okM, okF)
+	}
+	if mainWT.Bounds.H != 30 || featWT.Bounds.H != 30 {
+		t.Fatalf("worktree row heights = %.1f/%.1f, want 30", mainWT.Bounds.H, featWT.Bounds.H)
+	}
+	// Second worktree keeps a subtle top breathing gap above it beyond the 2-DIP session gap.
+	if gap := featWT.Bounds.Y - (restRow.Bounds.Y + restRow.Bounds.H); gap < 5 {
+		t.Fatalf("inter-worktree breathing gap = %.1f, want >= 5 DIP", gap)
+	}
+
+	img := tt.Image()
+	black := color.RGBA{0, 0, 0, 255}
+	wantSel := color.RGBA{tok.Selection.Surface.R, tok.Selection.Surface.G, tok.Selection.Surface.B, 255}
+	// Selected OLED row uses charcoal fill without any stray 2px leading bar.
+	if got := img.RGBAAt(int(selRow.Bounds.X+selRow.Bounds.W-60), int(selRow.Bounds.Y+selRow.Bounds.H/2)); got != wantSel {
+		t.Fatalf("OLED selected session background = %v, want %v", got, wantSel)
+	}
+	if got := img.RGBAAt(int(selRow.Bounds.X+23), int(selRow.Bounds.Y+selRow.Bounds.H/2)); got != wantSel {
+		t.Fatalf("OLED selected session kept a stray leading bar: got %v, want %v", got, wantSel)
+	}
+	if got := img.RGBAAt(int(restRow.Bounds.X+restRow.Bounds.W-60), int(restRow.Bounds.Y+restRow.Bounds.H/2)); got != black {
+		t.Fatalf("OLED resting unselected session background = %v, want pure black", got)
+	}
+
+	// Hovering unselected session gives a quieter charcoal fill strictly below selection fill.
+	tt.Move(restRow.Bounds.X+restRow.Bounds.W/2, restRow.Bounds.Y+restRow.Bounds.H/2)
+	tt.Frame()
+	hoverImg := tt.Image()
+	restHover := hoverImg.RGBAAt(int(restRow.Bounds.X+restRow.Bounds.W-60), int(restRow.Bounds.Y+restRow.Bounds.H/2))
+	if restHover == black || restHover.R >= wantSel.R {
+		t.Fatalf("OLED unselected hover fill = %v must sit strictly between black and selection %v", restHover, wantSel)
+	}
+
+	// Collapsing the worktree containing the selected session renders a restrained half-step charcoal wash.
+	tt.Move(0, 0)
+	projects[0].Worktrees[0].Expanded = false
+	tt.Frame()
+	collImg := tt.Image()
+	collMain, okCM := tt.AccessByRole(ui.RoleTreeItem, "main · west1")
+	collFeat, okCF := tt.AccessByRole(ui.RoleTreeItem, "feat/hierarchy · desk")
+	if !okCM || !okCF {
+		t.Fatalf("missing collapsed worktrees: main=%v feat=%v", okCM, okCF)
+	}
+	mainBg := collImg.RGBAAt(int(collMain.Bounds.X+collMain.Bounds.W-60), int(collMain.Bounds.Y+collMain.Bounds.H/2))
+	featBg := collImg.RGBAAt(int(collFeat.Bounds.X+collFeat.Bounds.W-60), int(collFeat.Bounds.Y+collFeat.Bounds.H/2))
+	if featBg != black || mainBg == black || mainBg.R >= wantSel.R {
+		t.Fatalf("OLED collapsed ancestor wash = %v (unselected %v), want strictly between black and %v", mainBg, featBg, wantSel)
+	}
+}
+
+func TestWorkspaceTreeWorktreeNodeSlotAndToggle(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "p-multi", Label: "multi-host", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{ID: "w1", Branch: "main", Node: "west1", Primary: true, ActiveShells: 1},
+				{ID: "w2", Branch: "feat/nav", Node: "desk"},
+				{ID: "w3", Branch: "feat/long-host", Node: "cluster-node-09"},
+				{ID: "w4", Branch: "chore/no-node", Node: "", ActiveShells: 1},
+			},
+		},
+		{
+			ID: "p-single", Label: "single-host", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{ID: "w5", Branch: "solo-main", Primary: true, ActiveShells: 1},
+			},
+		},
+	}
+
+	hideNodes := false
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:             "Workspace",
+			ShowWorktrees:     true,
+			HideWorktreeNodes: hideNodes,
+			ReduceMotion:      true,
+		}).Width(340).Height(340)
+	}, 360, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	b1, ok1 := tt.Find("main")
+	b2, ok2 := tt.Find("feat/nav")
+	b3, ok3 := tt.Find("feat/long-host")
+	b4, ok4 := tt.Find("chore/no-node")
+	bSolo, okSolo := tt.Find("solo-main")
+	if !ok1 || !ok2 || !ok3 || !ok4 || !okSolo {
+		t.Fatalf("missing worktree branches: %v %v %v %v %v", ok1, ok2, ok3, ok4, okSolo)
+	}
+	// All sibling branches in a project with node labels align on one straight vertical column,
+	// regardless of whether each node is 4 chars, 5 chars, overflowing, or empty.
+	for name, b := range map[string]ui.Rect{"feat/nav": b2, "feat/long-host": b3, "chore/no-node": b4} {
+		if diff := b.X - b1.X; diff < -0.5 || diff > 0.5 {
+			t.Fatalf("branch %s X=%.1f misaligned with main X=%.1f", name, b.X, b1.X)
+		}
+	}
+	// A project whose worktrees supply no Node reserves zero slot width.
+	if b1.X-bSolo.X < 40 {
+		t.Fatalf("single-host branch X=%.1f should sit left of multi-host branch X=%.1f", bSolo.X, b1.X)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav · desk"); !ok {
+		t.Fatal("worktree accessible label missing visible node short-name")
+	}
+
+	// Enabling HideWorktreeNodes hides all node slots and aligns multi-host branches with single-host.
+	hideNodes = true
+	tt.Frame()
+	b1Hidden, ok1H := tt.Find("main")
+	bSoloHidden, okSH := tt.Find("solo-main")
+	if !ok1H || !okSH {
+		t.Fatal("missing branches after HideWorktreeNodes")
+	}
+	if diff := b1Hidden.X - bSoloHidden.X; diff < -0.5 || diff > 0.5 {
+		t.Fatalf("HideWorktreeNodes did not collapse slot: main X=%.1f solo X=%.1f", b1Hidden.X, bSoloHidden.X)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/nav"); !ok {
+		t.Fatal("HideWorktreeNodes did not omit node short-name from accessible label")
+	}
+}
+
+func TestWorkspaceTreeViewportWindowingLargeList(t *testing.T) {
+	sessions := make([]sidebar.WorkspaceSession, 0, 160)
+	for i := range 160 {
+		tone := status.SessionIdle
+		if i%5 == 0 {
+			tone = status.SessionRunning
+		}
+		sessions = append(sessions, sidebar.WorkspaceSession{
+			ID:           fmt.Sprintf("sess-%03d", i),
+			Title:        fmt.Sprintf("Session %03d", i),
+			ProviderIcon: brands.OpenAI(),
+			Runtime:      status.RuntimeAgent,
+			Status:       status.SessionStatusOptions{Tone: tone},
+		})
+	}
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "p-big", Label: "large-repo", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{ID: "wt-1", Branch: "main", Node: "west1", Primary: true, Expanded: true, Sessions: sessions[:80]},
+				{ID: "wt-2", Branch: "feat/scale", Node: "desk", Expanded: true, Sessions: sessions[80:]},
+			},
+		},
+	}
+
+	var scroll ui.ScrollState
+	selectedID := "sess-000"
+	revealID := ""
+	var revealSeq uint64
+	var jumpedID string
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:           "LargeWorkspace",
+			SelectedID:      selectedID,
+			ShowWorktrees:   true,
+			Scroll:          &scroll,
+			RevealID:        revealID,
+			RevealSeq:       revealSeq,
+			ReduceMotion:    true,
+			Jump:            sidebar.WorkspaceJumpOptions{Enabled: true, Modifier: ui.Alt},
+			OnSelectSession: func(_, _, id string) { jumpedID = id; selectedID = id },
+		}).Width(340).Height(320)
+	}, 360, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	mounted := 0
+	for _, item := range tt.AccessAll() {
+		if item.Role == ui.RoleTreeItem {
+			mounted++
+		}
+	}
+	if mounted == 0 || mounted >= 45 {
+		t.Fatalf("windowed 160-session tree mounted %d RoleTreeItems, want 1..44", mounted)
+	}
+	if !tt.HasText("Session 000") || tt.HasText("Session 140") {
+		t.Fatalf("initial viewport window wrong: has0=%v has140=%v", tt.HasText("Session 000"), tt.HasText("Session 140"))
+	}
+
+	// Scrolling down mounts middle sessions and unmounts top sessions.
+	scroll.Y = 2600
+	tt.Frame()
+	if tt.HasText("Session 000") || !tt.HasText("Session 075") {
+		t.Fatalf("scrolled viewport window wrong at Y=%.0f: has0=%v has75=%v", scroll.Y, tt.HasText("Session 000"), tt.HasText("Session 075"))
+	}
+
+	// RevealID brings a deep offscreen session strictly inside the scroll viewport
+	// on both the request frame and the following frame, and does not yank back
+	// when the user manually scrolls away under the same RevealSeq.
+	assertRowInViewport := func(t *testing.T, tt *ui.Tester, label, stage string) {
+		t.Helper()
+		treeNode, okTree := tt.AccessByRole(ui.RoleTree, "LargeWorkspace")
+		row, okRow := tt.AccessByRole(ui.RoleTreeItem, label)
+		if !okTree || !okRow {
+			t.Fatalf("%s: missing tree (%v) or row %q (%v)", stage, okTree, label, okRow)
+		}
+		if row.Bounds.H <= 0 || row.Bounds.Y < treeNode.Bounds.Y-1 || row.Bounds.Y+row.Bounds.H > treeNode.Bounds.Y+treeNode.Bounds.H+1 {
+			t.Fatalf("%s: row %q bounds %v outside viewport %v", stage, label, row.Bounds, treeNode.Bounds)
+		}
+	}
+	wantLabel145 := "Session 145 · Running"
+	revealID = "sess-145"
+	revealSeq++
+	tt.Frame()
+	assertRowInViewport(t, tt, wantLabel145, "external-scroll reveal request frame")
+	tt.Frame()
+	assertRowInViewport(t, tt, wantLabel145, "external-scroll reveal settled frame")
+
+	// Manual scroll away with unchanged RevealSeq must stay where the user scrolled.
+	scroll.Y = 0
+	tt.Frame()
+	if scroll.Y > 1 {
+		t.Fatalf("unchanged RevealSeq snapped scroll back to Y=%.1f, want 0", scroll.Y)
+	}
+	if !tt.HasText("Session 000") {
+		t.Fatal("manual scroll back to top did not remount Session 000")
+	}
+
+	// Scroll back down to verify Alt+1 resolves the first session while offscreen.
+	scroll.Y = 2600
+	tt.Frame()
+	tt.Key(ui.Alt, ui.Key1)
+	tt.Frame()
+	if jumpedID != "sess-000" {
+		t.Fatalf("Alt+1 while scrolled in windowed tree selected %q, want sess-000", jumpedID)
+	}
+
+	// Internal Scroll (Scroll: nil) and initial-frame Reveal across both compact
+	// and tall viewports must land the target strictly inside the visible viewport.
+	for _, viewH := range []float32{320, 1500} {
+		t.Run(fmt.Sprintf("internal-scroll-h%.0f", viewH), func(t *testing.T) {
+			tt2 := ui.NewTesterWith(func(c *ui.Context) {
+				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+					Label:         "LargeWorkspace",
+					ShowWorktrees: true,
+					RevealID:      "sess-150",
+					RevealSeq:     1,
+					ReduceMotion:  true,
+				}).Width(340).Height(viewH)
+			}, 360, int(viewH)+20, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt2.SetLocale("en")
+			wantLabel150 := "Session 150 · Running"
+			tt2.Frame()
+			assertRowInViewport(t, tt2, wantLabel150, "internal-scroll initial reveal frame")
+			tt2.Frame()
+			assertRowInViewport(t, tt2, wantLabel150, "internal-scroll next frame")
+		})
+	}
+}
+
+func makeScaleWorkspace(count int) []sidebar.WorkspaceProject {
+	sessions := make([]sidebar.WorkspaceSession, count)
+	for i := range count {
+		sessions[i] = sidebar.WorkspaceSession{
+			ID:     fmt.Sprintf("s%d", i),
+			Title:  fmt.Sprintf("Session %d", i),
+			Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+		}
+	}
+	return []sidebar.WorkspaceProject{
+		{
+			ID: "p0", Label: "Project", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{ID: "w0", Branch: "main", Primary: true, Expanded: true, Sessions: sessions},
+			},
+		},
+	}
+}
+
+func TestWorkspaceTreeVirtualKeyboardAndAccessibility(t *testing.T) {
+	projects := makeScaleWorkspace(160)
+	// Disable & exit 10 consecutive sessions (> 6 overscan rows) to ensure
+	// Up/Down skip arbitrary runs of non-navigable items across the full tree.
+	for i := 3; i < 8; i++ {
+		projects[0].Worktrees[0].Sessions[i].Disabled = true
+	}
+	for i := 8; i < 13; i++ {
+		projects[0].Worktrees[0].Sessions[i].Exiting = true
+	}
+	const wantSetSize = 162 - 10 // 1 project + 1 worktree + 150 navigable sessions
+
+	var scroll ui.ScrollState
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:         "NavTree",
+			ShowWorktrees: true,
+			Scroll:        &scroll,
+			ReduceMotion:  true,
+		}).Width(340).Height(320)
+	}, 360, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	requireFocused := func(wantLabel string, wantPos int) ui.AccessInfo {
+		t.Helper()
+		item, ok := tt.AccessByRole(ui.RoleTreeItem, wantLabel)
+		if !ok {
+			var focusedLabel string
+			for _, it := range tt.AccessAll() {
+				if it.Focused {
+					focusedLabel = fmt.Sprintf("%q(pos=%d/%d)", it.Name, it.PosInSet, it.SetSize)
+				}
+			}
+			t.Fatalf("missing RoleTreeItem %q (currently focused=%s, scroll.Y=%.1f)", wantLabel, focusedLabel, scroll.Y)
+		}
+		if !item.Focused {
+			t.Fatalf("expected %q to be focused", wantLabel)
+		}
+		if wantPos > 0 && (item.PosInSet != wantPos || item.SetSize != wantSetSize) {
+			t.Fatalf("%q PosInSet/SetSize = %d/%d, want %d/%d", wantLabel, item.PosInSet, item.SetSize, wantPos, wantSetSize)
+		}
+		return item
+	}
+
+	tt.Key(0, ui.KeyTab)
+	requireFocused("Project", 1)
+
+	// Right on open project moves to its first child worktree.
+	tt.Key(0, ui.KeyRight)
+	requireFocused("main", 2)
+
+	// Right on open worktree moves to its first navigable session.
+	tt.Key(0, ui.KeyRight)
+	requireFocused("Session 0 · Idle, round finished or interrupted", 3)
+
+	// Left on session moves back to parent worktree.
+	tt.Key(0, ui.KeyLeft)
+	requireFocused("main", 2)
+
+	// Left on open worktree collapses it while keeping focus on worktree.
+	tt.Key(0, ui.KeyLeft)
+	if projects[0].Worktrees[0].Expanded {
+		t.Fatal("Left did not collapse open worktree")
+	}
+	requireFocused("main", 0)
+
+	// Right re-expands collapsed worktree and second Right enters Session 0.
+	tt.Key(0, ui.KeyRight)
+	if !projects[0].Worktrees[0].Expanded {
+		t.Fatal("Right did not expand collapsed worktree")
+	}
+	requireFocused("main", 2)
+	tt.Key(0, ui.KeyRight)
+	requireFocused("Session 0 · Idle, round finished or interrupted", 3)
+
+	// Down skips past the 10 consecutive disabled/exiting sessions (s3..s12) to s13.
+	tt.Key(0, ui.KeyDown) // s1
+	tt.Key(0, ui.KeyDown) // s2
+	tt.Key(0, ui.KeyDown) // skips s3..s12 -> s13
+	requireFocused("Session 13 · Idle, round finished or interrupted", 6)
+
+	// Up skips back across s3..s12 to s2.
+	tt.Key(0, ui.KeyUp)
+	requireFocused("Session 2 · Idle, round finished or interrupted", 5)
+
+	// End jumps to the true last navigable item (Session 159) and brings it into view.
+	tt.Key(0, ui.KeyEnd)
+	endItem := requireFocused("Session 159 · Idle, round finished or interrupted", wantSetSize)
+	treeNode, _ := tt.AccessByRole(ui.RoleTree, "NavTree")
+	if endItem.Bounds.Y < treeNode.Bounds.Y-1 || endItem.Bounds.Y+endItem.Bounds.H > treeNode.Bounds.Y+treeNode.Bounds.H+1 {
+		t.Fatalf("End target bounds %v outside viewport %v", endItem.Bounds, treeNode.Bounds)
+	}
+
+	// Home jumps back to the first navigable item (Project) and brings it into view.
+	tt.Key(0, ui.KeyHome)
+	homeItem := requireFocused("Project", 1)
+	if homeItem.Bounds.Y < treeNode.Bounds.Y-1 || homeItem.Bounds.Y+homeItem.Bounds.H > treeNode.Bounds.Y+treeNode.Bounds.H+1 {
+		t.Fatalf("Home target bounds %v outside viewport %v", homeItem.Bounds, treeNode.Bounds)
+	}
+
+	// RTL reverses Left/Right: Left enters child/opens, Right goes to parent/closes.
+	t.Run("RTL", func(t *testing.T) {
+		rtlProjects := makeScaleWorkspace(80)
+		ttRTL := ui.NewTesterWith(func(c *ui.Context) {
+			sidebar.WorkspaceTree(c, rtlProjects, sidebar.WorkspaceTreeOptions{
+				Label:         "NavTreeRTL",
+				ShowWorktrees: true,
+				ReduceMotion:  true,
+			}).Width(340).Height(320)
+		}, 360, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		ttRTL.SetLocale("en")
+		ttRTL.SetDirection(ui.RightToLeft)
+		ttRTL.Frame()
+
+		ttRTL.Key(0, ui.KeyTab)
+		if it, ok := ttRTL.AccessByRole(ui.RoleTreeItem, "Project"); !ok || !it.Focused {
+			t.Fatal("RTL Tab did not focus Project")
+		}
+		ttRTL.Key(0, ui.KeyLeft)
+		if it, ok := ttRTL.AccessByRole(ui.RoleTreeItem, "main"); !ok || !it.Focused {
+			t.Fatal("RTL Left did not move from open Project to child main")
+		}
+		ttRTL.Key(0, ui.KeyLeft)
+		if it, ok := ttRTL.AccessByRole(ui.RoleTreeItem, "Session 0 · Idle, round finished or interrupted"); !ok || !it.Focused {
+			t.Fatal("RTL Left did not move from open main to child Session 0")
+		}
+		ttRTL.Key(0, ui.KeyRight)
+		if it, ok := ttRTL.AccessByRole(ui.RoleTreeItem, "main"); !ok || !it.Focused {
+			t.Fatal("RTL Right did not move from Session 0 to parent main")
+		}
+		ttRTL.Key(0, ui.KeyRight)
+		if rtlProjects[0].Worktrees[0].Expanded {
+			t.Fatal("RTL Right did not collapse open worktree main")
+		}
+	})
+}
+
+func TestWorkspaceTreeFocusRetentionAndFallback(t *testing.T) {
+	t.Run("scroll-out-retains-focus-and-navigates", func(t *testing.T) {
+		projects := makeScaleWorkspace(160)
+		var scroll ui.ScrollState
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+				Label:         "ScrollFocusTree",
+				ShowWorktrees: true,
+				Scroll:        &scroll,
+				ReduceMotion:  true,
+			}).Width(340).Height(320)
+		}, 360, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		tt.Key(0, ui.KeyTab)
+		for range 15 { // Project -> main -> Session 0..13
+			tt.Key(0, ui.KeyDown)
+		}
+		want13 := "Session 13 · Idle, round finished or interrupted"
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, want13); !ok || !it.Focused {
+			t.Fatal("expected Session 13 focused before scroll")
+		}
+		scroll.Y = 2700
+		tt.Frame()
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, want13); !ok || !it.Focused {
+			t.Fatal("scrolling focused Session 13 out of viewport dropped focus")
+		}
+		tt.Key(0, ui.KeyDown)
+		want14 := "Session 14 · Idle, round finished or interrupted"
+		it14, ok := tt.AccessByRole(ui.RoleTreeItem, want14)
+		if !ok || !it14.Focused {
+			var focusedLabel string
+			for _, it := range tt.AccessAll() {
+				if it.Focused {
+					focusedLabel = fmt.Sprintf("%q(pos=%d/%d)", it.Name, it.PosInSet, it.SetSize)
+				}
+			}
+			t.Fatalf("Down after scrolling away did not move focus to Session 14 (found=%v, focused=%s, scroll.Y=%.1f)", ok, focusedLabel, scroll.Y)
+		}
+		treeNode, _ := tt.AccessByRole(ui.RoleTree, "ScrollFocusTree")
+		if it14.Bounds.Y < treeNode.Bounds.Y-1 || it14.Bounds.Y+it14.Bounds.H > treeNode.Bounds.Y+treeNode.Bounds.H+1 {
+			t.Fatalf("Session 14 bounds %v were not scrolled back into viewport %v", it14.Bounds, treeNode.Bounds)
+		}
+	})
+
+	t.Run("threshold-both-directions-and-no-focus-steal", func(t *testing.T) {
+		// 45 sessions + 1 project + 1 worktree = 47 rows (non-virtual).
+		projects := makeScaleWorkspace(45)
+		var scroll ui.ScrollState
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.Button(c, "Outside")
+				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+					Label:         "ThresholdTree",
+					ShowWorktrees: true,
+					Scroll:        &scroll,
+					ReduceMotion:  true,
+				}).Width(340).Height(320)
+			})
+		}, 360, 380, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// Tab to Outside, then Tab into Tree -> Down -> Down to Session 0.
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyDown)
+		tt.Key(0, ui.KeyDown)
+		want0 := "Session 0 · Idle, round finished or interrupted"
+		want1 := "Session 1 · Idle, round finished or interrupted"
+		want2 := "Session 2 · Idle, round finished or interrupted"
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, want0); !ok || !it.Focused {
+			t.Fatal("Session 0 not focused at 47 rows")
+		}
+
+		// Grow across 48-row threshold (47 -> 49 rows, non-virtual -> virtual).
+		projects[0].Worktrees[0].Sessions = append(projects[0].Worktrees[0].Sessions,
+			sidebar.WorkspaceSession{ID: "s45", Title: "Session 45"},
+			sidebar.WorkspaceSession{ID: "s46", Title: "Session 46"},
+		)
+		tt.Frame()
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, want0); !ok || !it.Focused {
+			t.Fatal("focus lost crossing threshold 47 -> 49")
+		}
+		tt.Key(0, ui.KeyDown)
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, want1); !ok || !it.Focused {
+			t.Fatal("Down failed after crossing threshold 47 -> 49")
+		}
+
+		// Shrink back across 48-row threshold (49 -> 47 rows, virtual -> non-virtual).
+		projects[0].Worktrees[0].Sessions = projects[0].Worktrees[0].Sessions[:45]
+		tt.Frame()
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, want1); !ok || !it.Focused {
+			t.Fatal("focus lost crossing threshold 49 -> 47")
+		}
+		tt.Key(0, ui.KeyDown)
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, want2); !ok || !it.Focused {
+			t.Fatal("Down failed after crossing threshold 49 -> 47")
+		}
+
+		// Move focus outside the tree; threshold changes, scrolling, and deletion
+		// must NEVER steal focus away from the external control.
+		tt.Click("Outside")
+		if !tt.Focused("Outside") {
+			t.Fatal("Outside button did not take focus")
+		}
+		projects[0].Worktrees[0].Sessions = append(projects[0].Worktrees[0].Sessions,
+			sidebar.WorkspaceSession{ID: "s45", Title: "Session 45"},
+			sidebar.WorkspaceSession{ID: "s46", Title: "Session 46"},
+		)
+		scroll.Y = 800
+		tt.Frame()
+		if !tt.Focused("Outside") {
+			t.Fatal("virtual switch / scroll stole focus from Outside button")
+		}
+		projects[0].Worktrees[0].Sessions = projects[0].Worktrees[0].Sessions[3:] // deletes s0..s2
+		tt.Frame()
+		if !tt.Focused("Outside") {
+			t.Fatal("deleting previously focused row stole focus from Outside button")
+		}
+	})
+
+	t.Run("deterministic-fallback-delete-disable-exit-collapse", func(t *testing.T) {
+		projects := makeScaleWorkspace(60)
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+				Label:         "FallbackTree",
+				ShowWorktrees: true,
+				ReduceMotion:  true,
+			}).Width(340).Height(320)
+		}, 360, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		tt.Key(0, ui.KeyTab)
+		for range 7 { // Project -> main -> s0..s5
+			tt.Key(0, ui.KeyDown)
+		}
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, "Session 5 · Idle, round finished or interrupted"); !ok || !it.Focused {
+			t.Fatal("Session 5 not focused")
+		}
+		// Delete Session 5 -> falls back to Session 6.
+		ss := projects[0].Worktrees[0].Sessions
+		projects[0].Worktrees[0].Sessions = append(ss[:5], ss[6:]...)
+		tt.Frame()
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, "Session 6 · Idle, round finished or interrupted"); !ok || !it.Focused {
+			t.Fatal("deleting Session 5 did not fall back focus to Session 6")
+		}
+		// Disable Session 6 -> falls back to Session 7.
+		projects[0].Worktrees[0].Sessions[5].Disabled = true
+		tt.Frame()
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, "Session 7 · Idle, round finished or interrupted"); !ok || !it.Focused {
+			t.Fatal("disabling Session 6 did not fall back focus to Session 7")
+		}
+		// Mark Session 7 Exiting -> falls back to Session 8.
+		projects[0].Worktrees[0].Sessions[6].Exiting = true
+		tt.Frame()
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, "Session 8 · Idle, round finished or interrupted"); !ok || !it.Focused {
+			t.Fatal("marking Session 7 Exiting did not fall back focus to Session 8")
+		}
+		// Collapse enclosing worktree -> falls back to worktree row.
+		projects[0].Worktrees[0].Expanded = false
+		tt.Frame()
+		if it, ok := tt.AccessByRole(ui.RoleTreeItem, "main"); !ok || !it.Focused {
+			t.Fatal("collapsing worktree did not fall back focus to main")
+		}
+	})
+}
+
+func TestWorkspaceTreeFlattenedDisabledWorktree(t *testing.T) {
+	for _, total := range []int{10, 60} {
+		for _, showWT := range []bool{false, true} {
+			t.Run(fmt.Sprintf("n=%d/showWT=%v", total, showWT), func(t *testing.T) {
+				disabledSess := []sidebar.WorkspaceSession{
+					{ID: "s-dis", Title: "DisabledWT Session", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				}
+				enabledSess := make([]sidebar.WorkspaceSession, total)
+				for i := range total {
+					enabledSess[i] = sidebar.WorkspaceSession{
+						ID:     fmt.Sprintf("s-ok-%d", i),
+						Title:  fmt.Sprintf("Enabled Session %d", i),
+						Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+					}
+				}
+				projects := []sidebar.WorkspaceProject{
+					{
+						ID: "p0", Label: "Repo", Expanded: true,
+						Worktrees: []sidebar.WorkspaceWorktree{
+							{ID: "w-dis", Branch: "frozen", Primary: true, Expanded: true, Disabled: true, Sessions: disabledSess},
+							{ID: "w-ok", Branch: "active", Expanded: true, Sessions: enabledSess},
+						},
+					},
+				}
+				var selected string
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+						Label:           "FlatDisabledTree",
+						ShowWorktrees:   showWT,
+						ReduceMotion:    true,
+						Jump:            sidebar.WorkspaceJumpOptions{Enabled: true, Modifier: ui.Alt},
+						OnSelectSession: func(_, _, id string) { selected = id },
+					}).Width(340).Height(320)
+				}, 360, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.SetLocale("en")
+				tt.Frame()
+
+				// Clicking session inside disabled worktree must not trigger selection.
+				if rect, ok := tt.Find("DisabledWT Session"); ok {
+					tt.ClickAt(rect.X+rect.W/2, rect.Y+rect.H/2)
+				}
+				if selected != "" {
+					t.Fatalf("clicked session under disabled worktree selected %q, want empty", selected)
+				}
+
+				// Alt+1 must skip the disabled worktree's sessions and select s-ok-0.
+				tt.Key(ui.Alt, ui.Key1)
+				tt.Frame()
+				if selected != "s-ok-0" {
+					t.Fatalf("Alt+1 selected %q, want s-ok-0", selected)
+				}
+			})
+		}
+	}
+}
+
+func TestWorkspaceTreeScaleAllocationAndIdle(t *testing.T) {
+	measure := func(count int) (totalAlloc uint64, idleBuilds int) {
+		projects := makeScaleWorkspace(count)
+		// Mark every session past index 10 as Running to verify offscreen
+		// running sessions do not wake idle rebuilds in virtual mode.
+		for i := 10; i < count; i++ {
+			projects[0].Worktrees[0].Sessions[i].Status.Tone = status.SessionRunning
+		}
+		var builds int
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			builds++
+			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+				Label:         "ScaleTree",
+				ShowWorktrees: true,
+			}).Width(340).Height(320)
+		}, 360, 340, ui.TesterOptions{})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		// Idle 2s check: offscreen Running sessions must cause 0 rebuilds.
+		beforeIdle := builds
+		tt.Advance(2 * time.Second)
+		idleBuilds = builds - beforeIdle
+
+		// Force 100 warm frames and measure TotalAlloc delta.
+		runtime.GC()
+		var m0, m1 runtime.MemStats
+		runtime.ReadMemStats(&m0)
+		for range 100 {
+			tt.Frame()
+		}
+		runtime.ReadMemStats(&m1)
+		return m1.TotalAlloc - m0.TotalAlloc, idleBuilds
+	}
+
+	smallAlloc, smallIdle := measure(160)
+	largeAlloc, largeIdle := measure(16000)
+	t.Logf("100 frames TotalAlloc: 160 sessions=%d B, 16000 sessions=%d B (ratio=%.2fx)", smallAlloc, largeAlloc, float64(largeAlloc)/float64(max(smallAlloc, 1)))
+	if smallIdle != 0 || largeIdle != 0 {
+		t.Fatalf("offscreen running sessions caused idle rebuilds: small=%d large=%d", smallIdle, largeIdle)
+	}
+	if largeAlloc > smallAlloc*3 {
+		t.Fatalf("16000-session allocation %d B exceeds 3x 160-session baseline %d B (O(N) allocation regression)", largeAlloc, smallAlloc)
 	}
 }
 

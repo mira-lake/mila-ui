@@ -310,7 +310,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 						}
 						rowFill := ui.Transparent
 						if !o.TreeGuides {
-							rowFill = styleNavigationRow(c, row, indent, selected, topSection, tok)
+							rowFill = styleNavigationRow(row, indent, selected, tok)
 							row.Padding(0, 12).PaddingStart(12 + indent)
 						}
 						if o.Trailing != nil {

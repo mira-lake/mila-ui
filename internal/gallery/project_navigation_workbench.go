@@ -61,6 +61,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 		StatusDotSemantics:  d.dotSemantics(),
 		StatusDotSaturation: d.dotSaturation(),
 		HideWorktreeGuides:  !d.ShowWorktreeGuides,
+		HideWorktreeNodes:   !d.ShowWorktreeNodes,
 		Jump: sidebar.WorkspaceJumpOptions{
 			Enabled:     !compact && d.JumpEnabled,
 			Modifier:    d.jumpModifier(),
@@ -345,7 +346,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 	dotSem := d.dotSemantics()
 	dotSat := d.dotSaturation()
 	key := navWorkbenchCodeKey{
-		d.ShowWorktrees, d.ShowWorktreeGuides, d.ShowWorkerBadges, liveTint, mode,
+		d.ShowWorktrees, d.ShowWorktreeGuides, d.ShowWorktreeNodes, d.ShowWorkerBadges, liveTint, mode,
 		dotSem, dotSat, d.HoverEnabled, d.JumpEnabled, d.JumpModifier,
 		d.WorktreePeekEnabled, d.WorktreePeekModifier, d.Reduced,
 	}
@@ -385,6 +386,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
     SelectedID:          model.SelectedID,
     ShowWorktrees:       %t,
     HideWorktreeGuides:  %t,
+    HideWorktreeNodes:   %t,
     RuntimeTagMode:      %s,
     HideWorkerBadges:    %t,
 %s
@@ -399,7 +401,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
     OnWorktreeRow:       attachWorktreeHoverAndMenu,
     OnSessionRow:        attachSessionHoverAndMenu,
 }).Width(340).Height(512)`,
-			d.ShowWorktrees, !d.ShowWorktreeGuides, modeExpr, !d.ShowWorkerBadges,
+			d.ShowWorktrees, !d.ShowWorktreeGuides, !d.ShowWorktreeNodes, modeExpr, !d.ShowWorkerBadges,
 			tintLine, dotSemExpr, dotSatExpr, jumpExpr, wtPeekExpr, d.Reduced)
 	})
 }
@@ -468,6 +470,20 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 			c.Key("wb-show-worktrees")
 			toggle.Switch(c, &d.ShowWorktrees, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+		})
+		ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			label := navWorkbenchCopy(locale, "ShowWorktreeNodesToggle")
+			textColor := c.Theme().Text
+			if !d.ShowWorktrees {
+				textColor = theme.TokensFor(c.Theme()).Disabled.Text
+			}
+			ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
+			c.Key("wb-show-worktree-nodes")
+			toggle.Switch(c, &d.ShowWorktreeNodes, toggle.SwitchOptions{
+				Label:        label,
+				Disabled:     !d.ShowWorktrees,
+				ReduceMotion: d.Reduced,
+			})
 		})
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			label := navWorkbenchCopy(locale, "ShowWorkerBadgesToggle")

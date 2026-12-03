@@ -195,6 +195,19 @@ func renderNavHierarchySettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			})
 		})
 
+		s.Row(c.Key("worktree-nodes"), settings.RowOptions{
+			Title:       navSettingsCopy(locale, "WorktreeNodesTitle"),
+			Description: navSettingsCopy(locale, "WorktreeNodesDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Server()),
+			Modified:    !d.ShowWorktreeNodes,
+			Disabled:    !d.ShowWorktrees,
+			OnReset:     func() { d.ShowWorktreeNodes = true },
+		}, func() {
+			toggle.Switch(c.Key("sw"), &d.ShowWorktreeNodes, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "WorktreeNodesTitle"), Disabled: !d.ShowWorktrees, ReduceMotion: d.Reduced,
+			})
+		})
+
 		s.Row(c.Key("sort-mode"), settings.RowOptions{
 			Title:       navSettingsCopy(locale, "SortTitle"),
 			Description: navSettingsCopy(locale, "SortDesc"),

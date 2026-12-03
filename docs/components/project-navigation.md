@@ -236,15 +236,24 @@ persistent session hierarchy with live dynamic creation and removal motion:
   keep primary `main` first alongside all standalone worktrees as flat siblings
   (empty 0-session worktrees stay visible with their disclosure chevron hidden),
   drawing a single subtle vertical guide under expanded worktrees so titles keep
-  wide horizontal room. Non-Git projects mount sessions directly at two levels.
+  wide horizontal room. Worktree rows keep their branch icon while using muted
+  resting ink and subtle inter-worktree top spacing so child session rows stay
+  the primary focal layer. When `WorkspaceWorktree.Node` is supplied and
+  `WorkspaceTreeOptions.HideWorktreeNodes` is false, a fixed-width muted host
+  short-name slot renders immediately before the branch name (ellipsizing longer
+  strings and collapsing to zero width when no worktree under a project sets
+  `Node`). Non-Git projects mount sessions directly at two levels. Large
+  expanded trees automatically switch to viewport-windowed rendering inside the
+  shared scroll pane while preserving `RoleTreeItem` semantics, reveal scrolls,
+  and `1..9` jump bindings.
 - **Single-click fold, double-click rollback, collapsed selection cue and tail workspace entry**: clicking any
   non-empty worktree row folds or expands it just like a project header while
   updating trailing conservation badges (`[active shells] -> [purple workers] ->
   [right-anchored running sessions]`). When `ShowWorktrees` is enabled and a
   collapsed worktree contains the currently selected non-exiting session
   (`containsSelected`), the row displays a subtle selection-tinted surface with
-  a 2-DIP leading accent bar in light/dark (or a 2-DIP `tok.Selection.Border`
-  gutter bar in pure black) and emphasized branch text/icon ink. Entering a
+  a 2-DIP leading accent bar in light/dark (or a restrained half-step charcoal
+  surface wash in pure black) and emphasized branch text/icon ink. Entering a
   worktree workspace uses double-click (which invokes `OnSelectWorktree` and
   automatically rolls back the first click's fold toggle within `600ms` so
   double-clicking does not accidentally toggle disclosure), a caller-injected

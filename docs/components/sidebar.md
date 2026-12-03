@@ -72,12 +72,13 @@ full title when the available row width truncates it. Unconnected rows use a
 compact 34-DIP height with borderless section headings; nested rows align icons
 under their parent's label and step text-only children cleanly past it.
 
-In pure black, the sidebar shares the host's black canvas. An ordinary
-destination places a short leading marker beside its own indented content while
-pointer hover and keyboard focus draw a thin neutral outline around the full
-row; status chips use a black interior with a hairline perimeter. Connected
-sidebars keep their selected path and marker treatment. The chapter keeps its
-existing heading marker and spacing.
+In pure black, the sidebar shares the host's black canvas while selected rows
+use the theme's restrained charcoal selection fill (`tok.Selection.Surface`,
+stepping through `SurfaceHover` and `SurfacePressed`), unselected pointer hover
+uses a quieter charcoal wash, keyboard focus draws `tok.Focus.Ring`, and high
+contrast adds a crisp `tok.Selection.Border` outline; status chips use a black
+interior with a hairline perimeter. Connected sidebars keep their selected path
+and marker treatment. The chapter keeps its existing heading marker and spacing.
 
 `SidebarNode.OnActivate` makes a leaf a local command, such as Show more,
 instead of a navigation destination. It is never selected and does not invoke

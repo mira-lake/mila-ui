@@ -47,6 +47,7 @@ type navWorkbenchSessionMeta struct {
 type navWorkbenchCodeKey struct {
 	showWorktrees       bool
 	showWorktreeGuides  bool
+	showWorktreeNodes   bool
 	showWorkerBadges    bool
 	badgeTint           theme.Tint
 	runtimeMode         sidebar.RuntimeTagMode
@@ -69,6 +70,7 @@ type navWorkbenchDemo struct {
 	// Orthogonal display and interaction preferences (shared by ProjectNavigation-04 and -05).
 	ShowWorktrees         bool
 	ShowWorktreeGuides    bool
+	ShowWorktreeNodes     bool
 	SortMode              string
 	ShowWorkerBadges      bool
 	BadgeTint             theme.Tint
@@ -208,6 +210,7 @@ func (d *navWorkbenchDemo) worktreePeekModifier() ui.Modifiers {
 func (d *navWorkbenchDemo) applyDefaultPrefs() {
 	d.ShowWorktrees = true
 	d.ShowWorktreeGuides = true
+	d.ShowWorktreeNodes = true
 	d.SortMode = "recent"
 	d.ShowWorkerBadges = true
 	d.BadgeTint = theme.Tint{}
@@ -332,7 +335,7 @@ func (d *navWorkbenchDemo) createProject(locale string) {
 		ID: projID, Label: label, Expanded: true,
 		Worktrees: []sidebar.WorkspaceWorktree{
 			{
-				ID: wtID, Branch: "main", Primary: true, Expanded: true,
+				ID: wtID, Branch: "main", Node: "west1", Primary: true, Expanded: true,
 				Sessions: []sidebar.WorkspaceSession{
 					{
 						ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
@@ -440,7 +443,7 @@ func (d *navWorkbenchDemo) createWorktreeWithSession(locale string) {
 	p := &d.Projects[projIdx]
 	p.Expanded = true
 	wt := sidebar.WorkspaceWorktree{
-		ID: wtID, Branch: branch, Expanded: true,
+		ID: wtID, Branch: branch, Node: "desk", Expanded: true,
 		Sessions: []sidebar.WorkspaceSession{
 			{
 				ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
@@ -465,7 +468,7 @@ func (d *navWorkbenchDemo) createBatchThree(locale string) {
 	p := &d.Projects[0]
 	p.Expanded = true
 	wt := sidebar.WorkspaceWorktree{
-		ID: wtID, Branch: branch, Expanded: true, ActiveShells: 1,
+		ID: wtID, Branch: branch, Node: "east2", Expanded: true, ActiveShells: 1,
 		Sessions: []sidebar.WorkspaceSession{
 			{
 				ID: s1ID, Title: fmt.Sprintf("%s A-%d", navWorkbenchCopy(locale, "GenBatchSession"), seq),
@@ -779,6 +782,9 @@ func (d *navWorkbenchDemo) hierarchyModifiedCount() int {
 	if !d.ShowWorktreeGuides {
 		n++
 	}
+	if !d.ShowWorktreeNodes {
+		n++
+	}
 	if d.SortMode != "" && d.SortMode != "recent" {
 		n++
 	}
@@ -788,6 +794,7 @@ func (d *navWorkbenchDemo) hierarchyModifiedCount() int {
 func (d *navWorkbenchDemo) resetHierarchy() {
 	d.ShowWorktrees = true
 	d.ShowWorktreeGuides = true
+	d.ShowWorktreeNodes = true
 	d.SortMode = "recent"
 }
 

@@ -25,14 +25,33 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
 	tt := ui.NewTesterWith(s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
-	// Collapsed fix/scroll-clip worktree exposes its right-anchored running count badge,
+	// Collapsed fix/scroll-clip worktree exposes its host node and right-anchored running count badge,
 	// empty chore/sandbox stays visible, and Agent/CLI tags stay hidden at rest (hover-only default).
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 个运行中会话"); !ok {
-		t.Fatal("collapsed fix/scroll-clip worktree missing running count badge")
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · east2 · 1 个运行中会话"); !ok {
+		t.Fatal("collapsed fix/scroll-clip worktree missing node or running count badge")
 	}
 	if !tt.HasText("chore/sandbox") {
 		t.Fatal("empty 0-session worktree chore/sandbox missing")
 	}
+	// Toggling ShowWorktreeNodes off hides worktree node badges and updates generated source.
+	nodeSw, ok := tt.AccessByRole(ui.RoleSwitch, navWorkbenchCopy("zh-Hans", "ShowWorktreeNodesToggle"))
+	if !ok {
+		t.Fatal("missing ShowWorktreeNodesToggle switch")
+	}
+	tt.ClickAt(nodeSw.Bounds.X+nodeSw.Bounds.W/2, nodeSw.Bounds.Y+nodeSw.Bounds.H/2)
+	tt.Frame()
+	if s.NavWorkbench.Form.ShowWorktreeNodes {
+		t.Fatal("ShowWorktreeNodesToggle did not toggle off")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 个运行中会话"); !ok {
+		t.Fatal("hiding worktree nodes did not drop node name from accessible label")
+	}
+	if !strings.Contains(navWorkbenchSource(&s.NavWorkbench.Form), "HideWorktreeNodes:   true") {
+		t.Fatal("hiding worktree nodes did not update generated source")
+	}
+	// Restore ShowWorktreeNodes=true for subsequent assertions.
+	tt.ClickAt(nodeSw.Bounds.X+nodeSw.Bounds.W/2, nodeSw.Bounds.Y+nodeSw.Bounds.H/2)
+	tt.Frame()
 	if _, okA := tt.Find("运行类型：Agent"); okA {
 		t.Fatal("Agent runtime tag unexpectedly shown at rest under default RuntimeTagHover mode")
 	}
@@ -50,7 +69,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		if s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
 			t.Fatal("clicking feat/session-nav did not collapse the worktree")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/session-nav · desk · 1 个活跃终端 · 3 个活跃后台子任务 · 1 个运行中会话"); !ok {
 			t.Fatal("collapsed feat/session-nav missing rollup summary accessible label")
 		}
 		shellBadge, okS := tt.Find("1 个活跃终端")

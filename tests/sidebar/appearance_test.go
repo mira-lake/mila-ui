@@ -100,20 +100,25 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 				background := img.RGBAAt(x, y)
 				base := color.RGBA{R: appearance.Background.R, G: appearance.Background.G, B: appearance.Background.B, A: 255}
 				black := mode == theme.AppearanceBlack
-				if (background == base) != black {
-					t.Fatalf("selected surface = %v, page surface = %v, resolved mode = %s", background, base, mode)
+				if background == base {
+					t.Fatalf("selected surface = %v matches page surface = %v, resolved mode = %s", background, base, mode)
 				}
-				markerX, markerY := int(row.Bounds.X+4), int(row.Bounds.Y+row.Bounds.H/2)
-				marker := color.RGBA{appearance.Text.R, appearance.Text.G, appearance.Text.B, 255}
-				if black && kind == "section" {
-					// The chapter bar itself indicates selection; at its left there is only canvas.
-					if img.RGBAAt(markerX, markerY) != base {
-						t.Error("chapter and selection markers occupy separate columns")
+				if black {
+					wantSel := color.RGBA{tok.Selection.Surface.R, tok.Selection.Surface.G, tok.Selection.Surface.B, 255}
+					if background != wantSel {
+						t.Fatalf("OLED selected surface = %v, want %v", background, wantSel)
 					}
-					markerX = int(title.X - 8 - 2)
-				}
-				if black && img.RGBAAt(markerX, markerY) != marker {
-					t.Fatal("missing selected destination marker")
+					markerX, markerY := int(row.Bounds.X+4), int(row.Bounds.Y+row.Bounds.H/2)
+					if got := img.RGBAAt(markerX, markerY); got != wantSel {
+						t.Fatalf("OLED selected row has stray leading bar at (%d,%d): got %v, want %v", markerX, markerY, got, wantSel)
+					}
+					if kind == "section" {
+						wantMark := color.RGBA{tok.Selection.Mark.R, tok.Selection.Mark.G, tok.Selection.Mark.B, 255}
+						chapterX := int(row.Bounds.X + 13)
+						if got := img.RGBAAt(chapterX, markerY); got != wantMark {
+							t.Fatalf("OLED selected section lost chapter mark at (%d,%d): got %v, want %v", chapterX, markerY, got, wantMark)
+						}
+					}
 				}
 				ratio := 1.0
 				for y := int(title.Y); y < int(title.Y+title.H); y++ {
@@ -144,16 +149,22 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 					t.Fatal("the focus outline did not leave independently of selection")
 				}
 				if black {
-					x, y := int(other.Bounds.X+other.Bounds.W/2), int(other.Bounds.Y)
+					fx, fy := int(other.Bounds.X+other.Bounds.W/2), int(other.Bounds.Y)
 					focus := color.RGBA{tok.Focus.Ring.R, tok.Focus.Ring.G, tok.Focus.Ring.B, 255}
-					if img.RGBAAt(x, y) != focus || img.RGBAAt(markerX, markerY) != marker {
-						t.Fatal("keyboard focus and selection must remain visible on different rows")
+					if img.RGBAAt(fx, fy) != focus || img.RGBAAt(x, y) != background {
+						t.Fatal("keyboard focus and selection surface must remain visible on different rows")
 					}
 					tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
-					hover := color.RGBA{tok.Border.Strong.R, tok.Border.Strong.G, tok.Border.Strong.B, 255}
+					wantHover := color.RGBA{tok.Selection.SurfaceHover.R, tok.Selection.SurfaceHover.G, tok.Selection.SurfaceHover.B, 255}
 					img = tt.Image()
-					if img.RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y)) != hover || img.RGBAAt(markerX, markerY) != marker {
-						t.Fatal("pointer stroke and selected marker must coexist on the same row")
+					if got := img.RGBAAt(x, y); got != wantHover {
+						t.Fatalf("OLED hovered selected surface = %v, want %v", got, wantHover)
+					}
+					tt.Move(other.Bounds.X+other.Bounds.W/2, other.Bounds.Y+other.Bounds.H/2)
+					img = tt.Image()
+					otherHover := img.RGBAAt(int(other.Bounds.X+other.Bounds.W-60), int(other.Bounds.Y+12))
+					if otherHover == base || otherHover.R >= background.R {
+						t.Fatalf("OLED unselected hover fill = %v must sit strictly between canvas %v and selection %v", otherHover, base, background)
 					}
 				}
 			})
@@ -176,8 +187,9 @@ func sidebarContrast(a, b color.RGBA) float64 {
 	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }
 
-func TestBlackNestedSelectionMarkerAndOutlinedStatusChip(t *testing.T) {
+func TestBlackNestedSelectionSurfaceAndOutlinedStatusChip(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	tok := theme.TokensFor(appearance)
 	nodes := []sidebar.SidebarNode{
 		{ID: "group", Label: "Components", Icon: icons.Boxes(), Expanded: true, Children: []sidebar.SidebarNode{
 			{ID: "actions", Label: "Actions", Icon: icons.MousePointer(), Expanded: true, Children: []sidebar.SidebarNode{
@@ -195,20 +207,25 @@ func TestBlackNestedSelectionMarkerAndOutlinedStatusChip(t *testing.T) {
 	}, 340, 300)
 
 	selectedRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+	unselectedRow, okU := tt.AccessByRole(ui.RoleTreeItem, "Files")
 	title, found := tt.Find("Buttons")
-	if !ok || !found || !selectedRow.Selected {
-		t.Fatal("missing nested selected destination")
+	if !ok || !okU || !found || !selectedRow.Selected {
+		t.Fatal("missing nested selected or unselected destination")
 	}
 	img := tt.Image()
 	black := color.RGBA{0, 0, 0, 255}
-	marker := color.RGBA{appearance.Text.R, appearance.Text.G, appearance.Text.B, 255}
-	// Outer left wall stays black while the nested marker sits beside its own label.
-	if got := img.RGBAAt(int(selectedRow.Bounds.X+4), int(selectedRow.Bounds.Y+selectedRow.Bounds.H/2)); got != black {
-		t.Fatalf("nested OLED selection left a stray outer-wall bar: %v", got)
+	wantSel := color.RGBA{tok.Selection.Surface.R, tok.Selection.Surface.G, tok.Selection.Surface.B, 255}
+	// Selected destination paints a clean charcoal row fill without a stray leading bar.
+	if got := img.RGBAAt(int(selectedRow.Bounds.X+6), int(selectedRow.Bounds.Y+selectedRow.Bounds.H/2)); got != wantSel {
+		t.Fatalf("nested OLED selection fill missing on leading edge: got %v, want %v", got, wantSel)
 	}
 	nearTitleX := int(title.X - 8)
-	if got := img.RGBAAt(nearTitleX, int(selectedRow.Bounds.Y+selectedRow.Bounds.H/2)); got != marker {
-		t.Fatalf("nested OLED selection marker missing beside title at x=%d: got %v, want %v", nearTitleX, got, marker)
+	if got := img.RGBAAt(nearTitleX, int(selectedRow.Bounds.Y+selectedRow.Bounds.H/2)); got != wantSel {
+		t.Fatalf("nested OLED selection left stray bar beside title at x=%d: got %v, want %v", nearTitleX, got, wantSel)
+	}
+	// Resting unselected destinations stay pure black.
+	if got := img.RGBAAt(int(unselectedRow.Bounds.X+unselectedRow.Bounds.W-20), int(unselectedRow.Bounds.Y+unselectedRow.Bounds.H/2)); got != black {
+		t.Fatalf("unselected OLED row is not pure black: got %v", got)
 	}
 
 	statusBox, ok := tt.Find("New")

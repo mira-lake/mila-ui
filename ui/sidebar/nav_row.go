@@ -18,11 +18,11 @@ const sidebarRowGap = 8
 // StyleNavigationRow gives sidebar destinations and tree rows a shared 34-DIP
 // full-width hit/hover/selection geometry. Apply before adding row content.
 func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element {
-	styleNavigationRow(c, row, 16*float32(depth), selected, false, theme.TokensOf(c))
+	styleNavigationRow(row, 16*float32(depth), selected, theme.TokensOf(c))
 	return row
 }
 
-func styleNavigationRow(c *ui.Context, row ui.Element, indent float32, selected, hasChapterMark bool, tok theme.Tokens) ui.Color {
+func styleNavigationRow(row ui.Element, indent float32, selected bool, tok theme.Tokens) ui.Color {
 	radius := tok.Radius.Control
 	interactive := !row.IsDisabled()
 	row.FillWidth().MinWidth(0).Height(34).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + indent).Gap(sidebarRowGap).Radius(radius).Selected(selected)
@@ -32,7 +32,7 @@ func styleNavigationRow(c *ui.Context, row ui.Element, indent float32, selected,
 		row.TextColor(tok.Selection.Text)
 	}
 	if tok.Mode == theme.AppearanceBlack {
-		styleBlackNavigationRow(c, row, tok, radius, indent, interactive, selected && !hasChapterMark)
+		styleBlackNavigationRow(row, tok, radius, selected)
 	} else if row.FocusVisible() {
 		paintNavigationFocus(row, tok, radius)
 	}
@@ -40,9 +40,23 @@ func styleNavigationRow(c *ui.Context, row ui.Element, indent float32, selected,
 }
 
 func navigationRowFill(tok theme.Tokens, selected, hovered, pressed bool) ui.Color {
+	if tok.Mode == theme.AppearanceBlack {
+		switch {
+		case selected && pressed:
+			return tok.Selection.SurfacePressed
+		case selected && hovered:
+			return tok.Selection.SurfaceHover
+		case selected:
+			return tok.Selection.Surface
+		case pressed:
+			return tok.Selection.Surface.Mix(tok.Surface.Canvas, 0.25)
+		case hovered:
+			return tok.Selection.Surface.Mix(tok.Surface.Canvas, 0.50)
+		default:
+			return tok.Surface.Canvas
+		}
+	}
 	switch {
-	case tok.Mode == theme.AppearanceBlack:
-		return tok.Surface.Canvas
 	case selected && pressed:
 		return tok.Selection.SurfacePressed
 	case selected && hovered:
@@ -63,30 +77,14 @@ func paintNavigationFocus(row ui.Element, tok theme.Tokens, radius float32) {
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ring.Ring, radius, ring.Width) })
 }
 
-func styleBlackNavigationRow(c *ui.Context, row ui.Element, tok theme.Tokens, radius, indent float32, interactive, selected bool) {
-	if selected {
-		rtl := c.Direction() == ui.RightToLeft
-		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			x := r.X + 3 + indent
-			if rtl {
-				x = r.X + r.W - 5 - indent
-			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 2, H: 14}, tok.Selection.Mark, 0)
-		})
-	}
-	var edge ui.Color
-	switch {
-	case row.FocusVisible():
+func styleBlackNavigationRow(row ui.Element, tok theme.Tokens, radius float32, selected bool) {
+	if row.FocusVisible() {
 		paintNavigationFocus(row, tok, radius)
 		return
-	case interactive && row.Pressed():
-		edge = tok.Selection.Border
-	case interactive && row.Hovered():
-		edge = tok.Border.Strong
-	default:
-		return
 	}
-	row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
+	if tok.HighContrast && selected {
+		row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, tok.Selection.Border, radius, 1) })
+	}
 }
 
 func renderNavigationBadges(c *ui.Context, n *SidebarNode, tok *theme.Tokens, selected, rowDisabled, black bool) {
