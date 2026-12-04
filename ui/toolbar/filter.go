@@ -78,8 +78,15 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 		var drawFocus func(*ui.Painter, ui.Rect)
 		if paintOLEDFocus {
 			focus, radius := tok.Focus, tok.Radius.Control
+			width := focus.Width
+			if width <= 0 {
+				width = theme.BorderWidthStrong
+			}
+			expand := focus.Offset + width
+			ringRadius, ring := max(0, radius+expand), focus.Ring
 			drawFocus = func(p *ui.Painter, r ui.Rect) {
-				(theme.Tokens{Focus: focus, Mode: theme.AppearanceBlack}).PaintFocusRing(p, r, radius, false)
+				outer := ui.Rect{X: r.X - expand, Y: r.Y - expand, W: r.W + 2*expand, H: r.H + 2*expand}
+				p.Stroke(outer, ring, ringRadius, width)
 			}
 		}
 		elem.DrawOver(func(p *ui.Painter, r ui.Rect) {
