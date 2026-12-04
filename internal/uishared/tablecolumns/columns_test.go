@@ -1,6 +1,7 @@
 package tablecolumns
 
 import (
+	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -203,6 +204,66 @@ func TestLastDisplayedColumnDifferentialAndZeroAllocs(t *testing.T) {
 	})
 	if allocs != 0 {
 		t.Fatalf("LastDisplayedColumn allocated %.1f times/op, want 0", allocs)
+	}
+}
+
+func TestLastDisplayedColumnManyStaleOrderIDsZeroAllocs(t *testing.T) {
+	cols := []ui.TableColumn{
+		{ID: "sel", Title: "Select", Fixed: true},
+		{ID: "name", Title: "Name"},
+		{ID: "role", Title: "Role"},
+		{ID: "status", Title: "Status"},
+		{ID: "owner", Title: "Owner"},
+	}
+
+	// Construct an Order slice with thousands of stale IDs plus repeated valid IDs.
+	// First-occurrence order of movable columns is: status, role, owner, name -> name (index 1) wins.
+	order := make([]string, 0, 2048)
+	for i := range 500 {
+		order = append(order, fmt.Sprintf("stale-a-%d", i))
+	}
+	order = append(order, "status", "sel")
+	for i := range 500 {
+		order = append(order, fmt.Sprintf("stale-b-%d", i))
+	}
+	order = append(order, "role", "status")
+	for i := range 500 {
+		order = append(order, fmt.Sprintf("stale-c-%d", i))
+	}
+	order = append(order, "owner", "role")
+	for i := range 500 {
+		order = append(order, fmt.Sprintf("stale-d-%d", i))
+	}
+	order = append(order, "name", "status", "owner", "sel")
+
+	var st ui.ListState
+	st.Columns.Order = order
+	want := referenceLastDisplayedColumn(&st, cols)
+	if want != 1 {
+		t.Fatalf("referenceLastDisplayedColumn = %d, want 1", want)
+	}
+	if got := LastDisplayedColumn(&st, cols); got != want {
+		t.Fatalf("LastDisplayedColumn = %d, want %d", got, want)
+	}
+
+	allocs := testing.AllocsPerRun(50, func() {
+		if got := LastDisplayedColumn(&st, cols); got != want {
+			t.Fatalf("got %d, want %d", got, want)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("LastDisplayedColumn with many stale IDs allocated %.1f times/op, want 0", allocs)
+	}
+
+	// Duplicate declared ID after first match stays unnamed and wins immediately.
+	dupCols := []ui.TableColumn{
+		{ID: "dup", Title: "First"},
+		{ID: "name", Title: "Name"},
+		{ID: "dup", Title: "Second"},
+	}
+	st.Columns.Order = append([]string{"dup"}, order...)
+	if got, wantDup := LastDisplayedColumn(&st, dupCols), referenceLastDisplayedColumn(&st, dupCols); got != wantDup || got != 2 {
+		t.Fatalf("duplicate declared ID with stale Order: got %d, want %d (2)", got, wantDup)
 	}
 }
 

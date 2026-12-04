@@ -61,31 +61,30 @@ func LastDisplayedColumn(state *ui.ListState, columns []ui.TableColumn) int {
 		return lastSlot
 	}
 	order := state.Columns.Order
-	// Any non-fixed column omitted from Order (including duplicate IDs after
-	// the first declaration match) appends after ordered columns in declaration
-	// order, so the highest such index is the last displayed column.
+	bestCol := lastSlot
+	bestPos := -1
+	// Walk declared columns in reverse: any non-fixed column omitted from Order
+	// (including duplicate IDs after the first declaration match) appends after
+	// ordered columns in declaration order, so the highest such index wins at
+	// once. Otherwise the column whose first occurrence in Order is latest wins.
 	for j := lastSlot; j >= 0; j-- {
 		if columns[j].Fixed {
 			continue
 		}
 		id := columnID(&columns[j])
-		if firstColumnByID(columns, id) == j && slices.Contains(order, id) {
-			continue
-		}
-		return j
-	}
-	// Otherwise every non-fixed column appears in Order; walk Order in reverse
-	// to find the last unique valid non-fixed match (first occurrence wins).
-	for i := len(order) - 1; i >= 0; i-- {
-		id := order[i]
-		if slices.Contains(order[:i], id) {
-			continue
-		}
-		if j := firstColumnByID(columns, id); j >= 0 && !columns[j].Fixed {
+		if firstColumnByID(columns, id) != j {
 			return j
 		}
+		pos := slices.Index(order, id)
+		if pos < 0 {
+			return j
+		}
+		if pos > bestPos {
+			bestPos = pos
+			bestCol = j
+		}
 	}
-	return lastSlot
+	return bestCol
 }
 
 // HasResizeGrip reports whether column col displays a native MyGo resize grip.

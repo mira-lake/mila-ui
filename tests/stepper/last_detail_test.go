@@ -138,3 +138,60 @@ func TestHorizontalInlineStepperWidthCalibrationResizeHideAndIdle(t *testing.T) 
 		t.Fatalf("disabled stepper rebuilt while idle: before=%d after=%d", beforeDisabled, builds)
 	}
 }
+
+func TestHorizontalInlineStepperDisabledSameFrameNarrowCalibratesWidth(t *testing.T) {
+	items := []stepper.StepItem{
+		{ID: "prepare", Title: "Prepare", Detail: "Check release manifest", State: status.StatusDone},
+		{ID: "ship", Title: "Publish", Detail: "Roll out package to channels", State: status.StatusPending},
+	}
+
+	hostW := float32(750)
+	disabled := false
+	builds := 0
+	var stepperBounds ui.Rect
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(hostW).Children(func() {
+			stepperBounds = stepper.Stepper(c, items, stepper.Options{
+				Label:        "Release steps",
+				Style:        stepper.StepperNumbers,
+				Disabled:     disabled,
+				ReduceMotion: true,
+			}).Bounds()
+		})
+	}, 800, 220)
+	if tt.FramePending() {
+		t.Fatal("initial 750 DIP mount left a pending frame")
+	}
+
+	// Narrow from 750 DIP to 400 DIP on the exact same frame Disabled becomes true.
+	hostW = 400
+	disabled = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("same-frame narrow + disabled left a pending frame")
+	}
+
+	detail, ok := tt.Find("Roll out package to channels")
+	if !ok {
+		t.Fatal("missing last step detail text after narrowing while disabled")
+	}
+	visibleLeft := max(detail.X, stepperBounds.X)
+	visibleRight := min(detail.X+detail.W, stepperBounds.X+stepperBounds.W)
+	visibleW := visibleRight - visibleLeft
+	if visibleW <= 0 {
+		t.Fatalf("last step detail has zero visible width after 750->400 same-frame disable: detail=%+v stepper=%+v", detail, stepperBounds)
+	}
+	if detail.X+detail.W > stepperBounds.X+stepperBounds.W+1 {
+		t.Fatalf("last step detail overflowed 400 DIP disabled stepper right edge: detail=%+v stepper=%+v", detail, stepperBounds)
+	}
+
+	// Remains idle once calibrated.
+	beforeIdle := builds
+	tt.Advance(200 * time.Millisecond)
+	if builds != beforeIdle || tt.FramePending() {
+		t.Fatalf("disabled calibrated stepper rebuilt while idle: before=%d after=%d pending=%v", beforeIdle, builds, tt.FramePending())
+	}
+}

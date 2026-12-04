@@ -98,7 +98,7 @@ func buildSteps(c *ui.Context, root ui.Element, items []StepItem, o Options) {
 			} else {
 				group.WidthPercent(100).MinWidth(minTotal)
 			}
-			if !c.WindowHidden() && !root.IsDisabled() {
+			if !c.WindowHidden() {
 				services := c.Services()
 				root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
 					if r.W <= 0 || r.H <= 0 {

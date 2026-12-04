@@ -161,6 +161,147 @@ func TestMarkdownReaderCustomMaxColToAutoResyncsAndRefreshesCommittedWidth(t *te
 	}
 }
 
+func TestMarkdownReaderCustomMaxColToAutoShrinksTableBounds(t *testing.T) {
+	tableSource := "| Document Identifier | Regional Compliance Description | Verification Notes |\n" +
+		"| --- | --- | --- |\n" +
+		"| Consumer Terms Agreement | Complete regional agreement verification notes that expand wide when TableMaxColumn is large | Detailed review checklist for every column boundary |\n"
+
+	var state markdownui.State
+	var customTheme *nativeMD.Theme
+	width := float32(750)
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			ui.Column(c).Width(width).Children(func() {
+				markdownui.MarkdownReader(c, &state, tableSource, markdownui.MarkdownReaderOptions{
+					Height:       340,
+					BodySize:     16,
+					Theme:        customTheme,
+					HideHeader:   true,
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, 840, 420)
+	tt.SetLocale("en")
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("initial auto table mount left a pending frame")
+	}
+	tbl, ok := tt.AccessByRole(ui.RoleTable, "")
+	if !ok {
+		t.Fatal("missing initial rendered Markdown table")
+	}
+	if tbl.Bounds.X+tbl.Bounds.W > width {
+		t.Fatalf("initial auto table overflowed 750 DIP container: bounds=%+v", tbl.Bounds)
+	}
+
+	// Narrow to 430 DIP while imposing a wide custom TableMaxColumn=45.
+	width = 430
+	customTheme = &nativeMD.Theme{TableMaxColumn: 45}
+	tt.Frame()
+	if got := state.Native.Theme.TableMaxColumn; got != 45 {
+		t.Fatalf("custom TableMaxColumn = %v, want 45", got)
+	}
+	wideTbl, ok := tt.AccessByRole(ui.RoleTable, "")
+	if !ok {
+		t.Fatal("missing custom-width rendered Markdown table")
+	}
+	if wideTbl.Bounds.W <= width {
+		t.Fatalf("expected custom TableMaxColumn=45 table to exceed 430 DIP container, got bounds=%+v", wideTbl.Bounds)
+	}
+
+	// Return to auto column fitting at 430 DIP without changing source:
+	// shrinkEpoch must bump so native table re-measures inside the 430 DIP container.
+	customTheme = nil
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("custom -> auto shrink transition left a pending frame")
+	}
+	shrunkTbl, ok := tt.AccessByRole(ui.RoleTable, "")
+	if !ok {
+		t.Fatal("missing rendered Markdown table after returning to auto")
+	}
+	if shrunkTbl.Bounds.X+shrunkTbl.Bounds.W > width {
+		t.Fatalf("table did not shrink back inside 430 DIP container: shrunk=%+v wide=%+v maxCol=%v",
+			shrunkTbl.Bounds, wideTbl.Bounds, state.Native.Theme.TableMaxColumn)
+	}
+	if !(shrunkTbl.Bounds.W < wideTbl.Bounds.W) {
+		t.Fatalf("table width did not decrease after custom -> auto: shrunk=%+v wide=%+v", shrunkTbl.Bounds, wideTbl.Bounds)
+	}
+}
+
+func TestMarkdownReaderLargeTableReplacedByShortPipeTextSyncsAndSettles(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("| ID | Name | Role | Status |\n| --- | --- | --- | --- |\n")
+	for i := range 220 {
+		fmt.Fprintf(&sb, "| %03d | Member %d | Systems Engineer | Active |\n", i, i)
+	}
+	largeTable := sb.String()
+	shortPipeProse := "Inline `a | b` summary without any Markdown table.\n"
+	shortTwoColTable := "| Key | Value |\n| --- | --- |\n| mode | auto column width |\n"
+
+	var state markdownui.State
+	source := largeTable
+	const width = float32(430)
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			ui.Column(c).Width(width).Children(func() {
+				markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{
+					Height:       320,
+					BodySize:     16,
+					HideHeader:   true,
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, 520, 380)
+	tt.SetLocale("en")
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("large table initial mount left a pending frame")
+	}
+	tbl, ok := tt.AccessByRole(ui.RoleTable, "")
+	if !ok {
+		t.Fatal("missing rendered large Markdown table")
+	}
+	if tbl.Bounds.X+tbl.Bounds.W > width {
+		t.Fatalf("large 4-column table overflowed 430 DIP container: bounds=%+v", tbl.Bounds)
+	}
+	fourColCap := state.Native.Theme.TableMaxColumn
+	if fourColCap <= 0 {
+		t.Fatalf("expected positive auto TableMaxColumn for 4-col table, got %v", fourColCap)
+	}
+
+	// Non-append replacement with short text containing '|': must rebuild parser document and drop stale table state.
+	source = shortPipeProse
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("large table -> short pipe prose transition left a pending frame")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTable, ""); ok {
+		t.Fatal("expected no rendered table after replacing large table with pipe prose")
+	}
+
+	// Replace with a short 2-column table: auto column budget must expand beyond the 4-column cap.
+	source = shortTwoColTable
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("short pipe prose -> 2-column table transition left a pending frame")
+	}
+	twoColTbl, ok := tt.AccessByRole(ui.RoleTable, "")
+	if !ok {
+		t.Fatal("missing rendered 2-column Markdown table")
+	}
+	if twoColTbl.Bounds.X+twoColTbl.Bounds.W > width {
+		t.Fatalf("2-column table overflowed 430 DIP container: bounds=%+v", twoColTbl.Bounds)
+	}
+	if twoColCap := state.Native.Theme.TableMaxColumn; !(twoColCap > fourColCap) {
+		t.Fatalf("2-column table cap = %v, want > 4-column cap %v", twoColCap, fourColCap)
+	}
+}
+
 func BenchmarkMarkdownTableSyncLongProse(b *testing.B) {
 	var sb strings.Builder
 	sb.WriteString("| Col A | Col B |\n| --- | --- |\n| alpha | beta |\n\n")

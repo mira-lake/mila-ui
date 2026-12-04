@@ -212,7 +212,11 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 			})
 		}
 	} else {
-		s.tableFit.appliedMaxCol = 0
+		if customMaxCol {
+			s.tableFit.appliedMaxCol = s.effectiveTheme.TableMaxColumn
+		} else {
+			s.tableFit.appliedMaxCol = 0
+		}
 		s.tableFit.retriedWidth = 0
 		s.tableFit.retriedSource = ""
 	}
@@ -303,13 +307,14 @@ func (s *State) syncTableColumns(source string) {
 	if s.tableFit.source == source {
 		return
 	}
+	prevSource := s.tableFit.source
 	s.tableFit.source = source
 	s.tableFit.cols = s.tableFit.cols[:0]
 	if !strings.Contains(source, "|") {
 		s.tableFit.doc = nil
 		return
 	}
-	if s.tableFit.doc == nil {
+	if s.tableFit.doc == nil || prevSource == "" || !strings.HasPrefix(source, prevSource) {
 		s.tableFit.doc = parser.New(parser.Default)
 	}
 	s.tableFit.doc.Set(source)
