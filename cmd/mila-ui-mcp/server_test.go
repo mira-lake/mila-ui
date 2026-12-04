@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"unicode/utf8"
@@ -54,25 +55,55 @@ func example() string {
 	}
 }
 
-func checkout(t *testing.T) fs.FS {
-	t.Helper()
+// checkoutFS identifies the repository fixture among the test filesystems.
+type checkoutFS struct{ fs.FS }
+
+var openCheckout = sync.OnceValues(func() (checkoutFS, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
-		t.Fatal(err)
+		return checkoutFS{}, err
 	}
 	dir, err := findRoot("", cwd, "")
+	return checkoutFS{os.DirFS(dir)}, err
+})
+
+func checkout(t *testing.T) checkoutFS {
+	t.Helper()
+	source, err := openCheckout()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return os.DirFS(dir)
+	return source
+}
+
+var loadCheckoutCatalog = sync.OnceValues(func() (catalogCache, error) {
+	source, err := openCheckout()
+	if err != nil {
+		return catalogCache{}, err
+	}
+	var cache catalogCache
+	_, err = cache.read(source)
+	return cache, err
+})
+
+// Each server gets its own cache metadata and reads the shared catalog.
+func sharedCheckoutCache(t *testing.T) catalogCache {
+	t.Helper()
+	cache, err := loadCheckoutCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cache
+}
+
+func sharedCheckoutCatalog(t *testing.T) *componentCatalog {
+	t.Helper()
+	return sharedCheckoutCache(t).catalog
 }
 
 func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
 	source := checkout(t)
-	catalog, err := readCatalog(source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := sharedCheckoutCatalog(t)
 	for _, tc := range []struct {
 		code, key string
 		queries   []string
@@ -219,10 +250,7 @@ func TestToolArguments(t *testing.T) {
 
 func TestSearchComponents(t *testing.T) {
 	source := checkout(t)
-	catalog, err := readCatalog(source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := sharedCheckoutCatalog(t)
 	for _, tc := range []struct{ query, group, code, pkg, topic, guide string }{
 		{"button-01", "", "Button-01", "ui/button", "button", "button"},
 		{"Text Button", "Actions & Navigation", "Button-01", "ui/button", "button", "button"},
@@ -411,7 +439,7 @@ func TestComponentExamples(t *testing.T) {
 			}
 		})
 	}
-	unknown, err := (&server{source: source}).callTool("get_component_example", json.RawMessage(`{"target":"../../README.md"}`))
+	unknown, err := callTestTool(t, source, "get_component_example", `{"target":"../../README.md"}`)
 	if err != nil || !unknown.(toolResult).IsError {
 		t.Errorf("invalid target should return a tool error: %v, %v", unknown, err)
 	}
@@ -555,9 +583,21 @@ func TestFindRoot(t *testing.T) {
 	}
 }
 
+func callTestTool(t *testing.T, source fs.FS, name, args string) (any, *rpcError) {
+	t.Helper()
+	s := server{source: source}
+	if _, ok := source.(checkoutFS); ok {
+		switch name {
+		case "search_components", "get_component_guide", "get_component_example":
+			s.catalog = sharedCheckoutCache(t)
+		}
+	}
+	return s.callTool(name, json.RawMessage(args))
+}
+
 func readToolResult(t *testing.T, source fs.FS, name, args string, into any) {
 	t.Helper()
-	raw, rpcErr := (&server{source: source}).callTool(name, json.RawMessage(args))
+	raw, rpcErr := callTestTool(t, source, name, args)
 	if rpcErr != nil {
 		t.Fatalf("%s RPC error: %+v", name, rpcErr)
 	}

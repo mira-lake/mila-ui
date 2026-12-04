@@ -73,10 +73,7 @@ var catalogPartitions = []catalogPartition{
 }
 
 func TestSearchPartitions(t *testing.T) {
-	catalog, err := readCatalog(checkout(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := sharedCheckoutCatalog(t)
 	for _, tc := range []struct{ label, code string }{
 		{"Core UI", "Button-01"}, {"基础界面", "Button-01"},
 		{"Data & Engineering", "ActivityHeatmap-01"}, {"专业与工程", "ActivityHeatmap-01"},

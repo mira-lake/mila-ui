@@ -260,20 +260,20 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 }
 
 func TestFoundationSemanticSystemPages(t *testing.T) {
+	tt, mount := newGalleryRouteTester(1440, 900)
 	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
 	for _, mode := range modes {
 		for _, lang := range []string{"zh-Hans", "en"} {
 			t.Run(fmt.Sprintf("%s/%s", mode, lang), func(t *testing.T) {
 				s := New()
-				defer s.Close()
 				s.ComponentsOnly = true
 				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-				tt := ui.NewTester(s.View, 1440, 900)
 				tt.SetLocale(lang)
 
 				// DesignFoundation-02: Semantic Color System, 8 Accent Tones & live catalog
 				s.RestoreBrowserLocation("#components/DesignFoundation-02")
-				tt.Frame()
+				defer mount(t.Name(), s.View)()
+				defer s.Close()
 				if s.BrowserLocation() != "#components/DesignFoundation-02" {
 					t.Fatalf("unexpected location: %s", s.BrowserLocation())
 				}
@@ -283,7 +283,6 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				shot(t, tt, fmt.Sprintf("f02-modes-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "AccentTonesTitle")}))
 				tt.Frame()
-				tt.Frame()
 				if !tt.HasText(foundationCopy(lang, "AccentIndigo")) || !tt.HasText(foundationCopy(lang, "AccentGreen")) || !tt.HasText(foundationCopy(lang, "AccentPurple")) {
 					t.Fatal("missing expanded 8 categorical Accent tone specimens on DesignFoundation-02")
 				}
@@ -291,7 +290,6 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 					t.Fatal("missing Status vs Accent semantic-intent clarification on DesignFoundation-02")
 				}
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "LiveCatalogTitle")}))
-				tt.Frame()
 				tt.Frame()
 				// Filter catalog to Status group and verify accessible toggle checked state + isolation
 				mustClick(t, tt, foundationCopy(lang, "GroupStatus"))
@@ -352,12 +350,10 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				shot(t, tt, fmt.Sprintf("f03-type-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "ElevationShadowsTitle")}))
 				tt.Frame()
-				tt.Frame()
 				if !tt.HasText("Shadow.Floating") || !tt.HasText("Shadow.Modal") {
 					t.Fatal("missing elevation shadow specimens on DesignFoundation-03")
 				}
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "ControlAlignmentTitle")}))
-				tt.Frame()
 				tt.Frame()
 				wantAlign := galleryText(lang, "foundationControlAlignRow", map[string]any{"token": "ControlHeightMedium", "height": fmt.Sprintf("%g", theme.ControlHeightMedium)})
 				if !tt.HasText(wantAlign) {
@@ -368,7 +364,6 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				}
 				shot(t, tt, fmt.Sprintf("f03-align-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "MotionScaleTitle")}))
-				tt.Frame()
 				tt.Frame()
 				if !tt.HasText("DurationPress") || !tt.HasText("DurationRelease") {
 					t.Fatal("missing tactile press/release motion tokens on DesignFoundation-03")
@@ -385,7 +380,6 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				}
 				shot(t, tt, fmt.Sprintf("f04-states-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "SelectionMarkersTitle")}))
-				tt.Frame()
 				tt.Frame()
 				for _, key := range []string{"SelectionMarkerBarTitle", "SelectionMarkerCheckTitle", "SelectionMarkerSegmentTitle"} {
 					if !tt.HasText(foundationCopy(lang, key)) {
@@ -427,13 +421,11 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				shot(t, tt, fmt.Sprintf("f04-selection-markers-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "StyleRecipesTitle")}))
 				tt.Frame()
-				tt.Frame()
 				if !tt.HasText("tok.ApplyPanel") || !tt.HasText("tok.ApplyControl") || !tt.HasText("tok.ApplyFloating") || !tt.HasText("Tokens.ApplyInteractiveIn") || !tt.HasText("tok.ApplyDisabled") {
 					t.Fatal("missing style recipe cards (including ApplyControl) on DesignFoundation-04")
 				}
 				shot(t, tt, fmt.Sprintf("f04-recipes-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "GovernanceContractTitle")}))
-				tt.Frame()
 				tt.Frame()
 				if !tt.HasText(foundationCopy(lang, "GovRuleRatchetTitle")) {
 					t.Fatal("missing governance contract on DesignFoundation-04")

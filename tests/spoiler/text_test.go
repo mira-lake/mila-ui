@@ -162,14 +162,28 @@ func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 
 func TestSpoilerGeometryStaysIdenticalAcrossDisclosure(t *testing.T) {
 	values := []string{"reader@example.com", "https://example.com/subscription/demo-only", "中文与 English 长文本\n" + strings.Repeat("long-value-", 8)}
+	var view func(*ui.Context)
+	tt := ui.NewTester(func(c *ui.Context) {
+		if view != nil {
+			view(c)
+		}
+	}, 140, 1000)
+	// These checks compare accessibility bounds in DIPs across animation frames.
+	tt.SetScale(0.25)
+	tt.SetLocale("en")
+	caseID := 0
 	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil, spoiler.Pixel} {
 		for _, dark := range []bool{false, true} {
 			for _, width := range []int{140, 390, 850} {
+				tt.SetSize(width, 1000)
 				for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+					tt.SetDirection(direction)
 					for _, value := range values {
 						var state spoiler.State
-						tt := ui.NewTester(func(c *ui.Context) {
+						caseID++
+						view = func(c *ui.Context) {
 							c.SetTheme(theme.Theme(dark))
+							c.Key(caseID)
 							ui.Column(c).FillWidth().Padding(12).Gap(12).Children(func() {
 								ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
 									c.Key("value")
@@ -178,9 +192,8 @@ func TestSpoilerGeometryStaysIdenticalAcrossDisclosure(t *testing.T) {
 								})
 								ui.Button(c, "After").Height(28)
 							})
-						}, width, 1000)
-						tt.SetLocale("en")
-						tt.SetDirection(direction)
+						}
+						tt.Frame()
 						hidden, _ := tt.AccessByRole(ui.RoleButton, "Show Field")
 						copyBefore, _ := tt.AccessByRole(ui.RoleButton, "Copy")
 						afterBefore, _ := tt.AccessByRole(ui.RoleButton, "After")
@@ -207,6 +220,9 @@ func TestSpoilerGeometryStaysIdenticalAcrossDisclosure(t *testing.T) {
 						if closed.Bounds != hidden.Bounds {
 							t.Fatal("reconcealment changed the original bounds")
 						}
+						view = nil
+						tt.Frame()
+						tt.Move(-1, -1)
 					}
 				}
 			}

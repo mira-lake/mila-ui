@@ -104,10 +104,10 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "radio-cards", "appearance-settings", "segmented", "calendar", "date-picker", "date-range-picker", "file-tree", "code-display", "code-editor", "diff-viewer", "markdown-reader", "gauge", "activity-heatmap", "reorderable-list", "toolbar"} {
 		routes = append(routes, "#components/module/"+slug)
 	}
+	tt, mount := newGalleryRouteTester(1280, 900)
 	for _, route := range routes {
 		t.Run(route, func(t *testing.T) {
 			s := New()
-			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
 			if route == "#components/task-checklist" || slices.Contains(stepperIDs, strings.TrimPrefix(route, "#components/")) {
@@ -146,7 +146,8 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			}
 
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+			defer mount(t.Name(), func(c *ui.Context) { builds++; s.View(c) })()
+			defer s.Close()
 			tt.Advance(time.Second)
 			if route == "#components/text-annotation-embedded" {
 				// The embedded demo pre-selects a passage so its comment editor

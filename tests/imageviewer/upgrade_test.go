@@ -2,7 +2,6 @@ package imageviewer_test
 
 import (
 	"image"
-	"image/color"
 	"math"
 	"testing"
 	"time"
@@ -10,16 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 )
-
-func upgradeBitmap(w int) *ui.Bitmap {
-	img := image.NewRGBA(image.Rect(0, 0, w, w*5/8))
-	for y := 0; y < img.Rect.Dy(); y++ {
-		for x := 0; x < w; x++ {
-			img.SetRGBA(x, y, color.RGBA{R: 255, A: 255})
-		}
-	}
-	return ui.NewBitmap(img)
-}
 
 // Measure actual rendered image pixels as well as resolved state after layout.
 // Red interiors distinguish the image from its border, shadow, and modal chrome.
@@ -46,6 +35,22 @@ func checkUpgradeWidth(t *testing.T, tt *ui.Tester, s *imageviewer.State, source
 }
 
 func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
+	// All subtests run sequentially. Keep the source pixels fixed while
+	// allowing the renderer to reuse the bitmap's downsampled levels.
+	bitmaps := make(map[int]*ui.Bitmap)
+	upgradeBitmap := func(w int) *ui.Bitmap {
+		if b := bitmaps[w]; b != nil {
+			return b
+		}
+		img := image.NewRGBA(image.Rect(0, 0, w, w*5/8))
+		n := copy(img.Pix, []byte{255, 0, 0, 255})
+		for n < len(img.Pix) {
+			n += copy(img.Pix[n:], img.Pix[:n])
+		}
+		b := ui.NewBitmap(img)
+		bitmaps[w] = b
+		return b
+	}
 	for _, tc := range []struct {
 		name        string
 		width, outs int
@@ -61,7 +66,16 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 					req := s.Open(imageviewer.Item{Origin: origin, Image: upgradeBitmap(tc.width)})
 					tt := ui.NewTester(func(c *ui.Context) { imageviewer.Viewer(c, &s, imageviewer.Options{ReduceMotion: reduce}) }, 1000, 720)
 					tt.SetLocale("en")
-					tt.Advance(time.Second)
+					advance := func(d time.Duration) {
+						if !reduce {
+							tt.SetScale(0.25)
+						}
+						tt.Advance(d)
+						if !reduce {
+							tt.SetScale(1)
+						}
+					}
+					advance(time.Second)
 					if !tc.fitted {
 						s.ActualSize()
 						tt.Frame()
@@ -70,7 +84,7 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 						s.ZoomOut()
 						tt.Frame()
 					}
-					tt.Advance(time.Second)
+					advance(time.Second)
 					want := float32(tc.width) * s.EffectiveScale()
 					checkUpgradeWidth(t, tt, &s, tc.width, want)
 					for _, w := range []int{1600, 2400} {
@@ -87,13 +101,16 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 						if !tc.fitted {
 							checkUpgradeWidth(t, tt, &s, w, expected)
 						}
-						tt.Advance(250 * time.Millisecond)
+						advance(250 * time.Millisecond)
 						checkUpgradeWidth(t, tt, &s, w, expected)
 					}
 					if !tc.fitted {
 						tt.SetSize(1100, 800)
 						tt.Frame()
 						checkUpgradeWidth(t, tt, &s, 2400, want)
+						// The zoom and pan checks below use DIPs. Restore full
+						// raster resolution before checking painted width again.
+						tt.SetScale(0.25)
 						before := s.EffectiveScale()
 						tt.Pinch(550, 420, 0.8)
 						wantOut := min(before, max(float32(0.1), before*0.8))
@@ -118,19 +135,29 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 							t.Fatalf("ZoomIn failed: %g -> %g", before, got)
 						}
 						// Return to the normal manual interval, then verify both manual limits.
-						for range 40 {
+						for i := 0; i < 40 && s.EffectiveScale() != 8; i++ {
 							s.ZoomIn()
 							tt.Frame()
 						}
 						if got := s.EffectiveScale(); got != 8 {
 							t.Fatalf("manual ceiling=%g", got)
 						}
-						for range 40 {
+						s.ZoomIn()
+						tt.Frame()
+						if got := s.EffectiveScale(); got != 8 {
+							t.Fatalf("manual ceiling moved after another step: %g", got)
+						}
+						for i := 0; i < 40 && s.EffectiveScale() != 0.1; i++ {
 							s.ZoomOut()
 							tt.Frame()
 						}
 						if got := s.EffectiveScale(); math.Abs(float64(got-0.1)) > 1e-6 {
 							t.Fatalf("manual floor=%g", got)
+						}
+						s.ZoomOut()
+						tt.Frame()
+						if got := s.EffectiveScale(); got != 0.1 {
+							t.Fatalf("manual floor moved after another step: %g", got)
 						}
 						s.ActualSize()
 						tt.Frame()
@@ -164,6 +191,7 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 						s.Fit()
 						tt.Frame()
 						tt.Advance(time.Second)
+						tt.SetScale(1)
 						if !s.IsFitted() {
 							t.Fatal("Fit failed after upgrade")
 						}
@@ -175,7 +203,7 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 					}
 					s.Open(imageviewer.Item{Origin: origin, Image: upgradeBitmap(40)})
 					tt.Frame()
-					tt.Advance(time.Second)
+					advance(time.Second)
 					checkUpgradeWidth(t, tt, &s, 40, 40)
 					if s.Apply(req, imageviewer.Item{Origin: origin, Image: upgradeBitmap(400)}) {
 						t.Fatal("reopened viewer accepted stale upgrade")

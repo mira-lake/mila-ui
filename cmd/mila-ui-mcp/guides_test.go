@@ -77,10 +77,7 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 	}
 
 	// Verify form ID lookup for HelpTip-01 and Composer-07 as well.
-	catalog, err := readCatalog(source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := sharedCheckoutCatalog(t)
 	for _, tc := range []struct{ code, slug string }{
 		{"HelpTip-01", "helptip"},
 		{"Composer-07", "composer"},
@@ -105,7 +102,7 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 
 	// Unknown targets return a tool error.
 	for _, bad := range []string{"NoSuchForm-01", "does-not-exist", "ui/not-a-package", "../../README.md"} {
-		raw, rpcErr := (&server{source: source}).callTool("get_component_guide", json.RawMessage(fmt.Sprintf(`{"target":%q}`, bad)))
+		raw, rpcErr := callTestTool(t, source, "get_component_guide", fmt.Sprintf(`{"target":%q}`, bad))
 		if rpcErr != nil || !raw.(toolResult).IsError {
 			t.Errorf("target %q: want tool error, got %v, %v", bad, raw, rpcErr)
 		}

@@ -15,7 +15,16 @@ func rectOverlap(a, b ui.Rect) bool {
 // Annotations are checked where assistive technology and users observe them,
 // rather than by exposing layout buffers through the public component API.
 func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
+	var s *terrain.ActivityTerrainState
+	cameraID := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		if s != nil {
+			c.Key(cameraID)
+			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
+		}
+	}, 300, 440)
 	for _, width := range []int{300, 390, 800} {
+		tt.SetSize(width, 440)
 		for _, camera := range []struct {
 			name                 string
 			top                  bool
@@ -28,41 +37,39 @@ func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 			{name: "high-right", yawSteps: 7, pitchSteps: 8},
 			{name: "top", top: true},
 		} {
+			s = terrainFixture(t)
+			s.TopView = camera.top
+			cameraID++
+			tt.Frame()
+			stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+			if !ok {
+				t.Fatal("stage missing")
+			}
+			// Selection is a host fact; the inspector belongs to actual
+			// pointer or keyboard focus. Reach it through native keys.
+			for attempts := 0; attempts < 8 && !tt.Focused("活动地形舞台"); attempts++ {
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused("活动地形舞台") {
+				t.Fatal("native keyboard navigation did not reach the stage")
+			}
+			// Reach additional views through the component's real orbit
+			// shortcuts; no private camera or rendering model is exposed.
+			yawKey := ui.KeyLeft
+			if camera.yawSteps < 0 {
+				yawKey = ui.KeyRight
+			}
+			for range max(camera.yawSteps, -camera.yawSteps) {
+				tt.Key(ui.Shift, yawKey)
+			}
+			pitchKey := ui.KeyUp
+			if camera.pitchSteps < 0 {
+				pitchKey = ui.KeyDown
+			}
+			for range max(camera.pitchSteps, -camera.pitchSteps) {
+				tt.Key(ui.Shift, pitchKey)
+			}
 			for _, cell := range []int{-1, 0, 23, 72, 99, 144, 167} {
-				s := terrainFixture(t)
-				s.TopView = camera.top
-				tt := ui.NewTester(func(c *ui.Context) {
-					terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
-				}, width, 440)
-				tt.Frame()
-				stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
-				if !ok {
-					t.Fatal("stage missing")
-				}
-				// Selection is a host fact; the inspector belongs to actual
-				// pointer or keyboard focus. Reach it through native keys.
-				for attempts := 0; attempts < 8 && !tt.Focused("活动地形舞台"); attempts++ {
-					tt.Key(0, ui.KeyTab)
-				}
-				if !tt.Focused("活动地形舞台") {
-					t.Fatal("native keyboard navigation did not reach the stage")
-				}
-				// Reach additional views through the component's real orbit
-				// shortcuts; no private camera or rendering model is exposed.
-				yawKey := ui.KeyLeft
-				if camera.yawSteps < 0 {
-					yawKey = ui.KeyRight
-				}
-				for range max(camera.yawSteps, -camera.yawSteps) {
-					tt.Key(ui.Shift, yawKey)
-				}
-				pitchKey := ui.KeyUp
-				if camera.pitchSteps < 0 {
-					pitchKey = ui.KeyDown
-				}
-				for range max(camera.pitchSteps, -camera.pitchSteps) {
-					tt.Key(ui.Shift, pitchKey)
-				}
 				if cell < 0 {
 					if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
 						t.Fatalf("inactive readout appeared: width=%d camera=%s", width, camera.name)
@@ -110,7 +117,15 @@ func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 						t.Fatal("readout covers active cap")
 					}
 				}
+				// Clear the keyboard highlight so the next cell starts at the
+				// same unselected week view, with the camera unchanged.
+				tt.Key(0, ui.KeyEscape)
+				if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+					t.Fatalf("readout persisted after clearing cell %d: width=%d camera=%s", cell, width, camera.name)
+				}
 			}
+			s = nil
+			tt.Frame()
 		}
 	}
 }

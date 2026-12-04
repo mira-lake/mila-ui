@@ -95,10 +95,7 @@ func TestFormExamplesLinkToCompositionWithoutCopyCode(t *testing.T) {
 
 func TestFormAssetCoversCurrentCatalog(t *testing.T) {
 	source := checkout(t)
-	catalog, err := readCatalog(source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := sharedCheckoutCatalog(t)
 	data, err := fs.ReadFile(source, galleryExamplesPath)
 	if err != nil {
 		t.Fatal(err)
@@ -221,10 +218,7 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 }
 
 func TestExampleCallsUseTheGoImportAndItsScope(t *testing.T) {
-	catalog, err := readCatalog(checkout(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := sharedCheckoutCatalog(t)
 	const program = `package example
 import (
 	"github.com/egoist/mygo/ui"

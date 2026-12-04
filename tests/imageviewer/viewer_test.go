@@ -434,13 +434,14 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 		{name: "tall-capture", iw: 900, ih: 4800},
 	}
 
-	for _, width := range []int{390, 1280} {
-		for _, tc := range cases {
+	for _, tc := range cases {
+		bitmap := solidBitmap(tc.iw, tc.ih)
+		for _, width := range []int{390, 1280} {
 			t.Run(fmt.Sprintf("%dw-%s", width, tc.name), func(t *testing.T) {
 				var state imageviewer.State
 				state.Open(imageviewer.Item{
 					Origin:   imageviewer.Origin{Window: "w", Source: tc.name, Item: "0"},
-					Image:    solidBitmap(tc.iw, tc.ih),
+					Image:    bitmap,
 					Title:    tc.name,
 					Metadata: fmt.Sprintf("%d × %d", tc.iw, tc.ih),
 				})
@@ -448,6 +449,7 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 					c.SetTheme(theme.Theme(width == 1280))
 					imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
 				}, width, 760)
+				tt.SetScale(0.5)
 				tt.SetLocale("en")
 				tt.Advance(250 * time.Millisecond)
 
@@ -633,6 +635,7 @@ func TestZoomSettlesWithoutSpringTail(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		imageviewer.Viewer(c, &state, imageviewer.Options{})
 	}, 1440, 1000)
+	tt.SetScale(0.5)
 	tt.Advance(time.Second)
 
 	state.ZoomIn()

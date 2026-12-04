@@ -6,6 +6,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// newGalleryRouteTester keeps one text system warm. Each case mounts a
+// fresh gallery under its own key.
+func newGalleryRouteTester(width, height int) (*ui.Tester, func(string, func(*ui.Context)) func()) {
+	var key string
+	var view func(*ui.Context)
+	tt := ui.NewTester(func(c *ui.Context) {
+		if view != nil {
+			c.Key(key)
+			ui.Box(c).Fill().Children(func() { view(c) })
+		}
+	}, width, height)
+	return tt, func(caseKey string, caseView func(*ui.Context)) func() {
+		key, view = caseKey, caseView
+		tt.Frame()
+		return func() {
+			view = nil
+			tt.Frame()
+			tt.Move(-1, -1)
+		}
+	}
+}
+
 func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 	ids := append(append(append([]string{}, codeEditorIDs...), codeBlockIDs...), fileTreeIDs...)
 	ids = append(ids, diffViewerIDs...)
@@ -13,13 +35,14 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 	ids = append(ids, textDiffIDs...)
 	ids = append(ids, inlineEditIDs...)
 	ids = append(ids, annotationIDs...)
+	tt, mount := newGalleryRouteTester(1440, 1000)
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			s := New()
-			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + id)
-			tt := ui.NewTester(s.View, 1440, 1000)
+			defer mount(id, s.View)()
+			defer s.Close()
 			entry, _ := LookupCatalogID(id)
 			for range 2 {
 				moduleLabel := navigationText("zh-Hans", entry.NavigationModule)
@@ -193,6 +216,7 @@ func TestBrowserDateExampleSlots(t *testing.T) {
 }
 
 func TestAllModulesDetailRoundTrips(t *testing.T) {
+	tt, mount := newGalleryRouteTester(1440, 1000)
 	for _, entry := range Catalog() {
 		if entry.Legacy || entry.NavigationGroup == "" || entry.NavigationModule == "" {
 			continue
@@ -201,13 +225,13 @@ func TestAllModulesDetailRoundTrips(t *testing.T) {
 		slug := browserModuleSlug(modKey)
 		func() {
 			s := New()
-			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + entry.Code)
 			if entry.Code == "DatePicker-01" {
 				s.Calendars.Forms.at(3).Field.Open = true
 			}
-			tt := ui.NewTester(s.View, 1440, 1000)
+			defer mount(entry.Code, s.View)()
+			defer s.Close()
 			s.RestoreBrowserLocation("#components/module/" + slug)
 			tt.Frame()
 			s.RestoreBrowserLocation("#components/" + entry.Code)
