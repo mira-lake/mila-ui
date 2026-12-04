@@ -77,8 +77,9 @@ permissions and errors from execution.
 ## Appearance, sizing and access
 
 The default panel is 640 DIP wide and at most 600 DIP high, with 12 DIP side and bottom margins. Its top offset is 14% of the window height, rounded and clamped to 12–120 DIP. It has a fixed search header and footer, and a native virtual result list. Rows
-have a 38 DIP minimum height; supporting text can increase it. `Width`,
-`MaxHeight` and `Appearance` configure this instance. Mila's light/dark theme,
+have a 38 DIP minimum height; supporting text can increase it. `Width` and
+`MaxHeight` configure this instance; the panel inherits the active
+`theme.Adopt` / `theme.WithAppearance` scope. Mila's light/dark theme,
 font fallback, neutral selection and native focus ring stay in use. Changing
 locale or appearance does not replace the query/editor state.
 

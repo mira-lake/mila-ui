@@ -2,7 +2,7 @@
 
 Design spec: [AI Composer architecture & interaction design](../architecture/composer-design.md).
 
-`ui/composer` is an L3 composite input shell for AI conversations. `Composer-01`
+`ui/composer` is a composite input shell for AI conversations. `Composer-01`
 (Composer Shell, `composer-shell`, page 743), `Composer-02` (Command Palette &
 Completion, `composer-completion`, page 744), `Composer-03` (Attachments, Pasted
 Cards & Inline Anchors, `composer-attachments`, page 745), `Composer-04`
@@ -10,13 +10,13 @@ Cards & Inline Anchors, `composer-attachments`, page 745), `Composer-04`
 Utility Rail & WorkingBar, `composer-utility-rail`, page 763), `Composer-06`
 (Input Orchestration, `composer-orchestration`, page 764), `Composer-07`
 (Complete Composer, `composer-conversation`, page 770), and `Composer-08` (AI
-Composer Settings, `composer-settings`, page 749) live in AI Components → AI
-Composer. Standalone
+Composer Settings, `composer-settings`, page 749) live in **AI Conversation → AI
+Composer**. Standalone
 model selection and thinking-bar showcases `ModelSelector-01` (Session Model
 Selector, `model-selector-session`, page 747), `ModelSelector-02` (Basic
 Reasoning Bar, `model-selector-basic-reasoning`, page 783), and
 `ModelSelector-03` (Codex Ultra Reasoning Bar, `model-selector-codex-ultra`,
-page 748) live in AI Components → Model Selector.
+page 748) live in **AI Conversation → Model Selector**.
 
 The OLED appearance uses a black draft card and black attachment chips. A brighter neutral edge marks draft focus and follows the pointer or keyboard target in completion, action and execution lists. Attachment scope uses a check mark for inclusion. Send and recording controls retain their action styling.
 
@@ -31,7 +31,7 @@ group order and per-group readings, and the tools on the right. Drag a
 [Compact Reorderable List](reorderable-list.md) pattern. Narrow bars give
 up space in inline priority order, while **Details** follows its own display
 settings. In **State controls**, change the execution state and Goal state
-independently. Mount the reusable `composer.GoalPopover` with a retained `GoalState` for disclosure. The host supplies goal status and handles pause, resume, cancel and clear through `GoalOptions` callbacks. Composer-06 uses this WorkingBar in the orchestration example,
+independently. Mount the reusable `composer.GoalPopover` with a retained `GoalState` for disclosure, and call `GoalState.Close()` when dismissing or retiring its owner. The host supplies goal status and handles pause, resume, cancel and clear through `GoalOptions` callbacks. Composer-06 uses this WorkingBar in the orchestration example,
 with queue controls below the preview.
 
 Queue blocks share a fixed width and trailing Remove slot. When the next block
@@ -204,8 +204,11 @@ build-scoped `ui.Element` values inside the current build.
 
 ## Four-symbol triggers and structured references
 
-Pass `Options.Completion` (`CompletionOptions`) to enable upward completion
-popups for workspace files (`@`), live entities such as model/channel profiles
+Pass `Options.Completion` (`CompletionOptions`) to enable anchored completion
+popups (opening upward by default, flipping automatically below to
+`surface.PopoverBelowStart` when space above is constrained and room below is
+larger, and clamping safely to zero height when no space remains) for workspace
+files (`@`), live entities such as model/channel profiles
 and sessions (`#`), skills (`$`), and leading slash commands (`/`):
 
 ```go
@@ -528,7 +531,10 @@ func (m *Model) View(c *ui.Context) {
   Configure `Toolbar.Execution` (`ExecutionOptions`) to place a single calm
   28-DIP pill capsule on the right side of the inner toolbar directly after
   the compact context ring (and optionally render the same panel standalone via
-  `ExecutionPanel` or `ExecutionPicker`). Opening the capsule reveals a unified
+  `ExecutionPanel` or `ExecutionPicker`, both of which require a non-nil
+  `*ExecutionState` and panic if `state == nil`; call `ExecutionState.Close()`
+  to dismiss the popover and reset transient search query and highlight state).
+  Opening the capsule reveals a unified
   control panel (`564` DIP 3-column desktop layout when `Providers` is supplied,
   `520` DIP 2-pane without providers, automatically stacking on narrow widths):
   1. **Vertical Provider Icon Rail (`44` DIP, optional)**: Pinned `★` Favorites

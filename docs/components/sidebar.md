@@ -53,8 +53,9 @@ func StyleRowAction(row, action ui.Element, active bool) ui.Element
    original object. For contextual actions, compose `menu.ActionMenu` with
    `ContextOnly: true`; the action does not navigate or collapse its row.
 5. **Host responsibilities**: The caller owns data, filtering, loading,
-   persistence and execution. Header and Footer slots remain outside the bounded
-   middle scroller.
+   persistence and execution. Set an explicit `.Height(...)` on the returned
+   `Sidebar` pane or `.Grow(1)` it within a height-bounded parent so the middle
+   scroller stays bounded; Header and Footer slots remain outside the scroller.
 
 `SidebarNode.IconColor` optionally overrides icon ink without changing its SVG
 or the title color. Transparent uses the normal themed row colors; danger
@@ -87,7 +88,11 @@ compact 32-DIP face and stay outside the connector rail.
 
 `SidebarNode.Heading` renders a non-interactive visual partition label above
 sibling groups without entering tree keyboard navigation, disclosure, or
-selection.
+selection (the heading row does not render `Children`, `Icon`, `Badge`,
+`Status`, `OnActivate`, or `Trailing`). When preceding
+rows exist, it automatically inserts a 1-DIP horizontal hairline divider above
+the heading and tightens a directly following top-level section with children's
+top margin from 12 DIP to 2 DIP.
 
 `sidebar.Options.AnimateChanges` opts into 200ms native row insertion/removal
 and branch disclosure transitions; sibling rows follow the animated layout. Removed copies are inert and do not
@@ -135,9 +140,8 @@ indented on nested rows) identifies keyboard focus across all appearances. Full 
 available in accessibility and in a tooltip when the title is truncated.
 The example uses text-only group headings and keeps icons on destinations.
 A branch with no `Icon` starts at the title inset, without an empty icon slot.
-Both connected examples enable `AnimateChanges` and `NeutralSelection`. The example
-keeps the same code and route as the earlier plain menu; it adds no new form.
-It uses the public `Sidebar` directly: a group click toggles `Expanded`, a leaf
+Both connected examples enable `AnimateChanges` and `NeutralSelection`. `Sidebar-07`
+uses the public `Sidebar` directly: a group click toggles `Expanded`, a leaf
 click requests `OnSelect`, and the selected ID survives folding. A selected child
 never forces a group open. Groups are independent unless the host explicitly
 chooses `Accordion`; focus follows native tree keyboard behavior.

@@ -117,7 +117,8 @@ func (h *Host) View(c *ui.Context) {
 - `Escape` closes an open cascading submenu first, then closes `More` and returns focus to its trigger. Clicking outside closes popups without invoking an action. Switches (`Switch: true`) and items with `KeepOpen: true` stay open when toggled inside `More` so session preferences can be adjusted in place.
 - When narrowing moves the currently focused inline item into `More` (or an item is removed/disabled), focus recovers automatically to `More` (or the nearest surviving enabled inline item) rather than dropping out of the bar.
 - Width partitioning uses exact text and control geometry with guarded window-resize settling (`0` idle frames and no threshold oscillation).
-- With `Options.Width <= 0`, enhanced builds also observe the final committed Toolbar width after parent-only layout changes, requesting a correcting build only when it differs from the budget used for partitioning. Chrome insets are subtracted once; fractional fit thresholds are preserved.
+- When `Options.Width <= 0`, `Toolbar` calls `FillWidth()` on its root `ui.Row`. Inside a horizontal `ui.Row` alongside sibling controls, wrap or chain `.Grow(1).MinWidth(0)` on the toolbar slot so it takes only remaining space instead of pushing siblings out, or place the toolbar inside a fixed-width container with a positive `Options.Width`.
+- With `Options.Width <= 0`, enhanced builds also observe the final committed Toolbar width after parent-only layout changes, requesting a correcting build only when it differs from the budget used for partitioning. `Chrome: true` draws a padded, bordered frame (`tok.Surface.Base` and `tok.Border.Subtle`) whose insets are subtracted once (unless a positive width budget is too narrow to fit the chrome insets, in which case padding and border are dropped and the full budget is used); fractional fit thresholds are preserved.
 - Official MyGo v0.10.0 has no committed-layout callback. Window resizing still settles automatically, but when a parent panel changes width independently of the window, the host must pass its current DIP budget as positive `Options.Width`. Default width on that path can retain the previous partition until another host event.
 - Ordinary `go get` keeps the official dependency without implicit patches. Automatic parent-width observation requires the existing explicit [enhanced build workflow](../architecture/sdk-enhancements.md); the application distributor builds it, with no SDK installation required for end users.
 
@@ -136,15 +137,15 @@ File and view tab strips (`ui/tabs`) and action toolbars (`ui/toolbar`) both ben
 
 ## Discovery
 
-Four gallery forms under **Basic Controls → Toolbar** (`#components/module/toolbar`) cover the family:
+Four gallery forms under **Actions & Navigation → Toolbar** (`#components/module/toolbar`) cover the family:
 
 - `Toolbar-01` (`toolbar-basic`) — Adaptive Action Toolbar: grouped icon and labeled actions with disabled and danger states across wide, medium, and tight widths.
 - `Toolbar-02` (`toolbar-session-strip`) — Compact Session and Switch Toolbar: compact icon strip with subtle view toggle, active accent terminal toggle, shortcut-annotated overflow action, and two-line descriptive session switch.
 - `Toolbar-03` (`toolbar-badges`) — Badged Overflow Toolbar: live count (`3` / `99+` / `0`), text (`NEW`), unread dot, and endpoint presence badges preserved across inline layout and overflow menu rows.
 - `Toolbar-04` (`toolbar-pinned`) — Pinned Primary and Submenu Toolbar: `Pinned` primary action retained inline ahead of secondary actions and dropdown menus that cascade inside `More`.
 
-Pinned labeled icons first retain their full label, then hide the inline label when only the compact icon fits beside `More`, and finally overflow if the icon cannot fit. The compact action keeps its accessible `Label` and automatic tooltip. With `Chrome` and `AlignStart`, an explicit `Width` budgets overflow and caps the content-wrapped frame; `AlignEnd` retains the full positioning width. Child menus measure their content by default; positive `MenuWidth` overrides that measurement.
+Pinned labeled icons first retain their full label, then hide the inline label when only the compact icon fits beside `More`, and finally overflow if the icon cannot fit. The compact action keeps its accessible `Label` and automatic tooltip. With `Options.Width > 0`, `Chrome: true` and `AlignStart` apply `MaxWidth(o.Width)` so the framed container wraps its visible content within that budget, whereas other combinations (including `AlignEnd`) apply `Width(o.Width)` to retain the full positioning width. Child menus measure their content by default; positive `MenuWidth` overrides that measurement.
 
-Detail links lead to Selection Toolbar for batch actions on the current selection; Toolbar organizes persistent commands and overflow.
+See [Selection Toolbar](selection-toolbar.md) for batch actions on the current selection; Toolbar organizes persistent commands and overflow.
 
 [Implementation](../../ui/toolbar)

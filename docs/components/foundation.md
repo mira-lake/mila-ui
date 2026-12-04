@@ -180,7 +180,7 @@ on native or `?font=system` on Web explicitly restores the platform family.
 
 The [font asset record](../../licenses/interface-fonts/README.md) lists the bundled files, versions, licenses and checksums.
 
-The gallery's **Visual Standards → Design Foundations** module now spans four pages (`DesignFoundation-01`..`04`). **Design Foundations** (`DesignFoundation-01`) documents and
+The gallery's **Foundations & Motion → Design Foundations** module now spans four pages (`DesignFoundation-01`..`04`). **Design Foundations** (`DesignFoundation-01`) documents and
 demonstrates the full token contract: appearances & OLED surface hierarchy
 (with live High Contrast toggling and click-to-copy neutral/boundary swatches),
 semantic color roles & live WCAG text contrast, action emphasis, combined
@@ -188,12 +188,11 @@ states, a composed toolbar, grouped interface typography, actual Markdown
 reading typography, visual spacing/radius/icon/capacity-rail rulers, and
 interactive control sizes. Busy uses a static outline so this reading page stays
 still.
-The 390 DIP layout stacks navigation above a vertical
-scroll area; the desktop layout keeps navigation beside it. A wrapped action
+The desktop layout keeps navigation beside the vertical scroll area. A wrapped action
 row must have enough width for its longest individual label. Do not truncate an
 important action or force a row of fixed controls into a narrow container.
 
-Find `DesignFoundation-01` (`foundation`, page 0) in **Visual Standards → Design Foundations**.
+Find `DesignFoundation-01` (`foundation`, page 0) in **Foundations & Motion → Design Foundations**.
 
 ## One adopted appearance per window
 
@@ -211,7 +210,7 @@ Dropdown menus and selection popups use the shared floating neutral surface:
 white in light mode and `#2a2a27` in dark mode, above the page/inset layers, with
 a restrained shadow.
 
-The control group is Basic Controls, distinct from the Design Foundations reference. Display names do not change group or module identity.
+Display names do not change group or module identity.
 
 
 ## Semantic tokens, live introspection & style recipes
@@ -282,7 +281,7 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
   `Tokens.PaintFocusRing` (the same ring in a custom draw callback),
   `ApplyInteractive` (`Draw` leading `Selection.Mark` bar + 6 distinct states), and
   `ApplyDisabled`.
-- **Gallery Visual Standards suite**:
+- **Design Foundations suite**:
   - `DesignFoundation-01` — Design Foundations (appearances & OLED contract, neutral swatches, emphasis, states, composed toolbar, interface & Markdown reading typography, core geometry).
   - `DesignFoundation-02` — Semantic Color System (three-appearance live comparison, five 10-role status families & eight 10-role categorical accent families with `Surface.Base` WCAG readouts, cached 13-group filterable live token catalog with High Contrast & High Contrast Diff toggles, click-to-copy with failure receipts, and `ContrastGradeFor` badges, plus 8-series chart palette).
   - `DesignFoundation-03` — Typography & Scales (11-step named `TextStyle` ramp with live `TextMono` sample, full 9-step spacing, 6-step radius & border-aware concentric `NestedRadius` rulers, 5-step elevation shadow ladder, cross-control height alignment bench at 28/36/44 DIP, responsive 7-step motion duration scale).

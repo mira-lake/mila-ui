@@ -1,7 +1,7 @@
 # Environment Editor
 
-`ui/enveditor` is an L3 composite for plaintext string pairs. `EnvEditor-01`
-(Environment Editor, `env-editor`, page 742) lives in Basic Controls → Input.
+`ui/enveditor` is a composite for plaintext string pairs. `EnvEditor-01`
+(Environment Editor, `env-editor`, page 742) lives in **Input & Editing → Input**.
 It presents compact paired rows with group copy and inline paste import.
 
 ## Controlled ownership

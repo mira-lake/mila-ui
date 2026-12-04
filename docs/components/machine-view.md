@@ -4,7 +4,7 @@
 services by machine on top of [status.Bar](status-bar.md) and a shared
 interactive [status.BarLegend](status-bar.md). The Gallery form is
 `MachineView-01` (Machine Status View, slug `machine-view`, page `807`) under
-**AI Components → Machine View**.
+**AI Ops & Setup → Machine View**.
 
 ## Usage
 

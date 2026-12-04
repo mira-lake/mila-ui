@@ -2,7 +2,7 @@
 
 `recorder.Recorder` starts as a small microphone and expands into a single-line
 capsule with Cancel, a rolling waveform, elapsed time and Finish. `Recorder-01`
-demonstrates centered expansion under Foundation → Recorder. `Recorder-02`
+demonstrates centered expansion under **Input & Editing → Recorder**. `Recorder-02`
 shows a fixed microphone in a toolbar, with automatic, leftward and rightward
 reveal settings and left/center/right placement controls. `Recorder-03`
 shows the fixed-footprint in-place form (`Expansion: recorder.InPlace`) right

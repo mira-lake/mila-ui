@@ -7,8 +7,8 @@ detail cards backed by `ui/meter` compact capacity bars.
 Discover `QuotaPool-01` (Corner Badge Quota Pool, `quota-pool-badge`, page 778),
 `QuotaPool-02` (Submerged Logo Quota Pool, `quota-pool-submerged`, page 779),
 `QuotaPool-03` (Quota Pool Rail & Popover, `quota-pool-rail`, page 780), and
-`QuotaPool-04` (Workbench A1 Rail & Preferences, `quota-pool-workbench`, page
-781) under **AI Components → Quota Pools**.
+`QuotaPool-04` (Workbench Rail & Preferences, `quota-pool-workbench`, page
+781) under **AI Ops & Setup → Quota Pools**.
 
 ## Information hierarchy
 
@@ -64,7 +64,8 @@ scarcity: `DefaultWarnAt` (`25%`, warm amber) and `DefaultDangerAt` (`10%`,
 calibrated coral red), evaluated independently for the primary basin, secondary
 ring, and each detail window. Leaving `WarnAt` or `DangerAt` at `0` (or
 non-positive) adopts those defaults; positive values in `(0, 100]` override
-them. Known `0%` (depleted) retains an alert meniscus and rim, whereas
+them (values `<= 0`, `> 100`, or non-finite fall back to those defaults, and
+`DangerAt > WarnAt` clamps `DangerAt` to `WarnAt`). Known `0%` (depleted) retains an alert meniscus and rim, whereas
 `PrimaryUnknown: true` or non-finite values (`NaN`, `±Inf`) draw a dashed
 neutral outline so unavailable telemetry is never confused with zero. Supply a
 non-zero `Color` or `SecondaryColor` to override the healthy fill tint.
@@ -149,10 +150,18 @@ func RenderQuotaRail(c *ui.Context, m *QuotaBarModel) {
   programmatic selection (`RailState.Open`) and native animations stay bound
   across reorders; empty or duplicate IDs degrade safely to distinct internal
   keys without colliding or panicking.
+- `Rail` calls `.Width(width).FillHeight().MinHeight(0).Shrink(0)` on its root
+  element. When placed inside a vertical flex `ui.Column` alongside upper or
+  lower siblings (such as navigation buttons), chain `.Grow(1).MinHeight(0)` on
+  the returned `Rail` element (or place it inside a fixed-height container) so
+  it occupies only remaining vertical space, scrolls on overflow, and lets
+  `AlignBottom` anchor without pushing siblings off screen.
 - Retain one `quotapool.RailState` per mounted rail/window and call
-  `state.Close()` when disposing the host. `Rail` binds `state` to the mounted
-  element via `mount.Bind` and automatically closes the popover when the rail
-  unmounts, switches state instances, becomes disabled (including disabled
+  `state.Close()` when disposing the window or hidden host to reset open popover
+  state and clear transient hover/grace timers cleanly (calling `Close()` is
+  idempotent, and the state can be reused when shown again). `Rail` binds
+  `state` to the mounted element and automatically closes the popover when the
+  rail unmounts, switches state instances, becomes disabled (including disabled
   ancestors or disabled open pools), hides, or scrolls the anchor out of view.
 - Click a pool to open its details. Once open, hover over or click another
   pool to switch immediately. With `OpenOnHover`, a 160 ms pause can also

@@ -2,7 +2,7 @@
 
 `ui/pathpicker` provides filesystem-agnostic directory and file path selection
 controls backed by a host-driven asynchronous loader. Both Gallery forms live
-in **Specialized → Path Picker**:
+in **Reading & Developer → Path Picker**:
 
 - **`PathPicker-01`** (Path Picker Browser & Dialog, `path-picker-dialog`, page 786): full directory and file navigation via `pathpicker.Browser` and `pathpicker.PathPickerDialog`.
 - **`PathPicker-02`** (Inline Path Input, `path-picker-input`, page 787): single-line form field via `pathpicker.PathInput` with an anchored completion popover and a joined browse button that launches `PathPickerDialog`.

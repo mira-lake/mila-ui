@@ -1,6 +1,6 @@
 # Thread Info composition
 
-`ThreadInfo-01` is an application example under **Workbench & Scenarios → Session Info Panel**. It composes public controls in `internal/gallery`; it does not add a public component package.
+`ThreadInfo-01` is an application example under **AI Agents & Sessions → Session Info Panel**. It composes public controls in `internal/gallery`; it does not add a public component package.
 
 ## Page model
 

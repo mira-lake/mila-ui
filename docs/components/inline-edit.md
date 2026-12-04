@@ -146,7 +146,7 @@ position transition. System reduced motion or `Options.ReduceMotion` removes
 these transitions and uses a static generating mark instead of a spinner.
 
 `AIInlineEdit-01`–`06` demonstrate selection, embedded controls, partial responses,
-completed review, error recovery and deletion under AI Components → AI Inline Edit.
+completed review, error recovery and deletion under **AI Conversation → AI Inline Edit**.
 Catalog cards show labelled read-only excerpts; detail/module pages expose the
 actual controls. Modules place multiple instances in embedded mode; detail pages
 keep the floating selection bar except for the explicit embedded form. Each form,

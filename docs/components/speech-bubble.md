@@ -2,7 +2,7 @@
 
 `ui/speechbubble` presents a message as a softly elevated, rounded surface with
 metadata and independent actions underneath. The gallery places it under
-**AI Components → Speech Bubbles**:
+**AI Conversation → Speech Bubbles**:
 
 - `SpeechBubble-01`: user message, turn metadata and native copy feedback.
 - `SpeechBubble-02`: leading, centered and trailing short messages.
@@ -167,8 +167,8 @@ Key each original message with `c.Key` before construction; keep the same key
 when its text updates or surrounding messages reorder. The returned `ui.Element`
 lasts only for the current build.
 
-The package belongs to responsibility layer L2: it owns message surface layout
-and optional content/action composition. It composes native MyGo, L1 ExpandableText,
+The package owns message surface layout
+and optional content/action composition. It composes native MyGo, `ExpandableText`,
 library localization,
 theme tokens and icons; applications may compose higher-layer content through the slot.
 
@@ -210,7 +210,7 @@ attachments retain their native controls; the combined cropped preview is inert.
 Compose [`imageviewer.Viewer`](image-viewer.md) at the host layer: bind the
 attachment to a retained trigger Handle and have `OnOpen` call `State.Open`
 with the original image and occurrence identity. Retain one viewer State per
-window and mount Viewer once. `speechbubble` does not import the L3 viewer.
+window and mount Viewer once. `speechbubble` does not import `ui/imageviewer`.
 The gallery's unavailable image cards keep their geometry; the failed card
 adopts an already prepared bitmap on retry. The unified example displays
 file metadata without inventing file-opening destinations.

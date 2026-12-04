@@ -96,6 +96,6 @@ func main() {}
 - `HoverCard-02` (`hover-card-handoff`, page `621`): Dense workspace list sharing a single `Scope` for immediate warm cross-row handoff and single-card exclusivity.
 - `HoverCard-03` (`hover-card-placement`, page `622`): Directional placement switcher (`BottomStart`, `Top`, `EndStart`, `StartStart`), narrow-viewport edge flipping, and bounded internal log scrolling.
 
-Find all three forms under Basic Controls → Hover Card (`#components/module/hover-card`).
+Find all three forms under **Layout, Overlays & Settings → Hover Card** (`#components/module/hover-card`).
 
 [Implementation](../../ui/hovercard)

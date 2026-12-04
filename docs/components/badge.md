@@ -1,7 +1,7 @@
 # Badges
 
 `badge.Badge`, `badge.BadgeBox`, `badge.StatusBadge` and `badge.PresenceAvatar`
-(`badge.go`) display unread counts, overflow caps, notification dots, and
+(`ui/badge`: `badge.go`, `box.go`, `avatar.go`) display unread counts, overflow caps, notification dots, and
 endpoint/collaborator online presence without shifting surrounding layout.
 Navigation primitives (`SidebarNode`, `menu.Entry`, `MenuBarMenu`) also accept
 `badge.Options` directly.

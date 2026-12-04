@@ -1,9 +1,8 @@
 # Input forms and combinations
 
 The component index enumerates concrete forms while sharing native editing,
-field appearance and buttons underneath. All current entries are Basic Controls
+field appearance and buttons underneath. All current entries are **Input & Editing**
 components; a complete login/subscription flow remains application composition.
-Existing pages 2–4 remain legacy consumers, with their IDs and numeric aliases.
 
 Example imports for this page:
 
@@ -250,21 +249,25 @@ input.DecimalInput(c, &amount, input.DecimalInputOptions{
 })
 ```
 
-The native editor and minus/plus actions sit inside one compact 36 DIP field.
-The outside edge stays neutral while the active editor or step button shows its
-own focus. A native field displays the localized validation reason just below
-the stepper. The returned element is the native stepper for handles and change
-callbacks. To hide the entire field, conditionally build it or hide a containing
-layout so the validation message goes with it.
+The native editor (`ui.TextInputBase` with `FocusRing(false)`) and two localized
+`button.IconButton` step actions sit inside one compact 36 DIP `ui.Row`.
+The outer `Row` draws a single unified focus ring (`tok.ApplyFocusRing`) when any
+child inside the field holds focus, while a private `ui.Form` field displays the
+localized validation reason just below the stepper. `DecimalInput` returns that
+outer `ui.Row` (for `.OnChange` notifications and layout modifiers); to hide the
+entire field along with its validation message, conditionally omit the call or
+hide a containing layout.
 
-This consumes pinned MyGo `DecimalInput`: minus/plus and Up/Down use exact decimal
-units, never binary float amounts. Step defaults to 1 and must be a positive
-valid decimal; bounds must fit its precision, as required by the native API.
-`Disabled` disables the composite. Valid text formats on blur. Out-of-range,
-invalid or overprecise typed text remains with its explanation. An explicit
-step by button or by Up/Down in the editor replaces that draft with the result
-of stepping from the last accepted value. An empty edit leaves the previous
-value unchanged and restores its display after blur.
+`DecimalInput` shares the exact-decimal `big.Int` engine with `NumberInput`:
+minus/plus buttons and Up/Down keys use exact decimal units, never binary float
+amounts. Passing `value == nil` is tolerated safely without panicking. `Step`
+defaults to `"1"` and must be a positive valid decimal; non-empty `Min` and `Max`
+must be valid decimals with at most `Step`'s decimal places (invalid `Step` or
+bounds panic). `Disabled` disables the composite. Valid text formats on blur.
+Out-of-range, invalid or overprecise typed text remains with its explanation. An
+explicit step by button or by Up/Down in the editor replaces that draft with the
+result of stepping from the last accepted value. An empty edit leaves the
+previous value unchanged and restores its display after blur.
 
 ## Rolling digit stepping (`input.NumberInput`)
 
@@ -295,7 +298,7 @@ suppress rolling and clear active scrub gestures immediately.
 ## Presentation and scope
 
 Text/combined inputs fill a realistically bounded example width and shrink with
-the actual container. OTP cells and native steppers keep their own geometry.
+the actual container. OTP cells and decimal steppers keep their own geometry.
 Do not use layout stability alone to justify an unintentionally stretched field.
 Demo settings sit below the preview, followed by necessary feedback and matching
 usage. Real data, persistence, authentication and job outcomes belong to the host.

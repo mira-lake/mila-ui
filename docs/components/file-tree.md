@@ -49,7 +49,7 @@ A `filetree.Item` freezes the original `FileRef` and host node ID. A node's `Ref
 optionally supplies a different source; its `Path` remains the literal path.
 The effective source, ID and path must be unique in a tree. Labels, extensions,
 translations and compact folder names are never identities or permission facts.
-Mutate tree state on the owning UI thread. Keep the node graph acyclic and supply non-nil nodes.
+Mutate tree state on the owning UI thread. Keep the node graph acyclic and supply non-nil nodes; projecting a `nil` node, an empty `ID`, or a duplicate `(source, ID, path)` panics immediately.
 
 `Replace` publishes a new root snapshot, preserving expansion and loaded
 subtrees only for matching original IDs, sources and literal paths. `Apply`

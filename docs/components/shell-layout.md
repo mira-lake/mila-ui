@@ -90,7 +90,7 @@ execution, authoritative data, selection and persistence in the consuming host.
 business menus, retarget a session or decide which tool follows a session
 change.
 
-Find `ShellLayout-01` (`shell-layout`) in Workbench & Scenarios → Workbench Layout. The example contains region
+Find `ShellLayout-01` (`shell-layout`) in **Layout, Overlays & Settings → Workbench Layout**. The example contains region
 identifiers and layout controls only. It does not implement an application.
 
 On the detail page, **Original-size preview** opens the same live layout at

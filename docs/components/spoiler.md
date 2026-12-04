@@ -1,7 +1,7 @@
 # Spoiler Text
 
-`ui/spoiler` presents literal text behind a native click-to-reveal control.
-It belongs to L1 because it owns one value's presentation and disclosure action.
+`ui/spoiler` presents literal text behind a native click-to-reveal control,
+owning one value's presentation and disclosure action.
 
 | Code | Form | Treatment |
 | --- | --- | --- |

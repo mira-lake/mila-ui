@@ -1,6 +1,6 @@
 # Conversation navigation
 
-`ui/messagenav` provides two forms under AI Components → Turns & Chapters:
+`ui/messagenav` provides two forms under **AI Conversation → Turns & Chapters**:
 `MessageNavigation-01` (ordinary turns) and `02` (turns plus independent chapters).
 Both use `Navigator`: a compact rail with a directory button at the top. Opening
 it reveals one anchored, searchable source panel; it does not resize the reader.

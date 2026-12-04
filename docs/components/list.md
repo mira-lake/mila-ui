@@ -1,7 +1,7 @@
 # Information lists and timelines
 
 `ui/list` composes native MyGo List selection, stable item keys, scrolling and
-buttons. It belongs to L2: compact object presentation and selection. It does
+buttons for compact object presentation and selection. It does
 not own object facts, execution, persistence, loading or time formatting.
 
 | Form | Code | Purpose |
@@ -42,7 +42,8 @@ func (p *Panel) View(c *ui.Context) {
 }
 ```
 
-Retain one `State` for each simultaneous mount/window. Set a stable `c.Key`
+Retain one non-nil `State` for each simultaneous mount/window; calling
+`list.List(c, nil, ...)` panics. Set a stable `c.Key`
 before construction. IDs must be unique and nonempty; title, context, order
 and locale can change without changing IDs. Never retain a returned element,
 slot Context or current-build row. `State.Focus(c)` uses a retained native handle.

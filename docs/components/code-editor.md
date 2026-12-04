@@ -163,7 +163,7 @@ state. Resolve results to the original document, request and UI thread. The
 component provides no LSP process, formatter, diagnostic backend or persistence.
 The completion example supplies local candidates to the native completion menu.
 
-Under **Specialized → Code Editor**, `CodeEditor-01`–`13` show basic editing,
+Under **Reading & Developer → Code Editor**, `CodeEditor-01`–`13` show basic editing,
 read-only toggling, wrapping, gutter/guides, find/replace, multiple carets,
 folding, language/palette selection, document tabs, shared-buffer views,
 versioned save receipts, 10,000-line editing and host completion candidates.
@@ -217,9 +217,9 @@ func main() {
 
 ### Run the completion example
 
-Open **Run locally** on `CodeEditor-08` to copy the complete
-[main.go](../../internal/gallery/examples/code-completions/main.go).
-Save it in a new module and follow the
+See the complete
+[main.go](../../internal/gallery/examples/code-completions/main.go) for `CodeEditor-08`,
+save it in a new module, and follow the
 [dependency setup and launch commands](../../README.md#run-the-example).
 Choose **Request completions**, then click `Println` or highlight it with the
 arrow keys and press Enter. The initial caret follows `Pr` in

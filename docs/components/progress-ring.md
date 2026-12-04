@@ -1,6 +1,6 @@
 # Segmented progress ring
 
-`ProgressRing-01` under Basic Controls → Progress Ring renders a compact
+`ProgressRing-01` under **Feedback & Status → Progress Ring** renders a compact
 circular progress indicator that lights discrete arc segments for small step
 counts and automatically degrades to a continuous clockwise arc past eight
 steps. `ExpandableCard-03` consumes it as its leading header indicator, and

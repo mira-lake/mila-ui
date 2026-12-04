@@ -104,7 +104,8 @@ func (m *Model) View(c *ui.Context) {
   committed value and invokes `OnCancel` when provided. In `DateReelPicker`,
   `Cancel`, `Escape` and outside clicks close the popover without adopting the
   draft, stop active motion, and return focus to the trigger button. `Clearable`
-  exposes an explicit clear button when `*value` is non-zero, setting `*value` to
+  exposes an explicit clear button when `*value` is non-zero (remaining mounted
+  but disabled when `Disabled || ReadOnly`), setting `*value` to
   `time.Time{}` and calling `OnChange(time.Time{})`.
 - **Availability**: a disabled field or ancestor, a hidden route or window,
   unmount, or a replacement state closes the popup, discards its draft, and

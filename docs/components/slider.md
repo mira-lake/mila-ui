@@ -278,8 +278,8 @@ slider.BasicReasoningSlider(c, &model.Effort, []slider.ReasoningLevel{
 })
 ```
 
-`ModelSelector-02` (`model-selector-basic-reasoning`, page 783) in AI
-Components → Model Selector demonstrates the universal neutral reasoning bar
+`ModelSelector-02` (`model-selector-basic-reasoning`, page 783) in **AI
+Conversation → Model Selector** demonstrates the universal neutral reasoning bar
 across 3-, 4-, 5-long-label, and 7-stop presets, narrow 220 DIP layouts, and
 reduced motion. `ui/composer`'s `ExecutionPanel` uses `BasicReasoningSlider`
 as its default reasoning control whenever neither `ExecutionModel.RenderLevel`
@@ -289,7 +289,7 @@ nor `ExecutionOptions.RenderLevel` is supplied.
 
 `ReasoningSlider` selects one discrete reasoning effort stop from an ordered
 `[]ReasoningLevel` slice on a 24 DIP capsule track inside a 36 DIP hit target.
-Normal stops fill in crisp blue (`#0285ff`), while stops marked `Ultra: true`
+Normal stops fill in semantic accent blue (`tok.Accent.Blue.Fill`), while stops marked `Ultra: true`
 shift to a blue-violet gradient with ambient glow pools and 14 fine particles.
 Set `Speed` (`ReasoningSpeedStandard`, `ReasoningSpeedFast`, or
 `ReasoningSpeedUltrafast`; legacy `Fast: true` remains equivalent to
@@ -320,8 +320,8 @@ slider.ReasoningSlider(c, &model.Effort, []slider.ReasoningLevel{
 })
 ```
 
-`ModelSelector-03` (`model-selector-codex-ultra`, page 748) in AI Components →
-Model Selector provides a dedicated standalone workbench and 4-state visual
+`ModelSelector-03` (`model-selector-codex-ultra`, page 748) in **AI Conversation →
+Model Selector** provides a dedicated standalone workbench and 4-state visual
 matrix for the Codex / OpenAI-family reasoning bar and lightweight
 mutually-exclusive `Fast` / `Ultrafast` header toggles. Attach it to Codex
 models inside `ExecutionPanel` through `ExecutionModel.RenderLevel` (for

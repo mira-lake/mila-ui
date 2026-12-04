@@ -1,6 +1,6 @@
 # Floating panel
 
-`ui/floatingpanel` renders an anchored, position-aware floating edit surface for lightweight contextual tasks such as renaming sessions or projects, capturing quick notes, or editing compact multi-field forms. It is an L2 surface component that sits between in-place `ui/editabletext` (zero auxiliary actions, zero surrounding chrome) and centered `surface.Dialog` (heavy blocking workflows).
+`ui/floatingpanel` renders an anchored, position-aware floating edit surface for lightweight contextual tasks such as renaming sessions or projects, capturing quick notes, or editing compact multi-field forms. It sits between in-place `ui/editabletext` (zero auxiliary actions, zero surrounding chrome) and centered `surface.Dialog` (heavy blocking workflows).
 
 | Gallery form | Try it |
 | --- | --- |

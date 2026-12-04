@@ -2,7 +2,7 @@
 
 `ContextPercent` is the shared, unboxed percentage reading used by the basic
 context panel, the advanced context window and the existing capacity-ring
-entry. Find its interactive reference at **AI Components → Context → Context-01** (`#components/Context-01`). Find design standards in the separate Design Foundations module.
+entry. Find its interactive reference at **AI Ops & Setup → Context → Context-01** (`#components/Context-01`). Find design standards in the separate Design Foundations module.
 
 Example imports for this page:
 
@@ -84,8 +84,9 @@ aligned with `Context-03` that closes the popover on click),
 `ReserveLabel` (optional hatched reserve segment right-aligned on complete
 budgets and listed in the expanded budget table), `Compact` (a 28-DIP ring-only
 icon trigger with an automatic occupancy hover tooltip for dense toolbars),
-`ReduceMotion`, `Placement` (forwarded to `surface.PopoverWith`, such as
-`surface.PopoverAboveEnd`), and `Appearance`. The trigger aligns naturally
+`ReduceMotion`, and `Placement` (forwarded to `surface.PopoverWith`, such as
+`surface.PopoverAboveEnd`). The popover inherits the active `theme.Adopt` /
+`theme.WithAppearance` scope. The trigger aligns naturally
 inside centered rows and applies an active pressed surface fill while its
 popover is open.
 

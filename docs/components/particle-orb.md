@@ -2,7 +2,7 @@
 
 `ParticleOrb` retains a round sphere in every phase. `Working-10` shows its
 28-DIP compact bar; `ActivityIndicator-01` shows the standalone 144-DIP form under
-Specialized → Activity Indicator. The independently
+**Feedback & Status → Activity Indicator**. The independently
 selectable [particle ring](particle-ring.md) is `Working-11` / `ActivityIndicator-02`.
 
 Example imports for this page:

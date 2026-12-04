@@ -1,6 +1,6 @@
 # Particle ring
 
-The standalone `ActivityIndicator-02` lives under Specialized → Activity Indicator.
+The standalone `ActivityIndicator-02` lives under **Feedback & Status → Activity Indicator**.
 `Working-11` remains the compact working-bar composition. Current codes follow the organized catalog; original slug/numeric routes remain available.
 
 `ParticleRing` is an independent circular point orbit with an open center.

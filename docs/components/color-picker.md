@@ -3,15 +3,15 @@
 `colorpicker.ColorPicker` starts as a compact swatch capsule (`RoleColorWell`)
 displaying the current color, field label, and tabular Hex readout (while
 exposing the active formatted value to assistive technologies). Activating the
-trigger expands an integrated popover flush over the trigger (`AnchorTopStart`
-with a top header when space allows below, or `AnchorBottomStart` with a bottom
-header when constrained below) so the header swatch and title stay anchored in
-place next to a 2D saturation-brightness canvas, hue and opacity rails,
-format-cycling CSS color input, backdrop-composited WCAG 2.1 contrast readout,
-and caller-owned saved swatches.
+trigger opens an anchored floating panel with a 6 DIP gap below the trigger
+(`AnchorBottomStart → AnchorTopStart`) when space allows, or 6 DIP above
+(`AnchorTopStart → AnchorBottomStart`) when vertical room is tighter below,
+housing a 2D saturation-brightness canvas, hue and opacity rails, format-cycling
+CSS color input, backdrop-composited WCAG 2.1 contrast readout, and caller-owned
+saved swatches.
 
 `ColorPicker-01` demonstrates the standard form and companion host token card
-under Basic Controls → Color Picker (`#components/ColorPicker-01`).
+under **Selection & Date → Color Picker** (`#components/ColorPicker-01`).
 
 ```go
 package main
@@ -51,6 +51,9 @@ func main() {}
 
 ## State and caller ownership
 
+- **Non-nil pointers required**: `ColorPicker` requires non-nil `state`
+  (`*colorpicker.State`) and `color` (`*ui.Color`); passing `nil` for either
+  parameter panics immediately.
 - Retain `colorpicker.State` per original color field and window alongside the
   caller's `ui.Color` and optional `[]ui.Color` swatch slice. The state holds
   `Open` and `Format`. `Options.OnOpenChange func(bool)` observes open/close

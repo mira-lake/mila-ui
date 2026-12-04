@@ -1,7 +1,7 @@
 # Project and session navigation
 
 `ProjectNavigation-01` (`project-session-navigation`, `-page 423`) lives under
-AI Components → Projects & Sessions. It composes `Sidebar`, `status.SessionStatusDot`, `RowAction`, `button.UndoButton` and
+**AI Agents & Sessions → Projects & Sessions**. It composes `Sidebar`, `status.SessionStatusDot`, `RowAction`, `button.UndoButton` and
 `menu.ActionMenu`. It introduces no session-specific tree model. Retain the
 nodes, observations, per-object undo states and menu states in the caller's window model.
 Create the presentation state when its view first opens and retain it for that
@@ -48,8 +48,8 @@ complete vocabulary for other consumers.
 Use `c.Key` before the row action. The project action uses `OnClick`; the
 conversation action uses only `UndoButtonOptions.OnCommit`.
 
-The Gallery detail links to [Sidebar-09](sidebar.md#connected-sidebar-with-leading-icons)
-under Used components. It shows the same compact `Sidebar` and folder icon
+See [Sidebar-09](sidebar.md#connected-sidebar-with-leading-icons).
+It shows the same compact `Sidebar` and folder icon
 alignment, with each trunk centered under its icon (8-DIP inset).
 It uses 34-DIP project and conversation rows with a 6-DIP top margin on
 each project after the first. The shared tree adds a 6-DIP inset below an
@@ -242,10 +242,13 @@ persistent session hierarchy with live dynamic creation and removal motion:
   `WorkspaceTreeOptions.HideWorktreeNodes` is false, a fixed-width muted host
   short-name slot renders immediately before the branch name (ellipsizing longer
   strings and collapsing to zero width when no worktree under a project sets
-  `Node`). Non-Git projects mount sessions directly at two levels. Large
-  expanded trees automatically switch to viewport-windowed rendering inside the
-  shared scroll pane while preserving `RoleTreeItem` semantics, reveal scrolls,
-  and `1..9` jump bindings.
+  `Node`). Non-Git projects mount sessions directly at two levels. Like
+  `Sidebar`, set `.Height(...)` on the returned `WorkspaceTree` or `.Grow(1)` it
+  within a height-bounded parent so its inner scroll pane remains bounded. When
+  the visible row count exceeds `48`, `WorkspaceTree` automatically switches to
+  viewport-windowed rendering (6-row overscan) inside the shared scroll pane
+  while preserving `RoleTreeItem` semantics, reveal scrolls, and `1..9` jump
+  bindings.
 - **Single-click fold, double-click rollback, collapsed selection cue and tail workspace entry**: clicking any
   non-empty worktree row folds or expands it just like a project header while
   updating trailing conservation badges (`[active shells] -> [purple workers] ->
@@ -293,10 +296,13 @@ persistent session hierarchy with live dynamic creation and removal motion:
   projects cleanly to `Project -> Session` without layout collisions, attaching
   `status.SessionWorktreeBadge` only to standalone (non-primary) worktree
   sessions.
-- **Smooth single, atomic, and batch transitions**: `WorkspaceTree` coordinates
-  group and row transitions so single session inserts, atomic worktree +
-  session creation, concurrent multi-item batches, archive undo removal, and
-  whole-worktree removal reflow smoothly without nested double-collapse.
+- **Smooth single, atomic, and batch transitions**: Within the `<= 48` visible-row
+  threshold, `WorkspaceTree` coordinates group and row transitions so single
+  session inserts, atomic worktree + session creation, concurrent multi-item
+  batches, archive undo removal, and whole-worktree removal reflow smoothly
+  without nested double-collapse. Once visible rows exceed `48` (virtualized
+  mode), `AnimateChanges` is automatically suppressed and row updates settle
+  immediately.
 - **Assembled sidebar chrome, composable view/filter menu, hover cards, and context menus**:
   `ProjectNavigation-04` wires a compact 4-icon top bar (inline quick search,
   a right-opening `menu.DropdownMenu` view and filter control menu combining

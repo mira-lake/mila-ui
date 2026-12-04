@@ -121,8 +121,10 @@ reveal. Hidden or inactive windows stop the orbit. The standalone
 colors. It uses the shared arc-glow spinner while running and shows a static
 glyph under reduced motion.
 
-Ordinary horizontal inline layouts give each non-final step a 180-DIP minimum.
-The final step uses its natural width, capped at 240 DIP. With `LabelsBelow` or
+Ordinary horizontal inline layouts give each non-final step—as well as a final
+step with non-empty `Detail` or `Caption`—a flexible 148-DIP minimum slot. Only
+when the final step has empty `Detail` and `Caption` does it use its natural
+width capped at 240 DIP (contributing 100 DIP to the strip minimum). With `LabelsBelow` or
 `StepperDots`, the group minimum is 180 DIP times the step count. Horizontal
 sequences use native scrolling when the content exceeds the host. Use Shift+wheel
 or horizontal touch input over the strip.

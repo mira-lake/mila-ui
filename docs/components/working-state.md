@@ -2,7 +2,7 @@
 
 Working state, the live connection and the round owning each reading are
 separate observations. Discover the live visual state directory under **AI
-Components → Working State → Working State Definitions** (`Working-01`),
+Conversation → Working State** (`Working-01`),
 which pairs each execution and connection state with a live `WorkingBar`
 preview alongside its meaning and visual rules.
 
@@ -57,6 +57,6 @@ A typical flow is Working → explicit Thinking → Waiting for reply → Workin
 a confirmed result. Only phases actually reported by the host appear. State
 changes and animation never manufacture task outcomes or token readings.
 
-Detail links connect Working with Status Indicator (one task), Activity Indicator (activity visuals) and Session Status (session lifecycle/collaboration).
+See [Status Indicator](status-indicator.md) (one task), [Activity Indicator](particle-orb.md) (activity visuals), and [Session Status](session-status.md) (session lifecycle/collaboration).
 
 [Implementation](../../ui/working)

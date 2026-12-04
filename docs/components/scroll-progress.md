@@ -16,7 +16,7 @@ virtualized views:
   `HideScrollbar` (hides MyGo's native vertical scrollbar to avoid double
   bars), `Bar`, and corner `Ring`.
 
-The Gallery showcases all options together under **Basic Controls → Scroll
+The Gallery showcases all options together under **Feedback & Status → Scroll
 Progress** (`ScrollProgress-01`, slug `scroll-progress`, page `803`).
 
 ## Wrapped Scroll container with hidden native scrollbar

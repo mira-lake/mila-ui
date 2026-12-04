@@ -5,7 +5,7 @@ with rounded vertical bars, gap-snapping pointer and keyboard period inspection,
 an anchored floating tooltip, optional start/end labels, and a coordinated
 bidirectional [status legend](#standalone-legend-and-counts). The Gallery form
 is `StatusBar-01` (Service Status Bar, slug `status-bar`, page `806`) under
-**Specialized → Status Bar**.
+**Feedback & Status → Status Bar**.
 
 ## Usage
 

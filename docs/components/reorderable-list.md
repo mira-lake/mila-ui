@@ -6,7 +6,7 @@ and caller-retained gesture/viewport state (`reorderlist.State`) for user-curate
 sequences such as preferred model fallback chains, personal quick commands, or
 pinned task priorities.
 
-Under **Basic Controls → Reorderable List** (`#components/module/reorderable-list`),
+Under **Content & Collections → Reorderable List** (`#components/module/reorderable-list`),
 five concrete forms cover distinct product responsibilities:
 
 | Form | Code | Purpose |
@@ -21,10 +21,12 @@ Unlike `ui/list` (`List-01`..`03`), which presents compact narrow-sidebar
 information rows and read/inspection selection, `ui/reorderlist` is dedicated to
 comfortable order editing with clear grip affordance, neighbor spring
 displacement, and strict separation between drag handles, selectable prose, and
-row-local controls. It intentionally avoids whole-row drag (which hijacks text
-selection and touch/wheel scrolling), compressed 28-DIP sidebar rows, and
-multi-column Kanban or tree drag-and-drop. Finite vertical groups are supported
-through `Groups`; they share the existing row and gesture implementation.
+row-local controls. It defaults to grip-only drag (`HandleGripOnly`) so body
+text remains freely selectable when `OnSelect == nil` and touch/wheel scrolling stays unimpeded, while
+supporting opt-in whole-row non-action drag (`HandleRow`), and avoids compressed
+28-DIP sidebar rows and multi-column Kanban or tree drag-and-drop. Finite
+vertical groups are supported through `Groups`; they share the existing row and
+gesture implementation.
 
 ```go
 package example

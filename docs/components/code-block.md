@@ -183,7 +183,7 @@ It does not replace the existing gallery usage blocks or Markdown rendering.
 
 ## Discoverable forms
 
-Under **Specialized → Code display**, `CodeBlock-01`–`11` show basic highlighting,
+Under **Reading & Developer → Code Display**, `CodeBlock-01`–`11` show basic highlighting,
 line numbers, long lines/wrapping, collapse/original copy, multiple languages,
 toolbar actions, line emphasis, host snapshot updates and 10,000-line reading, followed by theme selection and a same-source
 three-palette comparison. Each comparison panel retains an independent reader.

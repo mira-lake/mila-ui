@@ -275,7 +275,7 @@ material on the face, not a status badge. Quiet and non-primary icon-only
 actions keep the family's transparent rest face; the field reads most clearly
 on a bordered or filled face.
 
-Use `button.SummaryField` to paint the compaction texture on an existing disclosure. For a continuous retry wait, attach `button.RetryField` to the header while waiting. A soft wave moves through the shared pixel grid, and reduced motion keeps it still. Both decorations preserve the host control’s keyboard and disclosure behavior.
+Use `button.SummaryField` (or `button.SummaryFieldWithMotion` with an explicit `reduceMotion` flag) to paint the compaction texture on an existing disclosure. For a continuous retry wait, attach `button.RetryField` (or `button.RetryFieldWithMotion`) to the header while waiting. A soft wave moves through the shared pixel grid, and reduced motion keeps it still. Both decorations preserve the host control’s keyboard and disclosure behavior.
 
 ## Compatibility and action groups
 
@@ -424,7 +424,9 @@ button.CopyButton(c, "Copy reply", replyText, button.CopyButtonOptions{
 ```
 
 Omit `IconOnly` for a visible label. `ExpandLabel: true` instead reveals the label
-inside the button on hover or keyboard focus. Use the returned element only
+inside the button on hover or keyboard focus, suppressing the duplicate tooltip
+while expanded (keeping it only when collapsed, disabled, or truncated beyond
+the 200-DIP cap). Use the returned element only
 for layout or focus configuration: copying is handled internally, so do not
 attach `OnClick` or query `Clicked` for another copy.
 CopyButton claims Enter itself, including inside a native list or tree, so an
@@ -600,8 +602,8 @@ button.SendButton(c, button.SendButtonOptions{
 
 See [Send and stop button](send-button.md) for the complete state machine,
 shape/size options, accessibility contract and reduced-motion behavior. The
-catalogue form is `SendButton-01` under AI Components → Send Button.
+catalogue form is `SendButton-01` under **AI Conversation → Send Button**.
 
-Detail links on `Button-16` and `Button-17` lead to `ReversibleAction-01` for a reversible archive row. `Button-04` is 切换按钮 (Toggle Button); `Button-07` is 拆分按钮 (Split Button).
+See [Timed undo and reservoir fill](#timed-undo-and-reservoir-fill) (`ReversibleAction-01`) for a reversible archive row alongside `Button-16` and `Button-17`. `Button-04` is 切换按钮 (Toggle Button); `Button-07` is 拆分按钮 (Split Button).
 
 [Implementation](../../ui/button)

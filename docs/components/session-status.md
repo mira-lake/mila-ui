@@ -1,6 +1,6 @@
 # Session status standard
 
-Find **AI Components → Session Status → SessionStatus-01** for the ten-tone
+Find **AI Agents & Sessions → Session Status → SessionStatus-01** for the ten-tone
 reference with orthogonal queue-pause presentation, and **SessionStatus-02**
 for compact runtime-kind tags and navigation micro-badges. Application
 observations remain host-owned.
@@ -85,7 +85,7 @@ movement. Motion never advances execution or confirms an outcome.
 
 ## Runtime kinds and navigation badges
 
-Find **AI Components → Session Status → SessionStatus-02** for compact 18-DIP
+Find **AI Agents & Sessions → Session Status → SessionStatus-02** for compact 18-DIP
 navigation badges that pair with `SessionStatusDot` and `SessionProgramTag`:
 
 ```go
@@ -125,6 +125,6 @@ Detailed tasks, requests, native Working indicators and authoritative outcomes
 retain their own components and facts. No application session protocol or
 backend collector is included in this standard.
 
-Detail links distinguish single-task Status Indicator, ongoing Activity Indicator and the work phases/readings in Working from this session lifecycle standard.
+See [Status Indicator](status-indicator.md) for single-task progress, [Activity Indicator](particle-orb.md) for ongoing activity visuals, and [Working](working-state.md) for work phases and readings, which remain separate from this session lifecycle standard.
 
 [Implementation](../../ui/status)

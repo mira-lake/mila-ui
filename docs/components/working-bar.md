@@ -1,14 +1,14 @@
 # Working bar
 
 `WorkingBar` presents a host-supplied activity label with a decorative mark and
-optional current-round observations. AI Components → Working State starts with
+optional current-round observations. **AI Conversation → Working State** starts with
 the live visual state directory `Working-01`, followed by overview bars
 `Working-02`–`Working-03` (lifecycle/rounds and readings/details), activity
 variants `Working-04`–`Working-11` (Codex sheen dot, Kimi moon phases, Claude
 starburst, Gemini dots, Mila five-line mark, fluid orb, particle orb and
 particle ring), and the round-ending metrics footer `Working-12`.
 The standalone `ActivityIndicator-01` sphere and `ActivityIndicator-02` ring
-live under Specialized → Activity Indicator.
+live under **Feedback & Status → Activity Indicator**.
 
 Example imports for this page:
 
@@ -264,7 +264,7 @@ as the value grows. Inside `WorkingBar`, readings yield whole
 groups beside the fixed Details action. The details popover keeps its aligned
 values clear of the native scrollbar in either layout direction.
 
-Detail links connect work progress and readings to the distinct task, activity and session status controls.
+See [Status Indicator](status-indicator.md), [Activity Indicator](particle-orb.md), and [Session Status](session-status.md) for the distinct task, activity, and session status controls.
 
 ## Round metrics footer (`RoundMetrics`)
 

@@ -4,9 +4,9 @@ For a row of application command groups, use [MenuBar](menubar.md), which
 shares these same menu entries and popup appearance.
 
 The product-specific session command menu `SessionMenu-01` lives under
-Workbench & Scenarios → Session Action Menu. Reusable row actions (`ActionMenu-01`) and
-hold-to-confirm actions (`ActionMenu-02`) live under Basic Controls → Menu;
-`ProjectNavigation-01` lives separately under AI Components → Projects & Sessions.
+**AI Agents & Sessions → Session Action Menu**. Reusable row actions (`ActionMenu-01`) and
+hold-to-confirm actions (`ActionMenu-02`) live under **Actions & Navigation → Menu**;
+`ProjectNavigation-01` lives separately under **AI Agents & Sessions → Projects & Sessions**.
 
 Use `DropdownMenu` for finite grouped actions, and `ActionMenu` when an action
 belongs to an original row/object and may need a second explicit confirmation.
@@ -242,7 +242,7 @@ lets a different row own the right-click request, and uses the same scoped real
 shortcut bindings as its displayed hints. It remains a local intent example.
 
 Menus use the shared floating surface and a restrained shadow. In pure black,
-a full-strength perimeter separates the menu from the canvas. An explicit
+a full-strength perimeter separates the menu from the canvas.
 Panels inherit the material of the appearance bound with `theme.Adopt` or `theme.WithAppearance`.
 
 ## Hold-to-confirm object actions

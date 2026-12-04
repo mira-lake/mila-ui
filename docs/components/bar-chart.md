@@ -98,7 +98,9 @@ positive and negative values cancel. Unsupported compositions have no marks.
 ## Targets, signed values and motion
 
 Targets draw a narrow reference mark across each category; their known value
-joins the same readout. A reference does not claim that an actual value reached
+joins the same readout. When the legend is enabled with chart data and
+`Targets` is non-empty (`Mode != BarNormalized`), the top legend also renders a
+target threshold legend item. A reference does not claim that an actual value reached
 it. Standard/grouped charts support signed values around zero. `NegativeColor`
 can deliberately distinguish negative bars from the series' ordinary color.
 

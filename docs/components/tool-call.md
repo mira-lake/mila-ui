@@ -2,7 +2,7 @@
 
 `card.ToolCall` renders a single invocation with caller-localized name, status, detail and optional actions. Retain disclosure state per invocation and use a stable key when the surrounding list changes order. The host supplies the input, output and execution outcome. [Tool call implementation](../../ui/card/tool_call.go)
 
-Set `OnOpenSummary` to make the summary a focusable action. `DiffStats` displays inline addition and deletion counts, and `TrailingAction` mounts a compact icon action in place over the settled status-dot slot—revealed on header hover or keyboard focus so resting rows stay aligned as a single quiet column of status dots. Use `card.ToolCallHeader` to render the heading on its own.
+Set `OnOpenSummary` to make the summary a focusable action. `DiffStats` displays inline addition and deletion counts, and `TrailingAction` mounts a compact icon action in place over the settled status-dot slot—revealed on header hover or keyboard focus so resting rows stay aligned as a single quiet column of status dots. Use `card.ToolCallHeader` to render the heading on its own. `ToolCallOptions.Style` selects the resting frame (`ToolCallQuiet`, `ToolCallSoft`, or `ToolCallOutlined`); running, attention, failed, action-bearing, compaction-field, and expanded rows always retain their frame.
 
 ## Status and disclosure
 
@@ -22,7 +22,11 @@ Use separate [code readers](code-block.md) for input and output, or a [Markdown 
 
 ## Execution groups
 
-The [group implementation](../../ui/card/tool_group.go) renders related calls in a disclosure section, tightening nested child indentation automatically on narrow containers. The host supplies row order, categories and summary counts. [Category controls](../../ui/card/tool_group_filter.go) present the available filters and accept a `ToolGroupFilterPriority` (`ToolGroupFilterPending` > `ToolGroupFilterFailed` > `ToolGroupFilterRunning` > `ToolGroupFilterCompleted`) so urgent categories stay visible outside the overflow menu while completed categories fold first. The [Gallery implementation](../../internal/gallery/tool_call.go) shows how to compose calls and groups.
+The [group implementation](../../ui/card/tool_group.go) renders related calls in a disclosure section, tightening nested child indentation automatically on narrow containers. Passing `nil` for `state` (`card.ToolGroup(c, nil, o)`) renders nothing and returns a zero `ui.Element{}`. `ToolGroupOptions.Style` chooses between a unified container (`ToolGroupContained`, default) and separated cards (`ToolGroupSeparated`), while `FailureText` surfaces a localized failure summary on the collapsed header. Call `ToolGroupState.Close()` before unmounting or retiring to dismiss the category overflow menu while keeping disclosure and active filter state intact for reuse. The host supplies row order, categories and summary counts. [Category controls](../../ui/card/tool_group_filter.go) present the available filters and accept a `ToolGroupFilterPriority` (`ToolGroupFilterPending` > `ToolGroupFilterFailed` > `ToolGroupFilterRunning` > `ToolGroupFilterCompleted`) so urgent categories stay visible outside the overflow menu while completed categories fold first. The [Gallery implementation](../../internal/gallery/tool_call.go) shows how to compose calls and groups.
+
+## Recap
+
+`card.Recap(c, state, o)` renders a conversation recap using the standard tool header and paints a lower-edge beam while `Busy`. Passing `nil` for `state` (`*card.RecapState`) returns a zero `ui.Element{}`. The first settled successful result with non-nil `Detail` opens automatically, and subsequent updates preserve the reader's disclosure choice.
 
 ## Icon color
 

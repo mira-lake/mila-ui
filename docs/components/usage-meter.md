@@ -7,9 +7,8 @@ compact geometry and an independent three-column table for context.
 
 Discover `UsageMeter-01..06` for basic, segmented, compact, near-limit,
 over-limit and unknown forms, and `Context-02` for the inline context panel.
-In `Context-02`, **Used components** opens `ExpandableCard-08`, which shows
+See `ExpandableCard-08` in [expandable cards](expandable-card.md#summary-strip), which shows
 the same always-visible summary strip and folding details with storage data.
-[Summary strip](expandable-card.md#summary-strip).
 
 Example imports for this page:
 

@@ -1,6 +1,6 @@
 # Arc glow spinner
 
-`Spinner-01` under Basic Controls → Spinner presents a small indeterminate
+`Spinner-01` under **Feedback & Status → Spinner** presents a small indeterminate
 loading circle: a crisp arc, a close halo and a wider faint tail. It uses the
 host's loading fact; drawing does not start work, finish tasks or report a
 percentage. `TodoList-01` and the running phase of `StatusIndicator-01` consume it.

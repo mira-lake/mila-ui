@@ -5,7 +5,7 @@ noninteractive: no checkbox state, click action, Tab stop or command. Use it
 beside task text or inside a dialog, with the host retaining the actual task
 identity, operation and outcome. Pass a `status.State` for the current phase.
 The gallery route is `status-indicator`
-(page 113), under **Basic Controls → Status Indicator**.
+(page 113), under **Feedback & Status → Status Indicator**.
 
 Example imports for this page:
 
@@ -79,7 +79,7 @@ For connected numbered/icon/dot process sequences and optional stable-ID host
 update helpers, use [Stepper](stepper.md). Both components share the supplied
 status vocabulary and use the arc-glow spinner for running motion.
 
-The detail explanation links to Activity Indicator for activity visuals, Session Status for session lifecycle/collaboration, and Working for work phases and readings. These remain separate responsibilities.
+See [Activity Indicator](particle-orb.md) for activity visuals, [Session Status](session-status.md) for session lifecycle/collaboration, and [Working](working-state.md) for work phases and readings. These remain separate responsibilities.
 
 ## Shared monochrome task marker
 

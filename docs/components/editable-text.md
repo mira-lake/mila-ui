@@ -1,7 +1,7 @@
 # Editable text
 
-`ui/editabletext` edits an ordinary name or short description in place. It is an
-L1 atomic control. The existing `ui/inlineedit` AI proposal API is unchanged.
+`ui/editabletext` edits an ordinary name or short description in place as an
+atomic control. The existing `ui/inlineedit` AI proposal API is unchanged.
 
 | Code | Form | Slug | Page |
 | --- | --- | --- | --- |

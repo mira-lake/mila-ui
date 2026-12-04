@@ -108,7 +108,7 @@ caller. The component uses native text, selection and accessibility roles. The W
 
 ## Gallery forms
 
-`TextDiff-01`–`06` live under Specialized → Text Diff: word changes, grapheme
+`TextDiff-01`–`06` live under **Reading & Developer → Text Diff**: word changes, grapheme
 changes, multiple paragraphs, whitespace and exact copy, equal/empty text, and
 bounded large changes. Each has independent detail, catalog-preview and module
 owners. Edit both inputs and press Compare to update the displayed snapshot;

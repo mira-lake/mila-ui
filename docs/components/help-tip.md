@@ -7,7 +7,7 @@ previews, and raw `surface.Popover` containers.
 
 Use `helptip.RenderContent(c, options)` to render structured help inside a host container.
 
-All three Gallery forms live under **Basic Controls → Help Tip**:
+All three Gallery forms live under **Layout, Overlays & Settings → Help Tip**:
 
 - **`HelpTip-01`** (`help-tip-basic`, page `788`): Lightweight Markdown field and metric help bubbles with inline code spans, bullets, hairline dividers, and optional footer actions.
 - **`HelpTip-02`** (`help-tip-shortcuts`, page `789`): Panel corner `?` trigger collapsing keyboard legends into a summary sentence and divider-separated shortcut groups.

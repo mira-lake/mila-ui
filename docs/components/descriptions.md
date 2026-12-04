@@ -55,7 +55,7 @@ last remaining field rather than overflowing. The last row may stretch.
 `FullWidth` starts a field on its own row. There is no window-width breakpoint
 or fixed column count: the actual container determines the layout.
 
-`Bordered` adds an 8-DIP frame, subtle separators and a shaded label region. Long field labels align
+`Bordered` adds a `tok.Radius.Card` frame (5 DIP by default, `0` with `RadiusSharp`, `10` with `RadiusSoft`), subtle separators and a shaded label region. Long field labels align
 with the first line of their content.
 `Vertical` stacks a field's label above its content. These options share the
 same implementation rather than introducing independent table layouts.
@@ -63,7 +63,7 @@ same implementation rather than introducing independent table layouts.
 ## Compact bordered form
 
 `Descriptions-04` is a denser variant of `Descriptions-03`, using the same
-fields, shaded label column, 8-DIP frame and fine row dividers. It combines
+fields, shaded label column, `tok.Radius.Card` frame (default 5 DIP) and fine row dividers. It combines
 existing `Compact` and `Bordered` options: 13-DIP text and 5 DIPs above/below
 each field. Ordinary short rows take about 30 DIPs instead of 42 DIPs. Long
 values continue wrapping naturally; the form adds no row actions or truncation.

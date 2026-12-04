@@ -110,7 +110,7 @@ does not move focus away from a navigation button.
 ## Single field
 
 DatePicker accepts Day, Week, Month, Quarter or Year (collection modes fall back
-to Day). Unit picks return their first day. `Clearable` adds a named clear action;
+to Day); passing `s == nil || value == nil` returns a zero `ui.Element{}`. Unit picks return their first day. `Clearable` adds a named clear action (which remains mounted in a disabled state when `Disabled || ReadOnly` and a value is present);
 `Confirm` retains a candidate until Apply. Its footer has a subtle separator and
 right-aligned Cancel/Apply actions, without a duplicate single-date summary.
 Without Confirm, a valid day/unit pick
@@ -154,7 +154,9 @@ the confirmation footer remains fixed below both; popovers at least 420 DIP wide
 place the range draft summary and right-aligned Cancel/Apply actions on a single
 row, while narrower popovers stack the summary above the actions.
 
-Both fields close and discard their candidate when the field or an ancestor is
+Both fields return a zero `ui.Element{}` when `s == nil || value == nil` (with
+`Clearable` keeping its inline clear button mounted but disabled when
+`Disabled || ReadOnly` and a value is present), and both close and discard their candidate when the field or an ancestor is
 disabled, the route or window is hidden, the field is removed, or another
 `DateFieldState` takes its place. The next opening starts from the current bound
 value. `OnChange` runs after the field closes and updates the bound value for an

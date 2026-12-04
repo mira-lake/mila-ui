@@ -65,8 +65,8 @@ geometry transitions or shared match identities; hidden/removed cards stop
 requesting frames. RadioCards retain their existing single-selection motion.
 
 The gallery exposes `CheckboxCards-01` (icons), `CheckboxCards-02` (metadata) and
-`CheckboxCards-03` (vertical list with an unavailable channel), under Basic Controls
-→ Checkbox Cards. Each starts with two enabled channels and shows the actual
+`CheckboxCards-03` (vertical list with an unavailable channel), under **Selection & Date
+→ Checkbox Cards**. Each starts with two enabled channels and shows the actual
 selected channels, including an all-off result. Detail and preview states are
 independent; usage follows layout, disabled, reduced-motion and ordering settings.
 

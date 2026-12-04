@@ -2,7 +2,7 @@
 
 `TextArea` edits one caller-owned string using native MyGo multiline editing.
 Two gallery forms share this implementation: **fixed-height** (page 111) and
-**auto-growing** (page 112), under Basic Controls → Text Area. Native visual
+**auto-growing** (page 112), under **Input & Editing → Text Area**. Native visual
 wrapping determines height; no character-count estimate or parallel editor is
 involved.
 

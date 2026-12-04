@@ -84,7 +84,8 @@ viewport.
 
 `Icon` supplies a decorative 18 DIP icon in a 36 DIP rounded tile (`AlertDialog`
 tints the tile with semantic danger tokens). Essential meaning must remain in
-the title and description. `Appearance` uses the same overlay material as
+the title and description. The dialog inherits the active `theme.Adopt` /
+`theme.WithAppearance` scope and uses the same overlay material as
 [other surfaces](surface.md). With an adopted pure-black (OLED) theme, the
 dialog keeps a true black interior and visible outline perimeter. Supply `nil`
 actions to omit the footer; actions may contain any suitable native controls.

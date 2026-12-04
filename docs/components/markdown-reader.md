@@ -77,7 +77,13 @@ toolbar is secondary to the document, with 16 DIP separation before its body.
 [CodeBlock](code-block.md), [CodeEditor](code-editor.md) and
 [DiffViewer](diff-viewer.md). It styles fences, while prose retains its reading
 palette. `ColorMode` scopes light/dark to this reader. `Theme` optionally supplies
-an immutable native theme snapshot; its zero fields use native defaults. Replace
+an immutable native theme snapshot; its zero fields use native defaults. Unless
+the supplied `Theme.TableMaxColumn` (`MarkdownReaderOptions.Theme`) is positive,
+`MarkdownReader` automatically tightens `TableMaxColumn` to fit the available
+reading width (after subtracting active `FocusRail` and scrollbar gutters), which
+reduces horizontal overflow where the columns fit at the readable minimum (7 em);
+setting a positive `TableMaxColumn` bypasses automatic tightening and honors the
+caller's cap. Replace
 custom theme/token snapshots when changing them. The component owns
 `reader.Native.Theme`; set visual overrides through the options.
 
@@ -99,7 +105,7 @@ override rules. You can retry immediately. Turning `CopyCode` off and on
 starts with a fresh button, even when the code body stays visible.
 
 `ReadingMarkdown(c)` uses the scoped reading family and size for prose and
-headings, and the scoped monospace family for code. Passing nil uses the
+headings, and the scoped monospace family for code. Passing nil for `c` uses the
 default typography. Its original
 selection and host callbacks remain native, and its fences still omit the copy
 button. Existing editor-document consumers share the reading rhythm without
@@ -170,13 +176,15 @@ fence remains source unless a host renderer is supplied. This component adds no
 formula/diagram engine, shell execution, automatic source formatter or file I/O.
 The existing `FormatJSON` contract remains separate.
 
-Keep `ImagePreviewSurface` mounted with its preview state even when closed. The closed surface binds its owner and returns an empty element before building dialog actions.
+`MediaCard(c, item)` renders one keyed media/attachment row (with thumbnail
+preview trigger, expandable full-name popover, metadata, source, status, and
+preview/download actions). Keep `ImagePreviewSurface` mounted with its preview state even when closed. The closed surface binds its owner and returns an empty element before building dialog actions. Call `ImagePreview.Open(item)` on explicit activation, publish async results via `Window.Update` and `Apply(req, item)`, and call `ImagePreview.Close()` (or `Invalidate(ref)`) when retiring or invalidating the preview target to stop scroll/viewport resources and reject stale replies.
 
 ## Gallery and shared usage code
 
-`MarkdownReader-01`–`12` cover typography, inline text, lists/tasks, quotes/alerts,
-tables, links/anchors, code, wrapping, palettes/density, source mode, fallbacks and
-long-document navigation. `MarkdownStream-01`–`04` cover finite simulated append,
+`MarkdownReader-01`–`14` cover typography, inline text, lists/tasks, quotes/alerts,
+tables, links/anchors, code, wrapping, palettes/density, source mode, fallbacks,
+long-document navigation, document find, and the reading focus margin rail. `MarkdownStream-01`–`04` cover finite simulated append,
 incomplete syntax, selection during append and message selection/following.
 Each animated detail form owns its timer only while its catalog page is
 active, and starting it again resets the finite source before the next append.
@@ -224,13 +232,18 @@ subsequent frame to read committed bounds.
 
 ## Measured heading navigation
 
-`TrackHeadings` enables additive native layout markers. `Headings` and
+`TrackHeadings` enables additive native layout markers in both official and
+enhanced builds. `Headings` and
 `ScrollToHeading` connect the reader to [table of contents](table-of-contents.md).
 If a host block renderer replaces a container, its omitted headings leave the
 outline. The remaining headings keep their source-offset identities. The
 current parser extensions determine their labels.
-The enhanced build refreshes snapshots after committed layout; the official
-build requests a later view to read committed bounds. Build the tracked reader before calling `State.Headings(c)`. Its snapshot reflects committed layout and can be empty after a source change. The `ScrollToHeading` offset is measured in DIPs below the viewport top. Negative offsets clamp to zero.
+`HeadingTrackingAvailable()` reports whether post-layout `AfterLayout`
+notifications are compiled in (`true` in enhanced builds, `false` in official
+builds): the enhanced build refreshes snapshots automatically whenever committed
+bounds change, while the official build schedules one follow-up frame after
+mount or source change so `State.Headings(c)` can read committed bounds on the
+subsequent build. Build the tracked reader before calling `State.Headings(c)`. Its snapshot reflects committed layout and can be empty after a source change. The `ScrollToHeading` offset is measured in DIPs below the viewport top. Negative offsets clamp to zero.
 
 ## Find in document
 
