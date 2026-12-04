@@ -31,7 +31,7 @@ type expandableCardDemo struct {
 	Version                                  int
 	code                                     exampleCodeCache[expandableCardCodeKey]
 }
-type expandableCardFamily struct{ Forms, Previews [8]expandableCardDemo }
+type expandableCardFamily struct{ Forms, Modules, Previews [8]expandableCardDemo }
 
 func (d *expandableCardDemo) init(index int) {
 	if !d.initialized {
@@ -248,6 +248,9 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 
 func (s *State) expandableCardSections(index int) documentDetail {
 	d := &s.ExpandableCards.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.ExpandableCards.Modules[index]
+	}
 	d.init(index)
 	var settings func(*ui.Context)
 	if index == 1 || index == 2 || index == 5 || index == 6 || index == 7 {

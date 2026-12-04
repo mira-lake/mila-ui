@@ -63,12 +63,26 @@ func (s *State) View(c *ui.Context) {
 	if s.ComponentsOnly {
 		toolbarHeight = browserToolbarHeight
 	}
-	// Build the toast layer before the shell's interactive popups.
-	notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(toolbarHeight, w, h))
 	if s.Mode == "showcase" {
+		if s.Browser.DetailBuilt {
+			s.pauseDetailPlayback(catalogEntry(s.Page), c.Now())
+			s.Browser.DetailBuilt = false
+			s.Browser.detailRetained = false
+		}
+		if s.Browser.lastRenderedModule != "" {
+			for _, entry := range browserModuleEntries(s.Browser.lastRenderedModule) {
+				s.pauseModulePlayback(entry, c.Now())
+			}
+			s.Browser.lastRenderedModule = ""
+		}
+		s.Browser.CatalogBuilt = false
+		s.Browser.paletteMounted = false
+		s.NoticeFamily.Stack.DismissAll(c)
 		s.renderWorkbenchShowcase(c)
 		return
 	}
+	// Build the toast layer before the shell's interactive popups.
+	notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(toolbarHeight, w, h))
 	if s.ComponentsOnly {
 		s.browserView(c)
 		return
@@ -98,7 +112,7 @@ func (s *State) catalogView(c *ui.Context, width float32) {
 	c.Key("catalog-search")
 	input.StyleInput(c, ui.TextInput(c, &s.Query)).Label(galleryText(locale, "shellSearchLabel")).Placeholder(galleryText(locale, "shellShowcaseSearchPlaceholder")).FillWidth()
 	s.fallbackCategorySelect(c)
-	matches := SearchCatalog(s.Query, s.Category)
+	matches := searchCatalogView(s.Query, s.Category)
 	text(c, galleryText(locale, "shellShowcaseMatchCount", map[string]any{"matches": len(matches), "total": PageCount()}), theme.TokensOf(c).Typography.Caption, tok.Text.Tertiary)
 	if len(matches) == 0 {
 		ui.Text(c, galleryText(locale, "shellShowcaseNoMatches"))

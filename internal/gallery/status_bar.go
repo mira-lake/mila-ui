@@ -135,10 +135,7 @@ func statusBarUsageCode(d *statusBarDemo) string {
 		b.WriteString("// Retain one status.BarInspection per window or group to share legend spotlighting.\n")
 		b.WriteString("counts := status.CountBarSegments(segments, nil)\n")
 		b.WriteString("uptimePct := float64(counts[status.BarOperational]) / float64(max(1, len(segments))) * 100\n")
-		uptimeFmt := "%.1f%% uptime"
-		if strings.HasPrefix(d.locale, "zh") {
-			uptimeFmt = "可用率 %.1f%%"
-		}
+		uptimeFmt := galleryText(d.locale, "statusBarDemoUptimeBadge", map[string]any{"pct": "%.1f%%"})
 		fmt.Fprintf(&b, "ui.Text(c, fmt.Sprintf(%q, uptimePct)).FontFeatures(\"tnum\")\n", uptimeFmt)
 		b.WriteString("status.Bar(c.Key(\"api-history\"), status.BarOptions{\n")
 		b.WriteString("    Label:      \"API Gateway\",\n")

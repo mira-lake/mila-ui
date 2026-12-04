@@ -19,7 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
-//go:embed preview-assets
+//go:embed preview-assets/*.png
 var browserPreviewFiles embed.FS
 
 func liveBrowserPreview(page int) bool { return catalogEntry(page).LivePreview }

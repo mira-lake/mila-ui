@@ -153,9 +153,9 @@ var navigationEnglishNames = map[string]string{
 }
 
 type catalogNames struct {
-	title, sidebar, sidebarLabel, local, purpose, short string
-	id, code, english, rawPurpose, purposeKey, rawShort string
-	legacy                                              bool
+	title, sidebar, sidebarLabel, local, purpose, summary, short string
+	id, code, english, rawPurpose, purposeKey, rawShort          string
+	legacy                                                       bool
 }
 
 func (n catalogNames) matches(entry CatalogEntry) bool {
@@ -228,6 +228,13 @@ func bilingualName(language, english, localized string) string {
 func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 	local := rawCatalogText(language, entry, "name")
 	purpose := rawCatalogText(language, entry, "purpose")
+	summary := purpose
+	if entry.ID != "" {
+		key := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_") + "_summary"
+		if _, _, ok := galleryCatalog.Message("zh-Hans", key); ok {
+			summary = galleryText(language, key)
+		}
+	}
 	short := rawCatalogText(language, entry, "short")
 	title := bilingualName(language, entry.EnglishName, local)
 	leaf := local
@@ -251,6 +258,7 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 		sidebarLabel: leaf,
 		local:        local,
 		purpose:      purpose,
+		summary:      summary,
 		short:        short,
 		id:           entry.ID,
 		code:         entry.Code,

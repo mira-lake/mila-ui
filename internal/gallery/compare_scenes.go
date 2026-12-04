@@ -44,14 +44,20 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 		bg = tok.Surface.Canvas
 	}
 
+	grid := tok.Border.Hairline
+	if !rendered {
+		grid = tok.Border.Subtle
+	}
+	strokeCol := tok.Border.Strong
+	strokeW := float32(1.5)
+	if rendered {
+		strokeCol = tok.Accent.Teal.Mark
+		strokeW = 2.5
+	}
 	root := ui.Box(c).Fill().Background(bg).Clip()
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
-		}
-		grid := tok.Border.Hairline
-		if !rendered {
-			grid = tok.Border.Subtle
 		}
 		step := float32(28)
 		for x := r.X + step; x < r.X+r.W; x += step {
@@ -80,12 +86,6 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 			} else {
 				curve.LineTo(x, y)
 			}
-		}
-		strokeCol := tok.Border.Strong
-		strokeW := float32(1.5)
-		if rendered {
-			strokeCol = tok.Accent.Teal.Mark
-			strokeW = 2.5
 		}
 		p.StrokePath(&curve, strokeW, strokeCol)
 	})

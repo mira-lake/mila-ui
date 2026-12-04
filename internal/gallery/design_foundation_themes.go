@@ -679,12 +679,13 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 								matName = foundationCopy(locale, "MaterialTranslucent")
 							}
 							menuLbl := foundationCopy(locale, "TryOnMenuTrigger")
+							overlayHex := uitheme.FormatHex(tok.Surface.Overlay)
 							groups := []menu.MenuGroup{
 								{
 									ID:    "scoped-actions",
 									Label: foundationCopy(locale, "TryOnMenuGroup"),
 									Items: []menu.Entry{
-										{ID: "inspect", Label: foundationCopy(locale, "TryOnMenuInspect"), Icon: icons.Compass(), Value: uitheme.FormatHex(tok.Surface.Overlay)},
+										{ID: "inspect", Label: foundationCopy(locale, "TryOnMenuInspect"), Icon: icons.Compass(), Value: overlayHex},
 										{ID: "apply", Label: foundationCopy(locale, "TryOnMenuApply"), Icon: icons.Check()},
 										{ID: "clear", Label: foundationCopy(locale, "TryOnMenuReset"), Icon: icons.RotateCcw(), Danger: true},
 									},
@@ -694,7 +695,7 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 							trigger := menu.DropdownMenu(c, &cardState.menuOpen, groups, menu.Options{
 								Label:  menuLbl,
 								Title:  presetName,
-								Detail: matName + " · " + uitheme.FormatHex(tok.Surface.Overlay),
+								Detail: matName + " · " + overlayHex,
 
 								Trigger: button.Options{
 									Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
@@ -702,7 +703,7 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 								OnAction: func(id string) {
 									switch id {
 									case "inspect":
-										cardState.lastAction = foundationCopy(locale, "TryOnMenuInspect") + " " + uitheme.FormatHex(tok.Surface.Overlay)
+										cardState.lastAction = foundationCopy(locale, "TryOnMenuInspect") + " " + overlayHex
 									case "apply":
 										if info.Mode == uitheme.AppearanceBlack {
 											s.selectAppearance(uitheme.AppearanceBlack)

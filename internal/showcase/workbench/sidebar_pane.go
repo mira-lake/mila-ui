@@ -214,7 +214,7 @@ func (s *State) filteredProjects() []sidebar.WorkspaceProject {
 }
 
 func (s *State) renderWorkspaceSidebar(c *ui.Context, locale string, reduced bool) {
-	tok := theme.TokensOf(c)
+	railBg := s.railBackground(theme.TokensOf(c))
 	projects := s.filteredProjects()
 	selectedSessionID := s.activeSessionID()
 	quiet := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced}
@@ -229,6 +229,7 @@ func (s *State) renderWorkspaceSidebar(c *ui.Context, locale string, reduced boo
 		ReduceMotion:      reduced,
 		Scroll:            &s.sidebarScroll,
 		Header: func(c *ui.Context) {
+			tok := theme.TokensOf(c)
 			ui.Column(c).FillWidth().Padding(10, 10, 6, 10).Gap(8).Children(func() {
 				ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, wbText(locale, "工作区", "Workspaces")).FontSize(tok.Typography.Caption).
@@ -313,6 +314,7 @@ func (s *State) renderWorkspaceSidebar(c *ui.Context, locale string, reduced boo
 			if s.worktreeNote == "" {
 				return
 			}
+			tok := theme.TokensOf(c)
 			ui.Row(c).FillWidth().Padding(6, 10).Gap(6).AlignItems(ui.Center).
 				BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 				ui.Text(c, s.worktreeNote).FontSize(tok.Typography.Micro).TextColor(tok.Text.Tertiary).
@@ -438,5 +440,5 @@ func (s *State) renderWorkspaceSidebar(c *ui.Context, locale string, reduced boo
 				},
 			})
 		},
-	}).FillHeight().Background(s.railBackground(tok))
+	}).FillHeight().Background(railBg)
 }

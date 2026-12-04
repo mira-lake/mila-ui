@@ -260,3 +260,37 @@ func TestActivityHeatmapGalleryRetainsKnownZeroDuringRefresh(t *testing.T) {
 		t.Fatalf("loaded action did not restore the activity snapshot: %+v", d.Chart.Summary())
 	}
 }
+
+func TestActivityHeatmapDetailAndModuleOwnersIsolated(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ActivityHeatmap-01")
+	tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+	tt.Frame()
+
+	// Edit detail page state: switch year to 2024.
+	mustClick(t, tt, "2024")
+	tt.Frame()
+	if s.Heatmaps.form(0).Year != 2024 {
+		t.Fatalf("detail heatmap year = %d, want 2024", s.Heatmaps.form(0).Year)
+	}
+	if s.Heatmaps.Modules[0] != nil {
+		t.Fatal("editing detail heatmap unexpectedly materialized module slot")
+	}
+
+	// Switch to module page: must start on default year 2025, and editing module to 2023 must not change detail.
+	s.RestoreBrowserLocation("#components/module/activity-heatmap")
+	tt.Frame()
+	if s.Heatmaps.module(0).Year != 2025 {
+		t.Fatalf("module heatmap inherited detail year %d, want 2025", s.Heatmaps.module(0).Year)
+	}
+	mustClick(t, tt, "2023")
+	tt.Frame()
+	if s.Heatmaps.module(0).Year != 2023 {
+		t.Fatalf("module heatmap year = %d, want 2023", s.Heatmaps.module(0).Year)
+	}
+	if s.Heatmaps.form(0).Year != 2024 {
+		t.Fatalf("module heatmap edit polluted detail year: got %d, want 2024", s.Heatmaps.form(0).Year)
+	}
+}

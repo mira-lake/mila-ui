@@ -175,23 +175,27 @@ func (s *State) BrowserLocation() string {
 
 // RestoreBrowserLocation opens an explicit location and reveals its destination.
 func (s *State) RestoreBrowserLocation(fragment string) {
-	s.restoreBrowserLocation(fragment)
+	s.restoreBrowserLocation(fragment, false)
 }
 
 // RestoreBrowserHistory restores a visited route and synchronizes sidebar positioning.
 func (s *State) RestoreBrowserHistory(fragment string) {
-	s.restoreBrowserLocation(fragment)
+	s.restoreBrowserLocation(fragment, true)
 }
 
-func (s *State) restoreBrowserLocation(fragment string) {
+func (s *State) restoreBrowserLocation(fragment string, fromHistory bool) {
 	u, err := url.Parse(strings.TrimPrefix(fragment, "#"))
 	if err != nil {
 		return
 	}
 	if u.Path == workbenchShowcasePath {
+		if !fromHistory {
+			s.workbenchReturnLoc = ""
+		} else if s.Mode != "showcase" {
+			s.workbenchReturnLoc = s.BrowserLocation()
+		}
 		s.leaveCurrentView()
 		s.Mode = "showcase"
-		s.workbenchReturnLoc = ""
 		s.Browser.InfoOpen = false
 		s.Browser.NavigationOpen = false
 		s.Browser.Palette.Open = false
@@ -217,6 +221,7 @@ func (s *State) restoreBrowserLocation(fragment string) {
 		return
 	}
 	s.leaveCurrentView()
+	s.workbenchReturnLoc = ""
 	s.Mode = "catalog"
 	s.Browser.CatalogActiveTarget = ""
 	if modTarget != "" {
@@ -402,10 +407,6 @@ func (s *State) browserGo(delta int) {
 }
 
 func (s *State) browserView(c *ui.Context) {
-	if s.Mode == "showcase" {
-		s.renderWorkbenchShowcase(c)
-		return
-	}
 	if s.Browser.OriginalSizeOpen && s.Mode == "" {
 		switch catalogEntry(s.Page).ID {
 		case composerAttachmentsID:

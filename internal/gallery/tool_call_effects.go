@@ -172,7 +172,6 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 		frame.after(c, nextWake)
 	}
 
-	tok := theme.TokensFor(c.Theme())
 	owner := ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(16)
 	dispatch := ui.Local(owner, "dispatch", func() taskcard.State { return taskcard.State{} })
 	group := ui.Local(owner, "group", func() card.ToolGroupState { return card.ToolGroupState{} })
@@ -304,7 +303,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 							}
 							output := strings.Join(handoffStreamLines[:visibleLines], "\n")
 							o.Detail = func() {
-								ui.Text(c, output).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12).LineHeight(1.5).TextColor(tok.Text.Secondary)
+								ui.Text(c, output).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12).LineHeight(1.5).TextColor(theme.TokensOf(c).Text.Secondary)
 							}
 						}
 
@@ -356,7 +355,7 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 				if prefs != nil {
 					cb.OnChange(func() { prefs.savePersisted() })
 				}
-				ui.Text(c, galleryText(c.Locale(), "callEffectIconsHint")).FontSize(12).TextColor(tok.Text.Muted)
+				ui.Text(c, galleryText(c.Locale(), "callEffectIconsHint")).FontSize(12).TextColor(theme.TokensOf(c).Text.Muted)
 			})
 			card.ToolGroup(c.Key("semantic-icons-group"), iconGroup, card.ToolGroupOptions{
 				Style: prefs.selectedGroupStyle(),

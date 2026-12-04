@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
@@ -74,5 +76,20 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 	result[0].ID = "changed"
 	if SearchCatalog("", "")[0].ID != first || Catalog()[0].ID != first {
 		t.Fatal("search returned shared mutable descriptors")
+	}
+
+	// Internal read-only view returns a capacity-clamped zero-alloc slice for unscoped queries.
+	view := searchCatalogView("", "")
+	if len(view) != len(result) || cap(view) != len(view) {
+		t.Fatalf("searchCatalogView len=%d cap=%d, want len==cap==%d", len(view), cap(view), len(result))
+	}
+	if allocs := testing.AllocsPerRun(20, func() { _ = searchCatalogView("", "") }); allocs != 0 {
+		t.Fatalf("searchCatalogView(\"\", \"\") allocated %g times, want 0", allocs)
+	}
+	if _, err := browserPreviewFiles.ReadFile("preview-assets/README.md"); err == nil {
+		t.Fatal("browserPreviewFiles unexpectedly embedded preview-assets/README.md")
+	}
+	if w, h := ui.ImageSize(terrainPreviewImage()); w <= 0 || h <= 0 {
+		t.Fatalf("terrainPreviewImage failed to decode from browserPreviewFiles: %gx%g", w, h)
 	}
 }

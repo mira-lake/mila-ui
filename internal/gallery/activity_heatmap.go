@@ -17,7 +17,7 @@ var heatmapIDs = []string{"heatmap-year", "heatmap-tokens", "heatmap-levels", "h
 
 func heatmapCopy(language, key string) string { return galleryText(language, "heatmap"+key) }
 
-type heatmapFamily struct{ Forms [6]*heatmapDemo }
+type heatmapFamily struct{ Forms, Modules [6]*heatmapDemo }
 type heatmapDemo struct {
 	Chart        heatmap.ActivityHeatmapState
 	Year         int
@@ -37,11 +37,16 @@ type heatmapSourceKey struct {
 }
 
 func (f *heatmapFamily) form(index int) *heatmapDemo {
-	forms := &f.Forms
-	if forms[index] == nil {
-		forms[index] = &heatmapDemo{Year: 2025, CellSize: 9}
+	return heatmapSlot(&f.Forms, index)
+}
+func (f *heatmapFamily) module(index int) *heatmapDemo {
+	return heatmapSlot(&f.Modules, index)
+}
+func heatmapSlot(slots *[6]*heatmapDemo, index int) *heatmapDemo {
+	if slots[index] == nil {
+		slots[index] = &heatmapDemo{Year: 2025, CellSize: 9}
 	}
-	return forms[index]
+	return slots[index]
 }
 func heatmapDateRange(index, year int) (first, last string) {
 	if index == 4 {
@@ -199,6 +204,9 @@ heatmap.ActivityHeatmap(c, &chart, heatmap.ActivityHeatmapOptions{
 }
 func (s *State) heatmapSections(index int) documentDetail {
 	d := s.Heatmaps.form(index)
+	if s.Browser.ModuleStageOnly {
+		d = s.Heatmaps.module(index)
+	}
 	var feedback func(*ui.Context)
 	if d.Chart.Selected != "" {
 		feedback = func(c *ui.Context) {

@@ -381,6 +381,8 @@ func (s *State) renderAppearanceSettingsPage(c *ui.Context, width float32) {
 	text := func(key string) string { return galleryText(locale, key) }
 
 	totalMod := s.appearanceTotalModifiedCount()
+	contextSummary := s.appearanceContextSummary(locale, tok)
+	microSize := tok.Typography.Micro
 	tintPct := int(math.Round(float64(tok.DefaultTint.Percent(theme.DefaultTintAmount))))
 	readingDIP := int(math.Round(float64(tok.Typography.ReadingSize)))
 	stageStatus := galleryText(locale, "appearanceStageStatus", map[string]any{
@@ -399,7 +401,7 @@ func (s *State) renderAppearanceSettingsPage(c *ui.Context, width float32) {
 	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
 		settings.PageHeader(c.Key("appearance-head"), settings.PageHeaderOptions{
 			Title:       text("appearancePageTitle"),
-			Context:     s.appearanceContextSummary(locale, tok),
+			Context:     contextSummary,
 			Description: text("appearancePageDesc"),
 			Actions: func() {
 				button.Button(c.Key("restore-defaults"), text("appearanceRestoreDefaults"), button.Options{
@@ -436,7 +438,7 @@ func (s *State) renderAppearanceSettingsPage(c *ui.Context, width float32) {
 						Size:         button.Small,
 						ReduceMotion: true,
 					},
-				}).Height(22).Padding(0, 7).FontSize(tok.Typography.Micro).OnClick(func() {
+				}).Height(22).Padding(0, 7).FontSize(microSize).OnClick(func() {
 					d.previewCollapsed = !d.previewCollapsed
 				})
 			},
@@ -491,8 +493,9 @@ func (s *State) renderAppearanceLiveSandbox(c *ui.Context, d *appearanceSettings
 				Summary:   text("appearanceSandboxToolSummary"),
 				Elapsed:   "18ms",
 				Detail: func() {
+					detailTok := theme.TokensOf(c)
 					ui.Text(c, text("appearanceSandboxToolDetail")).
-						Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
+						Font(detailTok.Typography.MonoFont).FontSize(detailTok.Typography.Caption).TextColor(detailTok.Text.Secondary)
 				},
 			})
 

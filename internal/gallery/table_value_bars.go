@@ -186,7 +186,6 @@ func renderValueBarCostCell(c *ui.Context, tok theme.Tokens, cost float64, known
 func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 	d.prepare()
 	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
 
 	columns := []ui.TableColumn{
 		{ID: "model", Title: tableCopy(locale, "ValueBarModel"), MinWidth: 168, Sortable: true},
@@ -239,6 +238,7 @@ func renderValueBarTable(c *ui.Context, d *valueBarTableDemo, compact bool) {
 
 		c.Key("value-bar-ranking")
 		table.Table(c, &d.List, columns, count, func(i, col int) {
+			tok := theme.TokensOf(c)
 			row := rows[i]
 			switch columns[col].ID {
 			case "model":

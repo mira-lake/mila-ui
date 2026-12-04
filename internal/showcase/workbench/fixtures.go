@@ -80,6 +80,11 @@ type approvalData struct {
 	Expanded bool
 }
 
+type toolStepKey struct {
+	id      string
+	ordinal int
+}
+
 type conversationTurn struct {
 	ID              string
 	UserTextZh      string
@@ -97,7 +102,7 @@ type conversationTurn struct {
 	ToolSummaryZh   string
 	ToolSummaryEn   string
 	Tools           []toolStepData
-	ToolOpen        []bool
+	ToolOpen        map[toolStepKey]*bool
 	Approval        *approvalData
 	TurnChanges     *diffviewer.TurnChangesState
 	ChangedFileIDs  []string

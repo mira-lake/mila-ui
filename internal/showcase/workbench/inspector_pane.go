@@ -102,7 +102,6 @@ func (s *State) renderInspectorBody(c *ui.Context, host Host, locale string, red
 }
 
 func (s *State) renderInspectorInfo(c *ui.Context, locale string, reduced bool) {
-	tok := theme.TokensOf(c)
 	sess := s.activeSession()
 	if sess == nil {
 		return
@@ -205,10 +204,12 @@ func (s *State) renderInspectorInfo(c *ui.Context, locale string, reduced bool) 
 			Title: wbText(locale, "协作子代理", "Subagent Threads"),
 			Flat:  true,
 			Summary: func() {
+				tok := theme.TokensOf(c)
 				ui.Text(c, fmt.Sprintf("%d", len(sess.Workers))).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 			},
 		}, func() {
 			if len(sess.Workers) == 0 {
+				tok := theme.TokensOf(c)
 				ui.Text(c, wbText(locale, "当前会话未派发后台子代理。", "No active subagents.")).
 					FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).Padding(4, 0)
 				return
@@ -288,6 +289,7 @@ func (s *State) renderInspectorDiff(c *ui.Context, host Host, locale string, red
 		df.InlineDraft = ""
 	}
 	df.State.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
+		tok := theme.TokensOf(c)
 		keyID, _ := a.Key.(string)
 		found := df.AnnByID[keyID]
 		if found == nil {

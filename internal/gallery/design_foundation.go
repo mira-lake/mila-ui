@@ -136,8 +136,9 @@ func (s *State) designFoundationSections() []documentReadingSection {
 										// Selected row specimen
 										selRow := ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), tok.Radius.Control-2)).AlignItems(ui.Center).Gap(8)
 										if black {
+											selBarColor := tok.Text.Primary
 											selRow.Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base).Draw(func(painter *ui.Painter, r ui.Rect) {
-												painter.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 5, W: 2, H: max(float32(4), r.H-10)}, tok.Text.Primary, 0)
+												painter.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 5, W: 2, H: max(float32(4), r.H-10)}, selBarColor, 0)
 											})
 										} else {
 											selRow.Background(tok.Selection.TextSurface)

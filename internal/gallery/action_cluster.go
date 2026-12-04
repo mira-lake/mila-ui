@@ -156,6 +156,8 @@ func renderActionClusterPreview(c *ui.Context, index int) {
 		surface = tok.Surface.Canvas
 		border = tok.Border.Control
 	}
+	triggerBorder := tok.Border.Control
+	triggerInk := tok.Text.Primary
 	box := ui.Box(c).FillWidth().Height(84).Radius(theme.TokensOf(c).Radius.Control).
 		Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
 	box.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -197,11 +199,11 @@ func renderActionClusterPreview(c *ui.Context, index int) {
 		}
 		path.Reset().Circle(trigger[0], trigger[1], 11)
 		p.FillPath(&path, surface)
-		p.StrokePath(&path, 1.2, tok.Border.Control)
+		p.StrokePath(&path, 1.2, triggerBorder)
 		path.Reset().Cap(ui.RoundCap).
 			MoveTo(trigger[0]-4, trigger[1]).LineTo(trigger[0]+4, trigger[1]).
 			MoveTo(trigger[0], trigger[1]-4).LineTo(trigger[0], trigger[1]+4)
-		p.StrokePath(&path, 1.4, tok.Text.Primary)
+		p.StrokePath(&path, 1.4, triggerInk)
 	})
 }
 

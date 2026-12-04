@@ -298,11 +298,7 @@ func catalogText(language string, entry CatalogEntry, field string) string {
 // locale catalog. Detail purposes remain authoritative and are the fallback for
 // entries without a short summary; text is never cut to an arbitrary length.
 func catalogSummary(language string, entry CatalogEntry) string {
-	key := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_") + "_summary"
-	if _, _, ok := galleryCatalog.Message("zh-Hans", key); ok {
-		return galleryText(language, key)
-	}
-	return catalogText(language, entry, "purpose")
+	return componentNames(language, entry).summary
 }
 
 func displayName(language string, entry CatalogEntry) string {

@@ -3,6 +3,7 @@ package gallery
 import (
 	"embed"
 	"strings"
+	"sync"
 
 	"github.com/mira-lake/mila-ui/internal/catalogref"
 )
@@ -21,19 +22,41 @@ type agentGuide struct {
 	Body     string
 }
 
+type agentGuideSlot struct {
+	once  sync.Once
+	guide agentGuide
+	ok    bool
+}
+
+// agentGuideSlots is bounded to the canonical registered slug table so lookup
+// caches parsed embedded guides lazily per slug without caching arbitrary keys.
+var agentGuideSlots = sync.OnceValue(func() map[string]*agentGuideSlot {
+	slots := make(map[string]*agentGuideSlot, len(agentGuideFallbackPackages))
+	for slug := range agentGuideFallbackPackages {
+		slots[slug] = &agentGuideSlot{}
+	}
+	return slots
+})
+
 func lookupAgentGuide(slug string) (agentGuide, bool) {
-	if _, ok := agentGuideFallbackPackages[slug]; !ok {
+	slot := agentGuideSlots()[slug]
+	if slot == nil {
 		return agentGuide{}, false
 	}
-	raw, err := embeddedAgentGuidesFS.ReadFile("agent_guides_gen/" + slug + ".md")
-	if err != nil {
-		return agentGuide{}, false
-	}
-	meta, body, err := catalogref.ParseRegisteredGuide(slug, raw)
-	if err != nil {
-		return agentGuide{}, false
-	}
-	return agentGuide{Slug: slug, Packages: meta.Packages, Extended: meta.Extended, Body: body}, true
+	slot.once.Do(func() {
+		raw, err := embeddedAgentGuidesFS.ReadFile("agent_guides_gen/" + slug + ".md")
+		if err != nil {
+			return
+		}
+		meta, body, err := catalogref.ParseRegisteredGuide(slug, raw)
+		if err != nil {
+			return
+		}
+		pkgs := meta.Packages[:len(meta.Packages):len(meta.Packages)]
+		slot.guide = agentGuide{Slug: slug, Packages: pkgs, Extended: meta.Extended, Body: body}
+		slot.ok = true
+	})
+	return slot.guide, slot.ok
 }
 
 func formatAgentGuidePackages(packages []string) string {

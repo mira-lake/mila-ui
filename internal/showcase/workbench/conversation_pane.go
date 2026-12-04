@@ -220,8 +220,38 @@ func (s *State) renderSessionThread(c *ui.Context, host Host, locale string, ses
 	})
 }
 
+func (t *conversationTurn) syncToolOpen() []toolStepKey {
+	if len(t.Tools) == 0 {
+		clear(t.ToolOpen)
+		return nil
+	}
+	if t.ToolOpen == nil {
+		t.ToolOpen = make(map[toolStepKey]*bool, len(t.Tools))
+	}
+	keys := make([]toolStepKey, len(t.Tools))
+	counts := make(map[string]int, len(t.Tools))
+	for i := range t.Tools {
+		id := t.Tools[i].ID
+		ord := counts[id]
+		counts[id] = ord + 1
+		key := toolStepKey{id: id, ordinal: ord}
+		keys[i] = key
+		if t.ToolOpen[key] == nil {
+			open := false
+			t.ToolOpen[key] = &open
+		}
+	}
+	if len(t.ToolOpen) > len(keys) {
+		for k := range t.ToolOpen {
+			if k.ordinal < 0 || k.ordinal >= counts[k.id] {
+				delete(t.ToolOpen, k)
+			}
+		}
+	}
+	return keys
+}
+
 func (s *State) renderTurn(c *ui.Context, locale string, sess *sessionMeta, turn *conversationTurn, codeStyle codeblock.CodeStyle, reduced bool) {
-	tok := theme.TokensOf(c)
 	c.Key("turn:" + turn.ID)
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
 		userText := wbText(locale, turn.UserTextZh, turn.UserTextEn)
@@ -258,12 +288,8 @@ func (s *State) renderTurn(c *ui.Context, locale string, sess *sessionMeta, turn
 		}
 
 		// Chronological ToolGroup (collapsible stage of tool calls).
+		toolKeys := turn.syncToolOpen()
 		if len(turn.Tools) > 0 && turn.ToolGroupState != nil {
-			if len(turn.ToolOpen) < len(turn.Tools) {
-				next := make([]bool, len(turn.Tools))
-				copy(next, turn.ToolOpen)
-				turn.ToolOpen = next
-			}
 			c.Key("toolgroup:" + turn.ID)
 			card.ToolGroup(c, turn.ToolGroupState, card.ToolGroupOptions{
 				Header: card.ToolCallOptions{
@@ -304,8 +330,9 @@ func (s *State) renderTurn(c *ui.Context, locale string, sess *sessionMeta, turn
 							fp := step.FilePath
 							openSummary = func() { s.openFileTab(fp) }
 						}
-						c.Key("tc:" + step.ID)
-						card.ToolCall(c, &turn.ToolOpen[i], card.ToolCallOptions{
+						stepKey := toolKeys[i]
+						c.Key(stepKey)
+						card.ToolCall(c, turn.ToolOpen[stepKey], card.ToolCallOptions{
 							Name:             wbText(locale, step.NameZh, step.NameEn),
 							Summary:          wbText(locale, step.SummaryZh, step.SummaryEn),
 							Status:           wbText(locale, step.StatusZh, step.StatusEn),
@@ -322,6 +349,7 @@ func (s *State) renderTurn(c *ui.Context, locale string, sess *sessionMeta, turn
 							Failed:           step.Failed,
 							ReduceMotion:     reduced,
 							Detail: func() {
+								tok := theme.TokensOf(c)
 								ui.Text(c, wbText(locale, step.DetailZh, step.DetailEn)).
 									Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).
 									TextColor(tok.Text.Secondary).LineHeight(1.5)
@@ -356,6 +384,7 @@ func (s *State) renderTurn(c *ui.Context, locale string, sess *sessionMeta, turn
 				Failed:       failed,
 				ReduceMotion: reduced,
 				Detail: func() {
+					tok := theme.TokensOf(c)
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						ui.Text(c, appr.Command).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).
 							TextColor(tok.Text.Primary).Padding(8, 10).Radius(tok.Radius.Control).
@@ -511,6 +540,7 @@ func (s *State) resolveApproval(locale string, sess *sessionMeta, appr *approval
 }
 
 func (s *State) renderComposer(c *ui.Context, locale string, sess *sessionMeta, reduced bool) {
+	frameNow := c.Now()
 	if sess.Composer == nil {
 		sess.Composer = composer.NewState()
 	}
@@ -639,7 +669,11 @@ func (s *State) renderComposer(c *ui.Context, locale string, sess *sessionMeta, 
 			}
 		},
 		OnSubmit: func(ev composer.SubmitEvent) {
-			s.submitComposerMessage(locale, sess, ev)
+			now := c.Now()
+			if now.IsZero() {
+				now = frameNow
+			}
+			s.submitComposerMessage(now, locale, sess, ev)
 		},
 	})
 }
@@ -720,7 +754,7 @@ func (s *State) runSlashCommand(locale string, sess *sessionMeta, cmdID string) 
 	}
 }
 
-func (s *State) submitComposerMessage(locale string, sess *sessionMeta, ev composer.SubmitEvent) {
+func (s *State) submitComposerMessage(now time.Time, locale string, sess *sessionMeta, ev composer.SubmitEvent) {
 	text := strings.TrimSpace(ev.Text)
 	var extraParts []string
 	for _, att := range ev.Attachments {
@@ -754,7 +788,7 @@ func (s *State) submitComposerMessage(locale string, sess *sessionMeta, ev compo
 		sess.Composer.ClearDraft()
 		sess.Composer.ClearDraftAttachments()
 	}
-	nowLabel := time.Now().Format("15:04")
+	nowLabel := now.Format("15:04")
 
 	if sess.Execution == working.ExecutionWorking || sess.Execution == working.ExecutionThinking {
 		sess.Turns = append(sess.Turns, &conversationTurn{

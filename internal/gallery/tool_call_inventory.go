@@ -143,11 +143,12 @@ func isTopLevelToolCard(key string) bool {
 //go:embed recordings/inventory.json
 var inventoryJSON []byte
 
-//go:embed preview-assets/light-384.png
-var terrainPreviewPNG []byte
-
 var terrainPreviewImage = sync.OnceValue(func() ui.ImageSource {
-	img, err := ui.DecodeImage(terrainPreviewPNG)
+	raw, err := browserPreviewFiles.ReadFile("preview-assets/light-384.png")
+	if err != nil {
+		panic(err)
+	}
+	img, err := ui.DecodeImage(raw)
 	if err != nil {
 		panic(err)
 	}

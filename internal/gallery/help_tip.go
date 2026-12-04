@@ -267,19 +267,20 @@ func renderHelpTipSectionsShowcase(c *ui.Context, d *helpTipSectionsDemo, compac
 	tok := theme.TokensFor(c.Theme())
 
 	renderLegend := func() {
+		legendTok := theme.TokensOf(c)
 		items := []struct {
 			dot   ui.Color
 			label string
 		}{
-			{tok.Status.Success.Mark, helpTipCopy(locale, "LegendSynced")},
-			{tok.Status.Warning.Mark, helpTipCopy(locale, "LegendStale")},
-			{tok.Status.Danger.Mark, helpTipCopy(locale, "LegendDenied")},
+			{legendTok.Status.Success.Mark, helpTipCopy(locale, "LegendSynced")},
+			{legendTok.Status.Warning.Mark, helpTipCopy(locale, "LegendStale")},
+			{legendTok.Status.Danger.Mark, helpTipCopy(locale, "LegendDenied")},
 		}
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			for _, it := range items {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(7).Children(func() {
 					ui.Box(c).Size(7, 7).Radius(theme.RadiusPill).Background(it.dot).Shrink(0).AccessHidden(true)
-					ui.Text(c, it.label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
+					ui.Text(c, it.label).FontSize(legendTok.Typography.Caption).TextColor(legendTok.Text.Secondary).Grow(1).MinWidth(0)
 				})
 			}
 		})

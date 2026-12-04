@@ -248,7 +248,6 @@ func buildInitialWorkspace() ([]sidebar.WorkspaceProject, map[string]*worktreeMe
 					ToolTitleEn:    "Inspect, edit, and verify",
 					ToolSummaryZh:  "4 步工具调用 · 全部通过",
 					ToolSummaryEn:  "4 tool calls · all passed",
-					ToolOpen:       []bool{false, false, false, false},
 					Tools: []toolStepData{
 						{
 							ID: "tc-read-parser", Category: "read",

@@ -30,7 +30,7 @@ type gaugeDemo struct {
 	Replay           int
 	code             exampleCodeCache[gaugeCodeKey]
 }
-type gaugeFamily struct{ Forms, Previews [len(gaugeIDs)]gaugeDemo }
+type gaugeFamily struct{ Forms, Modules, Previews [len(gaugeIDs)]gaugeDemo }
 
 func (d *gaugeDemo) ensure(index int) {
 	if !d.initialized {
@@ -112,6 +112,9 @@ func (d *gaugeDemo) source(index int, language string) string {
 }
 func (s *State) gaugeSections(index int) documentDetail {
 	d := &s.Gauges.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Gauges.Modules[index]
+	}
 	d.ensure(index)
 	return documentDetail{
 		Stages: []documentStage{{

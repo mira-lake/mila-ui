@@ -136,7 +136,7 @@ func browserMatches(query, group string) []CatalogEntry {
 	if group == "全部组件" {
 		group = ""
 	}
-	return searchCatalog(query, group, true)
+	return searchCatalog(query, group, true, false)
 }
 
 func sortNavigationEntries(entries []CatalogEntry) {
@@ -157,7 +157,15 @@ func sortNavigationEntries(entries []CatalogEntry) {
 
 // SearchCatalog matches names, uses, categories, documentation and stable indices.
 func SearchCatalog(query, category string) []CatalogEntry {
-	return searchCatalog(query, category, false)
+	return searchCatalog(query, category, false, true)
+}
+
+// searchCatalogView returns a read-only view of matching catalog entries for
+// package-internal callers. For empty queries with no category filter, it
+// returns a capacity-clamped view into the shared backing slice without copying;
+// callers must never mutate, sort, or append to the returned slice.
+func searchCatalogView(query, category string) []CatalogEntry {
+	return searchCatalog(query, category, false, false)
 }
 
 // Registration and embedded translations are immutable for the process. Keep
@@ -361,13 +369,13 @@ var catalogFullText = sync.OnceValue(func() []catalogSearchFields {
 	for i, e := range catalogSearch.navigation {
 		f := catalogSearchFields{
 			identity:    strings.ToLower(fmt.Sprintf("%s %s %d", e.Code, e.ID, e.Index)),
-			names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName)},
+			names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName), strings.ToLower(browserName(e))},
 			aliases:     catalogDiscoveryAliases[e.Code],
 			module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]),
 			description: strings.ToLower(e.Purpose + " " + e.Topic),
 		}
 		for _, language := range galleryCatalog.Languages() {
-			f.names = append(f.names, strings.ToLower(catalogText(language, e, "name")), strings.ToLower(browserName(e)))
+			f.names = append(f.names, strings.ToLower(catalogText(language, e, "name")))
 			f.module += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule))
 			f.description += " " + strings.ToLower(catalogText(language, e, "purpose"))
 		}
@@ -459,16 +467,34 @@ func browserCatalogProjection(query, category string) catalogProjection {
 	return p
 }
 
-func searchCatalog(query, category string, navigation bool) []CatalogEntry {
+func searchCatalog(query, category string, navigation, clone bool) []CatalogEntry {
 	prepareCatalogNavigation()
 	// Keep the earlier internal category names as search aliases.
 	if alias, ok := searchCategoryAliases[category]; ok {
 		category = alias
 	}
-	_, references := catalogReferences(query)
-	query = strings.TrimSpace(strings.ToLower(query))
-	words := strings.Fields(query)
-	aliasPhrase := strings.Join(words, " ")
+	trimmed := strings.TrimSpace(query)
+	var references []string
+	var words []string
+	var aliasPhrase string
+	if trimmed != "" {
+		_, references = catalogReferences(trimmed)
+		query = strings.ToLower(trimmed)
+		words = strings.Fields(query)
+		aliasPhrase = strings.Join(words, " ")
+	} else {
+		query = ""
+	}
+	entries := catalogSearch.numeric
+	if navigation || len(words) > 0 {
+		entries = catalogSearch.navigation
+	}
+	if len(words) == 0 && (category == "" || category == "全部分类") {
+		if clone {
+			return slices.Clone(entries)
+		}
+		return entries[:len(entries):len(entries)]
+	}
 	navigationFilter := slices.Contains(browserGroups, category)
 	var partitionGroups []string
 	for _, p := range catalogPartitions {
@@ -476,13 +502,6 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 			partitionGroups = p.groups
 			break
 		}
-	}
-	entries := catalogSearch.numeric
-	if navigation || len(words) > 0 {
-		entries = catalogSearch.navigation
-	}
-	if len(words) == 0 && (category == "" || category == "全部分类") {
-		return slices.Clone(entries)
 	}
 	var out []CatalogEntry
 	type match struct{ index, score int }

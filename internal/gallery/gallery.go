@@ -378,7 +378,7 @@ func (s *State) componentView(c *ui.Context) {
 				}
 				input.StyleInput(c, ui.TextInput(c, &s.Query)).Label(galleryText(locale, "shellSearchLabel")).FillWidth()
 				s.fallbackCategorySelect(c)
-				for _, entry := range SearchCatalog(s.Query, s.Category) {
+				for _, entry := range searchCatalogView(s.Query, s.Category) {
 					i := entry.Index
 					v := button.Quiet
 					if i == s.Page {

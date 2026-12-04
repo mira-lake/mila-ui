@@ -426,6 +426,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 
 	tok := theme.TokensOf(c)
 	black := tok.Mode == theme.AppearanceBlack
+	hairline := tok.Border.Hairline
 	pinLabel := text("settingsDemoPinSubNav")
 	pinIcon := icons.PinOff()
 	if d.pinSubNav {
@@ -445,7 +446,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 
 	settings.Page(c, settings.PageOptions{MaxWidth: 920, Gap: 20}, func() {
 		ui.Row(c.Key("nav-mode-bar")).FillWidth().MinWidth(0).Wrap().Gap(10).
-			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).
+			Padding(0, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(hairline).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			segmented.Segmented(c.Key("nav-orient"), &d.subNavMode, []segmented.SegmentOption{
 				{ID: "auto", Label: text("settingsDemoOrientAuto")},
@@ -470,6 +471,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 			Title:       text("settingsDemoProviderTitle"),
 			Description: text("settingsDemoProviderDesc"),
 			ContextSlot: func() {
+				tok := theme.TokensOf(c)
 				// Interactive context switcher beside Title (ContextSlot).
 				btn := ui.ButtonBase(c.Key("profile-switch")).Height(24).Padding(0, 9).Gap(6).Radius(theme.RadiusPill).
 					Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).

@@ -30,7 +30,7 @@ func TestBrowserCatalogScrollSyncsSidebarAndAllowsClickingHighlightedModule(t *t
 		t.Fatal("first group did not start open at overview top")
 	}
 
-	// Scroll to the last multi-form module in a later group (AI 组件) so the
+	// Scroll to the last multi-form module in a later group (AI 对话与执行) so the
 	// target row lies well below the sidebar viewport and requires scrolling.
 	aiGroup := "AI 对话与执行"
 	var targetY float32
@@ -122,12 +122,12 @@ func TestBrowserAutoCollapsePreservesUserOpenedBranchesAndManualFolds(t *testing
 	// Manually open "视觉与动效" via its disclosure chevron so it is user-owned.
 	visualRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "视觉与动效"))
 	if !ok {
-		t.Fatal("missing 视觉标准 group row")
+		t.Fatal("missing 视觉与动效 group row")
 	}
 	tt.ClickAt(visualRow.Bounds.X+visualRow.Bounds.W-16, visualRow.Bounds.Y+visualRow.Bounds.H/2)
 	tt.Frame()
 	if !*s.browserGroupOpen("视觉与动效") {
-		t.Fatal("manual chevron click did not open 视觉标准")
+		t.Fatal("manual chevron click did not open 视觉与动效")
 	}
 
 	// Navigate via B-side jump to a deep AI component whose group header stays in view.
@@ -146,7 +146,7 @@ func TestBrowserAutoCollapsePreservesUserOpenedBranchesAndManualFolds(t *testing
 		t.Fatal("previously auto-expanded branches did not collapse after leaving")
 	}
 	if !*s.browserGroupOpen("视觉与动效") {
-		t.Fatal("user-opened branch 视觉标准 was unexpectedly collapsed")
+		t.Fatal("user-opened branch 视觉与动效 was unexpectedly collapsed")
 	}
 	if s.NavScroll.Y <= 0 {
 		t.Fatalf("deep destination %s did not scroll sidebar into view: NavScroll.Y=%g", target.Code, s.NavScroll.Y)
@@ -184,10 +184,10 @@ func TestBrowserAutoCollapsePreservesUserOpenedBranchesAndManualFolds(t *testing
 		t.Fatal("browser back did not expand Button-01 path")
 	}
 	if *s.browserGroupOpen("AI 对话与执行") {
-		t.Fatal("browser back did not collapse auto-expanded AI 组件")
+		t.Fatal("browser back did not collapse auto-expanded AI 对话与执行")
 	}
 	if !*s.browserGroupOpen("视觉与动效") {
-		t.Fatal("browser back collapsed user-opened 视觉标准")
+		t.Fatal("browser back collapsed user-opened 视觉与动效")
 	}
 }
 
@@ -328,7 +328,7 @@ func TestBrowserSameIDRouteTransitionReRevealsAfterManualSidebarScroll(t *testin
 	tt.Frame()
 	tt.Frame()
 
-	// Locate the last multi-form module in AI 组件 so it starts off-screen in the 420px sidebar.
+	// Locate the last multi-form module in AI 对话与执行 so it starts off-screen in the 420px sidebar.
 	aiGroup := "AI 对话与执行"
 	var targetY float32
 	var targetModKey string
@@ -344,7 +344,7 @@ func TestBrowserSameIDRouteTransitionReRevealsAfterManualSidebarScroll(t *testin
 		}
 	}
 	if targetModKey == "" {
-		t.Fatal("missing multi-form module in AI 组件")
+		t.Fatal("missing multi-form module in AI 对话与执行")
 	}
 
 	s.Browser.CatalogScroll.Y = targetY
@@ -401,7 +401,7 @@ func TestCatalogScrollTargetDoesNotJumpAcrossVisibleTrailingMergedSingles(t *tes
 		},
 		subsections: []catalogLayoutSubsection{
 			{
-				catalogSection: catalogSection{key: "基础控件\x00singles\x00first", mergedSingles: true},
+				catalogSection: catalogSection{key: "操作与导航\x00singles\x00first", mergedSingles: true},
 				top:            68,
 				bottom:         896,
 				firstRow:       0,
@@ -428,7 +428,7 @@ func TestBrowserCatalogToolbarKeepsBottomBreathingRoomAndScrollDivider(t *testin
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components?group=%E4%B8%93%E4%B8%9A%E7%BB%84%E4%BB%B6")
+	s.RestoreBrowserLocation("#components?group=%E6%95%B0%E6%8D%AE%E5%8F%AF%E8%A7%86%E5%8C%96")
 	var vpBefore, vpAfter ui.Rect
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		s.View(c)
@@ -532,7 +532,7 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 		t.Fatalf("category dropdown kept conflicting query: query=%q category=%q", s.Query, s.Category)
 	}
 	if row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "AI 对话与执行")); !ok || !row.Selected {
-		t.Fatalf("AI 组件 missing or unselected after dropdown switch: ok=%v row=%+v", ok, row)
+		t.Fatalf("AI 对话与执行 missing or unselected after dropdown switch: ok=%v row=%+v", ok, row)
 	}
 }
 
@@ -576,5 +576,20 @@ func TestBrowserCatalogBottomReachUsesCommittedMaxYAndOLEDDivider(t *testing.T) 
 	scrolledDivider := tt.Image().RGBAAt(int(vp.X+vp.W/2), int(vp.Y)-1)
 	if scrolledDivider == bgAtDivider {
 		t.Fatalf("OLED catalog toolbar divider did not render on scroll: before=%v after=%v", bgAtDivider, scrolledDivider)
+	}
+}
+
+func TestBrowserCatalogToolbarFallsBackToCategoryLabelInEnglish(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?group=%E6%95%B0%E6%8D%AE%E5%B1%95%E7%A4%BA")
+	tt := ui.NewTesterWith(s.View, 1440, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	want := catalogCategoryLabel("en", "数据展示")
+	if want == "" || !tt.HasText(want) {
+		t.Fatalf("English catalog toolbar did not fall back to category label %q", want)
 	}
 }

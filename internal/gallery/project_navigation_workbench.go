@@ -22,7 +22,6 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 	locale := c.Locale()
 	d.init(locale)
 	d.pruneSettledArchives()
-	tok := theme.TokensFor(c.Theme())
 	paneW, paneH := float32(340), float32(512)
 	if compact {
 		paneW, paneH = 290, 176
@@ -39,9 +38,10 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 	var footerFn func(*ui.Context)
 	if !compact && filtering && len(projects) == 0 {
 		footerFn = func(c *ui.Context) {
+			tok := theme.TokensOf(c)
 			ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, navWorkbenchCopy(locale, "EmptyFilterMessage")).
-					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary)
+					FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
 				c.Key("wb-empty-clear")
 				button.Button(c, navWorkbenchCopy(locale, "TopClearFilter"), button.Options{
 					Icon:  icons.RotateCcw(),
@@ -310,11 +310,12 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			}, row)
 		},
 	}).Width(paneW).MaxWidthPercent(100).Height(paneH)
+	tok := theme.TokensOf(c)
 	paneBG := tok.Surface.Canvas
 	if tok.Mode != theme.AppearanceBlack {
 		paneBG = c.Theme().Background
 	}
-	pane.Background(paneBG).Radius(theme.TokensOf(c).Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Subtle)
+	pane.Background(paneBG).Radius(tok.Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Subtle)
 }
 
 func navSortOptions(locale string) []segmented.SegmentOption {

@@ -158,7 +158,11 @@ func TestExpandableCardIdleAndHidden(t *testing.T) {
 			t.Fatalf("idle %s did not settle: builds %d->%d pending=%v", route, before, builds, tt.FramePending())
 		}
 		if hasRunningSpinner {
-			s.ExpandableCards.Forms[2].Open = false
+			card := &s.ExpandableCards.Forms[2]
+			if route == "module/collapsible-panels" {
+				card = &s.ExpandableCards.Modules[2]
+			}
+			card.Open = false
 			tt.Frame()
 			tt.Advance(time.Second)
 			before = builds
@@ -171,7 +175,7 @@ func TestExpandableCardIdleAndHidden(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
 				t.Fatalf("folded %s still mounted detail TodoList while in progress", route)
 			}
-			s.ExpandableCards.Forms[2].More = true
+			card.More = true
 			tt.Frame()
 			tt.Advance(time.Second)
 			before = builds
@@ -179,8 +183,8 @@ func TestExpandableCardIdleAndHidden(t *testing.T) {
 			if builds != before || tt.FramePending() {
 				t.Fatalf("completed folded %s did not settle: builds %d->%d pending=%v", route, before, builds, tt.FramePending())
 			}
-			s.ExpandableCards.Forms[2].More = false
-			s.ExpandableCards.Forms[2].Open = true
+			card.More = false
+			card.Open = true
 			tt.Frame()
 		}
 		s.RestoreBrowserLocation("#components/Button-01")
@@ -192,5 +196,50 @@ func TestExpandableCardIdleAndHidden(t *testing.T) {
 			t.Fatalf("hidden %s did not settle", route)
 		}
 		s.Close()
+	}
+}
+
+func TestExpandableCardDetailModuleAndPreviewOwnersIsolated(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ExpandableCard-01")
+	tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+	tt.Frame()
+
+	// Detail starts closed (index 0); toggle it open.
+	mustClick(t, tt, cardCopy("zh-Hans", "Heading0"))
+	tt.Frame()
+	if !s.ExpandableCards.Forms[0].Open {
+		t.Fatal("detail expandable card did not open")
+	}
+	if s.ExpandableCards.Modules[0].Open || s.ExpandableCards.Previews[0].Open {
+		t.Fatal("detail expandable card edit polluted module or preview state")
+	}
+
+	// Module page starts closed independently; open it, then close detail and verify module stays open.
+	s.RestoreBrowserLocation("#components/module/collapsible-panels")
+	tt.Frame()
+	if s.ExpandableCards.Modules[0].Open {
+		t.Fatal("module expandable card inherited detail open state")
+	}
+	mustClick(t, tt, cardCopy("zh-Hans", "Heading0"))
+	tt.Frame()
+	if !s.ExpandableCards.Modules[0].Open {
+		t.Fatal("module expandable card did not open")
+	}
+	s.RestoreBrowserLocation("#components/ExpandableCard-01")
+	tt.Frame()
+	mustClick(t, tt, cardCopy("zh-Hans", "Heading0"))
+	tt.Frame()
+	if s.ExpandableCards.Forms[0].Open || !s.ExpandableCards.Modules[0].Open {
+		t.Fatalf("detail/module states crossed: form=%v module=%v", s.ExpandableCards.Forms[0].Open, s.ExpandableCards.Modules[0].Open)
+	}
+
+	// Preview card stays isolated from both detail and module.
+	s.RestoreBrowserLocation("#components?q=ExpandableCard-01")
+	tt.Frame()
+	if s.ExpandableCards.Previews[0].Open {
+		t.Fatal("preview expandable card inherited module open state")
 	}
 }

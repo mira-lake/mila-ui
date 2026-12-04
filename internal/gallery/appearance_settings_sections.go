@@ -536,7 +536,6 @@ func (s *State) renderAppearanceAccentPicker(c *ui.Context, d *appearanceSetting
 
 func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettingsDemo) {
 	locale := c.Locale()
-	tok := theme.TokensOf(c)
 	opts := s.currentAppearanceOptions()
 	text := func(key string) string { return galleryText(locale, key) }
 
@@ -605,6 +604,9 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 		})
 
 		// 3. Reading Font Size (ElasticSlider 12–24 DIP + explicit Follow UI reset chip)
+		tok := theme.TokensOf(c)
+		microSize := tok.Typography.Micro
+		mutedInk := tok.Text.Muted
 		baseDIP := effectiveBaseSizeDIP(opts)
 		followDIP := baseDIP + 2
 		if !d.readingDragging {
@@ -645,7 +647,7 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 						Disabled:     !readingExplicit,
 						ReduceMotion: true,
 					},
-				}).Height(22).Padding(0, 8).FontSize(tok.Typography.Micro).OnClick(func() {
+				}).Height(22).Padding(0, 8).FontSize(microSize).OnClick(func() {
 					d.readingDragging = false
 					s.setTypographyOptions(func(ty *theme.TypographyOptions) { ty.ReadingSize = 0 })
 				})
@@ -671,9 +673,9 @@ func (s *State) renderAppearanceLayoutSection(c *ui.Context, d *appearanceSettin
 				},
 			})
 			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "12 DIP").FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted)
-				ui.Text(c, fmt.Sprintf("%d DIP", followDIP)).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted)
-				ui.Text(c, "24 DIP").FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted)
+				ui.Text(c, "12 DIP").FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
+				ui.Text(c, fmt.Sprintf("%d DIP", followDIP)).FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
+				ui.Text(c, "24 DIP").FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
 			})
 		})
 

@@ -138,8 +138,8 @@ func BenchmarkBrowserDirectInput(b *testing.B) {
 func TestCatalogFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
 	for _, location := range []string{
 		"#components?q=Input-02",          // Other card, same module and group.
-		"#components?q=Button-01",         // Other module, same group.
-		"#components?group=专业组件",          // Entire original group excluded.
+		"#components?q=TextArea-01",       // Other module, same group.
+		"#components?group=数据可视化",         // Entire original group excluded.
 		"#components?q=no-such-component", // Zero results.
 	} {
 		t.Run(location, func(t *testing.T) {
@@ -295,9 +295,9 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 	for _, away := range []string{
 		"#components?q=no-such-component", // Zero results (hidden group retention).
 		"#components?q=NumberInput-01",    // Sibling singleton in the same canonical run.
-		"#components?q=Button-01",         // Different module in the same group.
-		"#components?group=基础控件",          // Unfiltered group containing the full canonical run.
-		"#components?group=专业组件",          // Different category group.
+		"#components?q=TextArea-01",       // Different module in the same group.
+		"#components?group=输入与编辑",         // Unfiltered group containing the full canonical run.
+		"#components?group=数据可视化",         // Different category group.
 		"#components/Button-01",           // Detail page.
 	} {
 		t.Run("CodeInput-01/"+away, func(t *testing.T) {
@@ -329,7 +329,7 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 			for range 3 {
 				tt.Frame()
 			}
-			if away != "#components?group=基础控件" && s.Browser.LastFrameHiddenPreviews != 1 {
+			if s.Browser.LastFrameHiddenPreviews != 1 {
 				t.Fatalf("away=%s: hidden retained previews = %d, want 1", away, s.Browser.LastFrameHiddenPreviews)
 			}
 			if codeMounts != 1 {

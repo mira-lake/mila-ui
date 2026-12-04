@@ -1025,7 +1025,6 @@ func (s *State) renderDocumentFooterRow(c *ui.Context, spec documentFooterRowSpe
 
 func (s *State) renderAgentGuideRow(c *ui.Context, entry CatalogEntry) {
 	d := s.documentState()
-	tok := theme.TokensOf(c)
 	title := galleryText(c.Locale(), "documentAgentGuideTitle")
 	exampleLabel := entry.Code + " · " + title
 	targetKey := entry.Code + "\x00" + entry.Guide
@@ -1041,6 +1040,7 @@ func (s *State) renderAgentGuideRow(c *ui.Context, entry CatalogEntry) {
 			return formatAgentGuidePayload(entry)
 		},
 		ExpandedBody: func(c *ui.Context) {
+			tok := theme.TokensOf(c)
 			if d.agentGuideReader == nil {
 				d.agentGuideReader = &uimarkdown.State{}
 			}

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -13,9 +14,52 @@ import (
 
 const catalogScrollTopPad float32 = 12
 
+var browserCategoryIdentities = append([]string{""}, browserGroups...)
+
+type browserCategoryLocaleSlot struct {
+	once    sync.Once
+	options []string
+}
+
+var browserCategoryLocaleSlots = sync.OnceValue(func() map[string]*browserCategoryLocaleSlot {
+	slots := make(map[string]*browserCategoryLocaleSlot)
+	for _, language := range galleryCatalog.Languages() {
+		slots[language] = &browserCategoryLocaleSlot{}
+	}
+	return slots
+})
+
+func buildBrowserCategoryOptions(locale string) []string {
+	options := make([]string, len(browserCategoryIdentities))
+	for i, group := range browserCategoryIdentities {
+		if group == "" {
+			options[i] = galleryText(locale, "shellAll")
+		} else {
+			options[i] = navigationText(locale, group)
+		}
+	}
+	return options[:len(options):len(options)]
+}
+
+func browserCategoryOptions(locale string) []string {
+	if locale == "" {
+		locale = galleryCatalog.Source()
+	}
+	if slot := browserCategoryLocaleSlots()[locale]; slot != nil {
+		slot.once.Do(func() {
+			slot.options = buildBrowserCategoryOptions(locale)
+		})
+		return slot.options
+	}
+	return buildBrowserCategoryOptions(locale)
+}
+
 func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 	total := s.cachedCatalogProjection().total
 	title := navigationText(c.Locale(), s.Category)
+	if title == "" && s.Category != "" {
+		title = catalogCategoryLabel(c.Locale(), s.Category)
+	}
 	if title == "" {
 		title = galleryText(c.Locale(), "shellComponents")
 	}
@@ -35,16 +79,13 @@ func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				s.browserPaletteButton(c)
 				ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-				identities := append([]string{""}, browserGroups...)
-				options := make([]string, len(identities))
+				identities := browserCategoryIdentities
+				options := browserCategoryOptions(c.Locale())
 				label := ""
 				for i, group := range identities {
-					options[i] = navigationText(c.Locale(), group)
-					if group == "" {
-						options[i] = galleryText(c.Locale(), "shellAll")
-					}
 					if s.Category == group {
 						label = options[i]
+						break
 					}
 				}
 				c.Key("browser-category")

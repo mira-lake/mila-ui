@@ -169,3 +169,55 @@ func TestGauge03CustomRangeTemperaturePresets(t *testing.T) {
 		t.Fatalf("Gauge-03 reading after clicking 99°C = %+v (ok=%t), want 99°C", fact, ok)
 	}
 }
+
+func TestGaugeDetailModuleAndPreviewOwnersIsolated(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Gauge-01")
+	tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+	tt.Frame()
+
+	// Edit detail page state: click 85% preset.
+	mustClick(t, tt, "85%")
+	tt.Frame()
+	if s.Gauges.Forms[0].Value != 85 {
+		t.Fatalf("detail gauge value = %g, want 85", s.Gauges.Forms[0].Value)
+	}
+	if s.Gauges.Modules[0].initialized || s.Gauges.Previews[0].initialized {
+		t.Fatal("detail gauge edit polluted module or preview state")
+	}
+
+	// Open module page: must start at default 67, independent of detail's 85.
+	s.RestoreBrowserLocation("#components/module/gauge")
+	tt.Frame()
+	if s.Gauges.Modules[0].Value != 67 {
+		t.Fatalf("module gauge inherited detail value %g, want 67", s.Gauges.Modules[0].Value)
+	}
+	if fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("zh-Hans", "Label")); !ok || fact.Now != 67 {
+		t.Fatalf("module gauge meter = %+v (ok=%t), want 67", fact, ok)
+	}
+	// Editing the module owner does not pollute detail or preview.
+	s.Gauges.Modules[0].Value = 100
+	tt.Frame()
+	if fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("zh-Hans", "Label")); !ok || fact.Now != 100 {
+		t.Fatalf("module gauge meter after module edit = %+v (ok=%t), want 100", fact, ok)
+	}
+	if s.Gauges.Forms[0].Value != 85 {
+		t.Fatalf("module gauge edit crossed detail owner: form=%g, want 85", s.Gauges.Forms[0].Value)
+	}
+
+	// Returning to detail preserves 85.
+	s.RestoreBrowserLocation("#components/Gauge-01")
+	tt.Frame()
+	if fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("zh-Hans", "Label")); !ok || fact.Now != 85 {
+		t.Fatalf("detail gauge meter after module edit = %+v (ok=%t), want 85", fact, ok)
+	}
+
+	// Catalog preview starts at default 67 independently.
+	s.RestoreBrowserLocation("#components?q=Gauge-01")
+	tt.Frame()
+	if s.Gauges.Previews[0].Value != 67 {
+		t.Fatalf("preview gauge value = %g, want 67", s.Gauges.Previews[0].Value)
+	}
+}
