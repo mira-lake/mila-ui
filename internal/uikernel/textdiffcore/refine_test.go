@@ -122,6 +122,11 @@ func BenchmarkShiftPunctuationSentence(b *testing.B) {
 }
 
 func TestFirstGraphemeMatchesFullSegmentation(t *testing.T) {
+	// The final rune starts at byte 63 and crosses the probe boundary.
+	cluster := strings.Repeat("👩\u200d", 9) + "🔬"
+	if got := firstGrapheme(cluster + "x"); got != cluster {
+		t.Fatalf("split joined grapheme: got %q, want %q", got, cluster)
+	}
 	for _, s := range []string{"a", "a\u0301", "1️⃣", "\r\n", strings.Repeat("👩‍", 48) + "🔬x", strings.Repeat("a\u0301", 8192), "." + strings.Repeat(" ", 65536)} {
 		if got, want := firstGrapheme(s), segmentedFirst(s); got != want {
 			t.Fatalf("got %q want %q", got, want)

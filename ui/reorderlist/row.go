@@ -421,8 +421,9 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 	} else if isDisallowed {
 		wrap.Background(tok.Status.Danger.Surface)
 	} else if b.flatSurface && !first {
+		hairline := tok.Border.Hairline
 		wrap.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, tok.Border.Hairline, 0)
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, hairline, 0)
 		})
 	}
 
@@ -673,7 +674,7 @@ func formatOrdinal(pos int) string {
 	if pos < 100 {
 		return ordinals[max(1, pos)]
 	}
-	return fmt.Sprintf("%d", pos)
+	return strconv.Itoa(pos)
 }
 
 func finitePositive(v float32) bool {
