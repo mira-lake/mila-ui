@@ -31,14 +31,15 @@ type notificationDemo struct {
 	feedback  string
 	arrivals  int
 	syncReady bool
+	topEnd    bool
 	code      exampleCodeCache[notificationCodeKey]
 }
 
 type notificationFamily struct {
-	Stack       notification.State
-	Collapsible bool
-	TopEnd      bool
-	Forms       [7]notificationDemo
+	Stack                    notification.State
+	Collapsible              bool
+	TopEnd                   bool
+	Forms, Modules, Previews [7]notificationDemo
 }
 
 func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float32) notification.NotificationViewportOptions {
@@ -69,11 +70,13 @@ func notificationCatalogIndex(index int) int {
 	return 203 + index
 }
 
-func (s *State) renderNotification(c *ui.Context, index int) {
-	d := &s.NoticeFamily.Forms[index]
+func (s *State) renderNotificationDemo(c *ui.Context, index int, d *notificationDemo) {
 	language := c.Locale()
 	show := func(o notification.Options) {
 		s.NoticeFamily.Collapsible = index == 6
+		if index == 6 {
+			s.NoticeFamily.TopEnd = d.topEnd
+		}
 		s.NoticeFamily.Stack.Show(c, o)
 	}
 	button := func(key, label string, variant uibutton.Variant, fn func()) {
@@ -190,12 +193,13 @@ func (s *State) renderNotification(c *ui.Context, index int) {
 			})
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 				anchorKey := "FoldedAnchorBottom"
-				if s.NoticeFamily.TopEnd {
+				if d.topEnd {
 					anchorKey = "FoldedAnchorTop"
 				}
 				button("placement", noticeCopy(language, anchorKey), uibutton.Quiet, func() {
 					s.NoticeFamily.Collapsible = true
-					s.NoticeFamily.TopEnd = !s.NoticeFamily.TopEnd
+					d.topEnd = !d.topEnd
+					s.NoticeFamily.TopEnd = d.topEnd
 				})
 				button("clear", noticeCopy(language, "Clear"), uibutton.Quiet, func() {
 					s.NoticeFamily.Stack.DismissAll(c)
@@ -298,6 +302,9 @@ notices.Show(c, notification.Options{
 
 func (s *State) notificationSections(index int) documentDetail {
 	d := &s.NoticeFamily.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.NoticeFamily.Modules[index]
+	}
 	kind := []string{"Basic", "Status", "Action", "Update", "Stack", "Progress", "Folded"}[index]
 	var settings func(*ui.Context)
 	if index == 4 {
@@ -321,12 +328,12 @@ func (s *State) notificationSections(index int) documentDetail {
 			ID:    "usage",
 			Title: noticeCopy(s.locale, kind+"Heading"),
 			Preview: func(c *ui.Context, _ float32) {
-				s.renderNotification(c, index)
+				s.renderNotificationDemo(c, index, d)
 			},
 			Settings: settings,
 			Feedback: feedback,
 		}},
-		Code: d.source(index, s.locale, s.NoticeFamily.TopEnd),
+		Code: d.source(index, s.locale, d.topEnd),
 	}
 }
 

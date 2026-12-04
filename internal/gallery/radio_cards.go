@@ -28,12 +28,13 @@ type radioCardDemo struct {
 	Disabled, Reversed, Reduced bool
 	code                        exampleCodeCache[radioCardCodeKey]
 }
-type radioCardFamily struct{ Forms, Previews [7]radioCardDemo }
+type radioCardFamily struct{ Forms, Modules, Previews [7]radioCardDemo }
 
 func newRadioCardFamily() radioCardFamily {
 	var family radioCardFamily
 	for i := range family.Forms {
 		family.Forms[i] = radioCardDemo{Selected: "balanced", Mode: theme.AppearanceDark}
+		family.Modules[i] = family.Forms[i]
 		family.Previews[i] = family.Forms[i]
 	}
 	return family
@@ -172,6 +173,9 @@ radiocard.AppearanceCards(c, &model.Mode, radiocard.AppearanceCardsOptions{
 
 func (s *State) radioCardSections(index int) documentDetail {
 	d := &s.RadioCards.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.RadioCards.Modules[index]
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",

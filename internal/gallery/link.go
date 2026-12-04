@@ -28,12 +28,13 @@ type linkDemo struct {
 	Disabled, Underline, External bool
 	code                          exampleCodeCache[linkCodeKey]
 }
-type linkFamily struct{ Forms, Previews [3]linkDemo }
+type linkFamily struct{ Forms, Modules, Previews [3]linkDemo }
 
 func newLinkFamily() linkFamily {
 	var f linkFamily
 	for i := range f.Forms {
 		f.Forms[i] = linkDemo{Underline: true, External: i == 2}
+		f.Modules[i] = f.Forms[i]
 		f.Previews[i] = f.Forms[i]
 	}
 	return f
@@ -80,6 +81,9 @@ func linkCode(index int, d *linkDemo, language string) string {
 }
 func (s *State) linkSections(index int) documentDetail {
 	d := &s.Links.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Links.Modules[index]
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",

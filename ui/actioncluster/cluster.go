@@ -57,7 +57,8 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 	itemDiam := o.Size.ItemDiameter()
 	iconSize := o.Size.IconSize()
 	openLabel, closeLabel := fallbackLabels(c, o.Label, o.CloseLabel)
-	pal := resolvePalette(c)
+	tok := theme.TokensOf(c)
+	pal := resolvePalette(c, &tok)
 
 	host := ui.Box(c).Size(trigDiam, trigDiam).Shrink(0)
 	mount.Bind(c, host, clusterMountKey{}, open, closeCluster)
@@ -85,7 +86,7 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 	reduceMotion := motion.Reduced(c, o.ReduceMotion)
 	hoverEnabled := o.HoverOpen && !unavailable && !anchorLost && c.Preferences().Hover()
 
-	trigger := buildHostTrigger(c, host, st, trigHandle, open, trigDiam, openLabel, closeLabel, pal, unavailable, hoverEnabled)
+	trigger := buildHostTrigger(c, host, st, trigHandle, open, trigDiam, openLabel, closeLabel, &tok, unavailable, hoverEnabled)
 
 	if st.returnFocus && !*open && !unavailable && !anchorLost {
 		st.returnFocus = false
@@ -136,7 +137,7 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 	}
 
 	if !overlayActive {
-		paintRestingHostTrigger(trigger, pal, iconSize, o.Icon, o.CloseIcon, unavailable)
+		paintRestingHostTrigger(trigger, &tok, pal, iconSize, o.Icon, o.CloseIcon, unavailable)
 		return trigger
 	}
 
@@ -144,7 +145,7 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 	// seamless liquid trigger and bridges directly over this slot.
 	trigger.NoShadow().Background(ui.Color{}).Border(0, ui.Color{})
 
-	buildLiquidOverlay(c, host, trigger, overlayBuildParams{
+	buildLiquidOverlay(c, host, trigger, &tok, overlayBuildParams{
 		trigHandle:   trigHandle,
 		st:           st,
 		open:         open,
@@ -185,7 +186,7 @@ func buildHostTrigger(
 	open *bool,
 	trigDiam float32,
 	openLabel, closeLabel string,
-	pal clusterPalette,
+	tok *theme.Tokens,
 	unavailable, hoverEnabled bool,
 ) ui.Element {
 	var trigger ui.Element
@@ -206,7 +207,7 @@ func buildHostTrigger(
 			Label(curLabel).
 			Tooltip(curLabel).
 			Disabled(unavailable)
-		pal.tok.ConfigureFocusRing(trigger, false)
+		tok.ConfigureFocusRing(trigger, false)
 
 		// Register arrow-to-open only while collapsed so expanded navigation keys
 		// belong exclusively to the overlay scope.
@@ -240,9 +241,9 @@ func buildHostTrigger(
 	return trigger
 }
 
-func paintRestingHostTrigger(trigger ui.Element, pal clusterPalette, iconSize float32, customIcon, closeIcon *ui.SVG, unavailable bool) {
+func paintRestingHostTrigger(trigger ui.Element, tok *theme.Tokens, pal clusterPalette, iconSize float32, customIcon, closeIcon *ui.SVG, unavailable bool) {
 	if !pal.isOLED {
-		pal.tok.Shadow.Floating.Apply(trigger)
+		tok.Shadow.Floating.Apply(trigger)
 	} else {
 		trigger.NoShadow()
 	}
@@ -250,10 +251,11 @@ func paintRestingHostTrigger(trigger ui.Element, pal clusterPalette, iconSize fl
 	trigPress := !unavailable && trigger.Pressed()
 	trigBorder := pal.border
 	if unavailable {
-		trigBorder = pal.tok.Disabled.Border
+		trigBorder = tok.Disabled.Border
 	}
+	colors := pal.triggerPalette
 	trigger.Background(pal.surface).Border(pal.borderW, trigBorder).DrawOver(func(p *ui.Painter, r ui.Rect) {
-		paintTriggerForeground(p, r, pal, iconSize, 0, customIcon, closeIcon, trigHover, trigPress, unavailable)
+		paintTriggerForeground(p, r, colors, iconSize, 0, customIcon, closeIcon, trigHover, trigPress, unavailable)
 	})
 }
 
@@ -276,7 +278,7 @@ type overlayBuildParams struct {
 	guard        func() bool
 }
 
-func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuildParams) {
+func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, tok *theme.Tokens, cfg overlayBuildParams) {
 	winW, winH := c.Size()
 	if winW <= 0 {
 		winW = cfg.anchorBounds.X + cfg.anchorBounds.W + 160
@@ -397,7 +399,7 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuil
 				Background(cfg.pal.surface).
 				IgnoreInput(true).
 				AccessHidden(true)
-			cfg.pal.tok.Shadow.Floating.Apply(trigShadow)
+			tok.Shadow.Floating.Apply(trigShadow)
 
 			if isOpen && !isAnimating {
 				for i, ctr := range resolved.Centers {
@@ -409,7 +411,7 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuil
 						Background(cfg.pal.surface).
 						IgnoreInput(true).
 						AccessHidden(true)
-					cfg.pal.tok.Shadow.Floating.Apply(sh)
+					tok.Shadow.Floating.Apply(sh)
 				}
 			}
 		}
@@ -421,7 +423,7 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuil
 			return
 		}
 
-		if buildOverlayItems(c, cfg, openGen, isAnimating, resolved.Centers, itemR, watch, dismiss, activateItem) {
+		if buildOverlayItems(c, tok, cfg, openGen, isAnimating, resolved.Centers, itemR, watch, dismiss, activateItem) {
 			pointerInside = true
 		}
 
@@ -464,15 +466,18 @@ func paintOverlayCanvas(
 		Absolute().Fill().
 		IgnoreInput(true).
 		AccessHidden(true)
+	pal, items, itemIDs := cfg.pal, cfg.items, cfg.itemIDs
+	reduced, iconSize := cfg.reduceMotion, cfg.iconSize
+	customIcon, closeIcon := cfg.o.Icon, cfg.o.CloseIcon
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
 			return
 		}
 		disabledNow := watch.Disabled(c)
-		if disabledNow || cfg.reduceMotion || !paintutil.PaintActive(c, r, clip) {
+		if disabledNow || reduced || !paintutil.PaintActive(c, r, clip) {
 			if st.motion.Animating() {
-				st.motion.SnapIDs(st.motion.Open, cfg.itemIDs)
+				st.motion.SnapIDs(st.motion.Open, itemIDs)
 				services.Invalidate()
 			}
 		} else if st.motion.Animating() {
@@ -512,16 +517,16 @@ func paintOverlayCanvas(
 
 		paintLiquidCluster(
 			p,
-			cfg.pal,
+			pal,
 			trigCircle,
 			curCircles,
 			curProg,
 			bridges,
-			cfg.items,
+			items,
 			st.motion.Trigger.Value,
-			cfg.iconSize,
-			cfg.o.Icon,
-			cfg.o.CloseIcon,
+			iconSize,
+			customIcon,
+			closeIcon,
 			paintInFlight,
 		)
 	})
@@ -529,6 +534,7 @@ func paintOverlayCanvas(
 
 func buildOverlayItems(
 	c *ui.Context,
+	tok *theme.Tokens,
 	cfg overlayBuildParams,
 	openGen uint64,
 	isAnimating bool,
@@ -539,6 +545,7 @@ func buildOverlayItems(
 	activateItem func(idx int),
 ) bool {
 	st := cfg.st
+	pal := &cfg.pal
 	pointerInside := false
 
 	// Wrap interactive controls in scope so focus-chain Escape overrides native
@@ -571,7 +578,7 @@ func buildOverlayItems(
 			Expanded(true).
 			Label(cfg.closeLabel).
 			Tooltip(cfg.closeLabel)
-		cfg.pal.tok.ConfigureFocusRing(closeBtn, false)
+		tok.ConfigureFocusRing(closeBtn, false)
 		closeBtn.OnClick(func() {
 			dismiss(true)
 			st.hoverSuppress = cfg.hoverEnabled
@@ -582,8 +589,10 @@ func buildOverlayItems(
 		if !isAnimating {
 			closeHover := closeBtn.Hovered()
 			closePress := closeBtn.Pressed()
+			colors, iconSize := cfg.pal.triggerPalette, cfg.iconSize
+			customIcon, closeIcon := cfg.o.Icon, cfg.o.CloseIcon
 			closeBtn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				paintTriggerForeground(p, r, cfg.pal, cfg.iconSize, 1, cfg.o.Icon, cfg.o.CloseIcon, closeHover, closePress, false)
+				paintTriggerForeground(p, r, colors, iconSize, 1, customIcon, closeIcon, closeHover, closePress, false)
 			})
 		}
 
@@ -622,7 +631,7 @@ func buildOverlayItems(
 			if role == ui.RoleMenuItemCheckBox {
 				btn.Checked(item.Active)
 			}
-			cfg.pal.tok.ConfigureFocusRing(btn, false)
+			tok.ConfigureFocusRing(btn, false)
 
 			if !item.Disabled {
 				btn.OnClick(func() {
@@ -647,6 +656,7 @@ func buildOverlayItems(
 				if pulseAllowed {
 					pulsePace = motion.PaceOf(c, motion.CadenceAmbient)
 				}
+				iconSize := cfg.iconSize
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					var phase float32
 					pulsing := false
@@ -656,7 +666,7 @@ func buildOverlayItems(
 							motion.RequestFrame(p, pulsePace)
 						}
 					}
-					paintSettledItemForeground(p, r, cfg.pal, item, cfg.iconSize, hovered, pressed, pulsing, phase)
+					paintSettledItemForeground(p, r, *pal, item, iconSize, hovered, pressed, pulsing, phase)
 				})
 
 				if ri.hasShortcut {
@@ -673,7 +683,7 @@ func buildOverlayItems(
 						IgnoreInput(true).
 						AccessHidden(true)
 					badge.Children(func() {
-						txt := cfg.pal.tok.Typography.Apply(ui.Text(c, ri.badgeText), theme.TextMono).FontWeight(600).SingleLine()
+						txt := tok.Typography.Apply(ui.Text(c, ri.badgeText), theme.TextMono).FontWeight(600).SingleLine()
 						txt.TextColor(cfg.pal.badgeText)
 					})
 				}

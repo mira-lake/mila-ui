@@ -48,7 +48,7 @@ type stepperDemo struct {
 	checklistKey               stepChecklistKey
 	checklist                  []checklist.TaskChecklistItem
 }
-type stepperFamily struct{ Forms, Previews [8]stepperDemo }
+type stepperFamily struct{ Forms, Modules, Previews [8]stepperDemo }
 
 func newStepperDemo(index int) stepperDemo {
 	d := stepperDemo{Details: index == 2 || index == 3 || index == 4 || index == 7, detailKeys: make(map[string]string)}
@@ -95,6 +95,7 @@ func newStepperFamily() stepperFamily {
 	var f stepperFamily
 	for i := range f.Forms {
 		f.Forms[i] = newStepperDemo(i)
+		f.Modules[i] = newStepperDemo(i)
 		f.Previews[i] = newStepperDemo(i)
 	}
 	return f
@@ -266,6 +267,9 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 }
 func (s *State) stepperSections(index int) documentDetail {
 	d := &s.Steppers.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Steppers.Modules[index]
+	}
 	d.localize(s.locale)
 	var feedback func(*ui.Context)
 	for _, item := range d.Model.Items {

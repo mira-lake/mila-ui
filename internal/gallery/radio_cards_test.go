@@ -130,18 +130,18 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	s.RestoreBrowserLocation("#components/AppearanceCards-01")
 	tt.Frame()
 	mustClick(t, tt, "月之亮面")
-	if s.Dark || s.RadioCards.Forms[6].Mode != theme.AppearanceLight {
+	if s.Dark || s.RadioCards.Forms[6].Mode != theme.AppearanceLight || s.RadioCards.Modules[6].Mode != theme.AppearanceLight {
 		t.Fatal("theme cards did not switch the real gallery")
 	}
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 	tt.Frame()
-	if s.RadioCards.Forms[6].Mode != theme.AppearanceBlack {
+	if s.RadioCards.Forms[6].Mode != theme.AppearanceBlack || s.RadioCards.Modules[6].Mode != theme.AppearanceBlack {
 		t.Fatal("external window adoption did not synchronize the cards")
 	}
 	// Browser thumbnails use independent state and cannot change the real window.
 	preview := ui.NewTester(func(c *ui.Context) { s.renderRadioCards(c, 6, &s.RadioCards.Previews[6], false) }, 600, 350)
 	mustClick(t, preview, "月之亮面")
-	if s.RadioCards.Forms[6].Mode != theme.AppearanceBlack {
+	if s.RadioCards.Forms[6].Mode != theme.AppearanceBlack || s.RadioCards.Modules[6].Mode != theme.AppearanceBlack {
 		t.Fatal("thumbnail changed the adopted selection")
 	}
 

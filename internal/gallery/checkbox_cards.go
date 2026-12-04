@@ -27,12 +27,13 @@ type checkboxCardForm struct {
 	Desktop, Email, Mobile      bool
 	Disabled, Reversed, Reduced bool
 }
-type checkboxCardFamily struct{ Forms, Previews [3]checkboxCardForm }
+type checkboxCardFamily struct{ Forms, Modules, Previews [3]checkboxCardForm }
 
 func newCheckboxCardFamily() checkboxCardFamily {
 	var family checkboxCardFamily
 	for i := range family.Forms {
 		family.Forms[i] = checkboxCardForm{Desktop: true, Email: true}
+		family.Modules[i] = family.Forms[i]
 		family.Previews[i] = family.Forms[i]
 	}
 	return family
@@ -101,6 +102,9 @@ func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
 }
 func (s *State) checkboxCardSections(index int) documentDetail {
 	d := &s.CheckboxCards.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.CheckboxCards.Modules[index]
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",

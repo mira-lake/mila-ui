@@ -271,6 +271,7 @@ func (s *State) AdoptAppearance(a *theme.Appearance) {
 	s.HighContrastDiff = a.Options.HighContrastDiff
 	s.appearanceSelection = theme.ModeOf(a.Theme)
 	s.RadioCards.Forms[6].Mode = s.appearanceSelection
+	s.RadioCards.Modules[6].Mode = s.appearanceSelection
 }
 
 // pageNames is a derived compatibility view for indexed entries.

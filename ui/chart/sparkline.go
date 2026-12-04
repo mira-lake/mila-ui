@@ -200,9 +200,14 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(t.Typography.Caption - 0.5).TextColor(t.Text.Muted).SingleLine()
 			})
 		}
+		colors := sparklinePaintColors{
+			grid: t.Chart.Grid, baseline: t.Chart.Baseline,
+			cursor: t.Chart.Cursor, axis: t.Chart.Axis,
+			canvas: t.Surface.Canvas, hover: t.Surface.Hover,
+		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			active := guard.active(c, r, p.Visible())
-			paint.draw(p, interactivePace, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, plotReduced || !active, t)
+			paint.draw(p, interactivePace, r, o, curve, primaryColor, negColor, lineWash, selected, hasDiverging, plotReduced || !active, colors)
 		})
 	}
 

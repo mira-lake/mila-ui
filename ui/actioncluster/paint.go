@@ -14,30 +14,29 @@ var pathPool = sync.Pool{
 	New: func() any { return new(ui.Path) },
 }
 
-type clusterPalette struct {
-	tok         theme.Tokens
-	surface     ui.Color
-	border      ui.Color
-	borderW     float32
-	hoverFill   ui.Color
-	pressedFill ui.Color
-	ink         ui.Color
-	disabledInk ui.Color
-	activeFill  ui.Color
-	activeEdge  ui.Color
-	activeInk   ui.Color
-	dangerHover ui.Color
-	dangerEdge  ui.Color
-	dangerInk   ui.Color
-	badgeBg     ui.Color
-	badgeBorder ui.Color
-	badgeText   ui.Color
-	isOLED      bool
+type triggerPalette struct {
+	hoverFill, pressedFill, ink, disabledInk ui.Color
 }
 
-func resolvePalette(c *ui.Context) clusterPalette {
-	tok := theme.TokensOf(c)
+type clusterPalette struct {
+	triggerPalette
+	statusSuccess, statusInfo, statusWarning, statusDanger ui.Color
+	surface                                                ui.Color
+	border                                                 ui.Color
+	borderW                                                float32
+	activeFill                                             ui.Color
+	activeEdge                                             ui.Color
+	activeInk                                              ui.Color
+	dangerHover                                            ui.Color
+	dangerEdge                                             ui.Color
+	dangerInk                                              ui.Color
+	badgeBg                                                ui.Color
+	badgeBorder                                            ui.Color
+	badgeText                                              ui.Color
+	isOLED                                                 bool
+}
 
+func resolvePalette(c *ui.Context, tok *theme.Tokens) clusterPalette {
 	isOLED := tok.Mode == theme.AppearanceBlack
 	surface := tok.Surface.Overlay
 	border := tok.Border.Floating
@@ -63,37 +62,42 @@ func resolvePalette(c *ui.Context) clusterPalette {
 	badgeBg.A = 255
 
 	return clusterPalette{
-		tok:         tok,
-		surface:     surface,
-		border:      border,
-		borderW:     borderW,
-		hoverFill:   tok.Surface.Hover,
-		pressedFill: tok.Surface.Pressed,
-		ink:         tok.Text.Primary,
-		disabledInk: tok.Disabled.Icon,
-		activeFill:  tok.Brand.Surface,
-		activeEdge:  tok.Brand.Border,
-		activeInk:   tok.Brand.Text,
-		dangerHover: tok.Action.DangerSurfaceHover,
-		dangerEdge:  tok.Action.DangerBorder,
-		dangerInk:   tok.Action.DangerText,
-		badgeBg:     badgeBg,
-		badgeBorder: badgeBorder,
-		badgeText:   tok.Text.Primary,
-		isOLED:      isOLED,
+		triggerPalette: triggerPalette{
+			hoverFill:   tok.Surface.Hover,
+			pressedFill: tok.Surface.Pressed,
+			ink:         tok.Text.Primary,
+			disabledInk: tok.Disabled.Icon,
+		},
+		statusSuccess: tok.Status.Success.Mark,
+		statusInfo:    tok.Status.Info.Mark,
+		statusWarning: tok.Status.Warning.Mark,
+		statusDanger:  tok.Status.Danger.Mark,
+		surface:       surface,
+		border:        border,
+		borderW:       borderW,
+		activeFill:    tok.Brand.Surface,
+		activeEdge:    tok.Brand.Border,
+		activeInk:     tok.Brand.Text,
+		dangerHover:   tok.Action.DangerSurfaceHover,
+		dangerEdge:    tok.Action.DangerBorder,
+		dangerInk:     tok.Action.DangerText,
+		badgeBg:       badgeBg,
+		badgeBorder:   badgeBorder,
+		badgeText:     tok.Text.Primary,
+		isOLED:        isOLED,
 	}
 }
 
 func (pal clusterPalette) statusColor(tone StatusTone) ui.Color {
 	switch tone {
 	case StatusSuccess:
-		return pal.tok.Status.Success.Mark
+		return pal.statusSuccess
 	case StatusInfo:
-		return pal.tok.Status.Info.Mark
+		return pal.statusInfo
 	case StatusWarning:
-		return pal.tok.Status.Warning.Mark
+		return pal.statusWarning
 	case StatusDanger:
-		return pal.tok.Status.Danger.Mark
+		return pal.statusDanger
 	default:
 		return ui.Color{}
 	}
@@ -420,7 +424,7 @@ func paintSettledItemForeground(
 func paintTriggerForeground(
 	p *ui.Painter,
 	r ui.Rect,
-	pal clusterPalette,
+	pal triggerPalette,
 	iconSize float32,
 	progress float64,
 	customIcon, closeIcon *ui.SVG,

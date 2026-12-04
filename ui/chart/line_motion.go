@@ -165,7 +165,7 @@ func (v *linePaintSeries) reset(n int, area bool) {
 	v.fill, v.pathSettled = nil, false
 }
 
-func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, t theme.Tokens) {
+func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor ui.Color, black bool) {
 	q := m.progress(p.Now())
 	// MyGo snaps path masks to quarter pixels and accepts spans up to
 	// 2^22 device pixels. A radius of 2^20 retains sub-quarter-pixel
@@ -214,7 +214,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 		// Fill all layers first, so overlapping areas never recolor another
 		// series' boundary or selected marker.
 		if area != nil {
-			oledOverlay := t.Mode == theme.AppearanceBlack && area.Mode == AreaOverlay
+			oledOverlay := black && area.Mode == AreaOverlay
 			visibleSeries := 0
 			if oledOverlay {
 				for _, v := range m.series {
@@ -275,7 +275,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 		}
 		if selected >= 0 && len(m.series) > 0 && selected < len(m.series[0].to) {
 			x := chart.X(r, m.series[0].to[selected].x)
-			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, t.Chart.Cursor)
+			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, cursorColor)
 		}
 		for _, v := range m.series {
 			if v.hidden {
@@ -287,7 +287,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 				if highlight == v.id {
 					strokeW = 2.6
 				} else {
-					color = color.Mix(t.Surface.Canvas, lineDimAmount)
+					color = color.Mix(canvasColor, lineDimAmount)
 					strokeW = 1.75
 				}
 			}
@@ -313,9 +313,8 @@ func lineMarkerBounds(r ui.Rect) ui.Rect {
 	return ui.Rect{X: r.X - 8, Y: r.Y - 8, W: r.W + 16, H: r.H + 16}
 }
 
-func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, t theme.Tokens) {
+func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, canvasColor ui.Color) {
 	q := m.progress(p.Now())
-	ringColor := t.Surface.Canvas
 	clip := lineMarkerBounds(r)
 	if m.enter && q < 1 {
 		clip.W -= r.W * (1 - q)
@@ -327,16 +326,16 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOption
 			}
 			color := v.color
 			if highlight != "" && highlight != v.id {
-				color = color.Mix(t.Surface.Canvas, lineDimAmount)
+				color = color.Mix(canvasColor, lineDimAmount)
 			}
 			draw := func(i int) {
 				x, y := chart.X(r, v.xs[i]), chart.Y(r, v.ys[i])
 				if i == selected {
 					p.Fill(ui.Rect{X: x - 7, Y: y - 7, W: 14, H: 14}, v.tone.SurfacePressed, 7)
-					p.Fill(ui.Rect{X: x - 4.5, Y: y - 4.5, W: 9, H: 9}, ringColor, 4.5)
+					p.Fill(ui.Rect{X: x - 4.5, Y: y - 4.5, W: 9, H: 9}, canvasColor, 4.5)
 					p.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, color, 2.75)
 				} else {
-					p.Fill(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, ringColor, 3.5)
+					p.Fill(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, canvasColor, 3.5)
 					p.Fill(ui.Rect{X: x - 2.25, Y: y - 2.25, W: 4.5, H: 4.5}, color, 2.25)
 				}
 			}

@@ -104,8 +104,9 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		plotW := axisFit.estimatedWidth(c, root, false)
 		xTicks, xWidths, xMaxW := axisFit.fitTrendX(c, s, s.pointsRev, points, xs, xRegular, plotW)
 		footer, hasMarks := trendFooter(s, areaOptions)
+		axisFontSize, axisColor := t.Typography.Micro, t.Chart.Axis
 		label := func(_ chart.Side, tick chart.Tick) {
-			ui.Text(c, tick.Label).NoWrap().FontSize(t.Typography.Micro).TextColor(t.Chart.Axis).FontFeatures("tnum")
+			ui.Text(c, tick.Label).NoWrap().FontSize(axisFontSize).TextColor(axisColor).FontFeatures("tnum")
 		}
 		if o.Description == "" && !o.Disabled {
 			o.Description = i18n.Text(c, "lineInspectHelp", nil)
@@ -138,6 +139,9 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			selected := s.selected
 			services := c.Services()
 			winW, _ := c.Size()
+			baselineColor, gridColor := t.Chart.Baseline, t.Chart.Grid
+			cursorColor, canvasColor := t.Chart.Cursor, t.Surface.Canvas
+			black := t.Mode == theme.AppearanceBlack
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				if !guard.active(c, r, p.Visible()) {
 					paint.started = time.Time{}
@@ -151,15 +155,15 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 					}) {
 					services.Invalidate()
 				}
-				drawAxisGridH(p, r, ticks, t)
+				drawAxisGridH(p, r, ticks, baselineColor, gridColor)
 				p.Clip(r, 0, func() {
 					for _, threshold := range thresholds {
 						yy := chart.Y(r, y.At(threshold.value))
 						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, threshold.rule)
 					}
-					paint.draw(p, interactivePace, r, o, areaOptions, highlighted, selected, t)
+					paint.draw(p, interactivePace, r, o, areaOptions, highlighted, selected, cursorColor, canvasColor, black)
 				})
-				paint.drawMarkers(p, r, o, highlighted, selected, t)
+				paint.drawMarkers(p, r, o, highlighted, selected, canvasColor)
 			})
 			strip, below := placeThresholds(c, thresholds, y, t)
 			thresholdsBelow = below

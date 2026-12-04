@@ -29,7 +29,7 @@ type segmentedDemo struct {
 	Disabled, BlockLast, Reversed, Reduced, Long bool
 	code                                         exampleCodeCache[segmentedCodeKey]
 }
-type segmentedFamily struct{ Forms, Previews [7]segmentedDemo }
+type segmentedFamily struct{ Forms, Modules, Previews [7]segmentedDemo }
 
 func newSegmentedFamily() segmentedFamily {
 	var f segmentedFamily
@@ -39,6 +39,7 @@ func newSegmentedFamily() segmentedFamily {
 			selected = "list"
 		}
 		f.Forms[i].Selected = selected
+		f.Modules[i].Selected = selected
 		f.Previews[i].Selected = selected
 	}
 	return f
@@ -140,6 +141,9 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
 }
 func (s *State) segmentedSections(index int) documentDetail {
 	d := &s.Segmented.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Segmented.Modules[index]
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",

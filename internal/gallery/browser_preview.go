@@ -343,7 +343,9 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderGauge(c, index, &s.Gauges.Previews[index]) }
 	}
 	if index := notificationIndex(id); index >= 0 {
-		return func(s *State, c *ui.Context) { s.renderNotification(c, index) }
+		return func(s *State, c *ui.Context) {
+			s.renderNotificationDemo(c, index, &s.NoticeFamily.Previews[index])
+		}
 	}
 	if index := markdownReaderIndex(id); index >= 0 {
 		return func(s *State, c *ui.Context) {

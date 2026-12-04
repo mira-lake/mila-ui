@@ -26,7 +26,7 @@ type breadcrumbDemo struct {
 	Disabled bool
 	code     exampleCodeCache[breadcrumbCodeKey]
 }
-type breadcrumbFamily struct{ Forms, Previews [5]breadcrumbDemo }
+type breadcrumbFamily struct{ Forms, Modules, Previews [5]breadcrumbDemo }
 
 func breadcrumbItems(index int, language, ref string) []breadcrumb.Item {
 	labels := []string{"Home", "Components", "Current"}
@@ -104,6 +104,9 @@ func writeBreadcrumbItems(b *strings.Builder, items []breadcrumb.Item, indent st
 
 func (s *State) breadcrumbSections(index int) documentDetail {
 	d := &s.Breadcrumbs.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Breadcrumbs.Modules[index]
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",

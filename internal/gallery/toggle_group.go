@@ -55,13 +55,14 @@ type toggleGroupDemo struct {
 }
 
 type toggleGroupFamily struct {
-	Forms, Previews [3]toggleGroupDemo
+	Forms, Modules, Previews [3]toggleGroupDemo
 }
 
 func newToggleGroupFamily() toggleGroupFamily {
 	var f toggleGroupFamily
 	for i := range f.Forms {
 		initToggleGroupDemo(&f.Forms[i])
+		initToggleGroupDemo(&f.Modules[i])
 		initToggleGroupDemo(&f.Previews[i])
 	}
 	return f
@@ -374,6 +375,9 @@ func toggleGroupCode(index int, d *toggleGroupDemo, locale string) string {
 
 func (s *State) toggleGroupSections(index int) documentDetail {
 	d := &s.ToggleGroup.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.ToggleGroup.Modules[index]
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",

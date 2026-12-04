@@ -39,12 +39,13 @@ type metadataDemo struct {
 	code                                        exampleCodeCache[metadataCodeKey]
 }
 
-type metadataFamily struct{ Forms, Previews [4]metadataDemo }
+type metadataFamily struct{ Forms, Modules, Previews [4]metadataDemo }
 
 func newMetadataFamily() metadataFamily {
 	var f metadataFamily
 	for i := range f.Forms {
 		f.Forms[i].Selected = "stable"
+		f.Modules[i].Selected = "stable"
 		f.Previews[i].Selected = "stable"
 	}
 	return f
@@ -153,6 +154,9 @@ func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 
 func (s *State) metadataSections(index int) documentDetail {
 	d := &s.Metadata.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Metadata.Modules[index]
+	}
 	var feedback func(*ui.Context)
 	if index > 0 && d.Changes > 0 {
 		feedback = func(c *ui.Context) {

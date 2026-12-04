@@ -135,8 +135,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			}
 			axis = chart.Axes{Left: leftTicks, Bottom: bottomTicks}
 		}
+		axisFontSize, axisColor := t.Typography.Micro, t.Chart.Axis
 		axis.Label = func(side chart.Side, tick chart.Tick) {
-			text := ui.Text(c, tick.Label).NoWrap().FontSize(t.Typography.Micro).TextColor(t.Chart.Axis).FontFeatures("tnum")
+			text := ui.Text(c, tick.Label).NoWrap().FontSize(axisFontSize).TextColor(axisColor).FontFeatures("tnum")
 			if o.Horizontal && side == chart.Left {
 				text.MaxWidth(88).SingleLine()
 			}
@@ -182,13 +183,14 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			readoutLayout := ui.Local(area, "bar.readout-layout", func() barReadoutLayoutState { return barReadoutLayoutState{} })
 			cachedReadoutIdx := -1
 			var cachedReadout chartReadout
+			thresholdColor := t.Chart.Threshold
 			readoutFor := func(i int) chartReadout {
 				if cachedReadoutIdx == i {
 					return cachedReadout
 				}
 				var targetRow *readoutRow
 				if target, ok := state.target(s.data.Points[i].ID); ok {
-					targetRow = &readoutRow{label: barTargetLabel(c, target), value: format(target.Value), color: t.Chart.Threshold}
+					targetRow = &readoutRow{label: barTargetLabel(c, target), value: format(target.Value), color: thresholdColor}
 				}
 				cachedReadoutIdx = i
 				cachedReadout = buildBarReadoutModel(c, state, orderCache, g, i, format, o, targetRow, reverseStack)
@@ -204,6 +206,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			winW, _ := c.Size()
 			horizontal := o.Horizontal
 			hideValueAxis := o.HideValueAxis
+			baselineColor, gridColor, hoverColor := t.Chart.Baseline, t.Chart.Grid, t.Surface.Hover
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				// Marks animate through native element transitions. A late
 				// disable rebuilds them once to settle their geometry.
@@ -238,17 +241,17 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				p.Clip(r, 0, func() {
 					if !hideValueAxis {
 						if horizontal {
-							drawAxisGridV(p, r, ticks, t)
+							drawAxisGridV(p, r, ticks, baselineColor, gridColor)
 						} else {
-							drawAxisGridH(p, r, ticks, t)
+							drawAxisGridH(p, r, ticks, baselineColor, gridColor)
 						}
 						if value.Lo < 0 && value.Hi > 0 {
 							if horizontal {
 								x := chart.X(r, value.At(0))
-								p.Line(x, r.Y, x, r.Y+r.H, 1, t.Chart.Baseline)
+								p.Line(x, r.Y, x, r.Y+r.H, 1, baselineColor)
 							} else {
 								y := chart.Y(r, value.At(0))
-								p.Line(r.X, y, r.X+r.W, y, 1, t.Chart.Baseline)
+								p.Line(r.X, y, r.X+r.W, y, 1, baselineColor)
 							}
 						}
 					}
@@ -259,11 +262,11 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 						if horizontal {
 							y0 := chart.Y(r, min(1, 1-cat.Lo+pad))
 							y1 := chart.Y(r, max(0, 1-cat.Hi-pad))
-							p.Fill(ui.Rect{X: r.X, Y: y0, W: r.W, H: max(0, y1-y0)}, t.Surface.Hover, 6)
+							p.Fill(ui.Rect{X: r.X, Y: y0, W: r.W, H: max(0, y1-y0)}, hoverColor, 6)
 						} else {
 							x0 := chart.X(r, max(0, cat.Lo-pad))
 							x1 := chart.X(r, min(1, cat.Hi+pad))
-							p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(0, x1-x0), H: r.H}, t.Surface.Hover, 6)
+							p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(0, x1-x0), H: r.H}, hoverColor, 6)
 						}
 					}
 				})
@@ -423,7 +426,6 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					} else {
 						mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2).Margin(-1, 0, 0, 0)
 					}
-					thresholdColor := t.Chart.Threshold
 					isHoriz := o.Horizontal
 					mark.Draw(func(p *ui.Painter, r ui.Rect) {
 						scale := max(float32(1), p.Scale())

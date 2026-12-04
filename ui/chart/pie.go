@@ -92,6 +92,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 			colors[i] = s.legend.lineColor(t, s.legend.data.Series[k])
 		}
 		selected := o.SelectedID
+		gridColor, canvasColor, selectionColor := t.Chart.Grid, t.Surface.Canvas, t.Text.Primary
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !guard.active(c, r, p.Visible()) {
 				animation.started = time.Time{}
@@ -102,7 +103,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 			q := animation.progress(p.Now())
 			paths := animation.sectorPaths(q, r, innerRatio)
 			if status != "" {
-				p.FillPath(pieSector(r, innerRatio, 0, chart.Slice{End: 2 * math.Pi}), t.Chart.Grid)
+				p.FillPath(pieSector(r, innerRatio, 0, chart.Slice{End: 2 * math.Pi}), gridColor)
 				return
 			}
 			for i := range paths {
@@ -111,9 +112,9 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				isSelected := selected == g.ids[i]
 				if highlight != "" && !active {
 					if isSelected {
-						color = color.Mix(t.Surface.Canvas, .15)
+						color = color.Mix(canvasColor, .15)
 					} else {
-						color = color.Mix(t.Surface.Canvas, .52)
+						color = color.Mix(canvasColor, .52)
 					}
 				}
 				if animation.enter && q < 1 {
@@ -122,7 +123,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				drawPath := paths[i].paintPath(r, innerRatio, active || isSelected)
 				p.FillPath(drawPath, color)
 				if isSelected {
-					p.StrokePath(drawPath, 1.75, t.Text.Primary)
+					p.StrokePath(drawPath, 1.75, selectionColor)
 				}
 			}
 			if q < 1 {

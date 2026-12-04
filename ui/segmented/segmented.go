@@ -61,8 +61,9 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	groupDisabled := o.Disabled || group.IsDisabled()
 	black := tok.Mode == theme.AppearanceBlack
 	if black || tok.HighContrast {
+		border := tok.Border.Control
 		group.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, tok.Border.Control, outerRadius, 1)
+			p.Stroke(r, border, outerRadius, 1)
 		})
 	}
 	orientation := ui.Horizontal
@@ -137,8 +138,9 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				if !item.IsDisabled() {
 					item.Cursor(ui.CursorPointer)
 					if black && (item.Hovered() || item.Pressed()) {
+						underline := tok.Border.Strong
 						item.TextColor(tok.Text.Primary).DrawOver(func(p *ui.Painter, r ui.Rect) {
-							p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, tok.Border.Strong, 0)
+							p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, underline, 0)
 						})
 					} else if item.Pressed() {
 						item.TextColor(tok.Text.Primary).Background(tok.Surface.Pressed)
