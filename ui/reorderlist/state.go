@@ -12,6 +12,7 @@ import (
 // in-flight drag gesture across frames. Give every mounted instance its own
 // State; its zero value is ready to use.
 type State struct {
+	groupSeen       map[string]bool
 	scroll          ui.ScrollState
 	handles         map[string]*ui.Handle
 	itemIDs         []string

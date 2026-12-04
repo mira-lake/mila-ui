@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -413,6 +414,7 @@ func stepReorderDrag(
 	scrollTarget *ui.ScrollState,
 	reduced bool,
 	o Options,
+	selection theme.SelectionTokens,
 	config listConfig,
 ) {
 	d := &state.drag
@@ -450,7 +452,7 @@ func stepReorderDrag(
 			return
 		}
 		// Keep host-driven FLIP transitions animating smoothly to rest even on read-only lists.
-		applyRowPoses(c, list, rows, grips, surfaces, items, d, false, -1, -1, nil, gap, reduced, o)
+		applyRowPoses(c, list, rows, grips, surfaces, items, d, false, -1, -1, nil, gap, reduced, o, selection)
 		return
 	}
 
@@ -655,7 +657,7 @@ func stepReorderDrag(
 		activeSlots = p.slots
 	}
 
-	applyRowPoses(c, list, rows, grips, surfaces, items, d, visualActive, activeIdx, targetIdx, activeSlots, gap, reduced, o)
+	applyRowPoses(c, list, rows, grips, surfaces, items, d, visualActive, activeIdx, targetIdx, activeSlots, gap, reduced, o, selection)
 }
 
 func autoScrollViewportOnDrag(c *ui.Context, scroll *ui.ScrollState, list ui.Element, d *dragState) {

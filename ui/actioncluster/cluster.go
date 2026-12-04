@@ -58,7 +58,6 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 	iconSize := o.Size.IconSize()
 	openLabel, closeLabel := fallbackLabels(c, o.Label, o.CloseLabel)
 	pal := resolvePalette(c)
-	prepared, itemIDs := prepareItems(items)
 
 	host := ui.Box(c).Size(trigDiam, trigDiam).Shrink(0)
 	mount.Bind(c, host, clusterMountKey{}, open, closeCluster)
@@ -120,6 +119,14 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 
 	now := c.Now()
 	instant := reduceMotion || c.Instant() || c.WindowHidden() || !c.WindowActive() || unavailable || anchorLost
+	// Closed tracks still establish the starting pose for the next opening.
+	// A direct identity match lets resting frames borrow those tracks. Synthetic
+	// or changed keys go through the same identity resolution as open frames.
+	var prepared []resolvedItem
+	itemIDs := st.motion.ItemIDs
+	if *open || st.motion.Active() || st.pendingID != "" || !sameRestingItems(items, itemIDs) {
+		prepared, itemIDs = prepareItems(items)
+	}
 	st.syncMotion(*open, itemIDs, instant, now)
 	st.stepTo(now)
 
@@ -156,6 +163,18 @@ func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
 		guard:        guard,
 	})
 	return trigger
+}
+
+func sameRestingItems(items []Item, ids []string) bool {
+	if len(items) != len(ids) {
+		return false
+	}
+	for i := range items {
+		if items[i].ID == "" || items[i].ID != ids[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func buildHostTrigger(
@@ -273,7 +292,7 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuil
 		Y: float64(cfg.anchorBounds.Y) + float64(cfg.anchorBounds.H)*0.5,
 	}
 
-	resolved := clustercore.ResolveLayout(clustercore.LayoutSpec{
+	spec := clustercore.LayoutSpec{
 		Requested:     cfg.o.Layout.core(),
 		Count:         len(cfg.items),
 		TriggerRadius: trigR,
@@ -284,7 +303,12 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, cfg overlayBuil
 		ViewportW:     float64(winW),
 		ViewportH:     float64(winH),
 		EdgeMargin:    clusterEdgeMargin,
-	})
+	}
+	if cfg.st.layoutSpec != spec {
+		cfg.st.layout = clustercore.ResolveLayout(spec)
+		cfg.st.layoutSpec = spec
+	}
+	resolved := cfg.st.layout
 
 	st := cfg.st
 	isOpen := *cfg.open

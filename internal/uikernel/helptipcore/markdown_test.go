@@ -179,3 +179,19 @@ func TestParseInlineEdgeCasesPreserveLiteralText(t *testing.T) {
 		})
 	}
 }
+
+func TestParseInlineLiteralStarsInStyles(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  []InlineRun
+	}{
+		{" *** a **** ", []InlineRun{{RunText, " *** a **** "}}},
+		{"*a *** b* / **c **** d**", []InlineRun{{RunEmphasis, "a *** b"}, {RunText, " / "}, {RunStrong, "c **** d"}}},
+		{"**a \\* *** `***` b**", []InlineRun{{RunStrong, "a * *** "}, {RunCode, "***"}, {RunStrong, " b"}}},
+		{"* a *** b* *a *** b *", []InlineRun{{RunText, "* a *** b* *a *** b *"}}},
+	} {
+		if got := ParseInline(tc.input); !slices.Equal(got, tc.want) {
+			t.Errorf("%q: %+v want %+v", tc.input, got, tc.want)
+		}
+	}
+}

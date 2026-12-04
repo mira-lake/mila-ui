@@ -335,6 +335,73 @@ func scoreField(rawField, lowTok string, tokRunes []rune) int {
 	if rawField == "" || len(tokRunes) == 0 {
 		return 0
 	}
+	if isASCII(rawField) && isASCII(lowTok) {
+		return scoreASCII(rawField, lowTok)
+	}
+	return scoreRunes(rawField, lowTok, tokRunes)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// scoreASCII uses byte positions throughout because both inputs are ASCII.
+func scoreASCII(field, token string) int {
+	first, last, next := -1, -1, 0
+	consecutive, boundaries := 0, 0
+	for i := 0; i < len(field) && next < len(token); i++ {
+		ch := field[i]
+		if 'A' <= ch && ch <= 'Z' {
+			ch += 'a' - 'A'
+		}
+		if ch != token[next] {
+			continue
+		}
+		if first < 0 {
+			first = i
+		} else if last+1 == i {
+			consecutive++
+		}
+		if i == 0 || isSegmentSeparator(rune(field[i-1])) {
+			boundaries++
+		}
+		last = i
+		next++
+	}
+	if next < len(token) {
+		return 0
+	}
+	substring := -1
+	for i := first; i <= len(field)-len(token); i++ {
+		if !strings.EqualFold(field[i:i+len(token)], token) {
+			continue
+		}
+		if i == 0 {
+			if len(field) == len(token) {
+				return 1000
+			}
+			return 800 - min(len(field)-len(token), 100)
+		}
+		prev, cur := rune(field[i-1]), rune(field[i])
+		if isSegmentSeparator(prev) && !isSegmentSeparator(cur) || unicode.IsLower(prev) && unicode.IsUpper(cur) {
+			return 650 - min(i*2, 100)
+		}
+		if substring < 0 {
+			substring = i
+		}
+	}
+	if substring >= 0 {
+		return 450 - min(substring*2, 100)
+	}
+	return subsequenceScore(first, last, len(token), consecutive, boundaries)
+}
+
+func scoreRunes(rawField, lowTok string, tokRunes []rune) int {
 	rawRunes := []rune(rawField)
 	lowRunes := make([]rune, len(rawRunes))
 	for i, r := range rawRunes {
@@ -439,8 +506,11 @@ func fuzzySubsequenceScore(field, tok []rune) (int, bool) {
 	if ti < len(tok) {
 		return 0, false
 	}
-	span := lastPos - firstPos + 1
-	gaps := span - len(tok)
+	return subsequenceScore(firstPos, lastPos, len(tok), consecutive, boundaries), true
+}
+
+func subsequenceScore(firstPos, lastPos, length, consecutive, boundaries int) int {
+	gaps := lastPos - firstPos + 1 - length
 	score := 220 + consecutive*18 + boundaries*22 - min(gaps*6, 120) - min(firstPos*2, 40)
 	if score < 80 {
 		score = 80
@@ -448,7 +518,7 @@ func fuzzySubsequenceScore(field, tok []rune) (int, bool) {
 	if score > 340 {
 		score = 340
 	}
-	return score, true
+	return score
 }
 
 // CloneMeta returns an independent copy of metadata, or nil for an empty map.

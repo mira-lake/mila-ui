@@ -1576,3 +1576,18 @@ func TestHoverCardTooltipDelayScalingAndAntiFlickerFloor(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkClosedRows(b *testing.B) {
+	var scope hovercard.Scope
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Children(func() {
+			for i := range 100 {
+				anchor := ui.Box(c.Key(i)).Size(20, 20)
+				hovercard.HoverCard(c, anchor, hovercard.Options{Scope: &scope}, func() {})
+			}
+		})
+	}, 400, 300)
+	for b.Loop() {
+		tt.Frame()
+	}
+}

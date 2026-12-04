@@ -15,18 +15,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+var rowAnimation = ui.Animation{Duration: theme.DurationFast}
+var gripAnimation = ui.Animation{Duration: 110 * time.Millisecond}
+
 // rowBuilder holds frame-level styling, geometry, and drag preview state shared
 // across every row in one list build.
 type rowBuilder struct {
-	state     *State
-	pool      *handlepool.Pool
-	items     []Item
-	o         Options
-	config    listConfig
-	tok       theme.Tokens
-	selection theme.SelectionTokens
-	rowEdge   ui.Color
-	trayBg    ui.Color
+	handleHint string
+	state      *State
+	pool       *handlepool.Pool
+	items      []Item
+	o          Options
+	config     listConfig
+	tok        theme.Tokens
+	selection  theme.SelectionTokens
+	rowEdge    ui.Color
+	trayBg     ui.Color
 
 	available   bool
 	idsValid    bool
@@ -186,7 +190,7 @@ func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, sel
 	if !b.reduced {
 		row.Transition(ui.ElementTransition{
 			Colors:    true,
-			Animation: &ui.Animation{Duration: theme.DurationFast},
+			Animation: &rowAnimation,
 		})
 	}
 	return selectedBg
@@ -208,13 +212,15 @@ func (b *rowBuilder) buildGrip(c *ui.Context, i int, item Item, ordPos int, rowR
 	})
 	handleHint := ""
 	if rowReorderable {
-		handleHint = i18n.Text(c, "reorderListHandleHint", nil)
+		handleHint = b.handleHint
 	}
-	if b.config.grouped && i < len(b.config.itemGroupTitles) && b.config.itemGroupTitles[i] != "" {
-		if handleHint != "" {
-			handleHint = b.config.itemGroupTitles[i] + " · " + handleHint
-		} else {
-			handleHint = b.config.itemGroupTitles[i]
+	if b.config.grouped {
+		if title := b.config.groupTitle(i); title != "" {
+			if handleHint != "" {
+				handleHint = title + " · " + handleHint
+			} else {
+				handleHint = title
+			}
 		}
 	}
 
@@ -261,7 +267,7 @@ func (b *rowBuilder) buildGrip(c *ui.Context, i int, item Item, ordPos int, rowR
 	if !b.reduced {
 		grip.Transition(ui.ElementTransition{
 			Colors:    true,
-			Animation: &ui.Animation{Duration: 110 * time.Millisecond},
+			Animation: &gripAnimation,
 		})
 	}
 	grip.Children(func() {
@@ -396,7 +402,7 @@ func (b *rowBuilder) buildOrdinal(c *ui.Context, i int, item Item, ordPos int, p
 }
 
 func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *groupHeaderMeta) ui.Element {
-	tok := b.tok
+	tok := &b.tok
 	selection := b.selection
 	first := i == 0
 	isTarget := b.targetGroupID != "" && b.targetGroupID == hdr.id && b.targetGroupID != b.sourceGroupID
@@ -656,11 +662,18 @@ func (b *rowBuilder) buildCopy(c *ui.Context, item Item, allowTextSelect bool, s
 	})
 }
 
+var ordinals = func() (table [100]string) {
+	for i := 1; i < len(table); i++ {
+		table[i] = fmt.Sprintf("%02d", i)
+	}
+	return table
+}()
+
 func formatOrdinal(pos int) string {
 	if pos < 100 {
-		return fmt.Sprintf("%02d", max(1, pos))
+		return ordinals[max(1, pos)]
 	}
-	return strconv.Itoa(pos)
+	return fmt.Sprintf("%d", pos)
 }
 
 func finitePositive(v float32) bool {

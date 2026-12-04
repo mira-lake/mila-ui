@@ -11,6 +11,8 @@ import (
 type clusterStateKey struct{}
 
 type clusterState struct {
+	layoutSpec    clustercore.LayoutSpec
+	layout        clustercore.ResolvedLayout
 	motion        clustercore.ClusterMotion
 	lastTick      time.Time
 	lastAnchor    ui.Rect

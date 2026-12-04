@@ -140,20 +140,27 @@ func collapseSandwichedSpace(segs []Segment) []Segment {
 			i++
 			continue
 		}
+		var g group
 		var delBuf, insBuf strings.Builder
-		hasText := false
 		for i < len(segs) && segs[i].Kind != Equal {
-			if segs[i].Kind == Delete {
-				delBuf.WriteString(segs[i].Text)
-			} else {
-				insBuf.WriteString(segs[i].Text)
+			s := segs[i]
+			dst, buf := &g.ins, &insBuf
+			if s.Kind == Delete {
+				dst, buf = &g.del, &delBuf
 			}
-			if !isWhitespaceOnly(segs[i].Text) {
-				hasText = true
+			if *dst == "" {
+				*dst = s.Text
+			} else if s.Text != "" {
+				if buf.Len() == 0 {
+					buf.WriteString(*dst)
+				}
+				buf.WriteString(s.Text)
+				*dst = buf.String()
 			}
+			g.hasText = g.hasText || !isWhitespaceOnly(s.Text)
 			i++
 		}
-		groups = append(groups, group{del: delBuf.String(), ins: insBuf.String(), hasText: hasText})
+		groups = append(groups, g)
 	}
 
 	out := make([]Segment, 0, len(segs))
@@ -241,6 +248,23 @@ func firstGrapheme(s string) string {
 	if s == "" {
 		return ""
 	}
+	if s[0] < utf8.RuneSelf && (len(s) == 1 || s[1] < utf8.RuneSelf) && !strings.HasPrefix(s, "\r\n") {
+		return s[:1]
+	}
+	const window = 64
+	if len(s) > window {
+		end := window
+		for end > 0 && !utf8.RuneStart(s[end]) {
+			end--
+		}
+		if first := segmentedFirst(s[:end]); len(first) < end {
+			return first
+		}
+	}
+	return segmentedFirst(s)
+}
+
+func segmentedFirst(s string) string {
 	var seg segmenter.Segmenter
 	seg.InitWithString(s)
 	it := seg.GraphemeIterator()

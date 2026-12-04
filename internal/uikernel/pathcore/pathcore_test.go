@@ -393,3 +393,31 @@ func TestWindowsRootRelativeBreadcrumbs(t *testing.T) {
 		t.Fatalf("got %#v, want %#v", got, want)
 	}
 }
+
+func BenchmarkEmptyQuery(b *testing.B) {
+	entries := make([]EntryCandidate, 10000)
+	for i := range entries {
+		name := fmt.Sprintf("entry-%05d.txt", i)
+		if i%100 == 0 {
+			name += ".go"
+		}
+		entries[i] = EntryCandidate{Index: i, Name: name, LowerName: name, Hidden: i%2 == 1}
+	}
+	for _, tc := range []struct {
+		name string
+		opts FilterOptions
+		want int
+	}{
+		{"All", FilterOptions{FileMode: true, ShowHidden: true}, 10000},
+		{"Filtered", FilterOptions{FileMode: true, AllowedExtensions: []string{"go"}}, 100},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			for b.Loop() {
+				rows, _ := FilterAndSort(entries, tc.opts)
+				if len(rows) != tc.want {
+					b.Fatal(len(rows))
+				}
+			}
+		})
+	}
+}

@@ -22,9 +22,9 @@ func applyRowPoses(
 	gap float32,
 	reduced bool,
 	o Options,
+	selection theme.SelectionTokens,
 ) {
 	tok := theme.TokensOf(c)
-	selection := reorderSelection(tok, o.Accent)
 	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
 	rtl := c.Direction() == ui.RightToLeft
 	selectedMark := func(i int) ui.Color {
@@ -76,20 +76,20 @@ func applyRowPoses(
 		if disallowed {
 			rim = tok.Status.Danger.Border
 		}
+		const inset = float32(1)
+		radius := theme.NestedRadius(tok.Radius.Panel, inset)
+		if flatSurface {
+			radius = tok.Radius.Control
+		}
 		list.Draw(func(p *ui.Painter, r ui.Rect) {
 			if landW <= 12 || landH <= 12 {
 				return
 			}
-			inset := float32(1)
 			well := ui.Rect{
 				X: r.X + landX + inset,
 				Y: r.Y + landY + inset,
 				W: landW - inset*2,
 				H: landH - inset*2,
-			}
-			radius := theme.NestedRadius(tok.Radius.Panel, inset)
-			if flatSurface {
-				radius = tok.Radius.Control
 			}
 			p.Fill(well, fill, radius)
 			p.Stroke(well, rim, radius, 1)

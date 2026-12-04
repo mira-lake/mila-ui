@@ -524,8 +524,13 @@ func FilterAndSort(entries []EntryCandidate, opts FilterOptions) (results []Rank
 	hasQuery := !pq.empty
 	exts := prepareExtensions(opts.AllowedExtensions)
 
-	rows := make([]sortRow, 0, min(len(entries), 64))
-	for _, e := range entries {
+	capacity := min(len(entries), 64)
+	if pq.empty && revealHidden && (opts.FileMode && exts.allowAll || !opts.FileMode && opts.ShowFilesInDirectoryMode) {
+		capacity = len(entries)
+	}
+	rows := make([]sortRow, 0, capacity)
+	for i := range entries {
+		e := &entries[i]
 		hidden := e.Hidden || IsHiddenName(e.Name)
 		if hidden && !revealHidden {
 			hiddenCount++

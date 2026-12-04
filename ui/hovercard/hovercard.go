@@ -83,6 +83,7 @@ type previewParentKey struct{}
 type previewLayerKey uint64
 
 type cardLocal struct {
+	scroll           ui.ScrollState
 	token            uint64
 	defaultID        string
 	scope            *Scope
@@ -239,23 +240,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	if st == nil {
 		return ui.Element{}
 	}
-	scroll := ui.Local(anchor, "mila.hovercard.scroll", func() ui.ScrollState {
-		return ui.ScrollState{}
-	})
-
 	now := c.Now()
 	openDelay := resolveDuration(o.OpenDelay, overlay.HoverDelay(c, DefaultOpenDelay, overlay.HoverOpenFloor))
 	closeDelay := resolveDuration(o.CloseDelay, DefaultCloseDelay)
 	warmWindow := resolveDuration(o.WarmWindow, DefaultWarmWindow)
 	warmDelay := resolveDuration(o.WarmDelay, DefaultWarmDelay)
-	id := o.ID
-	if id == "" && o.Scope != nil {
-		if st.defaultID == "" {
-			st.defaultID = fmt.Sprintf("hovercard-%d", st.token)
-		}
-		id = st.defaultID
-	}
-
 	scopeSwitched := st.scope != o.Scope
 	if scopeSwitched {
 		if st.scope != nil {
@@ -278,14 +267,14 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 	prefs := c.Preferences()
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	setOpen := func(next, clearWarm bool) { st.setOpen(c, o, now, warmWindow, reduced, next, clearWarm) }
+	frame := cardTransition{scope: o.Scope, notify: o.OnOpenChange, now: now, warmWindow: warmWindow, reduced: reduced}
 
 	hidden := c.WindowHidden()
 	if hidden {
 		o.Scope.clearWarmth()
 	}
 	if hidden || o.Disabled || content == nil || anchor.IsDisabled() {
-		setOpen(false, true)
+		st.setOpen(c, frame, false, true)
 		st.exitUntil = time.Time{}
 		o.Scope.clearExiting(st.token)
 		return ui.Element{}
@@ -320,16 +309,10 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 	anchorActivated := anchor.Clicked() || anchor.Pressed()
 
-	dismiss := func() {
-		st.dismissed = true
-		st.dismissedFocus = anchorFocusVis || (st.openedByFocus && anchorFocused)
-		setOpen(false, true)
-	}
-
 	// An explicit close cancels both open and pending previews. An eviction
 	// suppresses only the input sources already held by the outgoing card.
 	if scopeDismissed {
-		dismiss()
+		st.dismiss(c, frame, anchorFocusVis, anchorFocused)
 	} else if st.open && o.Scope != nil && !o.Scope.owns(st.token) {
 		if !scopeSwitched {
 			if rawFocus {
@@ -339,7 +322,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				st.hoverSuppressed = true
 			}
 		}
-		setOpen(false, false)
+		st.setOpen(c, frame, false, false)
 		if !scopeSwitched && o.Scope.IsOpen() {
 			st.exitUntil = time.Time{}
 			o.Scope.clearExiting(st.token)
@@ -363,7 +346,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	if anchorActivated {
 		st.dismissed = true
 		st.dismissedFocus = anchorFocusVis
-		setOpen(false, true)
+		st.setOpen(c, frame, false, true)
 		st.exitUntil = time.Time{}
 		o.Scope.clearExiting(st.token)
 		return ui.Element{}
@@ -373,7 +356,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	bounds := anchor.Bounds()
 	if bounds.W > 0 && bounds.H > 0 && !anchor.InView() {
 		// Focus can remain on a clipped trigger across unrelated rebuilds.
-		setOpen(false, true)
+		st.setOpen(c, frame, false, true)
 		st.exitUntil = time.Time{}
 		o.Scope.clearExiting(st.token)
 		return ui.Element{}
@@ -390,7 +373,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			if moved {
 				st.dismissed = true
 				st.dismissedFocus = focusHeld
-				setOpen(false, true)
+				st.setOpen(c, frame, false, true)
 				return ui.Element{}
 			}
 		} else {
@@ -425,20 +408,20 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 		// A candidate may disappear before its timer fires. Only a confirmed
 		// opening can take ownership and displace the current preview.
-		evicted, swapped, warm, prevY := o.Scope.claim(c, st.token, id, bounds.Y, now, warmWindow)
+		evicted, swapped, warm, prevY := o.Scope.claim(c, st.token, st.scopeID(o), bounds.Y, now, warmWindow)
 		st.warmEntered = warm
 		st.instantSwap = swapped
 		st.handoffDY = handoffOffset(swapped, prevY, bounds.Y)
 		st.openedByFocus = effectiveFocusVis
 		st.openAnchor = bounds
 		st.openWinW, st.openWinH = winW, winH
-		if scroll != nil && !warm {
-			scroll.Y = 0
+		if !warm {
+			st.scroll.Y = 0
 		}
-		setOpen(true, false)
+		st.setOpen(c, frame, true, false)
 		if o.Scope != nil && !o.Scope.owns(st.token) {
 			// OnOpenChange can close the scope before any content is built.
-			dismiss()
+			st.dismiss(c, frame, anchorFocusVis, anchorFocused)
 			st.exitUntil = time.Time{}
 			return ui.Element{}
 		}
@@ -449,12 +432,12 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 	// Expire close grace before building the overlay when neither anchor, focus, nor last-frame panel held it.
 	if !anchorHovered && !focusHeld && !st.panelWasHovered && !st.panelFocusWithin && st.leaveGrace.Expired(now, closeDelay) {
-		setOpen(false, false)
+		st.setOpen(c, frame, false, false)
 		return ui.Element{}
 	}
 
 	if o.Scope != nil {
-		o.Scope.touch(st.token, id, bounds.Y, now, warmWindow)
+		o.Scope.touch(st.token, st.scopeID(o), bounds.Y, now, warmWindow)
 	}
 
 	gap := o.Offset
@@ -523,9 +506,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		} else {
 			panel.Role(ui.RoleTooltip).KeepFocus()
 		}
-		if scroll != nil {
-			panel.TrackScroll(scroll)
-		}
+		panel.TrackScroll(&st.scroll)
 		if o.Scope != nil {
 			handle := &o.Scope.panels[o.Scope.panelIndex]
 			if !c.Resolve(*handle).Valid() {
@@ -598,13 +579,13 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 		if o.Scope != nil && st.scopeCloseEpoch != o.Scope.closeEpoch {
 			st.scopeCloseEpoch = o.Scope.closeEpoch
-			dismiss()
+			st.dismiss(c, frame, anchorFocusVis, anchorFocused)
 			c.Invalidate()
 			return
 		}
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
 			hadFocus := o.Interactive && panel.FocusWithin()
-			dismiss()
+			st.dismiss(c, frame, anchorFocusVis, anchorFocused)
 			if hadFocus && anchor.Valid() && !anchor.IsDisabled() {
 				anchor.Focus()
 			}
@@ -612,7 +593,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			return
 		}
 		if panel.PressedOutside() {
-			dismiss()
+			st.dismiss(c, frame, anchorFocusVis, anchorFocused)
 			c.Invalidate()
 			return
 		}
@@ -627,7 +608,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		if anchorHovered || panelHovered || focusHeld || panelFocusWithin {
 			st.leaveGrace.Reset()
 		} else if !st.leaveGrace.Hold(c, now, closeDelay) {
-			setOpen(false, false)
+			st.setOpen(c, frame, false, false)
 			c.Invalidate()
 			return
 		}
@@ -642,10 +623,34 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	return panel
 }
 
-func (st *cardLocal) setOpen(c *ui.Context, o Options, now time.Time, warmWindow time.Duration, reduced, next, clearWarm bool) {
+func (st *cardLocal) scopeID(o Options) string {
+	if o.ID != "" || o.Scope == nil {
+		return o.ID
+	}
+	if st.defaultID == "" {
+		st.defaultID = fmt.Sprintf("hovercard-%d", st.token)
+	}
+	return st.defaultID
+}
+
+type cardTransition struct {
+	scope      *Scope
+	notify     func(bool)
+	now        time.Time
+	warmWindow time.Duration
+	reduced    bool
+}
+
+func (st *cardLocal) dismiss(c *ui.Context, frame cardTransition, focusVisible, focused bool) {
+	st.dismissed = true
+	st.dismissedFocus = focusVisible || st.openedByFocus && focused
+	st.setOpen(c, frame, false, true)
+}
+
+func (st *cardLocal) setOpen(c *ui.Context, frame cardTransition, next, clearWarm bool) {
 	st.hoverDwell.Reset()
 	if !next {
-		o.Scope.release(st.token, now, warmWindow, clearWarm)
+		frame.scope.release(st.token, frame.now, frame.warmWindow, clearWarm)
 	}
 	if st.open == next {
 		return
@@ -653,21 +658,21 @@ func (st *cardLocal) setOpen(c *ui.Context, o Options, now time.Time, warmWindow
 	if next {
 		st.open = true
 		st.exitUntil = time.Time{}
-		o.Scope.clearExiting(st.token)
+		frame.scope.clearExiting(st.token)
 	} else {
 		st.resetPreview()
-		if reduced {
+		if frame.reduced {
 			st.exitUntil = time.Time{}
-			o.Scope.clearExiting(st.token)
+			frame.scope.clearExiting(st.token)
 		} else {
-			st.exitUntil = now.Add(exitFadeDuration)
-			o.Scope.markExiting(st.token)
+			st.exitUntil = frame.now.Add(exitFadeDuration)
+			frame.scope.markExiting(st.token)
 		}
 	}
-	if o.OnOpenChange != nil {
-		o.OnOpenChange(next)
+	if frame.notify != nil {
+		frame.notify(next)
 	}
-	if o.Scope != nil || o.OnOpenChange != nil {
+	if frame.scope != nil || frame.notify != nil {
 		// The host may already have rendered ActiveID or other dependent state.
 		c.After(0)
 	}

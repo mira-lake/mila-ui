@@ -224,6 +224,10 @@ func ParseInline(s string) []InlineRun {
 			for j < n && s[j] == '*' {
 				j++
 			}
+			if j-i >= 3 {
+				i = j
+				continue
+			}
 			flushPlain(i)
 			toks = append(toks, inlineTok{kind: tokStars, text: s[i:j], count: j - i})
 			i = j

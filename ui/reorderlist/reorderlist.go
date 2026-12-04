@@ -143,7 +143,7 @@ type listConfig struct {
 	movable          []bool
 	headers          []*groupHeaderMeta
 	sourceGroups     []Group
-	itemGroupTitles  []string
+	groupTitle       func(int) string
 	fullSnapshot     []string
 	groupIDAt        func(slot int, previewActive bool, from, to int) string
 	onToggleCollapse func(groupID string, collapsed bool)
@@ -356,6 +356,9 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			disallowedGroupID: disallowedGroupID,
 			keyFrom:           -1,
 		}
+		if canReorder {
+			rb.handleHint = i18n.Text(c, "reorderListHandleHint", nil)
+		}
 
 		// Native capture and row-local state belong to this list owner.
 		list := ui.Column(c.Key(state)).
@@ -397,7 +400,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced, o, config)
 
-			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced, o, config)
+			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced, o, selection, config)
 			state.observeGesture(c, root, items, o, config)
 
 			if available && idsValid && state.drag.pressID == "" && state.drag.commit == nil {

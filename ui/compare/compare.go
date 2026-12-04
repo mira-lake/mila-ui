@@ -478,6 +478,8 @@ func Compare(c *ui.Context, position *float64, o Options, before, after func()) 
 		}
 
 		tok := theme.TokensOf(c)
+		highContrast := tok.HighContrast
+		disabledPalette := resolveComparePalette(&tok, true)
 		pal := resolveComparePalette(&tok, cut || disabledNow)
 		watch := paintutil.BindDisabledWatch(c, root)
 		rail.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -488,7 +490,7 @@ func Compare(c *ui.Context, position *float64, o Options, before, after func()) 
 			drawPal := pal
 			drawHover, drawPress, drawFocused := hoverLevel, pressLevel, focused
 			if paintDisabled && !(cut || disabledNow) {
-				drawPal = resolveComparePalette(&tok, true)
+				drawPal = disabledPalette
 				drawHover, drawPress, drawFocused = 0, 0, false
 			}
 			paintCompareDivider(p, r, drawPal, dividerPaintParams{
@@ -499,7 +501,7 @@ func Compare(c *ui.Context, position *float64, o Options, before, after func()) 
 				hoverLevel:   drawHover,
 				pressLevel:   drawPress,
 				focused:      drawFocused,
-				highContrast: tok.HighContrast,
+				highContrast: highContrast,
 				chevronPath:  &st.chevronPath,
 			})
 		})

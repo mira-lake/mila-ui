@@ -112,3 +112,19 @@ func BenchmarkCollapseSandwichedSpace(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkShiftPunctuationSentence(b *testing.B) {
+	tail := "." + strings.Repeat("word ", 8192)
+	for b.Loop() {
+		segs := []Segment{{Kind: Equal, Text: "end"}, {Kind: Insert, Text: ". next"}, {Kind: Equal, Text: tail}}
+		shiftTrailingPunctuationInsertions(segs)
+	}
+}
+
+func TestFirstGraphemeMatchesFullSegmentation(t *testing.T) {
+	for _, s := range []string{"a", "a\u0301", "1️⃣", "\r\n", strings.Repeat("👩‍", 48) + "🔬x", strings.Repeat("a\u0301", 8192), "." + strings.Repeat(" ", 65536)} {
+		if got, want := firstGrapheme(s), segmentedFirst(s); got != want {
+			t.Fatalf("got %q want %q", got, want)
+		}
+	}
+}

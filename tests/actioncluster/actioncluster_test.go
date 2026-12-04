@@ -995,3 +995,43 @@ func TestClusterShortcutWithSuffixedExplicitID(t *testing.T) {
 		t.Fatalf("shortcut selected %q, want explicit suffixed ID", selected)
 	}
 }
+
+func BenchmarkClusterFrame(b *testing.B) {
+	for _, name := range []string{"Closed", "Open"} {
+		b.Run(name, func(b *testing.B) {
+			open := name == "Open"
+			var actions []string
+			items := sampleItems(&actions)
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Center().Children(func() { actioncluster.Cluster(c, &open, items, actioncluster.Options{ReduceMotion: true}) })
+			}, 480, 360)
+			tt.Frame()
+			for b.Loop() {
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestReopenAfterChangingRetractingItems(t *testing.T) {
+	open := true
+	items := []actioncluster.Item{{ID: "a", Label: "A", Shortcut: "1"}, {ID: "b", Label: "B", Shortcut: "2"}}
+	var selected string
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Center().Children(func() {
+			actioncluster.Cluster(c, &open, items, actioncluster.Options{OnSelect: func(id string) { selected = id }})
+		})
+	}, 480, 360)
+	tt.Frame()
+	open = false
+	tt.Frame()
+	items[0] = actioncluster.Item{ID: "new", Label: "New", Shortcut: "3"}
+	items[0], items[1] = items[1], items[0]
+	tt.Advance(16 * time.Millisecond)
+	open = true
+	tt.Frame()
+	tt.Key(0, ui.Key3)
+	if selected != "new" || open {
+		t.Fatalf("selected=%q open=%v", selected, open)
+	}
+}

@@ -731,3 +731,40 @@ func TestValidateRefsFiltersInvalidAndOverlappingSpans(t *testing.T) {
 		t.Fatalf("ValidateRefs did not compute rune offsets: %+v", valid[1])
 	}
 }
+
+func BenchmarkRankCandidates(b *testing.B) {
+	items := make([]Candidate, 512)
+	for i := range items {
+		items[i] = Candidate{ID: fmt.Sprint(i), Label: fmt.Sprintf("ServiceWorker-%03d", i), Description: "Background task processor"}
+	}
+	for b.Loop() {
+		RankCandidates(items, func(c Candidate) Candidate { return c }, "sw", MatchOptions{})
+	}
+}
+
+func TestRankCandidatesAgainstRuneScores(t *testing.T) {
+	fields := []string{"AB", "aBc", "x/Ab", "xxab", "A-B", "xAzzzB", "ab", "界ab", "äB", "AB版", "AB"}
+	items := make([]Candidate, len(fields))
+	for i, label := range fields {
+		items[i] = Candidate{ID: fmt.Sprint(i), Label: label}
+	}
+	for _, query := range []string{"ab", "a", "b", "x/", "xx", "äb", "界", "zzz", "missing"} {
+		type result struct{ index, score int }
+		var want []result
+		for i, field := range fields {
+			if score := scoreRunes(field, query, []rune(query)); score > 0 {
+				want = append(want, result{i, score + 120})
+			}
+		}
+		slices.SortStableFunc(want, func(a, b result) int { return b.score - a.score })
+		got := rankCandidates(items, query, MatchOptions{})
+		if len(got) != len(want) {
+			t.Fatalf("%q count %d want %d", query, len(got), len(want))
+		}
+		for i, m := range got {
+			if (result{m.SourceIndex, m.Score}) != want[i] {
+				t.Fatalf("%q at %d: %+v want %+v", query, i, m, want[i])
+			}
+		}
+	}
+}

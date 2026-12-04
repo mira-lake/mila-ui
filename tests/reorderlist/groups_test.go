@@ -503,3 +503,27 @@ func TestGroupsCheckLivePermissionsAtDelivery(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupsMovePolicyTrace(t *testing.T) {
+	for _, last := range []bool{false, true} {
+		group := reorderlist.Group{ID: "g", Items: []reorderlist.Item{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}}
+		var state reorderlist.State
+		var trace []reorderlist.GroupMove
+		tt := ui.NewTester(func(c *ui.Context) {
+			reorderlist.Groups(c, &state, []reorderlist.Group{group}, reorderlist.GroupOptions{CanMove: func(m reorderlist.GroupMove) bool { trace = append(trace, m); return last && m.To == 3 }, OnMove: func(reorderlist.GroupMove) {}})
+		}, 400, 300)
+		trace = nil
+		tt.Frame()
+		var want []reorderlist.GroupMove
+		for i, it := range group.Items {
+			for j := range group.Items {
+				if i != j {
+					want = append(want, reorderlist.GroupMove{ID: it.ID, FromGroup: "g", ToGroup: "g", From: i, To: j})
+				}
+			}
+		}
+		if !reflect.DeepEqual(trace, want) {
+			t.Fatalf("last=%v: got %+v want %+v", last, trace, want)
+		}
+	}
+}
