@@ -15,7 +15,7 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 		{"input-text", "项目名称"}, {"input-icon", "按名称搜索"}, {"input-prefix", "金额（美元）"}, {"input-affixes", "每月预算（人民币）"},
 		{"input-placeholder", "项目名称"}, {"input-label-help", "项目名称"}, {"input-tooltip", "补充提示示例"}, {"input-password", "本地密码"},
 		{"input-appearance", "输入示例"}, {"input-segments", "区号"}, {"input-action", "提交内容"}, {"input-select", "详细地址"}, {"input-loading", "搜索内容"},
-		{"input-code", "数字验证码第1位"}, {"input-number", "Increase"},
+		{"input-code", "数字验证码第1位"}, {"input-number", "增加"},
 		{"textarea-fixed", "多行正文"}, {"textarea-auto", "多行正文"},
 	}
 	for _, item := range cases {

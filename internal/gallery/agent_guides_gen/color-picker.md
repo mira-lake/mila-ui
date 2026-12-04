@@ -28,7 +28,7 @@ Anchored 44-DIP color well trigger expanding into an 8-bit sRGB spectrum, channe
 
 ## Key Contracts & Pitfalls
 
-- Passing a different `*ui.Color` pointer resets the prior draft and active input binding.
+- `colorpicker.ColorPicker` panics if `state` or `color` is nil. Passing a different `*ui.Color` pointer resets the prior draft and active input binding.
 - `colorpicker.Contrast` returns `colorpicker.ContrastUnknown` with zero ratio whenever the background's `ui.Color.A` alpha channel is below 255 so non-opaque backdrops never fabricate WCAG grades.
 - `State.SetDraft` updates text without mutating `*color` until interactive edits occur; to commit a color from host code, assign `*color` directly (which refreshes `State.Draft()` on the next frame) or call `State.ResetDraft` when `*color` already holds that sRGB value.
 - Wide-gamut OKLCH inputs map perceptually into 8-bit sRGB and set `State.Clamped()` true until an in-gamut edit, swatch/slider pick, `ResetDraft`, or panel close clears it.

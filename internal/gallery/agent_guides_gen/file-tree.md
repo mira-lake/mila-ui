@@ -19,7 +19,7 @@ Virtualized workspace file and directory tree (`FileTree`) with lazy directory l
 - Import `github.com/mira-lake/mila-ui/ui/filetree`.
 - Primary call: `filetree.FileTree(c, s, o)` with `*filetree.State`, `filetree.Options`, `filetree.FileNode`, `filetree.FileRef`, `filetree.Item`, `filetree.FileTreeRead`, `filetree.FileTreeActionRequest`, and `filetree.FileSubscription`.
 - Helpers & enums: `filetree.RetainFileNodes`, `filetree.NaturalCompareFiles`, `filetree.FileTreeAction` (`filetree.FileTreeNewFile`, `filetree.FileTreeNewDirectory`, `filetree.FileTreeRename`, `filetree.FileTreeDelete`, `filetree.FileTreeMove`), `filetree.FileTreeDensity` (`filetree.FileTreeDensityCompact`, `filetree.FileTreeDensityComfortable`), `filetree.FileTreeSort` (`filetree.FileTreeSortHost`, `filetree.FileTreeSortName`), `filetree.FileTreeFolderClick` (`filetree.FileTreeFolderClickToggle`, `filetree.FileTreeFolderClickSelectOnly`), and `filetree.FileTreeStatusTone` (`filetree.FileTreeStatusNormal`, `filetree.FileTreeStatusSuccess`, `filetree.FileTreeStatusWarning`, `filetree.FileTreeStatusDanger`).
-- Forms: `FileTree-01..10` (file/folder icon standard, basic tree, multi-selection, lazy directory loading, search and reveal, file status/Git tones, file create/rename/delete/move actions, compact density, large virtualized tree, full explorer with trailing slots).
+- Forms: `FileTree-01..10` (file/folder icon standard, basic tree, multi-selection, lazy directory loading, search and reveal, file status/Git tones, file create/rename/delete/move actions, compact single-child folders, large virtualized tree, full explorer with trailing slots).
 
 ## State, Identity & Host Ownership
 

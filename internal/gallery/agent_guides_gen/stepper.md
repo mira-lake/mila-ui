@@ -33,9 +33,9 @@ Process and task-plan stepper (`stepper.Stepper`) displaying a finite sequence o
 - Every `StepItem.ID` must be nonempty and unique; `State.Replace` copies the slice and validates unique IDs and `currentID` membership atomically, rejecting invalid inputs without partial updates.
 - `State.Update(id, state, detail)` overwrites `Detail` verbatim—passing `""` explicitly clears prior detail text; `CurrentID` only highlights viewing context and never alters step completion states.
 - Without `Options.OnSelect`, steps are read-only with zero Tab stops; when `OnSelect` is supplied, enabled steps become focusable buttons (reporting original `StepItem.ID`), while `StepItem.Disabled` blocks user activation without blocking host state updates.
-- Horizontal inline layouts allocate a 180-DIP minimum per non-final step (with native horizontal scrolling on overflow) and cap the final step at 240 DIP; vertical layouts wrap `Detail` to available width.
+- Horizontal `LabelsBelow` and `StepperDots` use a 180-DIP minimum. Other inline steps flex from 148 DIP, except the final step when both `Detail` and `Caption` are empty. That step is capped at 240 DIP and contributes 100 DIP to the minimum total width. Overflow scrolls horizontally. Vertical layouts wrap `Detail` to available width.
 
 ## Related & Next Hop
 
 - Single-step status mark and vocabulary: [status-indicator.md](status-indicator.md)
-- Task checklist composition: `components/task-checklist.md`
+- Task checklist composition: [checklist.md](checklist.md)

@@ -19,7 +19,7 @@ Interactive pie and donut proportion visualization with clockwise category slice
 - Primary call: `chart.PieChart(c, &state, o)` with `chart.PieChartState` and `chart.PieChartOptions`.
 - Data types: `chart.PieChartSnapshot` and `chart.PieChartItem`.
 - State methods: `PieChartState.Replace(snapshot)`, `PieChartState.Inspect(id)`, `PieChartState.InspectedID()`, `PieChartState.SetItemVisible(id, visible)`, `PieChartState.ItemVisible(id)`.
-- Forms: `PieChart-01..PieChart-04` (pie breakdown, donut with center total, interactive selection and filtering, missing-value and empty-state fallback).
+- Forms: `PieChart-01..PieChart-04` (basic pie, donut, donut with center total, linked category selection).
 
 ## State, Identity & Host Ownership
 

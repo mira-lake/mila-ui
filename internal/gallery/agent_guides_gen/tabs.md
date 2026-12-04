@@ -11,7 +11,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 - Use `tabs.Tabs` for switching local content panes (`TabItem.Content`) in a finite horizontal strip, with optional `OnClose`, `OnAdd`, and same-strip `OnReorder`.
 - Use `ui/segmented` for compact mutually-exclusive option selectors without full tabbed panels, or `ui/sidebar` / `ui/split` for multi-pane workspace navigation.
 - Do not expect `tabs.Tabs` to mutate `[]tabs.TabItem`, delete documents, save unsaved drafts, or push browser history; close, add, and reorder callbacks emit intents only.
-- Do not start network I/O or background tasks inside `TabItem.Content`; inactive tab panels also build under keyed `Hidden` containers to preserve native editing/undo state.
+- `TabItem.Content` runs each build, including inactive pages under `Hidden` parents keyed by tab ID. Keep builds lightweight and side-effect free. Compare the tab ID with `*selectedID` inside the callback to pause hidden content.
 
 ## Entry Points & Forms
 
@@ -29,7 +29,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 
 ## Key Contracts & Pitfalls
 
-- If `*selectedID` is empty, removed, or points to a disabled tab, `Tabs` normalizes selection to the nearest enabled neighbor (trying right then left, or clearing `*selectedID` if none are enabled); a valid host selection always wins.
+- `Tabs` keeps a valid enabled selection. Otherwise it checks the previous index (clamped to the current list), then scans right and then left for an enabled page. It writes the resulting ID, or an empty string, to `*selectedID` before building content.
 - Supply `Options.OnClose` when setting `TabItem.Closable: true` (omitting `OnClose` disables close controls); omitting `Options.OnAdd` hides the add button.
 - Supply `Options.OnReorder` to enable drag-and-drop (past a 5-DIP threshold) and `Alt+Shift+Left` / `Alt+Shift+Right` keyboard reordering; pressing `Escape`, losing capture, or host rejection glides tabs back without stealing `*selectedID`.
 - Cap `Options.MaxTabWidth` (defaults to 260 DIP) explicitly for narrow `TabsDeck` strips so adjacent add buttons stay visible; `TabItem.Attention` shows a status dot and tooltip notice without selecting or focusing the tab.

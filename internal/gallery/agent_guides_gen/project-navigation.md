@@ -30,7 +30,8 @@ Hierarchical project, Git worktree, and AI session navigation combining `sidebar
 
 - In `WorkspaceTree`, collapsed worktrees conserve information left-to-right from rarest to most frequent (`SessionShellBadge` -> `SessionWorkerBadge` -> `SessionRunningBadge`) while expanded worktrees move worker/running indicators onto child session rows.
 - `WorkspaceTreeOptions.ShowWorktrees: false` flattens Git projects cleanly to `Project -> Session` and attaches `status.SessionWorktreeBadge` only to standalone non-primary worktree sessions.
-- Set `WorkspaceWorktree.Node` (4–5 char host short-name) for a fixed-width muted column before branch names, or `WorkspaceTreeOptions.HideWorktreeNodes: true` to hide it; large expanded trees automatically window visible rows inside `Scroll`.
+- Set `WorkspaceWorktree.Node` (4–5 char host short-name) for a fixed-width muted column before branch names, or `WorkspaceTreeOptions.HideWorktreeNodes: true` to hide it.
+- `sidebar.WorkspaceTree` virtualizes above 48 visible rows and automatically disables `AnimateChanges` in that mode.
 - Holding `Alt` (default `Jump`) reveals `1..9` jump keycaps while `Alt+Shift` (default `WorktreePeek`) highlights folded worktree rollups; both dim competing badges without shifting layout.
 - `SessionHoverCard` supports one optional interactive action (`hovercard.Options.Interactive: true`), while `WorktreeActionMenu` enforces a `600ms` hold (`sidebar.DefaultWorktreeRemoveHoldDuration`) and safety guards for worktree removal.
 

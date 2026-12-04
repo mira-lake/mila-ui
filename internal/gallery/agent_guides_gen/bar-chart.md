@@ -30,7 +30,7 @@ Interactive categorical bar chart supporting grouped, stacked, 100% normalized, 
 ## Key Contracts & Pitfalls
 
 - `BarChartSnapshot.Categories` and `BarChartSnapshot.Series` require unique non-empty IDs with one `float64` per category per series (`math.NaN()` marks missing values, distinct from `0`).
-- `BarChartSnapshot.Targets` must reference distinct existing `CategoryID` values in series units; `chart.BarNormalized` ignores targets, and `BarChartOptions.Segmented` applies only to `chart.BarStacked` and `chart.BarNormalized`.
+- `BarChartSnapshot.Targets` must reference distinct existing `CategoryID` values in series units; `chart.BarNormalized` rejects non-empty `Targets` (rendering an invalid-data error), and `BarChartOptions.Segmented` applies only to `chart.BarStacked` and `chart.BarNormalized`.
 - Use `BarChartOptions.HighlightSeriesID` to emphasize a series from an external legend or hover table; built-in legend hover still takes precedence while active.
 - `BarChartOptions.HideLabel`, `BarChartOptions.HideValueAxis`, and `BarChartOptions.HideHelp` omit visible chrome while preserving assistive labels and keyboard instructions.
 

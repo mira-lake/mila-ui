@@ -23,15 +23,19 @@ Compact subscription quota pool indicators, scrollable 52 DIP vertical navigatio
 ## State, Identity & Host Ownership
 
 - Key `quotapool.Rail`, `quotapool.Indicator`, and `quotapool.DetailCard` with `c.Key(...)`, and give each `Pool`, `Group`, and `Window` a unique `ID`.
-- Retain one `quotapool.RailState` per rail and window, and call `RailState.Close()` when retiring the rail to dismiss any open detail popover and release mount state.
+- Retain one `quotapool.RailState` per rail and window, and call `RailState.Close()` when disposing the rail owner or window to dismiss its detail popover and reset transient hover timers. The state is reusable.
 - Host owns telemetry polling (`OnRefresh`), `Pool.Refreshing`, display-mode persistence (`DisplayMode`), and footer actions (`RenderCardFooter` / `RenderFooter`).
 
 ## Key Contracts & Pitfalls
 
 - `VariantSubmergedLogo` (default) renders a full 360-degree outer ring and splits the centered provider icon along the live liquid wave; `VariantCornerBadge` carves an upper-right arc cutout for the provider badge.
 - Compact pool basins always reflect remaining capacity (`Pool.Primary`, `Pool.Secondary`), whereas `DetailCard` defaults to `quotapool.DisplayUsed` (`100 - Remaining`) unless switched to `quotapool.DisplayRemaining`.
-- Healthy pools stay neutral smoked-glass until crossing `WarnAt` (default `25%`, amber) or `DangerAt` (default `10%`, coral red); positive values in `(0, 100]` override thresholds.
+- Healthy pools stay neutral smoked-glass until crossing `WarnAt` (default `25%`, amber) or `DangerAt` (default `10%`, coral red); overrides must be in `(0, 100]`. Other values use defaults.
 - In `quotapool.Rail`, clicking opens a pool card and hovering neighbors switches immediately; setting `RailOptions.OpenOnHover: true` also opens on initial hover.
+
+## Layout & Sizing
+
+- Give `quotapool.Rail` a bounded height. In a vertical `ui.Column` with siblings, use `Rail(...).Grow(1).MinHeight(0)` to take the remaining height, or place it in a fixed-height container. Overflowing pools scroll within that height.
 
 ## Related & Next Hop
 

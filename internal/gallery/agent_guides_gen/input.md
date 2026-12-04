@@ -10,7 +10,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 ## Use / Do Not Use
 
 - Use `input.Input`, `input.FloatInput`, `input.PasswordInput`, `input.ActionInput`, `input.InputGroup`, and `input.SelectInput` for single-line text fields, inline actions, and composite rows.
-- Use `input.NumberInput` for exact-decimal stepping with rolling digits (`Scrub: true` optional) and `input.DecimalInput` for pinned native stepper behavior.
+- Use `input.NumberInput` for rolling digits and optional scrubbing, or `input.DecimalInput` for a compact exact-decimal editor with inline vector minus and plus buttons.
 - Use `input.CodeInput` with `input.NewCodeInput` for multi-cell OTP or verification codes.
 - Use `input.SettingRow` and `input.SettingsGroup` to attach persistent labels, help text, and error messages around fields.
 - Do not use `input.Input` for multiline prose; use `ui/textarea` (or `ui.TextArea` styled with `input.StyleInput`).
@@ -36,7 +36,8 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 - For an external password toggle button, bind `Options.Password` to `!visible` on every build instead of using `Options.Reveal`; never prefill stored credentials into a draft.
 - `ActionInput` fires `Submit(string)` on Enter (ignoring IME composition confirm) or button click; `Busy: true` disables repeat submission while keeping text editable, and `Progress: true` draws border progress.
 - `CodeInput` supports digits by default, letters with `Alphanumeric`, and uppercase normalization with `Uppercase`; paste ignores spaces/hyphens, fills from slot 0 if full-length, and never auto-submits.
-- `NumberInput` and `DecimalInput` use exact decimal strings (never binary float); `NumberOptions.Step` defaults to `"1"`, must be positive, and non-empty `Min`/`Max` must fit its decimal places (invalid `Step` or bounds panic), while `Scrub` commits steps live and cancels cleanly without entering edit mode.
+- `input.NumberInput` and `input.DecimalInput` bind exact decimal strings. `Step` defaults to `"1"` and must be positive. Non-empty `Min` and `Max` must fit its decimal places. Invalid steps or bounds panic. `NumberOptions.Scrub` commits steps live and can cancel without entering edit mode.
+  `input.DecimalInput` draws one focus ring around the editor and buttons. It commits valid text edits and guards arrow-key stepping during IME composition. On blur it formats valid text or restores the last accepted value after an empty edit. Invalid drafts stay visible without changing the bound value, with a validation message below the row.
 
 ## Layout & Sizing
 

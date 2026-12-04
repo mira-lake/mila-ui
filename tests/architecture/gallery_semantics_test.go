@@ -16,7 +16,10 @@ import (
 )
 
 func retiredCatalogGroup(text string) string {
-	for _, old := range []string{"视觉标准", "基础控件", "专业组件", "工作台与场景", "AI 组件"} {
+	for _, old := range []string{
+		"视觉标准", "基础控件", "专业组件", "工作台与场景", "AI 组件",
+		"Visual Standards", "Basic Controls", "Professional Components", "Workbench & Scenarios", "AI Components",
+	} {
 		if strings.Contains(text, old) {
 			return old
 		}
@@ -114,7 +117,8 @@ func TestNoRetiredCatalogTaxonomyReferences(t *testing.T) {
 	}
 	for _, path := range files {
 		switch {
-		case strings.HasPrefix(path, "docs/") && strings.HasSuffix(path, ".md") && path != "docs/architecture/migration.md":
+		case (strings.HasPrefix(path, "docs/") || strings.HasPrefix(path, ".agents/skills/mila-ui/")) &&
+			strings.HasSuffix(path, ".md") && path != "docs/architecture/migration.md":
 			data, err := os.ReadFile(filepath.Join(root, path))
 			if err != nil {
 				t.Fatal(err)
@@ -146,7 +150,9 @@ func TestNoRetiredCatalogTaxonomyReferences(t *testing.T) {
 
 func TestCatalogReferenceFixtures(t *testing.T) {
 	groups := map[string]bool{"内容与集合": true}
-	if retiredCatalogGroup("基础控件 / 标签") == "" || retiredCatalogGroup("内容与集合 / 标签") != "" {
+	if retiredCatalogGroup("基础控件 / 标签") == "" ||
+		retiredCatalogGroup("Basic Controls → Input") == "" ||
+		retiredCatalogGroup("内容与集合 / 标签") != "" {
 		t.Fatal("document taxonomy")
 	}
 	for _, tc := range []struct {
