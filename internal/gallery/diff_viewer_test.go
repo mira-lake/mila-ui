@@ -44,7 +44,7 @@ func focusDiff(t *testing.T, tt *ui.Tester) {
 func TestDiffViewerGalleryNativeForms(t *testing.T) {
 	for i, id := range diffViewerIDs {
 		e, ok := LookupCatalogCode(fmt.Sprintf("DiffViewer-%02d", i+1))
-		if !ok || e.ID != id || e.NavigationModule != "差异对比" || e.NavigationGroup != "专业组件" {
+		if !ok || e.ID != id || e.NavigationModule != "差异对比" || e.NavigationGroup != "阅读与开发" {
 			t.Fatal("invalid diff registration")
 		}
 		for _, width := range []int{390, 1440} {

@@ -15,7 +15,7 @@ func TestMachineViewGalleryRegistrationAndInteraction(t *testing.T) {
 	if entry.Index != machineViewPage || entry.ID != machineViewID || entry.EnglishName != "Machine Status View" {
 		t.Fatalf("unexpected MachineView-01 identity: %+v", entry)
 	}
-	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "机器视图" {
+	if entry.NavigationGroup != "AI 观测与装配" || entry.NavigationModule != "机器视图" {
 		t.Fatalf("unexpected MachineView-01 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
 	}
 	if browserModuleIcon(entry.NavigationModule) == nil {

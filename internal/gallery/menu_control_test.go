@@ -14,7 +14,7 @@ import (
 
 func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 	entry, ok := LookupCatalogCode("Menu-12")
-	if !ok || entry.Index != 799 || entry.Legacy || entry.NavigationGroup != "基础控件" || entry.NavigationModule != "菜单" {
+	if !ok || entry.Index != 799 || entry.Legacy || entry.NavigationGroup != "操作与导航" || entry.NavigationModule != "菜单" {
 		t.Fatalf("Menu-12 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()

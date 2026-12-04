@@ -19,7 +19,7 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 	if entry.Index != statusBarPage || entry.ID != statusBarID || entry.EnglishName != "Service Status Bar" {
 		t.Fatalf("unexpected StatusBar-01 identity: %+v", entry)
 	}
-	if entry.NavigationGroup != "专业组件" || entry.NavigationModule != "服务状态条" {
+	if entry.NavigationGroup != "反馈与状态" || entry.NavigationModule != "服务状态条" {
 		t.Fatalf("unexpected StatusBar-01 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
 	}
 	if browserModuleIcon(entry.NavigationModule) == nil {

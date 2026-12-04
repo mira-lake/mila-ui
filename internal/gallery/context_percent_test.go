@@ -12,7 +12,7 @@ import (
 
 func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	entry, ok := LookupCatalogCode("Context-01")
-	if !ok || entry.Index != 230 || entry.Legacy || navigationGroup(entry) != "AI 组件" || entry.NavigationModule != "上下文" {
+	if !ok || entry.Index != 230 || entry.Legacy || navigationGroup(entry) != "AI 观测与装配" || entry.NavigationModule != "上下文" {
 		t.Fatal("shared reading standard was not discoverable")
 	}
 	s := New()
@@ -124,7 +124,7 @@ func TestVisualStandardsNativeLayouts(t *testing.T) {
 				if width < 900 {
 					mustClick(t, tt, "组件目录")
 				}
-				if !tt.HasText(navigationText("zh-Hans", "视觉标准")) {
+				if !tt.HasText(navigationText("zh-Hans", "视觉与动效")) {
 					t.Fatal("missing top-level visual standards")
 				}
 				if width < 900 {

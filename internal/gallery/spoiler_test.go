@@ -14,7 +14,7 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 	for index, id := range spoilerIDs {
 		code := fmt.Sprintf("Spoiler-%02d", index+1)
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || navigationGroup(e) != "基础控件" || e.NavigationModule != "遮盖文本" {
+		if !ok || e.ID != id || navigationGroup(e) != "内容与集合" || e.NavigationModule != "遮盖文本" {
 			t.Fatalf("missing spoiler form: %s", code)
 		}
 		for _, language := range []string{"zh-Hans", "en"} {

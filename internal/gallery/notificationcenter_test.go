@@ -10,7 +10,7 @@ import (
 
 func TestNotificationCenterModuleIdentityAndLocaleGroups(t *testing.T) {
 	entry, ok := LookupCatalogCode("NotificationCenter-01")
-	if !ok || entry.ID != "notification-center" || entry.Index != 708 || entry.NavigationGroup != "基础控件" || entry.NavigationModule != "通知中心" {
+	if !ok || entry.ID != "notification-center" || entry.Index != 708 || entry.NavigationGroup != "反馈与状态" || entry.NavigationModule != "通知中心" {
 		t.Fatalf("unexpected catalog placement: %+v", entry)
 	}
 

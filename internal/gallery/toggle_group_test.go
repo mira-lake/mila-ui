@@ -12,7 +12,7 @@ import (
 func TestToggleGroupGalleryFormsCodeAndIsolation(t *testing.T) {
 	for i, id := range toggleGroupIDs {
 		e := catalogEntry(615 + i)
-		if e.ID != id || e.Legacy || e.sections == nil || navigationGroup(e) != "基础控件" || e.NavigationModule != "切换按钮组" {
+		if e.ID != id || e.Legacy || e.sections == nil || navigationGroup(e) != "选择与日期" || e.NavigationModule != "切换按钮组" {
 			t.Fatalf("incomplete registration: %+v", e)
 		}
 		for _, locale := range []string{"zh-Hans", "en"} {

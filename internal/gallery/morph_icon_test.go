@@ -28,7 +28,7 @@ func TestMorphIconGalleryCoversAllPublicVariants(t *testing.T) {
 func TestMorphIconGalleryFormAndIsolation(t *testing.T) {
 	e, ok := LookupCatalogCode("MorphIcon-01")
 	if !ok || e.Legacy || e.Index != morphIconPage || e.ID != morphIconID ||
-		e.EnglishName != "Morphing Icons" || e.NavigationGroup != "基础控件" ||
+		e.EnglishName != "Morphing Icons" || e.NavigationGroup != "视觉与动效" ||
 		e.NavigationModule != "双态变形图标" || e.Topic != "morph-icon" || e.sections == nil {
 		t.Fatalf("unexpected MorphIcon-01 catalog metadata: %+v ok=%v", e, ok)
 	}

@@ -23,9 +23,9 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 	}
 	for _, q := range []string{"日期", "撤销"} {
 		groups := browserCatalogProjection(q, "").groups
-		want := "专业组件"
+		want := "选择与日期"
 		if q == "撤销" {
-			want = "基础控件"
+			want = "操作与导航"
 		}
 		if q == "撤销" && browserMatches(q, "")[0].Code != "Button-16" {
 			t.Fatal("purpose-only hold duration still precedes undo title")
@@ -34,19 +34,19 @@ func TestCatalogRelevanceAndRestoration(t *testing.T) {
 			t.Fatalf("%q first group=%s", q, groups[0])
 		}
 	}
-	multi := browserMatches("日期 date-reel", "专业组件")
+	multi := browserMatches("日期 date-reel", "选择与日期")
 	if len(multi) == 0 {
 		t.Fatal("multi-field AND lost date reel matches")
 	}
 	for _, e := range multi {
-		if e.Topic != "date-reel" || navigationGroup(e) != "专业组件" {
+		if e.Topic != "date-reel" || navigationGroup(e) != "选择与日期" {
 			t.Fatalf("AND/filter leak: %s", e.Code)
 		}
 	}
 	if len(browserMatches("date-picker-basic impossible-word", "")) != 0 {
 		t.Fatal("OR replaced AND")
 	}
-	if len(browserMatches("DatePicker-01", "基础控件")) != 0 {
+	if len(browserMatches("DatePicker-01", "操作与导航")) != 0 {
 		t.Fatal("group filter ignored")
 	}
 	normal := browserMatches("", "")
@@ -70,9 +70,9 @@ func TestCatalogDiscoveryAliases(t *testing.T) {
 		{"code autocomplete", "", "CodeEditor-08"},
 		{"代码补全", "", "CodeEditor-08"},
 		{"tag autocomplete", "", "TagInput-02"},
-		{"autocomplete", "专业组件", "CodeEditor-08"},
-		{"autocomplete", "AI 组件", "Composer-02"},
-		{"combobox", "专业组件", ""},
+		{"autocomplete", "阅读与开发", "CodeEditor-08"},
+		{"autocomplete", "AI 对话与执行", "Composer-02"},
+		{"combobox", "阅读与开发", ""},
 		{"combobox impossible-word", "", ""},
 	} {
 		hits := browserMatches(tc.query, tc.group)
@@ -181,7 +181,7 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=日期")
 	tt := ui.NewTester(s.View, 1440, 900)
-	for _, tc := range []struct{ query, group string }{{"日期", "专业组件"}, {"撤销", "基础控件"}, {"DatePicker-01", "专业组件"}} {
+	for _, tc := range []struct{ query, group string }{{"日期", "选择与日期"}, {"撤销", "操作与导航"}, {"DatePicker-01", "选择与日期"}} {
 		s.Query = tc.query
 		s.Browser.CatalogScroll.Y = 0
 		tt.Frame()
@@ -210,7 +210,7 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 	}
 	s.Query = " \t "
 	tt.Frame()
-	if s.Browser.navNodes[1].ID != "视觉标准" || s.Browser.CatalogMountedRows[0].entries[0].Code != "DesignFoundation-01" {
+	if len(s.Browser.navNodes) < 3 || !s.Browser.navNodes[1].Heading || s.Browser.navNodes[2].ID != "视觉与动效" || s.Browser.CatalogMountedRows[0].entries[0].Code != "DesignFoundation-01" {
 		t.Fatal("default projection not restored")
 	}
 }

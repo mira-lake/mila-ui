@@ -12,7 +12,7 @@ import (
 
 func TestSlideConfirmCatalogRegistrationAndBilingualDetail(t *testing.T) {
 	entry, ok := LookupCatalogPage(slideConfirmPage)
-	if !ok || entry.Code != "Button-19" || entry.ID != slideConfirmID || entry.NavigationGroup != "基础控件" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
+	if !ok || entry.Code != "Button-19" || entry.ID != slideConfirmID || entry.NavigationGroup != "操作与导航" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
 		t.Fatalf("unexpected slide confirm registration: %+v ok=%v", entry, ok)
 	}
 	for _, width := range []int{390, 1440} {

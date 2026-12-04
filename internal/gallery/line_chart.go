@@ -232,7 +232,7 @@ func lineChartCatalogEntry(index int) CatalogEntry {
 func (s *State) advanceLineSimulation(c *ui.Context) {
 	visible := !s.closed && c.WindowActive() && !c.WindowHidden()
 	detail := s.Mode == "" && lineChartIndex(catalogEntry(s.Page).ID) == 5
-	module := s.Mode == "module" && s.Browser.Module == browserModuleKey("专业组件", "折线图")
+	module := s.Mode == "module" && s.Browser.Module == browserModuleKey("数据可视化", "折线图")
 	for _, slot := range []struct {
 		d     *lineChartDemo
 		shown bool

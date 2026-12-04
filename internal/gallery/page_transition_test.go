@@ -11,7 +11,7 @@ import (
 
 func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
 	e, ok := LookupCatalogCode("PageTransition-01")
-	if !ok || e.Legacy || e.NavigationGroup != "基础控件" || e.NavigationModule != "页面过渡" ||
+	if !ok || e.Legacy || e.NavigationGroup != "视觉与动效" || e.NavigationModule != "页面过渡" ||
 		e.Topic != "page-transition" || e.sections == nil {
 		t.Fatalf("incomplete registration: %+v", e)
 	}

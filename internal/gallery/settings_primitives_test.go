@@ -24,7 +24,7 @@ func TestSettingsPrimitivesCatalogEntries(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing catalog entry %s", w.code)
 		}
-		if e.ID != w.id || e.Index != w.idx || e.NavigationGroup != "基础控件" || e.NavigationModule != "设置原语" {
+		if e.ID != w.id || e.Index != w.idx || e.NavigationGroup != "布局、浮层与设置" || e.NavigationModule != "设置原语" {
 			t.Fatalf("unexpected metadata for %s: %+v", w.code, e)
 		}
 	}
@@ -315,7 +315,7 @@ func TestSettingsPrimitivesModuleStageIsolatesDetailState(t *testing.T) {
 	}
 
 	// Navigate to the Settings module view and verify module state is isolated from detail state.
-	s.browserNavigateModule(browserModuleKey("基础控件", "设置原语"))
+	s.browserNavigateModule(browserModuleKey("布局、浮层与设置", "设置原语"))
 	tt.Frame()
 	tt.Frame()
 	if !s.moduleSettingsPrimitives.initialized {

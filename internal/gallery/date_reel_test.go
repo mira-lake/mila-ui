@@ -21,7 +21,7 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 		if !ok || e.Index != dateReelCatalogIndex(i) || e.ID != dateReelIDs[i] || e.EnglishName != dateReelEnglish[i] {
 			t.Fatalf("unexpected registration for %s: %+v (ok=%v)", code, e, ok)
 		}
-		if e.NavigationGroup != "专业组件" || e.NavigationModule != "日期时间滚轮" || e.Topic != "date-reel" {
+		if e.NavigationGroup != "选择与日期" || e.NavigationModule != "日期时间滚轮" || e.Topic != "date-reel" {
 			t.Fatalf("unexpected taxonomy for %s: %+v", code, e)
 		}
 	}

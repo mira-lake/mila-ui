@@ -16,7 +16,7 @@ import (
 
 func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	entry, ok := LookupCatalogCode("SessionStatus-01")
-	if !ok || entry.Index != 251 || entry.Legacy || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "会话状态" || len(sessionStatusTones) != 10 {
+	if !ok || entry.Index != 251 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" || len(sessionStatusTones) != 10 {
 		t.Fatal("the ten-tone standard is not discoverable")
 	}
 	s := New()
@@ -72,7 +72,7 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 
 func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 	entry, ok := LookupCatalogCode("SessionStatus-02")
-	if !ok || entry.Index != 793 || entry.Legacy || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "会话状态" {
+	if !ok || entry.Index != 793 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" {
 		t.Fatalf("SessionStatus-02 is not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()

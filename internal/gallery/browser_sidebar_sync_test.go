@@ -32,7 +32,7 @@ func TestBrowserCatalogScrollSyncsSidebarAndAllowsClickingHighlightedModule(t *t
 
 	// Scroll to the last multi-form module in a later group (AI 组件) so the
 	// target row lies well below the sidebar viewport and requires scrolling.
-	aiGroup := "AI 组件"
+	aiGroup := "AI 对话与执行"
 	var targetY float32
 	var targetModKey string
 	for _, g := range s.Browser.catalogPlan.groups {
@@ -119,33 +119,33 @@ func TestBrowserAutoCollapsePreservesUserOpenedBranchesAndManualFolds(t *testing
 	tt.Frame()
 	tt.Frame()
 
-	// Manually open "视觉标准" via its disclosure chevron so it is user-owned.
-	visualRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "视觉标准"))
+	// Manually open "视觉与动效" via its disclosure chevron so it is user-owned.
+	visualRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "视觉与动效"))
 	if !ok {
 		t.Fatal("missing 视觉标准 group row")
 	}
 	tt.ClickAt(visualRow.Bounds.X+visualRow.Bounds.W-16, visualRow.Bounds.Y+visualRow.Bounds.H/2)
 	tt.Frame()
-	if !*s.browserGroupOpen("视觉标准") {
+	if !*s.browserGroupOpen("视觉与动效") {
 		t.Fatal("manual chevron click did not open 视觉标准")
 	}
 
-	// Navigate via B-side jump to a deep AI component.
-	target, ok := LookupCatalogCode("ToolCall-01")
+	// Navigate via B-side jump to a deep AI component whose group header stays in view.
+	target, ok := LookupCatalogCode("Composer-01")
 	if !ok {
-		t.Fatal("missing ToolCall-01 entry")
+		t.Fatal("missing Composer-01 entry")
 	}
 	s.browserNavigate(target.Index, "~")
 	tt.Frame()
 	tt.Frame()
 
-	if !*s.browserGroupOpen("AI 组件") || !*s.browserModuleOpen("AI 组件", target.NavigationModule) {
+	if !*s.browserGroupOpen("AI 对话与执行") || !*s.browserModuleOpen("AI 对话与执行", target.NavigationModule) {
 		t.Fatal("navigation did not expand destination group and module")
 	}
-	if *s.browserGroupOpen("基础控件") || *s.browserModuleOpen("基础控件", "按钮") {
+	if *s.browserGroupOpen("操作与导航") || *s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("previously auto-expanded branches did not collapse after leaving")
 	}
-	if !*s.browserGroupOpen("视觉标准") {
+	if !*s.browserGroupOpen("视觉与动效") {
 		t.Fatal("user-opened branch 视觉标准 was unexpectedly collapsed")
 	}
 	if s.NavScroll.Y <= 0 {
@@ -153,40 +153,40 @@ func TestBrowserAutoCollapsePreservesUserOpenedBranchesAndManualFolds(t *testing
 	}
 
 	// Manually folding the current group while staying on the same page must not bounce back open.
-	aiRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "AI 组件"))
+	aiRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "AI 对话与执行"))
 	if !ok {
-		t.Fatal("missing AI 组件 row")
+		t.Fatal("missing AI 对话与执行 row")
 	}
 	tt.ClickAt(aiRow.Bounds.X+aiRow.Bounds.W-16, aiRow.Bounds.Y+aiRow.Bounds.H/2)
 	tt.Frame()
 	tt.Frame()
-	if *s.browserGroupOpen("AI 组件") {
-		t.Fatal("manual fold of current group bounced back open on the same page")
+	if *s.browserGroupOpen("AI 对话与执行") {
+		t.Fatalf("manual fold of current group bounced back open on the same page (bounds=%+v navScrollY=%g)", aiRow.Bounds, s.NavScroll.Y)
 	}
 
 	// Stepping to the next sibling re-triggers sync and unfolds the group again.
 	mustClick(t, tt, galleryText("zh-Hans", "siblingNext"))
 	tt.Frame()
 	tt.Frame()
-	if !*s.browserGroupOpen("AI 组件") {
+	if !*s.browserGroupOpen("AI 对话与执行") {
 		t.Fatal("sibling navigation did not re-expand folded destination group")
 	}
 
-	// Browser back to Button-01 syncs back, reveals Button-01, collapses AI, and keeps manual 视觉标准 open.
-	s.BrowserBack() // back to ToolCall-01
+	// Browser back to Button-01 syncs back, reveals Button-01, collapses AI, and keeps manual 视觉与动效 open.
+	s.BrowserBack() // back to Composer-01
 	s.BrowserBack() // back to Button-01
 	tt.Frame()
 	tt.Frame()
 	if s.Page != catalogEntry(86).Index {
 		t.Fatalf("back did not return to Button-01: page=%d", s.Page)
 	}
-	if !*s.browserGroupOpen("基础控件") || !*s.browserModuleOpen("基础控件", "按钮") {
+	if !*s.browserGroupOpen("操作与导航") || !*s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("browser back did not expand Button-01 path")
 	}
-	if *s.browserGroupOpen("AI 组件") {
+	if *s.browserGroupOpen("AI 对话与执行") {
 		t.Fatal("browser back did not collapse auto-expanded AI 组件")
 	}
-	if !*s.browserGroupOpen("视觉标准") {
+	if !*s.browserGroupOpen("视觉与动效") {
 		t.Fatal("browser back collapsed user-opened 视觉标准")
 	}
 }
@@ -200,11 +200,11 @@ func TestBrowserModulePageScrollKeepsSidebarOnModuleRow(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	modKey := browserModuleKey("基础控件", "按钮")
+	modKey := browserModuleKey("操作与导航", "按钮")
 	if s.Browser.NavigationSelected != modKey {
 		t.Fatalf("module page selected = %q, want %q", s.Browser.NavigationSelected, modKey)
 	}
-	if !*s.browserGroupOpen("基础控件") || *s.browserModuleOpen("基础控件", "按钮") {
+	if !*s.browserGroupOpen("操作与导航") || *s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("module page did not keep parent group open and variant children folded")
 	}
 
@@ -219,7 +219,7 @@ func TestBrowserModulePageScrollKeepsSidebarOnModuleRow(t *testing.T) {
 	if s.Browser.NavigationSelected != modKey {
 		t.Fatalf("module scroll moved sidebar off module row: %q", s.Browser.NavigationSelected)
 	}
-	if *s.browserModuleOpen("基础控件", "按钮") {
+	if *s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("module scroll unexpectedly unfolded child variants in sidebar")
 	}
 }
@@ -267,16 +267,16 @@ func TestBrowserSearchModeSyncExpandsFoldedResultWithoutTouchingSavedDisclosure(
 	tt.Frame()
 
 	// Fold the search group manually, then navigate into Button-01 from B-side.
-	*s.searchBranchOpen("基础控件") = false
+	*s.searchBranchOpen("操作与导航") = false
 	tt.Frame()
 	s.browserNavigate(86, "~")
 	tt.Frame()
 	tt.Frame()
 
-	if !*s.searchBranchOpen("基础控件") || !*s.searchBranchOpen(browserModuleKey("基础控件", "按钮")) {
+	if !*s.searchBranchOpen("操作与导航") || !*s.searchBranchOpen(browserModuleKey("操作与导航", "按钮")) {
 		t.Fatal("navigating to a search result did not re-expand its search tree path")
 	}
-	if *s.browserGroupOpen("基础控件") || *s.browserModuleOpen("基础控件", "按钮") {
+	if *s.browserGroupOpen("操作与导航") || *s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("search-mode navigation mutated saved normal disclosure state")
 	}
 }
@@ -329,7 +329,7 @@ func TestBrowserSameIDRouteTransitionReRevealsAfterManualSidebarScroll(t *testin
 	tt.Frame()
 
 	// Locate the last multi-form module in AI 组件 so it starts off-screen in the 420px sidebar.
-	aiGroup := "AI 组件"
+	aiGroup := "AI 对话与执行"
 	var targetY float32
 	var targetModKey string
 	for _, g := range s.Browser.catalogPlan.groups {
@@ -386,7 +386,7 @@ func TestBrowserColdStartSearchURLDoesNotPolluteNormalDisclosure(t *testing.T) {
 	s.Query = ""
 	s.browserNavigate(-1, "")
 	tt.Frame()
-	if *s.browserGroupOpen("基础控件") || *s.browserModuleOpen("基础控件", "按钮") {
+	if *s.browserGroupOpen("操作与导航") || *s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("cold-start search polluted saved normal disclosure defaults")
 	}
 }
@@ -397,7 +397,7 @@ func TestCatalogScrollTargetDoesNotJumpAcrossVisibleTrailingMergedSingles(t *tes
 	e3 := CatalogEntry{NavigationModule: "模块丙"}
 	plan := &catalogLayoutPlan{
 		groups: []catalogLayoutGroup{
-			{name: "基础控件", entryCount: 3, firstSub: 0, endSub: 1, top: 24, bottom: 920},
+			{name: "操作与导航", entryCount: 3, firstSub: 0, endSub: 1, top: 24, bottom: 920},
 		},
 		subsections: []catalogLayoutSubsection{
 			{
@@ -418,7 +418,7 @@ func TestCatalogScrollTargetDoesNotJumpAcrossVisibleTrailingMergedSingles(t *tes
 	// Viewport height 600 -> maxScroll = 320. Near bottom (319), anchorY = 391 is inside row 2 (模块乙),
 	// so reaching the final 2 pixels must stay on 模块乙 rather than snapping to row 3 (模块丙).
 	got := catalogScrollTargetForPlan(plan, 319, 600, 320)
-	want := browserModuleKey("基础控件", "模块乙")
+	want := browserModuleKey("操作与导航", "模块乙")
 	if got != want {
 		t.Fatalf("bottom merged-singles target = %q, want %q", got, want)
 	}
@@ -502,7 +502,7 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 	if s.Query != "Button-01" {
 		t.Fatalf("matching detail URL lost query: %q", s.Query)
 	}
-	s.browserNavigateModule(browserModuleKey("基础控件", "按钮"))
+	s.browserNavigateModule(browserModuleKey("操作与导航", "按钮"))
 	tt.Frame()
 	entry2 := catalogEntry(87)
 	s.activeContentsState().Pending = entry2.ID
@@ -526,12 +526,12 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 		t.Fatal("missing catalog category dropdown")
 	}
 	tt.ClickAt(picker.Bounds.X+picker.Bounds.W/2, picker.Bounds.Y+picker.Bounds.H/2)
-	mustClick(t, tt, navigationText("zh-Hans", "AI 组件"))
+	mustClick(t, tt, navigationText("zh-Hans", "AI 对话与执行"))
 	tt.Frame()
-	if s.Query != "" || s.Category != "AI 组件" {
+	if s.Query != "" || s.Category != "AI 对话与执行" {
 		t.Fatalf("category dropdown kept conflicting query: query=%q category=%q", s.Query, s.Category)
 	}
-	if row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "AI 组件")); !ok || !row.Selected {
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "AI 对话与执行")); !ok || !row.Selected {
 		t.Fatalf("AI 组件 missing or unselected after dropdown switch: ok=%v row=%+v", ok, row)
 	}
 }

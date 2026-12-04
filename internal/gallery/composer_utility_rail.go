@@ -437,7 +437,7 @@ func (s *State) advanceComposerTurnClocks(c *ui.Context) {
 	if s.Mode == "" {
 		pageID = catalogEntry(s.Page).ID
 	}
-	composerModKey := browserModuleKey("AI 组件", "AI 输入框")
+	composerModKey := browserModuleKey("AI 对话与执行", "AI 输入框")
 	now := c.Now()
 	for _, slot := range []struct {
 		tray  *composerTopTray

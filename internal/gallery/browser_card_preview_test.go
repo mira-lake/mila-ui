@@ -319,10 +319,10 @@ func TestSingleItemFamiliesMergedWithoutViewAllOne(t *testing.T) {
 		category string
 		locale   string
 	}{
-		{"workbench-en", "工作台与场景", "en"},
-		{"workbench-zh", "工作台与场景", "zh-Hans"},
-		{"ai-en", "AI 组件", "en"},
-		{"basic-en", "基础控件", "en"},
+		{"motion-en", "视觉与动效", "en"},
+		{"motion-zh", "视觉与动效", "zh-Hans"},
+		{"ai-en", "AI 对话与执行", "en"},
+		{"actions-en", "操作与导航", "en"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New()
@@ -339,35 +339,35 @@ func TestSingleItemFamiliesMergedWithoutViewAllOne(t *testing.T) {
 			if slices.Contains(tt.Texts(), forbidden) {
 				t.Fatalf("%s: rendered redundant single-item link %q", tc.name, forbidden)
 			}
-			if tc.category == "工作台与场景" {
-				// Consecutive single-item families ThreadInfo-01 and AppearanceCards-01 share a grid row.
-				r1, ok1 := tt.Find("ThreadInfo-01")
-				r2, ok2 := tt.Find("AppearanceCards-01")
+			if tc.category == "视觉与动效" {
+				// Consecutive single-item families PageTransition-01 and PanelReveal-01 share a grid row.
+				r1, ok1 := tt.Find("PageTransition-01")
+				r2, ok2 := tt.Find("PanelReveal-01")
 				if !ok1 || !ok2 {
-					t.Fatalf("missing workbench single-item cards: ok=%v,%v", ok1, ok2)
+					t.Fatalf("missing foundations-and-motion single-item cards: ok=%v,%v", ok1, ok2)
 				}
 				if math.Abs(float64(r1.Y-r2.Y)) > 2 {
 					t.Fatalf("consecutive single-item families did not share a grid row: y1=%g y2=%g", r1.Y, r2.Y)
 				}
-				// Multi-item Session Action Menu family renders its View all 2 header.
-				if !tt.HasText(galleryText(tc.locale, "moduleViewAll", map[string]any{"count": 2})) {
-					t.Fatal("multi-item Session Action Menu family missing View all 2 header")
+				// Multi-item Design Foundations family renders its View all 4 header.
+				if !tt.HasText(galleryText(tc.locale, "moduleViewAll", map[string]any{"count": 4})) {
+					t.Fatal("multi-item Design Foundations family missing View all 4 header")
 				}
 				// Each merged card displays its family tag cleanly.
-				if !tt.HasText(navigationText(tc.locale, "默认工作台布局")) || !tt.HasText(navigationText(tc.locale, "会话信息面板")) {
+				if !tt.HasText(navigationText(tc.locale, "页面过渡")) || !tt.HasText(navigationText(tc.locale, "面板滑出揭示")) {
 					t.Fatal("merged single-item cards missing family tag labels")
 				}
-				// Multi-item Settings Switch family keeps its View all N header.
+				// Multi-item Compare family keeps its View all 3 header.
 				if !tt.HasText(galleryText(tc.locale, "moduleViewAll", map[string]any{"count": 3})) {
-					t.Fatal("multi-item Settings Switch family lost its View all 3 header")
+					t.Fatal("multi-item Compare family lost its View all 3 header")
 				}
 				shot(t, tt, "merged-singles-"+tc.name)
 			}
-			if tc.category == "AI 组件" {
-				// Multi-item Tool Calls family keeps its View all N link.
-				toolEntries := browserModuleEntries(browserModuleKey("AI 组件", "工具调用"))
-				if !tt.HasText(galleryText(tc.locale, "moduleViewAll", map[string]any{"count": len(toolEntries)})) {
-					t.Fatalf("multi-item Tool Calls family lost its View all %d link", len(toolEntries))
+			if tc.category == "AI 对话与执行" {
+				// Multi-item AI Composer family keeps its View all N link above single-item Send Button.
+				composerEntries := browserModuleEntries(browserModuleKey("AI 对话与执行", "AI 输入框"))
+				if !tt.HasText(galleryText(tc.locale, "moduleViewAll", map[string]any{"count": len(composerEntries)})) {
+					t.Fatalf("multi-item AI Composer family lost its View all %d link", len(composerEntries))
 				}
 			}
 		})

@@ -14,7 +14,7 @@ import (
 func TestSliderCatalogFormsAndCode(t *testing.T) {
 	for i, id := range sliderIDs {
 		e, ok := LookupCatalogID(id)
-		if !ok || e.Legacy || e.Index != []int{139, 140, 141, 142, 143, 144, 255, 256}[i] || navigationGroup(e) != "基础控件" {
+		if !ok || e.Legacy || e.Index != []int{139, 140, 141, 142, 143, 144, 255, 256}[i] || navigationGroup(e) != "选择与日期" {
 			t.Fatal(id)
 		}
 		for _, width := range []int{390, 1440} {

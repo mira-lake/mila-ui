@@ -10,7 +10,7 @@ import (
 
 func TestPanelRevealGalleryFormIsolationAndModes(t *testing.T) {
 	e, ok := LookupCatalogCode("PanelReveal-01")
-	if !ok || e.Legacy || e.NavigationGroup != "基础控件" || e.NavigationModule != "面板滑出揭示" ||
+	if !ok || e.Legacy || e.NavigationGroup != "视觉与动效" || e.NavigationModule != "面板滑出揭示" ||
 		e.Topic != "panel-reveal" || e.sections == nil {
 		t.Fatalf("incomplete registration: %+v", e)
 	}

@@ -85,6 +85,10 @@ instead of a navigation destination. It is never selected and does not invoke
 `OnSelect`, including when keyboard focus moves over it. Command rows use a
 compact 32-DIP face and stay outside the connector rail.
 
+`SidebarNode.Heading` renders a non-interactive visual partition label above
+sibling groups without entering tree keyboard navigation, disclosure, or
+selection.
+
 `sidebar.Options.AnimateChanges` opts into 200ms native row insertion/removal
 and branch disclosure transitions; sibling rows follow the animated layout. Removed copies are inert and do not
 retain input targets. System reduced motion makes the transitions immediate.

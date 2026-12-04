@@ -10,8 +10,8 @@ import (
 func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 	// An independent scan verifies current descriptors, localized labels,
 	// multi-word matching, retained categories and both ordering contracts.
-	for _, query := range []string{"", "保持", "INPUT", "  input  plain ", "111", "MenuBar-01", "menubar-basic", "Menu Bar", "context-window-compaction", "229", "Workbench & Scenarios", "会话动作菜单", "Unsorted", "（旧）", "not-a-component"} {
-		for _, category := range []string{"", "全部分类", "基础控件", "待整理", "基础", "输入与选择", "unknown"} {
+	for _, query := range []string{"", "保持", "INPUT", "  input  plain ", "111", "MenuBar-01", "menubar-basic", "Menu Bar", "context-window-compaction", "229", "Layout, Overlays & Settings", "AI Workbench", "会话动作菜单", "Unsorted", "（旧）", "not-a-component"} {
+		for _, category := range []string{"", "全部分类", "操作与导航", "待整理", "基础", "输入与选择", "unknown"} {
 			var want []string
 			for _, e := range Catalog() {
 				filter := category
@@ -29,8 +29,14 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 				for _, language := range galleryCatalog.Languages() {
 					text += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule)+" "+catalogText(language, e, "name")+" "+catalogText(language, e, "purpose"))
 				}
-				if navigationGroup(e) == "AI 组件" {
-					text += " ai组件"
+				if part, ok := catalogPartitionForGroup(navigationGroup(e)); ok {
+					text += " " + strings.ToLower(part.name+" "+navigationEnglishNames[part.name])
+					for _, language := range galleryCatalog.Languages() {
+						text += " " + strings.ToLower(navigationLocalizedText(language, part.name))
+					}
+					if part.id == "partition-ai" {
+						text += " ai组件 ai 组件"
+					}
 				}
 				matches := true
 				for _, word := range strings.Fields(strings.ToLower(query)) {

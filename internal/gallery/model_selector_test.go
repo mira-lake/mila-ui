@@ -50,7 +50,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	if entry.ID != modelSelectorSessionID || entry.Index != 747 || !entry.LivePreview {
 		t.Fatalf("unexpected ModelSelector-01 identity: %+v", entry)
 	}
-	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "模型选择器" {
+	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {
 		t.Fatalf("unexpected ModelSelector-01 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
 	}
 
@@ -208,7 +208,7 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	if entry.ID != modelSelectorBasicID || entry.Index != 783 || !entry.LivePreview {
 		t.Fatalf("unexpected ModelSelector-02 identity: %+v", entry)
 	}
-	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "模型选择器" {
+	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {
 		t.Fatalf("unexpected ModelSelector-02 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
 	}
 
@@ -296,7 +296,7 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	if entry.ID != modelSelectorCodexID || entry.Index != 748 || !entry.LivePreview {
 		t.Fatalf("unexpected ModelSelector-03 identity: %+v", entry)
 	}
-	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "模型选择器" {
+	if entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "模型选择器" {
 		t.Fatalf("unexpected ModelSelector-03 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
 	}
 

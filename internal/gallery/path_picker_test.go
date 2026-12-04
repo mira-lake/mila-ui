@@ -24,7 +24,7 @@ func TestPathPickerCatalogRegistrationAndRoutes(t *testing.T) {
 		if !ok || entry.ID != f.id || entry.Index != f.index || !entry.LivePreview {
 			t.Fatalf("catalog entry %s mismatch: %+v", f.code, entry)
 		}
-		if navigationGroup(entry) != "专业组件" || entry.NavigationModule != "路径选择器" {
+		if navigationGroup(entry) != "阅读与开发" || entry.NavigationModule != "路径选择器" {
 			t.Fatalf("%s navigation = %s / %s", f.code, navigationGroup(entry), entry.NavigationModule)
 		}
 		s := New()

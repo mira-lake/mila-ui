@@ -889,7 +889,7 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	modKey := browserModuleKey("AI 组件", "AI 输入框")
+	modKey := browserModuleKey("AI 对话与执行", "AI 输入框")
 	doc := s.moduleDocumentState(modKey)
 
 	// Jump to Composer-07 inside the composer module so it enters the viewport.

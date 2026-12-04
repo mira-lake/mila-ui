@@ -250,7 +250,7 @@ func TestActionMenuReclassificationKeepsOriginalLocators(t *testing.T) {
 	} {
 		t.Run(form.code, func(t *testing.T) {
 			entry, ok := LookupCatalogCode(form.code)
-			if !ok || navigationGroup(entry) != "基础控件" || entry.NavigationModule != "菜单" || sidebarLabel("zh-Hans", entry) != form.name {
+			if !ok || navigationGroup(entry) != "操作与导航" || entry.NavigationModule != "菜单" || sidebarLabel("zh-Hans", entry) != form.name {
 				t.Fatal("reusable action menu lost its name or generic menu home")
 			}
 			s := New()
@@ -278,7 +278,7 @@ func TestDesignFoundationsCurrentNameAndRoutes(t *testing.T) {
 			t.Fatalf("locator %q changed the design foundations identity", locator)
 		}
 	}
-	for _, slug := range []string{"design-foundations", "设计基础", "视觉标准/设计基础"} {
+	for _, slug := range []string{"design-foundations", "设计基础", "视觉与动效/设计基础"} {
 		s.RestoreBrowserLocation("#components/module/" + slug)
 		tt.Frame()
 		if s.BrowserLocation() != "#components/module/design-foundations" || !tt.HasText(foundationCopy("zh-Hans", "TitleSample")) || tt.HasText("Agent 阅读") || tt.HasText("Legacy-001") {

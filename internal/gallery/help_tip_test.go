@@ -24,7 +24,7 @@ func TestHelpTipCatalogRegistrationAndRoutes(t *testing.T) {
 		if !ok || entry.ID != f.id || entry.Index != f.index || !entry.LivePreview {
 			t.Fatalf("catalog entry %s mismatch: %+v", f.code, entry)
 		}
-		if navigationGroup(entry) != "基础控件" || entry.NavigationModule != "帮助气泡" {
+		if navigationGroup(entry) != "布局、浮层与设置" || entry.NavigationModule != "帮助气泡" {
 			t.Fatalf("%s navigation = %s / %s", f.code, navigationGroup(entry), entry.NavigationModule)
 		}
 		s := New()

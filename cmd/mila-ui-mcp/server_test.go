@@ -225,14 +225,14 @@ func TestSearchComponents(t *testing.T) {
 	}
 	for _, tc := range []struct{ query, group, code, pkg, topic, guide string }{
 		{"button-01", "", "Button-01", "ui/button", "button", "button"},
-		{"Text Button", "Basic Controls", "Button-01", "ui/button", "button", "button"},
-		{"文字按钮", "基础控件", "Button-01", "ui/button", "button", "button"},
-		{"Toolbar & Model Selector", "AI Components", "Composer-04", "ui/composer", "composer", "composer"},
-		{"Calendar-01", "Specialized", "Calendar-01", "ui/calendar", "calendar", "calendar"},
+		{"Text Button", "Actions & Navigation", "Button-01", "ui/button", "button", "button"},
+		{"文字按钮", "操作与导航", "Button-01", "ui/button", "button", "button"},
+		{"Toolbar & Model Selector", "AI Conversation", "Composer-04", "ui/composer", "composer", "composer"},
+		{"Calendar-01", "Selection & Date", "Calendar-01", "ui/calendar", "calendar", "calendar"},
 		{"ProjectNavigation-01", "", "ProjectNavigation-01", "ui/sidebar", "project-navigation", "project-navigation"},
 		{"#components/sidebar-icon-tree", "", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
-		{"Connected Sidebar with Leading Icons", "Basic Controls", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
-		{"带前置图标与树线的侧栏", "基础控件", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
+		{"Connected Sidebar with Leading Icons", "Actions & Navigation", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
+		{"带前置图标与树线的侧栏", "操作与导航", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
 		{"selectable rich paragraphs", "", "TextAnnotation-04", "ui/annotation", "text-annotation", "annotation"},
 		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap", "heatmap"},
 		{"thread-info", "", "ThreadInfo-01", "", "thread-info", "thread-info"},
@@ -256,9 +256,9 @@ func TestSearchComponents(t *testing.T) {
 		args string
 		want int
 	}{
-		{`{"query":"Basic Controls"}`, 15},
-		{`{"query":"Basic Controls","limit":50}`, 50},
-		{`{"query":"Button-01","group":"Specialized"}`, 0},
+		{`{"query":"Actions & Navigation"}`, 15},
+		{`{"query":"Actions & Navigation","limit":50}`, 50},
+		{`{"query":"Button-01","group":"Reading & Developer"}`, 0},
 		{`{"query":"no-such-form"}`, 0},
 	} {
 		var got []form
@@ -278,7 +278,7 @@ func TestSearchComponentsCopiedReferences(t *testing.T) {
 	}{
 		{"\x60context-02\x60", "", 5, []string{"Context-02"}},
 		{"Compare Context-02 and Button-01, Context-02.", "", 5, []string{"Context-02", "Button-01"}},
-		{"看Context-02、Button-01", "基础控件", 5, []string{"Button-01"}},
+		{"看Context-02、Button-01", "操作与导航", 5, []string{"Button-01"}},
 		{"See Context-02 and Button-01", "", 1, []string{"Context-02"}},
 		{"[Context](https://gallery.example.test/?font=system#components/Context-02?q=Button-01)", "", 5, []string{"Context-02"}},
 		{"https://commit.preview.example.test/#components/button", "", 5, []string{"Button-01"}},
@@ -319,9 +319,9 @@ func TestSearchComponentDiscoveryAliases(t *testing.T) {
 		{"code autocomplete", "", "CodeEditor-08"},
 		{"代码补全", "", "CodeEditor-08"},
 		{"tag autocomplete", "", "TagInput-02"},
-		{"autocomplete", "专业组件", "CodeEditor-08"},
-		{"autocomplete", "AI Components", "Composer-02"},
-		{"combobox", "Specialized", ""},
+		{"autocomplete", "阅读与开发", "CodeEditor-08"},
+		{"autocomplete", "AI Conversation", "Composer-02"},
+		{"combobox", "Reading & Developer", ""},
 		{"combobox impossible-word", "", ""},
 	} {
 		t.Run(tc.query+"/"+tc.group, func(t *testing.T) {

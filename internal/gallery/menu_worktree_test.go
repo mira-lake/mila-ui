@@ -15,7 +15,7 @@ import (
 
 func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 	entry, ok := LookupCatalogCode("WorktreeMenu-01")
-	if !ok || entry.Index != 797 || entry.Legacy || entry.NavigationGroup != "工作台与场景" || entry.NavigationModule != "会话动作菜单" {
+	if !ok || entry.Index != 797 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话动作菜单" {
 		t.Fatalf("WorktreeMenu-01 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()

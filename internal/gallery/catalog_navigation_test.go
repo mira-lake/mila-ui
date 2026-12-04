@@ -10,7 +10,13 @@ import (
 )
 
 func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
-	if !slices.Equal(browserGroups, []string{"视觉标准", "基础控件", "专业组件", "工作台与场景", "AI 组件", "待整理"}) {
+	want := []string{
+		"视觉与动效", "操作与导航", "输入与编辑", "选择与日期", "内容与集合", "反馈与状态", "布局、浮层与设置",
+		"数据可视化", "阅读与开发",
+		"AI 对话与执行", "AI 协同与编排", "AI 观测与装配",
+		"待整理",
+	}
+	if !slices.Equal(browserGroups, want) {
 		t.Fatal("navigation order differs from the adopted taxonomy")
 	}
 	seen := map[string]bool{}
@@ -26,26 +32,26 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 		t.Fatal("navigation lost an existing example")
 	}
 	foundation, ok := LookupCatalogCode("DesignFoundation-01")
-	if !ok || foundation.Index != 0 || foundation.ID != "foundation" || foundation.Legacy || navigationGroup(foundation) != "视觉标准" || foundation.NavigationModule != "设计基础" {
-		t.Fatal("design foundations lost its current identity or visual-standards home")
+	if !ok || foundation.Index != 0 || foundation.ID != "foundation" || foundation.Legacy || navigationGroup(foundation) != "视觉与动效" || foundation.NavigationModule != "设计基础" {
+		t.Fatal("design foundations lost its current identity or foundations-and-motion home")
 	}
-	entries := browserModuleEntries(browserModuleKey("基础控件", "侧边栏"))
+	entries := browserModuleEntries(browserModuleKey("操作与导航", "侧边栏"))
 	var ids []string
 	for _, entry := range entries {
 		ids = append(ids, entry.ID)
 	}
-	if want := []string{"sidebar-navigation", "sidebar-icons", "navigation-nested", "navigation-accordion", "navigation-decorated", "navigation-scroll", "sidebar-collapsible", "sidebar-arrowless", "sidebar-icon-tree"}; !slices.Equal(ids, want) {
-		t.Fatalf("sidebar module order = %v, want %v", ids, want)
+	if wantIDs := []string{"sidebar-navigation", "sidebar-icons", "navigation-nested", "navigation-accordion", "navigation-decorated", "navigation-scroll", "sidebar-collapsible", "sidebar-arrowless", "sidebar-icon-tree"}; !slices.Equal(ids, wantIDs) {
+		t.Fatalf("sidebar module order = %v, want %v", ids, wantIDs)
 	}
 	if navigationGroup(CatalogEntry{NavigationGroup: "unknown"}) != pendingGroup {
 		t.Fatal("unmapped work disappeared instead of entering the holding group")
 	}
-	if navigationGroup(CatalogEntry{NavigationGroup: "基础控件", NavigationModule: "unknown"}) != pendingGroup {
+	if navigationGroup(CatalogEntry{NavigationGroup: "操作与导航", NavigationModule: "unknown"}) != pendingGroup {
 		t.Fatal("unmapped module was presented as classified")
 	}
 	ordered := []CatalogEntry{
-		{ID: "navigation", Index: 0, NavigationGroup: "基础控件", NavigationModule: "侧边栏"},
-		{ID: "buttons", Index: 99, NavigationGroup: "基础控件", NavigationModule: "按钮"},
+		{ID: "navigation", Index: 0, NavigationGroup: "操作与导航", NavigationModule: "侧边栏"},
+		{ID: "buttons", Index: 99, NavigationGroup: "操作与导航", NavigationModule: "按钮"},
 		{ID: "retained", Index: 1, Legacy: true},
 	}
 	sortNavigationEntries(ordered)
@@ -54,8 +60,8 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	}
 	s := New()
 	defer s.Close()
-	s.RestoreBrowserLocation("#components/button?group=" + url.QueryEscape("基础控件"))
-	if s.Page != 86 || s.Category != "基础控件" || len(browserMatches("", s.Category)) == 0 {
+	s.RestoreBrowserLocation("#components/button?group=" + url.QueryEscape("操作与导航"))
+	if s.Page != 86 || s.Category != "操作与导航" || len(browserMatches("", s.Category)) == 0 {
 		t.Fatal("retained group deep link no longer resolves")
 	}
 }
@@ -80,7 +86,16 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 				tt.ClickAt(row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2)
 			}
 			// Collapse the revealed group before comparing the top-level order.
-			clickGroupArrow("基础控件")
+			clickGroupArrow("操作与导航")
+			for _, part := range catalogPartitions {
+				label := navigationText("zh-Hans", part.name)
+				if !tt.HasText(label) {
+					t.Fatalf("missing sidebar partition heading %q", label)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleTreeItem, label); ok {
+					t.Fatalf("partition heading %q should not be a tree item", label)
+				}
+			}
 			lastY := float32(-1)
 			for _, group := range browserGroups {
 				label := navigationText("zh-Hans", group)
@@ -96,7 +111,7 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 				}
 				lastY = heading.Bounds.Y
 			}
-			clickGroupArrow("视觉标准")
+			clickGroupArrow("视觉与动效")
 			modRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "设计基础"))
 			if !ok {
 				t.Fatal("missing design foundation module row")
@@ -104,7 +119,7 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
 			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(0)))
 			if s.Page != 0 || s.Browser.NavigationOpen {
-				t.Fatal("design foundation example cannot be opened from visual standards")
+				t.Fatal("design foundation example cannot be opened from foundations-and-motion")
 			}
 		})
 	}
@@ -114,19 +129,20 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 	for _, item := range []struct {
 		code, group, module, moduleSlug string
 	}{
-		{"ProjectNavigation-01", "AI 组件", "项目与会话导航", "projects-sessions"},
-		{"Working-02", "AI 组件", "工作状态", "working-state"},
-		{"AIInlineEdit-01", "AI 组件", "AI 行内编辑", "ai-inline-edit"},
-		{"ShellLayout-01", "工作台与场景", "默认工作台布局", "workbench-layout"},
-		{"ThreadInfo-01", "工作台与场景", "会话信息面板", "session-info-panel"},
-		{"SessionMenu-01", "工作台与场景", "会话动作菜单", "session-action-menu"},
-		{"AppearanceCards-01", "工作台与场景", "外观设置", "appearance-settings"},
-		{"SettingSwitch-01", "工作台与场景", "设置开关", "setting-switch"},
-		{"Keybindings-01", "工作台与场景", "快捷键设置", "keybindings-settings"},
-		{"ReversibleAction-01", "工作台与场景", "可撤销操作", "reversible-actions"},
-		{"HoverCard-01", "基础控件", "悬浮卡片", "hover-card"},
-		{"ActionMenu-01", "基础控件", "菜单", "menu"},
-		{"ActionMenu-02", "基础控件", "菜单", "menu"},
+		{"ProjectNavigation-01", "AI 协同与编排", "项目与会话导航", "projects-sessions"},
+		{"SessionMenu-01", "AI 协同与编排", "会话动作菜单", "session-action-menu"},
+		{"ThreadInfo-01", "AI 协同与编排", "会话信息面板", "session-info-panel"},
+		{"Working-02", "AI 对话与执行", "工作状态", "working-state"},
+		{"AIInlineEdit-01", "AI 对话与执行", "AI 行内编辑", "ai-inline-edit"},
+		{"Context-01", "AI 观测与装配", "上下文", "context"},
+		{"ShellLayout-01", "布局、浮层与设置", "默认工作台布局", "workbench-layout"},
+		{"AppearanceCards-01", "布局、浮层与设置", "外观设置", "appearance-settings"},
+		{"SettingSwitch-01", "布局、浮层与设置", "设置开关", "setting-switch"},
+		{"Keybindings-01", "布局、浮层与设置", "快捷键设置", "keybindings-settings"},
+		{"HoverCard-01", "布局、浮层与设置", "悬浮卡片", "hover-card"},
+		{"ReversibleAction-01", "操作与导航", "可撤销操作", "reversible-actions"},
+		{"ActionMenu-01", "操作与导航", "菜单", "menu"},
+		{"ActionMenu-02", "操作与导航", "菜单", "menu"},
 	} {
 		t.Run(item.code, func(t *testing.T) {
 			entry, ok := LookupCatalogCode(item.code)

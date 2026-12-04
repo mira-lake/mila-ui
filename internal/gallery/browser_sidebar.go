@@ -215,7 +215,7 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 				s.browserGroupOpen(group)
 			}
 		}
-		nodes := make([]sidebar.SidebarNode, 0, 1+len(browserGroups))
+		nodes := make([]sidebar.SidebarNode, 0, 1+len(catalogPartitions)+len(browserGroups))
 		nodes = append(nodes, sidebar.SidebarNode{ID: "catalog-overview", Label: galleryText(locale, "shellAll"), Icon: icons.LayoutGrid()})
 		var pinnedEntry CatalogEntry
 		var pinnedGroup, pinnedModKey, pinnedModName string
@@ -237,11 +237,22 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 		if pinnedGroup != "" && !slices.Contains(groups, pinnedGroup) {
 			groups = append(slices.Clone(groups), pinnedGroup)
 		}
+		lastPartition := ""
 		for _, group := range groups {
 			entries, subsections := projection.groupSubsections(group)
 			pinHere := pinnedGroup != "" && group == pinnedGroup
 			if len(entries) == 0 && !pinHere {
 				continue
+			}
+			if !hasQuery {
+				if part, ok := catalogPartitionForGroup(group); ok && part.id != lastPartition {
+					lastPartition = part.id
+					nodes = append(nodes, sidebar.SidebarNode{
+						ID:      part.id,
+						Label:   navigationText(locale, part.name),
+						Heading: true,
+					})
+				}
 			}
 			var groupOpen *bool
 			if hasQuery {

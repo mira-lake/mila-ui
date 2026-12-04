@@ -40,7 +40,7 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 				tt.Type("中文 draft")
 				d := inputExampleState(&s.InputFamily.Examples, "plain")
 				doc := s.documentState()
-				open := s.browserModuleOpen("基础控件", "输入框")
+				open := s.browserModuleOpen("输入与编辑", "输入框")
 				*open = false
 				route := s.BrowserLocation()
 				tt.SetLocale("en")

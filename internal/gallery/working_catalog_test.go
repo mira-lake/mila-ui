@@ -13,7 +13,7 @@ import (
 
 func TestWorkingTeachingOrderAndLocators(t *testing.T) {
 	prepareCatalogNavigation()
-	all := catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")]
+	all := catalogSearch.byModule[browserModuleKey("AI 对话与执行", "工作状态")]
 	if len(all) != 12 || all[0].Code != "Working-01" || all[0].ID != workingStateID {
 		t.Fatalf("working module did not start with Working-01: len=%d first=%v", len(all), all)
 	}
@@ -137,7 +137,7 @@ func TestWorkingOrderedNativeSamples(t *testing.T) {
 			s.RestoreBrowserLocation("#components/module/working-state")
 			tt := ui.NewTester(s.View, width, 1200)
 			got := []string{}
-			for _, e := range catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态")] {
+			for _, e := range catalogSearch.byModule[browserModuleKey("AI 对话与执行", "工作状态")] {
 				got = append(got, e.Code)
 			}
 			if len(got) != 12 || got[0] != "Working-01" || !slices.IsSorted(got) {

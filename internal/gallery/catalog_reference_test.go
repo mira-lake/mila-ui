@@ -18,7 +18,7 @@ func TestCatalogSearchCopiedReferences(t *testing.T) {
 		{"说明Context-02的入口", "", []string{"Context-02"}},
 		{"See“Context-02”here", "", []string{"Context-02"}},
 		{"Refs: Context-02, `Button-01` and Context-02.", "", []string{"Context-02", "Button-01"}},
-		{"Refs: Context-02, Button-01", "基础控件", []string{"Button-01"}},
+		{"Refs: Context-02, Button-01", "操作与导航", []string{"Button-01"}},
 		{"https://ui.withmila.dev/?font=system#components/Context-02?q=Button-01", "", []string{"Context-02"}},
 		{"[Button-01](https://commit.preview.example.test/#components/Context-02?group=AI+Components)", "", []string{"Context-02"}},
 		{"#components/86?x=Context-02", "", []string{"Button-01"}},

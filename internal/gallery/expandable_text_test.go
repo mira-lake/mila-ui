@@ -339,7 +339,7 @@ func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 	if tt.HasText(galleryText("en", "etContract")) {
 		t.Fatal("minimal detail page should not render removed contract prose")
 	}
-	module := s.moduleSections("基础控件/长文本折叠")
+	module := s.moduleSections("内容与集合/长文本折叠")
 	if len(module) != 3 {
 		t.Fatal("module lost density variants")
 	}

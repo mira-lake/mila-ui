@@ -105,7 +105,7 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			origin := "#components/Context-02?group=" + url.QueryEscape("AI 组件") + "&q=Context-02"
+			origin := "#components/Context-02?group=" + url.QueryEscape("AI 观测与装配") + "&q=Context-02"
 			s.RestoreBrowserLocation(origin)
 			tt := ui.NewTesterWith(s.View, tc.width, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)

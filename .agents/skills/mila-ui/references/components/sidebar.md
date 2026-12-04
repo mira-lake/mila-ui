@@ -33,6 +33,7 @@ Grouped navigation lists and expandable tree sidebars with caller-owned nodes, s
 - Disclosure precedence: `Fixed: true` forces a branch open; non-nil `Open` reads and mutates `*Open`; otherwise `Expanded` persists the fold. Selecting a child never forces a collapsed parent open.
 - Set `Selectable: true` on a branch to allow both navigation and disclosure; enable `SeparateBranchDisclosure: true` when activating a selectable branch should always re-emit `OnSelect` while only chevrons/arrow keys toggle disclosure.
 - `SidebarNode.OnActivate` turns a leaf into a local command row (e.g. "Show more") that never changes `SelectedID` and never activates on `SelectOnFocus`.
+- Set `SidebarNode.Heading: true` on a leaf node to render a non-interactive visual partition label above sibling groups without entering tree keyboard navigation or selection.
 - Set `RevealSelected: true` (and increment `RevealEpoch` when re-revealing the same `SelectedID`) to scroll only the sidebar's own scroller without moving ancestor scroll containers.
 
 ## Related & Next Hop

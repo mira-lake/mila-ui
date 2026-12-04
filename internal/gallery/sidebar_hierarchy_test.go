@@ -18,7 +18,7 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
-			for _, name := range []string{navigationText("zh-Hans", "基础控件"), navigationText("zh-Hans", "按钮"), sidebarName("zh-Hans", catalogEntry(87))} {
+			for _, name := range []string{navigationText("zh-Hans", "操作与导航"), navigationText("zh-Hans", "按钮"), sidebarName("zh-Hans", catalogEntry(87))} {
 				if _, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok {
 					t.Fatalf("missing navigation level %q", name)
 				}
@@ -30,11 +30,11 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			}
 			// Clicking the trailing chevron folds and unfolds in place without navigating.
 			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
-			if s.BrowserLocation() != before || *s.browserModuleOpen("基础控件", "按钮") {
-				t.Fatalf("module chevron navigated or failed to fold: loc=%s open=%v", s.BrowserLocation(), *s.browserModuleOpen("基础控件", "按钮"))
+			if s.BrowserLocation() != before || *s.browserModuleOpen("操作与导航", "按钮") {
+				t.Fatalf("module chevron navigated or failed to fold: loc=%s open=%v", s.BrowserLocation(), *s.browserModuleOpen("操作与导航", "按钮"))
 			}
 			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
-			if s.BrowserLocation() != before || !*s.browserModuleOpen("基础控件", "按钮") {
+			if s.BrowserLocation() != before || !*s.browserModuleOpen("操作与导航", "按钮") {
 				t.Fatal("module chevron failed to unfold")
 			}
 
@@ -63,16 +63,16 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
-			*s.browserModuleOpen("基础控件", "按钮") = false
+			*s.browserModuleOpen("操作与导航", "按钮") = false
 			s.Query = "图文按钮"
 			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(87))); !ok || *s.browserModuleOpen("基础控件", "按钮") {
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(87))); !ok || *s.browserModuleOpen("操作与导航", "按钮") {
 				t.Fatal("search hid a match or overwrote saved disclosure")
 			}
 			s.Query = ""
 			s.browserNavigate(86, "~")
 			tt.Frame()
-			if !*s.browserModuleOpen("基础控件", "按钮") {
+			if !*s.browserModuleOpen("操作与导航", "按钮") {
 				t.Fatal("route change did not reveal selected module")
 			}
 		})

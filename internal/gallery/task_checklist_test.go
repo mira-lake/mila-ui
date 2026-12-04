@@ -30,7 +30,7 @@ func clickChecklistSetting(t *testing.T, tt *ui.Tester, s *State, label string) 
 
 func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 	entry, ok := LookupCatalogID("task-checklist")
-	if !ok || entry.Legacy || entry.NavigationGroup != "基础控件" || entry.NavigationModule != "任务清单" || entry.sections == nil {
+	if !ok || entry.Legacy || entry.NavigationGroup != "内容与集合" || entry.NavigationModule != "任务清单" || entry.sections == nil {
 		t.Fatal("task checklist is not discoverable as a scenario composition")
 	}
 	for _, width := range []int{390, 1440} {

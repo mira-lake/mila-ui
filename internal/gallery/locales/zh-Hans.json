@@ -2355,9 +2355,6 @@
   "@navFiles": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
-  "@navFoundation": {
-    "description": "Navigation display label; canonical route/group value remains unchanged."
-  },
   "@navHoverCard": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
@@ -2427,9 +2424,6 @@
   "@navSlider": {
     "description": "Foundation navigation module for horizontal sliders."
   },
-  "@navSpecialized": {
-    "description": "Navigation display label; canonical route/group value remains unchanged."
-  },
   "@navSteppers": {
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
   },
@@ -2461,9 +2455,6 @@
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
   "@navWorkbench": {
-    "description": "Navigation display label; canonical route/group value remains unchanged."
-  },
-  "@navWorkbenchScenarios": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
   "@navWorkbenchShell": {
@@ -8169,7 +8160,6 @@
   "morphIconSizeLabel": "图标尺寸",
   "morphIconToggleAll": "全部切换",
   "morphIconUsage": "双态几何变形图标",
-  "navAIComponents": "AI 组件",
   "navActionCluster": "液态动作簇",
   "navActivityIndicator": "活动指示器",
   "navAppearanceCards": "外观设置",
@@ -8265,8 +8255,19 @@
   "navFileDropzone": "文件投放区",
   "navFiles": "文件与 Git",
   "navFloatingPanel": "浮动面板",
-  "navFoundation": "基础控件",
   "navGauge": "环形仪表",
+  "navGroupAIAgentsSessions": "AI 协同与编排",
+  "navGroupAIConversation": "AI 对话与执行",
+  "navGroupAIOpsSetup": "AI 观测与装配",
+  "navGroupActionsNavigation": "操作与导航",
+  "navGroupContentCollections": "内容与集合",
+  "navGroupDataVisualization": "数据可视化",
+  "navGroupFeedbackStatus": "反馈与状态",
+  "navGroupFoundationsMotion": "视觉与动效",
+  "navGroupInputEditing": "输入与编辑",
+  "navGroupLayoutOverlaysSettings": "布局、浮层与设置",
+  "navGroupReadingDeveloper": "阅读与开发",
+  "navGroupSelectionDate": "选择与日期",
   "navHoverCard": "悬浮卡片",
   "navIconPicker": "图标选择器",
   "navImageViewer": "图片查看器",
@@ -8304,6 +8305,9 @@
   "navPages": "完整页面",
   "navPagination": "分页",
   "navPanelReveal": "面板滑出揭示",
+  "navPartAIWorkbench": "AI 工作台",
+  "navPartCoreUI": "基础界面",
+  "navPartEngineering": "专业与工程",
   "navPending": "待整理",
   "navPieChart": "饼环图",
   "navRadioCards": "单选卡片",
@@ -8326,7 +8330,6 @@
   "navSkeleton": "骨架屏",
   "navSlider": "滑块",
   "navSparkline": "迷你趋势图",
-  "navSpecialized": "专业组件",
   "navSpoiler": "遮盖文本",
   "navStateDefinitions": "状态定义",
   "navStatusBar": "服务状态条",
@@ -8348,10 +8351,8 @@
   "navTypography": "排版",
   "navUsage": "上下文与用量",
   "navUsageMeter": "用量条",
-  "navVisualStandards": "视觉标准",
   "navWorkbench": "工作台",
   "navWorkbenchLayout": "默认工作台布局",
-  "navWorkbenchScenarios": "工作台与场景",
   "navWorkbenchShell": "工作台外壳",
   "navWorkingBar": "工作状态条",
   "navigation_activity_heatmap": "活动热力图",

@@ -47,9 +47,9 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 		if i == 17 {
 			code = "MarkdownReader-14"
 		}
-		group, module := "专业组件", "Markdown 阅读器"
+		group, module := "阅读与开发", "Markdown 阅读器"
 		if i >= 12 && i <= 15 {
-			group, module = "AI 组件", "流式回复"
+			group, module = "AI 对话与执行", "流式回复"
 		}
 		e, ok := LookupCatalogCode(code)
 		if !ok || e.ID != id || e.NavigationGroup != group || e.NavigationModule != module {

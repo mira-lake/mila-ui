@@ -4,30 +4,27 @@ The component browser presents all **534 active component forms** across **88 pu
 
 ## Default Entrance & Navigation Hierarchy
 
-Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), organized by the three-level hierarchy defined by `internal/gallery/catalog_organization.go`:
+Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), organized by the three-level hierarchy defined by `internal/gallery/catalog_organization.go` under three non-collapsible visual sidebar partitions (**基础界面 / Core UI**, **专业与工程 / Data & Engineering**, **AI 工作台 / AI Workbench**):
 
-1. **Level 1 · Family Group** (`视觉标准` / Visual Standards, `基础控件` / Basic Controls, `专业组件` / Specialized, `工作台与场景` / Workbench & Scenarios, `AI 组件` / AI Components): Clicking the group row opens its catalog directory and toggles the list of modules. Its trailing chevron toggles the same list in place.
-2. **Level 2 · Component Module** (for example `按钮` / Buttons, `选择器` / Select, `迷你趋势图` / Sparkline): Clicking the module row opens the all-variants module page (`#components/module/<slug>`); clicking its trailing chevron folds or unfolds its forms in place.
+1. **Level 1 · Functional Group** (12 groups, capped at 15 modules per group):
+   - **基础界面 / Core UI**: `视觉与动效` / Foundations & Motion, `操作与导航` / Actions & Navigation, `输入与编辑` / Input & Editing, `选择与日期` / Selection & Date, `内容与集合` / Content & Collections, `反馈与状态` / Feedback & Status, `布局、浮层与设置` / Layout, Overlays & Settings.
+   - **专业与工程 / Data & Engineering**: `数据可视化` / Data Visualization, `阅读与开发` / Reading & Developer.
+   - **AI 工作台 / AI Workbench**: `AI 对话与执行` / AI Conversation, `AI 协同与编排` / AI Agents & Sessions, `AI 观测与装配` / AI Ops & Setup.
+   Clicking a group row opens its catalog directory and toggles the list of modules. Its trailing chevron toggles the same list in place.
+2. **Level 2 · Component Module** (for example `按钮` / Button, `选择器` / Select, `迷你趋势图` / Sparkline): Clicking the module row opens the all-variants module page (`#components/module/<slug>`); clicking its trailing chevron folds or unfolds its forms in place.
 3. **Level 3 · Discoverable Form** (for example `Button-01` .. `Button-19`, `CodeInput-01`, `NumberInput-01`): Opens the dedicated component detail page with live interactive preview, state controls, contextual table of contents, and copyable Go snippet importing `github.com/mira-lake/mila-ui/ui/<pkg>`.
 
 ## Domain and product placement
 
-Workbench & Scenarios groups application compositions by purpose.
+Modules are grouped by primary object and user intent without catch-all buckets:
 
-| Module | Slug | Forms |
-| --- | --- | --- |
-| 默认工作台布局 / Workbench Layout | `workbench-layout` | `ShellLayout-01` |
-| 会话动作菜单 / Session Action Menu | `session-action-menu` | `SessionMenu-01`, `WorktreeMenu-01` |
-| 会话信息面板 / Session Info Panel | `session-info-panel` | `ThreadInfo-01` |
-| 外观设置 / Appearance Settings | `appearance-settings` | `AppearanceCards-01` |
-| 设置开关 / Setting Switch | `setting-switch` | `SettingSwitch-01` through `SettingSwitch-03` |
-| 快捷键设置 / Keyboard Shortcut Settings | `keybindings-settings` | `Keybindings-01` |
-| 可撤销操作 / Reversible Actions | `reversible-actions` | `ReversibleAction-01` |
+- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01` (`workbench-layout`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and generic settings modules (`Settings-01..03`, `AppearanceCards-01`, `SettingSwitch-01..03`, `Keybindings-01`).
+- **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelSelector`, `SpeechBubble`, `MarkdownStream`, `MessageNavigation`, `AIInlineEdit`, `ToolCall`, `TodoList`, `Working`, `TurnChanges`).
+- **AI Agents & Sessions** (`AI 协同与编排`) unifies multi-session and collaboration controls (`ProjectNavigation`, `SessionStatus`, `SessionMenu-01`/`WorktreeMenu-01`, `ThreadInfo-01`, `TaskCard`, `TaskMonitor`).
+- **AI Ops & Setup** (`AI 观测与装配`) gathers context windows, quota pools, and machine views (`Context`, `QuotaPool`, `MachineView`).
+- **Actions & Navigation** (`操作与导航`) holds buttons, menus, navigation rails, command palette, search results, and `ReversibleAction-01`.
 
-Basic Controls includes Hover Card (`hover-card`), reusable row and hold
-actions in Menu, checkbox groups, and generic task checklists. AI Components
-contains the send button, conversation controls, working state and context
-forms. The complete sequence is in [Catalog order](catalog-order.md).
+The complete sequence is in [Catalog order](catalog-order.md).
 
 Navigation headings use the current language. Cards and detail headings keep
 the canonical English identities available. Sidebar badges count positions

@@ -12,10 +12,10 @@ import (
 func TestReorderableListRoutesIdentitiesAndIndependentOwners(t *testing.T) {
 	e1, ok1 := LookupCatalogCode("ReorderableList-01")
 	e2, ok2 := LookupCatalogCode("ReorderableList-02")
-	if !ok1 || e1.ID != "reorderable-list-priority" || e1.Index != 600 || e1.NavigationGroup != "基础控件" || e1.NavigationModule != "拖拽排序列表" {
+	if !ok1 || e1.ID != "reorderable-list-priority" || e1.Index != 600 || e1.NavigationGroup != "内容与集合" || e1.NavigationModule != "拖拽排序列表" {
 		t.Fatalf("unexpected ReorderableList-01 registration: %+v (ok=%t)", e1, ok1)
 	}
-	if !ok2 || e2.ID != "reorderable-list-actions" || e2.Index != 601 || e2.NavigationGroup != "基础控件" || e2.NavigationModule != "拖拽排序列表" {
+	if !ok2 || e2.ID != "reorderable-list-actions" || e2.Index != 601 || e2.NavigationGroup != "内容与集合" || e2.NavigationModule != "拖拽排序列表" {
 		t.Fatalf("unexpected ReorderableList-02 registration: %+v (ok=%t)", e2, ok2)
 	}
 	if e1.NavigationModule == "信息列表" || e2.NavigationModule == "信息列表" {

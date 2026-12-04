@@ -80,7 +80,7 @@ func TestCatalogDirectModuleLookupAndLocalizedSearch(t *testing.T) {
 			}
 		}
 	}
-	for _, query := range []string{"工作台与场景", "Workbench & Scenarios", "AI 组件", "Lists & Timelines", "列表与时间线", "ActionMenu-01"} {
+	for _, query := range []string{"布局、浮层与设置", "Layout, Overlays & Settings", "AI 对话与执行", "AI 协同与编排", "AI 工作台", "Lists & Timelines", "列表与时间线", "ActionMenu-01"} {
 		if len(browserMatches(query, "")) == 0 {
 			t.Errorf("current label %q is not searchable", query)
 		}
@@ -104,6 +104,91 @@ func TestCatalogModulePositions(t *testing.T) {
 			if entry.NavigationOrder != position+1 || sidebarBadge(entry) != fmtModulePosition(position+1) {
 				t.Fatalf("nonconsecutive display positions in %s", module.name)
 			}
+		}
+	}
+}
+
+func TestCatalogTaxonomyGuardrails(t *testing.T) {
+	wantGroups := []string{
+		"视觉与动效", "操作与导航", "输入与编辑", "选择与日期", "内容与集合", "反馈与状态", "布局、浮层与设置",
+		"数据可视化", "阅读与开发",
+		"AI 对话与执行", "AI 协同与编排", "AI 观测与装配",
+	}
+	if !slices.Equal(browserGroups[:len(browserGroups)-1], wantGroups) {
+		t.Fatalf("browserGroups = %v, want %v", browserGroups, wantGroups)
+	}
+	wantPartitions := map[string][]string{
+		"基础界面":   {"视觉与动效", "操作与导航", "输入与编辑", "选择与日期", "内容与集合", "反馈与状态", "布局、浮层与设置"},
+		"专业与工程":  {"数据可视化", "阅读与开发"},
+		"AI 工作台": {"AI 对话与执行", "AI 协同与编排", "AI 观测与装配"},
+	}
+	var flattenedPartitionGroups []string
+	seenPartGroups := make(map[string]string, len(wantGroups))
+	for _, p := range catalogPartitions {
+		if !slices.Equal(p.groups, wantPartitions[p.name]) {
+			t.Errorf("partition %q groups = %v, want %v", p.name, p.groups, wantPartitions[p.name])
+		}
+		for _, g := range p.groups {
+			if prev, dup := seenPartGroups[g]; dup {
+				t.Errorf("group %q duplicated across partitions %q and %q", g, prev, p.name)
+			}
+			seenPartGroups[g] = p.name
+			flattenedPartitionGroups = append(flattenedPartitionGroups, g)
+		}
+	}
+	if !slices.Equal(flattenedPartitionGroups, browserGroups[:len(browserGroups)-1]) {
+		t.Fatalf("catalogPartitions order %v != browserGroups %v", flattenedPartitionGroups, browserGroups[:len(browserGroups)-1])
+	}
+	allowed := make(map[string]bool, len(wantGroups))
+	for _, g := range wantGroups {
+		allowed[g] = true
+		if part, ok := catalogPartitionForGroup(g); !ok || part.name != seenPartGroups[g] {
+			t.Errorf("group %q partition lookup = %q (ok=%v), want %q", g, part.name, ok, seenPartGroups[g])
+		}
+	}
+	// Legacy category alias "AI组件" must span all three groups of the AI Workbench partition.
+	aiAliasMatches := SearchCatalog("", "AI组件")
+	aiCodes := make(map[string]bool, len(aiAliasMatches))
+	for _, e := range aiAliasMatches {
+		aiCodes[e.Code] = true
+	}
+	for _, wantCode := range []string{"Composer-01", "SessionStatus-01", "QuotaPool-01"} {
+		if !aiCodes[wantCode] {
+			t.Errorf("legacy filter alias AI组件 missed representative form %s", wantCode)
+		}
+	}
+	for _, retired := range []string{"工作台与场景", "杂项", "Other", "Miscellaneous"} {
+		if allowed[retired] {
+			t.Errorf("retired or catch-all group %q must not appear", retired)
+		}
+	}
+	seenSlugs := make(map[string]bool, len(catalogModules))
+	counts := make(map[string]int, len(wantGroups))
+	groupBySlug := make(map[string]string, len(catalogModules))
+	for _, m := range catalogModules {
+		if !allowed[m.group] {
+			t.Errorf("module %q uses unlisted group %q", m.slug, m.group)
+		}
+		if seenSlugs[m.slug] {
+			t.Errorf("duplicate module slug %q", m.slug)
+		}
+		seenSlugs[m.slug] = true
+		counts[m.group]++
+		groupBySlug[m.slug] = m.group
+	}
+	for g, count := range counts {
+		if count > 15 {
+			t.Errorf("group %q has %d modules, exceeding the 15-module ceiling", g, count)
+		}
+	}
+	for _, slug := range []string{"projects-sessions", "session-status", "session-action-menu", "session-info-panel"} {
+		if groupBySlug[slug] != "AI 协同与编排" {
+			t.Errorf("session collaboration module %q is in %q, want AI 协同与编排", slug, groupBySlug[slug])
+		}
+	}
+	for _, slug := range []string{"workbench-layout", "settings-primitives", "appearance-settings", "setting-switch", "keybindings-settings"} {
+		if groupBySlug[slug] != "布局、浮层与设置" {
+			t.Errorf("shell/settings module %q is in %q, want 布局、浮层与设置", slug, groupBySlug[slug])
 		}
 	}
 }

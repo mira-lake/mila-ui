@@ -10,10 +10,10 @@ import (
 
 func TestPixelButtonCatalogRegistration(t *testing.T) {
 	entry, ok := LookupCatalogPage(741)
-	if !ok || entry.Code != "Button-18" || entry.NavigationGroup != "基础控件" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
+	if !ok || entry.Code != "Button-18" || entry.NavigationGroup != "操作与导航" || entry.NavigationModule != "按钮" || entry.Topic != "button" {
 		t.Fatalf("unexpected pixel button registration: %+v found=%v", entry, ok)
 	}
-	if got := browserModuleSlug("基础控件/按钮"); got != "button" {
+	if got := browserModuleSlug("操作与导航/按钮"); got != "button" {
 		t.Fatalf("button module slug = %q", got)
 	}
 }

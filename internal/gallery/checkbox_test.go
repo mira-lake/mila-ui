@@ -15,7 +15,7 @@ func TestCheckboxCatalogIndependentExamplesAndMatchingCode(t *testing.T) {
 		if !ok || entry.Legacy {
 			t.Fatalf("missing %s", id)
 		}
-		group := "基础控件"
+		group := "选择与日期"
 
 		if navigationGroup(entry) != group {
 			t.Fatal("classification")

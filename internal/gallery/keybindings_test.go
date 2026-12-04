@@ -16,7 +16,7 @@ func TestKeybindingsCatalogAndLazyOwners(t *testing.T) {
 	if !ok {
 		t.Fatal("LookupCatalogCode(Keybindings-01) failed")
 	}
-	if entry.ID != keybindingsSettingsID || entry.Index != 605 || entry.NavigationGroup != "工作台与场景" || entry.NavigationModule != "快捷键设置" {
+	if entry.ID != keybindingsSettingsID || entry.Index != 605 || entry.NavigationGroup != "布局、浮层与设置" || entry.NavigationModule != "快捷键设置" {
 		t.Fatalf("unexpected Keybindings-01 metadata: %+v", entry)
 	}
 
@@ -40,7 +40,7 @@ func TestKeybindingsCatalogAndLazyOwners(t *testing.T) {
 	}
 
 	// Navigate to module view and verify separate owner.
-	modSlug := browserModuleSlug(browserModuleKey("工作台与场景", "快捷键设置"))
+	modSlug := browserModuleSlug(browserModuleKey("布局、浮层与设置", "快捷键设置"))
 	s.RestoreBrowserLocation("#components/module/" + modSlug)
 	tt.Frame()
 	if s.Keybindings.Module == nil || s.Keybindings.Module == s.Keybindings.Form {

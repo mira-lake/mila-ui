@@ -569,3 +569,76 @@ func TestSidebarOrdinaryTooltipOnlyForClippedTitle(t *testing.T) {
 		t.Fatalf("renaming a clipped item retained its tooltip: %+v", row)
 	}
 }
+
+func TestSidebarHeadingIsNonInteractiveAndSkippedByTree(t *testing.T) {
+	for _, guides := range []bool{false, true} {
+		name := "default"
+		if guides {
+			name = "guides"
+		}
+		t.Run(name, func(t *testing.T) {
+			openB := false
+			selected := "home"
+			selectedEvents := 0
+			var scroll ui.ScrollState
+			tt := ui.NewTester(func(c *ui.Context) {
+				sidebar.Sidebar(c, []sidebar.SidebarNode{
+					{ID: "p-core", Label: "Core UI", Heading: true},
+					{ID: "home", Label: "Overview"},
+					{ID: "p-ai", Label: "AI Workbench", Heading: true},
+					{ID: "b", Label: "Conversation", Section: true, Selectable: true, Open: &openB, Children: []sidebar.SidebarNode{{ID: "chat", Label: "Chat"}}},
+					{ID: "disabled-item", Label: "Disabled Row", Disabled: true},
+				}, sidebar.Options{
+					SelectedID:     selected,
+					TreeGuides:     guides,
+					RevealSelected: true,
+					Scroll:         &scroll,
+					OnSelect: func(id string) {
+						selected = id
+						selectedEvents++
+					},
+				}).Width(260).Height(320)
+			}, 320, 360)
+			tt.Frame()
+			if !tt.HasText("Core UI") || !tt.HasText("AI Workbench") {
+				t.Fatal("partition headings did not render")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Core UI"); ok {
+				t.Fatal("partition heading should not be a tree item")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, "AI Workbench"); ok {
+				t.Fatal("second partition heading should not be a tree item")
+			}
+			// Clicking a heading produces zero selection callbacks.
+			if rect, ok := tt.Find("AI Workbench"); !ok {
+				t.Fatal("missing AI Workbench heading bounds")
+			} else {
+				tt.ClickAt(rect.X+rect.W/2, rect.Y+rect.H/2)
+			}
+			if selected != "home" || selectedEvents != 0 {
+				t.Fatalf("clicking heading changed selection: selected=%q events=%d", selected, selectedEvents)
+			}
+
+			// Arrow-down from first destination row skips the heading and lands on the next destination row.
+			if err := tt.Click("Overview"); err != nil {
+				t.Fatalf("click Overview: %v", err)
+			}
+			tt.Frame()
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+			rowB, ok := tt.AccessByRole(ui.RoleTreeItem, "Conversation")
+			if !ok || !rowB.Focused {
+				t.Fatalf("Down arrow did not skip heading to Conversation: row=%+v ok=%v", rowB, ok)
+			}
+
+			// Setting SelectedID to a heading ID does not mark it selected or scroll.
+			selected = "p-ai"
+			prevEvents := selectedEvents
+			prevScroll := scroll.Y
+			tt.Frame()
+			if selectedEvents != prevEvents || scroll.Y != prevScroll {
+				t.Fatalf("selecting heading ID caused events=%d->%d scroll=%g->%g", prevEvents, selectedEvents, prevScroll, scroll.Y)
+			}
+		})
+	}
+}

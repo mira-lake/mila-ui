@@ -47,7 +47,24 @@ type demoSize struct {
 
 const pendingGroup = "待整理"
 
-var browserGroups = []string{"视觉标准", "基础控件", "专业组件", "工作台与场景", "AI 组件", pendingGroup}
+// browserGroups remains a composite literal so static AST readers can evaluate
+// it without executing package init; TestCatalogTaxonomyGuardrails enforces exact
+// ordered parity with catalogPartitions.
+var browserGroups = []string{
+	"视觉与动效",
+	"操作与导航",
+	"输入与编辑",
+	"选择与日期",
+	"内容与集合",
+	"反馈与状态",
+	"布局、浮层与设置",
+	"数据可视化",
+	"阅读与开发",
+	"AI 对话与执行",
+	"AI 协同与编排",
+	"AI 观测与装配",
+	pendingGroup,
+}
 
 var navigationModules = organizedNavigationModules()
 
@@ -265,7 +282,7 @@ var catalogSearch struct {
 }
 
 var searchCategoryAliases = map[string]string{
-	"AI组件": "AI 组件",
+	"AI组件": "AI 工作台",
 	"基础":   "基础与动作",
 	"交互":   "输入与选择",
 	"布局":   "布局与容器",
@@ -354,8 +371,15 @@ var catalogFullText = sync.OnceValue(func() []catalogSearchFields {
 			f.module += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule))
 			f.description += " " + strings.ToLower(catalogText(language, e, "purpose"))
 		}
-		if navigationGroup(e) == "AI 组件" {
-			f.module += " ai组件"
+		group := navigationGroup(e)
+		if part, ok := catalogPartitionForGroup(group); ok {
+			f.module += " " + strings.ToLower(part.name+" "+navigationEnglishNames[part.name])
+			for _, language := range galleryCatalog.Languages() {
+				f.module += " " + strings.ToLower(navigationLocalizedText(language, part.name))
+			}
+			if part.id == "partition-ai" {
+				f.module += " ai组件 ai 组件"
+			}
 		}
 		f.locators = strings.Fields(f.identity)
 		fields[i] = f
@@ -446,6 +470,13 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 	words := strings.Fields(query)
 	aliasPhrase := strings.Join(words, " ")
 	navigationFilter := slices.Contains(browserGroups, category)
+	var partitionGroups []string
+	for _, p := range catalogPartitions {
+		if category == p.name {
+			partitionGroups = p.groups
+			break
+		}
+	}
 	entries := catalogSearch.numeric
 	if navigation || len(words) > 0 {
 		entries = catalogSearch.navigation
@@ -461,6 +492,9 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 		fullText = catalogFullText()
 	}
 	inCategory := func(e CatalogEntry) bool {
+		if len(partitionGroups) > 0 {
+			return slices.Contains(partitionGroups, navigationGroup(e))
+		}
 		if navigationFilter {
 			return navigationGroup(e) == category
 		}

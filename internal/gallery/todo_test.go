@@ -11,7 +11,7 @@ import (
 
 func TestAITodoGalleryExternalPopupAndMatchingUsage(t *testing.T) {
 	entry, ok := LookupCatalogCode("TodoList-01")
-	if !ok || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 任务清单" || entry.ID != "ai-todo-popover" {
+	if !ok || entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "AI 任务清单" || entry.ID != "ai-todo-popover" {
 		t.Fatal("AI Todo is not independently discoverable")
 	}
 	s := New()

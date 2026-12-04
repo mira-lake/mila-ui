@@ -75,9 +75,9 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 	for index, id := range sidebarFormIDs {
 		entry, ok := LookupCatalogID(id)
 		code := fmt.Sprintf("Sidebar-%02d", index+1)
-		wantModule, wantGroup := "侧边栏", "基础控件"
+		wantModule, wantGroup := "侧边栏", "操作与导航"
 		if index == projectNavigationFormIndex {
-			code, wantModule, wantGroup = "ProjectNavigation-01", "项目与会话导航", "AI 组件"
+			code, wantModule, wantGroup = "ProjectNavigation-01", "项目与会话导航", "AI 协同与编排"
 		}
 		if !ok || entry.Index != sidebarFormIndices[index] || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule || entry.NavigationGroup != wantGroup {
 			t.Fatalf("identity %s: %+v", id, entry)

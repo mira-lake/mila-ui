@@ -16,7 +16,7 @@ import (
 
 func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	entry, ok := LookupCatalogCode("ProjectNavigation-04")
-	if !ok || entry.Index != 796 || entry.Legacy || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "项目与会话导航" {
+	if !ok || entry.Index != 796 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
 		t.Fatalf("ProjectNavigation-04 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()

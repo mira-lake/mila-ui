@@ -35,6 +35,9 @@ type SidebarNode struct {
 	IconColor                ui.Color
 	IconBadge, TrailingBadge *badge.Options
 	Section, Fixed           bool
+	// Heading renders a non-interactive visual partition label above sibling
+	// groups without entering tree keyboard navigation or selection.
+	Heading bool
 	// Selectable allows a branch node to also act as a navigable destination
 	// via OnSelect. Its chevron and tree arrow keys control disclosure.
 	Selectable       bool
@@ -125,6 +128,9 @@ func sidebarNodeOpen(n *SidebarNode) *bool {
 }
 
 func (n *SidebarNode) isDestination() bool {
+	if n.Heading {
+		return false
+	}
 	if n.Children != nil {
 		return n.Selectable
 	}
@@ -252,9 +258,35 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 				var build func([]SidebarNode, int, float32, bool, int, bool)
 				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, parentGuide int, mayContainSelection bool) {
 					siblingHasLeafIcon := !o.TreeGuides && sidebarHasLeafIcon(siblings)
+					afterHeading := false
 
 					for i := range siblings {
 						n := &siblings[i]
+						if n.Heading {
+							above := rowCount > 0
+							rowCount++
+							afterHeading = true
+							c.Key(n.ID)
+							heading := ui.Column(c).FillWidth().MinWidth(0).Shrink(0)
+							if above {
+								heading.Margin(12, 0, 2, 0)
+							} else {
+								heading.Margin(4, 0, 2, 0)
+							}
+							heading.Children(func() {
+								if above {
+									ui.Box(c).FillWidth().Height(1).Margin(0, 12, 8, 12).Background(tok.Border.Hairline).AccessHidden(true)
+								}
+								ui.Text(c, n.Label).
+									FontSize(tok.Typography.Caption).
+									FontWeight(600).
+									TextColor(tok.Text.Tertiary).
+									Padding(2, 12, 2, 12).
+									SingleLine().
+									Ellipsis("…")
+							})
+							continue
+						}
 						branch := n.Children != nil
 						command := !branch && n.OnActivate != nil
 						collapsible := branch && !n.Fixed
@@ -318,10 +350,15 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 						}
 
 						if topSection && above {
-							row.Margin(12, 0, 2, 0)
+							if afterHeading {
+								row.Margin(2, 0, 2, 0)
+							} else {
+								row.Margin(12, 0, 2, 0)
+							}
 						} else if branch && n.Section && above && !o.TreeGuides {
 							row.Margin(8, 0, 0, 0)
 						}
+						afterHeading = false
 						if n.Fixed {
 							row.Background(ui.Transparent)
 							rowFill = ui.Transparent

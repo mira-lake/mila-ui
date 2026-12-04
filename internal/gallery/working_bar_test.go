@@ -173,7 +173,7 @@ func TestWorkingCompletedRecordAndIndicatorNavigation(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	for _, id := range []string{"particle-orb", "particle-ring"} {
 		e := catalogEntry(workingIndex(id) + 215)
-		if e.ID != id || e.NavigationGroup != "专业组件" || e.NavigationModule != "活动指示器" {
+		if e.ID != id || e.NavigationGroup != "反馈与状态" || e.NavigationModule != "活动指示器" {
 			t.Fatal("standalone figure remained in working-bar navigation")
 		}
 		s.RestoreBrowserLocation("#components/" + id)

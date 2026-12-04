@@ -18,7 +18,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 	codes := []string{"Descriptions-01", "Descriptions-02", "Descriptions-03", "Descriptions-05", "Descriptions-06", "Descriptions-07"}
 	for i, id := range descriptionsIDs {
 		e, ok := LookupCatalogCode(codes[i])
-		if !ok || e.ID != id || navigationGroup(e) != "基础控件" {
+		if !ok || e.ID != id || navigationGroup(e) != "内容与集合" {
 			t.Fatal("missing discoverable descriptions form")
 		}
 		for _, language := range galleryCatalog.Languages() {

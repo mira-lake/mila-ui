@@ -16,7 +16,7 @@ import (
 
 func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 	entry, ok := LookupCatalogCode("ProjectNavigation-02")
-	if !ok || entry.Index != 794 || entry.Legacy || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "项目与会话导航" {
+	if !ok || entry.Index != 794 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
 		t.Fatalf("ProjectNavigation-02 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
@@ -84,7 +84,7 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 
 func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	entry, ok := LookupCatalogCode("ProjectNavigation-03")
-	if !ok || entry.Index != 795 || entry.Legacy || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "项目与会话导航" {
+	if !ok || entry.Index != 795 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "项目与会话导航" {
 		t.Fatalf("ProjectNavigation-03 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()

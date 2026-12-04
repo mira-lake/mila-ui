@@ -50,7 +50,7 @@ func TestCodeEditorGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 		id := codeEditorIDs[index]
 		code := fmt.Sprintf("CodeEditor-%02d", position+1)
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.NavigationModule != "代码编辑器" || entry.NavigationGroup != "专业组件" {
+		if !ok || entry.ID != id || entry.NavigationModule != "代码编辑器" || entry.NavigationGroup != "阅读与开发" {
 			t.Fatalf("invalid code editor registration: %+v", entry)
 		}
 		for _, width := range []int{390, 1440} {

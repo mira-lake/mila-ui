@@ -21,7 +21,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	if !s.Browser.NavigationOpen {
 		t.Fatal("navigation did not open")
 	}
-	mustClick(t, tt, navigationText("zh-Hans", "按钮"))
+	mustClick(t, tt, navigationText("zh-Hans", "输入框"))
 	if s.Browser.NavigationOpen || s.Mode != "module" {
 		t.Fatal("navigation did not select and dismiss")
 	}

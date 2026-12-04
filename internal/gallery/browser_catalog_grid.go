@@ -48,7 +48,7 @@ func (s *State) browserCatalogToolbar(c *ui.Context, available float32) {
 					}
 				}
 				c.Key("browser-category")
-				ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Width(160).OnChange(func() {
+				ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Width(196).OnChange(func() {
 					for i, option := range options {
 						if label == option {
 							group := identities[i]
