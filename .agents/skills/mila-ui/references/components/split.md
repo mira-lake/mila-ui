@@ -11,7 +11,7 @@ Responsive two-pane split container (`SplitLayout`) and multi-region workbench s
 - Use `split.SplitLayout` for a local main/side split that supports collapsing to `split.SplitMain` or `split.SplitSide` without discarding pane state.
 - Use `split.ShellLayout` (or `split.WorkbenchLayout`) for full multi-region workspace shells combining navigation rail, resizable navigation/tool panes, center canvas, floating cards, and top-right tool switchers.
 - Use native `ui.Split`, `ui.SplitVertical`, or `ui.SplitPercent` directly for simple two-pane horizontal, vertical, or proportional dividers without collapse modes.
-- Do not use `ShellLayoutSlots.Cards` as a fourth resizable column or unbounded stack; it floats over `Conversation` without changing its bounds.
+- `ShellLayoutSlots.Cards` floats over `Conversation` without changing its bounds. Width is capped at 224 DIP and 90% of the conversation width, and the layer is capped at 80% of its height.
 
 ## Entry Points & Forms
 

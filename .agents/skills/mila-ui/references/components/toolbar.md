@@ -22,9 +22,9 @@ Single-row adaptive command bar (`toolbar.Toolbar`) with one keyboard Tab stop, 
 
 ## State, Identity & Host Ownership
 
-- Key `toolbar.Toolbar` with `c.Key(...)` and give every `toolbar.Item` and `toolbar.Group` a nonempty unique `ID` so overflow actions and dynamic edits dispatch by ID rather than slice index.
+- Key `toolbar.Toolbar` with `c.Key(...)` and use stable unique item and group IDs for dynamic edits. Anonymous inline items use their source slot and label for identity. Set `Item.ID` to receive `Options.OnAction`; anonymous commands can use `Item.OnClick`.
 - Retain one `*toolbar.State` (`MoreOpen`) per toolbar and window (passing `nil` is allowed when external `MoreOpen` inspection or programmatic dismissal is unnecessary); caller owns all `Item.Checked` (`*bool`) pointers.
-- Call `State.Close()` to dismiss an open overflow menu or active inline submenu programmatically.
+- Call `State.Close()` to dismiss only the overflow `More` menu.
 - The host owns command execution (`Item.OnClick`, `Options.OnAction`), persistent preferences, and badge counts.
 
 ## Key Contracts & Pitfalls
@@ -34,9 +34,10 @@ Single-row adaptive command bar (`toolbar.Toolbar`) with one keyboard Tab stop, 
 - `OverflowSummaryDot` (default) places a single highest-severity semantic dot on `More` when hidden enabled items carry visible badges without summing counts; use `OverflowSummaryNone` or `Options.MoreBadge` to customize.
 - Pressing `Escape` closes a cascading submenu first, then closes `More` and returns focus to the trigger; if narrowing moves a focused inline item into `More`, focus recovers automatically to `More` or the nearest surviving enabled item.
 
-## SDK Differences
+## Layout & Sizing
 
-- With `Options.Width <= 0`, enhanced SDK builds observe committed toolbar width after parent-only layout changes; official MyGo v0.10.0 builds require passing a positive `Options.Width` DIP budget when a parent panel resizes independently of the window.
+- `Options.Width <= 0` uses `FillWidth()`. In a horizontal `ui.Row` with siblings, wrap the toolbar in a `.Grow(1).MinWidth(0)` slot or pass a positive `Options.Width` budget in DIP. The official SDK needs that budget for parent-only resizes.
+- `Options.Chrome` adds a padded frame. With a positive width, `toolbar.AlignStart` wraps the frame to its contents within the budget, and `toolbar.AlignEnd` keeps the full width.
 
 ## Related & Next Hop
 

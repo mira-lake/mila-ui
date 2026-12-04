@@ -37,6 +37,7 @@ type Options struct {
 
 // List composes compact rows in a native MyGo List with stable original keys.
 // Supply a retained State for each instance and a stable c.Key before mounting.
+// List panics if state is nil.
 // The default height fits the visible rows; set Height on the returned column
 // for a bounded scrolling viewport. All slots finish within the current build.
 func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {

@@ -37,7 +37,8 @@ type contextCapacityPopoverKey struct{ state *ContextCapacityState }
 // invokes OnCompact; reopening the popover while running displays the active
 // compacting state and target pulse. Buffer optionally shows reserved capacity
 // in the track and expanded budget rows without adding it to observed Used.
-// Placement and Appearance forward directly to surface.PopoverWith.
+// Placement is passed to surface.PopoverWith. The popover inherits the current
+// appearance scope.
 type ContextCapacityOptions struct {
 	Read            func(ContextRead)
 	Compaction      ContextCompaction

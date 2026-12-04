@@ -73,7 +73,8 @@ type ToolGroupOptions struct {
 // ToolGroup presents a parent heading and chronological child rows.
 // A new stage opens as rows arrive and folds once when the next prose starts.
 // A manually reopened group, an active reader or an outstanding request keeps
-// its place when that boundary is crossed.
+// its place when that boundary is crossed. If state is nil, ToolGroup returns
+// the zero ui.Element.
 func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	if state == nil {
 		return ui.Element{}

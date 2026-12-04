@@ -40,7 +40,7 @@ const (
 	// DefaultSize is the standard 36-DIP pool indicator diameter sized for a
 	// 52-DIP workbench navigation rail.
 	DefaultSize float32 = 36
-	// DefaultRailWidth matches ShellLayout A1's 52-DIP navigation rail width.
+	// DefaultRailWidth matches the 52-DIP navigation rail width of ShellLayout.
 	DefaultRailWidth float32 = 52
 	// DefaultWarnAt is the default remaining percentage threshold (25%) at or
 	// below which a pool or ring switches to amber warning tone.
@@ -75,9 +75,8 @@ type Window struct {
 }
 
 // Group groups related quota windows inside the detail card, such as a primary
-// subscription pool alongside a secondary model bucket (for example, an
-// Opus/Codex secondary bucket). When only one untitled group exists, no group
-// heading row is rendered. Provide unique, stable IDs when reordering groups;
+// subscription pool alongside a secondary model bucket. When only one untitled
+// group exists, its heading is omitted. Provide unique, stable IDs when reordering groups;
 // empty or duplicate IDs degrade safely to distinct internal keys.
 type Group struct {
 	ID       string

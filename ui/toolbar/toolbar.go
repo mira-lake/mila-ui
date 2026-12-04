@@ -117,10 +117,13 @@ type Options struct {
 	OverflowSummary OverflowSummary
 	Size            button.Size
 	Align           Align
-	Chrome          bool
+	Chrome          bool // Chrome adds a padded frame around the toolbar.
 	Disabled        bool
 	ReduceMotion    bool
-	// Width overrides container measurement with an explicit DIP budget when > 0.
+	// Width sets the overflow budget in DIP when positive. With Chrome,
+	// AlignStart wraps the frame within that budget and AlignEnd keeps its full width.
+	// A nonpositive Width uses FillWidth. In a horizontal ui.Row with siblings,
+	// wrap the toolbar in a Grow(1).MinWidth(0) slot or pass a positive Width.
 	Width         float32
 	MenuWidth     float32
 	MenuMaxHeight float32

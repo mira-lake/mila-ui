@@ -18,12 +18,12 @@ Unified AI model, provider, reasoning effort, execution speed, and permission po
 - Import `github.com/mira-lake/mila-ui/ui/composer` and `github.com/mira-lake/mila-ui/ui/slider`.
 - Primary calls: `composer.ExecutionPicker(c, &state, o)`, `composer.ExecutionPanel(c, &state, o, width)`, `composer.CodexLevelRenderer(c, ctx)`.
 - Sliders & options: `slider.BasicReasoningSlider`, `slider.ReasoningSlider`, `slider.BasicReasoningSliderOptions`, `slider.ReasoningSliderOptions`, `slider.ReasoningLevel`, `slider.ReasoningSpeedStandard`, `slider.ReasoningSpeedFast`, `slider.ReasoningSpeedUltrafast`; config `composer.ExecutionOptions`, `composer.ExecutionState`.
-- Forms: `ModelSelector-01..ModelSelector-03` (toolbar execution picker capsule, inline `ExecutionPanel` surface, Codex reasoning effort and speed slider variants).
+- Forms: `ModelSelector-01..ModelSelector-03` (session model selector, basic reasoning bar, Codex ultra reasoning bar).
 
 ## State, Identity & Host Ownership
 
 - Key every `composer.ExecutionPicker` and `composer.ExecutionPanel` call with `c.Key(...)` and retain one `composer.ExecutionState` per picker instance and window (`Open`, `Query`, `ActiveProvider`).
-- Call `composer.ExecutionState.Close()` when discarding a host view or picker owner to close the popover and clear transient query/highlight state.
+- `composer.ExecutionPicker` and `composer.ExecutionPanel` panic with a nil `*composer.ExecutionState`. Call `composer.ExecutionState.Close()` when discarding a host view or picker owner to close the popover and clear transient query/highlight state.
 - Host owns provider/model catalogs (`ExecutionOptions.Providers`, `ExecutionOptions.Models`), favorites (`OnToggleFavorite`), active selection (`ProviderID`, `ModelID`, `Effort`, `Speed`, `Fast`, `PermissionID`), and backend execution policies.
 
 ## Key Contracts & Pitfalls

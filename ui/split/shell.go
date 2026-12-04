@@ -26,7 +26,7 @@ type ShellLayoutSlots struct {
 	NavigationRail func() // A1: fixed navigation rail.
 	Navigation     func() // A2: resizable project/session navigation.
 	Conversation   func() // B1: the conversation surface.
-	Cards          func() // B2: floating cards over B1, never a fourth split pane.
+	Cards          func() // Cards float over Conversation, capped at 224 DIP and 90% of its width, and 80% of its height.
 	Tool           func() // C1: resizable business surface.
 	ToolSwitch     func() // C2: top-right controls, visible even when C1 is closed.
 }

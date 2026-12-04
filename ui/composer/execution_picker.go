@@ -25,7 +25,7 @@ type execPopoverKey uint64
 // paired with an upward unified control panel combining provider filtering,
 // searchable model selection, the pluggable level slot (defaulting to the
 // 24-DIP reasoning effort slider + independent Fast switch), and single-click
-// permission selection. Key the picker before calling.
+// permission selection. Key the picker before calling. Panics if state is nil.
 func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) ui.Element {
 	if state == nil {
 		panic("mila: ExecutionPicker requires a non-nil *ExecutionState")

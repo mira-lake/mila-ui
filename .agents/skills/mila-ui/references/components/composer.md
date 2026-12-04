@@ -27,7 +27,7 @@ Native AI message composer shell with multiline editing, four-symbol trigger com
 - Key every `composer.Composer`, `composer.ExecutionPicker`, and `composer.GoalPopover` call with `c.Key(...)`.
 - Retain one `*composer.State` per composer instance and window; never share a state across views or allocate it inside a render closure.
 - Call `State.Close` when retiring a composer instance to cancel background attachment preparation, release internal thumbnails/viewer resources, and clear draft/checkout stashes. Caller-owned external `dropzone.State` / `imageviewer.State` must still be closed by the caller.
-- Call `ExecutionState.Close` when retiring an `ExecutionPicker` or `ExecutionPanel` to reset popover open state, search query, and highlights.
+- `composer.ExecutionPicker` and `composer.ExecutionPanel` panic with a nil `*composer.ExecutionState`. Call `ExecutionState.Close` when retiring an `ExecutionPicker` or `ExecutionPanel` to reset popover open state, search query, and highlights.
 - Call `GoalState.Close` when retiring a `GoalPopover` to dismiss its control popover.
 - The host owns completion candidate loading, message delivery (`OnSubmit`), streaming cancellation (`OnStop`), upload networking, draft persistence, voice capture, and external context snapshots.
 

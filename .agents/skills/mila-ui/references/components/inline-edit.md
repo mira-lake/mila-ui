@@ -18,7 +18,7 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 - Import `github.com/mira-lake/mila-ui/ui/inlineedit`.
 - Primary call: `inlineedit.View(c, &state, o)` with `inlineedit.State`, `inlineedit.Options`, `inlineedit.Preset`, `inlineedit.Labels`, `inlineedit.Selection`, `inlineedit.Request`, and `inlineedit.Change`.
 - Placement & phases: `inlineedit.PlacementBelow` (default), `inlineedit.PlacementAbove`, `inlineedit.PlacementAuto`; `inlineedit.Idle`, `inlineedit.Prompt`, `inlineedit.Generating`, `inlineedit.Review`, `inlineedit.Failed`; errors `inlineedit.ErrDocumentChanged`, `inlineedit.ErrStaleRequest`.
-- Forms: `AIInlineEdit-01..AIInlineEdit-06` (selection rewrite popover, preset instruction bar, streaming preview, diff review/accept, retry/failure recovery, embedded and read-only modes).
+- Forms: `AIInlineEdit-01..AIInlineEdit-06` (selection rewrite, embedded controls, streaming preview, review/accept, failure recovery, deletion).
 
 ## State, Identity & Host Ownership
 

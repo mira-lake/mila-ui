@@ -39,14 +39,15 @@ type Options struct {
 	OnFormatChange   func(Format)
 }
 
-// ColorPicker builds a 44-DIP RoleColorWell trigger that expands flush from its
-// leading swatch into a floating spectrum, channel slider, multi-format CSS
-// editor, background-composited WCAG contrast readout, and saved-swatch strip.
+// ColorPicker builds a 44-DIP RoleColorWell trigger for a floating spectrum,
+// channel slider, multi-format CSS editor, WCAG contrast readout, and saved
+// swatches. The panel anchors below or above the trigger with a 6-DIP gap.
 // Set c.Key before calling and retain state and color on the window/object
 // model so label, value, working hue, and active draft survive appearance,
 // locale, and viewport width changes. OnChange reports interactive changes
 // to the 8-bit sRGB value after writing them to color. Passing a different
 // color pointer discards the previous binding's draft and active input.
+// Panics if state or color is nil.
 func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Element {
 	if state == nil || color == nil {
 		panic("mila: colorpicker requires non-nil state and color")

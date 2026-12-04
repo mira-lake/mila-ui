@@ -12,13 +12,13 @@ Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), org
    - **AI 工作台 / AI Workbench**: `AI 对话与执行` / AI Conversation, `AI 协同与编排` / AI Agents & Sessions, `AI 观测与装配` / AI Ops & Setup.
    Clicking a group row opens its catalog directory and toggles the list of modules. Its trailing chevron toggles the same list in place.
 2. **Level 2 · Component Module** (for example `按钮` / Button, `选择器` / Select, `迷你趋势图` / Sparkline): Clicking the module row opens the all-variants module page (`#components/module/<slug>`); clicking its trailing chevron folds or unfolds its forms in place.
-3. **Level 3 · Discoverable Form** (for example `Button-01` .. `Button-19`, `CodeInput-01`, `NumberInput-01`): Opens the dedicated component detail page with live interactive preview, state controls, contextual table of contents, and copyable Go snippet importing `github.com/mira-lake/mila-ui/ui/<pkg>`.
+3. **Level 3 · Discoverable Form** (for example `Button-01` .. `Button-19`, `CodeInput-01`, `NumberInput-01`): Opens the dedicated component detail page with live interactive preview, state controls, and a contextual table of contents. The footer includes a collapsible component guide (**Agent 阅读 / Agent Guide**). When the page provides a code example, the **Go** row has expand and copy controls. On pages without an example, the row shows only a source-file link.
 
 ## Domain and product placement
 
 Modules are grouped by primary object and user intent without catch-all buckets:
 
-- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01` (`workbench-layout`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and generic settings modules (`Settings-01..03`, `AppearanceCards-01`, `SettingSwitch-01..03`, `Keybindings-01`).
+- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01` (module slug `workbench-layout`, entry slug `shell-layout`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and generic settings modules (`Settings-01..03`, `AppearanceCards-01`, `SettingSwitch-01..03`, `Keybindings-01`).
 - **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelSelector`, `SpeechBubble`, `MarkdownStream`, `MessageNavigation`, `AIInlineEdit`, `ToolCall`, `TodoList`, `Working`, `TurnChanges`).
 - **AI Agents & Sessions** (`AI 协同与编排`) unifies multi-session and collaboration controls (`ProjectNavigation`, `SessionStatus`, `SessionMenu-01`/`WorktreeMenu-01`, `ThreadInfo-01`, `TaskCard`, `TaskMonitor`).
 - **AI Ops & Setup** (`AI 观测与装配`) gathers context windows, quota pools, and machine views (`Context`, `QuotaPool`, `MachineView`).
@@ -39,12 +39,7 @@ Filtering preserves these positions. Empty groups are hidden.
 - `#components/module/<module-slug>`: Level-2 stage showing every variant in the module. Lookup also accepts the canonical group/module path or exact module name.
 - `#components/<Code>`: Canonical component code link (for example `#components/Button-01`, `#components/ShellLayout-01`, `#components/DesignFoundation-01`).
 - `#components/<slug>` and `#components/<index>`: Entry slug and registered page index (for example `#components/button` or `#components/86`) resolved to the same canonical entry.
-
-On a detail page, **Used components** can link a specimen to another form by
-its canonical code. The link sits after settings and feedback, before copied
-usage. A destination outside the current filter opens with its catalog branch
-visible. Going back restores the original route, filters and document state.
-Module stages show the specimen by itself.
+- `#showcase/workbench` opens the full-screen workbench. Its exit action returns to the previous Gallery location, or uses browser history when opened without a return location.
 
 ## MCP usage by form
 
@@ -122,10 +117,8 @@ changing the keyed preview ancestry used for native editing state.
 Localized names lead the cards at 16 DIP, with 13 DIP purpose text. Optional
 `catalog_<slug>_summary` messages in the existing locale catalog own short
 directory-only sentences; absent keys fall back to the full localized purpose.
-Details and search retain their full purposes. No string truncation is used.
-
-Localized names lead the cards. Non-English locales retain the full canonical
-English name as secondary text, and every locale keeps selectable stable codes.
+Search retains the full purposes. Non-English locales show the canonical English
+name as secondary text, and every locale keeps selectable stable codes.
 The title and separate Open example action navigate; preview controls operate
 only themselves. The catalog heading, count and purpose filter share a wrapping
 toolbar. Search remains in the existing shell.

@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 533 forms across 88 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 534 forms across 88 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -12,9 +12,12 @@ Read the [code documentation](docs/README.md) for component guides, package boun
 
 Build a duration converter with a text field and a button. Enter `1h30m` and
 press **Convert** to see `5400 s`. Try `90 minutes` to see the parser's error,
-then edit the value and press **Convert** again. The example uses Light with
-`theme.Theme(false)`. Pass `true` for Dark, or choose Light, Dark or OLED Pure
-Black with the optional HighContrast setting in the [appearance guide](docs/components/foundation.md).
+then edit the value and press **Convert** again. The example creates a Light
+appearance once with `theme.NewAppearance` and binds it to the window each
+build with `theme.Adopt`. To style custom controls in a build, read the current
+appearance scope with `theme.TokensOf(c)`. The legacy `theme.Theme(false)`
+helper returns a native theme for `c.SetTheme`. See the
+[appearance guide](docs/components/foundation.md) for the full appearance options.
 
 ```go
 package main
@@ -33,12 +36,13 @@ import (
 
 // DurationState owns every value the view edits or reports.
 type DurationState struct {
-	Text   string
-	Result string
+	Text       string
+	Result     string
+	Appearance *theme.Appearance
 }
 
 func (s *DurationState) View(c *ui.Context) {
-	c.SetTheme(theme.Theme(false))
+	theme.Adopt(c, s.Appearance)
 	ui.Column(c).Gap(12).Padding(24).Children(func() {
 		input.Input(c.Key("duration"), &s.Text, input.Options{
 			Label:       "Duration",
@@ -62,7 +66,7 @@ func (s *DurationState) View(c *ui.Context) {
 
 func main() {
 	mygo.App.SetName("Duration Converter")
-	state := &DurationState{}
+	state := &DurationState{Appearance: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Duration Converter",
@@ -236,6 +240,7 @@ with your checkout's absolute path.
 ```
 
 - `search_components` finds Gallery forms by code, copied form link, name, group, or package. It can also find registered codes in pasted text.
+- `get_component_guide` reads the matching English Skill guide by form code, guide slug, or package.
 - `get_component_api` reads exported Go declarations and their documentation.
 - `get_component_example` takes a Gallery code such as `Button-18` and returns
   that form's default Go usage, Gallery route, and source locations. Package and
@@ -243,8 +248,7 @@ with your checkout's absolute path.
 - `list_theme_tokens` returns semantic tokens, appearances, and syntax styles.
 
 A compiled server accepts `--root /absolute/path/to/mila-ui` when launched
-outside the checkout. Regenerate the catalog with
-`python3 scripts/generate-skill-index.py` after changing the public API or Gallery.
+outside the checkout. Follow the [contributor instructions](CONTRIBUTING.md#file-placement-rules-for-new-or-refactored-components) to regenerate the Skill index, Gallery guide embeds, and MCP example snapshots.
 
 ## Running & Verifying Locally
 

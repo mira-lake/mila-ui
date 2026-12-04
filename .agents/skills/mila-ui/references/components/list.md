@@ -22,7 +22,7 @@ Compact selectable information list and timeline rail built on native `ui.List` 
 
 ## State, Identity & Host Ownership
 
-- Key `list.List` with `c.Key(...)` and retain one `list.State` per simultaneous mount and window; every `list.Item` must carry a unique, non-empty, stable `Item.ID` independent of title or sort order.
+- Key `list.List` with `c.Key(...)` and retain one `list.State` per mount and window. `list.List(c, nil, items, o)` panics. Every `list.Item` must carry a unique, non-empty, stable `Item.ID` independent of title or sort order.
 - No public `Close()` method exists on `ui/list`; unmount cleanup is automatic, and `Trailing`/`Actions` callbacks must never retain `*ui.Context` or elements.
 - Caller owns the authoritative `Options.SelectedID`, item slice, expansion boolean (`Options.Expanded`), and mutation side effects for `Options.OnSelect`, `Options.OnActivate`, and `Options.OnExpandedChange`.
 
@@ -35,7 +35,7 @@ Compact selectable information list and timeline rail built on native `ui.List` 
 
 ## Layout & Sizing
 
-- Rows default to 28 DIP height with a 14 DIP icon/marker gutter; set `Options.TrailingWidth` and `Options.ActionsWidth` explicitly when populating `Item.Trailing` or `Item.Actions`, and bound `list.List` height when scrolling is needed.
+- Rows default to 28 DIP height with a 14 DIP icon/marker gutter; `Options.TrailingWidth` defaults to 44 DIP and `Options.ActionsWidth` to 28 DIP when their slots are populated. Bound `list.List` height for scrolling.
 
 ## Related & Next Hop
 

@@ -35,8 +35,10 @@ type SidebarNode struct {
 	IconColor                ui.Color
 	IconBadge, TrailingBadge *badge.Options
 	Section, Fixed           bool
-	// Heading renders a non-interactive visual partition label above sibling
-	// groups without entering tree keyboard navigation or selection.
+	// Heading renders only a non-interactive partition label. It skips child
+	// rows, icons, badges, status, activation, and trailing slots. If rows
+	// precede it, Heading adds a 1-DIP divider. It reduces the next top-level
+	// section's top margin from 12 to 2 DIP.
 	Heading bool
 	// Selectable allows a branch node to also act as a navigable destination
 	// via OnSelect. Its chevron and tree arrow keys control disclosure.

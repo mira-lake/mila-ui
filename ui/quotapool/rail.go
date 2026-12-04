@@ -108,12 +108,13 @@ func (s *RailState) Dismiss() {
 	s.pendingRefresh = railRefresh{}
 }
 
-// Rail renders a vertical, unbounded subscription quota pool rail sized for a
-// narrow navigation bar (default 52 DIP wide). Overflowing pools scroll smoothly
-// without intrusive scrollbars, using soft gradient edge fades and hover
-// micro-nudge chevrons. Click a pool to open its anchored detail card, then
-// hover over another pool to switch immediately. [RailOptions.OpenOnHover]
-// also allows opening the first card by hovering.
+// Rail renders a vertical subscription quota pool rail (52 DIP wide by default).
+// Give it a bounded height. In a vertical ui.Column with siblings, use
+// Rail(...).Grow(1).MinHeight(0) to take the remaining height, or place it in
+// a fixed-height container. Overflowing pools scroll within that height.
+// Click a pool to open its anchored detail card, then hover over another pool
+// to switch immediately. [RailOptions.OpenOnHover] also allows opening the
+// first card by hovering.
 func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	width := o.Width

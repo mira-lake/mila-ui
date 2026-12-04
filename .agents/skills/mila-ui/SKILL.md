@@ -9,12 +9,11 @@ Import each component from `github.com/mira-lake/mila-ui/ui/<component>` (never 
 
 ## 1. Quick Setup
 
-Create one `theme.Appearance` per window, resolve `theme.Tokens` once per frame (zero heap allocations), and style containers with theme recipes rather than raw colors:
+Create one `theme.Appearance` per window with `theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})`. Retain it on the window model and bind it at the start of each build.
 
 ```go
-app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 theme.Adopt(c, app)
-tok := app.Tokens() // or theme.TokensFor(c.Theme()) inside builds
+tok := theme.TokensOf(c)
 tok.ApplyPanel(ui.Column(c).Padding(theme.SpaceGroup)).Children(func() {
     tok.Typography.Apply(ui.Text(c, "Session"), theme.TextSubheading).TextColor(tok.Text.Primary)
 })
@@ -88,10 +87,10 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 ## 3. State, identity and appearance
 
 1. **Zero-value `Options` structs**: Use keyed struct literals (`pkg.Options{...}`). Omitted fields resolve to documented defaults or disable optional behavior.
-2. **Host-owned `State` & idempotent `Close()`**: Store mutable `State` on the window/object model—never in build closures—and call `Close()` on retirement for stateful types that own timers, handles, or hooks (`composer.State`, `floatingpanel.State`, `treetable.State`, `codeeditor.FileDocument`, `taskmonitor.State`, `quotapool.RailState`, `searchresults.State`, `hovercard.Scope`, `dropzone.State`, `shortcut.RecorderState`, `imageviewer.State`, `pathpicker.State`, `status.PreferenceField[T]`, `button.UndoButtonState`); `toolbar.State.Close()` holds no timers or handles and simply resets `MoreOpen` when reusing state across mounts.
-3. **Semantic colors**: Style controls with `theme.TokensFor(c.Theme())` or `app.Tokens()` (`tok.ToneFromSeed` for custom categorical colors) so Light, Dark, OLED Black, and High Contrast work automatically.
-4. **Stable `c.Key(...)` & host pointers**: Call `c.Key(id)` before dynamic rows, inputs, sliders (`Slider`/`RangeSlider`), and overlays; bind pointers from stable window/item structs, using an object per ID when slices can reallocate or reorder during editing.
-5. **Never assume `ui/` internals or retain build Elements**: Never store `ui.Element` or `*ui.Context` across frames; keep I/O, timers, persistence, and cancellation in host handlers outside rendering.
+2. **Host-owned `State` & idempotent `Close()`**: Store mutable `State` on the window/object model—never in build closures—and call `Close()` on retirement for stateful types that own timers, handles, or hooks (`composer.State`, `floatingpanel.State`, `treetable.State`, `codeeditor.FileDocument`, `taskmonitor.State`, `quotapool.RailState`, `searchresults.State`, `hovercard.Scope`, `dropzone.State`, `shortcut.RecorderState`, `imageviewer.State`, `pathpicker.State`, `status.PreferenceField[T]`, `button.UndoButtonState`, `markdown.ImagePreview`). The reusable `card.ToolGroupState.Close()` and `toolbar.State.Close()` only dismiss their overflow menus.
+3. **Semantic colors**: Bind the window appearance with `theme.Adopt(c, app)` for each build and read the current scope with `theme.TokensOf(c)`, including child overrides from `theme.WithAppearance`. Use `tok.ToneFromSeed` for custom categorical colors.
+4. **Stable `c.Key(...)` & host pointers**: Call `c.Key(id)` before dynamic rows, inputs, sliders (`Slider`/`RangeSlider`), and overlays. It sets the key for the next control and returns the same context, so it can also be passed inline. Bind pointers from stable window/item structs, using an object per ID when slices can reallocate or reorder during editing.
+5. **Never assume `ui/` internals or retain build Elements**: Never store `ui.Element` or `*ui.Context` across frames; keep I/O, timers, persistence, and cancellation in host handlers outside rendering. Background goroutines must use `Window.Update` to apply state changes on the UI thread.
 6. **Verify live symbols**: Look up exact Go symbols and catalog codes via [references/catalog-index.md](references/catalog-index.md) or the `cmd/mila-ui-mcp` server in a matching Mila UI checkout before writing code.
 
 ## 4. Progressive References Map

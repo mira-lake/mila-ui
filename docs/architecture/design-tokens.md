@@ -14,7 +14,7 @@ Every semantic token in `ui/theme` is resolved live for three distinct visual ph
 | --- | --- | --- | --- |
 | **Moon Light** (`月之亮面`) | `theme.AppearanceLight` | `#f7f6f2` warm stone | Strictly monotonic surface stepping toward the viewer (`Inset #eeece6` ≤ `Base #eeede8` < `Subtle #f3f2ed` < `Canvas #f7f6f2` < `Raised #fcfbf9` < `Overlay #ffffff`) with subtle hairline borders and soft elevation shadows. |
 | **Moon Dark** (`月之暗面`) | `theme.AppearanceDark` | `#1e1e1c` moonlit charcoal | Strictly monotonic upward surface stepping (`Inset #191918` < `Canvas #1e1e1c` < `Subtle #232320` < `Base #272725` < `Raised #2a2a27` ≤ `Overlay #2a2a27`) with grounded dark shadows and crisp separation. |
-| **OLED Pure Black** (`OLED 纯黑`) | `theme.AppearanceBlack` | `#000000` true black | **Zero gray fills and zero shadows** on resting windows, panels, inputs, ordinary buttons, selected rows, and floating overlays (even when `PanelMaterial < 1.0`). Hierarchy relies strictly on spacing, neutral strokes (`Border.Base` / `Border.Control` / `Border.Floating`), brighter outer keyboard focus rings (`Focus.Ring`), and leading selection bars (`Selection.Mark`). |
+| **OLED Pure Black** (`OLED 纯黑`) | `theme.AppearanceBlack` | `#000000` true black | **Zero gray fills and zero shadows** on resting windows, panels, inputs, ordinary buttons, and floating overlays (with either `theme.PanelSolid` or `theme.PanelTranslucent`). Selected rows use neutral charcoal fills from `Selection.Surface` (`#202020`), `Selection.SurfaceHover` (`#2c2c2c`), and `Selection.SurfacePressed` (`#383838`). Spacing, neutral strokes, keyboard focus rings, and leading selection marks also distinguish surfaces and states. |
 
 Two orthogonal modifiers compose cleanly onto all three appearances (12 tested combinations total):
 
@@ -25,7 +25,7 @@ Two orthogonal modifiers compose cleanly onto all three appearances (12 tested c
 
 ## 2. Semantic Token Taxonomy (`ui/theme`)
 
-Component styling resolves with **zero heap allocations** through [`TokensOf`](../../ui/theme/tokens.go) when a window has an adopted `*theme.Appearance` or [`TokensFor`](../../ui/theme/tokens.go) when it has a `*ui.Theme`. To resolve standalone options, use `theme.NewAppearance(options).Tokens()`.
+Component styling resolves with **zero heap allocations** through [`TokensOf`](../../ui/theme/scope.go) when a window has an adopted `*theme.Appearance` or [`TokensFor`](../../ui/theme/tokens.go) when it has a `*ui.Theme`. To resolve standalone options, use `theme.NewAppearance(options).Tokens()`.
 
 ```go
 tok := appearance.Tokens()
@@ -107,7 +107,7 @@ Automated tests in [`tests/theme/tokens_test.go`](../../tests/theme/tokens_test.
 
 - **`TestCatalogCoversEveryTokensColorField`**: recursively reflects `theme.Tokens` (excluding `Shadow`) and fails if even one `ui.Color` field is missing from `theme.Catalog`.
 - **`TestIndependentWCAGMatrixAcrossAllAppearances`**: enforces a test-owned WCAG 2.1 matrix (independent of production `Catalog.Contrast`) across all **12 combinations** (`Light / Dark / Black × HighContrast × HighContrastDiff`) over `Canvas`, `Base`, `Inset`, `Hover`, `Pressed`, and solid fills — including all 13 `Tone` families across quiet rest/hover/pressed and solid rest/hover/pressed, `Border.Control`, `Selection.Border`, `Chart.Axis`, `Action.DangerText/DangerSurfacePressed`, and `Diff`.
-- **`TestOLEDFloatingOpaqueAndStripsStaleShadow`**: renders real pixels via MyGo Tester to prove OLED `ApplyFloating` stays exact `#000000` over bright white backdrops even with `PanelMaterial: 0.5`, strips pre-attached red shadows, and honors `ReduceTransparency` in Light/Dark.
+- **`TestOLEDFloatingOpaqueAndStripsStaleShadow`**: renders real pixels via MyGo Tester to prove OLED `ApplyFloating` stays exact `#000000` over bright white backdrops even with `PanelMaterial: theme.PanelTranslucent`, strips pre-attached red shadows, and honors `ReduceTransparency` in Light/Dark.
 - **`TestInteractiveAndFocusRingCoexistence`**: verifies in rendered pixels across all 3 appearances that Focused-only, Selected-only, Focused+Selected, Selected+Hovered, and Selected+Pressed all differ, and that changing `Focus.Offset` visibly moves the outer ring.
 - **V3.1 theme regressions** cover subtle scrim opacity, progress and floating-border contrast independently of the catalog, floating material with caller-owned border and corners, and exact custom focus-ring geometry and halo behavior.
 - **`TestTokensForZeroAlloc`**, **`TestCustomNeutralInkZeroAlloc`**, and **`TestTokensForDoesNotGuessHighContrastFromFocusRingWidth`** cover allocation-free window resolution and High Contrast provenance.
@@ -188,9 +188,9 @@ data in `ui/codeblock/syntax_themes.go` and color-space samples in
 
 ---
 
-## 8. Gallery Visual Standards Suite
+## 8. Gallery Design Foundations
 
-The Gallery's **Visual Standards → Design Foundations** (`#components/module/design-foundations`) organizes the live specification into four pages:
+The Gallery's **Foundations & Motion → Design Foundations** (`#components/module/design-foundations`) organizes the live specification into four pages:
 
 - **`DesignFoundation-01`** (*Design Foundations*): appearances & OLED contract, neutral/surface swatch copier, emphasis, interaction states, composed toolbar, interface & Markdown reading typography, and core geometry.
 - **`DesignFoundation-02`** (*Semantic Color System*): Moon Light / Moon Dark / OLED Pure Black side-by-side miniature comparison, five 10-role `Status` families & eight 10-role `Accent` families with real `Surface.Base` WCAG readouts, cached 13-group filterable live token catalog (accessible toggle buttons, High Contrast & High Contrast Diff toggles, 3-mode hexes, click-to-copy with failure receipts, and `ContrastGradeFor` + backing badges), plus the 8-series chart palette.

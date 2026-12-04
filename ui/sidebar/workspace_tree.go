@@ -256,6 +256,8 @@ func workspaceWorktreeSummary(w *WorkspaceWorktree) (running, workers int) {
 // cleanly under their project with a compact worktree badge on standalone
 // worktree sessions; setting ShowWorktrees: true renders Git projects as a
 // 3-level tree with flat sibling worktrees above compactly indented sessions.
+// Above 48 visible rows, WorkspaceTree virtualizes the viewport and applies
+// row changes immediately regardless of WorkspaceTreeOptions.AnimateChanges.
 func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	black := tok.Mode == theme.AppearanceBlack

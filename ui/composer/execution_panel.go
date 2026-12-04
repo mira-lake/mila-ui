@@ -20,7 +20,7 @@ const (
 // rail, model list, pluggable level slot, Fast toggle, and permission selector
 // inside a settings pane, drawer, or standalone preview stage without a trigger
 // popover. Pass width <= 0 to use the default desktop width (564 DIP with a
-// provider rail, 520 DIP without).
+// provider rail, 520 DIP without). Panics if state is nil.
 func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, width float32) ui.Element {
 	if state == nil {
 		panic("mila: ExecutionPanel requires a non-nil *ExecutionState")
