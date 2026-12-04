@@ -178,3 +178,68 @@ func TestHiddenPanelEscapeFromButton(t *testing.T) {
 		t.Fatalf("visible panel closed %d times, outer closed %d times", closes, outer)
 	}
 }
+
+func TestOverlayFindBarLogicalEndPlacementAndChainedRTL(t *testing.T) {
+	cases := []struct {
+		name       string
+		chainedRTL bool
+		winW       int
+	}{
+		{"LTR-wide", false, 720},
+		{"LTR-narrow", false, 280},
+		{"ChainedRTL-wide", true, 720},
+		{"ChainedRTL-narrow", true, 280},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var hostW float32
+			s := editor.State{
+				Buffer: editor.NewBuffer("needle needle\nsecond line\n"),
+				RenderFindBar: func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+					OverlayFindBar(c, bar, f, hostW)
+				},
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(0, 16).Children(func() {
+					host := editor.View(c, &s).Fill()
+					hostW = host.Bounds().W
+					if tc.chainedRTL {
+						host.Direction(ui.RightToLeft)
+					}
+				})
+			}, tc.winW, 320)
+			tt.SetLocale("en")
+			s.Run(editor.Find)
+			tt.Frame()
+			tt.Frame()
+
+			panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+			if !ok {
+				t.Fatal("missing Find toolbar")
+			}
+			hostLeft := float32(16)
+			hostRight := float32(tc.winW - 16)
+			if panel.Bounds.X < hostLeft || panel.Bounds.X+panel.Bounds.W > hostRight {
+				t.Fatalf("%s: panel escaped host [%.1f, %.1f]: %+v", tc.name, hostLeft, hostRight, panel.Bounds)
+			}
+			if tc.chainedRTL {
+				// Logical End in RTL is the left edge; panel must inset from hostLeft by >= 14 DIP.
+				leftGutter := panel.Bounds.X - hostLeft
+				if leftGutter < 12 {
+					t.Fatalf("%s: chained RTL logical-end gutter too small: %.1f (bounds=%+v)", tc.name, leftGutter, panel.Bounds)
+				}
+				if tc.winW >= 700 && panel.Bounds.X+panel.Bounds.W > hostRight-200 {
+					t.Fatalf("%s: chained RTL wide panel did not anchor to top-left: %+v", tc.name, panel.Bounds)
+				}
+			} else {
+				rightGutter := hostRight - (panel.Bounds.X + panel.Bounds.W)
+				if rightGutter < 12 {
+					t.Fatalf("%s: LTR logical-end gutter too small: %.1f (bounds=%+v)", tc.name, rightGutter, panel.Bounds)
+				}
+				if tc.winW >= 700 && panel.Bounds.X < hostLeft+200 {
+					t.Fatalf("%s: LTR wide panel did not anchor to top-right: %+v", tc.name, panel.Bounds)
+				}
+			}
+		})
+	}
+}

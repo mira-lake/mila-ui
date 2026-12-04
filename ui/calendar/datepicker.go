@@ -164,20 +164,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 				}
 			})
 			if showClear {
-				clearText := calendarText(c, "Clear")
-				c.Key("clear")
-				clearBtn := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: o.Disabled || o.ReadOnly}).
-					Size(22, 22).Radius(styleTokens.Radius.Small).Label(clearText).Tooltip(clearText).
-					Attach(ui.AnchorEnd, ui.AnchorEnd)
-				if c.Direction() == ui.RightToLeft {
-					clearBtn.Left(0).Right(-clearInset)
-				} else {
-					clearBtn.Left(-clearInset).Right(0)
-				}
-				clearBtn.Children(func() {
-					ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
-				})
-				clearBtn.OnClick(func() {
+				attachInlineClearButton(c, styleTokens.Radius.Small, clearInset, calendarText(c, "Clear"), o.Disabled || o.ReadOnly, func() {
 					s.dismiss()
 					adopt(CalendarValue{})
 				})
@@ -330,6 +317,22 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		}
 	})
 	return anchor
+}
+
+func attachInlineClearButton(c *ui.Context, radius, clearInset float32, label string, disabled bool, onClick func()) {
+	c.Key("clear")
+	clearBtn := button.StyleButton(c, ui.ButtonBase(c), button.Style{
+		Variant:  button.Quiet,
+		Size:     button.Small,
+		IconOnly: true,
+		Disabled: disabled,
+	}).Size(22, 22).Radius(radius).Label(label).Tooltip(label).
+		Attach(ui.AnchorEnd, ui.AnchorEnd).
+		End(clearInset)
+	clearBtn.Children(func() {
+		ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
+	})
+	clearBtn.OnClick(onClick)
 }
 
 const datePresetsMaxHeight float32 = 120

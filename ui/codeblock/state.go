@@ -161,7 +161,7 @@ func (s *State) resetSource(source string, prefixBytes int) int {
 			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
 			NoScrollPastEnd: true, KeepScrollbars: true, Whitespace: editor.WhitespaceNone,
 			Font: ui.Font{Size: 13}, LineHeight: 1.5,
-			RenderFindBar: codeBlockFindBar, RenderGoToLine: codechrome.ReaderGoToLine}
+			RenderFindBar: s.renderFindBar, RenderGoToLine: codechrome.ReaderGoToLine}
 	} else {
 		s.view.Buffer.Reset(source)
 	}
@@ -294,3 +294,7 @@ func (s *State) Editor() *editor.State {
 
 // ResolvedTheme returns the last resolved element theme applied to the code block chrome.
 func (s *State) ResolvedTheme() *ui.Theme { return s.appearance.local.Theme }
+
+func (s *State) renderFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	codechrome.OverlayFindBar(c, bar, f, s.hostWidth)
+}

@@ -151,7 +151,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
 			MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center)
 		if hasChip {
-			trigger.Padding(3, 2, 3, 4)
+			trigger.Padding(3, 0).PaddingStart(4).PaddingEnd(2)
 		} else {
 			trigger.Padding(0, 12).Gap(8)
 		}

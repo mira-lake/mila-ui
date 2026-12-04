@@ -176,6 +176,7 @@ func TestDecimalInputUsesExactNativeStepsAndBounds(t *testing.T) {
 			input.DecimalInput(c, &value, input.DecimalInputOptions{Label: "Price", Min: "0.00", Max: "0.30", Step: "0.10"})
 		})
 	}, 390, 200)
+	tt.SetLocale("en")
 	if err := tt.Click("Increase"); err != nil {
 		t.Fatal(err)
 	}
@@ -264,6 +265,7 @@ func TestDecimalInputContainsNativeControlsInOneField(t *testing.T) {
 				}
 			})
 		}, 390, 200)
+		tt.SetLocale("en")
 		tt.Frame()
 		if frame.H != buttonui.Medium.Height() {
 			t.Fatalf("missing enclosing input face: %+v", frame)

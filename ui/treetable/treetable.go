@@ -172,12 +172,20 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	if o.Selectable {
 		headerStart += 28 + 8
 	}
+	headerRestFill := tok.Surface.Canvas
+	headerHoverFill := theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
 	outline.List.HeaderCell = func(cell ui.Element, col int) {
 		if col == 0 {
 			cell.PaddingStart(headerStart)
 		}
-		if col == lastCol && treeColumnHasResizeGrip(&outline.List, cleanColumns, col) {
-			maskTrailingTreeHeaderDivider(c, cell, tok, grip, cleanColumns[col].Sortable)
+		if col == lastCol && tablecolumns.HasResizeGrip(&outline.List, cleanColumns, col, lastCol) {
+			tablecolumns.StyleHeaderResizeGrip(c, cell, tablecolumns.HeaderResizeGripStyle{
+				GripWidth:    grip,
+				RestFill:     headerRestFill,
+				HoverFill:    headerHoverFill,
+				MaskTrailing: true,
+				Hoverable:    cleanColumns[col].Sortable,
+			})
 		}
 	}
 	loadingLabel, loadLabel := i18n.Text(c, "treeTableLoading", nil), i18n.Text(c, "treeTableLoad", nil)
@@ -244,6 +252,10 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		}
 		s.revealChildOf = treeTableKey{}
 	}
+	guideColor := tok.Border.Hairline
+	onAccent := tok.Text.OnAccent
+	dangerText := tok.Status.Danger.Text
+	captionSize := tok.Typography.Caption
 	table := ui.OutlineTable(c, outline, cleanColumns, s.rootOrder, s.order.children, func(key treeTableKey, col int) {
 		n := key.row
 		if n == nil || n.id == "" {
@@ -252,7 +264,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		if key.notice {
 			if col == 0 {
 				body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).MarginStart(theme.SpaceInline).Gap(8).AlignItems(ui.Center)
-				treeTableGuides(c, body, n.depth+1, tok.Border.Hairline)
+				treeTableGuides(c, body, n.depth+1, guideColor)
 				body.Children(func() {
 					if o.Selectable {
 						ui.Box(c).Width(28).Shrink(0)
@@ -264,16 +276,16 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 					case TreeTableLoading:
 						tag := tagpkg.Options{Tone: tagpkg.TagProcessing, Icon: icons.LoaderCircle(), Spin: !reduced, Borderless: true}
 						if selected && !subtleCurrent {
-							tag.Color = tok.Text.OnAccent
+							tag.Color = onAccent
 							tag.Variant = tagpkg.TagOutline
 						}
 						tagpkg.Tag(c, i18n.Text(c, "treeTableLoading", nil), tag)
 					case TreeTableLoadFailed:
-						ink := tok.Status.Danger.Text
+						ink := dangerText
 						if selected && !subtleCurrent {
-							ink = tok.Text.OnAccent
+							ink = onAccent
 						}
-						ui.Text(c, n.message).MinWidth(0).Grow(1).FontSize(tok.Typography.Caption).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(n.message).MaxWidth(180)
+						ui.Text(c, n.message).MinWidth(0).Grow(1).FontSize(captionSize).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(n.message).MaxWidth(180)
 						c.Key("retry")
 						treeTableLoadButton(c, s, n, i18n.Text(c, "treeTableRetry", nil), o)
 					default:
@@ -287,7 +299,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Gap(8).Justify(cleanColumns[col].Align).AlignItems(ui.Center)
 		if col == 0 {
 			body.MarginStart(theme.SpaceInline)
-			treeTableGuides(c, body, n.depth, tok.Border.Hairline)
+			treeTableGuides(c, body, n.depth, guideColor)
 		}
 		if !nativeClick {
 			body.OnClick(func() { treeTableClick(c, outline, s, key, o) })
@@ -359,82 +371,4 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		tablepkg.EmptyState(c, table, o.EmptyMessage)
 	}
 	return table
-}
-
-type treeHeaderGripState struct {
-	pressed bool
-}
-
-func treeColumnID(col *ui.TableColumn) string {
-	if col.ID != "" {
-		return col.ID
-	}
-	return col.Title
-}
-
-func treeColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col int) bool {
-	if col < 0 || col >= len(columns) || columns[col].Fixed {
-		return false
-	}
-	c := &columns[col]
-	if c.Width > 0 {
-		return true
-	}
-	if state != nil && state.Columns.Widths != nil {
-		if w, ok := state.Columns.Widths[treeColumnID(c)]; ok && w > 0 {
-			return true
-		}
-	}
-	return col != tablecolumns.LastDisplayedColumn(state, columns)
-}
-
-func maskTrailingTreeHeaderDivider(c *ui.Context, el ui.Element, tok theme.Tokens, grip float32, hoverable bool) {
-	rtl := c.Direction() == ui.RightToLeft
-	gripState := ui.Local(el, "mila-treetable-grip-state", func() treeHeaderGripState { return treeHeaderGripState{} })
-	if !el.InView() || c.WindowHidden() || el.IsDisabled() {
-		gripState.pressed = false
-	}
-	w := el.LayoutBounds().W
-	inGrip := func(x float32) bool {
-		if !(w > 0) {
-			return false
-		}
-		if rtl {
-			return x >= 0 && x <= grip
-		}
-		return x >= w-grip && x <= w
-	}
-	el.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 && inGrip(ev.X) {
-				gripState.pressed = true
-			}
-		case ui.InputPointerUp:
-			gripState.pressed = false
-		}
-	})
-	px, _, over := el.PointerPosition()
-	if (over && inGrip(px)) || gripState.pressed {
-		return
-	}
-	fill := tok.Surface.Canvas
-	if hoverable && el.Hovered() {
-		fill = theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
-	}
-	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 2 {
-			return
-		}
-		const maskW float32 = 1.5
-		x := r.X + r.W - maskW
-		if rtl {
-			x = r.X
-		}
-		top := max(r.Y+1, r.Y+r.H/4-1)
-		bottom := min(r.Y+r.H-1, r.Y+r.H*3/4+1)
-		if bottom > top {
-			p.Fill(ui.Rect{X: x, Y: top, W: maskW, H: bottom - top}, fill, 0)
-		}
-	})
 }

@@ -40,6 +40,12 @@ type codeEditorLocal struct {
 	appearance                    codeblock.AppearanceState
 	numbersOwner                  *editor.State
 	numbersMode                   editor.LineNumbers
+	hostWidth                     float32
+	renderFindBar                 func(*ui.Context, ui.Element, *editor.FindBar)
+}
+
+func (l *codeEditorLocal) overlayFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	codechrome.OverlayFindBar(c, bar, f, l.hostWidth)
 }
 
 // CodeEditor builds one native editing view. Keep s and its Buffer outside
@@ -119,14 +125,15 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 			if o.Controls {
 				find, replace, line = codeEditorToolbar(c, s, local, o.Copy)
 			}
-			hostW := frame.Bounds().W
+			local.hostWidth = frame.Bounds().W
 			restoreFind := false
 			origFind := s.RenderFindBar
 			if origFind != nil && reflect.ValueOf(origFind).Pointer() == defaultCodeEditorFindBarPtr {
-				restoreFind = true
-				s.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-					codeEditorFindBarWithWidth(c, bar, f, hostW)
+				if local.renderFindBar == nil {
+					local.renderFindBar = local.overlayFindBar
 				}
+				restoreFind = true
+				s.RenderFindBar = local.renderFindBar
 			}
 			if o.Controls {
 				var panels codechrome.PanelParts
@@ -233,31 +240,5 @@ func codeEditorStatus(c *ui.Context, s *editor.State, local *codeEditorLocal, mo
 var defaultCodeEditorFindBarPtr = reflect.ValueOf(codeEditorFindBar).Pointer()
 
 func codeEditorFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-	codeEditorFindBarWithWidth(c, bar, f, 0)
-}
-
-func codeEditorFindBarWithWidth(c *ui.Context, bar ui.Element, f *editor.FindBar, hostW float32) {
-	codechrome.FindBar(c, bar, f)
-	if hostW <= 0 {
-		hostW, _ = c.Size()
-	}
-	t := c.Theme()
-	rightInset := float32(14)
-	if t != nil && t.ScrollbarStyle.TrackWidth > 0 {
-		rightInset = max(rightInset, t.ScrollbarStyle.TrackWidth+4)
-	}
-	const leftSafe = float32(6)
-	const maxPanelW = float32(360)
-	panelW := min(maxPanelW, max(float32(0), hostW-2-rightInset-leftSafe))
-	bar.Attach(ui.AnchorTopEnd, ui.AnchorTopEnd).
-		Margin(0).
-		Top(t.Space(1)).
-		Width(panelW).
-		MaxWidth(panelW)
-	if c.Direction() == ui.RightToLeft {
-		bar.Left(0).Right(-rightInset)
-	} else {
-		bar.Left(-rightInset).Right(0)
-	}
-	theme.TokensOf(c).Shadow.Card.Apply(bar)
+	codechrome.OverlayFindBar(c, bar, f, 0)
 }

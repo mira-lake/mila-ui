@@ -79,13 +79,12 @@ func paintFloatNotchedBorder(c *ui.Context, p *ui.Painter, r ui.Rect, edge ui.Co
 	strokeNotchedRoundedRect(p, path, r, spec.radius, theme.BorderWidthBase, edge, ui.ButtCap, gapStart, gapEnd)
 }
 
-func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, tok theme.Tokens, invalid bool, spec floatNotchSpec, path *ui.Path) {
-	gapStart, gapEnd, notched := spec.gapBounds(c, r)
-	if !notched {
-		tok.PaintFocusRing(p, r, spec.radius, invalid)
-		return
-	}
+type floatFocusStyle struct {
+	ring, halo    ui.Color
+	width, offset float32
+}
 
+func resolveFloatFocusStyle(tok theme.Tokens, invalid bool) floatFocusStyle {
 	ring, halo := tok.Focus.Ring, tok.Focus.Halo
 	if invalid {
 		ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
@@ -93,13 +92,20 @@ func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, tok the
 	if tok.Mode == theme.AppearanceBlack {
 		halo = ui.Color{}
 	}
-
 	width := tok.Focus.Width
 	if width <= 0 {
 		width = theme.BorderWidthStrong
 	}
-	offset := tok.Focus.Offset
-	expand := offset + width
+	return floatFocusStyle{
+		ring:   ring,
+		halo:   halo,
+		width:  width,
+		offset: tok.Focus.Offset,
+	}
+}
+
+func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, style floatFocusStyle, spec floatNotchSpec, path *ui.Path) {
+	expand := style.offset + style.width
 	outer := ui.Rect{
 		X: r.X - expand,
 		Y: r.Y - expand,
@@ -108,7 +114,23 @@ func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, tok the
 	}
 	ringRadius := max(float32(0), spec.radius+expand)
 
-	if halo.A > 0 {
+	gapStart, gapEnd, notched := spec.gapBounds(c, r)
+	if !notched {
+		if style.halo.A > 0 {
+			const haloWidth = float32(2)
+			haloRect := ui.Rect{
+				X: outer.X - haloWidth,
+				Y: outer.Y - haloWidth,
+				W: outer.W + 2*haloWidth,
+				H: outer.H + 2*haloWidth,
+			}
+			p.Stroke(haloRect, style.halo, ringRadius+haloWidth, haloWidth)
+		}
+		p.Stroke(outer, style.ring, ringRadius, style.width)
+		return
+	}
+
+	if style.halo.A > 0 {
 		const haloWidth = float32(2)
 		haloRect := ui.Rect{
 			X: outer.X - haloWidth,
@@ -117,11 +139,11 @@ func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, tok the
 			H: outer.H + 2*haloWidth,
 		}
 		capInset := haloWidth * 0.5
-		strokeNotchedRoundedRect(p, path, haloRect, ringRadius+haloWidth, haloWidth, halo, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
+		strokeNotchedRoundedRect(p, path, haloRect, ringRadius+haloWidth, haloWidth, style.halo, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
 	}
 
-	capInset := width * 0.5
-	strokeNotchedRoundedRect(p, path, outer, ringRadius, width, ring, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
+	capInset := style.width * 0.5
+	strokeNotchedRoundedRect(p, path, outer, ringRadius, style.width, style.ring, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
 }
 
 // strokeNotchedRoundedRect paints an inset-aligned rounded rectangle outline

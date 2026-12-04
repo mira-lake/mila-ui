@@ -64,8 +64,9 @@ func SettingsGroup(c *ui.Context, title, description string, build func()) ui.El
 		}
 		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(cardRadius).Background(tok.Surface.Base)
 		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+			border := tok.Border.Base
 			panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Stroke(r, tok.Border.Base, cardRadius, theme.BorderWidthBase)
+				p.Stroke(r, border, cardRadius, theme.BorderWidthBase)
 			})
 		}
 		panel.Children(build)

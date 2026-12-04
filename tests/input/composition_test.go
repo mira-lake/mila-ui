@@ -88,6 +88,41 @@ func newCodeCompositionTest(t *testing.T) (*compositionTest, *input.CodeInputSta
 	return f, s
 }
 
+func TestDecimalInputCompositionGuardsArrowSteps(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  ui.Key
+		want string
+	}{
+		{"up", ui.KeyUp, "1.25"},
+		{"down", ui.KeyDown, "0.75"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := "1.00"
+			f := newCompositionTest(t, "Amount", func(c *ui.Context) {
+				input.DecimalInput(c, &value, input.DecimalInputOptions{
+					Label: "Amount", Min: "0.00", Max: "5.00", Step: "0.25",
+				})
+			})
+			ed, ok := f.AccessByRole(ui.RoleTextField, "Amount")
+			if !ok {
+				t.Fatal("missing DecimalInput text field")
+			}
+			f.ClickAt(ed.Bounds.X+10, ed.Bounds.Y+10)
+			f.keyDuringPreedit(t, 0, tc.key)
+			if value != "1.00" {
+				t.Fatalf("%s during IME composition stepped value to %q, want 1.00", tc.name, value)
+			}
+			// End composition and verify ordinary arrow keys step again.
+			f.Compose("", 0)
+			f.Key(0, tc.key)
+			if value != tc.want {
+				t.Fatalf("%s after composition ended = %q, want %q", tc.name, value, tc.want)
+			}
+		})
+	}
+}
+
 func TestCodeInputCompositionBetweenBuilds(t *testing.T) {
 	for _, tc := range []struct {
 		name                string

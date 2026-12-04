@@ -98,23 +98,32 @@ func calendarCellRadii(base float32, role calendarCellRole, previewStart bool, c
 	}
 }
 
-func paintCalendarFocusRing(p *ui.Painter, tok theme.Tokens, r ui.Rect, radius float32, solid bool) {
-	if r.W <= 0 || r.H <= 0 {
-		return
-	}
+type calendarFocusRingStyle struct {
+	ring, sep ui.Color
+	width     float32
+}
+
+func resolveCalendarFocusRingStyle(tok theme.Tokens) calendarFocusRingStyle {
 	width := tok.Focus.Width
 	if width <= 0 {
 		width = theme.BorderWidthStrong
 	}
-	p.Stroke(r, tok.Focus.Ring, radius, width)
+	sep := tok.Action.OnPrimary
+	if tok.Mode != theme.AppearanceLight {
+		sep = tok.Surface.Canvas
+	}
+	return calendarFocusRingStyle{ring: tok.Focus.Ring, sep: sep, width: width}
+}
+
+func paintCalendarFocusRing(p *ui.Painter, style calendarFocusRingStyle, r ui.Rect, radius float32, solid bool) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	p.Stroke(r, style.ring, radius, style.width)
 	if solid {
-		sep := tok.Action.OnPrimary
-		if tok.Mode != theme.AppearanceLight {
-			sep = tok.Surface.Canvas
-		}
-		inner := ui.Rect{X: r.X + width, Y: r.Y + width, W: r.W - 2*width, H: r.H - 2*width}
+		inner := ui.Rect{X: r.X + style.width, Y: r.Y + style.width, W: r.W - 2*style.width, H: r.H - 2*style.width}
 		if inner.W > 0 && inner.H > 0 {
-			p.Stroke(inner, sep, max(0, radius-width), 1.5)
+			p.Stroke(inner, style.sep, max(0, radius-style.width), 1.5)
 		}
 	}
 }
@@ -226,8 +235,9 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 	}
 	if !b.IsDisabled() && b.Focused() && (b.FocusVisible() || cfg.keyNav) {
 		ringRadius := max(radii[0], radii[1], radii[2], radii[3])
+		ringStyle := resolveCalendarFocusRingStyle(tok)
 		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			paintCalendarFocusRing(p, tok, r, ringRadius, solid)
+			paintCalendarFocusRing(p, ringStyle, r, ringRadius, solid)
 		})
 	}
 	b.Children(func() {

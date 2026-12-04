@@ -461,7 +461,6 @@
   "codeEditorUnfoldAll": "展开全部",
   "codeEditorUnmodified": "未修改",
   "codePosition": "{label}第{position}位",
-  "colorPickerClose": "收起颜色选择器",
   "colorPickerContrastLabel": "对比度",
   "colorPickerContrastUnknown": "未提供不透明背景",
   "colorPickerFormatLabel": "颜色格式",

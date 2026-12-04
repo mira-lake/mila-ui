@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -247,12 +248,11 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 					ed := ui.TextInputBase(c, &st.draft).
 						Width(t.Space(20)).Shrink(1).MinWidth(0).Height(buttonpkg.Medium.Height()-8).
 						Padding(0, 6).FontSize(tok.Typography.Body).FontFeatures("tnum").
-						TextColor(ink).PlaceholderColor(tok.Text.Muted).
-						Invalid(st.fault != numberFine).Disabled(disabled).DimDisabled(false)
-					if st.nowFinite && (st.min == nil || st.minFinite) && (st.max == nil || st.maxFinite) && (st.min != nil || st.max != nil) {
-						ed.Range(st.minF, st.maxF, st.nowF)
-					}
+						Label(o.Label).TextColor(ink).PlaceholderColor(tok.Text.Muted).
+						Invalid(st.fault != numberFine).Disabled(disabled).DimDisabled(false).
+						FocusRing(false)
 					if !disabled {
+						keys := overlay.TrackPreedit(ed)
 						if ed.Changed() {
 							trimmed := strings.TrimSpace(st.draft)
 							if trimmed == "" {
@@ -269,14 +269,15 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 								}
 							}
 						}
-						if ed.Shortcut(0, ui.KeyUp) {
+						if keys.Shortcut(ed, 0, ui.KeyUp) {
 							stepBy(1)
 						}
-						if ed.Shortcut(0, ui.KeyDown) {
+						if keys.Shortcut(ed, 0, ui.KeyDown) {
 							stepBy(-1)
 						}
 						if !ed.Focused() && st.fault == numberFine && st.draft != st.canonical() {
 							st.draft = st.canonical()
+							ed.SetChanged()
 						}
 					}
 
@@ -295,10 +296,16 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 							stepBy(direction)
 						}
 					}
-					stepper("decrease", "Decrease", icons.Minus(), -1)
-					stepper("increase", "Increase", icons.Plus(), 1)
+					stepper("decrease", i18n.Text(c, "numberInputDecrease", nil), icons.Minus(), -1)
+					stepper("increase", i18n.Text(c, "numberInputIncrease", nil), icons.Plus(), 1)
+					if st.nowFinite && (st.min == nil || st.minFinite) && (st.max == nil || st.maxFinite) && (st.min != nil || st.max != nil) {
+						ed.Range(st.minF, st.maxF, st.nowF)
+					}
 					ed.Invalid(st.fault != numberFine)
 				})
+				if !disabled && field.FocusWithin() {
+					tok.ApplyFocusRing(field.ZIndex(1), st.fault != numberFine)
+				}
 				if st.fault != numberFine {
 					faultMsg = st.faultMessage(c)
 				}

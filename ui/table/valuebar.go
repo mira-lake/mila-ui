@@ -284,6 +284,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		drawnRatio = root.AnimateTo("mila-value-bar-ratio", targetRatio, valueBarUpdateAnim)
 	}
 
+	barRadius := tok.Radius.Control
 	var sample func(*ui.Painter, ui.Rect)
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if sample != nil {
@@ -321,7 +322,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 			x = r.X + r.W - barW
 		}
 		barRect := ui.Rect{X: x, Y: r.Y + valueBarInsetY, W: barW, H: barH}
-		radius := min(tok.Radius.Control, min(barW, barH)/2)
+		radius := min(barRadius, min(barW, barH)/2)
 		p.Fill(barRect, fill, radius)
 		if edge != ui.Transparent && edge != (ui.Color{}) {
 			p.Stroke(barRect, edge, radius, 1)

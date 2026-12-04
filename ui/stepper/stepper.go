@@ -1,6 +1,7 @@
 package stepper
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
@@ -66,6 +67,10 @@ func Stepper(c *ui.Context, items []StepItem, o Options) ui.Element {
 	})
 	return root
 }
+type stepperWidthState struct {
+	committedW float32
+}
+
 func buildSteps(c *ui.Context, root ui.Element, items []StepItem, o Options) {
 	var group ui.Element
 	if o.Vertical {
@@ -83,16 +88,30 @@ func buildSteps(c *ui.Context, root ui.Element, items []StepItem, o Options) {
 					minTotal += 100
 				}
 			}
-			hostW := root.Bounds().W
-			prevW := ui.Local(root, "stepper-host-width", func() float32 { return 0 })
-			if *prevW != hostW {
-				*prevW = hostW
-				c.Invalidate()
+			ws := ui.Local(root, "stepper-host-width", func() stepperWidthState { return stepperWidthState{} })
+			if b := root.Bounds(); b.W > 0 && b.H > 0 {
+				ws.committedW = b.W
 			}
-			if hostW > 0 {
-				group.Width(max(hostW, minTotal))
+			appliedW := ws.committedW
+			if appliedW > 0 {
+				group.Width(max(appliedW, minTotal))
 			} else {
 				group.WidthPercent(100).MinWidth(minTotal)
+			}
+			if !c.WindowHidden() && !root.IsDisabled() {
+				services := c.Services()
+				root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+					if r.W <= 0 || r.H <= 0 {
+						return
+					}
+					if math.Abs(float64(r.W-ws.committedW)) <= 0.5 {
+						return
+					}
+					ws.committedW = r.W
+					if appliedW <= 0 || math.Abs(float64(max(r.W, minTotal)-max(appliedW, minTotal))) > 0.5 {
+						services.Invalidate()
+					}
+				})
 			}
 		}
 	}

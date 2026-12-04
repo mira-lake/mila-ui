@@ -112,3 +112,123 @@ func TestLastDisplayedColumnMatchesNativeFixedSlotOrdering(t *testing.T) {
 		t.Fatalf("fixed last column = %d, want 2 (actions)", got)
 	}
 }
+
+func referenceLastDisplayedColumn(state *ui.ListState, columns []ui.TableColumn) int {
+	if len(columns) == 0 {
+		return -1
+	}
+	lastSlot := len(columns) - 1
+	if columns[lastSlot].Fixed {
+		return lastSlot
+	}
+	if state == nil || len(state.Columns.Order) == 0 {
+		return lastSlot
+	}
+	var named []int
+	for _, id := range state.Columns.Order {
+		j := slices.IndexFunc(columns, func(col ui.TableColumn) bool { return columnID(&col) == id })
+		if j >= 0 && !columns[j].Fixed && !slices.Contains(named, j) {
+			named = append(named, j)
+		}
+	}
+	movable := append([]int(nil), named...)
+	for j := range columns {
+		if !columns[j].Fixed && !slices.Contains(named, j) {
+			movable = append(movable, j)
+		}
+	}
+	if len(movable) == 0 {
+		return lastSlot
+	}
+	return movable[len(movable)-1]
+}
+
+func TestLastDisplayedColumnDifferentialAndZeroAllocs(t *testing.T) {
+	columnSets := [][]ui.TableColumn{
+		nil,
+		{{ID: "a", Fixed: true}},
+		{{ID: "a"}, {ID: "b"}, {ID: "c"}},
+		{{ID: "a", Fixed: true}, {ID: "b"}, {ID: "c"}},
+		{{ID: "a"}, {ID: "b", Fixed: true}, {ID: "c"}},
+		{{ID: "a"}, {ID: "b"}, {ID: "c", Fixed: true}},
+		// Duplicate column IDs (first declaration matches Order; later duplicate stays unnamed).
+		{{ID: "dup"}, {ID: "b"}, {ID: "dup"}},
+		{{ID: "dup", Fixed: true}, {ID: "b"}, {ID: "dup"}},
+		{{Title: "Same"}, {ID: "Same"}, {Title: "Other"}},
+		{{ID: "a"}, {ID: "b"}, {Title: "c"}, {ID: "d", Fixed: true}},
+	}
+	orders := [][]string{
+		nil,
+		{},
+		{"missing"},
+		{"a"},
+		{"c", "a"},
+		{"c", "b", "a"},
+		{"c", "b", "a", "c"},
+		{"b", "c", "a", "b"},
+		{"dup", "b"},
+		{"b", "dup", "missing", "dup"},
+		{"Same", "Other", "Same"},
+		{"d", "c", "b", "a", "d"},
+		{"a", "a", "missing", "b"},
+	}
+
+	for ci, cols := range columnSets {
+		if got, want := LastDisplayedColumn(nil, cols), referenceLastDisplayedColumn(nil, cols); got != want {
+			t.Fatalf("set %d nil state: got %d, want %d", ci, got, want)
+		}
+		for oi, order := range orders {
+			var st ui.ListState
+			st.Columns.Order = order
+			if got, want := LastDisplayedColumn(&st, cols), referenceLastDisplayedColumn(&st, cols); got != want {
+				t.Fatalf("set %d order %d (%v): got %d, want %d", ci, oi, order, got, want)
+			}
+		}
+	}
+
+	// Verify 0 heap allocations on reordered table columns.
+	cols := []ui.TableColumn{
+		{ID: "sel", Title: "Select", Fixed: true},
+		{ID: "name", Title: "Name"},
+		{ID: "role", Title: "Role"},
+		{ID: "status", Title: "Status"},
+		{ID: "owner", Title: "Owner"},
+	}
+	var st ui.ListState
+	st.Columns.Order = []string{"status", "missing", "role", "status", "owner", "name", "sel"}
+	allocs := testing.AllocsPerRun(100, func() {
+		if got := LastDisplayedColumn(&st, cols); got != 1 {
+			t.Fatalf("got %d, want 1", got)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("LastDisplayedColumn allocated %.1f times/op, want 0", allocs)
+	}
+}
+
+func TestHasResizeGripMatchesNativeRules(t *testing.T) {
+	cols := []ui.TableColumn{
+		{ID: "fixed", Fixed: true, Width: 60},
+		{ID: "flex1"},
+		{ID: "sized", Width: 120},
+		{ID: "flexLast"},
+	}
+	var st ui.ListState
+	last := LastDisplayedColumn(&st, cols)
+	if HasResizeGrip(&st, cols, -1, last) || HasResizeGrip(&st, cols, 4, last) {
+		t.Fatal("out-of-range column reported resize grip")
+	}
+	if HasResizeGrip(&st, cols, 0, last) {
+		t.Fatal("fixed column reported resize grip")
+	}
+	if !HasResizeGrip(&st, cols, 1, last) || !HasResizeGrip(&st, cols, 2, last) {
+		t.Fatal("interior flex and fixed-width columns should report resize grip")
+	}
+	if HasResizeGrip(&st, cols, 3, last) {
+		t.Fatal("last displayed flex column without saved width should not report resize grip")
+	}
+	st.Columns.Widths = map[string]float32{"flexLast": 150}
+	if !HasResizeGrip(&st, cols, 3, last) {
+		t.Fatal("last displayed flex column with saved width should report resize grip")
+	}
+}

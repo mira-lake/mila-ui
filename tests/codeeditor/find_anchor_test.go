@@ -87,3 +87,38 @@ func TestCodeEditorFindReplaceRTLAndNarrowHostStayInsideWithEndGutter(t *testing
 		})
 	}
 }
+
+func TestCodeEditorChainedRTLFlipsFindBarToLogicalEnd(t *testing.T) {
+	source := strings.Repeat("let count = 1;\n", 14)
+	state := editor.State{Buffer: editor.NewBuffer(source)}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(0, 16).Children(func() {
+			codeeditor.CodeEditor(c, &state, codeeditor.Options{
+				Title:    "editor.ts",
+				Controls: true,
+				Height:   360,
+			}).Direction(ui.RightToLeft)
+		})
+	}, 720, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Find in code"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+	if !ok {
+		t.Fatal("missing Find toolbar")
+	}
+	hostLeft := float32(16)
+	hostRight := float32(720 - 16)
+	if panel.Bounds.X < hostLeft || panel.Bounds.X+panel.Bounds.W > hostRight {
+		t.Fatalf("chained RTL Find panel escaped host: %+v", panel.Bounds)
+	}
+	if leftGutter := panel.Bounds.X - hostLeft; leftGutter < 12 {
+		t.Fatalf("chained RTL Find panel missing logical-end gutter: %.1f (bounds=%+v)", leftGutter, panel.Bounds)
+	}
+	if panel.Bounds.X+panel.Bounds.W > hostRight-200 {
+		t.Fatalf("chained RTL Find panel stayed on right instead of flipping to logical end: %+v", panel.Bounds)
+	}
+}

@@ -19,6 +19,7 @@ import (
 
 type tableFitState struct {
 	source        string
+	doc           *parser.Document
 	cols          []int
 	committedW    float32
 	appliedMaxCol float32
@@ -150,8 +151,17 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		}
 		defer func() { s.Native.Block = original }()
 	}
-	s.syncTableColumns(source)
-	customMaxCol := o.Theme != nil && o.Theme.TableMaxColumn > 0
+	customMaxCol := s.key.hasCustom && s.key.custom.TableMaxColumn > 0
+	if bounds := root.Bounds(); bounds.W > 0 && bounds.H > 0 {
+		s.tableFit.committedW = bounds.W
+	}
+	if customMaxCol {
+		s.tableFit.source = ""
+		s.tableFit.doc = nil
+		s.tableFit.cols = s.tableFit.cols[:0]
+	} else {
+		s.syncTableColumns(source)
+	}
 	s.effectiveTheme = *s.theme
 	var gutterW float32
 	if o.FocusRail {
@@ -161,10 +171,6 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		gutterW += s.scrollbarGutter()
 	}
 	if !customMaxCol && len(s.tableFit.cols) > 0 {
-		bounds := root.Bounds()
-		if bounds.W > 0 && bounds.H > 0 {
-			s.tableFit.committedW = bounds.W
-		}
 		availW := s.tableFit.committedW
 		if availW <= 0 && active {
 			availW, _ = c.Size()
@@ -205,6 +211,10 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 				services.Invalidate()
 			})
 		}
+	} else {
+		s.tableFit.appliedMaxCol = 0
+		s.tableFit.retriedWidth = 0
+		s.tableFit.retriedSource = ""
 	}
 	s.Native.Theme = &s.effectiveTheme
 	s.copyCode = o.CopyCode
@@ -296,13 +306,23 @@ func (s *State) syncTableColumns(source string) {
 	s.tableFit.source = source
 	s.tableFit.cols = s.tableFit.cols[:0]
 	if !strings.Contains(source, "|") {
+		s.tableFit.doc = nil
 		return
 	}
-	doc := parser.Parse(source)
+	if s.tableFit.doc == nil {
+		s.tableFit.doc = parser.New(parser.Default)
+	}
+	s.tableFit.doc.Set(source)
+	doc := s.tableFit.doc
 	for i := 0; i < doc.Len(); i++ {
 		b := doc.Block(i)
-		if b.Kind == parser.Table && len(b.Align) > 0 && !slices.Contains(s.tableFit.cols, len(b.Align)) {
-			s.tableFit.cols = append(s.tableFit.cols, len(b.Align))
+		if b.Kind == parser.Table {
+			if n := len(b.Align); n > 0 && !slices.Contains(s.tableFit.cols, n) {
+				s.tableFit.cols = append(s.tableFit.cols, n)
+			}
+			if b.Next > i {
+				i = b.Next - 1
+			}
 		}
 	}
 }

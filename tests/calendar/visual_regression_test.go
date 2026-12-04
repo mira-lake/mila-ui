@@ -336,3 +336,84 @@ func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 		}
 	})
 }
+
+func TestInlineClearButtonLogicalEndCoordinatesUnderChainedRTL(t *testing.T) {
+	chosen := time.Date(2026, time.May, 15, 14, 30, 0, 0, time.UTC)
+
+	check := func(t *testing.T, name string, build func(c *ui.Context, dir ui.Direction) ui.Element, clearLabel string) {
+		t.Helper()
+		for _, tc := range []struct {
+			mode       string
+			windowDir  ui.Direction
+			chainedRTL bool
+		}{
+			{"LTR", ui.LeftToRight, false},
+			{"WindowRTL", ui.RightToLeft, false},
+			{"ChainedRTL", ui.LeftToRight, true},
+		} {
+			t.Run(name+"/"+tc.mode, func(t *testing.T) {
+				var triggerBounds ui.Rect
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(false))
+					container := ui.Column(c).Fill().Padding(20)
+					container.Children(func() {
+						trigger := build(c, tc.windowDir)
+						triggerBounds = trigger.Bounds()
+					})
+					if tc.chainedRTL {
+						container.Direction(ui.RightToLeft)
+					}
+				}, 460, 140)
+				tt.SetLocale("en")
+				tt.SetDirection(tc.windowDir)
+				tt.Frame()
+				tt.Frame()
+
+				clearBtn, ok := tt.AccessByRole(ui.RoleButton, clearLabel)
+				if !ok {
+					t.Fatalf("%s/%s: missing clear button %q", name, tc.mode, clearLabel)
+				}
+				if clearBtn.Bounds.X < triggerBounds.X || clearBtn.Bounds.X+clearBtn.Bounds.W > triggerBounds.X+triggerBounds.W {
+					t.Fatalf("%s/%s: clear button %+v escaped trigger %+v", name, tc.mode, clearBtn.Bounds, triggerBounds)
+				}
+				isRTL := tc.windowDir == ui.RightToLeft || tc.chainedRTL
+				if isRTL {
+					// In RTL, logical End is the left side of the trigger, inset past the chevron.
+					leftGap := clearBtn.Bounds.X - triggerBounds.X
+					if leftGap < 24 || leftGap > 56 {
+						t.Fatalf("%s/%s: RTL clear button left inset = %.1f, want [24, 56] (btn=%+v trigger=%+v)", name, tc.mode, leftGap, clearBtn.Bounds, triggerBounds)
+					}
+				} else {
+					// In LTR, logical End is the right side of the trigger, inset past the chevron.
+					rightGap := (triggerBounds.X + triggerBounds.W) - (clearBtn.Bounds.X + clearBtn.Bounds.W)
+					if rightGap < 24 || rightGap > 56 {
+						t.Fatalf("%s/%s: LTR clear button right inset = %.1f, want [24, 56] (btn=%+v trigger=%+v)", name, tc.mode, rightGap, clearBtn.Bounds, triggerBounds)
+					}
+				}
+			})
+		}
+	}
+
+	check(t, "DatePicker", func(c *ui.Context, _ ui.Direction) ui.Element {
+		var st calendar.DateFieldState
+		val := chosen
+		return calendar.DatePicker(c, &st, &val, calendar.DatePickerOptions{
+			Label:     "Date",
+			Clearable: true,
+			Today:     chosen,
+		})
+	}, "Clear date")
+
+	check(t, "DateReelPicker", func(c *ui.Context, _ ui.Direction) ui.Element {
+		var st calendar.DateReelFieldState
+		val := chosen
+		return calendar.DateReelPicker(c, &st, &val, calendar.DateReelPickerOptions{
+			DateReelOptions: calendar.DateReelOptions{
+				Label:        "Schedule",
+				Today:        chosen,
+				ReduceMotion: true,
+			},
+			Clearable: true,
+		})
+	}, "Clear date and time")
+}

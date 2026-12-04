@@ -157,12 +157,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			s.hostWidth = root.Bounds().W
-			origFind := s.view.RenderFindBar
-			s.view.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-				codeBlockFindBarWithWidth(c, bar, f, s.hostWidth)
-			}
 			view, panels := codechrome.ViewWithPanels(c.Key(s), &s.view)
-			s.view.RenderFindBar = origFind
 			if (o.Compact || o.Embedded) && autoHeight && panels.FindOpen() {
 				// Leave space for the two find rows and a visible matching line.
 				height = min(max(height, 104), limit)
@@ -339,34 +334,4 @@ func compactBlockTitle(c *ui.Context, s *State, o Options, tok theme.Tokens) {
 		ui.Icon(c, glyph).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
 		ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Ellipsis("…")
 	})
-}
-
-func codeBlockFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-	codeBlockFindBarWithWidth(c, bar, f, 0)
-}
-
-func codeBlockFindBarWithWidth(c *ui.Context, bar ui.Element, f *editor.FindBar, hostW float32) {
-	codechrome.FindBar(c, bar, f)
-	if hostW <= 0 {
-		hostW, _ = c.Size()
-	}
-	t := c.Theme()
-	rightInset := float32(14)
-	if t != nil && t.ScrollbarStyle.TrackWidth > 0 {
-		rightInset = max(rightInset, t.ScrollbarStyle.TrackWidth+4)
-	}
-	const leftSafe = float32(6)
-	const maxPanelW = float32(360)
-	panelW := min(maxPanelW, max(float32(0), hostW-2-rightInset-leftSafe))
-	bar.Attach(ui.AnchorTopEnd, ui.AnchorTopEnd).
-		Margin(0).
-		Top(t.Space(1)).
-		Width(panelW).
-		MaxWidth(panelW)
-	if c.Direction() == ui.RightToLeft {
-		bar.Left(0).Right(-rightInset)
-	} else {
-		bar.Left(-rightInset).Right(0)
-	}
-	theme.TokensOf(c).Shadow.Card.Apply(bar)
 }

@@ -168,6 +168,8 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 		horizAngle = 270
 	}
 	focusVis := sq.FocusVisible()
+	borderControl := tok.Border.Control
+	thumbStyle := resolveSliderThumbStyle(tok)
 
 	sq.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Clip(r, spectrumRadius, func() {
@@ -178,26 +180,39 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 			}, 0)
 			p.FillGradient(r, valueGradient, 0)
 		})
-		p.Stroke(r, tok.Border.Control, spectrumRadius, 1)
+		p.Stroke(r, borderControl, spectrumRadius, 1)
 
 		cx := r.X + satFrac*r.W
 		cy := r.Y + valFrac*r.H
-		paintSliderThumb(p, cx, cy, 9.5*activeScale, opaqueSample, false, focusVis, tok)
+		paintSliderThumb(p, cx, cy, 9.5*activeScale, opaqueSample, false, focusVis, thumbStyle)
 	})
 	return sq
 }
 
-func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker, focusVis bool, tok *theme.Tokens) {
+type sliderThumbStyle struct {
+	shadow theme.ShadowSpec
+	mode   theme.AppearanceMode
+	focus  theme.FocusTokens
+}
+
+func resolveSliderThumbStyle(tok *theme.Tokens) sliderThumbStyle {
+	return sliderThumbStyle{
+		shadow: tok.Shadow.Subtle,
+		mode:   tok.Mode,
+		focus:  tok.Focus,
+	}
+}
+
+func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker, focusVis bool, style sliderThumbStyle) {
 	thumb := ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
-	shadow := tok.Shadow.Subtle
-	shadow.Paint(p, thumb, rad)
+	style.shadow.Paint(p, thumb, rad)
 	p.Fill(thumb, sampleLightInk, rad)
 	inner := rad - 2.5
 	if inner > 1 {
 		ir := ui.Rect{X: cx - inner, Y: cy - inner, W: inner * 2, H: inner * 2}
 		if checker && fill.A < 255 {
 			p.Clip(ir, inner, func() {
-				paintCheckerPattern(p, ir, 3.5, tok.Mode)
+				paintCheckerPattern(p, ir, 3.5, style.mode)
 				p.Fill(ir, fill, 0)
 			})
 		} else {
@@ -206,7 +221,7 @@ func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker
 	}
 	p.Stroke(thumb, sampleDarkInk, rad, 0.75)
 	if focusVis {
-		paintSampleFocus(p, thumb, rad, tok.Focus)
+		paintSampleFocus(p, thumb, rad, style.focus)
 	}
 }
 

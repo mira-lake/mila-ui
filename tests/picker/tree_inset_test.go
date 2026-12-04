@@ -78,3 +78,38 @@ func TestTreeMultiChipInsetFromFrameAndPopupRowInset(t *testing.T) {
 		})
 	}
 }
+
+func TestTreeMultiSelectChipUsesLogicalPaddingUnderChainedRTL(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := app.Tokens()
+	wantSurface := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+	nodes := []picker.TreeSelectNode{{ID: "a", Label: "Alpha", Selectable: true}}
+	ids := []string{"a"}
+	var st picker.TreeSelectState
+	var frameBounds ui.Rect
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			frame := picker.TreeMultiSelect(c, &ids, &st, nodes, picker.TreeMultiSelectOptions{
+				TreeSelectOptions: picker.TreeSelectOptions{Label: "Scope"},
+			}).Direction(ui.RightToLeft)
+			frameBounds = frame.Bounds()
+		})
+	}, 340, 120)
+	tt.Frame()
+	tt.Frame()
+
+	// Under chained RTL, logical PaddingStart(4) moves to the right edge of the trigger
+	// so the chip sits inset from the right frame border (at least 4 DIP inside).
+	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Scope")
+	if !ok {
+		t.Fatal("missing Scope trigger")
+	}
+	img := tt.Image()
+	midY := int(trigger.Bounds.Y + trigger.Bounds.H/2)
+	// Probe 2px inside the right (logical start) edge of the trigger: must be frame surface, not chip.
+	if got := img.RGBAAt(int(trigger.Bounds.X+trigger.Bounds.W)-2, midY); got != wantSurface {
+		t.Fatalf("chained RTL start-edge gap missing inside trigger %+v (frame=%+v): got=%v want=%v", trigger.Bounds, frameBounds, got, wantSurface)
+	}
+}

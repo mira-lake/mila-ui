@@ -62,14 +62,28 @@ func filledInputSurface(tok theme.Tokens) ui.Color {
 	}
 }
 
+func resolveFilledBorder(tok theme.Tokens, edge ui.Color, invalid, focusWithin, hasCustomBorder, readOnly bool) (ui.Color, bool) {
+	if !invalid && !focusWithin && !tok.HighContrast && !hasCustomBorder && !readOnly {
+		return ui.Transparent, true
+	}
+	if !invalid && !hasCustomBorder && (focusWithin || tok.HighContrast) {
+		return tok.Border.Strong, false
+	}
+	return edge, false
+}
+
+func drawFilledBottomRule(p *ui.Painter, r ui.Rect, color ui.Color, radius float32) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	inset := min(radius*0.5, r.W*0.25)
+	y := r.Y + r.H - theme.BorderWidthBase*0.5
+	p.Line(r.X+inset, y, r.X+r.W-inset, y, theme.BorderWidthBase, color)
+}
+
 func paintFilledBottomRule(frame ui.Element, color ui.Color, radius float32) {
 	frame.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 {
-			return
-		}
-		inset := min(radius*0.5, r.W*0.25)
-		y := r.Y + r.H - theme.BorderWidthBase*0.5
-		p.Line(r.X+inset, y, r.X+r.W-inset, y, theme.BorderWidthBase, color)
+		drawFilledBottomRule(p, r, color, radius)
 	})
 }
 
@@ -91,12 +105,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 	switch o.Appearance {
 	case InputFilled:
 		frame.Background(filledInputSurface(tok))
-		if !o.Invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil && !o.ReadOnly {
-			edge = ui.Transparent
-			filledQuiet = true
-		} else if !o.Invalid && o.BorderColor == nil && (focusWithin || tok.HighContrast) {
-			edge = tok.Border.Strong
-		}
+		edge, filledQuiet = resolveFilledBorder(tok, edge, o.Invalid, focusWithin, o.BorderColor != nil, o.ReadOnly)
 	case InputUnderlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
 	}

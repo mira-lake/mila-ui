@@ -12,6 +12,11 @@ const reelPitchRad = math.Pi / 9
 
 func drawReelLens(stage ui.Element, rowH float32, tok *theme.Tokens) {
 	shadow := tok.Shadow.Subtle
+	lensRadius := tok.Radius.Control
+	insetFill := tok.Surface.Inset
+	borderColor := tok.Border.Control
+	raisedLine := tok.Surface.Raised
+	showHighlight := tok.Mode != theme.AppearanceBlack
 
 	stage.Draw(func(painter *ui.Painter, r ui.Rect) {
 		lens := ui.Rect{
@@ -20,12 +25,11 @@ func drawReelLens(stage ui.Element, rowH float32, tok *theme.Tokens) {
 			W: r.W,
 			H: rowH,
 		}
-		lensRadius := tok.Radius.Control
 		shadow.Paint(painter, lens, lensRadius)
-		painter.Fill(lens, tok.Surface.Inset, lensRadius)
-		painter.Stroke(lens, tok.Border.Control, lensRadius, 1)
-		if lens.W > 20 && tok.Mode != theme.AppearanceBlack {
-			painter.Line(lens.X+lensRadius, lens.Y+1, lens.X+lens.W-lensRadius, lens.Y+1, 1, tok.Surface.Raised)
+		painter.Fill(lens, insetFill, lensRadius)
+		painter.Stroke(lens, borderColor, lensRadius, 1)
+		if lens.W > 20 && showHighlight {
+			painter.Line(lens.X+lensRadius, lens.Y+1, lens.X+lens.W-lensRadius, lens.Y+1, 1, raisedLine)
 		}
 	})
 }

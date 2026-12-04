@@ -16,7 +16,7 @@ type diffAnnotationKey struct {
 
 func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *diffViewerLocal, face *ui.Theme) {
 	needGutter := !s.NoBackground && !s.NoLineNumbers
-	needEmptyOldFiller := s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
+	needEmptyOldFiller := !s.NoBackground && s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
 	if local.comparing || len(local.hunks) == 0 || (!needGutter && !needEmptyOldFiller) {
 		return
 	}
@@ -73,7 +73,7 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			newW = max(float32(0), r.W-leftW-1)
 		}
 		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
-		if needEmptyOldFiller && !unified && s.Old.Len() == 0 && s.New.Len() > 0 {
+		if needEmptyOldFiller && !s.NoBackground && !unified && s.Old.Len() == 0 && s.New.Len() > 0 {
 			paintEmptyOldSideFiller(p, r, s, hunks, gutterW, oldW, lh, scrollY, bg, fg)
 		}
 		if !needGutter || s.NoBackground || s.NoLineNumbers || !(gutterW > 0) {
@@ -246,6 +246,9 @@ func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font ui.Font, 
 // added hunk on the right pane. Clearing stops at the end of the native filler
 // block so any old-side line-0 annotations rendered beneath it remain intact.
 func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, s *editor.DiffState, hunks []editor.DiffHunk, gutterW, oldW, lh float32, scrollY float64, bg, fg ui.Color) {
+	if s.NoBackground {
+		return
+	}
 	bandTop, bandBottom := math.Inf(1), math.Inf(-1)
 	for _, h := range hunks {
 		if h.NewEnd > h.NewStart {
@@ -273,7 +276,7 @@ func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, s *editor.DiffState, hunk
 	clearEnd := min(oldBottom, bandTop+float64(lh)+fillerH)
 	clearY0 := max(float32(0), float32(bandTop-scrollY))
 	clearY1 := min(r.H, float32(clearEnd-scrollY))
-	if clearY1 > clearY0 {
+	if bg.A > 0 && clearY1 > clearY0 {
 		p.Fill(ui.Rect{X: textX, Y: r.Y + clearY0, W: textW, H: clearY1 - clearY0}, bg, 0)
 	}
 	fillY0 := max(float32(0), float32(bandTop-scrollY))

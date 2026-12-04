@@ -122,20 +122,23 @@ func drawChannelRail(s ui.Element, ch sliderChannel, hsv colorcore.HSVA, current
 		sample = fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
 	}
 	focusVis := s.FocusVisible()
+	mode := tok.Mode
+	borderControl := tok.Border.Control
+	thumbStyle := resolveSliderThumbStyle(tok)
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		const trackH float32 = 12
 		track := ui.Rect{X: r.X, Y: r.Y + (r.H-trackH)/2, W: r.W, H: trackH}
 		if checker {
 			p.Clip(track, trackH/2, func() {
-				paintCheckerPattern(p, track, 6, tok.Mode)
+				paintCheckerPattern(p, track, 6, mode)
 				p.FillGradient(track, gradient, 0)
 			})
 		} else {
 			p.FillGradient(track, gradient, trackH/2)
 		}
-		p.Stroke(track, tok.Border.Control, trackH/2, 1)
+		p.Stroke(track, borderControl, trackH/2, 1)
 
 		cx := r.X + railThumbRadius + (r.W-2*railThumbRadius)*frac
-		paintSliderThumb(p, cx, r.Y+r.H/2, railThumbRadius*scale, sample, checker, focusVis, tok)
+		paintSliderThumb(p, cx, r.Y+r.H/2, railThumbRadius*scale, sample, checker, focusVis, thumbStyle)
 	})
 }

@@ -361,12 +361,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	switch o.Appearance {
 	case InputFilled:
 		frame.Background(filledInputSurface(tok))
-		if !invalid && !focusWithin && !tok.HighContrast && !o.ReadOnly {
-			edge = ui.Transparent
-			filledQuiet = true
-		} else if !invalid && (focusWithin || tok.HighContrast) {
-			edge = tok.Border.Strong
-		}
+		edge, filledQuiet = resolveFilledBorder(tok, edge, invalid, focusWithin, false, o.ReadOnly)
 	case InputUnderlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
 	}

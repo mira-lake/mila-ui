@@ -104,8 +104,10 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	trigger.Children(func() {
 		c.Key("well")
 		wellRadius := tok.Radius.Control
+		wellMode := tok.Mode
+		wellBorder := tok.Border.Subtle
 		ui.Box(c).Size(32, 32).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-			paintColorWell(p, r, wellRadius, current, tok.Mode, tok.Border.Subtle)
+			paintColorWell(p, r, wellRadius, current, wellMode, wellBorder)
 		})
 		c.Key("meta")
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
@@ -401,12 +403,13 @@ func contrastSection(c *ui.Context, foreground ui.Color, o Options, tok *theme.T
 					bg := o.Background.SRGB()
 					comp := reading.Composited
 					wellRadius := tok.Radius.Control
+					wellBorder := tok.Border.Subtle
 					ui.Box(c).Size(14, 14).Shrink(0).Radius(wellRadius).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 						p.Clip(r, wellRadius, func() {
 							p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W / 2, H: r.H}, bg, 0)
 							p.Fill(ui.Rect{X: r.X + r.W/2, Y: r.Y, W: r.W / 2, H: r.H}, comp, 0)
 						})
-						p.Stroke(r, tok.Border.Subtle, wellRadius, 1)
+						p.Stroke(r, wellBorder, wellRadius, 1)
 					})
 				}
 				ui.Text(c, i18n.Text(c, "colorPickerContrastLabel", nil)).

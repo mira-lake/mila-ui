@@ -168,7 +168,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		s.Theme = local.diffSyntax
 	}
 	local.syncOwner(s)
-	emptyOldSplit := s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
+	emptyOldSplit := !s.NoBackground && s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
 	needStats := o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers) || emptyOldSplit
 	height := o.Height
 	if !(height > 0) || math.IsInf(float64(height), 1) {
@@ -216,7 +216,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 				})
 				paintDiffGutterContinuity(input, s, local, face)
 				if (s.Old == nil || s.Old.Len() == 0) && (s.New == nil || s.New.Len() == 0) && !local.comparing && !s.Comparing() {
-					diffEmptyOverlay(c, face, tok)
+					diffEmptyOverlay(c, face, tok, s.NoBackground)
 				}
 				diffStickyHunkBar(c, s, local, renderHunkActions, observedHunk, height, c.WindowHidden() || root.IsDisabled())
 			})
@@ -244,11 +244,15 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	return input
 }
 
-func diffEmptyOverlay(c *ui.Context, face *ui.Theme, tok theme.Tokens) {
+func diffEmptyOverlay(c *ui.Context, face *ui.Theme, tok theme.Tokens, noBackground bool) {
 	title := i18n.Text(c, "diffEmptyTitle", nil)
 	detail := i18n.Text(c, "diffEmptyDetail", nil)
-	ui.Column(c.Key("empty-state")).Absolute().Fill().Center().Padding(12).Background(face.Background).PassThrough().Children(func() {
-		ui.Column(c).AlignItems(ui.Center).Gap(4).Padding(10, 16).Background(face.Background).Radius(tok.Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Hairline).PassThrough().Children(func() {
+	overlayBg := face.Background
+	if noBackground {
+		overlayBg = ui.Transparent
+	}
+	ui.Column(c.Key("empty-state")).Absolute().Fill().Center().Padding(12).Background(overlayBg).PassThrough().Children(func() {
+		ui.Column(c).AlignItems(ui.Center).Gap(4).Padding(10, 16).Background(overlayBg).Radius(tok.Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Hairline).PassThrough().Children(func() {
 			ui.Icon(c, icons.FileText()).Size(16, 16).TextColor(tok.Text.Muted).AccessHidden(true)
 			ui.Text(c, title).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
 			ui.Text(c, detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).TextAlign(ui.Center)

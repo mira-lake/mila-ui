@@ -136,13 +136,46 @@ type findBarLocal struct {
 
 // FindBar builds the shared find controls with the editor's native bindings.
 func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	FindSurface(c, bar).Left(6).Right(6)
+	buildFindBar(c, bar, f)
+}
+
+// OverlayFindBar builds the shared find controls anchored to the host's
+// top-end corner, clear of the vertical scrollbar gutter and capped to hostW.
+func OverlayFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar, hostW float32) {
+	FindSurface(c, bar)
+	buildFindBar(c, bar, f)
+	if hostW <= 0 {
+		hostW, _ = c.Size()
+	}
+	t := c.Theme()
+	topInset := float32(4)
+	rightInset := float32(14)
+	if t != nil {
+		topInset = t.Space(1)
+		if t.ScrollbarStyle.TrackWidth > 0 {
+			rightInset = max(rightInset, t.ScrollbarStyle.TrackWidth+4)
+		}
+	}
+	const leftSafe = float32(6)
+	const maxPanelW = float32(360)
+	panelW := min(maxPanelW, max(float32(0), hostW-2-rightInset-leftSafe))
+	bar.Attach(ui.AnchorTopEnd, ui.AnchorTopEnd).
+		Margin(0).
+		Top(topInset).
+		End(rightInset).
+		Width(panelW).
+		MaxWidth(panelW)
+	theme.TokensOf(c).Shadow.Card.Apply(bar)
+}
+
+func buildFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	tok := theme.TokensOf(c)
 	local := ui.Local(bar, "find-bar-focus", func() findBarLocal { return findBarLocal{} })
 	if local.wasOpen && !local.wasReplacing && f.Replacing() {
 		local.focusReplace = true
 	}
 	bindVisiblePanelFocus(c, bar, f.Close)
-	FindSurface(c, bar).Left(6).Right(6)
 	bar.Children(func() {
 		var queryEl ui.Element
 		var queryKeys *overlay.PreeditTracker
@@ -180,7 +213,11 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 			toggle("regex", i18n.Text(c, "codeBlockRegex", nil), ".*", f.Regexp())
 			toggle("selection", i18n.Text(c, "codeBlockInSelection", nil), "[ ]", f.InSelection())
 			status := f.Status()
-			ui.Text(c, status).FontSize(tok.Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).Role(ui.RoleStatus)
+			muted := tok.Text.Muted
+			if t := c.Theme(); t != nil {
+				muted = t.TextMuted
+			}
+			ui.Text(c, status).FontSize(tok.Typography.Caption).TextColor(muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).Role(ui.RoleStatus)
 			QuietTool(c.Key("previous"), i18n.Text(c, "codeBlockPrevious", nil), icons.ArrowUp()).OnClick(f.Previous)
 			QuietTool(c.Key("next"), i18n.Text(c, "codeBlockNext", nil), icons.ArrowDown()).OnClick(f.Next)
 		})
@@ -210,5 +247,8 @@ func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 // Positioning, content, focus and search behavior remain with the caller.
 func FindSurface(c *ui.Context, bar ui.Element) ui.Element {
 	t := c.Theme()
+	if t == nil {
+		return bar.Column().MinWidth(0).MaxWidth(500).Padding(6).Gap(4)
+	}
 	return bar.Column().MinWidth(0).MaxWidth(500).Padding(6).Gap(4).Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
 }

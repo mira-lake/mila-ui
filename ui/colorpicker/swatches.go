@@ -119,18 +119,19 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 				menuOpen := ui.Local(btn, "swatch-ctx", func() bool { return false })
 				cm := ui.ContextMenuBase(c, btn, menuOpen)
 				cm.Popup(func(panel ui.Element) {
-					stylePickerPanel(panel, tok).
-						Column().MinWidth(164).Padding(4).Gap(2).Radius(tok.Radius.Card)
-					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), earlierIcon, i == 0, false, tok, func() {
+					popupTok := theme.TokensOf(c)
+					stylePickerPanel(panel, &popupTok).
+						Column().MinWidth(164).Padding(4).Gap(2).Radius(popupTok.Radius.Card)
+					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), earlierIcon, i == 0, false, &popupTok, func() {
 						*menuOpen = false
 						earlier()
 					})
-					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveRight", nil), laterIcon, i >= len(o.Swatches)-1, false, tok, func() {
+					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveRight", nil), laterIcon, i >= len(o.Swatches)-1, false, &popupTok, func() {
 						*menuOpen = false
 						later()
 					})
-					ui.Box(c).FillWidth().Height(1).Margin(2, 4).Background(tok.Border.Hairline).AccessHidden(true)
-					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchRemove", nil), icons.Trash(), false, true, tok, func() {
+					ui.Box(c).FillWidth().Height(1).Margin(2, 4).Background(popupTok.Border.Hairline).AccessHidden(true)
+					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchRemove", nil), icons.Trash(), false, true, &popupTok, func() {
 						*menuOpen = false
 						remove()
 					})
@@ -150,8 +151,11 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 			btn.Scale(hoverScale, hoverScale)
 
 			focusVis := btn.FocusVisible()
+			swatchMode := tok.Mode
+			swatchBorder := tok.Border.Subtle
+			swatchFocus := tok.Focus
 			btn.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintColorWell(p, r, swatchRadius, projected, tok.Mode, tok.Border.Subtle)
+				paintColorWell(p, r, swatchRadius, projected, swatchMode, swatchBorder)
 				if selected {
 					ring := sampleLightInk
 					if projected.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(projected)) > 0.45 {
@@ -162,7 +166,7 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 					p.Stroke(inset, ring, theme.NestedRadius(swatchRadius, selectInset), 1.75)
 				}
 				if focusVis {
-					paintSampleFocus(p, r, swatchRadius, tok.Focus)
+					paintSampleFocus(p, r, swatchRadius, swatchFocus)
 				}
 			})
 		}

@@ -26,6 +26,7 @@ func TestDecimalInputRetainsInvalidDraftAndReportsOnlyValidChanges(t *testing.T)
 			ui.Button(c, "Leave field")
 		})
 	}, 340, 150)
+	tt.SetLocale("en")
 	if err := tt.Click("Amount"); err != nil {
 		t.Fatal(err)
 	}

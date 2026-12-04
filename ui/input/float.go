@@ -241,12 +241,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				frame.BorderWidth(0).Padding(theme.BorderWidthBase).Radius(frameRadius)
 				if o.Appearance == InputFilled {
 					frame.Background(filledInputSurface(tok))
-					if !invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil && !o.ReadOnly {
-						edge = ui.Transparent
-						filledQuiet = true
-					} else if !invalid && o.BorderColor == nil && (focusWithin || tok.HighContrast) {
-						edge = tok.Border.Strong
-					}
+					edge, filledQuiet = resolveFilledBorder(tok, edge, invalid, focusWithin, o.BorderColor != nil, o.ReadOnly)
 				} else {
 					frame.Background(ui.Transparent)
 				}
@@ -256,12 +251,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			switch o.Appearance {
 			case InputFilled:
 				frame.Background(filledInputSurface(tok))
-				if !invalid && !focusWithin && !tok.HighContrast && o.BorderColor == nil && !o.ReadOnly {
-					edge = ui.Transparent
-					filledQuiet = true
-				} else if !invalid && o.BorderColor == nil && (focusWithin || tok.HighContrast) {
-					edge = tok.Border.Strong
-				}
+				edge, filledQuiet = resolveFilledBorder(tok, edge, invalid, focusWithin, o.BorderColor != nil, o.ReadOnly)
 			case InputUnderlined:
 				frameRadius = 0
 				borderV = theme.BorderWidthBase
@@ -494,14 +484,12 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			open:        floatNotchOpen(floatProgress),
 			rtl:         rtl,
 		}
+		drawFilledRule := filledQuiet && tok.Mode == theme.AppearanceBlack
+		filledRuleColor := tok.Border.Control
 		frame.Draw(func(p *ui.Painter, r ui.Rect) {
 			disabledWatch.Sample(c, &mount.lateDisabled)
-			if filledQuiet && tok.Mode == theme.AppearanceBlack {
-				if r.W > 0 && r.H > 0 {
-					inset := min(frameRadius*0.5, r.W*0.25)
-					y := r.Y + r.H - theme.BorderWidthBase*0.5
-					p.Line(r.X+inset, y, r.X+r.W-inset, y, theme.BorderWidthBase, tok.Border.Control)
-				}
+			if drawFilledRule {
+				drawFilledBottomRule(p, r, filledRuleColor, frameRadius)
 			} else if notched && o.Appearance != InputUnderlined && edge.A > 0 {
 				paintFloatNotchedBorder(c, p, r, edge, notchSpec, &mount.notchPath)
 			}
@@ -512,12 +500,9 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		}
 		if focusWithin {
 			if notched {
-				ring := tok.Focus.Ring
-				if invalid {
-					ring = tok.Focus.InvalidRing
-				}
-				frame.FocusRingColor(ring).FocusRingOffset(tok.Focus.Offset).DrawOver(func(p *ui.Painter, r ui.Rect) {
-					paintFloatNotchedFocusRing(c, p, r, tok, invalid, notchSpec, &mount.notchPath)
+				focusStyle := resolveFloatFocusStyle(tok, invalid)
+				frame.FocusRingColor(focusStyle.ring).FocusRingOffset(focusStyle.offset).DrawOver(func(p *ui.Painter, r ui.Rect) {
+					paintFloatNotchedFocusRing(c, p, r, focusStyle, notchSpec, &mount.notchPath)
 				})
 			} else {
 				tok.ApplyFocusRingRadius(frame, frameRadius, invalid)

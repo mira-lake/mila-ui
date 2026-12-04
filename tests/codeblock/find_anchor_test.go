@@ -91,3 +91,36 @@ func TestCodeBlockFindBarRTLAndNarrowHostStayInsideWithEndGutter(t *testing.T) {
 		})
 	}
 }
+
+func TestCodeBlockChainedRTLHostKeepsFindBarInsideWithEndGutter(t *testing.T) {
+	source := strings.Repeat("const value = 42;\n", 12)
+	var state codeblock.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(0, 16).Children(func() {
+			codeblock.CodeBlock(c, &state, source, codeblock.Options{
+				Title:    "sample.ts",
+				Language: "typescript",
+				Height:   240,
+				Controls: true,
+			}).Direction(ui.RightToLeft)
+		})
+	}, 720, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Find in code"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+	if !ok {
+		t.Fatal("missing Find toolbar")
+	}
+	hostLeft := float32(16)
+	hostRight := float32(720 - 16)
+	if panel.Bounds.X < hostLeft || panel.Bounds.X+panel.Bounds.W > hostRight {
+		t.Fatalf("chained RTL host Find panel escaped [%v, %v]: %+v", hostLeft, hostRight, panel.Bounds)
+	}
+	if rightGutter := hostRight - (panel.Bounds.X + panel.Bounds.W); rightGutter < 12 {
+		t.Fatalf("chained RTL host Find panel overlapped scrollbar gutter: %.1f (bounds=%+v)", rightGutter, panel.Bounds)
+	}
+}

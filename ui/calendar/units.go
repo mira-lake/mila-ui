@@ -99,13 +99,16 @@ func calendarUnits(c *ui.Context, s *State, o Options, month, today time.Time, p
 						})
 					}
 					if b.Focused() && (b.FocusVisible() || s.keyNav) {
+						ringStyle := resolveCalendarFocusRingStyle(tok)
+						ringRadius := tok.Radius.Control
 						b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
-							paintCalendarFocusRing(p, tok, rect, tok.Radius.Control, solid)
+							paintCalendarFocusRing(p, ringStyle, rect, ringRadius, solid)
 						})
 					}
 				} else if currentUnit {
+					disabledDot := tok.Disabled.Icon
 					b.Draw(func(p *ui.Painter, rect ui.Rect) {
-						paintCalendarTodayDot(p, rect, tok.Disabled.Icon)
+						paintCalendarTodayDot(p, rect, disabledDot)
 					})
 				}
 				if s.unitFocus && n == s.unitCursor {

@@ -97,3 +97,86 @@ func TestDiffViewerOLEDCollapsedSeparatorHasHairlineBorder(t *testing.T) {
 		t.Fatalf("OLED collapsed separator missing hairline border (%v) within %+v", wantRGBA, sepBounds)
 	}
 }
+
+func TestDiffViewerNoBackgroundPreservesColoredParent(t *testing.T) {
+	parentBg := ui.RGB(28, 66, 94)
+	wantParent := color.RGBA{R: parentBg.R, G: parentBg.G, B: parentBg.B, A: 255}
+	transparentTheme := &editor.Theme{
+		Background: ui.RGBA(1, 0, 0, 0),
+		Text:       ui.RGB(235, 240, 246),
+		Added:      ui.RGB(80, 200, 120),
+		Deleted:    ui.RGB(230, 90, 90),
+		Modified:   ui.RGB(90, 160, 240),
+	}
+
+	t.Run("empty-diff-overlay", func(t *testing.T) {
+		state := &editor.DiffState{
+			Old:          editor.NewBuffer(""),
+			New:          editor.NewBuffer(""),
+			Layout:       editor.DiffSplit,
+			NoBackground: true,
+		}
+		var view ui.Handle
+		var bounds ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			bounds = view.Bounds(c)
+			ui.Column(c).Fill().Background(parentBg).Padding(12).Children(func() {
+				diffviewer.DiffViewer(c, state, diffviewer.Options{
+					Height:     220,
+					HideHeader: true,
+					HideStatus: true,
+					Theme:      transparentTheme,
+				}).Bind(&view)
+			})
+		}, 600, 260)
+		tt.Frame()
+		tt.Frame()
+		img := tt.Image()
+		// Corners of the empty overlay must show the colored parent, not opaque theme.Background.
+		for _, pt := range [][2]int{
+			{int(bounds.X) + 16, int(bounds.Y) + 16},
+			{int(bounds.X+bounds.W) - 16, int(bounds.Y+bounds.H) - 16},
+		} {
+			if got := img.RGBAAt(pt[0], pt[1]); got != wantParent {
+				t.Fatalf("empty overlay painted opaque background at (%d,%d): got=%v want parent=%v", pt[0], pt[1], got, wantParent)
+			}
+		}
+	})
+
+	t.Run("empty-old-split-filler", func(t *testing.T) {
+		state := &editor.DiffState{
+			Old:          editor.NewBuffer(""),
+			New:          editor.NewBuffer("package added\n\nconst Ready = true"),
+			Layout:       editor.DiffSplit,
+			NoBackground: true,
+		}
+		var view ui.Handle
+		var bounds ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			bounds = view.Bounds(c)
+			ui.Column(c).Fill().Background(parentBg).Padding(12).Children(func() {
+				diffviewer.DiffViewer(c, state, diffviewer.Options{
+					Height:     220,
+					HideHeader: true,
+					HideStatus: true,
+					Theme:      transparentTheme,
+				}).Bind(&view)
+			})
+		}, 640, 260)
+		for range 4 {
+			tt.Frame()
+		}
+		top0 := float32(state.LineTop(editor.DiffNew, 0))
+		top1 := float32(state.LineTop(editor.DiffNew, 1))
+		lh := top1 - top0
+		img := tt.Image()
+		// Empty old left pane on row 1 must not paint an opaque background fill over parentBg.
+		probeX := int(bounds.X + 80)
+		probeY := int(bounds.Y + top0 + lh/2)
+		if got := img.RGBAAt(probeX, probeY); got != wantParent {
+			t.Fatalf("empty-old split filler painted over colored parent at (%d,%d): got=%v want parent=%v", probeX, probeY, got, wantParent)
+		}
+	})
+}

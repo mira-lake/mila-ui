@@ -37,10 +37,6 @@ type subtleTableScope struct {
 	fallbackApp theme.Appearance
 }
 
-type tableResizeGripState struct {
-	pressed bool
-}
-
 // Table styles a native virtualized MyGo table and enables shared row motion
 // where the explicit enhanced SDK is available. Sort/SortBy report the desired
 // order; the host supplies rows in that order. All native column resizing,
@@ -104,6 +100,8 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 			gripAccent = origTheme.Accent
 		}
 		preserveAccent := subtleOfficial && scope != nil
+		restFill := tok.Surface.Canvas
+		hoverFill := theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
 		state.HeaderCell = func(el ui.Element, col int) {
 			if activeHeader != nil {
 				if preserveAccent {
@@ -114,8 +112,16 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 					activeHeader(el, col)
 				}
 			}
-			if tableColumnHasResizeGrip(state, sanitized, col) {
-				styleHeaderResizeGrip(c, el, tok, grip, gripAccent, col == lastCol, preserveAccent, tableHeaderHoverable(state, sanitized, col))
+			if tablecolumns.HasResizeGrip(state, sanitized, col, lastCol) {
+				tablecolumns.StyleHeaderResizeGrip(c, el, tablecolumns.HeaderResizeGripStyle{
+					GripWidth:      grip,
+					Accent:         gripAccent,
+					RestFill:       restFill,
+					HoverFill:      hoverFill,
+					MaskTrailing:   col == lastCol,
+					PreserveAccent: preserveAccent,
+					Hoverable:      tableHeaderHoverable(state, sanitized, col),
+				})
 			}
 		}
 		defer func() { state.HeaderCell = previous }()
@@ -168,30 +174,6 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 	return table
 }
 
-func tableColumnID(col *ui.TableColumn) string {
-	if col.ID != "" {
-		return col.ID
-	}
-	return col.Title
-}
-
-func tableColumnHasResizeGrip(state *ui.ListState, columns []ui.TableColumn, col int) bool {
-	if col < 0 || col >= len(columns) || columns[col].Fixed {
-		return false
-	}
-	c := &columns[col]
-	if c.Width > 0 {
-		return true
-	}
-	if state != nil && state.Columns.Widths != nil {
-		if w, ok := state.Columns.Widths[tableColumnID(c)]; ok && w > 0 {
-			return true
-		}
-	}
-	// Match MyGo's native tableHeader: the last displayed flex column has no resize grip.
-	return col != tablecolumns.LastDisplayedColumn(state, columns)
-}
-
 func tableHeaderHoverable(state *ui.ListState, columns []ui.TableColumn, col int) bool {
 	if state == nil || col < 0 || col >= len(columns) {
 		return false
@@ -200,76 +182,6 @@ func tableHeaderHoverable(state *ui.ListState, columns []ui.TableColumn, col int
 	sorts := (state.Sort != nil || state.SortBy != nil) && c.Sortable
 	choosesAll := c.RowHeader && state.CellSelect
 	return sorts || choosesAll
-}
-
-// styleHeaderResizeGrip suppresses the trailing resting separator on the last
-// displayed column header while preserving interactive column resizing, and
-// repaints the active resize grip with the original accent when SubtleSelection
-// scopes the table to quiet selection colors.
-func styleHeaderResizeGrip(c *ui.Context, el ui.Element, tok theme.Tokens, grip float32, accent ui.Color, maskTrailing, preserveAccent, hoverable bool) {
-	if !maskTrailing && !preserveAccent {
-		return
-	}
-	rtl := c.Direction() == ui.RightToLeft
-	gripState := ui.Local(el, "mila-table-grip-state", func() tableResizeGripState { return tableResizeGripState{} })
-	if !el.InView() || c.WindowHidden() || el.IsDisabled() {
-		gripState.pressed = false
-	}
-	w := el.LayoutBounds().W
-	inGrip := func(x float32) bool {
-		if !(w > 0) {
-			return false
-		}
-		if rtl {
-			return x >= 0 && x <= grip
-		}
-		return x >= w-grip && x <= w
-	}
-	el.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 && inGrip(ev.X) {
-				gripState.pressed = true
-			}
-		case ui.InputPointerUp:
-			gripState.pressed = false
-		}
-	})
-	px, _, over := el.PointerPosition()
-	gripActive := (over && inGrip(px)) || gripState.pressed
-	if gripActive {
-		if preserveAccent {
-			el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				x := r.X + r.W - 1
-				if rtl {
-					x = r.X
-				}
-				p.Fill(ui.Rect{X: x, Y: r.Y + r.H/4, W: 1, H: r.H / 2}, accent, 0)
-			})
-		}
-		return
-	}
-	if maskTrailing {
-		fill := tok.Surface.Canvas
-		if hoverable && el.Hovered() {
-			fill = theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
-		}
-		el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || r.H <= 2 {
-				return
-			}
-			const maskW float32 = 1.5
-			x := r.X + r.W - maskW
-			if rtl {
-				x = r.X
-			}
-			top := max(r.Y+1, r.Y+r.H/4-1)
-			bottom := min(r.Y+r.H-1, r.Y+r.H*3/4+1)
-			if bottom > top {
-				p.Fill(ui.Rect{X: x, Y: top, W: maskW, H: bottom - top}, fill, 0)
-			}
-		})
-	}
 }
 
 // ApplySelectionStyle configures the shared Table and TreeTable row appearance
@@ -322,6 +234,12 @@ func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 		}
 		spec := tok.OLEDCornerSpec(true, brState)
 		focused := table.FocusVisible()
+		ringColor := tok.Focus.Ring
+		ringWidth := tok.Focus.Width
+		if ringWidth <= 0 {
+			ringWidth = theme.BorderWidthStrong
+		}
+		ringExpand := tok.Focus.Offset + ringWidth
 		styled.Background(tok.Surface.Canvas).
 			Border(theme.BorderWidthBase, spec.MidBorder).
 			Radius(r).
@@ -331,8 +249,14 @@ func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 				if focused {
 					// Preserve native outer focus ring geometry without painting over
 					// the corner brackets: MyGo ui.Table sets flagOwnRing and relies on
-					// DrawOver to draw its focus ring.
-					tok.PaintFocusRing(p, box, r, false)
+					// DrawOver to draw its focus ring. OLED Black omits the focus halo.
+					outer := ui.Rect{
+						X: box.X - ringExpand,
+						Y: box.Y - ringExpand,
+						W: box.W + 2*ringExpand,
+						H: box.H + 2*ringExpand,
+					}
+					p.Stroke(outer, ringColor, max(0, r+ringExpand), ringWidth)
 				}
 			})
 	}
