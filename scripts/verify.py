@@ -181,6 +181,8 @@ def expected_receipt(commit, env, cwd):
         'commit': commit,
         'environment': fingerprint.hexdigest(),
         'node_version': version,
+        'no_test_cache': (bool(env.get('CI')) or env.get('MILA_NO_TEST_CACHE') == '1'
+                          or env.get('MILA_COVERAGE') == '1'),
         'coverage': env.get('MILA_COVERAGE') == '1',
         # TestSkillCatalogIndexUpToDate enforces drift in either strict mode.
         'strict_skill_index': bool(env.get('CI')) or env.get('MILA_STRICT_SKILL') == '1',
@@ -216,11 +218,13 @@ def verify_commit(common, commit, result, env):
         start = time.monotonic()
         print(f'Checking {commit[:12]} with both SDKs. Logs: {result}', flush=True)
         job_env = env.copy()
+        job_env.pop('MILA_SKIP_SHARED_CHECKS', None)
         job_env.setdefault('MILA_GALLERY_SHARDS', str(max(1, (os.cpu_count() or 2) // 2)))
         processes = SDKProcesses()
         with ThreadPoolExecutor(2) as pool:
             official = pool.submit(run_sdk, source, commit, result, job_env, processes=processes)
-            enhanced = pool.submit(run_sdk, work/'enhanced', commit, result, job_env,
+            enhanced = pool.submit(run_sdk, work/'enhanced', commit, result,
+                                   dict(job_env, MILA_SKIP_SHARED_CHECKS='1'),
                                    processes=processes, clone_from=common)
             try:
                 for future in as_completed((official, enhanced)):

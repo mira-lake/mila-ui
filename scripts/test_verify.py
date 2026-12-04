@@ -123,8 +123,13 @@ class CheckOutputTest(unittest.TestCase):
             for name in ('python3', 'git', 'gofmt', 'go'):
                 command = commands/name
                 command.write_text("""#!/bin/sh
+[ "${0##*/}" != gofmt ] || echo gofmt >> "$SHARED"
 case "$1" in
-    list) printf '%s\n' example.org/ui/internal/gallery example.org/ui/internal/gallery/examples/demo ;;
+    enhancements/*/build.py) shift ;;
+esac
+case "$1" in
+    -m|scripts/check-locales.py|scripts/check-sdk.py) echo "$1" >> "$SHARED" ;;
+    list) printf '%s\n' example.org/ui/internal/gallery example.org/ui/internal/gallery/examples/demo example.org/ui/tests/markdown example.org/ui/tests/architecture example.org/ui/cmd/mila-ui-mcp example.org/ui/cmd/gallery ;;
     test)
         test "${GOOS:-}" != js || exit 0
         printf '<%s>' "$@" >> "$TRACE"
@@ -134,19 +139,37 @@ esac
 """)
                 command.chmod(0o755)
             trace = root/'trace'
-            for coverage, flag in (('0', ''), ('1', '<-coverpkg=./ui/...>')):
-                with self.subTest(coverage=coverage):
+            shared = root/'shared'
+            cases = [
+                ('official', '1', '0', '', '0'),
+                ('enhanced', '0', '0', '', '0'),
+                ('enhanced', '1', '0', '', '0'),
+                ('official', '0', '1', '', '0'),
+                ('official', '0', '0', 'true', '0'),
+                ('official', '0', '0', '1', '0'),
+                ('official', '0', '0', '', '1'),
+            ]
+            for mode, skip, coverage, ci, disable in cases:
+                with self.subTest(mode=mode, skip=skip, coverage=coverage, ci=ci, disable=disable):
                     trace.unlink(missing_ok=True)
-                    result = subprocess.run(['bash', str(script), 'official'],
+                    shared.write_text('')
+                    result = subprocess.run(['bash', str(script), mode],
                                             env=dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
+                                                     SHARED=str(shared), CI=ci, MILA_NO_TEST_CACHE=disable,
                                                      PATH=str(commands)+os.pathsep+os.environ['PATH'],
-                                                     MILA_COVERAGE=coverage),
+                                                     MILA_SKIP_SHARED_CHECKS=skip, MILA_COVERAGE=coverage),
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    prefix = '<test><-count=1><-timeout=20m>' + flag
+                    checks = ['-m', 'scripts/check-locales.py', 'gofmt', 'scripts/check-sdk.py']
+                    self.assertEqual(shared.read_text().splitlines(),
+                                     checks if mode == 'official' or skip == '0' else [])
+                    options = '<-timeout=20m>' + ('<-coverpkg=./ui/...>' if coverage == '1' else '')
+                    fresh = '<test><-count=1>' + options
+                    cached = fresh if ci or '1' in (disable, coverage) else '<test>' + options
                     self.assertEqual(trace.read_text().splitlines(), [
-                        prefix + '<example.org/ui/internal/gallery/examples/demo>',
-                        prefix + '<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>',
+                        fresh + '<example.org/ui/tests/markdown><example.org/ui/tests/architecture><example.org/ui/cmd/mila-ui-mcp><example.org/ui/cmd/gallery>',
+                        cached + '<example.org/ui/internal/gallery/examples/demo>',
+                        fresh + '<-exec><' + verify.GALLERY_EXEC + '><./internal/gallery>',
                     ])
 
 
@@ -385,6 +408,18 @@ test "$(cat value)" != "reject-$mode"
         self.assertEqual(refreshed.returncode, 0, refreshed.stderr)
         self.assertEqual(len(self.trace.read_text().splitlines()), 4)
 
+    def test_uncached_mode_requires_a_new_receipt(self):
+        self.env.update(CI='', MILA_NO_TEST_CACHE='', MILA_COVERAGE='')
+        for disable in ('', '1'):
+            self.env['MILA_NO_TEST_CACHE'] = disable
+            result = self.check_head()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn('Reusing both', result.stdout)
+            receipt = self.repo.primary/'.git/mila-checks'/self.sha/'passed.json'
+            self.assertEqual(json.loads(receipt.read_text())['no_test_cache'], bool(disable))
+        self.assertCountEqual(self.trace.read_text().splitlines(),
+                              [f'{sdk} {self.sha} saved' for sdk in ('official', 'enhanced')] * 2)
+
     def test_node_checks_use_the_effective_toolchain_and_retry_a_failed_upgrade(self):
         r = self.repo
         self.extend_suite('if command -v node >/dev/null; then node "$mode"; fi\n')
@@ -507,6 +542,7 @@ fi
 """)
         drift = self.trace.with_suffix('.drift')
         drift.touch()
+        self.env.update(MILA_NO_TEST_CACHE='', MILA_COVERAGE='')
         self.env.pop('CI', None)
         self.env['MILA_STRICT_SKILL'] = '0'
         advisory = self.check_head()
@@ -524,10 +560,15 @@ fi
         self.assertEqual(retry.returncode, 0, retry.stderr)
         self.assertTrue(json.loads(receipt.read_text())['strict_skill_index'])
         self.env['CI'] = 'true'
+        uncached = self.check_head()
+        self.assertEqual(uncached.returncode, 0, uncached.stderr)
+        self.assertNotIn('Reusing both', uncached.stdout)
+        self.assertTrue(json.loads(receipt.read_text())['no_test_cache'])
+        self.env['CI'] = '1'
         cached = self.check_head()
         self.assertEqual(cached.returncode, 0, cached.stderr)
         self.assertIn('Reusing both', cached.stdout)
-        self.assertEqual(len(self.trace.read_text().splitlines()), 6)
+        self.assertEqual(len(self.trace.read_text().splitlines()), 8)
 
     def test_push_checks_the_sent_commit_rejects_failure_and_retries(self):
         r = self.repo
@@ -589,7 +630,10 @@ fi
                       patch.object(verify, 'checkout'),
                       patch.object(verify, 'expected_receipt', return_value={'fixture': True}),
                       patch.object(verify, 'run_sdk') as run_sdk):
-                    verify.verify_commit(root, self.sha, root/'records', env)
+                    verify.verify_commit(root, self.sha, root/'records', dict(env, MILA_SKIP_SHARED_CHECKS='1'))
                 self.assertCountEqual([(call.args[0].name, call.args[3]['MILA_GALLERY_SHARDS'])
                                        for call in run_sdk.call_args_list],
                                       [('official', expected), ('enhanced', expected)])
+                self.assertCountEqual([(call.args[0].name, call.args[3].get('MILA_SKIP_SHARED_CHECKS'))
+                                       for call in run_sdk.call_args_list],
+                                      [('official', None), ('enhanced', '1')])

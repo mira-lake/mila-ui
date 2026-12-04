@@ -19,18 +19,20 @@ if ! python3 scripts/build_job.py --is-active; then
   exec python3 scripts/build_job.py -- bash scripts/check.sh "${1:-official}"
 fi
 export CGO_ENABLED=0
-python3 -m unittest discover -s scripts -p 'test_*.py'
-python3 scripts/check-locales.py
-go_files=()
-while IFS= read -r f; do
-  [[ -f "$f" ]] && go_files+=("$f")
-done < <(git ls-files --cached --others --exclude-standard -- '*.go' ':!:enhancements/**')
-formatting="$(gofmt -l "${go_files[@]}")"
-if [[ -n "$formatting" ]]; then
-  printf '%s\n' "$formatting" >&2
-  exit 1
+if [[ "$1" == official || "${MILA_SKIP_SHARED_CHECKS:-0}" != 1 ]]; then
+  python3 -m unittest discover -s scripts -p 'test_*.py'
+  python3 scripts/check-locales.py
+  go_files=()
+  while IFS= read -r f; do
+    [[ -f "$f" ]] && go_files+=("$f")
+  done < <(git ls-files --cached --others --exclude-standard -- '*.go' ':!:enhancements/**')
+  formatting="$(gofmt -l "${go_files[@]}")"
+  if [[ -n "$formatting" ]]; then
+    printf '%s\n' "$formatting" >&2
+    exit 1
+  fi
+  python3 scripts/check-sdk.py
 fi
-python3 scripts/check-sdk.py
 if [[ "${1:-official}" == official ]]; then
   python3 scripts/generate-gallery-examples.py --check
 fi
@@ -40,19 +42,29 @@ coverage_flags=()
 if [[ "${MILA_COVERAGE:-0}" == 1 ]]; then
   coverage_flags=(-coverpkg=./ui/...)
 fi
-other_pkgs=()
+uncached_pkgs=()
+cached_pkgs=()
 has_gallery=0
 packages="$("${check_go[@]}" list ./...)"
 while IFS= read -r pkg; do
   case "$pkg" in
     */internal/gallery) has_gallery=1 ;;
+    # The Markdown tests also compile a repository fixture in a child Go process.
+    */tests/markdown|*/tests/architecture|*/cmd/mila-ui-mcp|*/cmd/gallery) uncached_pkgs+=("$pkg") ;;
     '') ;;
-    *) other_pkgs+=("$pkg") ;;
+    *) cached_pkgs+=("$pkg") ;;
   esac
 done <<< "$packages"
-if (( ${#other_pkgs[@]} > 0 )); then
-  "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" "${other_pkgs[@]}"
-elif (( !has_gallery )); then
+if (( ${#uncached_pkgs[@]} )); then
+  "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" "${uncached_pkgs[@]}"
+fi
+if (( ${#cached_pkgs[@]} )); then
+  count_flags=()
+  if [[ -n "${CI:-}" || "${MILA_NO_TEST_CACHE:-0}" == 1 || "${MILA_COVERAGE:-0}" == 1 ]]; then
+    count_flags=(-count=1)
+  fi
+  "${check_go[@]}" test "${count_flags[@]}" -timeout=20m "${coverage_flags[@]}" "${cached_pkgs[@]}"
+elif (( !has_gallery && !${#uncached_pkgs[@]} )); then
   "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" ./...
 fi
 if (( has_gallery )); then
