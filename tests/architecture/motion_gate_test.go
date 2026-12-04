@@ -78,7 +78,7 @@ func syntaxSDKType(expr ast.Expr, imports map[string]string, name string, depth 
 }
 
 func TestMotionOwnership(t *testing.T) {
-	for path, f := range productionFiles(t) {
+	for path, f := range libraryFiles(t) {
 		if strings.HasPrefix(path, "ui/motion/") {
 			continue
 		}

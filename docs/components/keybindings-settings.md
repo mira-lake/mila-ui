@@ -1,6 +1,6 @@
 # Keybindings Settings composition
 
-`Keybindings-01` is an interactive settings composition under the **Workbench & Scenarios → Keyboard Shortcut Settings** (`工作台与场景 → 快捷键设置`) module. It composes public controls in `internal/gallery`; it does not add a settings-page framework or push page-level state into `ui/shortcut`.
+`Keybindings-01` is an interactive settings composition under the **Layout, Overlays & Settings → Keyboard Shortcut Settings** (`布局、浮层与设置 → 快捷键设置`) module. It composes public controls in `internal/gallery`; it does not add a settings-page framework or push page-level state into `ui/shortcut`.
 
 ## Page model
 

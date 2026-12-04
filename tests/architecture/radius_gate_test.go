@@ -129,7 +129,7 @@ func TestContainerRadius(t *testing.T) {
 		}
 	}
 	walkGalleryShell(t, check)
-	for path, f := range productionFiles(t) {
+	for path, f := range libraryFiles(t) {
 		if strings.HasPrefix(path, "ui/theme/") {
 			if f.info == nil {
 				continue

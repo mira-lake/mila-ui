@@ -2,15 +2,20 @@ package architecture_test
 
 import (
 	"fmt"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/mira-lake/mila-ui/internal/gallery"
 )
@@ -61,19 +66,52 @@ func TestSkillCatalogIndexUpToDate(t *testing.T) {
 		}
 		foundPackages[match[1]] = true
 	}
-	packages, err := os.ReadDir(filepath.Join(root, "ui"))
+	missing, err := missingPackageRows(os.DirFS(root), foundPackages)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pkg := range packages {
-		if pkg.IsDir() && !foundPackages["ui/"+pkg.Name()] {
-			reportSkillIndexDrift(t, "missing index row for ui/%s", pkg.Name())
-		}
-	}
-	if !foundPackages["ui/icons/brands"] {
-		reportSkillIndexDrift(t, "missing index row for ui/icons/brands")
+	for _, name := range missing {
+		reportSkillIndexDrift(t, "missing index row for %s", name)
 	}
 	checkIndexedCatalog(t, root, string(data))
+}
+
+func missingPackageRows(tree fs.FS, indexed map[string]bool) ([]string, error) {
+	var missing []string
+	err := fs.WalkDir(tree, "ui", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "testdata" || d.Name() == "vendor" || strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
+			return fs.SkipDir
+		}
+		if d.Name() == "doc.go" && !d.IsDir() && !indexed[path.Dir(name)] {
+			data, err := fs.ReadFile(tree, name)
+			if err != nil {
+				return err
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), name, data, parser.PackageClauseOnly)
+			if err != nil {
+				return err
+			}
+			if f.Name.Name != "main" && !strings.HasSuffix(f.Name.Name, "_test") {
+				missing = append(missing, path.Dir(name))
+			}
+		}
+		return nil
+	})
+	return missing, err
+}
+
+func TestNestedPackageRows(t *testing.T) {
+	tree := fstest.MapFS{}
+	for _, p := range []string{"ui/parent", "ui/parent/nested", "ui/testdata/child"} {
+		tree[p+"/doc.go"] = &fstest.MapFile{Data: []byte("package sample")}
+	}
+	got, err := missingPackageRows(tree, map[string]bool{"ui/parent": true})
+	if err != nil || !slices.Equal(got, []string{"ui/parent/nested"}) {
+		t.Fatalf("%v, %v", got, err)
+	}
 }
 
 func checkIndexedCatalog(t *testing.T, root, index string) {

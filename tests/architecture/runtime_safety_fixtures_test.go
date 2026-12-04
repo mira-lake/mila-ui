@@ -44,6 +44,8 @@ func runtimeFixture(t *testing.T, path, src string) (*ast.File, *types.Info) {
 	_, _, imports[mygoUIImportPath] = check(mygoUIImportPath, `package ui
 type Color struct{A uint8}
 func(Color) Alpha(float32)Color{return Color{}}
+type Context struct{}
+func(*Context) Now(){}
 type Element struct{}
 func(Element) Children(func()){}
 func(Element) Focus(){}
@@ -60,6 +62,10 @@ type TextKey struct{}
 func(TextKey) Composing()bool{return false}
 func Overlay(int,func()){}
 `)
+	_, _, imports["github.com/egoist/mygo"] = check("github.com/egoist/mygo", `package mygo
+type Window struct{}
+func (*Window) Update(func()){}
+func RunOnMain(func()){}`)
 	_, _, imports["example.org/ui"] = check("example.org/ui", `package ui
 func Overlay(int,func()){}
 `)
@@ -75,12 +81,15 @@ func(*State)EscapeStopArmed(time.Time){}
 type clock struct{}
 func(clock) Now()time.Time{return time.Time{}}
 func work(int){}
-func check(e, other ui.Element,p *ui.Painter,k ui.TextKey,service ui.Services,s *State,c clock,ev struct{Time time.Time},now time.Time){
+type contextAlias = ui.Context
+func check(ctx *contextAlias,e, other ui.Element,p *ui.Painter,k ui.TextKey,service ui.Services,s *State,c clock,ev struct{Time time.Time},now time.Time){
 `
 	for _, tc := range []struct {
 		name, body                       string
 		handles, probes, latches, clocks int
 	}{
+		{"context method value", "fn:=ctx.Now;go fn()", 1, 0, 0, 0},
+		{"context shadow and UI callback", "e.Children(func(){ctx.Now()});go func(){ctx:=ui.Context{};ctx.Now()}()", 0, 0, 0, 0},
 		{"pointer and container receivers", "ep:=&e; box:=struct{editor ui.Element}{e};els:=[]ui.Element{e};go ep.Focus();go func(){box.editor.Focus();(*ep).Bounds();els[0].Focus()}()", 4, 0, 0, 0},
 		{"local receiver aliases", "go func(){local:=e;local.Bounds();local=ui.Element{};local.Bounds()}()", 1, 0, 0, 0},
 		{"method expressions and values", "fn:=e.Focus;go fn();go ui.Element.Focus(e);go func(){f:=p.Fill;f(1);ui.Element.Bounds(e)}()", 4, 0, 0, 0},
@@ -179,4 +188,18 @@ var forbiddenAlias = time.Now
 	checkSymbolFixtures(t, expected, path+" allowed", 2, func(allowed map[string]int) []string {
 		return wallClockProblems(syntaxFiles, allowed)
 	})
+}
+
+func TestBackgroundContextDispatch(t *testing.T) {
+	f, info := runtimeFixture(t, "fixture", `package fixture
+ import(app "github.com/egoist/mygo";sdk "github.com/egoist/mygo/ui")
+ type View struct{ctx *sdk.Context}
+ func(v View)start(w *app.Window){go func(){
+ app.RunOnMain(func(){v.ctx.Now()})
+ w.Update(func(){v.ctx.Now();go v.ctx.Now()})
+ v.ctx.Now()
+ }()}`)
+	if got := len(scanRuntime(f, info).handles); got != 2 {
+		t.Fatalf("%d background context uses, want 2", got)
+	}
 }

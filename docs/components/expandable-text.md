@@ -4,7 +4,7 @@
 alpha fade and a lightweight disclosure only when it overflows. It has no card
 shell.
 
-Gallery: **基础控件 / 长文本折叠**, `ExpandableText-01` (three lines),
+Gallery: **内容与集合 / 长文本折叠**, `ExpandableText-01` (three lines),
 `ExpandableText-02` (two-line instructions), `ExpandableText-03` (six-line,
 multi-paragraph prose). Each includes full-text copy. Detail pages place width and duration controls
 in the separate customization area below the preview.

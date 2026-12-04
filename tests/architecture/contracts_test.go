@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"maps"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -216,9 +218,9 @@ func declarationDocProblems(f *ast.File) []string {
 
 // Exported aliases may share a local public contract. An internal alias is
 // allowed only for a method-free scalar vocabulary; it must not publish an
-// internal state object's fields or inherited methods. No public function may
-// return a package-private named model, even when callers can infer its type.
-func publicModelProblems(files []*ast.File, internalTypes map[string][]*ast.File) []string {
+// internal state object's fields or inherited methods. Public signatures and visible
+// fields must use types that callers can name.
+func publicModelProblems(files []*ast.File, internalTypes map[string][]*ast.File, typed map[*ast.File]*types.Info) []string {
 	var problems []string
 	private := map[string]bool{}
 	for _, f := range files {
@@ -236,26 +238,53 @@ func publicModelProblems(files []*ast.File, internalTypes map[string][]*ast.File
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
 			case *ast.FuncDecl:
-				if !d.Name.IsExported() || d.Type.Results == nil {
+				if !d.Name.IsExported() {
 					continue
 				}
-				ast.Inspect(d.Type.Results, func(n ast.Node) bool {
-					if id, ok := n.(*ast.Ident); ok && private[id.Name] {
-						problems = append(problems, d.Name.Name+" exposes private model "+id.Name)
+				hidden := maps.Clone(private)
+				if d.Recv != nil {
+					recv := d.Recv.List[0].Type
+					if star, ok := recv.(*ast.StarExpr); ok {
+						recv = star.X
 					}
-					return true
-				})
-			case *ast.GenDecl:
-				if d.Tok != token.TYPE {
-					continue
-				}
-				for _, spec := range d.Specs {
-					ts := spec.(*ast.TypeSpec)
-					if !ts.Name.IsExported() || !ts.Assign.IsValid() {
+					switch r := recv.(type) {
+					case *ast.IndexExpr:
+						delete(hidden, types.ExprString(r.Index))
+						recv = r.X
+					case *ast.IndexListExpr:
+						for _, v := range r.Indices {
+							delete(hidden, types.ExprString(v))
+						}
+						recv = r.X
+					}
+					if private[types.ExprString(recv)] {
 						continue
 					}
-					if id, ok := ts.Type.(*ast.Ident); ok && private[id.Name] {
+				}
+				hideTypeParams(hidden, d.Type.TypeParams)
+				problems = append(problems, exposedModelTypes(d.Name.Name, d.Type, hidden, typed[f])...)
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					if v, ok := spec.(*ast.ValueSpec); ok && v.Type != nil {
+						for _, id := range v.Names {
+							if id.IsExported() {
+								problems = append(problems, exposedModelTypes(id.Name, v.Type, private, typed[f])...)
+							}
+						}
+					}
+					ts, ok := spec.(*ast.TypeSpec)
+					if !ok || !ts.Name.IsExported() {
+						continue
+					}
+					hidden := maps.Clone(private)
+					hideTypeParams(hidden, ts.TypeParams)
+					if id, ok := ts.Type.(*ast.Ident); ok && ts.Assign.IsValid() && hidden[id.Name] {
 						problems = append(problems, ts.Name.Name+" aliases a private model")
+					} else {
+						problems = append(problems, exposedModelTypes(ts.Name.Name, ts.Type, hidden, typed[f])...)
+					}
+					if !ts.Assign.IsValid() {
+						continue
 					}
 					ast.Inspect(ts.Type, func(n ast.Node) bool {
 						sel, ok := n.(*ast.SelectorExpr)
@@ -272,6 +301,53 @@ func publicModelProblems(files []*ast.File, internalTypes map[string][]*ast.File
 			}
 		}
 	}
+	return problems
+}
+
+func hideTypeParams(hidden map[string]bool, params *ast.FieldList) {
+	if params != nil {
+		for _, f := range params.List {
+			for _, id := range f.Names {
+				delete(hidden, id.Name)
+			}
+		}
+	}
+}
+
+func exposedModelTypes(owner string, root ast.Node, private map[string]bool, info *types.Info) []string {
+	var problems []string
+	var inspect func(ast.Node) bool
+	inspect = func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.StructType:
+			for _, field := range x.Fields.List {
+				if len(field.Names) == 0 && token.IsExported(embeddedTypeName(field.Type)) || slices.ContainsFunc(field.Names, (*ast.Ident).IsExported) {
+					ast.Inspect(field.Type, inspect)
+				}
+			}
+			return false
+		case *ast.Field:
+			ast.Inspect(x.Type, inspect)
+			return false
+		case *ast.ArrayType:
+			ast.Inspect(x.Elt, inspect)
+			return false
+		case *ast.SelectorExpr:
+			return false
+		case *ast.Ident:
+			if info != nil {
+				obj, ok := info.Uses[x].(*types.TypeName)
+				if !ok || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+					return false
+				}
+			}
+			if private[x.Name] {
+				problems = append(problems, owner+" exposes private model "+x.Name)
+			}
+		}
+		return true
+	}
+	ast.Inspect(root, inspect)
 	return problems
 }
 
@@ -318,9 +394,13 @@ func TestPublicModelsAndAliasMethodSets(t *testing.T) {
 		key := modulePath + "/" + path.Dir(name)
 		packages[key] = append(packages[key], file)
 	})
+	typed := map[*ast.File]*types.Info{}
+	for _, f := range libraryFiles(t) {
+		typed[f.file] = f.info
+	}
 	for pkg, files := range packages {
 		if strings.HasPrefix(pkg, modulePath+"/ui/") {
-			for _, problem := range publicModelProblems(files, packages) {
+			for _, problem := range publicModelProblems(files, packages, typed) {
 				t.Errorf("%s: %s", pkg, problem)
 			}
 		}

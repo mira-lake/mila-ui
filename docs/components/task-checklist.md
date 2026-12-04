@@ -2,8 +2,8 @@
 
 `TaskChecklist` is a small task/plan/Todo-style composition of the public
 `status.TaskMarker`, shared buttons and native list semantics. It accepts supplied
-items and optional row actions. Find both forms under 基础控件 → 任务清单 (Basic
-Controls → Task Checklist). `TaskChecklist-01` (`task-checklist`, page 114)
+items and optional row actions. Find both forms under 内容与集合 → 任务清单 (Content
+& Collections → Task Checklist). `TaskChecklist-01` (`task-checklist`, page 114)
 shows standard and narrow containers. `TaskChecklist-02` (`task-plan-updates`,
 page 181) shows a live host plan.
 
@@ -93,7 +93,7 @@ projection, and an empty replacement remains empty.
 
 ## External AI Todo popup
 
-`TodoList-01` lives under **AI Components → AI Todo List**. `TodoPopover`
+`TodoList-01` lives under **AI Chat & Execution → AI Todo List**. `TodoPopover`
 returns a compact Todo icon/count button. Place this in the host's tool region;
 its native floating panel opens outside the message stream, preferring the
 space above the trigger and flipping to the other side when needed.

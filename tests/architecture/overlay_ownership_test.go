@@ -9,7 +9,7 @@ import (
 )
 
 func TestOverlayOwnership(t *testing.T) {
-	for _, msg := range overlayProblems(productionFiles(t)) {
+	for _, msg := range overlayProblems(libraryFiles(t)) {
 		t.Error(msg)
 	}
 }

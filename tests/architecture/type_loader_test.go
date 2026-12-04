@@ -47,7 +47,7 @@ func listGoPackages(t *testing.T, _ string) ([]goListPkg, map[string]string) {
 
 var loadPackages = sync.OnceValues(func() (packageIndex, error) {
 	root := "../.."
-	cmd := exec.Command("go", "list", "-deps", "-export", "-json", "./ui/...", "./internal/uishared/...")
+	cmd := exec.Command("go", "list", "-deps", "-export", "-json", "./ui/...", "./internal/uishared/...", "./internal/gallery", "./internal/showcase/...")
 	cmd.Dir = root
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -164,7 +164,23 @@ func walkLibrarySources(t *testing.T, visit func(string, *ast.File)) {
 			visit(name, source.syntax)
 		}
 	})
-	root := repoRoot(t)
+	files, err := internalLibrarySyntax()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		visit(f.name, f.file)
+	}
+}
+
+type namedSyntax struct {
+	name string
+	file *ast.File
+}
+
+var internalLibrarySyntax = sync.OnceValues(func() ([]namedSyntax, error) {
+	var files []namedSyntax
+	root := "../.."
 	fset := token.NewFileSet()
 	for _, tree := range []string{"internal/uikernel", "internal/uishared"} {
 		err := walkGoSources(root, tree, func(name, filename string) error {
@@ -173,15 +189,16 @@ func walkLibrarySources(t *testing.T, visit func(string, *ast.File)) {
 			}
 			file, err := parser.ParseFile(fset, filename, nil, parser.SkipObjectResolution)
 			if err == nil {
-				visit(name, file)
+				files = append(files, namedSyntax{name, file})
 			}
 			return err
 		})
 		if err != nil {
-			t.Fatal(err)
+			return nil, err
 		}
 	}
-}
+	return files, nil
+})
 
 func newTypeInfo() *types.Info {
 	return &types.Info{
@@ -210,7 +227,7 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 		if !local {
 			continue
 		}
-		if !strings.HasPrefix(rel, "ui/") && !strings.HasPrefix(rel, "internal/uishared/") {
+		if !strings.HasPrefix(rel, "ui/") && !strings.HasPrefix(rel, "internal/uishared/") && !applicationPackage(rel) {
 			continue
 		}
 		info := newTypeInfo()
@@ -253,6 +270,26 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 	}
 	return result, nil
 })
+
+func applicationPackage(rel string) bool {
+	return rel == "internal/gallery" || strings.HasPrefix(rel, "internal/gallery/") || strings.HasPrefix(rel, "internal/showcase/")
+}
+
+var loadLibrary = sync.OnceValues(func() (map[string]productionFile, error) {
+	files, err := loadProduction()
+	result := maps.Clone(files)
+	maps.DeleteFunc(result, func(path string, _ productionFile) bool { return applicationPackage(path) })
+	return result, err
+})
+
+func libraryFiles(t *testing.T) map[string]productionFile {
+	t.Helper()
+	files, err := loadLibrary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
 
 func productionFiles(t *testing.T) map[string]productionFile {
 	t.Helper()
@@ -420,7 +457,7 @@ func TestInactiveManifestVariants(t *testing.T) {
 }
 
 func TestInactiveProductionManifest(t *testing.T) {
-	files := productionFiles(t)
+	files := libraryFiles(t)
 	enhanced := files["ui/markdown/find_enhanced.go"].info != nil
 	js := files["ui/shortcut/platform_js.go"].info != nil
 	want := inactiveManifest(enhanced, js)

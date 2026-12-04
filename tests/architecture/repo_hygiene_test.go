@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -36,6 +37,17 @@ func repoRoot(t *testing.T) string {
 // repositoryFiles returns paths as Git presents them in a checkout. In a source
 // archive, the files actually shipped constitute its inventory.
 func repositoryFiles(root string) ([]string, error) {
+	checkout, err := filepath.Abs("../..")
+	if err == nil && root == checkout {
+		files, err := checkoutInventory()
+		return slices.Clone(files), err
+	}
+	return readRepositoryFiles(root)
+}
+
+var checkoutInventory = sync.OnceValues(func() ([]string, error) { return readRepositoryFiles("../..") })
+
+func readRepositoryFiles(root string) ([]string, error) {
 	metadata := filepath.Join(root, ".git")
 	info, err := os.Lstat(metadata)
 	if os.IsNotExist(err) {

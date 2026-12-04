@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"path"
 	"sort"
 	"strings"
@@ -33,7 +34,7 @@ type customPatternBudget struct {
 // alongside updating this table.
 var customPatternBudgets = map[string]customPatternBudget{
 	"badge":              {directShadow: 0, numericFontSize: 0, rawMillis: 2},
-	"button":             {directShadow: 0, numericFontSize: 0, rawMillis: 25},
+	"button":             {directShadow: 0, numericFontSize: 0, rawMillis: 24},
 	"calendar":           {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"card":               {directShadow: 0, numericFontSize: 0, rawMillis: 7},
 	"chart":              {directShadow: 0, numericFontSize: 1, rawMillis: 4}, // numericFontSize: pie.go donut-center KPI figure bounded by ring hole geometry
@@ -57,12 +58,12 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"pagetransition":     {directShadow: 0, numericFontSize: 0, rawMillis: 5},
 	"progressring":       {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"quotapool":          {directShadow: 0, numericFontSize: 0, rawMillis: 6},
-	"recorder":           {directShadow: 0, numericFontSize: 0, rawMillis: 11},
+	"recorder":           {directShadow: 0, numericFontSize: 0, rawMillis: 9},
 	"reorderlist":        {directShadow: 1, numericFontSize: 0, rawMillis: 10}, // directShadow: pose.go 1px dark-mode top hairline divider
 	"searchresults":      {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"selectionbar":       {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"shortcut":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
-	"sidebar":            {directShadow: 0, numericFontSize: 0, rawMillis: 2},
+	"sidebar":            {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"skeleton":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"slider":             {directShadow: 0, numericFontSize: 0, rawMillis: 17},
 	"speechbubble":       {directShadow: 0, numericFontSize: 1, rawMillis: 1}, // numericFontSize: attachment.go format label inside fixed 40x40 thumbnail tile
@@ -94,14 +95,14 @@ func TestCustomPatternRatchet(t *testing.T) {
 func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 	t.Helper()
 	counts := map[string]customPatternBudget{}
-	files := productionFiles(t)
+	files := libraryFiles(t)
 	for filename, f := range files {
 		if rel, ok := strings.CutPrefix(filename, "ui/"); ok {
 			pkg := path.Dir(rel)
 			if pkg == "theme" || pkg == "motion" || pkg == "icons/brands" {
 				continue
 			}
-			got := scanFileCustomPatterns(f.file)
+			got := scanFileCustomPatterns(f.file, f.info)
 			sum := counts[pkg]
 			sum.directShadow += got.directShadow
 			sum.numericFontSize += got.numericFontSize
@@ -144,7 +145,7 @@ func sharedCustomPatternProblems(files map[string]productionFile, allowed map[st
 		declarationNodes(f.file, func(name string, decl ast.Decl) {
 			key := filename + " " + name
 			sum := actual[key]
-			got := scanFileCustomPatterns(decl)
+			got := scanFileCustomPatterns(decl, f.info)
 			sum.directShadow += got.directShadow
 			sum.numericFontSize += got.numericFontSize
 			sum.rawMillis += got.rawMillis
@@ -153,7 +154,7 @@ func sharedCustomPatternProblems(files map[string]productionFile, allowed map[st
 	}
 	return symbolDifferences(actual, allowed)
 }
-func scanFileCustomPatterns(file ast.Node) customPatternBudget {
+func scanFileCustomPatterns(file ast.Node, info *types.Info) customPatternBudget {
 	var b customPatternBudget
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -163,19 +164,33 @@ func scanFileCustomPatterns(file ast.Node) customPatternBudget {
 				case "Shadow", "InsetShadow":
 					b.directShadow++
 				case "FontSize":
-					if len(x.Args) == 1 && isNumericFontSizeLit(x.Args[0]) {
+					if len(x.Args) == 1 && (isNumericFontSizeLit(x.Args[0]) || namedFontConstant(info, sel, x.Args[0])) {
 						b.numericFontSize++
 					}
 				}
 			}
+		case *ast.Ident:
+			if info != nil {
+				if obj, ok := info.Uses[x].(*types.Const); ok && obj.Pkg() != nil && obj.Pkg().Path() == "time" && obj.Name() == "Millisecond" {
+					b.rawMillis++
+				}
+			}
 		case *ast.SelectorExpr:
-			if id, ok := x.X.(*ast.Ident); ok && id.Name == "time" && x.Sel.Name == "Millisecond" {
+			if id, ok := x.X.(*ast.Ident); info == nil && ok && id.Name == "time" && x.Sel.Name == "Millisecond" {
 				b.rawMillis++
 			}
 		}
 		return true
 	})
 	return b
+}
+
+func namedFontConstant(info *types.Info, sel *ast.SelectorExpr, arg ast.Expr) bool {
+	if info == nil || !methodOn(info, sel, mygoUIImportPath, "Element") {
+		return false
+	}
+	obj, ok := calledObject(arg, info).(*types.Const)
+	return ok && obj.Pkg() != nil && obj.Pkg().Path() != milaThemeImportPath
 }
 
 func isNumericFontSizeLit(expr ast.Expr) bool {
@@ -263,7 +278,7 @@ func render(el any, tok any) {
 	if err != nil {
 		t.Fatalf("parse sample: %v", err)
 	}
-	got := scanFileCustomPatterns(file)
+	got := scanFileCustomPatterns(file, nil)
 	want := customPatternBudget{directShadow: 2, numericFontSize: 2, rawMillis: 1}
 	if got != want {
 		t.Fatalf("scanFileCustomPatterns = %+v, want %+v", got, want)
@@ -274,5 +289,21 @@ func render(el any, tok any) {
 		map[string]customPatternBudget{"stale": {directShadow: 1}},
 	); len(errs) != 2 {
 		t.Fatalf("expected regression + stale errors, got %d: %v", len(errs), errs)
+	}
+}
+
+func TestTypedCustomPatternFixtures(t *testing.T) {
+	for _, imp := range []string{`clock "time"`, `. "time"`} {
+		ref := "Millisecond"
+		if imp[0] != '.' {
+			ref = "clock." + ref
+		}
+		f := appearanceFixture(t, `import (`+imp+`; sdk "github.com/egoist/mygo/ui")
+ type other struct{};func(other) FontSize(float32){}
+ func check(e sdk.Element,v float32){const size=12;e.FontSize(size);e.FontSize(v);other{}.FontSize(size);_=`+ref+`}`)
+		got := scanFileCustomPatterns(f.file, f.info)
+		if got != (customPatternBudget{rawMillis: 1, numericFontSize: 1}) {
+			t.Fatal(got)
+		}
 	}
 }

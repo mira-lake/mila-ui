@@ -113,7 +113,7 @@ func appearanceAPI(f productionFile, d ast.Decl) []string {
 
 func TestAppearanceOwnership(t *testing.T) {
 	actual := map[string]int{}
-	for path, f := range productionFiles(t) {
+	for path, f := range libraryFiles(t) {
 		if strings.HasPrefix(path, "ui/theme/") {
 			continue
 		}

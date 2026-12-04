@@ -241,21 +241,21 @@ func TestAliasAndPrivateModelFixtures(t *testing.T) {
 		"package fixture; type State uint8; func (State) Prepare() {}",
 	} {
 		public := parseFixture(t, `package component; import core "`+path+`"; type State = core.State`)
-		if problems := publicModelProblems([]*ast.File{public}, map[string][]*ast.File{path: {parseFixture(t, core)}}); len(problems) == 0 {
+		if problems := publicModelProblems([]*ast.File{public}, map[string][]*ast.File{path: {parseFixture(t, core)}}, nil); len(problems) == 0 {
 			t.Fatal("alias published an internal mutable model or inherited methods")
 		}
 	}
 	publicPointer := parseFixture(t, `package component; import core "`+path+`"; type State = *core.State`)
-	if problems := publicModelProblems([]*ast.File{publicPointer}, map[string][]*ast.File{path: {parseFixture(t, "package fixture; type State struct{}")}}); len(problems) == 0 {
+	if problems := publicModelProblems([]*ast.File{publicPointer}, map[string][]*ast.File{path: {parseFixture(t, "package fixture; type State struct{}")}}, nil); len(problems) == 0 {
 		t.Fatal("pointer alias published an internal model")
 	}
 	public := parseFixture(t, "package component; type model struct { Name string }; type State struct{}; func (*State) Prepare() *model { return nil }")
-	if problems := publicModelProblems([]*ast.File{public}, nil); len(problems) == 0 {
+	if problems := publicModelProblems([]*ast.File{public}, nil, nil); len(problems) == 0 {
 		t.Fatal("direct public method leaked a private mutable model")
 	}
 	public = parseFixture(t, `package component; import core "`+path+`"; type Phase = core.Phase`)
 	core := parseFixture(t, "package fixture; type Phase uint8")
-	if problems := publicModelProblems([]*ast.File{public}, map[string][]*ast.File{path: {core}}); len(problems) != 0 {
+	if problems := publicModelProblems([]*ast.File{public}, map[string][]*ast.File{path: {core}}, nil); len(problems) != 0 {
 		t.Fatal(problems)
 	}
 }
@@ -333,5 +333,29 @@ func TestUnusedPeerComposition(t *testing.T) {
 	graph["a"] = append(graph["a"], "b") // Import contributed by a platform-specific file.
 	if unused := unusedPeerCompositionEdges(graph, allowed); len(unused) != 0 {
 		t.Fatal(unused)
+	}
+}
+
+func TestVisibleModelTypeFixtures(t *testing.T) {
+	public := parseFixture(t, `package fixture
+ type model struct{}
+ type Box[T any] struct{}
+ type embedded struct{}
+ type State struct{model; hidden model; Public func([]*model); Box[embedded]}
+ type Source interface{Next() model}; type Handler func(model); type List []model
+ var Default,unused model
+ type PublicSource interface{Next() State}; type PublicHandler func(State); type PublicList []State
+ var PublicDefault State
+ func Accept(value model){}
+ func(State) Set(callback func(map[string]model)){}
+ func(model) Internal(value model){}
+ func Generic[model any](v model){}
+ func Named(model int){}
+ `)
+	got := publicModelProblems([]*ast.File{public}, nil, nil)
+	want := []string{"Accept exposes private model model", "Default exposes private model model", "Handler exposes private model model", "List exposes private model model", "Set exposes private model model", "Source exposes private model model", "State exposes private model embedded", "State exposes private model model"}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

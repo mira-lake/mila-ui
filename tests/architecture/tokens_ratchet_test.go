@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -64,7 +65,7 @@ func TestSemanticTokenRatchet(t *testing.T) {
 		}
 	}
 	actual := map[string]tokenDebt{}
-	files := productionFiles(t)
+	files := libraryFiles(t)
 	for filename, f := range files {
 		if rel, ok := strings.CutPrefix(filename, "ui/"); ok {
 			pkg := path.Dir(rel)
@@ -842,7 +843,7 @@ func purePalette(f productionFile) bool {
 var galleryShellFiles = []string{"browser*.go", "shell_layout.go", "settings_primitives.go"}
 
 func TestPaletteAndGalleryShell(t *testing.T) {
-	files := productionFiles(t)
+	files := libraryFiles(t)
 	for name := range exemptPaletteDataFiles {
 		if !purePalette(files["ui/"+name]) {
 			t.Errorf("%s must contain only palette data", name)
@@ -857,10 +858,25 @@ func TestPaletteAndGalleryShell(t *testing.T) {
 
 func walkGalleryShell(t *testing.T, visit func(string, productionFile)) {
 	t.Helper()
+	files, err := galleryShellSyntax()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		visit(f.name, productionFile{file: f.file})
+	}
+}
+
+var galleryShellSyntax = sync.OnceValues(func() ([]namedSyntax, error) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		return nil, err
+	}
+	var files []namedSyntax
 	for _, pattern := range galleryShellFiles {
-		paths, err := filepath.Glob(filepath.Join(repoRoot(t), "internal/gallery", pattern))
+		paths, err := filepath.Glob(filepath.Join(root, "internal/gallery", pattern))
 		if err != nil || len(paths) == 0 {
-			t.Fatal(pattern, err)
+			return nil, fmt.Errorf("glob %s: %v", pattern, err)
 		}
 		for _, p := range paths {
 			if strings.HasSuffix(p, "_test.go") {
@@ -868,11 +884,12 @@ func walkGalleryShell(t *testing.T, visit func(string, productionFile)) {
 			}
 			f, err := parser.ParseFile(token.NewFileSet(), p, nil, 0)
 			if err != nil {
-				t.Fatal(err)
+				return nil, err
 			}
-			visit(p, productionFile{file: f})
+			files = append(files, namedSyntax{p, f})
 		}
 	}
-}
+	return files, nil
+})
 
 func isRGBChannel(name string) bool { return name == "R" || name == "G" || name == "B" }

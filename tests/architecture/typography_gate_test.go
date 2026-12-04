@@ -18,7 +18,7 @@ func monoLiteral(n ast.Node) bool {
 }
 
 func TestTypographyOwnership(t *testing.T) {
-	for path, f := range productionFiles(t) {
+	for path, f := range libraryFiles(t) {
 		if strings.HasPrefix(path, "ui/theme/") {
 			declarationNodes(f.file, func(name string, d ast.Decl) {
 				group, ok := d.(*ast.GenDecl)

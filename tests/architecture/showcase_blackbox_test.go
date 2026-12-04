@@ -1,10 +1,13 @@
 package architecture_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,5 +69,73 @@ func TestShowcaseBlackBoxImports(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("walk %s: %v", showcaseRoot, err)
+	}
+}
+
+func showcaseProblems(f productionFile) []string {
+	var problems []string
+	debt := tokenCounter(f)(f.file)
+	if debt.colorLit > 0 {
+		problems = append(problems, "hardcoded color")
+	}
+	if debt.staticAlpha > 0 {
+		problems = append(problems, "static alpha")
+	}
+	for _, expr := range radiusViolations(f) {
+		problems = append(problems, "radius "+types.ExprString(expr))
+	}
+	for n := range ast.Preorder(f.file) {
+		if monoLiteral(n) {
+			problems = append(problems, "literal monospace font")
+		}
+	}
+	for _, decl := range f.file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if ok && fn.Recv == nil && fn.Name.Name == "New" && fn.Type.Params.NumFields() == 0 {
+			// Callbacks installed by a constructor still run after initialization.
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if lit, ok := n.(*ast.FuncLit); ok {
+					if wallClockUses(lit, f.info, nil) > 0 {
+						problems = append(problems, "wall clock in constructor callback")
+					}
+					return false
+				}
+				return true
+			})
+			continue
+		}
+		if wallClockUses(decl, f.info, nil) > 0 {
+			problems = append(problems, "wall clock outside seed constructor")
+		}
+	}
+	return problems
+}
+
+func TestShowcaseConsumerContracts(t *testing.T) {
+	for name, f := range productionFiles(t) {
+		if strings.HasPrefix(name, "internal/showcase/") {
+			for _, p := range showcaseProblems(f) {
+				t.Errorf("%s: %s", name, p)
+			}
+		}
+	}
+}
+
+func TestShowcaseConsumerFixtures(t *testing.T) {
+	const imports = `import (u "github.com/egoist/mygo/ui";"time")`
+	for _, tc := range []struct {
+		body string
+		want []string
+	}{
+		{`func New()time.Time{return time.Now()};func draw(e u.Element,n float32){e.Radius(n)}`, nil},
+		{`func draw(e u.Element,c u.Color){_=u.Color{A:255};_=c.Alpha(.5);e.Radius(4);_="monospace";_=time.Now()}`, []string{"hardcoded color", "literal monospace font", "radius 4", "static alpha", "wall clock outside seed constructor"}},
+		{`var _ u.Element;func New(){go func(){_=time.Now()}()}`, []string{"wall clock in constructor callback"}},
+	} {
+		f := appearanceFixture(t, imports+"\n"+tc.body)
+		p := showcaseProblems(f)
+		slices.Sort(p)
+		if !slices.Equal(p, tc.want) {
+			t.Fatalf("got %v, want %v", p, tc.want)
+		}
 	}
 }

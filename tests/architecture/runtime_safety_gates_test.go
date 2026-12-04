@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"sync"
 	"testing"
 )
 
@@ -27,7 +28,10 @@ func sdkType(typ types.Type, name string) bool {
 	return namedType(typ, mygoUIImportPath, name)
 }
 
-func handleType(typ types.Type) bool { return sdkType(typ, "Element") || sdkType(typ, "Painter") }
+// The SDK permits Context.Invalidate on workers. Library workers use saved Services handles for invalidation.
+func handleType(typ types.Type) bool {
+	return sdkType(typ, "Element") || sdkType(typ, "Painter") || sdkType(typ, "Context")
+}
 
 func exprObject(expr ast.Expr, info *types.Info) types.Object {
 	id, ok := ast.Unparen(expr).(*ast.Ident)
@@ -78,9 +82,13 @@ func editorIdentity(expr ast.Expr, info *types.Info) editorRef {
 }
 
 func TestNoGoroutineActiveUIHandles(t *testing.T) {
-	for path, f := range productionFiles(t) {
+	results, err := libraryRuntime()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, f := range libraryFiles(t) {
 		if f.info != nil {
-			for _, pos := range scanRuntime(f.file, f.info).handles {
+			for _, pos := range results[path].handles {
 				t.Errorf("%s: background use of active UI handle at offset %d", path, pos-f.file.FileStart)
 			}
 		}
@@ -340,6 +348,16 @@ func (f *runtimeFlow) closure(lit *ast.FuncLit, background bool) {
 	f.flowBindings, f.worker = outer, worker
 }
 
+// UI dispatch evaluates the receiver on the caller and executes the callback on main.
+func (f *runtimeFlow) mainCallback(call *ast.CallExpr) bool {
+	const sdk = "github.com/egoist/mygo"
+	if packageFunction(calledObject(call.Fun, f.info), sdk, "RunOnMain") {
+		return true
+	}
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "Update" && methodOn(f.info, sel, sdk, "Window")
+}
+
 func (f *runtimeFlow) scan(root ast.Node) {
 	if root == nil {
 		return
@@ -407,6 +425,20 @@ func (f *runtimeFlow) scan(root ast.Node) {
 			f.checkClock(n)
 			if f.worker != nil {
 				f.checkHandle(n, false)
+				if f.mainCallback(n) {
+					f.scan(n.Fun)
+					for _, arg := range n.Args {
+						if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok {
+							worker := f.worker
+							f.worker = nil
+							f.closure(lit, false)
+							f.worker = worker
+						} else {
+							f.scan(arg)
+						}
+					}
+					return false
+				}
 			}
 		case *ast.BinaryExpr:
 			if n.Op == token.LOR {
@@ -452,6 +484,20 @@ func (f *runtimeFlow) scan(root ast.Node) {
 	})
 }
 
+var libraryRuntime = sync.OnceValues(func() (map[string]runtimeIssues, error) {
+	files, err := loadLibrary()
+	if err != nil {
+		return nil, err
+	}
+	results := map[string]runtimeIssues{}
+	for path, f := range files {
+		if f.info != nil {
+			results[path] = scanRuntime(f.file, f.info)
+		}
+	}
+	return results, nil
+})
+
 func scanRuntime(node ast.Node, info *types.Info) runtimeIssues {
 	f := runtimeFlow{
 		info: info, matched: map[flowValue]bool{},
@@ -468,7 +514,7 @@ func scanRuntime(node ast.Node, info *types.Info) runtimeIssues {
 
 func TestIMECompositionContracts(t *testing.T) {
 	allowed := 0
-	for path, f := range productionFiles(t) {
+	for path, f := range libraryFiles(t) {
 		if f.info == nil {
 			continue
 		}
@@ -553,10 +599,14 @@ func wallClockProblems(files map[string]productionFile, allowed map[string]int) 
 }
 
 func TestNoWallClockOnUIDeadlines(t *testing.T) {
-	files := productionFiles(t)
+	results, err := libraryRuntime()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := libraryFiles(t)
 	for path, f := range files {
 		if f.info != nil {
-			hits := scanRuntime(f.file, f.info).clocks
+			hits := results[path].clocks
 			for _, pos := range hits {
 				t.Errorf("%s: wall clock on UI deadline at offset %d", path, pos-f.file.FileStart)
 			}
