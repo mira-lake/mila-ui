@@ -7,13 +7,16 @@ import (
 
 func TestSearchLaterColumns(t *testing.T) {
 	late := make([]string, 14)
-	late[13] = "prefix violet"
+	late[13] = "prefix violetstone"
+	last := make([]string, 20)
+	last[19] = "saffron accent"
 	catalog := componentCatalog{
 		modules: []catalogModule{{forms: []form{
 			{Code: "Late-1", searchCols: late},
 			{Code: "Alias", searchCols: late},
 			{Code: "Late-2", searchCols: late},
 			{Code: "Partial", searchCols: []string{"prefix"}},
+			{Code: "Last", searchCols: last},
 		}}},
 		aliases: map[string][]string{"Alias": {"violet prefix"}},
 	}
@@ -23,6 +26,9 @@ func TestSearchLaterColumns(t *testing.T) {
 	}{
 		{"violet", []string{"Late-1", "Alias", "Late-2"}},
 		{"violet prefix", []string{"Alias", "Late-1", "Late-2"}},
+		// Both terms are substrings in column 14, but the full phrase is absent.
+		{"stone pre", []string{"Late-1", "Alias", "Late-2"}},
+		{"saffron", []string{"Last"}},
 		{"violet missing", nil},
 	} {
 		var codes []string
