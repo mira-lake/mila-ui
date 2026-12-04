@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var sidebarChangeTransition = ui.ElementTransition{
@@ -12,7 +13,7 @@ var sidebarChangeTransition = ui.ElementTransition{
 	Exit:  &ui.Motion{Collapse: true},
 }
 
-var guideAnimation = ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(.23, 1, .32, 1)}
+var guideAnimation = ui.Animation{Duration: theme.DurationSlow, Ease: ui.CubicBezier(.23, 1, .32, 1)}
 
 type guideTarget struct {
 	childID string

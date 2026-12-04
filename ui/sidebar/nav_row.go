@@ -83,12 +83,12 @@ func styleBlackNavigationRow(row ui.Element, tok theme.Tokens, radius float32, s
 		return
 	}
 	if tok.HighContrast && selected {
-		row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, tok.Selection.Border, radius, 1) })
+		edge := tok.Selection.Border
+		row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
 	}
 }
 
 func renderNavigationBadges(c *ui.Context, n *SidebarNode, tok *theme.Tokens, selected, rowDisabled, black bool) {
-	styleTokens := theme.TokensOf(c)
 	if n.Icon == nil && n.IconBadge != nil {
 		bo := *n.IconBadge
 		bo.Size = badge.BadgeSmall
@@ -115,7 +115,7 @@ func renderNavigationBadges(c *ui.Context, n *SidebarNode, tok *theme.Tokens, se
 		if rowDisabled {
 			badgeColor = tok.Disabled.Text
 		}
-		ui.Text(c, n.Badge).FontSize(styleTokens.Typography.Caption - 0.5).FontFeatures("tnum").TextColor(badgeColor).Shrink(0).AccessHidden(true)
+		ui.Text(c, n.Badge).FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").TextColor(badgeColor).Shrink(0).AccessHidden(true)
 	}
 	if n.Status != "" {
 		tone := tok.TintTone(tok.Accent.Blue, theme.Tint{})
@@ -132,7 +132,7 @@ func renderNavigationBadges(c *ui.Context, n *SidebarNode, tok *theme.Tokens, se
 			chip.Border(1, tok.Border.Subtle)
 		}
 		chip.Children(func() {
-			ui.Text(c, n.Status).FontSize(styleTokens.Typography.Micro).FontWeight(500).TextColor(statusText).SingleLine().AccessHidden(true)
+			ui.Text(c, n.Status).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(statusText).SingleLine().AccessHidden(true)
 		})
 	}
 

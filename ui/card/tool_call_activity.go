@@ -149,6 +149,7 @@ func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, animati
 	}
 	cool, warm := tok.Accent.Blue.Mark, tok.Accent.Teal.Mark
 	tip := tok.Accent.Blue.Text
+	radius := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
 	head.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 2 || r.H <= 2 || !animation.paintActive(c, r, p.Visible()) {
 			return
@@ -173,7 +174,7 @@ func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, animati
 			{At: 1, Color: ui.Transparent},
 		}
 		halo := ui.LinearGradient{Angle: 90, Stops: haloStops[:]}
-		p.Clip(r, theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase), func() {
+		p.Clip(r, radius, func() {
 			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 3, W: w, H: 3}, halo, 0)
 			p.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - 1.5, W: w, H: 1.5}, ui.LinearGradient{Angle: 90, Stops: stops[:]}, 0)
 		})

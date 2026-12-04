@@ -72,13 +72,14 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 		if refreshing && !rowReduced {
 			refreshOwner = owner
 		}
+		radius := tok.Radius.Panel
 		card.Draw(func(p *ui.Painter, r ui.Rect) {
 			strip := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: min(2, r.H)}
 			if owner.disabledAtPaint(c) || refreshOwner == nil || !paintutil.VisibleOverlap(strip, p.Visible()) {
 				return
 			}
 			prog := float32(paintutil.CyclePhase(p.Now(), 950*time.Millisecond))
-			p.Clip(r, tok.Radius.Panel, func() {
+			p.Clip(r, radius, func() {
 				segW := r.W * 0.38
 				x0 := r.X - segW + (r.W+segW)*prog
 				bar := ui.Rect{X: x0, Y: r.Y, W: segW, H: 2}

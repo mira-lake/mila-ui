@@ -193,6 +193,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		watch = paintutil.BindDisabledWatch(c, dot)
 		pace = motion.PaceOf(c, motion.CadenceAmbient)
 	}
+	subtle, control, primary := tok.Border.Subtle, tok.Border.Control, tok.Text.Primary
 	dot.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx := r.X + r.W/2
 		cy := r.Y + r.H/2
@@ -209,10 +210,10 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		if focusedQuiet {
 			quietBox := ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}
 			if tone == SessionOffline {
-				p.Stroke(quietBox, tok.Border.Subtle, 2.5, 1)
+				p.Stroke(quietBox, subtle, 2.5, 1)
 				return
 			}
-			p.Fill(quietBox, tok.Border.Subtle, 2.5)
+			p.Fill(quietBox, subtle, 2.5)
 			return
 		}
 		box := ui.Rect{X: cx - 3.5, Y: cy - 3.5, W: 7, H: 7}
@@ -249,10 +250,10 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		ink := color
 		if o.Saturation == SessionDotMonochrome {
 			if !animate {
-				paintMonochromeSessionDot(p, tok, tone, cx, cy, box, color)
+				paintMonochromeSessionDot(p, control, primary, tone, cx, cy, box, color)
 				return
 			}
-			ink = tok.Text.Primary
+			ink = primary
 		}
 		if animate {
 			paintSessionPulse(p, tone, box, animRect, ink, pace)
@@ -282,27 +283,27 @@ func paintSessionCore(p *ui.Painter, tone SessionTone, box ui.Rect, ink ui.Color
 // paintMonochromeSessionDot distinguishes every non-hollow/non-arc tone through
 // shape, contrast, and motion so monochrome and reduced-motion states remain
 // visually separable without color cues.
-func paintMonochromeSessionDot(p *ui.Painter, tok theme.Tokens, tone SessionTone, cx, cy float32, box ui.Rect, color ui.Color) {
+func paintMonochromeSessionDot(p *ui.Painter, control, primary ui.Color, tone SessionTone, cx, cy float32, box ui.Rect, color ui.Color) {
 	switch tone {
 	case SessionError:
-		p.Fill(box, tok.Text.Primary, 1.5)
+		p.Fill(box, primary, 1.5)
 	case SessionWaiting:
 		ring := ui.Rect{X: cx - 4, Y: cy - 4, W: 8, H: 8}
-		p.Stroke(ring, tok.Text.Primary, 4, 2)
+		p.Stroke(ring, primary, 4, 2)
 	case SessionAgents:
 		p.Fill(ui.Rect{X: cx - 4.25, Y: cy - 1.75, W: 3.5, H: 3.5}, color, 1.75)
 		p.Fill(ui.Rect{X: cx + 0.75, Y: cy - 1.75, W: 3.5, H: 3.5}, color, 1.75)
 	case SessionUnread:
-		p.Fill(box, tok.Text.Primary, 3.5)
+		p.Fill(box, primary, 3.5)
 	case SessionIdle:
-		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, tok.Border.Control, 2.5)
+		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, control, 2.5)
 	case SessionInterrupting:
-		paintSessionCore(p, tone, box, tok.Text.Primary)
+		paintSessionCore(p, tone, box, primary)
 	case SessionRunning:
 		// Under monochrome + reduced motion, draw a crisp outer halo ring around
 		// the active core so Running stays distinct from Unread and Interrupting.
-		p.Stroke(ui.Rect{X: cx - 4.5, Y: cy - 4.5, W: 9, H: 9}, tok.Border.Control, 4.5, 1)
-		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, tok.Text.Primary, 2.5)
+		p.Stroke(ui.Rect{X: cx - 4.5, Y: cy - 4.5, W: 9, H: 9}, control, 4.5, 1)
+		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, primary, 2.5)
 	default:
 		p.Fill(box, color, 3.5)
 	}

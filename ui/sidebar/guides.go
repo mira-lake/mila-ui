@@ -22,7 +22,7 @@ type guideRow struct {
 	handle               *ui.Handle
 	bounds               ui.Rect
 	depth                int
-	children             []int
+	childStart, childEnd int
 	target               guideTarget
 	trunkInset           float32
 	trunk, elbow, marker float32
@@ -31,8 +31,9 @@ type guideRow struct {
 
 // Guide rows reuse ordinal geometry slots as branches expand and collapse.
 type guideHandles struct {
-	pool  *handlepool.Pool
-	slots []*ui.Handle
+	lastRows int
+	pool     *handlepool.Pool
+	slots    []*ui.Handle
 }
 
 func (h *guideHandles) slot(c *ui.Context, index int) *ui.Handle {
@@ -130,15 +131,16 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32,
 		ring := tok.Focus
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
-				p.Stroke(pr, ring.Ring, tok.Radius.Control, ring.Width)
+				p.Stroke(pr, ring.Ring, radius, ring.Width)
 			}
 		})
 	}
 	return fill
 }
 
-func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, tok theme.Tokens) {
+func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, children []int, tok theme.Tokens) {
 	rtl := c.Direction() == ui.RightToLeft
+	base, strong, mark := tok.Border.Hairline, tok.Border.Strong, tok.Selection.Mark
 	root.DrawOver(func(p *ui.Painter, _ ui.Rect) {
 		for i := range rows {
 			rows[i].bounds = rows[i].handle.Bounds(c)
@@ -168,25 +170,25 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, tok theme.T
 			vertical(xAt(i, -guideMarkerInset), y-6, y+6, 1.5, ink)
 		}
 
-		base := tok.Border.Hairline
 		for i, row := range rows {
+			kids := children[row.childStart:row.childEnd]
 			if row.group {
-				ink := tok.Border.Strong
+				ink := strong
 				if row.current {
-					ink = tok.Selection.Mark
+					ink = mark
 				}
 				marker(i, ink)
 			} else if row.marker > 0 {
-				marker(i, theme.ScaleAlpha(tok.Selection.Mark, row.marker))
+				marker(i, theme.ScaleAlpha(mark, row.marker))
 			}
-			if len(row.children) == 0 {
+			if len(kids) == 0 {
 				continue
 			}
 			start := row.bounds.Y + row.bounds.H
 			x := xAt(i, row.trunkInset)
-			last := row.children[len(row.children)-1]
+			last := kids[len(kids)-1]
 			vertical(x, start, center(last), 1, base)
-			for _, child := range row.children {
+			for _, child := range kids {
 				horizontal(x, xAt(child, -guideMarkerInset), center(child), 1, base)
 			}
 		}
@@ -194,24 +196,25 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, tok theme.T
 		// A trunk has one animated endpoint. Direct-child junctions are its
 		// stops, so a retarget keeps the already-lit portion and follows reflow.
 		for i, row := range rows {
-			if len(row.children) == 0 || row.trunk <= 0 {
+			kids := children[row.childStart:row.childEnd]
+			if len(kids) == 0 || row.trunk <= 0 {
 				continue
 			}
 			start := row.bounds.Y + row.bounds.H
 			x := xAt(i, row.trunkInset)
-			reach := min(row.trunk, float32(len(row.children)))
+			reach := min(row.trunk, float32(len(kids)))
 			stop := int(reach)
 			end := start
 			if stop > 0 {
-				end = center(row.children[stop-1])
+				end = center(kids[stop-1])
 			}
-			if stop < len(row.children) {
-				end += (center(row.children[stop]) - end) * (reach - float32(stop))
+			if stop < len(kids) {
+				end += (center(kids[stop]) - end) * (reach - float32(stop))
 			}
-			vertical(x, start, end, 1.5, tok.Selection.Mark)
-			for _, child := range row.children[:stop] {
+			vertical(x, start, end, 1.5, mark)
+			for _, child := range kids[:stop] {
 				if ink := rows[child].elbow; ink > 0 {
-					horizontal(x, xAt(child, -guideMarkerInset), center(child), 1.5, theme.ScaleAlpha(tok.Selection.Mark, ink))
+					horizontal(x, xAt(child, -guideMarkerInset), center(child), 1.5, theme.ScaleAlpha(mark, ink))
 				}
 			}
 		}

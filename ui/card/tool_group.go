@@ -164,7 +164,8 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	renderHeader := func() ui.Element {
 		var filters func()
 		if len(o.Filters) != 0 {
-			filters = func() { state.renderFilters(c, o, compactGroup) }
+			items, label, more := o.Filters, o.FilterLabel, o.MoreLabel
+			filters = func() { state.renderFilters(c, items, label, more, compactGroup) }
 		}
 		header := o.Header
 		suppressBusyVisual := state.open && header.Busy

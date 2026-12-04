@@ -131,7 +131,7 @@ func (m *overflowMenu) row(c *ui.Context, parts ui.MenuParts, entry overflowEntr
 		if entry.Checked != nil {
 			*entry.Checked = !*entry.Checked
 		}
-		invokeItemCallbacks(entry.ID, entry.onClick, m.options)
+		invokeItemCallbacks(entry.ID, entry.onClick, m.options.OnAction)
 	})
 }
 

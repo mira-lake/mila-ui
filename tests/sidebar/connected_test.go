@@ -1,6 +1,7 @@
 package sidebar_test
 
 import (
+	"bytes"
 	"fmt"
 	"image/color"
 	"image/png"
@@ -533,6 +534,44 @@ func TestConnectedSidebarSelectionOutweighsHoverAcrossThemes(t *testing.T) {
 						mode, selFill, hovFill, canvas)
 				}
 			})
+		}
+	}
+}
+
+func TestGuideTopologyAcrossCollapseAndRepaint(t *testing.T) {
+	nodes := []sidebar.SidebarNode{{ID: "root", Label: "Root", Expanded: true, Children: []sidebar.SidebarNode{
+		{ID: "branch", Label: "Branch", Expanded: true, Children: []sidebar.SidebarNode{{ID: "leaf", Label: "Leaf"}}},
+		{ID: "end", Label: "End"},
+	}}}
+	builds, paints := 0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Draw(func(p *ui.Painter, _ ui.Rect) {
+			paints++
+			p.After(20 * time.Millisecond)
+		}).Children(func() {
+			sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, AnimateChanges: true}).Width(300).Height(300)
+		})
+	}, 320, 320)
+	for _, expanded := range []bool{true, false, true} {
+		nodes[0].Children[0].Expanded = expanded
+		tt.Frame()
+		tt.Advance(2 * time.Second)
+		end, ok := tt.AccessByRole(ui.RoleTreeItem, "End")
+		if !ok || tt.HasText("Leaf") != expanded {
+			t.Fatal("unexpected visible rows")
+		}
+		x := int(end.Bounds.X) + 14
+		y := int(end.Bounds.Y) + 3
+		img := tt.Image()
+		if img.RGBAAt(x, y) == img.RGBAAt(x-3, y) || img.RGBAAt(x+40, y) != img.RGBAAt(x-3, y) {
+			t.Fatal("last sibling inherited the nested rail")
+		}
+		pixels := bytes.Clone(img.Pix)
+		beforeBuild, beforePaint := builds, paints
+		tt.Advance(80 * time.Millisecond)
+		if builds != beforeBuild || paints < beforePaint+2 || !bytes.Equal(tt.Image().Pix, pixels) {
+			t.Fatalf("unstable guide repaint: builds %d, paints %d", builds-beforeBuild, paints-beforePaint)
 		}
 	}
 }

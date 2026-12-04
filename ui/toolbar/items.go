@@ -31,12 +31,12 @@ func compactBadge(bo badge.Options, disabled, reduced bool, cutout *ui.Color) ba
 	return bo
 }
 
-func invokeItemCallbacks(id string, onClick func(), o Options) {
+func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
 	if onClick != nil {
 		onClick()
 	}
-	if o.OnAction != nil && id != "" {
-		o.OnAction(id)
+	if onAction != nil && id != "" {
+		onAction(id)
 	}
 }
 
@@ -163,9 +163,10 @@ func inlineChoice(c *ui.Context, item Item, o Options) ui.Element {
 	} else {
 		elem = choiceinput.Toggle(c, &value, item.unavailable())
 	}
+	checked, id, onClick, onAction := item.Checked, item.ID, item.OnClick, o.OnAction
 	return elem.OnChange(func() {
-		*item.Checked = value
-		invokeItemCallbacks(item.ID, item.OnClick, o)
+		*checked = value
+		invokeItemCallbacks(id, onClick, onAction)
 	})
 }
 
@@ -175,7 +176,8 @@ func renderInlineActionOrToggle(c *ui.Context, item Item, itemW float32, o Optio
 	if item.Checked != nil {
 		elem = inlineChoice(c, item, o)
 	} else {
-		elem = ui.Button(c, "").OnClick(func() { invokeItemCallbacks(item.ID, item.OnClick, o) })
+		id, onClick, onAction := item.ID, item.OnClick, o.OnAction
+		elem = ui.Button(c, "").OnClick(func() { invokeItemCallbacks(id, onClick, onAction) })
 	}
 
 	cutout := applyInlineToolbarFace(c, elem, item, iconOnly, item.Checked != nil && *item.Checked, false, o)

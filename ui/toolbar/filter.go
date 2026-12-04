@@ -64,8 +64,9 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 		case elem.Pressed():
 			wash = tok.Surface.Pressed
 		}
+		radius := tok.Radius.Control
 		elem.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(0, r.W-2), H: max(0, r.H-8)}, wash, tok.Radius.Control)
+			p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(0, r.W-2), H: max(0, r.H-8)}, wash, radius)
 		})
 	}
 	if selected || open {
@@ -74,13 +75,20 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 			mark = tok.Disabled.Icon
 		}
 		paintOLEDFocus := tok.Mode == theme.AppearanceBlack && !elem.IsDisabled() && elem.FocusVisible()
+		var drawFocus func(*ui.Painter, ui.Rect)
+		if paintOLEDFocus {
+			focus, radius := tok.Focus, tok.Radius.Control
+			drawFocus = func(p *ui.Painter, r ui.Rect) {
+				(theme.Tokens{Focus: focus, Mode: theme.AppearanceBlack}).PaintFocusRing(p, r, radius, false)
+			}
+		}
 		elem.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			w := min(float32(24), r.W-10)
 			if w > 0 {
 				p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + r.H - 4, W: w, H: 1.75}, mark, .875)
 			}
-			if paintOLEDFocus {
-				tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+			if drawFocus != nil {
+				drawFocus(p, r)
 			}
 		})
 	}

@@ -112,6 +112,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	row.Children(func() {
 		c.Key("leading")
 		if o.Timeline {
+			hairline := tok.Border.Hairline
 			marker := iconColor
 			if !interactive {
 				marker = tok.Disabled.Icon
@@ -119,10 +120,10 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			ui.Box(c).Size(leadingWidth, rowHeight).Shrink(0).AccessHidden(true).Draw(func(painter *ui.Painter, r ui.Rect) {
 				x, y := r.X+r.W/2, r.Y+r.H/2
 				if !o.First {
-					painter.Fill(ui.Rect{X: x - .5, Y: r.Y, W: 1, H: r.H/2 - 5}, tok.Border.Hairline, 0)
+					painter.Fill(ui.Rect{X: x - .5, Y: r.Y, W: 1, H: r.H/2 - 5}, hairline, 0)
 				}
 				if !o.Last {
-					painter.Fill(ui.Rect{X: x - .5, Y: y + 5, W: 1, H: r.H/2 - 5}, tok.Border.Hairline, 0)
+					painter.Fill(ui.Rect{X: x - .5, Y: y + 5, W: 1, H: r.H/2 - 5}, hairline, 0)
 				}
 				painter.Stroke(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75, 1.25)
 			})

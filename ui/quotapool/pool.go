@@ -202,6 +202,25 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		hasCenterText:  centerText != "",
 		wavePhase:      restingWavePhase,
 	}
+	paths := ui.Local(root, "wave-paths", func() wavePaths { return wavePaths{} })
+	secondaryTone := semanticToneSpec(tok, secondaryTier, pool.SecondaryColor)
+	colors := poolColors{
+		primary:         semanticToneSpec(tok, primaryTier, pool.Color),
+		secondaryBorder: secondaryTone.Border,
+		secondaryMark:   secondaryTone.Mark,
+		light:           tok.Mode == theme.AppearanceLight,
+		borderBase:      tok.Border.Base,
+		borderControl:   tok.Border.Control,
+		borderStrong:    tok.Border.Strong,
+		borderSubtle:    tok.Border.Subtle,
+		disabledBorder:  tok.Disabled.Border,
+		disabledIcon:    tok.Disabled.Icon,
+		surfaceCanvas:   tok.Surface.Canvas,
+		surfaceInset:    tok.Surface.Inset,
+		surfaceRaised:   tok.Surface.Raised,
+		textMuted:       tok.Text.Muted,
+		textPrimary:     tok.Text.Primary,
+	}
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			anim.settle(primaryTarget, secondaryTarget, hovered)
@@ -214,7 +233,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		} else if !still {
 			anim.ripple(p, interactivePace, &paint, primaryTarget, secondaryTarget)
 		}
-		paintPool(p, r, paint, tok)
+		paintPool(p, r, paint, colors, paths)
 	})
 
 	badge := shortBadgeText(pool.Badge)

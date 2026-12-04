@@ -106,7 +106,19 @@ type poolPaintParams struct {
 	hasCenterText  bool
 }
 
-func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Tokens) {
+type wavePaths struct{ front, back, crest ui.Path }
+
+type poolColors struct {
+	primary                                               theme.Tone
+	secondaryBorder, secondaryMark                        ui.Color
+	light                                                 bool
+	borderBase, borderControl, borderStrong, borderSubtle ui.Color
+	disabledBorder, disabledIcon                          ui.Color
+	surfaceCanvas, surfaceInset, surfaceRaised            ui.Color
+	textMuted, textPrimary                                ui.Color
+}
+
+func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColors, paths *wavePaths) {
 	side := min(r.W, r.H)
 	if side < 16 {
 		return
@@ -129,8 +141,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 	innerRect := ui.Rect{X: cx - innerR, Y: cy - innerR, W: innerR * 2, H: innerR * 2}
 	ringRect := ui.Rect{X: cx - half + 0.5, Y: cy - half + 0.5, W: side - 1, H: side - 1}
 
-	priTone := semanticToneSpec(tok, params.primaryTier, params.color)
-	secTone := semanticToneSpec(tok, params.secondaryTier, params.secondaryColor)
+	priTone := colors.primary
 	customPrimary := params.primaryTier == healthNormal && params.color.A > 0
 	customSecondary := params.secondaryTier == healthNormal && params.secondaryColor.A > 0
 
@@ -156,27 +167,27 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 	}
 
 	// 1. Outer cycle ring (or quiet hairline rim for single-pool subscriptions).
-	trackColor := tok.Border.Subtle
+	trackColor := colors.borderSubtle
 	if params.selected || params.hovered {
-		trackColor = tok.Border.Control
+		trackColor = colors.borderControl
 	}
 
-	ringFill := secTone.Border
+	ringFill := colors.secondaryBorder
 	switch {
 	case params.secondaryTier == healthWarn || params.secondaryTier == healthDanger:
-		ringFill = secTone.Mark
+		ringFill = colors.secondaryMark
 	case customSecondary:
-		ringFill = secTone.Mark
+		ringFill = colors.secondaryMark
 	case params.hovered || params.selected || params.active:
-		ringFill = secTone.Mark
+		ringFill = colors.secondaryMark
 	}
 
 	switch {
 	case params.primaryTier == healthUnknown && (!params.hasSecondary || params.secondaryTier == healthUnknown):
 		// Unknown / sync-error state: delicate fine dashed outer ring.
-		dashColor := tok.Border.Base
+		dashColor := colors.borderBase
 		if params.hovered || params.selected {
-			dashColor = tok.Border.Strong
+			dashColor = colors.borderStrong
 		}
 		if hasCornerBadge {
 			strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.72), arcStart, arcStart+arcSpan, dashColor, true)
@@ -187,24 +198,24 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 		if hasCornerBadge {
 			strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+arcSpan, trackColor, false)
 			if params.secondaryTier == healthUnknown {
-				strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), arcStart, arcStart+arcSpan, tok.Disabled.Border, true)
+				strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), arcStart, arcStart+arcSpan, colors.disabledBorder, true)
 			} else if params.secondaryFrac > 0.004 {
 				end := arcStart + arcSpan*float64(min(1, max(0, params.secondaryFrac)))
 				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, end, ringFill, false)
 			} else if params.secondaryTier == healthDanger {
-				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.24, secTone.Mark, false)
+				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.24, colors.secondaryMark, false)
 			}
 		} else {
 			p.Stroke(ringRect, trackColor, (side-1)/2, ringStroke)
 			if params.secondaryTier == healthUnknown {
-				strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), -math.Pi/2, 1.5*math.Pi, tok.Disabled.Border, true)
+				strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), -math.Pi/2, 1.5*math.Pi, colors.disabledBorder, true)
 			} else if params.secondaryFrac >= 0.996 {
 				p.Stroke(ringRect, ringFill, (side-1)/2, ringStroke)
 			} else if params.secondaryFrac > 0.004 {
 				end := arcStart + arcSpan*float64(min(1, max(0, params.secondaryFrac)))
 				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, end, ringFill, false)
 			} else if params.secondaryTier == healthDanger {
-				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.26, secTone.Mark, false)
+				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.26, colors.secondaryMark, false)
 			}
 		}
 	default:
@@ -212,7 +223,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 		rimStroke := max(float32(1.1), ringStroke*0.60)
 		rimColor := trackColor
 		if params.active && params.primaryTier == healthNormal {
-			rimColor = tok.Border.Control
+			rimColor = colors.borderControl
 		}
 		if params.primaryTier == healthDanger && params.primaryFrac <= 0.004 {
 			rimColor = priTone.Mark
@@ -225,13 +236,16 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 	}
 
 	// 2. Recessed smoked-glass interior basin + translucent liquid water layers.
-	basinBg := tok.Surface.Inset
+	basinBg := colors.surfaceInset
 	if params.selected {
 		basinBg = priTone.Surface
 	}
 	p.Fill(innerRect, basinBg, innerR)
 
-	var frontWave ui.Path
+	frontWave, backWave, crest := &paths.front, &paths.back, &paths.crest
+	frontWave.Reset()
+	backWave.Reset()
+	crest.Reset()
 	hasWave := false
 	if params.primaryTier != healthUnknown && params.primaryFrac > 0.001 {
 		visualFrac := params.primaryFrac
@@ -243,18 +257,17 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 		baseAmp := clampFloat32(innerR*0.095, 0.9, 2.8) * envelope
 		dynAmp := baseAmp * (0.65 + 0.55*params.waveEnergy)
 
-		var backWave, crest ui.Path
 		partial := visualFrac < 0.985
 		hasWave = true
 		if partial {
 			var samples [29][2]float32
 			sampleWave(&samples, innerRect, visualFrac, params.wavePhase+2.15, dynAmp*0.80)
-			traceWave(&backWave, &samples)
-			closeWave(&backWave, innerRect)
+			traceWave(backWave, &samples)
+			closeWave(backWave, innerRect)
 			sampleWave(&samples, innerRect, visualFrac, params.wavePhase, dynAmp)
-			traceWave(&frontWave, &samples)
-			closeWave(&frontWave, innerRect)
-			traceWave(&crest, &samples)
+			traceWave(frontWave, &samples)
+			closeWave(frontWave, innerRect)
+			traceWave(crest, &samples)
 		} else {
 			frontWave.Circle(cx, cy, innerR+1)
 		}
@@ -274,21 +287,21 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 				topColor = priTone.SurfaceHover
 				botColor = priTone.Border
 			}
-		} else if tok.Mode == theme.AppearanceLight && params.variant == VariantSubmergedLogo {
+		} else if colors.light && params.variant == VariantSubmergedLogo {
 			// Light warm paper basins need slightly deeper neutral liquid shades
 			// and a delicate meniscus rule so 64%–100% levels read clearly at a glance.
-			backColor = priTone.SurfacePressed.Mix(tok.Border.Control, 0.25)
-			topColor = priTone.SurfacePressed.Mix(tok.Border.Control, 0.42)
-			botColor = tok.Border.Control.Mix(priTone.Mark, 0.28)
-			crestColor = tok.Border.Strong.Mix(priTone.Mark, 0.35)
+			backColor = priTone.SurfacePressed.Mix(colors.borderControl, 0.25)
+			topColor = priTone.SurfacePressed.Mix(colors.borderControl, 0.42)
+			botColor = colors.borderControl.Mix(priTone.Mark, 0.28)
+			crestColor = colors.borderStrong.Mix(priTone.Mark, 0.35)
 		} else if params.hasCenterText {
 			topColor = priTone.Surface
 			botColor = priTone.SurfacePressed
 		}
 		if params.hovered || params.selected {
-			if tok.Mode == theme.AppearanceLight && !isAlert && !customPrimary && params.variant == VariantSubmergedLogo {
-				topColor = priTone.SurfacePressed.Mix(tok.Border.Strong, 0.48)
-				botColor = tok.Border.Strong.Mix(priTone.Mark, 0.36)
+			if colors.light && !isAlert && !customPrimary && params.variant == VariantSubmergedLogo {
+				topColor = priTone.SurfacePressed.Mix(colors.borderStrong, 0.48)
+				botColor = colors.borderStrong.Mix(priTone.Mark, 0.36)
 				crestColor = priTone.Mark
 			} else {
 				topColor = priTone.SurfacePressed
@@ -303,16 +316,16 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 		}
 		waterGrad := ui.LinearGradient{Angle: 180, Stops: stops[:]}
 		crestStroke := clampFloat32(side*0.022, 0.75, 1.25)
-		if tok.Mode == theme.AppearanceLight && !isAlert && !customPrimary && params.variant == VariantSubmergedLogo {
+		if colors.light && !isAlert && !customPrimary && params.variant == VariantSubmergedLogo {
 			crestStroke = max(1.0, crestStroke)
 		}
 		p.Clip(innerRect, innerR, func() {
 			if partial {
-				p.FillPath(&backWave, backColor)
+				p.FillPath(backWave, backColor)
 			}
-			p.FillPathGradient(&frontWave, waterGrad)
+			p.FillPathGradient(frontWave, waterGrad)
 			if partial {
-				p.StrokePath(&crest, crestStroke, crestColor)
+				p.StrokePath(crest, crestStroke, crestColor)
 			}
 		})
 	} else if params.primaryTier == healthDanger && params.primaryFrac <= 0.001 {
@@ -333,19 +346,19 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 			W: iconSide,
 			H: iconSide,
 		}
-		aboveColor := tok.Disabled.Icon
+		aboveColor := colors.disabledIcon
 		if params.primaryTier == healthDanger && params.primaryFrac <= 0.001 {
 			aboveColor = priTone.Text
 		} else if params.hovered || params.selected {
-			aboveColor = tok.Text.Muted
+			aboveColor = colors.textMuted
 		}
 
-		belowColor := tok.Text.Primary
+		belowColor := colors.textPrimary
 
 		p.Clip(innerRect, innerR, func() {
 			p.Icon(params.icon, iconRect, aboveColor)
 			if hasWave {
-				p.ClipPath(&frontWave, func() {
+				p.ClipPath(frontWave, func() {
 					p.Icon(params.icon, iconRect, belowColor)
 				})
 			}
@@ -357,9 +370,9 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 		isoStroke := clampFloat32(side*0.042, 1.2, 2.2)
 		badgeRect := ui.Rect{X: badgeCX - badgeR, Y: badgeCY - badgeR, W: badgeR * 2, H: badgeR * 2}
 		haloR := badgeR + isoStroke
-		p.Fill(ui.Rect{X: badgeCX - haloR, Y: badgeCY - haloR, W: haloR * 2, H: haloR * 2}, tok.Surface.Canvas, haloR)
-		p.Fill(badgeRect, tok.Surface.Raised, badgeR)
-		p.Stroke(badgeRect, tok.Border.Base, badgeR, 0.85)
+		p.Fill(ui.Rect{X: badgeCX - haloR, Y: badgeCY - haloR, W: haloR * 2, H: haloR * 2}, colors.surfaceCanvas, haloR)
+		p.Fill(badgeRect, colors.surfaceRaised, badgeR)
+		p.Stroke(badgeRect, colors.borderBase, badgeR, 0.85)
 
 		iconSide := badgeR * 1.24
 		iconRect := ui.Rect{
@@ -368,7 +381,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, tok theme.Token
 			W: iconSide,
 			H: iconSide,
 		}
-		p.Icon(params.icon, iconRect, tok.Text.Primary)
+		p.Icon(params.icon, iconRect, colors.textPrimary)
 	}
 }
 

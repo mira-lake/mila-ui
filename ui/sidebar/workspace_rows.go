@@ -722,10 +722,10 @@ func renderWorkspaceSession(
 		row.ScrollIntoView()
 	}
 
-	if interactive && o.OnSelectSession != nil {
+	if onSelect := o.OnSelectSession; interactive && onSelect != nil {
 		projID, sessID := proj.ID, sess.ID
 		row.OnClick(func() {
-			o.OnSelectSession(projID, wtID, sessID)
+			onSelect(projID, wtID, sessID)
 		})
 	}
 
@@ -905,7 +905,8 @@ func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, b
 		if focusVisible {
 			paintNavigationFocus(row, tok, radius)
 		} else if tok.HighContrast && selected {
-			row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, tok.Selection.Border, radius, 1) })
+			edge := tok.Selection.Border
+			row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
 		}
 		return
 	}

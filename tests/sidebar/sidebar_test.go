@@ -642,3 +642,25 @@ func TestSidebarHeadingIsNonInteractiveAndSkippedByTree(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkSidebarTreeGuides(b *testing.B) {
+	groups := make([]sidebar.SidebarNode, 30)
+	for i := range groups {
+		group := &groups[i]
+		group.ID = fmt.Sprint(i)
+		group.Label = "Group"
+		group.Expanded = true
+		for j := range 9 {
+			group.Children = append(group.Children, sidebar.SidebarNode{ID: fmt.Sprintf("%d-%d", i, j), Label: "Session"})
+		}
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		sidebar.Sidebar(c, groups, sidebar.Options{TreeGuides: true}).Width(300).Height(600)
+	}, 800, 700)
+	tt.Frame()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		tt.Frame()
+	}
+}

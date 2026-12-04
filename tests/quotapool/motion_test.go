@@ -256,3 +256,39 @@ func TestRailPendingScrollResumesOnVisibleMount(t *testing.T) {
 		t.Fatalf("visible rail did not settle at the requested offset: y = %v, frames pending = %t", state.Scroll.Y, tt.FramePending())
 	}
 }
+
+func TestIndicatorPairRestoresWaveGeometry(t *testing.T) {
+	var scroll ui.ScrollState
+	levels := [2]float64{26, 78}
+	var bounds [2]ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Width(180).Height(85).Scrollbars(false).TrackScroll(&scroll).Children(func() {
+			ui.Column(c).FillWidth().Children(func() {
+				ui.Row(c).Padding(4).Children(func() {
+					for i, level := range levels {
+						bounds[i] = quotapool.Indicator(c, quotapool.Pool{Primary: level}, quotapool.IndicatorOptions{Size: 64, ReduceMotion: true, HidePercent: true}).Bounds()
+					}
+				})
+				ui.Box(c).Height(220)
+			})
+		})
+	}, 200, 100)
+	tt.Frame()
+	first, second := motionPixels(tt, bounds[0]), motionPixels(tt, bounds[1])
+	if bytes.Equal(first, second) {
+		t.Fatal("different levels painted identical waves")
+	}
+	scroll.Y = 100
+	tt.Frame()
+	if bytes.Equal(first, motionPixels(tt, bounds[0])) {
+		t.Fatal("first pool remained visible")
+	}
+	levels[0], levels[1] = levels[1], levels[0]
+	tt.Frame()
+	scroll.Y = 0
+	tt.Frame()
+	tt.Frame()
+	if !bytes.Equal(second, motionPixels(tt, bounds[0])) || !bytes.Equal(first, motionPixels(tt, bounds[1])) {
+		t.Fatal("restored pools did not paint their swapped levels")
+	}
+}

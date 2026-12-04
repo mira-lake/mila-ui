@@ -468,6 +468,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			pace = motion.PaceOf(c, motion.CadenceInteractive)
 		}
 
+		radius := tok.Radius.Micro
 		plot.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
@@ -476,7 +477,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			if drawScale > 0 {
 				local.lastScale = drawScale
 			}
-			drawGeom := computeBarGeometry(r, drawScale, n, visualH, tok.Radius.Micro, rtl)
+			drawGeom := computeBarGeometry(r, drawScale, n, visualH, radius, rtl)
 			local.geom = drawGeom
 			if available {
 				hoverMismatch := pointerOver && drawGeom.at(pointerLocalX, pointerLocalY) != hoverIdx

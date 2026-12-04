@@ -246,17 +246,25 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 			}
 			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(rowGap).Children(func() {
 				var guideRows []guideRow
+				var children []int
 				var handles *guideHandles
 				if o.TreeGuides {
 					handles = ui.Local(root, "guide-handles", func() guideHandles {
 						return guideHandles{pool: handlepool.For(c)}
 					})
+					guideRows = make([]guideRow, 0, handles.lastRows)
+					children = make([]int, 0, handles.lastRows)
 				}
 				var scratch [32]*SidebarNode
 				var ancestors []*SidebarNode
 				var chevronToggledRow *SidebarNode
 				var build func([]SidebarNode, int, float32, bool, int, bool)
 				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, parentGuide int, mayContainSelection bool) {
+					if parentGuide >= 0 {
+						parent := &guideRows[parentGuide]
+						parent.childStart, parent.childEnd = len(children), len(children)
+						children = append(children, make([]int, len(siblings))...)
+					}
 					siblingHasLeafIcon := !o.TreeGuides && sidebarHasLeafIcon(siblings)
 					afterHeading := false
 
@@ -384,11 +392,12 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							guide := guideRow{handle: handle, depth: depth, trunkInset: trunkInset, group: branch && depth == 0, current: current}
 							if parentGuide >= 0 && !command {
 								parent := &guideRows[parentGuide]
-								parent.children = append(parent.children, guideIndex)
+								children[parent.childEnd] = guideIndex
+								parent.childEnd++
 								target := float32(0)
 								if current {
 									target = 1
-									parent.target = guideTarget{childID: n.ID, stop: float32(len(parent.children))}
+									parent.target = guideTarget{childID: n.ID, stop: float32(parent.childEnd - parent.childStart)}
 								}
 								if reduced {
 									row.Jump("guide-elbow", target)
@@ -480,7 +489,8 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 				}
 				build(nodes, 0, 0, o.Disabled, -1, o.SelectedID != "")
 				if o.TreeGuides {
-					drawTreeGuides(c, tree.Root, guideRows, tok)
+					handles.lastRows = len(guideRows)
+					drawTreeGuides(c, tree.Root, guideRows, children, tok)
 				}
 
 				if lastFocused != nil {
@@ -555,23 +565,24 @@ func bindSidebarRowClick(
 	if !collapsible && branch && !selectable {
 		return
 	}
+	separateDisclosure, onSelect, accordion, onToggle := o.SeparateBranchDisclosure, o.OnSelect, o.Accordion, o.OnToggle
 	row.OnClick(func() {
 		switch {
 		case *chevronToggledRow == n:
 			*chevronToggledRow = nil
 			return
-		case selectable && o.SeparateBranchDisclosure:
-			if o.OnSelect != nil {
-				o.OnSelect(n.ID)
+		case selectable && separateDisclosure:
+			if onSelect != nil {
+				onSelect(n.ID)
 			}
 		case collapsible && (!selectable || selected):
-			setSidebarOpen(siblings, index, !*open, o.Accordion, o.OnToggle)
+			setSidebarOpen(siblings, index, !*open, accordion, onToggle)
 		case !selected:
 			if collapsible && !*open {
-				setSidebarOpen(siblings, index, true, o.Accordion, o.OnToggle)
+				setSidebarOpen(siblings, index, true, accordion, onToggle)
 			}
-			if o.OnSelect != nil {
-				o.OnSelect(n.ID)
+			if onSelect != nil {
+				onSelect(n.ID)
 			}
 		}
 	})
