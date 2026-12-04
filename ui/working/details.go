@@ -71,6 +71,7 @@ func renderMetricAlertCallout(c *ui.Context, note string, palette theme.Tone) {
 }
 
 func groupMetricDetails(c *ui.Context, tok theme.Tokens, metrics []Metric) []metricDetailGroup {
+	labelSize := tok.Typography.Label
 	var groups []metricDetailGroup
 	index := make(map[string]int, len(metrics))
 	for _, m := range metrics {
@@ -96,7 +97,7 @@ func groupMetricDetails(c *ui.Context, tok theme.Tokens, metrics []Metric) []met
 						if icon := metricToneIcon(metric.effectiveTone()); icon != nil {
 							ui.Icon(c, icon).Size(12, 12).TextColor(palette.Mark).AccessHidden(true)
 						}
-						ui.Text(c, metric.value(false)).FontSize(tok.Typography.Label).LineHeight(1.5).FontWeight(600).FontFeatures("tnum").TextColor(palette.Text).Selectable()
+						ui.Text(c, metric.value(false)).FontSize(labelSize).LineHeight(1.5).FontWeight(600).FontFeatures("tnum").TextColor(palette.Text).Selectable()
 					})
 					renderMetricAlertCallout(c, callout, palette)
 				})

@@ -114,13 +114,14 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 	if o.Actions != nil && !stacked {
 		services := c.Services()
 		blackBar := tok.Mode == theme.AppearanceBlack
+		barRadius := tok.Radius.Panel
 		var barSpec theme.CornerBracketSpec
 		if blackBar {
 			barSpec = tok.OLEDCornerSpec(true, theme.CornerBracketRest)
 		}
 		bar.DrawOver(func(p *ui.Painter, br ui.Rect) {
 			if blackBar {
-				theme.PaintCornerBrackets(p, br, tok.Radius.Panel, barSpec)
+				theme.PaintCornerBrackets(p, br, barRadius, barSpec)
 			}
 			closeBox := closeRef.Bounds(c)
 			actionsBox := actionsRef.Bounds(c)

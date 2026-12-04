@@ -209,9 +209,19 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 				}
 				s.scrollStage, s.scrollIndex = s.stage, *active
 			}
+			mode, contrast, radius, focus := tok.Mode, tok.HighContrast, tok.Radius, tok.Focus
+			selection, typography, text := tok.Selection, tok.Typography, tok.Text
+			canvas, raised, hover, pressed := tok.Surface.Canvas, tok.Surface.Raised, tok.Surface.Hover, tok.Surface.Pressed
+			border := tok.Border.Subtle
 			list.Rows(func(r ui.ListRow) {
 				c := r.Context
 				ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+					tok := theme.Tokens{
+						Mode: mode, HighContrast: contrast, Radius: radius, Focus: focus,
+						Selection: selection, Typography: typography, Text: text,
+						Surface: theme.SurfaceTokens{Canvas: canvas, Raised: raised, Hover: hover, Pressed: pressed},
+						Border:  theme.BorderTokens{Subtle: border},
+					}
 					data := rows[r.Index]
 					c.Key(data.id)
 					role := ui.RoleMenuItem

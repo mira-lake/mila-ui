@@ -99,6 +99,9 @@ type contextWindowLocal struct {
 func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.Element {
 	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	tok := theme.TokensOf(c)
+	emptyTrack, trackRadius := meterEmptyTrackColor(tok, false), capacityTrackRadius(4, tok.Radius.Control)
+	trackSurface, trackOutline := tok.Surface.Base, tok.Border.Strong
+	caption, muted, summarySurface := tok.Typography.Caption, tok.Text.Tertiary, tok.Surface.Subtle
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	s := ui.Local(root, "context-window", func() contextWindowLocal {
 		return contextWindowLocal{
@@ -176,10 +179,10 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				label += " · " + o.Reasoning
 			}
 			tag.Tag(c, o.Model, tag.Options{Icon: o.ModelIcon, Borderless: true}).
-				MinHeight(20).Background(tok.Surface.Subtle).Tooltip(label).Children(func() {
+				MinHeight(20).Background(summarySurface).Tooltip(label).Children(func() {
 				if o.Reasoning != "" {
-					ui.Text(c, "· "+o.Reasoning).FontSize(tok.Typography.Caption).
-						TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
+					ui.Text(c, "· "+o.Reasoning).FontSize(caption).
+						TextColor(muted).SingleLine().Shrink(0)
 				}
 			})
 		}
@@ -195,19 +198,19 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			if !open && known {
 				options := usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount, ReduceMotion: reduced}
 				if o.Compaction.Phase == ContextCompactionRunning && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
-					epoch, surface, outline := s.compaction.phaseAt, tok.Surface.Base, tok.Border.Strong
+					epoch := s.compaction.phaseAt
 					options.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem, still bool) {
 						amount := contextWindowTarget(item, o.Compaction.Targets)
 						if amount == 0 {
 							return
 						}
 						box.W *= float32(amount / item.value)
-						paintCompactionStrip(p, ambientPace, box, item.color, surface, outline, epoch, still)
+						paintCompactionStrip(p, ambientPace, box, item.color, trackSurface, trackOutline, epoch, still)
 					}
 				}
 				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, options)
 				if v.CategoriesEstimated {
-					track.Background(meterEmptyTrackColor(tok, false)).Radius(capacityTrackRadius(4, tok.Radius.Control))
+					track.Background(emptyTrack).Radius(trackRadius)
 				}
 			}
 			if v.CategoriesEstimated {
@@ -222,14 +225,14 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Padding(theme.SpaceInline, 0, 0).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					available := ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": contextWindowDisplayed(v.Remaining, display[2], s.progress)})).FontSize(tok.Typography.Caption).FontFeatures("tnum")
+					available := ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": contextWindowDisplayed(v.Remaining, display[2], s.progress)})).FontSize(caption).FontFeatures("tnum")
 					s.compaction.describeLastReceipt(c, available)
 					if o.Usage.Buffer != nil {
 						label := o.ReserveLabel
 						if label == "" {
 							label = i18n.Text(c, "usageBuffer", nil)
 						}
-						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
+						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(caption).TextColor(muted).FontFeatures("tnum")
 					}
 				})
 				if o.OnCompact != nil {
@@ -243,7 +246,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 
 		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
 		if len(meta) > 0 {
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
+			ui.Text(c, strings.Join(meta, " · ")).FontSize(caption).TextColor(muted).Selectable()
 		}
 	})
 }

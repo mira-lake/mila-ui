@@ -68,12 +68,16 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 		pace = workingMoonPace(c)
 	}
 	allowed := workingWindowMotion(c, o.ReduceMotion)
-	light := workingSpecular(tok)
+	light, rim := workingSpecular(tok), tok.Border.Hairline
 	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
 	if o.Variant == WorkingOrb {
 		root.Height(28)
 		animation := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
 		ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
+		shade := tok.Surface.Inset
+		if tok.Mode == theme.AppearanceLight {
+			shade = tok.Surface.Inverse
+		}
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !workingPaintVisible(c, p, r) {
 				animation.Afterglow, animation.Moving = workingAfterglow{}, false
@@ -83,7 +87,7 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 			if !animate {
 				animation.Afterglow, animation.Moving = workingAfterglow{}, false
 			}
-			drawWorkingOrb(p, pace, r, ink, light, tok, o.OrbPhase, o.Active && animate, animation)
+			drawWorkingOrb(p, pace, r, ink, light, shade, rim, o.OrbPhase, o.Active && animate, animation)
 		})
 	}
 	if o.Variant == WorkingCodex {
@@ -109,12 +113,14 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 			if active || glow > 0 {
 				motion.RequestFrame(p, pace)
 			}
-			drawWorkingDotFrame(p, r, codexInk, light, tok.Border.Hairline, workingcore.WorkingDotBreath(animation.phase)*glow)
+			drawWorkingDotFrame(p, r, codexInk, light, rim, workingcore.WorkingDotBreath(animation.phase)*glow)
 		})
 	}
+	dark, brand := tok.Mode != theme.AppearanceLight, tok.Accent.Brand.Mark
+	colors := [...]ui.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if workingPaintVisible(c, p, r) {
-			drawWorkingActivity(p, pace, r, o.Variant, tok, o.Active && allowed && workingPaintEnabled(root))
+			drawWorkingActivity(p, pace, r, o.Variant, dark, brand, colors, o.Active && allowed && workingPaintEnabled(root))
 		}
 	})
 }
@@ -149,12 +155,12 @@ var workingStarGlyphs = sync.OnceValue(func() [10]*ui.SVG {
 	return glyphs
 })
 
-func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, variant WorkingActivityVariant, tok theme.Tokens, active bool) {
+func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, variant WorkingActivityVariant, dark bool, brand ui.Color, colors [6]ui.Color, active bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
 	switch variant {
 	case WorkingKimi:
-		drawWorkingMoon(p, pace, mark, tok.Mode != theme.AppearanceLight, active)
+		drawWorkingMoon(p, pace, mark, dark, active)
 	case WorkingClaude:
 		frame := 5
 		if active {
@@ -167,14 +173,13 @@ func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, varian
 				p.After(200 * time.Millisecond)
 			}
 		}
-		p.Icon(workingStarGlyphs()[frame], mark, tok.Accent.Brand.Mark)
+		p.Icon(workingStarGlyphs()[frame], mark, brand)
 	case WorkingGemini:
 		frames := [10]uint8{0x0b, 0x19, 0x39, 0x38, 0x3c, 0x34, 0x26, 0x27, 0x07, 0x0f}
 		frame := 0
-		ink := tok.Accent.Blue.Mark
+		ink := colors[1]
 		if active {
 			frame = int(paintutil.CyclePhase(now, 800*time.Millisecond) * 10)
-			colors := [6]ui.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
 			phase := paintutil.CyclePhase(now, 4*time.Second) * 6
 			index := int(phase)
 			ink = colors[index].Mix(colors[(index+1)%6], float32(phase-float64(index)))
@@ -207,7 +212,7 @@ func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, varian
 				alpha, scale = workingRasterFrame(phase)
 			}
 			h := height * scale
-			p.Fill(ui.Rect{X: r.X + (r.W-22)/2 + float32(i)*5, Y: r.Y + (r.H-h)/2, W: 2, H: h}, tok.Accent.Brand.Mark.Alpha(alpha), 1)
+			p.Fill(ui.Rect{X: r.X + (r.W-22)/2 + float32(i)*5, Y: r.Y + (r.H-h)/2, W: 2, H: h}, brand.Alpha(alpha), 1)
 		}
 	}
 }

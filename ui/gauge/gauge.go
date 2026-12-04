@@ -115,6 +115,9 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 		}
 		buildDisabled := dial.IsDisabled()
 		animation.Retarget(c.Now(), target, reduced || buildDisabled)
+		colors := [...]ui.Color{gaugeColor(tok, GaugeAccent), gaugeColor(tok, GaugeSuccess), gaugeColor(tok, GaugeWarning), gaugeColor(tok, GaugeDanger)}
+		muted, ink, track := tok.Text.Muted, tok.Text.Primary, tok.Border.Base
+		bodySize, captionSize := tok.Typography.Body, tok.Typography.Caption
 		dial.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
@@ -145,9 +148,12 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 				}
 				readout = gaugeText(reading, fraction, o)
 			}
-			color := gaugeColor(tok, displayedTone)
+			color := colors[0]
+			if int(displayedTone) < len(colors) {
+				color = colors[displayedTone]
+			}
 			if !known {
-				color = tok.Text.Muted
+				color = muted
 				readout = "—"
 			}
 			cx, cy, radius, stroke := r.X+r.W/2, r.Y+size/2, (size-8)/2, float32(6)
@@ -155,17 +161,17 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 				cx, cy, radius, stroke = r.X+9, r.Y+12, 7.5, 2
 			}
 			const startAngle = -math.Pi / 2
-			paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi, tok.Border.Base)
+			paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi, track)
 			if known && fraction > 0 {
 				paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi*fraction, color)
 			}
 			font := min(float32(32), size*.22)
 			weight := 600
 			if o.Compact {
-				font = tok.Typography.Body
+				font = bodySize
 				weight = 500
 			}
-			span := ui.Span{Text: readout, Size: font, Weight: weight, Color: tok.Text.Primary, Features: "tnum"}
+			span := ui.Span{Text: readout, Size: font, Weight: weight, Color: ink, Features: "tnum"}
 			tw, th := p.MeasureText(0, span)
 			x, y := cx-tw/2, cy-th/2
 			if o.Compact {
@@ -174,7 +180,7 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			}
 			p.RichText(x, y, 0, span)
 			if label != "" {
-				caption := ui.Span{Text: label, Size: tok.Typography.Caption, Weight: 500, Color: color}
+				caption := ui.Span{Text: label, Size: captionSize, Weight: 500, Color: color}
 				w, h := p.MeasureText(0, caption)
 				x, y = r.X+(r.W-w)/2, r.Y+size+4
 				if o.Compact {

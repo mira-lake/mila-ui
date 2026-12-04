@@ -23,6 +23,11 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 	list := ui.List(c.Key("list"), &s.list, len(rows)).FillWidth().Grow(1).MinHeight(0).Padding(6).Role(ui.RoleListBox).Label(label).Hidden(len(rows) == 0).Disabled(s.Query != s.ran || s.failure != "").ItemKey(func(i int) any { return rows[i].id })
 	list.FocusRingColor(tok.Focus.Ring).OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) })
 	list.OnChange(func() { s.serial++ })
+	selection, base := tok.Selection, tok.Surface.Canvas
+	hover, pressed, inset := tok.Surface.Hover, tok.Surface.Pressed, tok.Surface.Inset
+	subtle, hairline, radius := tok.Border.Subtle, tok.Border.Hairline, tok.Radius.Control
+	labelSize, microSize, caption, mono := tok.Typography.Label, tok.Typography.Micro, tok.Typography.Caption, tok.Typography.MonoFont
+	muted, secondary := tok.Text.Muted, tok.Text.Secondary
 	list.Rows(func(row ui.ListRow) {
 		c := row.Context
 		ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
@@ -52,14 +57,14 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 				}
 			}).Column().FillWidth().Height(80).Padding(8, 10, 8, 14).Gap(4).Justify(ui.Center).Radius(c.Theme().Radius).Border(1, ui.Transparent)
 			if isSelected {
-				fill := tok.Selection.Surface
+				fill := selection.Surface
 				switch {
 				case content.Pressed():
-					fill = tok.Selection.SurfacePressed
+					fill = selection.SurfacePressed
 				case content.Hovered():
-					fill = tok.Selection.SurfaceHover
+					fill = selection.SurfaceHover
 				}
-				content.Background(fill).Border(1, tok.Selection.Border)
+				content.Background(fill).Border(1, selection.Border)
 				rtl := c.Direction() == ui.RightToLeft
 				markX, markWidth := float32(3), float32(2.5)
 				if black {
@@ -70,34 +75,34 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 					if rtl {
 						x = r.X + r.W - markX - markWidth
 					}
-					p.Fill(ui.Rect{X: x, Y: r.Y + 12, W: markWidth, H: max(float32(12), r.H-24)}, tok.Selection.Mark, markWidth/2)
+					p.Fill(ui.Rect{X: x, Y: r.Y + 12, W: markWidth, H: max(float32(12), r.H-24)}, selection.Mark, markWidth/2)
 				})
 			} else if content.Pressed() {
-				content.Background(tok.Surface.Pressed)
+				content.Background(pressed)
 			} else if content.Hovered() {
 				if black {
-					content.Background(tok.Surface.Canvas).BorderColor(tok.Border.Subtle)
+					content.Background(base).BorderColor(subtle)
 				} else {
-					content.Background(tok.Surface.Hover)
+					content.Background(hover)
 				}
 			}
 			content.Children(func() {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 					v.iconPalette.DrawFile(c, r.document.iconName, 14, v.options.IconTint)
-					rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(tok.Typography.Label).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
+					rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(labelSize).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font(mono).FontSize(microSize).FontFeatures("tnum").TextColor(muted).Shrink(0)
 				})
 				ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
-					rich(c, r.document.path, r.pathRanges, match.Surface, match.Text).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
+					rich(c, r.document.path, r.pathRanges, match.Surface, match.Text).FontSize(caption).TextColor(muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
 				})
 
 				ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
-					strip := ui.Row(c).FillWidth().MinWidth(0).Radius(tok.Radius.Control).Padding(3, 6).Background(tok.Surface.Inset)
+					strip := ui.Row(c).FillWidth().MinWidth(0).Radius(radius).Padding(3, 6).Background(inset)
 					if black {
-						strip.Border(1, tok.Border.Hairline)
+						strip.Border(1, hairline)
 					}
 					strip.Children(func() {
-						rich(c, r.snippet, []Range{r.snippetRange}, match.Surface, match.Text).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
+						rich(c, r.snippet, []Range{r.snippetRange}, match.Surface, match.Text).Font(mono).FontSize(caption).TextColor(secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
 					})
 				})
 			})

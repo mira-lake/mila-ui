@@ -187,12 +187,13 @@ func renderOrchBlockPill(
 	// crisp across Light, Dark, OLED, High Contrast, and RTL.
 	if isMerged && !isDraggingSelf {
 		stackEdge := tok.Border.Subtle
+		stackFace, radius, black := tok.Surface.Base, tok.Radius.Control, tok.Mode == theme.AppearanceBlack
 		if access.checkedOut || (d.lifted && d.mergeTarget == blk.ID) {
 			stackEdge = borderCol
 		}
 		rtl := c.Direction() == ui.RightToLeft
 		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			paintOrchMergedStack(p, r, tok, stackEdge, rtl)
+			paintOrchMergedStack(p, r, stackFace, stackEdge, radius, black, rtl)
 		})
 	}
 
@@ -502,7 +503,7 @@ func renderOrchMicroAction(
 	b.OnClick(onClick)
 }
 
-func paintOrchMergedStack(p *ui.Painter, r ui.Rect, tok theme.Tokens, stackEdge ui.Color, rtl bool) {
+func paintOrchMergedStack(p *ui.Painter, r ui.Rect, stackFace, stackEdge ui.Color, radius float32, black, rtl bool) {
 	if p == nil || r.W <= 0 || r.H <= 0 || stackEdge.A == 0 {
 		return
 	}
@@ -511,7 +512,7 @@ func paintOrchMergedStack(p *ui.Painter, r ui.Rect, tok theme.Tokens, stackEdge 
 	// bottom edges of the front pill so the back outline's rounded corners
 	// never bridge across the 1-DIP true-black separating channel.
 	gap := float32(0)
-	if tok.Mode == theme.AppearanceBlack {
+	if black {
 		gap = 1
 	}
 	dx := offset
@@ -524,10 +525,10 @@ func paintOrchMergedStack(p *ui.Painter, r ui.Rect, tok theme.Tokens, stackEdge 
 	}
 	back := ui.Rect{X: r.X + dx, Y: r.Y + offset, W: r.W, H: r.H}
 	paint := func() {
-		if tok.Mode != theme.AppearanceBlack {
-			p.Fill(back, tok.Surface.Base, tok.Radius.Control)
+		if !black {
+			p.Fill(back, stackFace, radius)
 		}
-		p.Stroke(back, stackEdge, tok.Radius.Control, orchPillBorder)
+		p.Stroke(back, stackEdge, radius, orchPillBorder)
 	}
 	p.Clip(trailClip, 0, paint)
 	p.Clip(bottomClip, 0, paint)

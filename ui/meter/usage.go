@@ -48,6 +48,7 @@ func ContextUsage(c *ui.Context, v ContextSnapshot, expanded *bool) ui.Element {
 // perform no I/O, model request, compression or file read.
 func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ui.Element {
 	tok := theme.TokensOf(c)
+	emptyTrack, trackRadius := meterEmptyTrackColor(tok, false), capacityTrackRadius(theme.CapacityTrackCompactHeight, tok.Radius.Control)
 	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	local := ui.Local(panel, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
 	disabled, observe := watchDisabled(c, panel)
@@ -85,11 +86,11 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 					Height: theme.CapacityTrackCompactHeight, Gap: 1, Used: used, Limit: v.Window.Amount, Label: label, Keyboard: true, ReduceMotion: reduced,
 				})
 				if v.CategoriesEstimated {
-					track.Background(meterEmptyTrackColor(tok, false)).Radius(capacityTrackRadius(theme.CapacityTrackCompactHeight, tok.Radius.Control))
+					track.Background(emptyTrack).Radius(trackRadius)
 				}
 				cells = parts
 			} else {
-				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(meterEmptyTrackColor(tok, false)).Label(i18n.Text(c, "usageUnknown", nil))
+				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(emptyTrack).Label(i18n.Text(c, "usageUnknown", nil))
 			}
 			notices.render(c)
 		}}, func() {

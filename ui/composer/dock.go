@@ -518,7 +518,8 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 	}
 	switch att.Kind {
 	case "image":
-		spec.glyph = func() { renderDockImageGlyph(c, preview.Thumbnail, tok.Action.InlineText) }
+		imageInk := tok.Action.InlineText
+		spec.glyph = func() { renderDockImageGlyph(c, preview.Thumbnail, imageInk) }
 	case "ref":
 		kind := composercore.TriggerMention
 		switch {
@@ -537,8 +538,9 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 			ui.Icon(c, icons.ClipboardList()).Size(13, 13).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
 		}
 	default:
+		iconInk := tok.Text.Muted
 		spec.glyph = func() {
-			ui.Icon(c, dropzone.FileIcon(att.Name, "")).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, dropzone.FileIcon(att.Name, "")).Size(13, 13).TextColor(iconInk).Shrink(0).AccessHidden(true)
 		}
 	}
 	if !o.Disabled && !o.ReadOnly {

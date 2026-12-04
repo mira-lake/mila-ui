@@ -184,7 +184,8 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	pointer := *lastPointer
 
 	tok := theme.TokensOf(c)
-	pal := resolveElasticPalette(tok, o.Color, disabled)
+	pal, disabledPal := resolveElasticPalette(tok, o.Color, disabled), resolveElasticPalette(tok, o.Color, true)
+	focus := tok.Focus
 
 	segments := elasticResolveSegments(o.Slim, o.Segments)
 	emptyH, filledH, cursorBoost := float32(16), float32(22), float32(4)
@@ -218,7 +219,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		drawPal := pal
 		drawBloom, drawHold, drawPull, drawFocused := bloom, hold, pull, focused
 		if paintDisabled && !disabled {
-			drawPal = resolveElasticPalette(tok, o.Color, true)
+			drawPal = disabledPal
 			drawBloom, drawHold, drawPull, drawFocused = 0, 0, 0, false
 		}
 		drawStill := reduced || drawDisabled || !paintutil.PaintActive(c, r, p.Visible())
@@ -320,7 +321,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		p.Fill(ui.Rect{X: markerX - markerW/2, Y: midY - valueH/2, W: markerW, H: valueH}, drawPal.active, markerW/2)
 		if drawFocused {
 			r.X, r.W = trackX, trackW
-			paintSliderFocus(p, r, 0, tok.Focus)
+			paintSliderFocus(p, r, 0, focus)
 		}
 	})
 	return e

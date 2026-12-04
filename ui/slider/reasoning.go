@@ -179,6 +179,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			tealStop, indigoStop, purpleStop = teal.Mark, indigo.Mark, purple.Mark
 		}
 		shadow := tok.Shadow.Subtle
+		disabledIcon, disabledSurface := tok.Disabled.Icon, tok.Disabled.Surface
+		trackSurface, controlBorder, focus := tok.Surface.Inset, tok.Border.Control, tok.Focus
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintDisabled, _ := watch.Sample(c, &stream.disabled)
@@ -189,7 +191,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			trackFill, tickOnFill, thumb := blue.Fill, blue.OnFill, blue.OnFill
 			tickFade := 1 - particleAlpha
 			if paintDisabled {
-				trackFill, tickOnFill, thumb = tok.Disabled.Icon, tok.Disabled.Surface, tok.Disabled.Surface
+				trackFill, tickOnFill, thumb = disabledIcon, disabledSurface, disabledSurface
 				tickFade = 1
 			}
 			trackY := r.Y + (r.H-reasoningTrackHeight)/2
@@ -202,7 +204,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			trackRadius := reasoningTrackHeight / 2
 
 			// 1. Recessed 24-DIP capsule track.
-			p.Fill(trackRect, tok.Surface.Inset, trackRadius)
+			p.Fill(trackRect, trackSurface, trackRadius)
 			p.Stroke(trackRect, trackRim, trackRadius, 1)
 
 			// 2. Inset center geometry (16 DIP from each edge so 28-32 DIP thumb + shadow never clip).
@@ -318,9 +320,9 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 						if tickFade <= 0.02 {
 							continue
 						}
-						tickColor = theme.ScaleAlpha(tok.Border.Control, tickFade)
+						tickColor = theme.ScaleAlpha(controlBorder, tickFade)
 					} else {
-						tickColor = tok.Border.Control
+						tickColor = controlBorder
 					}
 				}
 				dot := ui.Rect{X: tx - tickR, Y: thumbCY - tickR, W: reasoningTickSize, H: reasoningTickSize}
@@ -338,13 +340,13 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				}
 				shadow.Paint(p, thumbRect, half)
 				p.Fill(thumbRect, thumb, half)
-				p.Stroke(thumbRect, tok.Border.Control, half, 0.75)
+				p.Stroke(thumbRect, controlBorder, half, 0.75)
 
 				if focused && !paintDisabled {
-					paintSliderFocus(p, thumbRect, half, tok.Focus)
+					paintSliderFocus(p, thumbRect, half, focus)
 				}
 			} else if focused && !paintDisabled {
-				paintSliderFocus(p, trackRect, trackRadius, tok.Focus)
+				paintSliderFocus(p, trackRect, trackRadius, focus)
 			}
 		})
 

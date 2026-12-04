@@ -52,6 +52,10 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 	}
 	s.list.Header = func(i int) bool { return s.rows[i].header }
 	var active ui.Element
+	caption, muted, headerSurface := tok.Typography.Caption, tok.Text.Muted, tok.Surface.Overlay
+	selection, selectedInk, selectedEdge := tok.Selection.Surface, tok.Selection.Text, tok.Selection.Border
+	hoverBase, hoverEdge, hoverFill := tok.Surface.Base, tok.Action.GhostBorderHover, tok.Action.GhostHover
+	focus, mode := tok.Focus, tok.Mode
 	c.Key("grid")
 	list := ui.List(c, &s.list, len(s.rows), func(i int) {
 		r := s.rows[i]
@@ -62,8 +66,8 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 				label = i18n.Text(c, "iconPickerOther", nil)
 			}
 			ui.Text(c, label).Role(ui.RoleHeading).Level(3).
-				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(tok.Typography.Caption).FontWeight(600).
-				TextColor(tok.Text.Muted).Background(tok.Surface.Overlay)
+				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(caption).FontWeight(600).
+				TextColor(muted).Background(headerSurface)
 			return
 		}
 		ui.Row(c).FillWidth().Height(rowHeight).Padding(0, ringInset).Gap(gridCellGap).AlignItems(ui.Center).Children(func() {
@@ -83,13 +87,13 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 				}
 				var oledHoverStroke ui.Color
 				if selected {
-					tile.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).Border(1, tok.Selection.Border)
+					tile.Background(selection).TextColor(selectedInk).Border(1, selectedEdge)
 				} else if hovered {
-					if tok.Mode == theme.AppearanceBlack {
-						tile.Background(tok.Surface.Base)
-						oledHoverStroke = tok.Action.GhostBorderHover
+					if mode == theme.AppearanceBlack {
+						tile.Background(hoverBase)
+						oledHoverStroke = hoverEdge
 					} else {
-						tile.Background(tok.Action.GhostHover)
+						tile.Background(hoverFill)
 					}
 				}
 				if oledHoverStroke.A != 0 || focused {
@@ -99,7 +103,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 							p.Stroke(r, oledHoverStroke, radius, theme.BorderWidthBase)
 						}
 						if focused {
-							tok.PaintFocusRing(p, r, radius, false)
+							(theme.Tokens{Focus: focus, Mode: mode}).PaintFocusRing(p, r, radius, false)
 						}
 					})
 				}

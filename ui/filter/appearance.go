@@ -17,8 +17,9 @@ func styleFilterRow(tok theme.Tokens, row ui.Element, selected, highlighted, dis
 	pressed := row.Pressed() && !disabled
 	row.Background(tok.InteractiveSurface(selected, highlighted, pressed)).TextColor(tok.Text.Primary)
 	if highlighted && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
+		ring, radius := tok.Focus.Ring, tok.Radius.Control
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, tok.Focus.Ring, tok.Radius.Control, theme.BorderWidthBase)
+			p.Stroke(r, ring, radius, theme.BorderWidthBase)
 		})
 	}
 }

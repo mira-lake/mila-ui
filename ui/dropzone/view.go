@@ -159,7 +159,6 @@ type view struct {
 	state                   *State
 	local                   *viewLocal
 	options                 Options
-	tokens                  *theme.Tokens
 	accent                  ui.Color
 	available, reduced, rtl bool
 	inside, compact         bool
@@ -211,7 +210,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 	}
 	v := view{
-		state: s, local: local, options: o, tokens: &tok, accent: accent,
+		state: s, local: local, options: o, accent: accent,
 		available: available,
 		reduced:   motion.Reduced(c, o.ReduceMotion) || !available,
 		rtl:       c.Direction() == ui.RightToLeft,
@@ -226,7 +225,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		v.queue(viewAction{kind: pasteFiles})
 	}
 	root.Children(func() {
-		zoneHovered := v.renderZone(c, disabledAtBuild)
+		zoneHovered := v.renderZone(c, disabledAtBuild, tok)
 		local.hovered = available && (zoneHovered || root.Hovered())
 		if errMsg := s.Error(); errMsg != "" && !s.closed {
 			c.Key("error-row")
@@ -244,7 +243,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 
 		if !v.inside && s.Len() > 0 {
-			v.renderList(c.Key("list-below"))
+			v.renderList(c.Key("list-below"), tok)
 		}
 		if ann := s.Announcement(); ann != "" && !s.closed {
 			status := ui.Box(c.Key("live-status")).Size(1, 1).Clip().Opacity(0)
@@ -261,8 +260,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	return root
 }
 
-func (v *view) renderZone(c *ui.Context, disabledAtBuild bool) bool {
-	tok := theme.TokensOf(c)
+func (v *view) renderZone(c *ui.Context, disabledAtBuild bool, tok theme.Tokens) bool {
 	zone := ui.Column(c.Key("zone")).FillWidth().MinWidth(0)
 	if !disabledAtBuild {
 		v.watchInheritedDisable(c, zone)
@@ -287,12 +285,12 @@ func (v *view) renderZone(c *ui.Context, disabledAtBuild bool) bool {
 	var promptHover bool
 	zone.Children(func() {
 		rowsInside := v.inside && v.state.Len() > 0
-		promptHover = v.renderPrompt(c, radius, dragging, rowsInside)
+		promptHover = v.renderPrompt(c, radius, dragging, rowsInside, tok)
 		if rowsInside {
-			v.renderList(c.Key("list-inside"))
+			v.renderList(c.Key("list-inside"), tok)
 		}
 	})
-	v.drawTarget(zone, radius, dragging, promptHover)
+	v.drawTarget(zone, radius, dragging, promptHover, tok)
 	return hovered
 }
 

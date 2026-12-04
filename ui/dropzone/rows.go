@@ -51,7 +51,7 @@ func categoryIcon(category FileCategory) *ui.SVG {
 	}
 }
 
-func (v *view) renderList(c *ui.Context) {
+func (v *view) renderList(c *ui.Context, tok theme.Tokens) {
 	s, local := v.state, v.local
 	inside := v.inside
 	padTop, padHoriz, padBot := float32(4), float32(0), float32(0)
@@ -90,13 +90,13 @@ func (v *view) renderList(c *ui.Context) {
 			}
 
 			c.Key(fileRowKey{s, itemID})
-			v.renderRow(c, item, rh, i, narrowRetry, hideLeading)
+			v.renderRow(c, item, rh, i, narrowRetry, hideLeading, tok)
 		}
 	})
 }
 
-func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, narrowRetry, hideLeading bool) {
-	o, tok := &v.options, v.tokens
+func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, narrowRetry, hideLeading bool, tok theme.Tokens) {
+	o := &v.options
 	inside, reduced, rtl := v.inside, v.reduced, v.rtl
 	accent := v.accent
 	itemID := item.ID
@@ -157,8 +157,9 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					thumbBox.Children(func() {
 						ui.Image(c, item.Thumbnail).Size(40, 40).Fit(ui.Cover).AccessHidden(true)
 					})
+					thumbBorder, thumbRadius := tok.Border.Hairline, theme.NestedRadius(tok.Radius.Card, 0.5)
 					thumbBox.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-						pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, tok.Border.Hairline, theme.NestedRadius(tok.Radius.Card, 0.5), 1)
+						pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, thumbBorder, thumbRadius, 1)
 					})
 				} else {
 					ui.Box(c).Size(40, 40).Shrink(0).Center().Children(func() {

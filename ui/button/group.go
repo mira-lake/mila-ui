@@ -219,9 +219,10 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					focusWidth = theme.BorderWidthStrong
 				}
 				ringRadius := theme.NestedRadius(innerRadius, 1)
+				hoverBorder := tok.Action.GhostBorderHover
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					if oledHoverBorder {
-						p.Stroke(r, tok.Action.GhostBorderHover, innerRadius, theme.BorderWidthBase)
+						p.Stroke(r, hoverBorder, innerRadius, theme.BorderWidthBase)
 					}
 					if !focusVisible {
 						return

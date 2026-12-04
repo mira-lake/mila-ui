@@ -376,9 +376,10 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 			spec.retry = func() { files.Retry(item.ID) }
 		}
 	}
+	imageInk := tok.Action.InlineText
 	spec.glyph = func() {
 		if image {
-			renderDockImageGlyph(c, item.Thumbnail, tok.Action.InlineText)
+			renderDockImageGlyph(c, item.Thumbnail, imageInk)
 		} else {
 			ui.Icon(c, icon).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		}
@@ -438,12 +439,13 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens
 		})
 	}
 	dashPath := ui.Local(veil, "drop-veil-dash", func() ui.Path { return ui.Path{} })
+	dashRadius := theme.NestedRadius(tok.Radius.Panel, 5)
 	veil.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if r.W <= 12 || r.H <= 12 {
 			return
 		}
 		inset := ui.Rect{X: r.X + 5, Y: r.Y + 5, W: r.W - 10, H: r.H - 10}
-		rad := min(theme.NestedRadius(tok.Radius.Panel, 5), min(inset.W, inset.H)/2)
+		rad := min(dashRadius, min(inset.W, inset.H)/2)
 		strokeRoundedDashed(pt, dashPath, inset, rad, 1.5, palette.dropVeilBorder)
 	})
 	veil.Children(func() {

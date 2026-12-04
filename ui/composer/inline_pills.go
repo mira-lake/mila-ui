@@ -328,20 +328,20 @@ func shapeParagraphPills(
 	return dst
 }
 
-func inlinePillColors(tok theme.Tokens, tone theme.Tone, armed, hovered, disabled bool) (fill, border ui.Color) {
+func inlinePillColors(tone theme.Tone, dangerFill, dangerBorder, disabledFill, disabledBorder ui.Color, black, armed, hovered, disabled bool) (fill, border ui.Color) {
 	if disabled {
-		if tok.Mode == theme.AppearanceBlack {
-			return ui.Transparent, tok.Disabled.Border
+		if black {
+			return ui.Transparent, disabledBorder
 		}
-		return tok.Disabled.Surface, tok.Disabled.Border
+		return disabledFill, disabledBorder
 	}
 	if armed {
-		if tok.Mode == theme.AppearanceBlack {
-			return ui.Transparent, tok.Status.Danger.Border
+		if black {
+			return ui.Transparent, dangerBorder
 		}
-		return tok.Status.Danger.Surface, tok.Status.Danger.Border
+		return dangerFill, dangerBorder
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if black {
 		edge := tone.Border
 		if hovered && tone.Mark.A > 0 {
 			edge = tone.Mark
@@ -425,6 +425,9 @@ func attachInlinePills(
 		composePara = caretParagraphIndex(textSnapshot, caretDisplayRune)
 	}
 
+	black, radius := tok.Mode == theme.AppearanceBlack, tok.Radius.Small
+	dangerFill, dangerBorder := tok.Status.Danger.Surface, tok.Status.Danger.Border
+	disabledFill, disabledBorder := tok.Disabled.Surface, tok.Disabled.Border
 	editor.Draw(func(p *ui.Painter, r ui.Rect) {
 		cw := r.W - trailClearance
 		if cw <= 0 || r.H <= 0 {
@@ -466,7 +469,7 @@ func attachInlinePills(
 				tone := referenceTone(sp.Kind, sp.Category, palette)
 				armed := sp.RefIndex >= 0 && sp.RefIndex == armedRefIdx
 				hovered := !disabled && !completionOpen && sp.RefIndex >= 0 && sp.RefIndex == hoveredRef
-				fill, border := inlinePillColors(tok, tone, armed, hovered, disabled)
+				fill, border := inlinePillColors(tone, dangerFill, dangerBorder, disabledFill, disabledBorder, black, armed, hovered, disabled)
 				drawRect := ui.Rect{
 					X: r.X + local.X,
 					Y: r.Y + local.Y,
@@ -474,10 +477,10 @@ func attachInlinePills(
 					H: local.H,
 				}
 				if fill.A > 0 {
-					p.Fill(drawRect, fill, tok.Radius.Small)
+					p.Fill(drawRect, fill, radius)
 				}
 				if border.A > 0 {
-					p.Stroke(drawRect, border, tok.Radius.Small, inlinePillBorderWidth)
+					p.Stroke(drawRect, border, radius, inlinePillBorderWidth)
 				}
 			}
 		})

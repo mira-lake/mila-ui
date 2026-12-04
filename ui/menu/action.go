@@ -202,8 +202,8 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 				}
 			}
 			menuHeader(c, panel, &tok, o.Title, o.Detail, o.HeaderIcon)
-			var actions func([]ActionItem, ui.Element, float32)
-			actions = func(list []ActionItem, panel ui.Element, prefixWidth float32) {
+			var actions func([]ActionItem, ui.Element, float32, theme.Tokens)
+			actions = func(list []ActionItem, panel ui.Element, prefixWidth float32, tok theme.Tokens) {
 				leadingSlot := actionMenuHasLeadingSlot(list)
 				shown := false
 				for section := range actionSectionCount {
@@ -245,9 +245,10 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 								subLeadingSlot := actionMenuHasLeadingSlot(a.Children)
 								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children, subLeadingSlot)
 								width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, subLeadingSlot), true)
-								stylePopup(c, &tok, p, width, height)
+								subTokens := theme.TokensOf(c)
+								stylePopup(c, &subTokens, p, width, height)
 								attachSubmenu(p, item, width, 4)
-								actions(a.Children, p, prefixWidth)
+								actions(a.Children, p, prefixWidth, subTokens)
 							})
 						} else if a.HoldDuration > 0 {
 							if holdMenuItem(c, item, panel, a, &tok) {
@@ -285,7 +286,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 					}
 				}
 			}
-			actions(o.Actions, panel, prefixWidth)
+			actions(o.Actions, panel, prefixWidth, tok)
 			if s.armed != "" {
 				c.Key(actionMenuKey{cancel: true})
 				item := m.Item().KeepOpen()

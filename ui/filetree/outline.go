@@ -66,6 +66,7 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 	v.configureDrag()
 	var indentHook *dirRowHook
 	var indentClicked, indentDouble bool
+	arrowInk := tok.Text.Muted
 	m.Outline.Prefix = func(r ui.OutlineRow) {
 		indent := ui.Box(c).Width(6 + fileTreeIndent*float32(r.Depth)).MinHeight(fileTreeRowHeight(o.Density)).AlignSelf(ui.Stretch).Shrink(0)
 		if o.FolderClick != FileTreeFolderClickSelectOnly && r.Branch {
@@ -86,7 +87,7 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 				if r.Open {
 					glyph = icons.ChevronDown()
 				}
-				ui.Icon(c, glyph).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
+				ui.Icon(c, glyph).Size(14, 14).TextColor(arrowInk).AccessHidden(true)
 			}
 		}).Center()
 	}

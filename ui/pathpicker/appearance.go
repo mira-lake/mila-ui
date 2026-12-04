@@ -94,6 +94,7 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 		row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, ui.Transparent)
 		if active {
 			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Selection.Border, tok.Radius.Control)
+			mark := tok.Selection.Mark
 			rtl := c.Direction() == ui.RightToLeft
 			row.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 0 || r.H <= 0 {
@@ -104,7 +105,7 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 					x = r.X + r.W - 6
 				}
 				vPad := min(float32(5), r.H*0.22)
-				p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: 3, H: max(0, r.H-2*vPad)}, tok.Selection.Mark, 1.5)
+				p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: 3, H: max(0, r.H-2*vPad)}, mark, 1.5)
 			})
 		} else if hovered || pressed {
 			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, tok.Radius.Control)

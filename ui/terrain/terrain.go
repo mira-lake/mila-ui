@@ -479,8 +479,21 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	stage.OnShortcut(0, ui.KeyMinus, func() { m.Target.Zoom = max(.7, m.Target.Zoom/1.2) })
 	focused := stage.Focused()
 	annotations := layoutTerrainAnnotations(c, s, o, scene, m.annotationCell(!acceptInput))
+	accent := o.Color
+	if accent.A == 0 {
+		accent = tok.Status.Neutral.Mark
+	}
+	radius, light, caption := tok.Radius.Control, tok.Mode == theme.AppearanceLight, tok.Typography.Caption
+	floor, shadow, hover := tok.Surface.Subtle, tok.Shadow.Subtle.Color, tok.Selection.SurfaceHover
+	baseEdge, subtle, strong, control := tok.Border.Base, tok.Border.Subtle, tok.Border.Strong, tok.Border.Control
+	mark, outline, focus, tick := tok.Selection.Mark, tok.Text.Primary, tok.Focus.Ring, tok.Text.Tertiary
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Clip(r, tok.Radius.Control, func() { paintTerrain(p, interactivePace, r, s, o, m, annotations, reduced, unavailable, &tok) })
+		style := terrainPaintStyle{
+			light: light, accent: accent, floor: floor, shadow: shadow, hover: hover,
+			baseEdge: baseEdge, subtle: subtle, strong: strong, control: control,
+			mark: mark, outline: outline, focus: focus, tick: tick, caption: caption,
+		}
+		p.Clip(r, radius, func() { paintTerrain(p, interactivePace, r, s, m, annotations, reduced, unavailable, style) })
 	})
 	// A native readout needs fresh layout while its cap is rising. Without a
 	// readout the wave remains paint-only; hidden/unfocused stages ask for none.
@@ -520,7 +533,15 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	}
 }
 
-func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool, tok *theme.Tokens) {
+type terrainPaintStyle struct {
+	light                             bool
+	accent, floor, shadow, hover      ui.Color
+	baseEdge, subtle, strong, control ui.Color
+	mark, outline, focus, tick        ui.Color
+	caption                           float32
+}
+
+func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTerrainState, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool, style terrainPaintStyle) {
 	font := p.Theme().Font
 	scene := m.scene(r.W, r.H, p.Now(), reduced || unavailable)
 	if p.Accelerated() {
@@ -531,39 +552,35 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 	if annotations.Cell >= 0 {
 		activeDay, activeHour = annotations.Cell/24, annotations.Cell%24
 	}
-	accent := o.Color
-	if accent.A == 0 {
-		accent = tok.Status.Neutral.Mark
-	}
-	base := tok.Surface.Subtle
+	base, accent := style.floor, style.accent
 	p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() {
 		if p.Accelerated() {
-			p.Transform(scene.floor.Then(ui.Translation(0, 4)), 0, 0, func() { p.Fill(terrainLocalRect, tok.Shadow.Subtle.Color, 0) })
+			p.Transform(scene.floor.Then(ui.Translation(0, 4)), 0, 0, func() { p.Fill(terrainLocalRect, style.shadow, 0) })
 			p.Transform(scene.floor, 0, 0, func() { p.Fill(terrainLocalRect, base, 0) })
 			if activeDay >= 0 {
-				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, tok.Selection.SurfaceHover, 0) })
+				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, style.hover, 0) })
 				column := terrainnative.Plane(terrainnative.View(projection), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
-				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, tok.Selection.SurfaceHover, 0) })
+				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, style.hover, 0) })
 			}
 		} else {
 			// MyGo's software scan converter is faster for flat polygons than
 			// inverse-mapping every rectangle pixel. Keep the same geometry.
 			floor := terrainFloorPoints(projection, -3.5, 3.5)
 			setTerrainPath(&m.scratchPath, floor, 0, 4)
-			p.FillPath(&m.scratchPath, tok.Shadow.Subtle.Color)
+			p.FillPath(&m.scratchPath, style.shadow)
 			setTerrainPath(&m.scratchPath, floor, 0, 0)
 			p.FillPath(&m.scratchPath, base)
 			if activeDay >= 0 {
 				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
 				setTerrainPath(&m.scratchPath, row, 0, 0)
-				p.FillPath(&m.scratchPath, tok.Selection.SurfaceHover)
+				p.FillPath(&m.scratchPath, style.hover)
 				x := float64(activeHour) - 12
 				column := [4]terrainPoint{projection.Point(terrainVec{X: x, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: 3.5}), projection.Point(terrainVec{X: x, Y: 0, Z: 3.5})}
 				setTerrainPath(&m.scratchPath, column, 0, 0)
-				p.FillPath(&m.scratchPath, tok.Selection.SurfaceHover)
+				p.FillPath(&m.scratchPath, style.hover)
 			}
 		}
-		light := tok.Mode == theme.AppearanceLight
+		light := style.light
 		for faceIndex, face := range scene.Faces {
 			hour := s.adopted.hours[face.Cell]
 			value := float32(0)
@@ -577,23 +594,23 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 				// washing them lighter toward Surface.Subtle.
 				fill = base.Mix(accent, .24+value*.76)
 				if value == 0 {
-					fill = tok.Border.Base
+					fill = style.baseEdge
 				}
-				fill = fill.Mix(tok.Border.Strong, (1-face.Shade)*.22)
+				fill = fill.Mix(style.strong, (1-face.Shade)*.22)
 			} else {
 				fill = base.Mix(accent, .16+value*.84)
 				if value == 0 {
-					fill = tok.Border.Subtle
+					fill = style.subtle
 				}
 				fill = fill.Mix(base, (1-face.Shade)*.2)
 			}
 			selected := hour.ID != "" && s.Selected == hour.ID
 			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
 				// Hue distinguishes interaction from the neutral value scale.
-				fill = fill.Mix(tok.Selection.Mark, .28)
+				fill = fill.Mix(style.mark, .28)
 			}
 			if selected {
-				fill = fill.Mix(tok.Selection.Mark, .25)
+				fill = fill.Mix(style.mark, .25)
 			}
 			if unavailable {
 				fill = base.Mix(fill, .4)
@@ -609,9 +626,9 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 			if face.Top {
 				if (annotations.Cell == face.Cell || selected) && !unavailable {
 					setTerrainPath(&m.scratchPath, face.Points, 0, 0)
-					outline := tok.Text.Primary
+					outline := style.outline
 					if selected || m.keyboard {
-						outline = tok.Focus.Ring
+						outline = style.focus
 					}
 					p.StrokePath(&m.scratchPath, 1.4, outline)
 				}
@@ -619,9 +636,9 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 					m.scratchPath.Reset()
 					m.scratchPath.MoveTo(face.Points[0].X, face.Points[0].Y)
 					m.scratchPath.LineTo(face.Points[2].X, face.Points[2].Y)
-					slashWidth, slashColor := float32(.7), tok.Border.Control
+					slashWidth, slashColor := float32(.7), style.control
 					if light {
-						slashWidth, slashColor = 1, tok.Border.Strong
+						slashWidth, slashColor = 1, style.strong
 					}
 					p.StrokePath(&m.scratchPath, slashWidth, slashColor)
 				}
@@ -631,7 +648,7 @@ func paintTerrain(p *ui.Painter, pace motion.FramePace, r ui.Rect, s *ActivityTe
 	for _, ticks := range [][]terrainTick{annotations.Days[:], annotations.Hours[:]} {
 		for _, tick := range ticks {
 			if tick.Text != "" {
-				p.RichText(r.X+tick.Box.X, r.Y+tick.Box.Y, 0, ui.Span{Text: tick.Text, Font: font, Size: tok.Typography.Caption, Color: tok.Text.Tertiary})
+				p.RichText(r.X+tick.Box.X, r.Y+tick.Box.Y, 0, ui.Span{Text: tick.Text, Font: font, Size: style.caption, Color: style.tick})
 			}
 		}
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -72,8 +73,9 @@ func recorderAnchor(c *ui.Context, o Options, m *recorderMotion, phase, visibleP
 			}
 			if finishAlpha > 0 {
 				if visiblePhase == Processing {
+					ink, track := tok.Text.OnInverse, tok.Border.Control
 					ui.Box(c).Size(metrics.glyphBox, metrics.glyphBox).Opacity(finishAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawProcessingRing(p, ambientPace, r, tok.Text.OnInverse, tok.Border.Control, reduced, paused, m.processingAt, metrics)
+						drawProcessingRing(p, ambientPace, r, ink, track, reduced, paused, m.processingAt, metrics)
 					})
 				} else {
 					ui.Icon(c, icons.Check()).Absolute().Top(inset).Left(inset).Size(metrics.iconSize, metrics.iconSize).
@@ -128,7 +130,7 @@ func drawProcessingRing(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, tr
 	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, track, radius, metrics.ringStroke)
 	angle := float32(0)
 	if !reduced && !paused {
-		angle = float32(max(0, p.Now().Sub(started))%(1200*time.Millisecond)) / float32(1200*time.Millisecond) * 360
+		angle = float32(max(0, p.Now().Sub(started))%spinnerpaint.ArcPeriod) / float32(spinnerpaint.ArcPeriod) * 360
 	}
 	p.Transform(ui.Rotation(angle).Then(ui.Translation(cx, cy)), 0, 0, func() {
 		p.StrokePolyline(processingArcs[metrics.size][:], metrics.ringStroke, ink)

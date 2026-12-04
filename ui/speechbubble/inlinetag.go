@@ -596,12 +596,13 @@ func renderInlineTagText(c *ui.Context, o Options, tags []resolvedInlineTag, ava
 			}
 		})
 
+		chipRadius := tok.Radius.Small
 		para.DrawObjects(func(p *ui.Painter, at int, r ui.Rect) {
 			idx := sort.Search(len(paints), func(i int) bool { return paints[i].runeIndex >= at })
 			if idx >= len(paints) || paints[idx].runeIndex != at {
 				return
 			}
-			paintInlineChip(p, paints[idx], r, rtl, tok.Radius.Small)
+			paintInlineChip(p, paints[idx], r, rtl, chipRadius)
 		})
 	})
 

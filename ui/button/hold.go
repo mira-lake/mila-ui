@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -61,7 +62,7 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 	}
 	duration := o.Duration
 	if duration <= 0 {
-		duration = 600 * time.Millisecond
+		duration = overlay.HoldConfirmDuration
 	}
 	availability := watchButton(c, b)
 	if availability.disabled {
@@ -234,6 +235,7 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style) {
 	tok := theme.TokensOf(c)
 	radius := tok.Radius.Control
+	disabledBorder, dangerBorder := tok.Disabled.Border, tok.Action.DangerBorder
 	confirmStart, fill := m.confirmStart, m.fill
 	if fill.A == 0 {
 		return
@@ -250,7 +252,7 @@ func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, s
 		t := min(max(float32(p.Now().Sub(confirmStart))/float32(holdConfirmSettleDuration), 0), 1)
 		if t >= 1 {
 			if danger {
-				p.Stroke(bounds, tok.Disabled.Border, radius, theme.BorderWidthBase)
+				p.Stroke(bounds, disabledBorder, radius, theme.BorderWidthBase)
 			}
 			return
 		}
@@ -262,7 +264,7 @@ func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, s
 			})
 		}
 		if danger {
-			p.Stroke(bounds, tok.Action.DangerBorder.Mix(tok.Disabled.Border, t), radius, theme.BorderWidthBase)
+			p.Stroke(bounds, dangerBorder.Mix(disabledBorder, t), radius, theme.BorderWidthBase)
 		}
 		motion.RequestFrame(p, pace)
 	})

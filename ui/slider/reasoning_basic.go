@@ -126,21 +126,27 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			pixelPace = motion.PaceOf(c, motion.CadenceAmbient)
 		}
 
+		trackSurface, trackRim := tok.Surface.Inset, tok.Border.Control
+		fillColor, handleColor := tok.Status.Neutral.SurfacePressed, tok.Text.Primary
+		tickUnfilled, tickFilled := tok.Border.Control, tok.Text.Muted
+		if tok.HighContrast {
+			tickUnfilled, tickFilled = tok.Text.Secondary, tok.Text.Primary
+		}
+		disabledColors, focus := tok.Disabled, tok.Focus
+		trackRadius := min(tok.Radius.Panel, basicReasoningTrackHeight/2)
+		mode, secondary, primary := tok.Mode, tok.Text.Secondary, tok.Text.Primary
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintDisabled, _ := watch.Sample(c, &pixels.disabled)
 			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
 			}
-			trackSurface, trackRim := tok.Surface.Inset, tok.Border.Control
-			fillColor, handleColor := tok.Status.Neutral.SurfacePressed, tok.Text.Primary
-			tickUnfilled, tickFilled := tok.Border.Control, tok.Text.Muted
-			if tok.HighContrast {
-				tickUnfilled, tickFilled = tok.Text.Secondary, tok.Text.Primary
-			}
+			trackSurface, trackRim := trackSurface, trackRim
+			fillColor, handleColor := fillColor, handleColor
+			tickUnfilled, tickFilled := tickUnfilled, tickFilled
 			if paintDisabled {
-				trackSurface, trackRim = tok.Disabled.Surface, tok.Disabled.Border
-				fillColor, handleColor = tok.Disabled.Border, tok.Disabled.Icon
-				tickUnfilled, tickFilled = tok.Disabled.Border, tok.Disabled.Icon
+				trackSurface, trackRim = disabledColors.Surface, disabledColors.Border
+				fillColor, handleColor = disabledColors.Border, disabledColors.Icon
+				tickUnfilled, tickFilled = disabledColors.Border, disabledColors.Icon
 			}
 			trackY := r.Y + (r.H-basicReasoningTrackHeight)/2
 			trackRect := ui.Rect{
@@ -149,7 +155,6 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 				W: r.W,
 				H: basicReasoningTrackHeight,
 			}
-			trackRadius := min(tok.Radius.Panel, basicReasoningTrackHeight/2)
 
 			// 1. Neutral rounded track surface.
 			p.Fill(trackRect, trackSurface, trackRadius)
@@ -187,7 +192,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 						fillRadius := min(trackRadius, fillRect.W/2)
 						p.Fill(fillRect, fillColor, fillRadius)
 						if pixels.shouldPaint() {
-							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(tok, paintDisabled)
+							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(mode, secondary, primary, disabledColors.Icon, paintDisabled)
 							pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive(), pixelPace)
 						}
 					})
@@ -235,7 +240,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 
 			// 6. Keyboard focus outline around the rounded track.
 			if focused && !paintDisabled {
-				paintSliderFocus(p, trackRect, trackRadius, tok.Focus)
+				paintSliderFocus(p, trackRect, trackRadius, focus)
 			}
 		})
 

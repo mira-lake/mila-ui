@@ -98,7 +98,7 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 		activeLevel := animatePrecisionLevel(track, "slider-thumb-active", activeTarget, bf.still || rotated)
 
 		tok := theme.TokensOf(c)
-		pal := resolvePrecisionPalette(tok, disabled)
+		pal, disabledPal := resolvePrecisionPalette(tok, disabled), resolvePrecisionPalette(tok, true)
 		visualFrac := sliderVisualFraction(*value, min, max, rtl)
 		cyOffset := c.Theme().Space(2.5)
 		control.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -109,7 +109,7 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 			drawPal := pal
 			drawHover, drawActive, drawFocused := hoverLevel, activeLevel, focused
 			if paintDisabled && !disabled {
-				drawPal = resolvePrecisionPalette(tok, true)
+				drawPal = disabledPal
 				drawHover, drawActive, drawFocused = 0, 0, false
 			}
 			cy := r.Y + cyOffset

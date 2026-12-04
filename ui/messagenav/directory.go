@@ -171,9 +171,17 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 					}
 				})
 			}
+			selection, radius, typography, text := tok.Selection, tok.Radius, tok.Typography, tok.Text
+			mode, base, subtle := tok.Mode, tok.Surface.Base, tok.Surface.Subtle
+			ghostHover, ghostPress := tok.Action.GhostHover, tok.Action.GhostPressed
+			ghostHoverEdge, ghostPressEdge := tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
 			list.Rows(func(row ui.ListRow) {
 				c := row.Context
 				ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+					tok := theme.Tokens{
+						Selection: selection, Radius: radius, Typography: typography, Text: text, Mode: mode,
+						Surface: theme.SurfaceTokens{Base: base, Subtle: subtle},
+					}
 					e := visible[row.Index]
 					current := e.ID == o.ActiveID
 					description := e.Meta + " · " + e.Detail
@@ -208,17 +216,17 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 							rowBg = tok.Selection.SurfaceHover
 						}
 					case pressed:
-						rowBg = tok.Action.GhostPressed
+						rowBg = ghostPress
 					case hovered:
-						rowBg = tok.Action.GhostHover
+						rowBg = ghostHover
 					}
 					if tok.Mode == theme.AppearanceBlack && !(current || selected) {
 						rowBg = tok.Surface.Base
 						switch {
 						case pressed:
-							rowBorder = tok.Action.GhostBorderPressed
+							rowBorder = ghostPressEdge
 						case hovered:
-							rowBorder = tok.Action.GhostBorderHover
+							rowBorder = ghostHoverEdge
 						}
 					}
 					if !reduced {

@@ -130,6 +130,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		if !over {
 			s.dismissedHover = ""
 		}
+		primary, chapterPeak, pendingInk := tok.Text.Primary, tok.Action.InlineHover, tok.Selection.Mark
 		list.Rows(func(row ui.ListRow) {
 			c := row.Context
 			ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
@@ -196,12 +197,12 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 					restDist = 0
 				}
 
-				restInk, peakInk := quietInk, tok.Text.Primary
+				restInk, peakInk := quietInk, primary
 				baseW, peakW := float32(4), float32(25)
 				baseH, peakH := float32(1), float32(2.4)
 				switch restDist {
 				case 0:
-					restInk = tok.Text.Primary
+					restInk = primary
 					baseW, peakW = 16, 26
 					baseH, peakH = 1.5, 2.6
 				case 1:
@@ -212,7 +213,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 					baseW = 7
 				}
 				if entry.Kind == Chapter {
-					peakInk = tok.Action.InlineHover
+					peakInk = chapterPeak
 					peakW, peakH = 26, 2.6
 					switch restDist {
 					case 0:
@@ -230,7 +231,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 					}
 				}
 				if pending {
-					restInk, peakInk = tok.Selection.Mark, tok.Action.InlineHover
+					restInk, peakInk = pendingInk, chapterPeak
 					baseW, peakW = 17, 26
 					baseH, peakH = 1.6, 2.6
 				}

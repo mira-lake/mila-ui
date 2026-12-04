@@ -13,6 +13,8 @@ import (
 // Layer 3: Sculpted machined thumb puck painted above the fading track labels,
 // plus orbital busy arc and keyboard focus ring.
 func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens, snap slidePaintSnapshot, availability *buttonAvailability) {
+	canvas, highContrast := tok.Surface.Canvas, tok.HighContrast
+	focus, mode := tok.Focus, tok.Mode
 	track.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
@@ -47,7 +49,7 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 			pal.shadow.Paint(p, thumbRect, innerR)
 
 			// Sculpted anodized thumb body transitions smoothly into armed/confirmed saturation.
-			puckTop, puckBot, glyphColor := slidePuckColors(tok, pal, snap.armedBlend, snap.disabled)
+			puckTop, puckBot, glyphColor := slidePuckColors(canvas, highContrast, pal, snap.armedBlend, snap.disabled)
 			puckEdge := pal.puckBorder.Mix(pal.puckBorderArm, snap.armedBlend)
 			if puckTop == puckBot {
 				p.Fill(thumbRect, puckTop, innerR)
@@ -107,12 +109,12 @@ func attachSlideThumbDrawOver(c *ui.Context, track ui.Element, tok theme.Tokens,
 
 		// High-visibility keyboard focus ring around the full capsule.
 		if snap.focused {
-			tok.PaintFocusRing(p, r, trackR, false)
+			(theme.Tokens{Focus: focus, Mode: mode}).PaintFocusRing(p, r, trackR, false)
 		}
 	})
 }
 
-func slidePuckColors(tok theme.Tokens, pal slidePalette, blend float32, disabled bool) (top, bottom, glyph ui.Color) {
+func slidePuckColors(canvas ui.Color, highContrast bool, pal slidePalette, blend float32, disabled bool) (top, bottom, glyph ui.Color) {
 	top = pal.puckTop.Mix(pal.puckArmedTop, blend)
 	bottom = pal.puckBottom.Mix(pal.puckArmedBot, blend)
 	if pal.oled && blend < 0.05 {
@@ -121,9 +123,9 @@ func slidePuckColors(tok theme.Tokens, pal slidePalette, blend float32, disabled
 	if disabled {
 		return top, bottom, pal.puckGlyph
 	}
-	backdrop := theme.Composite(top.Mix(bottom, 0.5), tok.Surface.Canvas)
+	backdrop := theme.Composite(top.Mix(bottom, 0.5), canvas)
 	floor := theme.ContrastNonText
-	if tok.HighContrast {
+	if highContrast {
 		floor = theme.ContrastNormalText
 	}
 	// Keep the semantic endpoint inks when they already read on the puck.

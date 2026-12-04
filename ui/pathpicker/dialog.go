@@ -101,17 +101,18 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 			Column().Width(dialogW).Height(dialogH).MinWidth(0).MinHeight(0).
 			Label(title).Radius(tok.Radius.Panel).
 			Border(theme.BorderWidthBase, borderColor).Clip()
+		radius := tok.Radius.Panel
 		if tok.Mode == theme.AppearanceBlack {
 			panel.NoShadow().DrawOver(func(p *ui.Painter, r ui.Rect) {
-				theme.PaintCornerBrackets(p, r, tok.Radius.Panel, oledSpec)
+				theme.PaintCornerBrackets(p, r, radius, oledSpec)
 			})
 		} else {
 			tok.Shadow.Modal.Apply(panel)
 			if tok.Mode == theme.AppearanceDark {
 				highlight := tok.Border.Hairline
 				panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if r.W > tok.Radius.Panel*2 {
-						p.Line(r.X+tok.Radius.Panel, r.Y+1.5, r.X+r.W-tok.Radius.Panel, r.Y+1.5, 1, highlight)
+					if r.W > radius*2 {
+						p.Line(r.X+radius, r.Y+1.5, r.X+r.W-radius, r.Y+1.5, 1, highlight)
 					}
 				})
 			}

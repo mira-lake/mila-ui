@@ -25,8 +25,8 @@ func strokePerimeterDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, dragGl
 	pt.StrokePath(path, 1+0.2*glow, color)
 }
 
-func (v *view) drawTarget(zone ui.Element, zoneRadius float32, dragging, promptHover bool) {
-	tok, accent := v.tokens, v.accent
+func (v *view) drawTarget(zone ui.Element, zoneRadius float32, dragging, promptHover bool, tok theme.Tokens) {
+	accent := v.accent
 	dragGlowTarget := float32(0)
 	if dragging {
 		dragGlowTarget = 1
@@ -47,6 +47,7 @@ func (v *view) drawTarget(zone ui.Element, zoneRadius float32, dragging, promptH
 	}
 	zone.Background(surfaceFill)
 	solidEdgeColor := accent
+	light := tok.Mode == theme.AppearanceLight
 
 	zone.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if r.W <= 2 || r.H <= 2 {
@@ -55,7 +56,7 @@ func (v *view) drawTarget(zone ui.Element, zoneRadius float32, dragging, promptH
 		rad := min(zoneRadius, min(r.W, r.H)/2)
 		if dragGlow > 0.01 {
 			washAlpha := float32(0.085) * dragGlow
-			if tok.Mode == theme.AppearanceLight {
+			if light {
 				washAlpha = float32(0.065) * dragGlow
 			}
 			stops := [...]ui.GradientStop{

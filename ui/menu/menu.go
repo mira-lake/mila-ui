@@ -235,6 +235,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		rootSubmenu := false
 		var build func([]MenuGroup, ui.Element, ui.Element, bool, string, overlay.SubmenuSource[MenuGroup])
 		build = func(groups []MenuGroup, panel, anchor ui.Element, root bool, searchPlaceholder string, source overlay.SubmenuSource[MenuGroup]) {
+			tok := theme.TokensOf(c)
 			prefixWidth := rootPrefixWidth
 			if !root {
 				var requested, minFloor float32

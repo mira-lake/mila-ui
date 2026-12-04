@@ -74,17 +74,17 @@ type basicReasoningPixelField struct {
 	echoCycle   uint32
 }
 
-func basicPixelPalette(tok theme.Tokens, disabled bool) (baseInk, litInk ui.Color, intensity, maxAlpha float32) {
+func basicPixelPalette(mode theme.AppearanceMode, secondary, primary, disabledInk ui.Color, disabled bool) (baseInk, litInk ui.Color, intensity, maxAlpha float32) {
 	if disabled {
-		return tok.Disabled.Icon, tok.Disabled.Icon, 0.45, 0.18
+		return disabledInk, disabledInk, 0.45, 0.18
 	}
-	switch tok.Mode {
+	switch mode {
 	case theme.AppearanceLight:
-		return tok.Text.Secondary, tok.Text.Primary, 0.92, 0.34
+		return secondary, primary, 0.92, 0.34
 	case theme.AppearanceBlack:
-		return tok.Text.Secondary, tok.Text.Primary, 1.15, 0.48
+		return secondary, primary, 1.15, 0.48
 	default:
-		return tok.Text.Secondary, tok.Text.Primary, 1.02, 0.44
+		return secondary, primary, 1.02, 0.44
 	}
 }
 

@@ -13,9 +13,10 @@ type cascadeChoiceKey struct{ Field, Option string }
 // cascadingPopup delegates hover, pointer ownership, menu dismissal and keyboard
 // levels to the native menu. Its parent stays visible while a value panel opens.
 func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, disabled, editable bool, l Labels, selectValue func(Field, facetRow)) {
+	panelRadius := tok.Radius.Panel
 	style := func(panel ui.Element, width float32) {
 		_, h := c.Size()
-		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(tok.Radius.Panel).Clip().AttachEdgeMargin(12).FocusRing(false).Disabled(disabled)
+		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(panelRadius).Clip().AttachEdgeMargin(12).FocusRing(false).Disabled(disabled)
 		if !motion.Reduced(c, false) {
 			// Native menu panels own their keyboard and pointer hierarchy at
 			// the overlay root. Keep the entrance without an unowned exit copy.
@@ -23,6 +24,7 @@ func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.
 		}
 	}
 	m.Popup(func(panel ui.Element) {
+		tok := theme.TokensOf(c)
 		style(panel, 248)
 		panel.Label(l.Add)
 		// Keep an offset sidebar's parent menu within the toolbar's width.
@@ -39,6 +41,7 @@ func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.
 			item := m.SubmenuItem().Disabled(itemDisabled).Description(f.ID)
 			cascadeRow(c, tok, item, f.Label, hint, f.Icon, true, false, itemDisabled)
 			m.Submenu(item, func(child ui.Element) {
+				tok := theme.TokensOf(c)
 				style(child, 220)
 				child.Label(f.Label)
 				// Native attachment flips when required. Bridge the parent inset

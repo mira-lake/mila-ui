@@ -58,11 +58,12 @@ func UsageColorFor(t *ui.Theme, index int) ui.Color {
 }
 
 func usageColor(accent theme.AccentTokens, index int) ui.Color {
-	colors := [...]ui.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
-	if index < 0 {
-		index = 0
-	}
-	return colors[index%len(colors)]
+	colors := usageColors(accent)
+	return colors[max(0, index)%len(colors)]
+}
+
+func usageColors(accent theme.AccentTokens) [7]ui.Color {
+	return [...]ui.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
 }
 
 func usageNumber(value float64) string {
@@ -113,6 +114,8 @@ func usageSegmentTotal(o UsageMeterOptions) (float64, bool) {
 // above 100%. Invalid breakdowns fall back to the total with an explicit notice.
 func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 	tok := theme.TokensOf(c)
+	muted, caption := tok.Text.Tertiary, tok.Typography.Caption
+	ink, radius := tok.Border.Control, tok.Radius.Control
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
 	state := ui.Local(root, "usage-inspection", func() usageInspection { return usageInspection{} })
 	return root.Children(func() {
@@ -124,10 +127,9 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		if o.Unknown || !usageValid(o.Used, o.Limit) {
 			overview := func() {
 				label()
-				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(tok.Text.Tertiary)
-				ink := tok.Border.Control
+				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(muted)
 				capacityTrack(c, usageTrackHeight).Draw(func(p *ui.Painter, r ui.Rect) {
-					paintUnknownTrack(p, r, ink, tok.Radius.Control)
+					paintUnknownTrack(p, r, ink, radius)
 				})
 			}
 			if o.Layout == nil {
@@ -190,16 +192,17 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 					Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil || len(o.Segments) == 0 || !comparable,
 					WatchWidth: true, ReduceMotion: reduced,
 				})
-				ui.Text(c, status).FontSize(tok.Typography.Caption).TextColor(tone).Role(ui.RoleStatus)
+				ui.Text(c, status).FontSize(caption).TextColor(tone).Role(ui.RoleStatus)
 				if len(o.Segments) > 0 && !comparable {
 					key := "usageMismatch"
 					if aligned {
 						key = "usageUnidentifiedSegments"
 					}
-					ui.Text(c, i18n.Text(c, key, nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+					ui.Text(c, i18n.Text(c, key, nil)).FontSize(caption).TextColor(muted)
 				}
 			})
 		}
+		colors := usageColors(tok.Accent)
 		breakdown := func() {
 			if o.Compact || len(o.Segments) == 0 {
 				return
@@ -219,7 +222,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 					}
 					color := segment.Color
 					if color == ui.Transparent {
-						color = usageColor(tok.Accent, i)
+						color = colors[i%len(colors)]
 					}
 					usageLegend(c, segment.Label, value, color)
 				}

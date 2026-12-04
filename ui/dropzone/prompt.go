@@ -3,6 +3,7 @@ package dropzone
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type promptText struct{ heading, description, drop, note string }
@@ -42,8 +43,7 @@ func promptLabels(c *ui.Context, s *State, o Options) promptText {
 	return promptText{heading: label, description: desc, drop: dropCopy, note: noteCopy}
 }
 
-func (v *view) renderPrompt(c *ui.Context, zoneRadius float32, dragging, rowsInside bool) bool {
-	tok := v.tokens
+func (v *view) renderPrompt(c *ui.Context, zoneRadius float32, dragging, rowsInside bool, tok theme.Tokens) bool {
 	c.Key("trigger")
 	padTopTarget := float32(26)
 	padBotTarget := float32(34)
@@ -86,7 +86,7 @@ func (v *view) renderPrompt(c *ui.Context, zoneRadius float32, dragging, rowsIns
 	var descElem, noteElem ui.Element
 	btn.Children(func() {
 		showIllustration := !v.compact || dragging
-		renderPromptIllustration(c, showIllustration, promptHover, dragging, v.reduced, v.rtl, tok, v.accent)
+		renderPromptIllustration(c, showIllustration, promptHover, dragging, v.reduced, v.rtl, &tok, v.accent)
 
 		headingInk, descriptionInk, noteInk := tok.Text.Primary, tok.Text.Secondary, tok.Text.Muted
 		if btn.IsDisabled() {

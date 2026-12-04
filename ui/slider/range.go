@@ -309,7 +309,7 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 		a1Level := animatePrecisionLevel(track, "range-active-1", active1Target, bf.still || rotated)
 
 		tok := theme.TokensOf(c)
-		pal := resolvePrecisionPalette(tok, disabled)
+		pal, disabledPal := resolvePrecisionPalette(tok, disabled), resolvePrecisionPalette(tok, true)
 		f0 := sliderVisualFraction(*low, minVal, maxVal, rtl)
 		f1 := sliderVisualFraction(*high, minVal, maxVal, rtl)
 		lowOnTop := (activeThumb == 0 && (pressed || focused0)) || hover0
@@ -323,7 +323,7 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 			da0, da1 := a0Level, a1Level
 			df0, df1 := focus0, focus1
 			if paintDisabled && !disabled {
-				drawPal = resolvePrecisionPalette(tok, true)
+				drawPal = disabledPal
 				dh0, dh1, da0, da1 = 0, 0, 0, 0
 				df0, df1 = false, false
 			}

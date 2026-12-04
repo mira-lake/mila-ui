@@ -112,9 +112,9 @@ func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlight
 				})
 			})
 		} else {
-			dashed := tok.Border.Control
+			dashed, controlRadius := tok.Border.Control, tok.Radius.Control
 			track.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintUnknownTrack(p, r, dashed, tok.Radius.Control)
+				paintUnknownTrack(p, r, dashed, controlRadius)
 			})
 		}
 	})
