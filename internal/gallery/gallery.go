@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -55,18 +56,20 @@ type State struct {
 	ImageViewers         imageViewerFamily
 	MessageImages        messageImagesFamily
 
-	locale         string
-	setLocale      func(string)
-	cardExamples   catalogCardExamples
-	Browser        browserState
-	ComponentsOnly bool
-	PreviewVersion string
-	PreviewCommit  string
-	Mode           string
-	Query          string
-	Category       string
-	closed         bool
-	update         func(func())
+	locale             string
+	setLocale          func(string)
+	cardExamples       catalogCardExamples
+	Browser            browserState
+	workbench          *workbench.State
+	workbenchReturnLoc string
+	ComponentsOnly     bool
+	PreviewVersion     string
+	PreviewCommit      string
+	Mode               string
+	Query              string
+	Category           string
+	closed             bool
+	update             func(func())
 
 	fontFamily               string
 	Appearance               *theme.Appearance

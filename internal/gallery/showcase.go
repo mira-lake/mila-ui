@@ -37,7 +37,7 @@ func (s *State) View(c *ui.Context) {
 	} else if z := c.Zoom(); z != s.zoom {
 		s.zoom = z
 	}
-	if s.Mode != "" && s.Mode != "catalog" && s.Mode != "module" {
+	if s.Mode != "" && s.Mode != "catalog" && s.Mode != "module" && s.Mode != "showcase" {
 		s.Mode = "catalog"
 	}
 	s.advanceWorkingSimulation(c)
@@ -65,6 +65,10 @@ func (s *State) View(c *ui.Context) {
 	}
 	// Build the toast layer before the shell's interactive popups.
 	notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(toolbarHeight, w, h))
+	if s.Mode == "showcase" {
+		s.renderWorkbenchShowcase(c)
+		return
+	}
 	if s.ComponentsOnly {
 		s.browserView(c)
 		return

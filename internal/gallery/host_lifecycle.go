@@ -44,6 +44,10 @@ func (s *State) Close() {
 	s.Switches.close()
 	s.NavWorkbench.close()
 	s.NavSettings.close()
+	if s.workbench != nil {
+		s.workbench.Close()
+		s.workbench = nil
+	}
 	s.closeHoverAndOverlayStates()
 	s.closeShortcutStates()
 	s.toolCallModule = nil

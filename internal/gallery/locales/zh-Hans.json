@@ -3023,11 +3023,20 @@
   "@shellOpen": {
     "description": "Component browser"
   },
+  "@shellPaletteWorkbench": {
+    "description": "Component browser · command palette entry for fullscreen workbench showcase"
+  },
   "@shellSearchLabel": {
     "description": "Component browser"
   },
   "@shellSearchPlaceholder": {
     "description": "Component browser"
+  },
+  "@shellWorkbench": {
+    "description": "Component browser · top bar button for fullscreen workbench showcase"
+  },
+  "@shellWorkbenchTooltip": {
+    "description": "Component browser · tooltip for fullscreen workbench showcase button"
   },
   "@siblingNext": {
     "description": "Component browser · next variant in module"
@@ -9539,6 +9548,7 @@
   "shellPaletteShort": "⌘K",
   "shellPaletteSwitchLanguage": "切换语言（简体中文 / English）",
   "shellPaletteTitle": "命令面板",
+  "shellPaletteWorkbench": "打开 ADE 工作台示例（全屏）",
   "shellSearchHelp": "输入组件编号后，按回车打开。",
   "shellSearchLabel": "搜索名称或用途",
   "shellSearchPlaceholder": "搜索名称、用途或编号",
@@ -9548,6 +9558,8 @@
   "shellShowcaseSearchPlaceholder": "例如：保存、Markdown、快捷键",
   "shellShowcaseSubtitle": "从用途寻找部件，在同一程序里体验交互与阅读。全部数据为合成示例。",
   "shellShowcaseTagline": "把界面，放回使用之中。",
+  "shellWorkbench": "工作台",
+  "shellWorkbenchTooltip": "打开全屏 ADE 工作台集成示例",
   "shellZoomResetTooltip": "当前缩放 {pct}%，点击重置为 100%",
   "shortcutDemoAllowSingleKey": "允许无修饰单键",
   "shortcutDemoChordCapsHeading": "平台规范化组合键（Keys）",

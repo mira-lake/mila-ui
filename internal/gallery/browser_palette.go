@@ -91,6 +91,13 @@ func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceM
 			Keywords: "home catalog overview all components 目录 全部",
 		},
 		commandpalette.Item{
+			ID:       "action:workbench",
+			Label:    galleryText(locale, "shellPaletteWorkbench"),
+			Group:    actionsGroup,
+			Icon:     icons.Layers(),
+			Keywords: "workbench ade showcase fullscreen ide 工作台 全屏 示例",
+		},
+		commandpalette.Item{
 			ID:       "action:mode:black",
 			Label:    galleryText(locale, "shellBlack"),
 			Group:    actionsGroup,
@@ -149,6 +156,8 @@ func (s *State) runBrowserPaletteCommand(id string) {
 	switch id {
 	case "action:catalog":
 		s.browserNavigate(-1, "~")
+	case "action:workbench":
+		s.openWorkbenchShowcase()
 	case "action:mode:light":
 		s.selectAppearance(uitheme.AppearanceLight)
 	case "action:mode:dark":
