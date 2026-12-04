@@ -45,7 +45,7 @@ def main():
     for path in sorted((ROOT / "internal/gallery/examples").glob("*/main.go")):
         complete.append((path, None, path.read_text()))
 
-    with tempfile.TemporaryDirectory(prefix="mila-doc-examples-", dir=os.environ["TMPDIR"]) as temporary:
+    with tempfile.TemporaryDirectory(prefix="mila-doc-examples-", dir=os.environ.get("TMPDIR")) as temporary:
         work = Path(temporary)
         (work / "go.mod").write_text(
             f"module example.test/mila-ui-docs\n\ngo {go_version}\n\n"
@@ -70,8 +70,9 @@ def main():
             [*command, "test", "-count=1", "-timeout=5m", "-mod=mod", "./..."], cwd=work,
             env=dict(os.environ, CGO_ENABLED="0", GOWORK="off"),
         )
-        print(f"{len(complete)} complete examples; {fragments} contextual fragments require their documented host state", flush=True)
-        print("Public composition smoke executed in an independent consumer module", flush=True)
+        if result.returncode == 0:
+            print(f"{len(complete)} complete examples; {fragments} contextual fragments require their documented host state", flush=True)
+            print("Public composition smoke executed in an independent consumer module", flush=True)
         return result.returncode
 
 

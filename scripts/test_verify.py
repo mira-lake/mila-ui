@@ -1,4 +1,5 @@
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -8,11 +9,84 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
 from test_worktree import Repository, SCRIPTS
 import verify
+
+
+class SDKCancellationTest(unittest.TestCase):
+    def test_fast_failure_stops_and_reaps_peer_before_releasing_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            commit = 'fixture'
+            script = root/'suite.py'
+            script.write_text("""import os
+from pathlib import Path
+import signal
+import sys
+import time
+
+marker = Path(os.environ['MARKER'])
+assert os.getpid() == os.getpgrp()
+if sys.argv[1] == 'official':
+    if os.environ['IGNORE_TERM'] == 'yes':
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    else:
+        def stop(*_):
+            marker.with_suffix('.term').touch()
+            raise SystemExit(0)
+        signal.signal(signal.SIGTERM, stop)
+    pending = marker.with_suffix('.next')
+    pending.write_text(str(os.getpid()))
+    pending.replace(marker)
+    time.sleep(15)
+else:
+    deadline = time.monotonic() + 5
+    while not marker.exists():
+        if time.monotonic() >= deadline:
+            raise SystemExit(99)
+        time.sleep(.01)
+    raise SystemExit(23)
+""")
+
+            def checkout(common, commit, source, env, log=None, **options):
+                (source/'scripts').mkdir(parents=True)
+                (source/'scripts/check.sh').write_text('exec "$FIXTURE_PYTHON" "$FIXTURE_SCRIPT" "$@"\n')
+
+            for ignore in ('no', 'yes'):
+                with self.subTest(ignore=ignore):
+                    marker = root/f'marker-{ignore}'
+                    env = dict(os.environ, MARKER=str(marker), IGNORE_TERM=ignore,
+                               FIXTURE_PYTHON=sys.executable, FIXTURE_SCRIPT=str(script))
+                    with (patch.object(verify, 'git', return_value=str(root)),
+                          patch.object(verify, 'build_env', return_value=env),
+                          patch.object(verify, 'checkout', side_effect=checkout),
+                          patch.object(verify, 'expected_receipt', return_value={'fixture': True}),
+                          patch.object(verify, 'SDK_STOP_TIMEOUT', .5)):
+                        start = time.monotonic()
+                        with self.assertRaisesRegex(RuntimeError, 'enhanced check failed') as raised:
+                            verify.verify([commit])
+                    self.assertEqual(raised.exception.__cause__.returncode, 23)
+                    self.assertLess(time.monotonic()-start, 6)
+                    self.assertEqual(marker.with_suffix('.term').exists(), ignore == 'no')
+                    with self.assertRaises(ProcessLookupError):
+                        os.kill(int(marker.read_text()), 0)
+                    records = root/'mila-checks'
+                    with (records/'check.lock').open('a') as lock:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self.assertFalse((records/commit/'passed.json').exists())
+
+    def test_cancelled_suite_does_not_start_checkout_or_check(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(verify.subprocess, 'Popen') as popen:
+            root = Path(tmp)
+            processes = verify.SDKProcesses()
+            processes.stop()
+            with self.assertRaises(CancelledError):
+                verify.run_sdk(root/'enhanced', 'fixture', root, {}, processes=processes, clone_from=root)
+            popen.assert_not_called()
 
 
 class CheckOutputTest(unittest.TestCase):
@@ -440,8 +514,11 @@ fi
         receipt = self.repo.primary/'.git/mila-checks'/self.sha/'passed.json'
         self.assertFalse(json.loads(receipt.read_text())['strict_skill_index'])
         self.env.pop('MILA_STRICT_SKILL')
+        for mode in ('official', 'enhanced'):
+            self.trace.with_suffix('.'+mode).unlink()
         strict = self.check_head()
         self.assertNotEqual(strict.returncode, 0, strict.stdout)
+        self.assertFalse(receipt.exists())
         drift.unlink()
         retry = self.check_head()
         self.assertEqual(retry.returncode, 0, retry.stderr)

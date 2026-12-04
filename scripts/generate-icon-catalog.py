@@ -17,7 +17,7 @@ REVISION = "a630cec77eac6568b989e87e4947a8bfe45caacd"
 def generate(archive):
     destination = ROOT / "ui/iconpicker"
     with tarfile.open(archive) as source:
-        root = source.getnames()[0] + "/"
+        root = PurePosixPath(source.getnames()[0]).parts[0] + "/"
         if root != f"lucide-{REVISION}/":
             raise ValueError("expected pinned Lucide 1.66.0 revision")
         metadata = {

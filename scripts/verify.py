@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """Fast local checks and revision-bound checks for Git's pre-push hook."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
+from threading import Lock
 import time
 
 GALLERY_EXEC = 'python3 ../../scripts/shard_test_exec.py'
+SDK_STOP_TIMEOUT = 7  # Allow the build-job supervisor to clean up its own group.
 QUICK_VALUE_FLAGS = {
     'buildmode', 'buildvcs', 'compiler', 'count', 'covermode', 'coverpkg', 'cpu',
     'gccgoflags', 'gcflags', 'installsuffix', 'ldflags', 'mod', 'modfile', 'o',
@@ -85,23 +88,72 @@ def quick(args):
     subprocess.run([sys.executable, 'scripts/build_job.py', '--', *command], cwd=root, env=env, check=True)
 
 
-def checkout(common, commit, source, env, log=None):
-    subprocess.run(['git', 'clone', '--quiet', '--local', '--no-checkout', '--', str(common), str(source)],
-                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
-    subprocess.run(['git', 'checkout', '--quiet', '--detach', commit], cwd=source,
-                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+def checkout(common, commit, source, env, log=None, *, run=subprocess.run):
+    run(['git', 'clone', '--quiet', '--local', '--no-checkout', '--', str(common), str(source)],
+        env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+    run(['git', 'checkout', '--quiet', '--detach', commit], cwd=source,
+        env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
 
 
-def run_sdk(source, commit, records, env, *, clone_from=None):
+class SDKProcesses:
+    """Track both suites through checkout and execution."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.active = set()
+        self.cancelled = False
+
+    def run(self, command, *, check, **options):
+        with self.lock:
+            if self.cancelled:
+                raise CancelledError()
+            process = subprocess.Popen(command, start_new_session=True, **options)
+            self.active.add(process)
+        try:
+            status = process.wait()
+            if status and check:
+                raise subprocess.CalledProcessError(status, command)
+        finally:
+            with self.lock:
+                self.active.remove(process)
+
+    def stop(self):
+        with self.lock:
+            self.cancelled = True
+            groups = {process.pid for process in self.active}
+            for group in groups:
+                self.signal_group(group, signal.SIGTERM)
+        deadline = time.monotonic() + SDK_STOP_TIMEOUT
+        # A group may still contain children after its leader has exited.
+        while groups:
+            groups = {group for group in groups if self.signal_group(group, 0)}
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                for group in groups:
+                    self.signal_group(group, signal.SIGKILL)
+                break
+            if groups:
+                time.sleep(min(0.05, remaining))
+
+    @staticmethod
+    def signal_group(group, sig):
+        try:
+            os.killpg(group, sig)
+        except ProcessLookupError:
+            return False
+        return True
+
+
+def run_sdk(source, commit, records, env, *, processes, clone_from=None):
     mode = source.name
     log = records/(mode+'.log')
     job_env = dict(env, MILA_BUILD_ROOT=str(source.parent/(mode+'-build')))
     with log.open('w') as stream:
         try:
             if clone_from is not None:
-                checkout(clone_from, commit, source, job_env, stream)
-            subprocess.run(['bash', 'scripts/check.sh', mode], cwd=source, env=job_env,
-                           stdout=stream, stderr=subprocess.STDOUT, check=True)
+                checkout(clone_from, commit, source, job_env, stream, run=processes.run)
+            processes.run(['bash', 'scripts/check.sh', mode], cwd=source, env=job_env,
+                          stdout=stream, stderr=subprocess.STDOUT, check=True)
         except subprocess.CalledProcessError as error:
             raise RuntimeError(f'{mode} check failed for {commit[:12]}. See {log}') from error
     print(f'{mode} passed for {commit[:12]}', flush=True)
@@ -165,11 +217,19 @@ def verify_commit(common, commit, result, env):
         print(f'Checking {commit[:12]} with both SDKs. Logs: {result}', flush=True)
         job_env = env.copy()
         job_env.setdefault('MILA_GALLERY_SHARDS', str(max(1, (os.cpu_count() or 2) // 2)))
+        processes = SDKProcesses()
         with ThreadPoolExecutor(2) as pool:
-            official = pool.submit(run_sdk, source, commit, result, job_env)
-            enhanced = pool.submit(run_sdk, work/'enhanced', commit, result, job_env, clone_from=common)
-            official.result()
-            enhanced.result()
+            official = pool.submit(run_sdk, source, commit, result, job_env, processes=processes)
+            enhanced = pool.submit(run_sdk, work/'enhanced', commit, result, job_env,
+                                   processes=processes, clone_from=common)
+            try:
+                for future in as_completed((official, enhanced)):
+                    future.result()
+            except BaseException:
+                processes.stop()
+                official.cancel()
+                enhanced.cancel()
+                raise
         if expected_receipt(commit, env, source) != expected:
             raise RuntimeError('Verification environment changed during the SDK checks. Retry the check.')
     tmp = result/'passed.tmp'

@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func sampleCatalog() fstest.MapFS {
@@ -26,6 +27,25 @@ var catalogModules = []catalogModule{{"Controls", "Samples", "samples", strings.
 		componentGuidesDir + "/sample.md": {Data: []byte(
 			"---\npackages: [\"ui/sample\"]\n---\n\n# Sample (`ui/sample`)\n\nInitial guide body.\n",
 		)},
+	}
+}
+
+func TestCatalogCacheRefreshesWhenSizeAndModTimeMatch(t *testing.T) {
+	source := sampleCatalog()
+	file := source["internal/gallery/locales/en.json"]
+	file.ModTime = time.Unix(100, 0)
+	var cache catalogCache
+	first, err := cache.read(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.Data = []byte(`{"catalog_sample_purpose":"Other"}`)
+	second, err := cache.read(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == first || second.byCode["sample-01"].purpose != "Other" {
+		t.Fatal("cache did not refresh after a same-size edit with unchanged modtime")
 	}
 }
 

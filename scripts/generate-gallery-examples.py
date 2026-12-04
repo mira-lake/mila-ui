@@ -19,7 +19,7 @@ def main():
         sys.executable, "scripts/build_job.py", "--",
         "go", "test", "-count=1", "-run", "^TestGenerateGalleryExamples$", "./internal/gallery",
     ]
-    with tempfile.TemporaryDirectory(prefix=".gallery-examples-", dir=asset.parent) as directory:
+    with tempfile.TemporaryDirectory(prefix=".gallery-examples-", dir=None if args.check else asset.parent) as directory:
         output = Path(directory) / asset.name
         env = dict(os.environ, CGO_ENABLED="0", MILA_GALLERY_EXAMPLES_OUT=str(output))
         result = subprocess.run(command, cwd=root, env=env, check=False)

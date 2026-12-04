@@ -201,11 +201,15 @@ def pages_destination(config, publish_main):
     account, token = settings['CLOUDFLARE_ACCOUNT_ID'], settings['CLOUDFLARE_API_TOKEN']
     project = config['project']
     base = f'/accounts/{account}/pages/projects'
-    projects = api(base, token)
     target = base + '/' + project
-    if not any(x['name'] == project for x in projects):
+    try:
+        existing = api(target, token)
+    except PagesHTTPError as error:
+        if error.status != 404:
+            raise
         api(base, token, 'POST', {'name': project, 'production_branch': 'main'})
-    production = api(target, token)['production_branch']
+        existing = api(target, token)
+    production = existing['production_branch']
     branch = production if publish_main else config['branch']
     if not publish_main and branch == production:
         raise RuntimeError('This is the Pages production branch. Use --publish-main for the shared Gallery.')
@@ -425,7 +429,7 @@ def missing_assets(jwt, hashes):
 
 def is_transient_pages_error(error):
     if isinstance(error, PagesHTTPError):
-        return 500 <= error.status < 600
+        return error.status in (408, 429) or 500 <= error.status < 600
     if isinstance(error, urllib.error.URLError):
         return not isinstance(error.reason, ssl.SSLCertVerificationError)
     if isinstance(error, ssl.SSLCertVerificationError):
@@ -488,12 +492,20 @@ def _upload_and_deploy(config, publish_main, destination, public, record, info):
     if publish_main:
         verify_main_source(commit)
     deployment = api(target+'/deployments', token, 'POST', b''.join(parts), 'multipart/form-data; boundary='+boundary)
-    for _ in range(15):
-        deployment = api(target+'/deployments/'+deployment['id'], token)
+    deployment_path = target+'/deployments/'+deployment['id']
+    status = None
+    for attempt in range(15):
+        if attempt:
+            time.sleep(1)
+        try:
+            deployment = api(deployment_path, token)
+        except (RuntimeError, OSError, http.client.IncompleteRead) as error:
+            if attempt == 14 or not is_transient_pages_error(error):
+                raise
+            continue
         status = deployment.get('latest_stage', {}).get('status')
         if status in ('success', 'failure', 'canceled'):
             break
-        time.sleep(1)
     if status != 'success':
         raise RuntimeError('Deployment did not reach success; inspect before retrying')
     if publish_main:
@@ -504,8 +516,8 @@ def _upload_and_deploy(config, publish_main, destination, public, record, info):
         public_url = config.get('public_url') or next(iter(aliases), f'https://{branch}.{project}.pages.dev/')
     public_url = public_url.rstrip('/') + '/'
     info.update(project=project, branch=branch, deployment_id=deployment['id'], deployment_url=deployment['url'], url=public_url, files={str(p.relative_to(public)): hashlib.sha256(p.read_bytes()).hexdigest() for p in public.rglob('*') if p.is_file()})
-    (record/'deployment.json').write_text(json.dumps(info, indent=2)+'\n')
-    Path(config['output']).joinpath('latest.json').write_text(json.dumps(info, indent=2)+'\n')
+    receipt = json.dumps(info, indent=2)+'\n'
+    (record/'deployment.json').write_text(receipt)
     verified = False
     for _ in range(15):
         try:
@@ -517,7 +529,17 @@ def _upload_and_deploy(config, publish_main, destination, public, record, info):
             pass
         time.sleep(1)
     if not verified:
-        raise RuntimeError('Published, but public version is not yet confirmed; inspect latest.json before publishing again')
+        raise RuntimeError(f'Published, but public version is not yet confirmed; inspect {record/"deployment.json"} before publishing again')
+    output = Path(config['output'])
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=output,
+                                     prefix='.latest-', delete=False) as stream:
+        pending = Path(stream.name)
+        try:
+            stream.write(receipt)
+            stream.close()
+            pending.replace(output/'latest.json')
+        finally:
+            pending.unlink(missing_ok=True)
     print('Latest:', info['url'], flush=True)
     print('Review:', info['deployment_url'], flush=True)
     print('Version:', version, flush=True)

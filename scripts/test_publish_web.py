@@ -11,7 +11,7 @@ import subprocess
 import unittest
 import urllib.error
 from test_worktree import Repository
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 spec = importlib.util.spec_from_file_location('publisher', Path(__file__).with_name('publish-web.py'))
 publisher = importlib.util.module_from_spec(spec)
@@ -57,6 +57,104 @@ class DeploymentVersionTest(unittest.TestCase):
                 request = fetch.call_args.args[0]
                 self.assertEqual(request.full_url, 'https://fixed.example/version.json?check=build-26')
 
+
+class PagesDeploymentTest(unittest.TestCase):
+    def test_reads_target_and_only_creates_after_a_not_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            credentials = Path(tmp)/'credentials'
+            credentials.write_text('CLOUDFLARE_ACCOUNT_ID=fixture\nCLOUDFLARE_API_TOKEN=token\n')
+            config = dict(credentials=str(credentials), project='example', branch='trial')
+            base = '/accounts/fixture/pages/projects'
+            target = base+'/example'
+            existing = {'production_branch': 'main'}
+            for status in (None, 404, 403, 429):
+                with self.subTest(status=status):
+                    replies = [existing] if status is None else [publisher.PagesHTTPError(status, [])]
+                    if status == 404:
+                        replies.extend([None, existing])
+                    with patch.object(publisher, 'api', side_effect=replies) as request:
+                        if status in (None, 404):
+                            self.assertEqual(publisher.pages_destination(config, False),
+                                             (target, 'token', 'main', 'trial'))
+                        else:
+                            with self.assertRaises(publisher.PagesHTTPError) as raised:
+                                publisher.pages_destination(config, False)
+                            self.assertEqual(raised.exception.status, status)
+                    expected = [call(target, 'token')]
+                    if status == 404:
+                        expected.extend([call(base, 'token', 'POST', {'name': 'example', 'production_branch': 'main'}),
+                                         call(target, 'token')])
+                    self.assertEqual(request.call_args_list, expected)
+
+    def test_bounded_polling_and_latest_receipt(self):
+        success = {'id': 'fixture', 'url': 'https://fixed.example', 'latest_stage': {'status': 'success'}}
+        for case in ('recover', '408', '429', 'permanent', 'failed', 'unconfirmed', 'replace-fails'):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp)
+                public, record = output/'public', output/'record'
+                public.mkdir()
+                record.mkdir()
+                (public/'_headers').write_text('/*\n')
+                latest = output/'latest.json'
+                latest.write_text('previous\n')
+                inode = latest.stat().st_ino
+                info = dict(commit='sha', version='build-1', working_tree_dirty=False)
+                target = '/projects/example'
+                polls = 0
+
+                def api(path, *_args, **_options):
+                    nonlocal polls
+                    if path == target+'/upload-token':
+                        return {'jwt': 'upload'}
+                    if path == '/pages/assets/check-missing':
+                        return []
+                    if path == '/pages/assets/upsert-hashes':
+                        return None
+                    if path == target:
+                        return {'production_branch': 'main'}
+                    if path == target+'/deployments':
+                        return {'id': 'fixture'}
+                    self.assertEqual(path, target+'/deployments/fixture')
+                    polls += 1
+                    if case == 'recover' and polls <= 3:
+                        raise [ConnectionResetError(), publisher.PagesHTTPError(408, []),
+                               publisher.PagesHTTPError(429, [])][polls-1]
+                    if case in ('408', '429', 'permanent'):
+                        raise publisher.PagesHTTPError(401 if case == 'permanent' else int(case), [])
+                    if case == 'failed':
+                        return {'latest_stage': {'status': 'failure'}}
+                    return success
+
+                def confirm(*_):
+                    self.assertEqual(latest.read_text(), 'previous\n')
+                    return case != 'unconfirmed'
+
+                def replace(path, destination):
+                    self.assertEqual(path.parent, output)
+                    if case == 'replace-fails':
+                        raise OSError('fixture failure')
+                    return original_replace(path, destination)
+
+                original_replace = Path.replace
+                with (patch.object(publisher, 'api', side_effect=api),
+                      patch.object(publisher.time, 'sleep') as sleep,
+                      patch.object(publisher, 'confirms_version', side_effect=confirm),
+                      patch.object(Path, 'replace', replace)):
+                    args = (dict(output=output, project='example'), False,
+                            (target, 'token', 'main', 'trial'), public, record, info)
+                    if case == 'recover':
+                        publisher._upload_and_deploy(*args)
+                    else:
+                        with self.assertRaises(OSError if case == 'replace-fails' else RuntimeError):
+                            publisher._upload_and_deploy(*args)
+                self.assertEqual(polls, {'recover': 4, '408': 15, '429': 15}.get(case, 1))
+                self.assertEqual(sleep.call_count, 15 if case == 'unconfirmed' else polls-1)
+                self.assertEqual(list(output.glob('.latest-*')), [])
+                if case == 'recover':
+                    self.assertNotEqual(latest.stat().st_ino, inode)
+                    self.assertEqual(latest.read_bytes(), (record/'deployment.json').read_bytes())
+                else:
+                    self.assertEqual(latest.read_text(), 'previous\n')
 
 
 class PayloadLifecycleTest(unittest.TestCase):
@@ -265,8 +363,6 @@ class PayloadLifecycleTest(unittest.TestCase):
 
                 def api(path, *args, **_):
                     requests.append(path)
-                    if path.endswith('/projects'):
-                        return [{'name': 'example'}]
                     if path.endswith('/projects/example'):
                         current = 'trial' if case == 'production-changed' and requests.count(path) > 1 else production
                         return {'production_branch': current}

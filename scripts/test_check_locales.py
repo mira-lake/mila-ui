@@ -83,21 +83,26 @@ class CheckLocalesTest(unittest.TestCase):
 import json
 import os
 from pathlib import Path
+import sys
 
 job = Path(os.environ["MILA_BUILD_JOB"])
 owner = json.loads((job/"owner.json").read_text())
 assert owner["group"] == os.getpgrp()
 assert Path(os.environ["GOCACHE"]) == Path(os.environ["MILA_GO_CACHE_ROOT"])/"cache"
+with Path(os.environ["GO_TRACE"]).open("a") as trace:
+    trace.write(sys.argv[1] + "\\n")
 ''')
         fake_go.chmod(0o755)
         scratch, cache = root/'scratch', root/'cache'
-        env = dict(os.environ, PATH=str(root)+os.pathsep+os.environ['PATH'],
+        trace = root/'go-trace'
+        env = dict(os.environ, PATH=str(root)+os.pathsep+os.environ['PATH'], GO_TRACE=str(trace),
                    MILA_BUILD_ROOT=str(scratch), MILA_GO_CACHE_ROOT=str(cache))
         env.pop('MILA_BUILD_JOB', None)
         result = subprocess.run([sys.executable, str(CHECKER)], env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(list(scratch.glob('job-*')), [])
         self.assertTrue((cache/'cache').is_dir())
+        self.assertEqual(trace.read_text().splitlines(), ['tool', 'tool', 'run'])
 
     def test_omitted_runtime_argument_fails(self):
         for directory in (self.gallery, self.shared):

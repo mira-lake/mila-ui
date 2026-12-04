@@ -20,7 +20,8 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 	query := strings.ToLower(strings.TrimSpace(args.Query))
 	group := strings.TrimSpace(args.Group)
 	inGroup := func(f form) bool {
-		return group == "" || strings.EqualFold(group, f.Group) || strings.EqualFold(group, f.groupLocal)
+		return group == "" || strings.EqualFold(group, f.Group) || strings.EqualFold(group, f.groupLocal) ||
+			slices.ContainsFunc(f.partitionNames, func(name string) bool { return strings.EqualFold(group, name) })
 	}
 	references := catalogReferences(catalog, args.Query)
 	result := make([]form, 0, args.Limit)
@@ -44,15 +45,7 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 			if !inGroup(f) || slices.ContainsFunc(references, func(ref form) bool { return ref.Code == f.Code }) {
 				continue
 			}
-			summary := strings.Join([]string{f.purpose, f.purposeLocal, catalog.packages.byPath[f.Package].summary, strings.Join(f.Controls, " "), strings.Join(f.usedPackages, " ")}, " ")
-			cols := []string{
-				f.Code, f.EnglishName, f.name, f.Module, f.moduleLocal, f.slug,
-				f.Package, strings.TrimPrefix(f.Package, "ui/"), f.Group, f.groupLocal, f.Topic, f.Guide, summary,
-			}
-			for i, col := range cols {
-				cols[i] = strings.ToLower(col)
-			}
-			score := relevance(query, aliasPhrase, terms, cols, catalog.aliases[f.Code])
+			score := relevance(query, aliasPhrase, terms, f.searchCols, catalog.aliases[f.Code])
 			if score > 0 {
 				matches = append(matches, match{score, f})
 			}
@@ -63,6 +56,19 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 		result = append(result, hit.form)
 	}
 	return result
+}
+
+func (f form) searchColumns(packageSummary string) []string {
+	summary := strings.Join([]string{f.purpose, f.purposeLocal, packageSummary, strings.Join(f.Controls, " "), strings.Join(f.usedPackages, " ")}, " ")
+	cols := []string{
+		f.Code, f.EnglishName, f.name, f.Module, f.moduleLocal, f.slug,
+		f.Package, strings.TrimPrefix(f.Package, "ui/"), f.Group, f.groupLocal, f.Topic, f.Guide, summary,
+	}
+	cols = append(cols, f.partitionNames...)
+	for i, col := range cols {
+		cols[i] = strings.ToLower(col)
+	}
+	return cols
 }
 
 func catalogReferences(catalog componentCatalog, query string) []form {
@@ -107,7 +113,7 @@ func relevance(query, aliasPhrase string, terms, fields, aliases []string) int {
 	phrase := 0
 	for i, field := range fields {
 		if strings.Contains(field, query) {
-			phrase = 1000 - i*50
+			phrase = max(1, 1000-i*50)
 			break
 		}
 	}
@@ -116,7 +122,7 @@ func relevance(query, aliasPhrase string, terms, fields, aliases []string) int {
 		score := 0
 		for i, field := range fields {
 			if strings.Contains(field, term) {
-				score = 100 - i*8
+				score = max(1, 100-i*8)
 				break
 			}
 		}

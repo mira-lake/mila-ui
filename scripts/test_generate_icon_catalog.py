@@ -28,7 +28,7 @@ class IconCatalogTest(unittest.TestCase):
             archive = root/'source.tar'
             archive_root = f'lucide-{revision}'
             with tarfile.open(archive, 'w') as source:
-                for directory in (archive_root, archive_root+'/icons/directory.json'):
+                for directory in (archive_root+'/icons/directory.json', archive_root):
                     entry = tarfile.TarInfo(directory)
                     entry.type = tarfile.DIRTYPE
                     source.addfile(entry)

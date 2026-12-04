@@ -42,31 +42,43 @@ func argumentNames(message *i18n.Message) []string {
 	return names
 }
 
-func main() {
-	catalog, err := i18n.NewCatalog(os.DirFS(os.Args[1]), "zh-Hans")
+func check(directory string, keys []string) bool {
+	catalog, err := i18n.NewCatalog(os.DirFS(directory), "zh-Hans")
 	if err != nil {
-		log.Fatal(err)
-	}
-	var keys []string
-	if err := json.NewDecoder(os.Stdin).Decode(&keys); err != nil {
-		log.Fatal(err)
+		fmt.Fprintf(os.Stderr, "%s: %v\n", directory, err)
+		return false
 	}
 	failed := false
 	for _, key := range keys {
 		source, sourceTag, sourceOK := catalog.Message("zh-Hans", key)
 		english, englishTag, englishOK := catalog.Message("en", key)
 		if !sourceOK || sourceTag != "zh-Hans" || !englishOK || englishTag != "en" {
-			fmt.Fprintf(os.Stderr, "%s: %s resolved to %q and %q, want zh-Hans and en\n", os.Args[1], key, sourceTag, englishTag)
+			fmt.Fprintf(os.Stderr, "%s: %s resolved to %q and %q, want zh-Hans and en\n", directory, key, sourceTag, englishTag)
 			failed = true
 			continue
 		}
 		want, got := argumentNames(source), argumentNames(english)
 		if !slices.Equal(want, got) {
-			fmt.Fprintf(os.Stderr, "%s/en.json: %s uses placeholders %v, want %v\n", os.Args[1], key, got, want)
+			fmt.Fprintf(os.Stderr, "%s/en.json: %s uses placeholders %v, want %v\n", directory, key, got, want)
 			failed = true
 		}
 	}
-	if failed {
+	return !failed
+}
+
+func main() {
+	var catalogs []struct {
+		Directory string
+		Keys      []string
+	}
+	if err := json.NewDecoder(os.Stdin).Decode(&catalogs); err != nil {
+		log.Fatal(err)
+	}
+	ok := true
+	for _, catalog := range catalogs {
+		ok = check(catalog.Directory, catalog.Keys) && ok
+	}
+	if !ok {
 		os.Exit(1)
 	}
 }
@@ -268,15 +280,17 @@ def main(gallery=GALLERY, shared=SHARED):
     if not valid:
         return 1
     status = 0
+    for _, directory in catalogs:
+        print(f'Checking {directory}', flush=True)
+        sdk_status = check_sdk(directory)
+        status = status or sdk_status
     with tempfile.TemporaryDirectory() as tmp:
         checker = Path(tmp) / 'catalog.go'
         checker.write_text(RUNTIME_CHECK, encoding='utf-8')
-        for role, directory in catalogs:
-            print(f'Checking {directory}', flush=True)
-            sdk_status = check_sdk(directory)
-            result = subprocess.run(['go', 'run', str(checker), str(directory)], cwd=ROOT,
-                                    text=True, input=json.dumps(keys[role]))
-            status = status or sdk_status or result.returncode
+        inputs = [{'directory': str(directory), 'keys': keys[role]} for role, directory in catalogs]
+        result = subprocess.run(['go', 'run', str(checker)], cwd=ROOT,
+                                text=True, input=json.dumps(inputs))
+        status = status or result.returncode
     if status:
         return status
     print(f"{gallery}: {len(keys['gallery'])} English messages, 0 fall back to Chinese, 0 orphan keys")

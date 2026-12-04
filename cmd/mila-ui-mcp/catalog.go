@@ -27,6 +27,8 @@ type form struct {
 	sources                             []sourceLocation
 	purpose, purposeLocal               string
 	usedPackages                        []string
+	partitionNames                      []string
+	searchCols                          []string
 	examples                            []usageExample
 	assetStatus                         string
 }
@@ -164,7 +166,10 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 	if !ok {
 		return nil, fmt.Errorf("catalogModules: expected a module list")
 	}
-	groups, _ := g.eval(g.globals["browserGroups"], nil, 0).([]any)
+	groups, partitionNames, err := g.navigationGroups(names)
+	if err != nil {
+		return nil, err
+	}
 	var modules []catalogModule
 	for _, item := range list {
 		cols, ok := item.([]any)
@@ -173,7 +178,7 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 		}
 		group, name, slug := asString(cols[0]), asString(cols[1]), asString(cols[2])
 		codes, ok := cols[3].([]string)
-		if !ok || len(codes) == 0 || slug == "" || name == "" || !slices.Contains(groups, cols[0]) {
+		if !ok || len(codes) == 0 || slug == "" || name == "" || !slices.Contains(groups, group) {
 			return nil, fmt.Errorf("invalid catalog module %q", slug)
 		}
 		englishGroup, englishName := names[group], names[name]
@@ -199,13 +204,14 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 				Code: code, EnglishName: asString(row["EnglishName"]), Group: englishGroup, Module: englishName,
 				Topic: asString(row["Topic"]), Guide: asString(row["Guide"]), name: asString(row["Name"]), id: id,
 				groupLocal: group, moduleLocal: name, slug: slug, page: page, hasPage: hasPage,
-				purpose: purpose, purposeLocal: purposeLocal, sources: sources,
+				purpose: purpose, purposeLocal: purposeLocal, sources: sources, partitionNames: partitionNames[group],
 			}
 			f.SourcePath = "internal/gallery/" + asString(row["sourceFile"])
 			if _, ok := g.imports[f.SourcePath]; !ok {
 				return nil, fmt.Errorf("%s refers to an unknown Gallery source file %q", code, f.SourcePath)
 			}
 			f.readUsage(g, row, packages, asset)
+			f.searchCols = f.searchColumns(packages.byPath[f.Package].summary)
 			m.forms = append(m.forms, f)
 			delete(rows, key)
 		}
@@ -215,9 +221,59 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 		return nil, fmt.Errorf("unplaced catalog registrations: %s", strings.Join(sortedKeys(rows), ", "))
 	}
 	slices.SortStableFunc(modules, func(a, b catalogModule) int {
-		return slices.Index(groups, any(a.forms[0].groupLocal)) - slices.Index(groups, any(b.forms[0].groupLocal))
+		return slices.Index(groups, a.forms[0].groupLocal) - slices.Index(groups, b.forms[0].groupLocal)
 	})
 	return modules, nil
+}
+
+func (g *gallerySource) navigationGroups(names map[string]string) ([]string, map[string][]string, error) {
+	decl := g.globals["catalogPartitions"]
+	if decl == nil {
+		legacy, _ := g.eval(g.globals["browserGroups"], nil, 0).([]any)
+		groups := make([]string, 0, len(legacy))
+		for _, group := range legacy {
+			groups = append(groups, asString(group))
+		}
+		return groups, nil, nil
+	}
+	list, ok := decl.(*ast.CompositeLit)
+	if !ok {
+		return nil, nil, fmt.Errorf("catalogPartitions: expected a partition list")
+	}
+	var groups []string
+	partitionNames := map[string][]string{}
+	for _, item := range list.Elts {
+		partition, ok := item.(*ast.CompositeLit)
+		if !ok {
+			return nil, nil, fmt.Errorf("catalogPartitions: expected a partition literal")
+		}
+		fields := bindings{}
+		for _, elt := range partition.Elts {
+			if pair, ok := elt.(*ast.KeyValueExpr); ok {
+				if key, ok := pair.Key.(*ast.Ident); ok {
+					fields[key.Name] = g.eval(pair.Value, nil, 0)
+				}
+			}
+		}
+		name := asString(fields["name"])
+		members, ok := fields["groups"].([]any)
+		if !ok || name == "" || names[name] == "" {
+			return nil, nil, fmt.Errorf("catalogPartitions: invalid partition %q", name)
+		}
+		labels := []string{names[name], name}
+		if fields["id"] == "partition-ai" {
+			labels = append(labels, "AI 组件", "AI组件")
+		}
+		for _, member := range members {
+			group := asString(member)
+			if group == "" || partitionNames[group] != nil {
+				return nil, nil, fmt.Errorf("catalogPartitions: invalid or repeated group %q", group)
+			}
+			groups = append(groups, group)
+			partitionNames[group] = labels
+		}
+	}
+	return groups, partitionNames, nil
 }
 
 func sortedKeys[V any](m map[string]V) []string {

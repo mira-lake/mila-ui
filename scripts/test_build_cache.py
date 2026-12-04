@@ -59,15 +59,56 @@ class BuildCacheTest(unittest.TestCase):
     def test_parallel_leases_prevent_maintenance(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, MILA_GO_CACHE_ROOT=tmp):
             with BuildCache() as first:
+                readme = first.root/'README.md'
+                original = readme.stat()
                 expired = self.entry(first, 1, age=15*86400)
                 with BuildCache() as second:
                     self.assertEqual(first.path, second.path)
                     with self.assertRaisesRegex(RuntimeError, 'in use'):
                         prune_cache()
                     self.assertTrue(expired.exists())
+                    self.assertEqual(readme.stat().st_mtime_ns, original.st_mtime_ns)
+                    self.assertEqual(readme.stat().st_ino, original.st_ino)
                 self.assertTrue(expired.exists())
+                self.assertFalse((first.root/'last-prune').exists())
             self.assertFalse(expired.exists())
             self.assertEqual(prune_cache()['removed_files'], 0)
+
+    def test_only_idle_exits_prune_unless_forced(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, MILA_GO_CACHE_ROOT=tmp):
+            with BuildCache() as cache:
+                self.entry(cache, 1, age=15*86400)
+            marker = cache.root/'last-prune'
+            original = marker.stat().st_mtime_ns
+            with BuildCache() as cache:
+                expired = self.entry(cache, 2, age=15*86400)
+            self.assertTrue(expired.exists())
+            self.assertEqual(marker.stat().st_mtime_ns, original)
+            self.assertEqual(prune_cache()['removed_files'], 1)
+            self.assertFalse(expired.exists())
+
+            past = time.time()-7*3600
+            os.utime(marker, (past, past))
+            expired = self.entry(cache, 3, age=15*86400)
+            with BuildCache():
+                self.assertTrue(expired.exists())
+            self.assertFalse(expired.exists())
+            self.assertGreater(marker.stat().st_mtime, past)
+
+    def test_failed_prune_preserves_marker_and_releases_lease(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, MILA_GO_CACHE_ROOT=tmp):
+            prune_cache()
+            marker = Path(tmp)/'last-prune'
+            past = time.time()-7*3600
+            os.utime(marker, (past, past))
+            original = (marker.read_bytes(), marker.stat().st_mtime_ns)
+            with patch.object(BuildCache, 'prune', side_effect=OSError('fixture failure')):
+                with self.assertRaisesRegex(OSError, 'fixture failure'):
+                    with BuildCache():
+                        pass
+            self.assertEqual((marker.read_bytes(), marker.stat().st_mtime_ns), original)
+            self.assertEqual(prune_cache()['removed_files'], 0)
+            self.assertGreater(marker.stat().st_mtime, past)
 
     def test_idle_exit_bounds_growth_from_the_current_job(self):
         with tempfile.TemporaryDirectory() as tmp:

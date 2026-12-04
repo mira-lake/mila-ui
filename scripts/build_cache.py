@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 import time
 
 
@@ -12,6 +13,24 @@ GIB = 1024**3
 MAX_BYTES = 8 * GIB
 TARGET_BYTES = 6 * GIB
 MAX_AGE = 14 * 86400
+PRUNE_INTERVAL = 6 * 3600
+README = (
+    'Rebuildable Mila UI Go action cache shared across jobs and worktrees. '
+    'Not job scratch. Use scripts/build_job.py --prune-cache for idle-only '
+    'age/size maintenance; never remove the lease lock during builds.\n'
+)
+
+
+def write_atomic(path, text):
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+                                     prefix=f'.{path.name}-', delete=False) as stream:
+        pending = Path(stream.name)
+        try:
+            stream.write(text)
+            stream.close()
+            pending.replace(path)
+        finally:
+            pending.unlink(missing_ok=True)
 
 
 class BuildCache:
@@ -29,11 +48,13 @@ class BuildCache:
         self.path.mkdir(exist_ok=True)
         if self.path.is_symlink() or self.path.stat().st_uid != os.getuid():
             raise RuntimeError('Go cache must be an owned real directory')
-        (self.root/'README.md').write_text(
-            'Rebuildable Mila UI Go action cache shared across jobs and worktrees. '
-            'Not job scratch. Use scripts/build_job.py --prune-cache for idle-only '
-            'age/size maintenance; never remove the lease lock during builds.\n')
         self.lock = (self.root/'lease.lock').open('a+')
+
+    def readme_current(self):
+        try:
+            return (self.root/'README.md').read_bytes() == README.encode('utf-8')
+        except FileNotFoundError:
+            return False
 
     def prune(self):
         """Called only under the exclusive lease; unknown files stay untouched."""
@@ -79,9 +100,11 @@ class BuildCache:
                 fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 fcntl.flock(self.lock, fcntl.LOCK_SH)
-            else:
-                self.prune()
-                fcntl.flock(self.lock, fcntl.LOCK_SH)
+            if not self.readme_current():
+                fcntl.flock(self.lock, fcntl.LOCK_EX)
+                if not self.readme_current():
+                    write_atomic(self.root/'README.md', README)
+            fcntl.flock(self.lock, fcntl.LOCK_SH)
             return self
         except BaseException:
             self.lock.close()
@@ -96,11 +119,21 @@ class BuildCache:
                     fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     return
-                # Bound growth from this job immediately when the cache is
-                # idle, rather than leaving an oversized cache until tomorrow.
-                self.prune()
+                self.maintain()
         finally:
             self.lock.close()
+
+    def maintain(self, *, force=False):
+        marker = self.root/'last-prune'
+        if not force:
+            try:
+                if time.time() - marker.stat().st_mtime <= PRUNE_INTERVAL:
+                    return
+            except FileNotFoundError:
+                pass
+        report = self.prune()
+        write_atomic(marker, f'{time.time()}\n')
+        return report
 
 
 def prune_cache():
@@ -112,6 +145,8 @@ def prune_cache():
             fcntl.flock(cache.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError('Go cache is in use; pruning skipped')
-        return cache.prune()
+        if not cache.readme_current():
+            write_atomic(cache.root/'README.md', README)
+        return cache.maintain(force=True)
     finally:
         cache.lock.close()
