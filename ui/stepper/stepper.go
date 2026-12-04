@@ -67,6 +67,7 @@ func Stepper(c *ui.Context, items []StepItem, o Options) ui.Element {
 	})
 	return root
 }
+
 type stepperWidthState struct {
 	committedW float32
 }

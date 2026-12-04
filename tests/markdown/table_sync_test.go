@@ -58,7 +58,7 @@ func TestMarkdownTableSyncIncrementalMatchesParseByteByByteOracle(t *testing.T) 
 		},
 		{
 			name: "crlf-tables-and-quoted-table",
-			src: "Lead\r\n\r\n| X | Y |\r\n| --- | --- |\r\n| 1 | 2 |\r\n\r\n> | Q1 | Q2 | Q3 |\r\n> | --- | --- | --- |\r\n> | a | b | c |",
+			src:  "Lead\r\n\r\n| X | Y |\r\n| --- | --- |\r\n| 1 | 2 |\r\n\r\n> | Q1 | Q2 | Q3 |\r\n> | --- | --- | --- |\r\n> | a | b | c |",
 		},
 	}
 
