@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -291,7 +292,7 @@ func (m *overflowMenu) stylePanel(c *ui.Context, panel ui.Element, width, minWid
 
 func (m *overflowMenu) groupHeading(c *ui.Context, label string, separator bool) {
 	if separator {
-		ui.Box(c).Height(1).Margin(4, 6).Background(m.tokens.Border.Hairline).Role(ui.RoleSeparator)
+		divider.Divider(c, divider.Options{Hairline: true}).Margin(4, 6)
 	}
 	if label != "" {
 		ui.Text(c, label).Padding(6, 10).FontSize(m.tokens.Typography.Caption).TextColor(m.tokens.Text.Muted)

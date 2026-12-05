@@ -2,9 +2,9 @@ package toolbar
 
 import (
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -177,7 +177,7 @@ func renderInlineActionOrToggle(c *ui.Context, item Item, itemW float32, o Optio
 		elem = inlineChoice(c, item, o)
 	} else {
 		id, onClick, onAction := item.ID, item.OnClick, o.OnAction
-		elem = ui.Button(c, "").OnClick(func() { invokeItemCallbacks(id, onClick, onAction) })
+		elem = ui.ButtonBase(c).OnClick(func() { invokeItemCallbacks(id, onClick, onAction) })
 	}
 
 	cutout := applyInlineToolbarFace(c, elem, item, iconOnly, item.Checked != nil && *item.Checked, false, o)
@@ -218,7 +218,7 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	base := cutout
 	if item.Variant == VariantSubtle {
 		bg = subtleToolbarFill(tok, o)
-		cutout = bg
+		cutout = theme.Composite(bg, base)
 		elem.Border(1, tok.Border.Subtle)
 	}
 	if !disabled {
@@ -250,42 +250,48 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, host ui.Color, on bool, size button.Size, disabled, reduced bool) {
 	tok := theme.TokensOf(c)
 	trackW, trackH, thumbSz := inlineSwitchTrackDims(size)
-	inactiveEdge, activeEdge := tok.Border.Control, tok.Selection.Border
-	if disabled {
-		inactiveEdge, activeEdge = tok.Disabled.Border, tok.Disabled.Border
+	offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
+	offThumb, onThumb := tok.Text.Secondary, tok.Action.OnPrimary
+	rim, shadow := tok.Border.Control, tok.Shadow.Subtle
+	if tok.Mode == theme.AppearanceBlack {
+		offTrack, onTrack = tok.Surface.Canvas, tok.Text.Primary
+		offThumb, onThumb = tok.Text.Muted, tok.Surface.Canvas
+		rim, shadow = tok.Text.Primary, theme.ShadowSpec{}
 	}
-
-	target := float32(0)
-	if on {
-		target = 1
-	}
-	pos := target
-	if reduced {
-		owner.Jump("mila-toolbar-switch", target)
-	} else {
-		pos = owner.AnimateTo("mila-toolbar-switch", target, ui.Animation{Duration: 140 * time.Millisecond})
-	}
-	trackFill, thumbColor := compactSwitchColors(tok, host, pos, disabled)
-	edge := inactiveEdge.Mix(activeEdge, pos)
-
-	inset := (trackH - thumbSz) / 2
-	travel := trackW - thumbSz - 2*inset
-	ui.Box(c).Size(trackW, trackH).Shrink(0).Radius(trackH/2).Background(trackFill).Border(1, edge).AccessHidden(true).Children(func() {
-		ui.Box(c).Absolute().Start(inset+pos*travel).Top(inset).
-			Size(thumbSz, thumbSz).Radius(thumbSz / 2).Background(thumbColor)
+	choiceface.SwitchTrack(c, owner, choiceface.SwitchTrackOptions{
+		Width:        trackW,
+		Height:       trackH,
+		ThumbSize:    thumbSz,
+		On:           on,
+		Pressed:      owner.Pressed(),
+		Disabled:     disabled,
+		ReduceMotion: reduced,
+		Colors: func(pos float32) choiceface.SwitchColors {
+			if disabled {
+				return choiceface.SwitchColors{
+					Track: tok.Disabled.Surface,
+					Thumb: tok.Disabled.Icon,
+					Edge:  tok.Disabled.Border,
+				}
+			}
+			track := offTrack.Mix(onTrack, pos)
+			backdrop := theme.Composite(track, host)
+			thumb := offThumb.Mix(onThumb, pos)
+			if theme.ContrastRatio(thumb, backdrop) < theme.ContrastNonText {
+				thumb = paintutil.FitAnimatedInk(backdrop, offThumb, onThumb, theme.ContrastNonText)
+			}
+			var glow ui.Color
+			if tok.Mode != theme.AppearanceBlack {
+				glow = tok.Border.Strong.Mix(onTrack, pos)
+			}
+			return choiceface.SwitchColors{
+				Track:       track,
+				Thumb:       thumb,
+				Edge:        tok.Border.Control.Alpha(1 - pos),
+				ThumbRim:    rim,
+				ThumbShadow: shadow,
+				PressGlow:   glow,
+			}
+		},
 	})
-}
-
-func compactSwitchColors(tok theme.Tokens, host ui.Color, pos float32, disabled bool) (track, thumb ui.Color) {
-	if disabled {
-		return tok.Disabled.Surface, tok.Disabled.Icon
-	}
-	track = tok.Surface.Inset.Mix(tok.Selection.Track, pos)
-	backdrop := theme.Composite(track, host)
-	off, on := tok.Text.Secondary, tok.Action.OnPrimary
-	thumb = off.Mix(on, pos)
-	if theme.ContrastRatio(thumb, backdrop) < theme.ContrastNonText {
-		thumb = paintutil.FitAnimatedInk(backdrop, off, on, theme.ContrastNonText)
-	}
-	return track, thumb
 }

@@ -2,14 +2,14 @@ package toolbar_test
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
-	"math"
-	"time"
 )
 
 func TestToolbarThumbContrastDuringTravel(t *testing.T) {
@@ -38,15 +38,31 @@ func TestToolbarThumbContrastDuringTravel(t *testing.T) {
 					check := func(pos float32) {
 						t.Helper()
 						img := tt.Image()
-						x := r.X + 2 + thumbDiameter/2 + pos*(r.W-thumbDiameter-4)
-						trackX := r.X + r.W - 5
+						colorPos := max(float32(0), min(1, pos))
+						visualPos := max(float32(-0.14), min(1.14, pos))
+						x := r.X + 2 + thumbDiameter/2 + visualPos*(r.W-thumbDiameter-4)
+						trackX := int(r.X + r.W - 5)
 						if pos >= .5 {
-							trackX = r.X + 4
+							trackX = int(r.X + 4)
 						}
-						under, thumb := img.RGBAAt(int(trackX), y), img.RGBAAt(int(x), y)
-						want := theme.Composite(tok.Surface.Inset.Mix(tok.Selection.Track, pos), tok.Surface.Canvas)
+						thumb := img.RGBAAt(int(x), y)
+						offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
+						if tok.Mode == theme.AppearanceBlack {
+							offTrack, onTrack = tok.Surface.Canvas, tok.Text.Primary
+						}
+						want := theme.Composite(offTrack.Mix(onTrack, colorPos), tok.Surface.Canvas)
 						delta := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
-						if delta(under.R, want.R)+delta(under.G, want.G)+delta(under.B, want.B) > 5 {
+						// Sample the flat fill beside the thumb, clear of the rim and its moving shadow.
+						var under color.RGBA
+						best := 3 * 255
+						for sampleY := y - 5; sampleY <= y+5; sampleY++ {
+							pixel := img.RGBAAt(trackX, sampleY)
+							distance := delta(pixel.R, want.R) + delta(pixel.G, want.G) + delta(pixel.B, want.B)
+							if distance < best {
+								under, best = pixel, distance
+							}
+						}
+						if best > 5 {
 							t.Errorf("travel %.2f: sampled track %v, want %v", pos, under, want)
 						}
 						ratio := theme.ContrastRatio(ui.RGB(thumb.R, thumb.G, thumb.B), ui.RGB(under.R, under.G, under.B))
@@ -57,14 +73,13 @@ func TestToolbarThumbContrastDuringTravel(t *testing.T) {
 					check(0)
 					on = true
 					tt.Frame()
-					duration := 140 * time.Millisecond
+					spring := ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.44, Precision: 0.003}
 					var elapsed time.Duration
-					for _, pos := range []float32{.1, .2, .25, .3, .4, .5, .55, .6, .7, .75, .8, .9, 1} {
-						// Invert the ease-out curve to sample a specific spatial position.
-						at := time.Duration(float64(duration) * (1 - math.Cbrt(1-float64(pos))))
+					for _, ms := range []int{20, 40, 60, 75, 85, 95, 110, 140, 180, 260, 450} {
+						at := time.Duration(ms) * time.Millisecond
 						tt.Advance(at - elapsed)
 						tt.Frame()
-						check(pos)
+						check(float32(spring.Progress(at)))
 						elapsed = at
 					}
 				})

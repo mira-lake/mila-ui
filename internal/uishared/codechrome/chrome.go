@@ -202,7 +202,7 @@ func buildFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 		})
 		ui.Row(c).FillWidth().MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
 			toggle := func(key, label, mark string, on *bool) {
-				b := buttonpkg.StyleButton(c, ui.ToggleBase(c.Key(key), on), buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true}).Size(quietToolSize, quietToolSize).KeepFocus().Label(label).Tooltip(label)
+				b := buttonpkg.StyleButton(c, ui.ToggleBase(c.Key(key), on), buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact, IconOnly: true}).KeepFocus().Label(label).Tooltip(label)
 				if *on {
 					StyleActiveTool(c, b, .12)
 				}
@@ -235,8 +235,8 @@ func buildFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 				replaceEl.Focus().SetTextSelection(0, utf8.RuneCountInString(*f.Replacement()))
 			}
 			ui.Row(c).Gap(6).Children(func() {
-				buttonpkg.Button(c.Key("replace-one"), i18n.Text(c, "codeEditorReplaceOne", nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}}).Height(quietToolSize).KeepFocus().OnClick(f.Replace)
-				buttonpkg.Button(c.Key("replace-all"), i18n.Text(c, "codeEditorReplaceAll", nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}}).Height(quietToolSize).KeepFocus().OnClick(f.ReplaceAll)
+				buttonpkg.Button(c.Key("replace-one"), i18n.Text(c, "codeEditorReplaceOne", nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact}}).KeepFocus().OnClick(f.Replace)
+				buttonpkg.Button(c.Key("replace-all"), i18n.Text(c, "codeEditorReplaceAll", nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact}}).KeepFocus().OnClick(f.ReplaceAll)
 			})
 		}
 	})

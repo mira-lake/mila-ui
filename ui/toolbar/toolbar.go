@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -303,8 +304,12 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 					if o.Size != button.Small {
 						divH = 20
 					}
-					ui.Box(c).Width(1).Height(divH).Margin(0, 2).Shrink(0).
-						Background(tok.Border.Hairline).Role(ui.RoleSeparator).AccessHidden(true)
+					divider.Divider(c, divider.Options{
+						Orientation: ui.Vertical,
+						Hairline:    true,
+						Length:      divH,
+						Decorative:  true,
+					}).Margin(0, 2)
 				}
 				shownGroups++
 			}

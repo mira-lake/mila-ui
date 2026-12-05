@@ -447,6 +447,41 @@ func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
 	}
 }
 
+func TestCompactBlockChoicesKeepReadingFocus(t *testing.T) {
+	var s codeblock.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, "sample", codeblock.Options{Compact: true, Controls: true, Title: "Result"})
+	}, 360, 160)
+	body, ok := tt.AccessByRole(ui.RoleTextField, "Result")
+	if !ok {
+		t.Fatal("missing reader")
+	}
+	tt.ClickAt(body.Bounds.X+body.Bounds.W/2, body.Bounds.Y+body.Bounds.H/2)
+	readerFocused := func() bool {
+		body, _ := tt.AccessByRole(ui.RoleTextField, "Result")
+		return body.Focused
+	}
+	if !readerFocused() {
+		t.Fatal("expected the reader to have focus")
+	}
+	for _, label := range []string{"自动换行 · Result", "显示行号 · Result"} {
+		choice, ok := tt.AccessByRole(ui.RoleCheckBox, label)
+		if !ok || choice.Checked || !choice.Focusable {
+			t.Fatalf("%s: expected an unchecked, focusable checkbox, got %+v", label, choice)
+		}
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		choice, _ = tt.AccessByRole(ui.RoleCheckBox, label)
+		if !choice.Checked || !readerFocused() {
+			t.Fatalf("%s: checked=%t, reader focused=%t", label, choice.Checked, readerFocused())
+		}
+	}
+	if !s.Wrap || !s.LineNumbers {
+		t.Fatalf("wrap=%t, line numbers=%t", s.Wrap, s.LineNumbers)
+	}
+}
+
 func TestEmbeddedBlockSizesContentAndKeepsStandardButtonRoles(t *testing.T) {
 	var s codeblock.State
 	source := "go test ./tests/export"

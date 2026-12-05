@@ -74,7 +74,6 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"tag":                {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"taskcard":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"terrain":            {directShadow: 0, numericFontSize: 1, rawMillis: 5}, // numericFontSize: terrain.go hero KPI figure
-	"toolbar":            {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"working":            {directShadow: 0, numericFontSize: 0, rawMillis: 19},
 }
 

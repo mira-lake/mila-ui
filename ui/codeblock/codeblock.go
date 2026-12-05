@@ -6,9 +6,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -243,41 +245,49 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 		}
 		tools := ui.Row(c).Wrap().MinWidth(24).Gap(2).AlignItems(ui.Center)
 		tools.Children(func() {
-			button := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
-				if o.Compact && o.Title != "" {
-					label += " · " + o.Title
-				}
-				b := codechrome.QuietTool(c.Key(key), label, glyph)
+			styleTool := func(b ui.Element, on bool) ui.Element {
 				if on {
 					codechrome.StyleActiveTool(c, b, .1)
 				} else if quietToolbar && !b.IsDisabled() {
 					b.TextColor(tok.Text.Muted)
 				}
-				b.OnClick(action)
 				return b
 			}
+			actionTool := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
+				if o.Compact && o.Title != "" {
+					label += " · " + o.Title
+				}
+				return styleTool(codechrome.QuietTool(c.Key(key), label, glyph), on).OnClick(action)
+			}
+			choiceTool := func(key, label string, glyph *ui.SVG, checked *bool) {
+				if !o.Compact {
+					actionTool(key, label, glyph, *checked, func() { *checked = !*checked })
+					return
+				}
+				if o.Title != "" {
+					label += " · " + o.Title
+				}
+				b := choiceinput.Checkbox(c.Key(key), checked, false).Center().KeepFocus().Label(label).Tooltip(label)
+				style := button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true}
+				styleTool(button.StyleButton(c, b, style), *checked)
+				button.RenderContent(c, b, label, button.Options{Style: style, Icon: glyph})
+			}
 			if o.Controls {
-				find = button("find", i18n.Text(c, "codeBlockFind", nil), icons.Search(), false, nil).Disabled(o.Collapsible && s.Collapsed)
+				find = actionTool("find", i18n.Text(c, "codeBlockFind", nil), icons.Search(), false, nil).Disabled(o.Collapsible && s.Collapsed)
 			}
 			if showLatest {
 				label := i18n.Text(c, "codeBlockLatest", nil)
-				button("latest", label, icons.ArrowDownToLine(), false, func() {
+				actionTool("latest", label, icons.ArrowDownToLine(), false, func() {
 					end := s.view.Buffer.Len()
 					s.view.Select(end, end)
 					s.scrollToEnd()
 				}).Tooltip(label)
 			}
 			if o.Compact || o.Controls {
-				wrap := button("wrap", i18n.Text(c, "codeBlockWrap", nil), icons.WrapText(), s.Wrap, func() { s.Wrap = !s.Wrap })
-				if o.Compact {
-					wrap.Role(ui.RoleCheckBox).Checked(s.Wrap)
-				}
+				choiceTool("wrap", i18n.Text(c, "codeBlockWrap", nil), icons.WrapText(), &s.Wrap)
 			}
 			if o.Controls {
-				numbers := button("numbers", i18n.Text(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers, func() { s.LineNumbers = !s.LineNumbers })
-				if o.Compact {
-					numbers.Role(ui.RoleCheckBox).Checked(s.LineNumbers)
-				}
+				choiceTool("numbers", i18n.Text(c, "codeBlockNumbers", nil), icons.ListOrdered(), &s.LineNumbers)
 			}
 			if o.Actions != nil {
 				ui.Row(c.Key("host")).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() { o.Actions(c) })
@@ -303,7 +313,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 				if s.Collapsed {
 					key, glyph = "codeBlockExpand", icons.ChevronDown()
 				}
-				button("collapse", i18n.Text(c, key, nil), glyph, false, func() { s.Collapsed = !s.Collapsed })
+				actionTool("collapse", i18n.Text(c, key, nil), glyph, false, func() { s.Collapsed = !s.Collapsed })
 			}
 		})
 	})
