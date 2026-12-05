@@ -1,11 +1,14 @@
 package workbench
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -14,8 +17,9 @@ import (
 )
 
 const (
+	shellTitleBarHeight   float32 = 34
 	shellRailWidth        float32 = 52
-	shellHeaderHeight     float32 = 38
+	shellHeaderHeight     float32 = 36
 	shellFooterHeight     float32 = 44
 	shellNavDefaultWidth  float32 = 260
 	shellNavMinWidth      float32 = 220
@@ -28,10 +32,40 @@ const (
 	shellConversationMin  float32 = 420
 )
 
-// Host supplies optional native window controls so the workbench shell remains
-// decoupled from host internals while reflecting real window state.
-// Unavailable callbacks (nil) disable the corresponding window button.
+// ChromeStyle selects which platform window chrome the workbench renders.
+type ChromeStyle uint8
+
+const (
+	// ChromeAuto selects macOS on darwin, Web on js/wasip1, and Windows/Linux elsewhere.
+	ChromeAuto ChromeStyle = iota
+	// ChromeWindows renders a 34-DIP TitleBar with right-aligned desktop caption buttons.
+	ChromeWindows
+	// ChromeMac renders a 34-DIP TitleBar respecting c.TitleBar().Left with no Windows caption buttons.
+	ChromeMac
+	// ChromeWeb omits the desktop TitleBar and places the sidebar toggle inside A1.
+	ChromeWeb
+)
+
+func resolveChromeStyle(style ChromeStyle) ChromeStyle {
+	if style != ChromeAuto {
+		return style
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return ChromeMac
+	case "js", "wasip1":
+		return ChromeWeb
+	default:
+		return ChromeWindows
+	}
+}
+
+// Host supplies optional native window controls and platform chrome hints so
+// the workbench shell remains decoupled from host internals while reflecting
+// real window state. Unavailable callbacks (nil) disable the corresponding
+// window button.
 type Host struct {
+	Chrome           ChromeStyle
 	OnExit           func()
 	OnMinimize       func()
 	OnToggleMaximize func()
@@ -61,6 +95,10 @@ type State struct {
 	palette      commandpalette.State
 	showArchived bool
 	archivedView sidebar.ArchivedSessionsState
+
+	toolTabs        []toolTab
+	activeToolTabID string
+	nextToolTabID   int
 }
 
 // New creates a fullscreen workbench state with the standard desktop shell
@@ -68,10 +106,13 @@ type State struct {
 // tool=340 [280..800]).
 func New() *State {
 	return &State{
-		navWidth:     shellNavDefaultWidth,
-		toolWidth:    shellToolDefaultWidth,
-		cardsClosed:  true,
-		activeRailID: railIDWorkspace,
+		navWidth:        shellNavDefaultWidth,
+		toolWidth:       shellToolDefaultWidth,
+		cardsClosed:     true,
+		activeRailID:    railIDWorkspace,
+		toolTabs:        []toolTab{{ID: "tab-1", Kind: toolKindNew}},
+		activeToolTabID: "tab-1",
+		nextToolTabID:   2,
 	}
 }
 
@@ -179,10 +220,20 @@ func (s *State) View(c *ui.Context, host Host) {
 		s.openCommandPalette()
 	})
 
+	chrome := resolveChromeStyle(host.Chrome)
+	var titleBarSlot func()
+	if chrome != ChromeWeb {
+		titleBarSlot = func() {
+			s.renderTitleBar(c, locale, chrome, leftBg, reduced, host)
+		}
+	}
+
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).Children(func() {
 		c.Key("workbench-shell")
 		split.ShellLayout(c, split.ShellLayoutOptions{
 			Width:                w,
+			TitleBarHeight:       shellTitleBarHeight,
+			CardsTopInset:        shellHeaderHeight + 16,
 			NavigationWidth:      &s.navWidth,
 			ToolWidth:            &s.toolWidth,
 			NavigationReset:      shellNavDefaultWidth,
@@ -203,58 +254,99 @@ func (s *State) View(c *ui.Context, host Host) {
 			Pane:                 split.WorkbenchAll,
 			ReduceMotion:         reduced,
 		}, split.ShellLayoutSlots{
+			TitleBar: titleBarSlot,
 			NavigationRail: func() {
-				s.renderNavRail(c, locale, leftBg, reduced)
+				s.renderNavRail(c, locale, chrome, leftBg, reduced)
 			},
 			Navigation: func() {
 				s.renderNavSidebar(c, locale, leftBg, reduced)
 			},
 			Conversation: func() {
-				if s.showArchived {
-					c.Key("wb-workspace-archived")
-					sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
-						ReduceMotion: reduced,
-						OnRestore: func(ids []string) {
-							s.nav.restoreArchivedSessions(ids)
-						},
-						OnDelete: func(ids []string) {
-							s.nav.deleteArchivedSessions(ids)
-						},
-						OnClose: func() {
-							s.showArchived = false
-						},
-					})
-					return
-				}
 				ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
-					Label(wbText(locale, "主工作区", "Main Workspace"))
+					Label(wbText(locale, "主工作区", "Main Workspace")).Children(func() {
+					s.renderWorkspaceHeader(c, locale, chrome, reduced, host)
+					if s.showArchived {
+						c.Key("wb-workspace-archived")
+						sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
+							ReduceMotion: reduced,
+							OnRestore: func(ids []string) {
+								s.nav.restoreArchivedSessions(ids)
+							},
+							OnDelete: func(ids []string) {
+								s.nav.deleteArchivedSessions(ids)
+							},
+							OnClose: func() {
+								s.showArchived = false
+							},
+						}).Grow(1).MinHeight(0)
+						return
+					}
+					ui.Box(c).FillWidth().Grow(1).MinHeight(0)
+				})
 			},
 			Tool: func() {
-				ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
-					Label(wbText(locale, "右侧面板", "Tool Panel"))
-			},
-			ToolSwitch: func() {
-				s.renderRightWingHeader(c, host)
+				s.renderToolPane(c, locale, canvasBg, reduced)
 			},
 		}).Grow(1).MinHeight(0)
 		s.renderCommandPalette(c, locale)
 	})
 }
 
-func (s *State) renderRightWingHeader(c *ui.Context, host Host) {
-	tok := theme.TokensOf(c)
-	ui.Row(c).Fill().MinWidth(0).Background(tok.Surface.Canvas).AlignItems(ui.Stretch).Children(func() {
-		// Drag region spanning the open right-wing titlebar space.
+func (s *State) renderSidebarToggleButton(c *ui.Context, locale string, size button.Size, reduced bool) {
+	toggleLabel := wbText(locale, "收起侧边栏", "Collapse sidebar")
+	if s.navClosed {
+		toggleLabel = wbText(locale, "展开侧边栏", "Expand sidebar")
+	}
+	c.Key("wb-rail-toggle-nav")
+	button.IconButton(c, toggleLabel, icons.PanelLeft(), button.Style{
+		Variant:      button.Quiet,
+		Size:         size,
+		ReduceMotion: reduced,
+	}).Tooltip(toggleLabel).OnClick(func() {
+		s.navClosed = !s.navClosed
+	})
+}
+
+func (s *State) renderTitleBar(c *ui.Context, locale string, chrome ChromeStyle, bg ui.Color, reduced bool, host Host) {
+	bar := c.TitleBar()
+	ui.Row(c).Fill().MinWidth(0).Background(bg).AlignItems(ui.Center).Children(func() {
+		if chrome == ChromeMac && bar.Left > 0 {
+			ui.Box(c).Width(bar.Left).Shrink(0)
+			ui.Box(c).Padding(0, theme.SpaceTight, 0, theme.SpaceTight).Shrink(0).Center().Children(func() {
+				s.renderSidebarToggleButton(c, locale, button.Compact, reduced)
+			})
+		} else {
+			// Center the sidebar toggle straight above the 52-DIP A1 rail icons.
+			ui.Box(c).Width(shellRailWidth).Shrink(0).Center().Children(func() {
+				s.renderSidebarToggleButton(c, locale, button.Compact, reduced)
+			})
+		}
+
+		// Open full-width titlebar drag area.
 		ui.Box(c).Grow(1).MinWidth(0).FillHeight().DragWindow()
 
-		// Standard desktop window controls flush to the top-right corner.
-		maximized := host.OnToggleMaximize != nil && host.IsMaximized != nil && host.IsMaximized()
-		c.Key("wb-win-controls")
-		split.WindowControls(c, split.WindowControlsOptions{
-			Maximized:        maximized,
-			OnMinimize:       host.OnMinimize,
-			OnToggleMaximize: host.OnToggleMaximize,
-			OnClose:          host.OnExit,
-		})
+		if chrome == ChromeWindows {
+			maximized := host.OnToggleMaximize != nil && host.IsMaximized != nil && host.IsMaximized()
+			c.Key("wb-win-controls")
+			split.WindowControls(c, split.WindowControlsOptions{
+				Maximized:        maximized,
+				OnMinimize:       host.OnMinimize,
+				OnToggleMaximize: host.OnToggleMaximize,
+				OnClose:          host.OnExit,
+			})
+		} else if host.OnExit != nil {
+			exitLabel := wbText(locale, "返回展厅", "Back to gallery")
+			ui.Box(c).Padding(0, theme.SpaceTight, 0, 0).Shrink(0).Center().Children(func() {
+				c.Key("wb-exit-showcase")
+				button.Button(c, exitLabel, button.Options{
+					Icon: icons.ArrowLeft(),
+					Style: button.Style{
+						Variant:      button.Quiet,
+						Size:         button.Compact,
+						ReduceMotion: reduced,
+					},
+				}).OnClick(host.OnExit)
+			})
+		}
 	})
 }

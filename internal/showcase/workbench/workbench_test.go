@@ -65,12 +65,13 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		tt.Frame()
 	}
 
-	// Main workspace stays empty at this stage (no composer text field or tab strip mounted at rest).
+	// Main workspace stays empty at this stage (no composer text field mounted at rest),
+	// while the right tool pane owns a single native ui/tabs strip.
 	if fields := collectAccessRoles(tt.AccessAll(), ui.RoleTextField); len(fields) > 0 {
 		t.Fatalf("unexpected text fields mounted at rest: %v", fields)
 	}
-	if tabs := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabs) > 0 {
-		t.Fatalf("unexpected tab lists mounted at this stage: %v", tabs)
+	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 1 || tabLists[0] != "右侧面板标签页" {
+		t.Fatalf("tab lists = %v, want [右侧面板标签页]", tabLists)
 	}
 
 	// Navigation rail exposes global destinations, usage entry, and live quota pool rail.
@@ -514,4 +515,297 @@ func TestWorkbenchSessionArchiveUndoSurvivesClickingOtherSession(t *testing.T) {
 	if !tt.HasText("纯黑主题对比度复核") {
 		t.Fatal("archived session did not appear in ArchivedSessionsView")
 	}
+}
+
+func TestWorkbenchTitleBarAndC1ToolTabs(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		wb.View(c, workbench.Host{})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	// TitleBar sits above A1/A2/B1/C1 (dividers start cleanly at Y=34).
+	navDiv, okNav := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+	toolDiv, okTool := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	if !okNav || !okTool || navDiv.Bounds.Y != 34 || toolDiv.Bounds.Y != 34 {
+		t.Fatalf("dividers did not align beneath 34-DIP TitleBar: nav=%+v tool=%+v", navDiv, toolDiv)
+	}
+
+	// Default C1 new tab exposes all 5 launcher items.
+	for _, name := range []string{"文件", "变更", "协作树", "终端", "预览"} {
+		if _, ok := tt.AccessByRole(ui.RoleButton, name); !ok {
+			t.Fatalf("missing C1 launcher tool %q", name)
+		}
+	}
+
+	// Pick "文件", then add a second tab, pick "变更", close it, and collapse/reopen C1.
+	if err := tt.Click("文件"); err != nil {
+		t.Fatalf("launch 文件 tool: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("浏览当前工作树文件与产物") {
+		t.Fatal("launching 文件 did not show tool panel content")
+	}
+	if err := tt.Click("新增标签页"); err != nil {
+		t.Fatalf("add second C1 tab: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("变更"); err != nil {
+		t.Fatalf("launch 变更 tool in second tab: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("查看 Git 差异、暂存与提交") {
+		t.Fatal("launching 变更 did not show diff tool content")
+	}
+	if err := tt.Click("关闭变更"); err != nil {
+		t.Fatalf("close 变更 tab: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("浏览当前工作树文件与产物") {
+		t.Fatal("closing second tab did not fall back to 文件 tab")
+	}
+	if err := tt.Click("收起右侧面板"); err != nil {
+		t.Fatalf("collapse C1: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "展开右侧面板"); !ok {
+		t.Fatal("collapsing C1 did not expose 展开右侧面板 recovery button in B1 header")
+	}
+	if err := tt.Click("展开右侧面板"); err != nil {
+		t.Fatalf("reopen C1: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("浏览当前工作树文件与产物") {
+		t.Fatal("reopening C1 lost active 文件 tab")
+	}
+}
+
+func collectAccessByRoleAndName(nodes []ui.AccessInfo, role ui.Role, name string) []ui.AccessInfo {
+	var out []ui.AccessInfo
+	for _, n := range nodes {
+		if n.Role == role && n.Name == name {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func TestWorkbenchC1TenDuplicateTabsOverflowAndScroll(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		wb.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Create 10 identically named "文件" tabs at default 340-DIP C1 width.
+	for i := range 10 {
+		if i > 0 {
+			if err := tt.Click("新增标签页"); err != nil {
+				t.Fatalf("add tab #%d: %v", i+1, err)
+			}
+			tt.Frame()
+		}
+		launchBtn, ok := tt.AccessByRole(ui.RoleButton, "文件")
+		if !ok || launchBtn.Offscreen {
+			t.Fatalf("missing 文件 launcher button on tab #%d: ok=%v %+v", i+1, ok, launchBtn)
+		}
+		tt.ClickAt(launchBtn.Bounds.X+launchBtn.Bounds.W/2, launchBtn.Bounds.Y+launchBtn.Bounds.H/2)
+		tt.Advance(50 * time.Millisecond)
+	}
+	tt.Advance(200 * time.Millisecond)
+
+	allTabs := collectAccessByRoleAndName(tt.AccessAll(), ui.RoleTab, "文件")
+	if len(allTabs) != 10 {
+		t.Fatalf("expected 10 文件 tabs, got %d", len(allTabs))
+	}
+
+	// Overflow paging controls must appear and trailing collapse button must remain unclipped.
+	backBtn, okBack := tt.AccessByRole(ui.RoleButton, "向前浏览标签页")
+	fwdBtn, okFwd := tt.AccessByRole(ui.RoleButton, "向后浏览标签页")
+	collapseBtn, okCol := tt.AccessByRole(ui.RoleButton, "收起右侧面板")
+	if !okBack || !okFwd || !okCol || collapseBtn.Offscreen {
+		t.Fatalf("missing overflow or trailing controls: back=%v fwd=%v collapse=(%v, off=%v)", okBack, okFwd, okCol, collapseBtn.Offscreen)
+	}
+	if backBtn.Disabled {
+		t.Fatalf("with 10th tab revealed at end, scroll-back arrow should be enabled: %+v", backBtn)
+	}
+
+	// The 10th tab must be selected, visible inside the C1 viewport, and closable.
+	lastTab := allTabs[9]
+	if !lastTab.Selected || lastTab.Offscreen {
+		t.Fatalf("10th 文件 tab should be selected and visible: %+v", lastTab)
+	}
+	if lastTab.Bounds.X+lastTab.Bounds.W > fwdBtn.Bounds.X+1 {
+		t.Fatalf("10th 文件 tab clipped past scroll-forward button: tab=%+v fwd=%+v", lastTab.Bounds, fwdBtn.Bounds)
+	}
+	// Click the 10th tab's compact mini close button (right side inside lastTab) by pointer coordinate.
+	closeX := lastTab.Bounds.X + lastTab.Bounds.W - 14
+	closeY := lastTab.Bounds.Y + lastTab.Bounds.H/2
+	if closeX >= fwdBtn.Bounds.X {
+		t.Fatalf("10th tab close target x=%.1f overlapped scroll-forward x=%.1f", closeX, fwdBtn.Bounds.X)
+	}
+	tt.ClickAt(closeX, closeY)
+	tt.Advance(100 * time.Millisecond)
+
+	remaining := collectAccessByRoleAndName(tt.AccessAll(), ui.RoleTab, "文件")
+	if len(remaining) != 9 || !remaining[8].Selected {
+		t.Fatalf("closing 10th tab did not leave 9 tabs with 9th selected: len=%d", len(remaining))
+	}
+
+	// Page back until the 1st tab is visible inside the strip, then select it.
+	for range 12 {
+		btn, ok := tt.AccessByRole(ui.RoleButton, "向前浏览标签页")
+		if !ok || btn.Disabled {
+			break
+		}
+		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.Advance(50 * time.Millisecond)
+	}
+	remaining = collectAccessByRoleAndName(tt.AccessAll(), ui.RoleTab, "文件")
+	firstTab := remaining[0]
+	if firstTab.Offscreen {
+		t.Fatalf("1st 文件 tab still offscreen after scrolling back: %+v", firstTab)
+	}
+	tt.ClickAt(firstTab.Bounds.X+12, firstTab.Bounds.Y+firstTab.Bounds.H/2)
+	tt.Advance(50 * time.Millisecond)
+	remaining = collectAccessByRoleAndName(tt.AccessAll(), ui.RoleTab, "文件")
+	if !remaining[0].Selected {
+		t.Fatalf("clicking 1st 文件 tab after scrolling back did not select it: %+v", remaining[0])
+	}
+}
+
+func TestWorkbenchPlatformChromeStyles(t *testing.T) {
+	t.Run("ChromeWindows centers rail toggle and wires caption controls", func(t *testing.T) {
+		wb := workbench.New()
+		defer wb.Close()
+		exited := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			wb.View(c, workbench.Host{
+				Chrome: workbench.ChromeWindows,
+				OnExit: func() { exited++ },
+			})
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+
+		navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+		if !ok || navDiv.Bounds.Y != 34 {
+			t.Fatalf("ChromeWindows divider Y = %v, want 34", navDiv.Bounds.Y)
+		}
+		toggle, ok := tt.AccessByRole(ui.RoleButton, "收起侧边栏")
+		if !ok {
+			t.Fatal("missing sidebar toggle")
+		}
+		if math.Abs(float64(toggle.Bounds.X+toggle.Bounds.W/2-26)) > 1.5 {
+			t.Fatalf("ChromeWindows toggle center X = %.1f, want ~26", toggle.Bounds.X+toggle.Bounds.W/2)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "返回展厅"); ok {
+			t.Fatal("ChromeWindows should use Close caption button rather than duplicate 返回展厅")
+		}
+		if err := tt.Click("关闭"); err != nil {
+			t.Fatalf("click Windows Close: %v", err)
+		}
+		tt.Frame()
+		if exited != 1 {
+			t.Fatalf("OnExit = %d, want 1", exited)
+		}
+	})
+
+	for _, inset := range []float32{0, 76} {
+		name := "ChromeMac zero inset"
+		if inset > 0 {
+			name = "ChromeMac positive inset"
+		}
+		t.Run(name, func(t *testing.T) {
+			wb := workbench.New()
+			defer wb.Close()
+			exited := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				wb.View(c, workbench.Host{
+					Chrome: workbench.ChromeMac,
+					OnExit: func() { exited++ },
+				})
+			}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("zh-Hans")
+			if inset > 0 {
+				tt.SetTitleBar(ui.TitleBar{Height: 34, Left: inset})
+			}
+			tt.Frame()
+
+			navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+			if !ok || navDiv.Bounds.Y != 34 {
+				t.Fatalf("ChromeMac divider Y = %v, want 34", navDiv.Bounds.Y)
+			}
+			for _, winBtn := range []string{"最小化", "最大化", "关闭"} {
+				if _, found := tt.AccessByRole(ui.RoleButton, winBtn); found {
+					t.Fatalf("ChromeMac must not render Windows button %q", winBtn)
+				}
+			}
+			toggle, ok := tt.AccessByRole(ui.RoleButton, "收起侧边栏")
+			if !ok {
+				t.Fatal("ChromeMac missing sidebar toggle")
+			}
+			if inset > 0 && toggle.Bounds.X < inset {
+				t.Fatalf("ChromeMac sidebar toggle X=%.1f overlapped traffic-light inset %.1f", toggle.Bounds.X, inset)
+			}
+			if err := tt.Click("返回展厅"); err != nil {
+				t.Fatalf("ChromeMac click 返回展厅: %v", err)
+			}
+			tt.Frame()
+			if exited != 1 {
+				t.Fatalf("ChromeMac OnExit = %d, want 1", exited)
+			}
+		})
+	}
+
+	t.Run("ChromeWeb omits TitleBar, places toggle in A1 and exit in B1 header", func(t *testing.T) {
+		wb := workbench.New()
+		defer wb.Close()
+		exited := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			wb.View(c, workbench.Host{
+				Chrome: workbench.ChromeWeb,
+				OnExit: func() { exited++ },
+			})
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+
+		navDiv, okNav := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+		toolDiv, okTool := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		if !okNav || !okTool || navDiv.Bounds.Y != 0 || navDiv.Bounds.H != 900 || toolDiv.Bounds.Y != 0 || toolDiv.Bounds.H != 900 {
+			t.Fatalf("ChromeWeb dividers must start at Y=0 full height: nav=%+v tool=%+v", navDiv, toolDiv)
+		}
+		for _, winBtn := range []string{"最小化", "最大化", "关闭"} {
+			if _, found := tt.AccessByRole(ui.RoleButton, winBtn); found {
+				t.Fatalf("ChromeWeb must not render Windows button %q", winBtn)
+			}
+		}
+		toggle, okT := tt.AccessByRole(ui.RoleButton, "收起侧边栏")
+		home, okH := tt.AccessByRole(ui.RoleButton, "主页")
+		if !okT || !okH || toggle.Bounds.X+toggle.Bounds.W > 52 || toggle.Bounds.Y >= home.Bounds.Y {
+			t.Fatalf("ChromeWeb toggle must sit at top of A1 above 主页: toggle=%+v home=%+v", toggle, home)
+		}
+		exitBtn, okE := tt.AccessByRole(ui.RoleButton, "返回展厅")
+		if !okE || exitBtn.Bounds.Y >= 36 {
+			t.Fatalf("ChromeWeb 返回展厅 must sit inside 36-DIP B1 header: ok=%v bounds=%+v", okE, exitBtn.Bounds)
+		}
+		if err := tt.Click("返回展厅"); err != nil {
+			t.Fatalf("ChromeWeb click 返回展厅: %v", err)
+		}
+		tt.Frame()
+		if exited != 1 {
+			t.Fatalf("ChromeWeb OnExit = %d, want 1", exited)
+		}
+	})
 }

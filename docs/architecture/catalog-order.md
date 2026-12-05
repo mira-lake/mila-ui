@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 534 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 536 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -98,7 +98,7 @@ The inventory lists all 534 active forms in display order across three sidebar p
 - **帮助气泡**: `HelpTip-01`, `HelpTip-02`, `HelpTip-03`.
 - **可折叠面板**: `ExpandableCard-01`, `ExpandableCard-02`, `ExpandableCard-03`, `ExpandableCard-04`, `ExpandableCard-05`, `ExpandableCard-06`, `ExpandableCard-07`, `ExpandableCard-08`.
 - **可调分栏**: `Resizable-01`, `Resizable-02`, `Resizable-03`, `Resizable-04`, `Resizable-05`, `Resizable-06`.
-- **默认工作台布局**: `ShellLayout-01`.
+- **默认工作台布局**: `ShellLayout-01`, `ShellLayout-02`, `ShellLayout-03`.
 - **设置原语**: `Settings-01`, `Settings-02`, `Settings-03`.
 - **外观设置**: `AppearanceCards-01`.
 - **设置开关**: `SettingSwitch-01`, `SettingSwitch-02`, `SettingSwitch-03`.

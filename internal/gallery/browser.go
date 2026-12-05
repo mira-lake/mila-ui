@@ -416,7 +416,13 @@ func (s *State) browserView(c *ui.Context) {
 			s.composerConversationOriginalSize(c)
 			return
 		case shellLayoutID:
-			s.shellLayoutOriginalSize(c)
+			s.shellLayoutOriginalSize(c, shellPlatformWindows)
+			return
+		case shellLayoutMacID:
+			s.shellLayoutOriginalSize(c, shellPlatformMac)
+			return
+		case shellLayoutWebID:
+			s.shellLayoutOriginalSize(c, shellPlatformWeb)
 			return
 		case quotaPoolWorkbenchID:
 			s.quotaPoolWorkbenchOriginalSize(c)

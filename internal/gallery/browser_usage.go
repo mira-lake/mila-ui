@@ -204,7 +204,7 @@ sidebar.Sidebar(c, nodes, sidebar.Options{
 		"file-tree":            `filetree.FileTree(c, &state, filetree.Options{Label: "Project", Height: 352})`,
 		"badge":                "badge.BadgeBox(c, badge.Options{Count: state.Unread, Max: 99, Tone: badge.BadgeAccent}, func() { ui.Icon(c, icons.Mail()).Size(20, 20) })\nbadge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: \"claude-code CLI\", Icon: icons.Terminal(), Shape: badge.AvatarTile, Presence: badge.PresenceOnline})\nbadge.Badge(c, badge.Options{Text: \"NEW\", Tone: badge.BadgeBrand})",
 		"tag":                  "tag.Tag(c, \"processing\", tag.Options{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})\ntag.LinkTag(c, \"Docs\", \"https://example.com\", tag.LinkTagOptions{External: true})\ntag.CheckableTag(c, &state.Selected, \"MyGo\", tag.Options{})",
-		"shell-layout":         codeLayoutUsage,
+		"shell-layout":         codeLayoutWindowsUsage,
 		"split":                "// Retain FirstWidth on the window model.\nui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()",
 		"keybindings-settings": "// Compose ui/input, ui/picker, ui.Scroll, and ui/shortcut over caller-owned grouped bindings.\nc.Key(item.ID)\nshortcut.Recorder(c, &item.Chord, &item.State, shortcut.RecorderOptions{BindingID: item.ID, Scope: item.Scope, Compact: true, AutoHideActions: true, Clearable: true, HasReset: true, ResetValue: item.Default, Bindings: activeBindings})",
 		"path-picker":          `pathpicker.PathInput(c.Key("workspace-dir"), &model.Dir, &model.Picker, pathpicker.InputOptions{Label: "Workspace directory", BrowserOptions: pathpicker.Options{HomeDir: "~", OnLoadDirectory: loadDir, OnConfirm: selectDir}})`,

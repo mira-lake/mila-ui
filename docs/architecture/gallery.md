@@ -1,6 +1,6 @@
 # Component Browser (`cmd/gallery`)
 
-The component browser presents all **534 active component forms** across **88 public `ui/*` packages** (87 top-level packages plus `ui/icons/brands`) in both native desktop and WebAssembly builds.
+The component browser presents all **536 active component forms** across **88 public `ui/*` packages** (87 top-level packages plus `ui/icons/brands`) in both native desktop and WebAssembly builds.
 
 ## Default Entrance & Navigation Hierarchy
 
@@ -18,7 +18,7 @@ Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), org
 
 Modules are grouped by primary object and user intent without catch-all buckets:
 
-- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01` (module slug `workbench-layout`, entry slug `shell-layout`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and generic settings modules (`Settings-01..03`, `AppearanceCards-01`, `SettingSwitch-01..03`, `Keybindings-01`).
+- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01..03` (module slug `workbench-layout`, entry slugs `shell-layout`, `shell-layout-mac`, `shell-layout-web`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and generic settings modules (`Settings-01..03`, `AppearanceCards-01`, `SettingSwitch-01..03`, `Keybindings-01`).
 - **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelSelector`, `SpeechBubble`, `MarkdownStream`, `MessageNavigation`, `AIInlineEdit`, `ToolCall`, `TodoList`, `Working`, `TurnChanges`).
 - **AI Agents & Sessions** (`AI 协同与编排`) unifies multi-session and collaboration controls (`ProjectNavigation`, `SessionStatus`, `SessionMenu-01`/`WorktreeMenu-01`, `ThreadInfo-01`, `TaskCard`, `TaskMonitor`).
 - **AI Ops & Setup** (`AI 观测与装配`) gathers context windows, quota pools, and machine views (`Context`, `QuotaPool`, `MachineView`).
@@ -61,7 +61,7 @@ the local official SDK gate and the manual Agent Skill & MCP workflow.
 
 Cards marked `LivePreview: true` mount real `ui/<component>` primitives inside isolated preview state so interactive hover, focus, and finite motion remain genuine while offscreen animations stop repainting automatically.
 
-`Composer-03`, `Composer-07`, `ShellLayout-01`, and `QuotaPool-04` offer
+`Composer-03`, `Composer-07`, `ShellLayout-01..03`, and `QuotaPool-04` offer
 **Original-size preview** above the interactive example on their detail pages.
 The stage uses the current window's DIP viewport so full-width compositions
 run without the detail column's narrow constraint. The detail and the stage

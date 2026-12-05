@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 534 active component forms use named families.
+All 536 active component forms use named families.
 
 ## Current identity index
 
@@ -193,7 +193,7 @@ All 534 active component forms use named families.
 | `Resizable-04` | Three Pane Split | `resizable-three` | 267 | [Usage](../components/split.md) |
 | `Resizable-05` | Nested Split | `resizable-nested` | 268 | [Usage](../components/split.md) |
 | `Resizable-06` | Retained Collapsible Split | `resizable-restore` | 269 | [Usage](../components/split.md) |
-| `ShellLayout-01` | Workbench Shell Layout | `shell-layout` | 270 | [Usage](../components/shell-layout.md) |
+| `ShellLayout-01` | Windows Shell Layout | `shell-layout` | 270 | [Usage](../components/shell-layout.md) |
 | `Calendar-01` | Single Day Calendar | `calendar-single` | 271 | [Usage](../components/calendar.md) |
 | `Calendar-02` | Multiple Dates Calendar | `calendar-multiple` | 272 | [Usage](../components/calendar.md) |
 | `Calendar-03` | Date Range Calendar | `calendar-range` | 273 | [Usage](../components/calendar.md) |
@@ -542,3 +542,5 @@ All 534 active component forms use named families.
 | `Tabs-08` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
 | `TurnChanges-01` | Turn Changes Summary Card | `turn-changes-card` | 818 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |
 | `Settings-03` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/settings.md) |
+| `ShellLayout-02` | Mac Shell Layout | `shell-layout-mac` | 820 | [Usage](../components/shell-layout.md) |
+| `ShellLayout-03` | Web Shell Layout | `shell-layout-web` | 821 | [Usage](../components/shell-layout.md) |

@@ -149,7 +149,7 @@ var catalogModules = []catalogModule{
 	{"布局、浮层与设置", "帮助气泡", "help-tip", strings.Fields("HelpTip-01 HelpTip-02 HelpTip-03")},
 	{"布局、浮层与设置", "可折叠面板", "collapsible-panels", strings.Fields("ExpandableCard-01 ExpandableCard-02 ExpandableCard-03 ExpandableCard-04 ExpandableCard-05 ExpandableCard-06 ExpandableCard-07 ExpandableCard-08")},
 	{"布局、浮层与设置", "可调分栏", "resizable", strings.Fields("Resizable-01 Resizable-02 Resizable-03 Resizable-04 Resizable-05 Resizable-06")},
-	{"布局、浮层与设置", "默认工作台布局", "workbench-layout", strings.Fields("ShellLayout-01")},
+	{"布局、浮层与设置", "默认工作台布局", "workbench-layout", strings.Fields("ShellLayout-01 ShellLayout-02 ShellLayout-03")},
 	{"布局、浮层与设置", "设置原语", "settings-primitives", strings.Fields("Settings-01 Settings-02 Settings-03")},
 	{"布局、浮层与设置", "外观设置", "appearance-settings", strings.Fields("AppearanceCards-01")},
 	{"布局、浮层与设置", "设置开关", "setting-switch", strings.Fields("SettingSwitch-01 SettingSwitch-02 SettingSwitch-03")},

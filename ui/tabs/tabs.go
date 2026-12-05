@@ -48,7 +48,12 @@ type Options struct {
 	Variant Variant
 	Accent  ui.Color
 	// MaxTabWidth defaults to 260 DIP; constrain it to the host slot for smaller containers.
-	MaxTabWidth  float32
+	MaxTabWidth float32
+	// Compact selects a 36-DIP desktop pane header strip (35-DIP tabs over a 1-DIP
+	// seam) with zero gap to panels and mini close buttons.
+	Compact bool
+	// Trailing renders optional non-tab actions at the far end of the strip (after OnAdd).
+	Trailing     func()
 	Disabled     bool
 	ReduceMotion bool
 	OnClose      func(string)
@@ -86,7 +91,11 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 	if selectedID == nil {
 		selectedID = &fallbackSelected
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Disabled(o.Disabled)
+	gap := theme.SpaceControl
+	if o.Compact {
+		gap = 0
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(gap).Disabled(o.Disabled)
 	local := ui.Local(root, "tabs", func() tabsLocal {
 		return tabsLocal{
 			add:          handlepool.Local(c, root, "add-handle"),
@@ -139,14 +148,15 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		dragFrom := -1
 		showNavigation := false
 		if o.Variant != TabsDeck {
-			showNavigation = local.overflow.needsNavigation(o.OnAdd != nil)
+			showNavigation = local.overflow.needsNavigation(o.OnAdd != nil, o.Compact)
 			if showNavigation {
 				stripRow.Background(tok.Surface.Canvas)
 			}
 		}
+		var trailingEl ui.Element
 		stripRow.Children(func() {
 			if showNavigation {
-				tabScrollButton(c, local, false, rtl)
+				tabScrollButton(c, local, false, rtl, o.Compact)
 			}
 			c.Key("scroll")
 			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&local.strip)
@@ -185,7 +195,18 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 							}
 							limit = max(float32(40), limit)
 							if o.OnAdd != nil {
-								limit = max(float32(40), limit-40)
+								addReserve := float32(40)
+								if o.Compact {
+									addReserve = 36
+								}
+								limit = max(float32(40), limit-addReserve)
+							}
+							if o.Trailing != nil {
+								trailingReserve := local.overflow.trailingWidth + theme.SpaceMicro
+								if trailingReserve <= theme.SpaceMicro {
+									trailingReserve = 36
+								}
+								limit = max(float32(40), limit-trailingReserve)
 							}
 							if tabOptions.MaxTabWidth <= 0 {
 								tabOptions.MaxTabWidth = 260
@@ -222,10 +243,14 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 						tab.Children(func() {
 							renderTabLabel(c, tab, item, on, o, tok, mark)
 							if item.Closable {
+								closeSize := button.Small
+								if o.Compact {
+									closeSize = button.Mini
+								}
 								c.Key("close")
 								button.IconButton(c, closeLabel, icons.X(), button.Style{
 									Variant:      button.Quiet,
-									Size:         button.Small,
+									Size:         closeSize,
 									Disabled:     o.OnClose == nil,
 									ReduceMotion: true,
 								}).TabStop(false).KeepFocus().OnClick(closeTab)
@@ -278,13 +303,17 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 			scrollView.Draw(func(_ *ui.Painter, r ui.Rect) {
 				s := &local.overflow
 				width, content := stripRow.LayoutBounds().W, listEl.LayoutBounds().W
-				if s.width == width && s.viewportWidth == r.W && s.listWidth == content {
+				trailingW := float32(0)
+				if o.Trailing != nil {
+					trailingW = trailingEl.LayoutBounds().W
+				}
+				if s.width == width && s.viewportWidth == r.W && s.listWidth == content && s.trailingWidth == trailingW {
 					return
 				}
 				if s.viewportWidth > 0 && s.viewportWidth != r.W {
 					local.reveal = true
 				}
-				s.width, s.viewportWidth, s.listWidth = width, r.W, content
+				s.width, s.viewportWidth, s.listWidth, s.trailingWidth = width, r.W, content, trailingW
 				c.Invalidate()
 			})
 			if o.Variant == TabsDeck {
@@ -302,14 +331,18 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 			if o.Variant != TabsDeck {
 				drawTabOverflow(scrollView, listEl, tok.Surface.Canvas, false, 0, 0)
 				if showNavigation {
-					tabScrollButton(c, local, true, rtl)
+					tabScrollButton(c, local, true, rtl, o.Compact)
 				}
 			}
 			if o.OnAdd != nil {
+				addSize := button.Small
+				if o.Compact {
+					addSize = button.Compact
+				}
 				c.Key("add")
 				addBtn := button.IconButton(c, i18n.Text(c, "tabsAdd", nil), icons.Plus(), button.Style{
 					Variant:      button.Quiet,
-					Size:         button.Small,
+					Size:         addSize,
 					ReduceMotion: true,
 				}).Bind(local.add).OnClick(o.OnAdd)
 				if o.Variant != TabsDeck {
@@ -332,6 +365,13 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 						p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-16)/2, W: 1, H: 16}, divColor, .5)
 					})
 				}
+			}
+			if o.Trailing != nil {
+				c.Key("trailing")
+				trailingEl = ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).PaddingEnd(theme.SpaceMicro)
+				trailingEl.Children(func() {
+					o.Trailing()
+				})
 			}
 		})
 
@@ -356,10 +396,17 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		stepPluckedStrings(c, local, stripRow, elements, items, selected, dragFrom, o, tok, mark, rtl, reduced, windowHidden)
 
 		c.Key("panels")
-		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+		panelsCol := ui.Column(c).FillWidth().MinWidth(0)
+		if o.Compact {
+			panelsCol.Grow(1).MinHeight(0)
+		}
+		panelsCol.Children(func() {
 			for i, item := range items {
 				c.Key(item.ID)
 				panel := ui.Column(c).FillWidth().MinWidth(0).Hidden(i != selected).Role(ui.RoleRegion).Label(item.Label).LabelledBy(elements[i])
+				if o.Compact {
+					panel.Grow(1).MinHeight(0)
+				}
 				if i == selected {
 					panel.Bind(local.activePanel)
 				}
@@ -461,7 +508,14 @@ func styleTabStrip(c *ui.Context, o Options, tok theme.Tokens) ui.Element {
 	if o.Variant == TabsDeck {
 		return tok.ApplyInset(row).Radius(theme.OuterRadius(tok.Radius.Control, 3))
 	}
-	return row.Border(theme.BorderWidthBase, tok.Border.Subtle).BorderWidth(0, 0, 1, 0)
+	edge := tok.Border.Subtle
+	if o.Compact {
+		row.MinHeight(36)
+		if tok.Mode != theme.AppearanceLight {
+			edge = tok.Border.Hairline
+		}
+	}
+	return row.Border(theme.BorderWidthBase, edge).BorderWidth(0, 0, 1, 0)
 }
 
 func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o Options, tok theme.Tokens, mark ui.Color) {
@@ -475,8 +529,12 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 	if reorderable && !disabled {
 		tab.Cursor(ui.CursorPointer)
 	}
+	fontSize := tok.Typography.Body
+	if o.Compact {
+		fontSize = tok.Typography.Caption
+	}
 	tab.Gap(theme.SpaceInline).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
-		FontSize(tok.Typography.Body).FontWeight(500).TextColor(tok.Text.Muted).DimDisabled(false)
+		FontSize(fontSize).FontWeight(500).TextColor(tok.Text.Muted).DimDisabled(false)
 	tok.ConfigureFocusRing(tab, false)
 
 	// The shared recipe supplies transient surfaces. This strip owns marker
@@ -566,7 +624,11 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 	}
 	// The inset ring and bottom selection marker occupy separate pixels,
 	// including when High Contrast widens the ring.
-	tab.Height(38).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 3)
+	tabH := float32(38)
+	if o.Compact {
+		tabH = 35
+	}
+	tab.Height(tabH).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 3)
 	if on {
 		// Keep the inset underline independent of the native focus ring.
 		tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -642,7 +704,11 @@ func renderTabLabel(c *ui.Context, tab ui.Element, item TabItem, on bool, o Opti
 		if on && (o.Variant == TabsDeck || !tab.IsDisabled()) {
 			weight = 600
 		}
-		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: tok.Typography.Body, Weight: weight})
+		fontSize := tok.Typography.Body
+		if o.Compact {
+			fontSize = tok.Typography.Caption
+		}
+		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: fontSize, Weight: weight})
 		if width > label.LayoutBounds().W+.5 {
 			tip = item.Label
 		}

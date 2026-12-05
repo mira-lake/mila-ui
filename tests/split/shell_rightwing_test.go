@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -720,5 +722,257 @@ func TestShellLateDisabledReenableRestoresDividers(t *testing.T) {
 	tt.Release(52+280, 300)
 	if navW != 280 {
 		t.Fatalf("restored divider did not resize A2: got %v, want 280", navW)
+	}
+}
+
+func TestShellFullWidthTitleBarAndWebMode(t *testing.T) {
+	t.Run("desktop TitleBar without ToolSwitch aligns all four columns beneath 34 DIP", func(t *testing.T) {
+		navW, toolW := float32(260), float32(340)
+		var tb, a1, a2, b1, c1 ui.Handle
+		var bTB, bA1, bA2, bB1, bC1 ui.Rect
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			w, _ := c.Size()
+			c.Key("desktop-shell")
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width:           w,
+				NavigationWidth: &navW,
+				ToolWidth:       &toolW,
+				ReduceMotion:    true,
+			}, split.ShellLayoutSlots{
+				TitleBar:       func() { ui.Box(c).Fill().Bind(&tb) },
+				NavigationRail: func() { ui.Box(c).Fill().Bind(&a1) },
+				Navigation:     func() { ui.Box(c).Fill().Bind(&a2) },
+				Conversation:   func() { ui.Box(c).Fill().Bind(&b1) },
+				Tool:           func() { ui.Box(c).Fill().Bind(&c1) },
+			}).FillHeight()
+			bTB, bA1, bA2, bB1, bC1 = tb.Bounds(c), a1.Bounds(c), a2.Bounds(c), b1.Bounds(c), c1.Bounds(c)
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		if bTB.X != 0 || bTB.Y != 0 || !almostEq(bTB.W, 1440) || !almostEq(bTB.H+1, 34) {
+			t.Fatalf("TitleBar geometry wrong: %+v", bTB)
+		}
+		for name, r := range map[string]ui.Rect{"A1": bA1, "A2": bA2, "B1": bB1, "C1": bC1} {
+			if r.Y != 34 || r.H != 900-34 {
+				t.Fatalf("%s did not align cleanly beneath TitleBar: %+v", name, r)
+			}
+		}
+		// Both dividers span the full body height beneath TitleBar.
+		for _, label := range []string{"Navigation divider", "Tool divider"} {
+			div, ok := tt.AccessByRole(ui.RoleSplitter, label)
+			if !ok || div.Bounds.Y != 34 || div.Bounds.H != 900-34 {
+				t.Fatalf("%s bounds wrong under TitleBar: ok=%v %+v", label, ok, div)
+			}
+		}
+	})
+
+	t.Run("web mode omits TitleBar and ToolSwitch so all four columns start at Y=0", func(t *testing.T) {
+		navW, toolW := float32(260), float32(340)
+		var a1, a2, b1, c1 ui.Handle
+		var bA1, bA2, bB1, bC1 ui.Rect
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			w, _ := c.Size()
+			c.Key("web-shell")
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width:           w,
+				NavigationWidth: &navW,
+				ToolWidth:       &toolW,
+				ReduceMotion:    true,
+			}, split.ShellLayoutSlots{
+				NavigationRail: func() { ui.Box(c).Fill().Bind(&a1) },
+				Navigation:     func() { ui.Box(c).Fill().Bind(&a2) },
+				Conversation:   func() { ui.Box(c).Fill().Bind(&b1) },
+				Tool:           func() { ui.Box(c).Fill().Bind(&c1) },
+			}).FillHeight()
+			bA1, bA2, bB1, bC1 = a1.Bounds(c), a2.Bounds(c), b1.Bounds(c), c1.Bounds(c)
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		for name, r := range map[string]ui.Rect{"A1": bA1, "A2": bA2, "B1": bB1, "C1": bC1} {
+			if r.Y != 0 || r.H != 900 {
+				t.Fatalf("web mode %s did not start at Y=0 full height: %+v", name, r)
+			}
+		}
+	})
+}
+
+func TestShellTitleBarShortContainerClipsAndProtectsSiblings(t *testing.T) {
+	markerColor := ui.RGBA(220, 40, 40, 255)
+	for _, shellH := range []float32{0, 20, 34} {
+		t.Run(fmt.Sprintf("height=%.0f", shellH), func(t *testing.T) {
+			navW, toolW := float32(260), float32(340)
+			siblingClicks := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				ui.Column(c).Fill().Background(ui.RGBA(18, 18, 22, 255)).Children(func() {
+					ui.Box(c).FillWidth().Height(shellH).Shrink(0).Children(func() {
+						c.Key("short-shell")
+						split.ShellLayout(c, split.ShellLayoutOptions{
+							Width:           800,
+							TitleBarHeight:  34,
+							NavigationWidth: &navW,
+							ToolWidth:       &toolW,
+							ReduceMotion:    true,
+						}, split.ShellLayoutSlots{
+							TitleBar: func() {
+								ui.Box(c).Fill().Background(markerColor)
+							},
+						}).FillHeight()
+					})
+					ui.Row(c).FillWidth().Height(48).Padding(8).AlignItems(ui.Center).Children(func() {
+						c.Key("sibling-btn")
+						button.Button(c, "Sibling action", button.Options{}).OnClick(func() {
+							siblingClicks++
+						})
+					})
+				})
+			}, 800, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			tt.Frame()
+
+			// TitleBar red marker must not bleed into the sibling row pixels below shellH.
+			img := tt.Image()
+			sampleY := int(shellH) + 3
+			px := img.RGBAAt(400, sampleY)
+			if px.R > 180 && px.G < 80 && px.B < 80 {
+				t.Fatalf("TitleBar bled past shellH=%.0f into y=%d: rgba=%v", shellH, sampleY, px)
+			}
+
+			// Adjacent sibling button must receive clicks cleanly right below the clipped shell.
+			btn, ok := tt.AccessByRole(ui.RoleButton, "Sibling action")
+			if !ok || btn.Offscreen {
+				t.Fatalf("sibling button missing or offscreen: %+v", btn)
+			}
+			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.Frame()
+			if siblingClicks != 1 {
+				t.Fatalf("siblingClicks = %d, want 1 (TitleBar stole hit target at shellH=%.0f)", siblingClicks, shellH)
+			}
+		})
+	}
+}
+
+func TestShellDynamicTitleBarAndToolSwitchTogglePreservesIdentity(t *testing.T) {
+	navW, toolW := float32(260), float32(340)
+	showTitleBar := true
+	showToolSwitch := true
+	lateDisabled := false
+	draft := "keep-me"
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		w, _ := c.Size()
+		parent := ui.Box(c).Fill()
+		parent.Children(func() {
+			var tbSlot, tsSlot func()
+			if showTitleBar {
+				tbSlot = func() { ui.Box(c).Fill() }
+			}
+			if showToolSwitch {
+				tsSlot = func() { ui.Box(c).Fill() }
+			}
+			c.Key("dyn-shell")
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width:           w,
+				NavigationWidth: &navW,
+				ToolWidth:       &toolW,
+				ReduceMotion:    true,
+			}, split.ShellLayoutSlots{
+				TitleBar: tbSlot,
+				Conversation: func() {
+					ui.Column(c).Fill().Padding(12).Children(func() {
+						c.Key("b1-draft")
+						input.Input(c, &draft, input.Options{Label: "Draft note"})
+					})
+				},
+				ToolSwitch: tsSlot,
+			}).FillHeight()
+		})
+		if lateDisabled {
+			parent.Disabled(true)
+		}
+	}, 1280, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	// Edit inside B1 so native editor state + undo history are live on the keyed Conversation slot.
+	if err := tt.Click("Draft note"); err != nil {
+		t.Fatalf("focus B1 input: %v", err)
+	}
+	tt.Type("-live")
+	tt.Frame()
+	if draft != "keep-me-live" {
+		t.Fatalf("draft = %q, want keep-me-live", draft)
+	}
+
+	// Move keyboard focus onto Navigation divider, then toggle TitleBar and ToolSwitch in both directions.
+	navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+	if !ok {
+		t.Fatal("missing Navigation divider")
+	}
+	tt.ClickAt(navDiv.Bounds.X+navDiv.Bounds.W/2, navDiv.Bounds.Y+navDiv.Bounds.H/2)
+	tt.Frame()
+	if !tt.Focused("Navigation divider") {
+		t.Fatal("Navigation divider did not gain focus before toggles")
+	}
+
+	steps := []struct {
+		tb, ts bool
+		wantY  float32
+	}{
+		{false, true, 0},
+		{false, false, 0},
+		{true, false, 34},
+		{true, true, 34},
+	}
+	for _, step := range steps {
+		showTitleBar, showToolSwitch = step.tb, step.ts
+		tt.Frame()
+		tt.Frame()
+		div, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+		if !ok || div.Bounds.Y != step.wantY {
+			t.Fatalf("after toggle(tb=%v, ts=%v): divider ok=%v bounds=%+v wantY=%v", step.tb, step.ts, ok, div.Bounds, step.wantY)
+		}
+		if !tt.Focused("Navigation divider") {
+			t.Fatalf("after toggle(tb=%v, ts=%v): Navigation divider lost keyboard focus", step.tb, step.ts)
+		}
+		if draft != "keep-me-live" {
+			t.Fatalf("after toggle(tb=%v, ts=%v): B1 draft mutated to %q", step.tb, step.ts, draft)
+		}
+	}
+
+	// Focus back into B1 input and verify native undo still remembers the pre-toggle edit.
+	if err := tt.Click("Draft note"); err != nil {
+		t.Fatalf("refocus B1 input: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if draft != "keep-me" {
+		t.Fatalf("B1 input lost native undo history across TitleBar/ToolSwitch toggles: draft=%q", draft)
+	}
+
+	// Late-disable then re-enable after toggles must still restore draggable dividers.
+	showTitleBar, showToolSwitch = true, false
+	tt.Frame()
+	lateDisabled = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider"); ok {
+		t.Fatal("disabled shell still exposed Navigation divider")
+	}
+	lateDisabled = false
+	tt.Frame()
+	div, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+	if !ok || div.Offscreen {
+		t.Fatalf("re-enabled shell did not restore Navigation divider: %+v", div)
+	}
+	rx, ry := div.Bounds.X+div.Bounds.W/2, div.Bounds.Y+div.Bounds.H/2
+	tt.Press(rx, ry)
+	tt.Move(rx+20, ry)
+	tt.Release(rx+20, ry)
+	if navW != 280 {
+		t.Fatalf("re-enabled divider drag failed: navW=%v, want 280", navW)
 	}
 }

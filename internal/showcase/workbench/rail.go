@@ -138,31 +138,24 @@ func (s *State) ensureQuotaPools(locale string) {
 	}
 }
 
-func (s *State) renderNavRail(c *ui.Context, locale string, bg ui.Color, reduced bool) {
+func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, bg ui.Color, reduced bool) {
 	pools := slices.Clone(s.quotaPools)
 	s.quotaRefresh.apply(c, locale, pools)
 
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(bg).
 		AlignItems(ui.Center).Label(wbText(locale, "导航轨", "Navigation Rail")).
 		Children(func() {
-			// Top 38-DIP band aligns horizontally with the navigation header and right-wing titlebar.
-			ui.Box(c).FillWidth().Height(shellHeaderHeight).Shrink(0).Center().Children(func() {
-				toggleLabel := wbText(locale, "收起侧边栏", "Collapse sidebar")
-				if s.navClosed {
-					toggleLabel = wbText(locale, "展开侧边栏", "Expand sidebar")
-				}
-				c.Key("wb-rail-toggle-nav")
-				button.IconButton(c, toggleLabel, icons.PanelLeft(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					ReduceMotion: reduced,
-				}).Tooltip(toggleLabel).OnClick(func() {
-					s.navClosed = !s.navClosed
+			if chrome == ChromeWeb {
+				ui.Box(c).FillWidth().Height(shellHeaderHeight).Shrink(0).Center().Children(func() {
+					s.renderSidebarToggleButton(c, locale, button.Small, reduced)
 				})
-			})
-
+			}
 			// Primary global destinations.
-			ui.Column(c).FillWidth().Shrink(0).Padding(theme.SpaceMicro, 0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+			topPad := theme.SpaceTight
+			if chrome == ChromeWeb {
+				topPad = theme.SpaceMicro
+			}
+			ui.Column(c).FillWidth().Shrink(0).Padding(topPad, 0, theme.SpaceMicro, 0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 				s.renderRailNavButton(c, railIDWorkspace, wbText(locale, "主页", "Home"), icons.Home(), reduced, func() {
 					s.activeRailID = railIDWorkspace
 					if s.navClosed {

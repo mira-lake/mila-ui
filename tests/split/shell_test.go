@@ -129,8 +129,11 @@ func TestShellDividersUseAppearanceHairline(t *testing.T) {
 				c.SetTheme(a.Theme)
 				split.ShellLayout(c, split.ShellLayoutOptions{
 					Width: 900, NavigationWidth: &navigation, ToolWidth: &tool,
-				}, split.ShellLayoutSlots{}).Height(160)
-			}, 900, 160)
+				}, split.ShellLayoutSlots{
+					TitleBar:   func() { ui.Box(c).Fill() },
+					ToolSwitch: func() { ui.Box(c).Fill() },
+				}).Height(200)
+			}, 900, 200)
 			img := tt.Image()
 			seam := tok.Border.Hairline
 			if tok.Mode == theme.AppearanceLight {
@@ -138,7 +141,8 @@ func TestShellDividersUseAppearanceHairline(t *testing.T) {
 			}
 			composited := theme.Composite(seam, tok.Surface.Canvas)
 			want := color.RGBA{composited.R, composited.G, composited.B, 255}
-			for _, pt := range [][2]int{{51, 20}, {400, 37}} {
+			// TitleBar bottom seam (y=33), A1 right seam (x=51, y=60), and ToolSwitch bottom seam (y=34+37=71).
+			for _, pt := range [][2]int{{400, 33}, {51, 60}, {400, 71}} {
 				got := img.RGBAAt(pt[0], pt[1])
 				if max(absChannel(got.R, want.R), absChannel(got.G, want.G), absChannel(got.B, want.B)) > 1 || got.A != want.A {
 					t.Fatalf("divider at %v = %v, want %v", pt, got, want)

@@ -136,6 +136,8 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 		{"AIInlineEdit-01", "AI 对话与执行", "AI 行内编辑", "ai-inline-edit"},
 		{"Context-01", "AI 观测与装配", "上下文", "context"},
 		{"ShellLayout-01", "布局、浮层与设置", "默认工作台布局", "workbench-layout"},
+		{"ShellLayout-02", "布局、浮层与设置", "默认工作台布局", "workbench-layout"},
+		{"ShellLayout-03", "布局、浮层与设置", "默认工作台布局", "workbench-layout"},
 		{"AppearanceCards-01", "布局、浮层与设置", "外观设置", "appearance-settings"},
 		{"SettingSwitch-01", "布局、浮层与设置", "设置开关", "setting-switch"},
 		{"Keybindings-01", "布局、浮层与设置", "快捷键设置", "keybindings-settings"},

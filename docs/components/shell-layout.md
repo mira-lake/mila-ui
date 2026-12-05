@@ -1,19 +1,21 @@
 # Workbench shell layout
 
-`ShellLayout` is a reusable multi-region workbench shell. It supplies six stable
-content slots without constructing application navigation, conversations,
-projects, task cards or business panels. New product surfaces can adopt these
-slots incrementally. It is a layout skeleton, not an application layout policy;
-hosts choose their own content, breakpoints and widths.
+`ShellLayout` is a reusable multi-region workbench shell. It supplies an
+optional full-width top `TitleBar` slot plus six body slots without constructing
+application navigation, conversations, projects, task cards or business panels.
+New product surfaces can adopt these slots incrementally across Windows, macOS,
+and Web hosts. It is a layout skeleton, not an application layout policy; hosts
+choose their own content, breakpoints and widths.
 
 | Slot | Geometry |
 | --- | --- |
-| `NavigationRail` | Up to 52 DIP wide rail (`RailWidth`, default `52`), full height (shrinks to `min(RailWidth, width)` when container width is narrower) |
-| `Navigation` | Resizable full-height region (`Top=0` in `WorkbenchAll`, beneath `ToolSwitch` in single-pane `WorkbenchNavigation`); default reset width `260` DIP (`NavigationReset`) |
-| `Conversation` | Remaining main workspace surface beneath `ToolSwitch` |
-| `Cards` | Floating inside `Conversation`, 16 DIP from top/right, up to `CardsMaxWidth` (default `280` DIP) and capped at 90% of `Conversation` width |
-| `Tool` | Resizable right tool pane beneath `ToolSwitch`; default reset width `340` DIP (`ToolReset`) |
-| `ToolSwitch` | Right-wing top header strip (`HeaderHeight`, default `38` DIP) spanning above `Conversation` and `Tool` (or full workspace in single-pane mode), reachable even when `Tool` is closed |
+| `TitleBar` | Optional full-width top window/system bar (`TitleBarHeight`, default `34` DIP) above `A1`, `A2`, `B1`, and `C1`. Leave `nil` on web hosts so all four columns start at `Top=0`. |
+| `NavigationRail` | Up to 52 DIP wide rail (`RailWidth`, default `52`), full body height beneath `TitleBar` (shrinks to `min(RailWidth, width)` when container width is narrower) |
+| `Navigation` | Resizable region (`Top=0` beneath `TitleBar` in `WorkbenchAll`, beneath `ToolSwitch` in single-pane `WorkbenchNavigation`); default reset width `260` DIP (`NavigationReset`) |
+| `Conversation` | Remaining main workspace surface beneath `TitleBar` (and beneath `ToolSwitch` when supplied) |
+| `Cards` | Floating inside `Conversation`, `CardsTopInset` (default `16` DIP) from top and `16` DIP from right, up to `CardsMaxWidth` (default `280` DIP) and capped at 90% of `Conversation` width |
+| `Tool` | Resizable right tool pane beneath `TitleBar` (and beneath `ToolSwitch` when supplied); default reset width `340` DIP (`ToolReset`) |
+| `ToolSwitch` | Optional right-wing header strip (`HeaderHeight`, default `38` DIP) spanning above `Conversation` and `Tool` (or full workspace in single-pane mode). Leave `nil` when `Conversation` and `Tool` render their own aligned headers/tabs. |
 
 Example imports for this page:
 
@@ -90,15 +92,21 @@ theme. `NavigationRail`, `Navigation`, `Conversation`, and `Tool` keep their
 physical positions in an RTL host. Keep recovery controls in `NavigationRail`
 and `ToolSwitch` outside the resizable regions.
 
-Each slot keeps the same keyed parent even while hidden. Callbacks run every
-build and must not perform I/O. Keep object/window identity, focus policy,
+The five body slots (`NavigationRail`, `Navigation`, `Conversation`, `Cards`, and
+`Tool`) keep the same keyed parent even while hidden or when `TitleBar` or
+`ToolSwitch` toggles on and off, and their callbacks run every build; optional
+`TitleBar` and `ToolSwitch` mount and invoke only while non-nil. Keep all
+callbacks free of I/O. Keep object/window identity, focus policy,
 execution, authoritative data, selection and persistence in the consuming host.
 `ToolSwitch` only supplies a control slot: this skeleton does not define
 business menus, retarget a session or decide which tool follows a session
 change.
 
-Find `ShellLayout-01` (`shell-layout`) in **Layout, Overlays & Settings → Workbench Layout**. The example contains region
-identifiers and layout controls only. It does not implement an application.
+Find `ShellLayout-01` (`Windows`, `shell-layout`), `ShellLayout-02` (`Mac`,
+`shell-layout-mac`), and `ShellLayout-03` (`Web`, `shell-layout-web`) in
+**Layout, Overlays & Settings → Workbench Layout**. Each form demonstrates the
+same `split.ShellLayout` skeleton configured for its target host chrome without
+implementing an application.
 
 On the detail page, **Original-size preview** opens the same live layout at
 the available window width, below a 44 DIP return bar. At 760 DIP or wider,

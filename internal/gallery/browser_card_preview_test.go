@@ -445,7 +445,7 @@ func TestTargetComponentsHaveNoChineseLeakInEnglish(t *testing.T) {
 		"CodeEditor-01", "CodeEditor-05", "CodeEditor-10", "CodeEditor-12",
 		"CodeBlock-01",
 		"CommandPalette-01",
-		"ShellLayout-01",
+		"ShellLayout-01", "ShellLayout-02", "ShellLayout-03",
 	}
 	for _, code := range codes {
 		t.Run(code, func(t *testing.T) {

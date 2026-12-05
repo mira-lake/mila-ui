@@ -222,3 +222,86 @@ func TestShellLayoutCompactToolSelectedAndDragCollapseReset(t *testing.T) {
 		t.Fatalf("ResetLayout did not restore defaults: %+v", got)
 	}
 }
+
+func TestShellLayoutExtremeToolShrinkKeepsActionsClickable(t *testing.T) {
+	platforms := []struct {
+		name string
+		plat shellPlatform
+	}{
+		{"windows", shellPlatformWindows},
+		{"mac", shellPlatformMac},
+		{"web", shellPlatformWeb},
+	}
+	for _, p := range platforms {
+		for _, width := range []float32{760, 1280} {
+			t.Run(fmt.Sprintf("%s/%.0f", p.name, width), func(t *testing.T) {
+				d := newLayoutFamily().Code
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(false))
+					renderShellPlatformLayout(c, p.plat, &d, width)
+				}, int(width), 600)
+
+				// Keep C1 open (DragCollapse=false) and slam Tool divider all the way right.
+				rail, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+				if !ok || rail.Offscreen {
+					t.Fatalf("missing Tool divider: %+v", rail)
+				}
+				rx, ry := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
+				tt.Press(rx, ry)
+				tt.Move(width-4, ry)
+				tt.Release(width-4, ry)
+				if d.ToolClosed {
+					t.Fatal("DragCollapse=false unexpectedly closed C1")
+				}
+
+				// Both "02" and ToggleC in C1's header must stay unclipped and clickable by pointer.
+				b02, ok02 := tt.AccessByRole(ui.RoleButton, "02")
+				tog, okTog := tt.AccessByRole(ui.RoleButton, layoutCopy("zh-Hans", "ToggleC"))
+				if !ok02 || b02.Offscreen || b02.Bounds.X+b02.Bounds.W > width {
+					t.Fatalf("02 clipped after extreme C1 shrink (tool=%.0f): %+v", d.Tool, b02)
+				}
+				if !okTog || tog.Offscreen || tog.Bounds.X+tog.Bounds.W > width {
+					t.Fatalf("ToggleC clipped after extreme C1 shrink (tool=%.0f): %+v", d.Tool, tog)
+				}
+				tt.ClickAt(b02.Bounds.X+b02.Bounds.W/2, b02.Bounds.Y+b02.Bounds.H/2)
+				if d.ToolID != 1 {
+					t.Fatalf("clicking 02 at extreme C1 shrink did not switch tool: ToolID=%d", d.ToolID)
+				}
+				tog, _ = tt.AccessByRole(ui.RoleButton, layoutCopy("zh-Hans", "ToggleC"))
+				tt.ClickAt(tog.Bounds.X+tog.Bounds.W/2, tog.Bounds.Y+tog.Bounds.H/2)
+				if !d.ToolClosed {
+					t.Fatalf("clicking ToggleC at extreme C1 shrink did not collapse C1")
+				}
+			})
+		}
+	}
+}
+
+func TestGalleryWorkbenchShowcaseReturnRestoresDetailRoute(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.RestoreBrowserLocation("#components/ShellLayout-02")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if got := s.BrowserLocation(); got != "#components/ShellLayout-02" {
+		t.Fatalf("initial route = %q, want #components/ShellLayout-02", got)
+	}
+
+	s.openWorkbenchShowcase()
+	tt.Frame()
+	if s.Mode != "showcase" {
+		t.Fatalf("mode = %q, want showcase", s.Mode)
+	}
+
+	// Exit via whichever return button the active host platform exposes (Close on Windows/Linux, 返回展厅 on Mac/Web).
+	if _, ok := tt.AccessByRole(ui.RoleButton, "返回展厅"); ok {
+		mustClick(t, tt, "返回展厅")
+	} else {
+		mustClick(t, tt, "关闭")
+	}
+	tt.Frame()
+	if s.Mode != "" || s.BrowserLocation() != "#components/ShellLayout-02" {
+		t.Fatalf("exiting workbench showcase lost origin detail route: mode=%q loc=%q", s.Mode, s.BrowserLocation())
+	}
+}

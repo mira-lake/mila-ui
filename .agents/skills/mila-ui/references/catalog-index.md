@@ -95,7 +95,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `CollectionView`, `CollectionOptions`, `TreeTableLoadState` | [tree-table](components/tree-table.md) | `ui/treetable/doc.go` |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [working](components/working.md) | `ui/working/doc.go` |
 
-## Gallery showroom (534 forms, 117 modules)
+## Gallery showroom (536 forms, 117 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -212,7 +212,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Help Tip | `HelpTip-01..HelpTip-03` | `help-tip` | [helptip](components/helptip.md) | `internal/gallery/help_tip.go` |
 | Collapsible Panels | `ExpandableCard-01..ExpandableCard-08` | `expandable-card` | [expandable-card](components/expandable-card.md) | `internal/gallery/expandable_card.go` |
 | Resizable Panels | `Resizable-01..Resizable-06` | `split` | [split](components/split.md) | `internal/gallery/split_layout.go` |
-| Workbench Layout | `ShellLayout-01` | `shell-layout` | [split](components/split.md) | `internal/gallery/shell_layout.go` |
+| Workbench Layout | `ShellLayout-01..ShellLayout-03` | `shell-layout` | [split](components/split.md) | `internal/gallery/shell_layout.go` |
 | Settings Primitives | `Settings-01..Settings-03` | `settings` | [settings](components/settings.md) | `internal/gallery/appearance_settings.go`, `internal/gallery/settings_primitives.go` |
 | Appearance Settings | `AppearanceCards-01` | `radio-cards` | [radio-cards](components/radio-cards.md) | `internal/gallery/radio_cards.go` |
 | Setting Switch | `SettingSwitch-01..SettingSwitch-03` | `toggle` | [toggle](components/toggle.md) | `internal/gallery/toggle.go` |

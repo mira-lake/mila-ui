@@ -21,6 +21,9 @@ type layoutFamily struct {
 	Splits       [6]resizableDemo
 	ModuleSplits [6]*resizableDemo
 	Code         codeLayoutDemo
+	CodeMac      codeLayoutDemo
+	CodeWeb      codeLayoutDemo
+	ModuleCode   [3]*codeLayoutDemo
 }
 
 func newResizableDemo(index int) resizableDemo {
@@ -36,12 +39,18 @@ func newResizableDemo(index int) resizableDemo {
 	return d
 }
 
+func newCodeLayoutDemo() codeLayoutDemo {
+	return codeLayoutDemo{Navigation: 260, Tool: 340}
+}
+
 func newLayoutFamily() layoutFamily {
 	var f layoutFamily
 	for i := range f.Splits {
 		f.Splits[i] = newResizableDemo(i)
 	}
-	f.Code.Navigation, f.Code.Tool = 260, 340
+	f.Code = newCodeLayoutDemo()
+	f.CodeMac = newCodeLayoutDemo()
+	f.CodeWeb = newCodeLayoutDemo()
 	return f
 }
 
