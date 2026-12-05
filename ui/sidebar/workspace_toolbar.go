@@ -291,23 +291,13 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 				})
 				clearLabel := i18n.Text(c, "workspaceNavClearFilter", nil)
 				c.Key("ws-bar-active-filter-clear")
-				clearBtn := ui.ButtonBase(c).Height(20).Padding(0, theme.SpaceMicro).Radius(tok.Radius.Small).
-					Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-					Label(clearLabel)
-				tok.ConfigureFocusRing(clearBtn, false)
-				ink := tok.Status.Info.Text
-				if clearBtn.Hovered() || clearBtn.Pressed() {
-					clearBtn.Background(tok.Selection.Surface)
-					ink = tok.Selection.Text
-				}
-				clearBtn.OnClick(func() {
+				button.Button(c, clearLabel, button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Mini, ReduceMotion: o.ReduceMotion},
+				}).Padding(0, theme.SpaceMicro).FontSize(tok.Typography.Micro).OnClick(func() {
 					state.ClearFilters()
 					if o.OnClearFilters != nil {
 						o.OnClearFilters()
 					}
-				}).Children(func() {
-					ui.Text(c, clearLabel).FontSize(tok.Typography.Micro).FontWeight(500).
-						TextColor(ink).SingleLine().AccessHidden(true)
 				})
 			})
 		}

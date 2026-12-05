@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -251,7 +252,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 			}
 		}
 		if hasFields {
-			ui.Box(c).FillWidth().Height(theme.BorderWidthBase).Background(tok.Border.Subtle)
+			divider.Divider(c, divider.Options{Decorative: true})
 			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
 				for i, f := range o.Fields {
 					if f.Value == "" {
@@ -287,7 +288,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 		// Section 3: Background worker digest and sole interactive family link.
 		hasWorkers := len(o.Workers) > 0 || o.ActiveWorkers > 0 || o.FamilyWorkers > 0
 		if hasWorkers || o.OnOpenFamily != nil {
-			ui.Box(c).FillWidth().Height(theme.BorderWidthBase).Background(tok.Border.Subtle)
+			divider.Divider(c, divider.Options{Decorative: true})
 			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
 				if hasWorkers {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -464,7 +465,7 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 		return nil, nil, nil
 	}
 	c.Key("details-sep")
-	ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+	divider.Divider(c, divider.Options{Decorative: true})
 
 	c.Key("details")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
@@ -511,7 +512,7 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 		if data.bufRow != nil || data.remRow != nil {
 			if len(data.catRows) > 0 {
 				c.Key("budget-sep")
-				ui.Box(c).FillWidth().Height(1).Margin(3, 0).Background(tok.Border.Hairline).AccessHidden(true)
+				divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Margin(3, 0)
 			}
 			for _, brow := range []*contextCapacityBudgetRow{data.bufRow, data.remRow} {
 				if brow == nil {
@@ -570,7 +571,7 @@ func renderCapacityFooter(c *ui.Context, s *ContextCapacityState, v ContextSnaps
 	canReadFull := read != nil && v.Readable
 	if hasDetails || canReadFull || o.OnCompact != nil {
 		c.Key("footer-sep")
-		ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+		divider.Divider(c, divider.Options{Decorative: true})
 
 		c.Key("footer")
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
@@ -582,28 +583,9 @@ func renderCapacityFooter(c *ui.Context, s *ContextCapacityState, v ContextSnaps
 						if s.expanded {
 							toggleLabel = i18n.Text(c, "capacityCollapseDetails", nil)
 						}
-						tb := ui.ButtonBase(c).Size(28, 28).Radius(tok.Radius.Control).
-							AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).
-							Label(toggleLabel).Tooltip(toggleLabel).Expanded(s.expanded)
-						fg := tok.Text.Tertiary
-						switch {
-						case tb.Pressed():
-							tb.Background(tok.Surface.Pressed)
-							fg = tok.Text.Primary
-						case s.expanded:
-							if tb.Hovered() || tb.Focused() {
-								tb.Background(tok.Selection.SurfaceHover)
-							} else {
-								tb.Background(tok.Surface.Pressed)
-							}
-							fg = tok.Text.Primary
-						case tb.Hovered() || tb.Focused():
-							tb.Background(tok.Surface.Hover)
-							fg = tok.Text.Primary
-						}
-						tb.Children(func() {
-							ui.Icon(c, icons.List()).Size(14, 14).TextColor(fg).Shrink(0).AccessHidden(true)
-						}).OnClick(func() { s.expanded = !s.expanded })
+						button.IconButton(c, toggleLabel, icons.List(), button.Style{
+							Variant: button.Quiet, Size: button.Small, Selected: s.expanded, ReduceMotion: reduced,
+						}).Expanded(s.expanded).OnClick(func() { s.expanded = !s.expanded })
 					}
 
 					if canReadFull {

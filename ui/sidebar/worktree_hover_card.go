@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -88,7 +89,7 @@ func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Elem
 			})
 		})
 
-		ui.Box(c).FillWidth().Height(theme.BorderWidthBase).Background(tok.Border.Subtle)
+		divider.Divider(c, divider.Options{Decorative: true})
 
 		// Four plain-language worktree intelligence lines.
 		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {

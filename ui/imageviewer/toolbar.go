@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -106,7 +107,7 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 				Bind(closeRef).AutoFocus().OnClick(dismiss)
 		})
 		if stacked {
-			ui.Box(c).FillWidth().Height(1).Shrink(0).Background(tok.Border.Hairline).AccessHidden(true)
+			divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 			ui.Row(c.Key("caller-actions")).MaxWidthPercent(100).MinWidth(0).Gap(barGap).AlignItems(ui.Center).Wrap().Justify(ui.End).Children(o.Actions)
 		}
 	})

@@ -3,6 +3,7 @@ package working
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -303,7 +304,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})
 		if o.Trailing != nil {
-			ui.Box(c).Width(1).Height(14).Shrink(0).Background(tok.Border.Hairline).AccessHidden(true)
+			divider.Divider(c, divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
 			c.Key("working-trailing")
 			trailingEl := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
 				o.Trailing(c)

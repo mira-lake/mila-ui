@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/spinner"
@@ -136,14 +137,22 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		ui.Row(c.Key("search-bar")).FillWidth().Height(searchBarHeight).Shrink(0).Padding(6, 12).Gap(8).AlignItems(ui.Center).
 			Background(panelBg).BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
 			ui.Icon(c, icons.Search()).Size(16, 16).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			input := ui.TextInputBase(c.Key("query"), &s.Query).Bind(&s.input).Grow(1).MinWidth(0).Height(34).FontSize(tok.Typography.Body).Label(text("Query")).Placeholder(text("Placeholder"))
+			var query ui.Element
+			ui.Column(c.Key("query-slot")).Grow(1).MinWidth(0).Children(func() {
+				query = input.Input(c.Key("query"), &s.Query, input.Options{
+					Appearance:  input.InputBorderless,
+					Size:        button.Medium,
+					Label:       text("Query"),
+					Placeholder: text("Placeholder"),
+				}).Bind(&s.input)
+			})
 			submitVariant := button.Quiet
 			if s.Query != s.ran && o.OnSearch != nil {
 				submitVariant = button.Primary
 			}
 			c.Key("submit")
 			search := button.Button(c, text("Search"), button.Options{Style: button.Style{Variant: submitVariant, Size: button.Small}}).Disabled(o.OnSearch == nil)
-			bindQuery(input, search, submit, func() {
+			bindQuery(query, search, submit, func() {
 				if _, ok := s.Selected(); ok {
 					back()
 				}

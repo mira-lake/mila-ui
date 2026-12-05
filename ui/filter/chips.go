@@ -1,12 +1,13 @@
 package filter
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -73,25 +74,13 @@ func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields [
 					ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 				}
 				ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: tok.Text.Muted, Weight: 400}, ui.Span{Text: value, Color: tok.Text.Primary, Weight: 500}).FontSize(tok.Typography.Label).MinWidth(0).Shrink(1).LineHeight(1.3)
-				removeBtn := ui.ButtonBase(c.Key(mutation)).Label(l.Remove+" "+f.Label+": "+value).Description(description).Size(20, 20).Radius(tok.Radius.Small).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Disabled(effectiveDisabled || !canChange)
+				removeBtn := button.IconButton(c.Key(mutation), l.Remove+" "+f.Label+": "+value, icons.X(), button.Style{
+					Variant: button.Quiet, Size: button.Mini, Disabled: effectiveDisabled || !canChange,
+				}).Description(description)
 				if key == s.focusRemove || (keepActionFocus && chip.FocusWithin()) {
 					focusAction = removeBtn
 				}
-				removeInk := tok.Text.Muted
-				tok.ConfigureFocusRing(removeBtn, false)
-				switch {
-				case removeBtn.IsDisabled():
-					removeInk = tok.Disabled.Icon
-				case removeBtn.Pressed():
-					removeBtn.Background(tok.Surface.Pressed)
-					removeInk = tok.Text.Primary
-				case removeBtn.Hovered():
-					removeBtn.Background(tok.Surface.Hover)
-					removeInk = tok.Text.Primary
-				}
-				removeBtn.Children(func() {
-					ui.Icon(c, icons.X()).Size(12, 12).TextColor(removeInk).AccessHidden(true)
-				}).OnClick(func() {
+				removeBtn.OnClick(func() {
 					index := key.indexIn(conditions)
 					if index < 0 {
 						return

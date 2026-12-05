@@ -69,7 +69,13 @@ func (s *State) findBar(c *ui.Context, source, indexedQuery string) {
 	tok := theme.TokensOf(c)
 	codechrome.FindSurface(c, ui.Column(c.Key("find-bar"))).FillWidth().Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			field := input.StyleInput(c, ui.TextInputBase(c.Key("find-query"), &s.find.query)).Bind(&s.find.input).AutoFocus().Height(28).FontSize(tok.Typography.Label).Padding(0, 6).Grow(1).MinWidth(0).Label(i18n.Text(c, "codeBlockQuery", nil))
+			var field ui.Element
+			ui.Column(c.Key("find-query-slot")).Grow(1).MinWidth(0).Children(func() {
+				field = input.Input(c.Key("find-query"), &s.find.query, input.Options{
+					Size:  button.Small,
+					Label: i18n.Text(c, "codeBlockQuery", nil),
+				}).Bind(&s.find.input).AutoFocus().FontSize(tok.Typography.Label).Padding(0, 6).Grow(1)
+			})
 			s.find.bindQueryKeys(c, field, indexedQuery)
 			button.IconButton(c.Key("find-close"), i18n.Text(c, "codeBlockCloseFind", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { s.find.close(true) })
 		})

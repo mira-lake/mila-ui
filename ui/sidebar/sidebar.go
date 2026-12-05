@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -285,7 +286,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							}
 							heading.Children(func() {
 								if above {
-									ui.Box(c).FillWidth().Height(1).Margin(0, 12, 8, 12).Background(tok.Border.Hairline).AccessHidden(true)
+									divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Margin(0, 12, 8, 12)
 								}
 								ui.Text(c, n.Label).
 									FontSize(tok.Typography.Caption).
