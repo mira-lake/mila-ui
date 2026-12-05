@@ -81,8 +81,9 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 	// Match the actual text styling rather than estimating string length.
 	width := float32(0)
 	padding, gap := style.Size.spacing(c.Theme())
+	fontSize := buttonFontSize(theme.TokensOf(c), style)
 	for _, mode := range [2]ButtonMode{first, alternate} {
-		w, _ := c.MeasureText(0, ui.Span{Text: mode.Label, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 500})
+		w, _ := c.MeasureText(0, ui.Span{Text: mode.Label, Font: c.Theme().Font, Size: fontSize, Weight: 500})
 		if first.Icon != nil || alternate.Icon != nil {
 			w += style.Size.IconSize() + gap
 		}

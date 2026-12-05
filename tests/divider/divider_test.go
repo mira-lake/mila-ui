@@ -275,3 +275,102 @@ func TestNarrowDividerKeepsAButtonThatFitsInsideItsBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestVerticalHairlineLengthAndDecorativeDividers(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+					ui.Row(c).Height(28).AlignItems(ui.Center).Gap(8).Children(func() {
+						divider.Divider(c, divider.Options{
+							Orientation: ui.Vertical,
+							Hairline:    true,
+							Length:      14,
+							Label:       "Toolbar split",
+						})
+						divider.Divider(c, divider.Options{
+							Orientation: ui.Vertical,
+							Hairline:    true,
+							Length:      14,
+							Decorative:  true,
+							Label:       "Hidden vertical",
+						})
+					})
+					divider.Divider(c, divider.Options{
+						Hairline:   true,
+						Length:     24,
+						Decorative: true,
+						Label:      "Hidden horizontal",
+					})
+					divider.Divider(c, divider.Options{
+						Hairline: true,
+						Length:   48,
+						Label:    "Short rule",
+					})
+				})
+			}, 200, 120)
+
+			vSep, ok := tt.AccessByRole(ui.RoleSeparator, "Toolbar split")
+			if !ok || !vSep.Vertical || vSep.Horizontal || vSep.Bounds.W != theme.BorderWidthBase || vSep.Bounds.H != 14 {
+				t.Fatalf("vertical separator = %+v, ok=%v, want 1x14 vertical", vSep, ok)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleSeparator, "Hidden vertical"); ok {
+				t.Fatal("decorative vertical divider should stay access-hidden")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleSeparator, "Hidden horizontal"); ok {
+				t.Fatal("decorative horizontal divider should stay access-hidden")
+			}
+			hSep, ok := tt.AccessByRole(ui.RoleSeparator, "Short rule")
+			if !ok || !hSep.Horizontal || hSep.Bounds.W != 48 || hSep.Bounds.H != theme.BorderWidthBase {
+				t.Fatalf("short horizontal separator = %+v, ok=%v, want 48x1 horizontal", hSep, ok)
+			}
+		})
+	}
+}
+
+func TestDividerHairlineToneAndLengthAcrossPlainVariants(t *testing.T) {
+	for _, hc := range []bool{false, true} {
+		t.Run(fmt.Sprintf("highContrast=%t", hc), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: hc})
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Background(app.Tokens().Surface.Canvas).Padding(12).Gap(8).Children(func() {
+					divider.Divider(c, divider.Options{Length: 80, Label: "Subtle rule"})
+					divider.Divider(c, divider.Options{Hairline: true, Length: 80, Label: "Hairline rule"})
+					divider.Divider(c, divider.Options{Variant: divider.Double, Length: 48, Label: "Short double"})
+					divider.Divider(c, divider.Options{Variant: divider.Filled, Length: 48, Label: "Short filled"})
+				})
+			}, 200, 140)
+
+			subNode, ok := tt.AccessByRole(ui.RoleSeparator, "Subtle rule")
+			if !ok {
+				t.Fatal("missing Subtle rule")
+			}
+			hairNode, ok := tt.AccessByRole(ui.RoleSeparator, "Hairline rule")
+			if !ok {
+				t.Fatal("missing Hairline rule")
+			}
+			img := tt.Image()
+			subPx := img.RGBAAt(int(subNode.Bounds.X+20), int(subNode.Bounds.Y))
+			hairPx := img.RGBAAt(int(hairNode.Bounds.X+20), int(hairNode.Bounds.Y))
+			if hc {
+				if subPx != hairPx {
+					t.Fatalf("HighContrast should promote Hairline (%+v) to match Subtle/Base (%+v)", hairPx, subPx)
+				}
+			} else if subPx == hairPx {
+				t.Fatalf("normal contrast Hairline (%+v) should be lighter than Subtle (%+v)", hairPx, subPx)
+			}
+
+			dblNode, ok := tt.AccessByRole(ui.RoleSeparator, "Short double")
+			if !ok || dblNode.Bounds.W != 48 {
+				t.Fatalf("plain Double divider with Length=48 got %+v, ok=%v", dblNode.Bounds, ok)
+			}
+			fillNode, ok := tt.AccessByRole(ui.RoleSeparator, "Short filled")
+			if !ok || fillNode.Bounds.W != 48 {
+				t.Fatalf("plain Filled divider with Length=48 got %+v, ok=%v", fillNode.Bounds, ok)
+			}
+		})
+	}
+}

@@ -24,9 +24,13 @@ type Options struct {
 // Set c.Key before construction. OnClick runs the caller's action; the library
 // never changes Busy or claims completion.
 func Button(c *ui.Context, label string, o Options) ui.Element {
+	return buildButton(c, label, o, nil)
+}
+
+func buildButton(c *ui.Context, label string, o Options, progressRadii *[4]float32) ui.Element {
 	b := motionButtonBase(c, o.Progress && o.Style.Busy)
 	styleContentButton(c, b, o).Label(label)
-	RenderContent(c, b, label, o)
+	renderContentWithRadii(c, b, label, o, progressRadii)
 	if o.Style.IconOnly {
 		b.Tooltip(label)
 	}
@@ -58,6 +62,10 @@ func LoadingButton(c *ui.Context, label string, o Options) ui.Element {
 // outline progress when requested and busy. A disabled target shows a static
 // outline. It sets no action or accessible label.
 func RenderContent(c *ui.Context, b ui.Element, label string, o Options) {
+	renderContentWithRadii(c, b, label, o, nil)
+}
+
+func renderContentWithRadii(c *ui.Context, b ui.Element, label string, o Options, progressRadii *[4]float32) {
 	b.Children(func() {
 		if o.Icon != nil || o.Style.IconOnly {
 			buttonIcon(c, o)
@@ -70,7 +78,11 @@ func RenderContent(c *ui.Context, b ui.Element, label string, o Options) {
 		}
 	})
 	if o.Progress && o.Style.Busy {
-		buttonProgress(c, b, o.Style)
+		if progressRadii != nil {
+			buttonProgressRadii(c, b, o.Style, *progressRadii)
+		} else {
+			buttonProgress(c, b, o.Style)
+		}
 	}
 }
 

@@ -132,7 +132,7 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 // Paint schedules redraws, with only one view wake-up at the hold deadline.
 func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.Duration, style Style, reduced bool, availability *buttonAvailability) (base, color, edge ui.Color) {
 	tok := theme.TokensOf(c)
-	radius := tok.Radius.Control
+	radius := buttonRadius(tok, style)
 	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	base, _, _ = resolveActionFace(tok, style, false, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
 	color = tok.Selection.SurfacePressed
@@ -178,7 +178,7 @@ func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.
 
 func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style, availability *buttonAvailability) {
 	tok := theme.TokensOf(c)
-	radius := tok.Radius.Control
+	radius := buttonRadius(tok, style)
 	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	strokeBorder := ui.Transparent
 	if style.Variant == Danger {
@@ -237,7 +237,7 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 
 func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style) {
 	tok := theme.TokensOf(c)
-	radius := tok.Radius.Control
+	radius := buttonRadius(tok, style)
 	disabledBorder, dangerBorder := tok.Disabled.Border, tok.Action.DangerBorder
 	confirmStart, fill := m.confirmStart, m.fill
 	if fill.A == 0 {

@@ -231,7 +231,16 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		labelHandle := handlepool.Local(c, frame, floatLabelHandleKey{})
 		focusWithin := !disabled && frame.FocusWithin()
 		filledQuiet := false
-		if notched {
+		borderless := o.Appearance == InputBorderless
+		if borderless {
+			frameRadius = 0
+			borderV = 0
+			borderH = 0
+			frame.Background(ui.Transparent).Radius(0).BorderWidth(0)
+			if notched {
+				frame.Padding(0)
+			}
+		} else if notched {
 			if o.Appearance == InputUnderlined {
 				frameRadius = 0
 				borderV = theme.BorderWidthBase
@@ -272,11 +281,11 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
 			iconRest = tok.Disabled.Icon
 			filledQuiet = false
-			if !o.ReadOnly && o.Appearance != InputUnderlined {
+			if !o.ReadOnly && o.Appearance != InputUnderlined && !borderless {
 				frame.Background(tok.Disabled.Surface)
 			}
 		}
-		if !notched || o.Appearance == InputUnderlined {
+		if !borderless && (!notched || o.Appearance == InputUnderlined) {
 			frame.BorderColor(edge)
 		}
 
@@ -490,7 +499,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			disabledWatch.Sample(c, &mount.lateDisabled)
 			if drawFilledRule {
 				drawFilledBottomRule(p, r, filledRuleColor, frameRadius)
-			} else if notched && o.Appearance != InputUnderlined && edge.A > 0 {
+			} else if notched && o.Appearance != InputUnderlined && !borderless && edge.A > 0 {
 				paintFloatNotchedBorder(c, p, r, edge, notchSpec, &mount.notchPath)
 			}
 		})
@@ -498,7 +507,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		if focusWithin || (notched && floatProgress > 0) {
 			frame.ZIndex(1)
 		}
-		if focusWithin {
+		if focusWithin && !borderless {
 			if notched {
 				focusStyle := resolveFloatFocusStyle(tok, invalid)
 				frame.FocusRingColor(focusStyle.ring).FocusRingOffset(focusStyle.offset).DrawOver(func(p *ui.Painter, r ui.Rect) {

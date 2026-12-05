@@ -103,7 +103,7 @@ func configureSlideAccessAndLabels(
 	}
 
 	fontSize := tok.Typography.Body
-	if o.Size == Small {
+	if o.Size == Small || o.Size == Compact || o.Size == Mini {
 		fontSize = tok.Typography.Label
 	}
 

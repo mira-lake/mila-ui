@@ -18,7 +18,9 @@ type SearchOptions struct {
 	Size        button.Size
 	Appearance  InputAppearance
 	// Pill rounds the field ends into a capsule radius for collection headers.
-	Pill         bool
+	Pill bool
+	// HideIcon omits the leading magnifying-glass icon for compact find bars.
+	HideIcon     bool
 	Disabled     bool
 	ReadOnly     bool
 	ReduceMotion bool
@@ -59,16 +61,15 @@ func SearchInput(c *ui.Context, value *string, o SearchOptions) ui.Element {
 	}
 
 	canClear := value != nil && *value != "" && !o.Disabled && !o.ReadOnly
-	clearSize := max(float32(18), o.Size.Height()-8)
-	clearRadius := theme.NestedRadius(tok.Radius.Control, 2)
-	if o.Pill {
-		clearRadius = tok.Radius.Pill
+	var leadingIcon *ui.SVG
+	if !o.HideIcon {
+		leadingIcon = icons.Search()
 	}
 
 	frame, ed := inputControl(c, value, Options{
 		Label:       label,
 		Placeholder: o.Placeholder,
-		Icon:        icons.Search(),
+		Icon:        leadingIcon,
 		Size:        o.Size,
 		Appearance:  o.Appearance,
 		Disabled:    o.Disabled,
@@ -79,17 +80,19 @@ func SearchInput(c *ui.Context, value *string, o SearchOptions) ui.Element {
 			return
 		}
 		c.Key("clear")
-		button.IconButton(c, clearLabel, icons.X(), button.Style{
+		clearBtn := button.IconButton(c, clearLabel, icons.X(), button.Style{
 			Variant:      button.Quiet,
-			Size:         button.Small,
+			Size:         button.Mini,
+			Pill:         o.Pill,
 			Disabled:     o.Disabled,
 			ReduceMotion: o.ReduceMotion,
-		}).Size(clearSize, clearSize).Margin(0, 4, 0, 2).Radius(clearRadius).
-			DimDisabled(false).Border(0, ui.Transparent).
-			OnClick(clearQuery)
+		}).Margin(0, 3, 0, 2).DimDisabled(false).Border(0, ui.Transparent).OnClick(clearQuery)
+		if o.Size == button.Mini {
+			clearBtn.Size(16, 16)
+		}
 	})
 	editor = ed
-	if o.Pill && o.Appearance != InputUnderlined {
+	if o.Pill && o.Appearance != InputUnderlined && o.Appearance != InputBorderless {
 		frame.Radius(tok.Radius.Pill)
 	}
 	if canClear {

@@ -15,6 +15,9 @@ const (
 	InputOutlined InputAppearance = iota
 	InputFilled
 	InputUnderlined
+	// InputBorderless removes the outer frame border, background, and frame
+	// focus ring for search or edit fields embedded inside a framed header.
+	InputBorderless
 )
 
 // Options describes one native editor and its decorative content.
@@ -91,9 +94,24 @@ func paintFilledBottomRule(frame ui.Element, color ui.Color, radius float32) {
 // editor and frame are separate temporary return values, never retained parts.
 func inputControl(c *ui.Context, value *string, o Options, before, after func()) (ui.Element, ui.Element) {
 	tok := theme.TokensOf(c)
+	compact := o.Size == button.Compact || o.Size == button.Mini
+	borderless := o.Appearance == InputBorderless
+	fontSize := tok.Typography.Body
+	padX := float32(12)
+	affixGap := float32(8)
+	affixInner := float32(8)
+	radius := tok.Radius.Control
+	if compact {
+		fontSize = tok.Typography.Caption
+		padX = 8
+		affixGap = 6
+		affixInner = 6
+		radius = tok.Radius.Small
+	}
+
 	frame := ui.Row(c).FillWidth().MinWidth(0).Height(o.Size.Height()).AlignItems(ui.Center).Gap(0).
 		Disabled(o.Disabled).DimDisabled(false)
-	tok.ApplyControl(frame).Radius(tok.Radius.Control)
+	tok.ApplyControl(frame).Radius(radius)
 
 	disabled := frame.IsDisabled()
 	focusWithin := !disabled && frame.FocusWithin()
@@ -108,24 +126,36 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		edge, filledQuiet = resolveFilledBorder(tok, edge, o.Invalid, focusWithin, o.BorderColor != nil, o.ReadOnly)
 	case InputUnderlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
+	case InputBorderless:
+		frame.Background(ui.Transparent).Radius(0).Border(0, ui.Transparent)
+		edge = ui.Transparent
 	}
-	if o.ReadOnly {
+	if o.ReadOnly && !borderless {
 		frame.Background(ui.Transparent)
 	}
-	if o.Invalid {
+	if o.Invalid && !borderless {
 		edge = tok.Status.Danger.Mark
 	}
 	ink, hint := tok.Text.Primary, tok.Text.Muted
 	if disabled {
-		ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
+		ink, hint = tok.Disabled.Text, tok.Disabled.Text
 		filledQuiet = false
-		if !o.ReadOnly && o.Appearance != InputUnderlined {
-			frame.Background(tok.Disabled.Surface)
+		if !borderless {
+			edge = tok.Disabled.Border
+			if !o.ReadOnly && o.Appearance != InputUnderlined {
+				frame.Background(tok.Disabled.Surface)
+			}
 		}
 	}
-	frame.BorderColor(edge)
+	if !borderless {
+		frame.BorderColor(edge)
+	}
 	if filledQuiet && tok.Mode == theme.AppearanceBlack {
-		paintFilledBottomRule(frame, tok.Border.Control, tok.Radius.Control)
+		paintFilledBottomRule(frame, tok.Border.Control, radius)
+	}
+	editorH := o.Size.Height() - 2
+	if borderless {
+		editorH = o.Size.Height()
 	}
 	var editor ui.Element
 	frame.Children(func() {
@@ -134,19 +164,27 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		}
 		leading := o.Icon != nil || o.Prefix != ""
 		if leading {
+			leadStart := padX
+			if borderless {
+				leadStart = 0
+			}
 			c.Key("leading")
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).PaddingStart(12).PaddingEnd(8).Children(func() {
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(affixGap).PaddingStart(leadStart).PaddingEnd(affixInner).Children(func() {
 				if o.Icon != nil {
 					ui.Icon(c, o.Icon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(hint).AccessHidden(true)
 				}
 				if o.Prefix != "" {
-					ui.Text(c, o.Prefix).FontSize(tok.Typography.Body).TextColor(hint).SingleLine().AccessHidden(true)
+					ui.Text(c, o.Prefix).FontSize(fontSize).TextColor(hint).SingleLine().AccessHidden(true)
 				}
 			})
 		}
+		editorPadX := padX
+		if borderless {
+			editorPadX = 0
+		}
 		c.Key("editor")
-		editor = ui.TextInputBase(c, value).Grow(1).MinWidth(0).Height(o.Size.Height()-2).Padding(0, 12).
-			FontSize(tok.Typography.Body).TextColor(ink).Label(o.Label).Placeholder(o.Placeholder).PlaceholderColor(hint).ReadOnly(o.ReadOnly).
+		editor = ui.TextInputBase(c, value).Grow(1).MinWidth(0).Height(editorH).Padding(0, editorPadX).
+			FontSize(fontSize).TextColor(ink).Label(o.Label).Placeholder(o.Placeholder).PlaceholderColor(hint).ReadOnly(o.ReadOnly).
 			Invalid(o.Invalid).FocusRing(false).MaxLength(o.MaxLength)
 		if leading {
 			editor.PaddingStart(0)
@@ -156,10 +194,14 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		}
 		if o.Suffix != "" || o.EndIcon != nil {
 			editor.PaddingEnd(0)
+			trailEnd := padX
+			if borderless {
+				trailEnd = 0
+			}
 			c.Key("trailing")
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).PaddingStart(8).PaddingEnd(12).Children(func() {
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(affixGap).PaddingStart(affixInner).PaddingEnd(trailEnd).Children(func() {
 				if o.Suffix != "" {
-					ui.Text(c, o.Suffix).FontSize(tok.Typography.Body).TextColor(hint).SingleLine().AccessHidden(true)
+					ui.Text(c, o.Suffix).FontSize(fontSize).TextColor(hint).SingleLine().AccessHidden(true)
 				}
 				if o.EndIcon != nil {
 					ui.Icon(c, o.EndIcon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(hint).AccessHidden(true)
@@ -172,15 +214,21 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 			if *o.Reveal {
 				label, glyph = i18n.Text(c, "passwordHide", nil), icons.EyeOff()
 			}
+			revealSize := max(float32(16), o.Size.Height()-8)
+			revealMargin := float32(3)
+			if o.Size.Height() < theme.ControlHeightSmall {
+				revealSize = max(float32(16), o.Size.Height()-4)
+				revealMargin = 1
+			}
 			button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: o.Size, Disabled: o.Disabled, ReduceMotion: true}).
-				Size(o.Size.Height()-8, o.Size.Height()-8).Margin(3).Radius(theme.NestedRadius(tok.Radius.Control, 2)).
+				Size(revealSize, revealSize).Margin(revealMargin).Radius(theme.NestedRadius(radius, 2)).
 				DimDisabled(false).Border(0, ui.Transparent).OnClick(func() { *o.Reveal = !*o.Reveal })
 		}
 		if after != nil {
 			after()
 		}
 	})
-	if focusWithin {
+	if focusWithin && !borderless {
 		tok.ApplyFocusRing(frame.ZIndex(1), o.Invalid)
 	}
 	return frame, editor

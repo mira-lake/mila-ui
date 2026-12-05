@@ -18,7 +18,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/input`.
-- Text & password calls: `input.Input`, `input.SearchInput`, `input.FloatInput`, `input.PasswordInput`, `input.StyleInput`, `input.StyleFace` with `input.Options`, `input.SearchOptions`, `input.FloatOptions`, `input.FloatNotch`, `input.FloatInside`, `input.InputOutlined`, `input.InputFilled`, `input.InputUnderlined`, `input.SecretEdit`, `input.SecretIntent`.
+- Text & password calls: `input.Input`, `input.SearchInput`, `input.FloatInput`, `input.PasswordInput`, `input.StyleInput`, `input.StyleFace` with `input.Options`, `input.SearchOptions`, `input.FloatOptions`, `input.FloatNotch`, `input.FloatInside`, `input.InputOutlined`, `input.InputFilled`, `input.InputUnderlined`, `input.InputBorderless`, `input.SecretEdit`, `input.SecretIntent`.
 - Composite & specialized calls: `input.InputGroup` (`input.InputSegment`), `input.SelectInput` (`input.SelectInputOptions`), `input.ActionInput` (`input.ActionInputOptions`), `input.NumberInput` (`input.NumberOptions`), `input.DecimalInput` (`input.DecimalInputOptions`), `input.CodeInput` (`input.NewCodeInput`, `input.CodeInputState`, `input.CodeInputOptions`), `input.SettingRow` (`input.FieldOptions`), `input.SettingsGroup`.
 - Forms: `Input-01..Input-10` (text, icon, prefix, affixes, placeholder, label/help, tooltip, password, appearance, float notch/inside), `InputGroup-01..InputGroup-04` (segments, action, select+input, loading), `CodeInput-01`, `NumberInput-01`.
 
@@ -41,7 +41,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 
 ## Layout & Sizing
 
-- `Options.Size` and `FloatOptions.Size` align heights (`28`/`36`/`44` DIP) with `ui/button`; `FloatInside` uses taller contained lanes (`46`/`52`/`58` DIP) with zero top overhang for clipped containers.
+- `Options.Size` and `SearchOptions.Size` align heights (`20`/`24`/`28`/`36`/`44` DIP) with `ui/button`; `InputBorderless` omits outer frame border and focus ring across `Input`, `SearchInput`, `FloatInput`, and `NumberInput` for embedded popup/header inputs; `FloatInside` uses taller contained lanes (`46`/`52`/`58` DIP) with zero top overhang for clipped containers.
 - `InputSegment.Width <= 0` shares remaining row width; `FieldOptions.Stacked` or `FieldOptions.FullWidth` places the label above the control.
 
 ## Related & Next Hop

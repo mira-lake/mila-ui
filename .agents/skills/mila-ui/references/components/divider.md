@@ -4,13 +4,12 @@ packages: ["ui/divider"]
 
 # Divider (`ui/divider`)
 
-Quiet horizontal section breaks supporting hairline rules, double-line frames, tinted strips, text labels, inline child controls, and trailing action slots.
+Quiet horizontal and vertical section breaks supporting hairline rules, double-line frames, tinted strips, text labels, inline child controls, and trailing action slots.
 
 ## Use / Do Not Use
 
-- Use `divider.Divider` for horizontal conversation event breaks, timeline/day markers, and section headers with optional labels (`Options.Text`), `Options.Content`, or `Options.Action`.
+- Use `divider.Divider` for horizontal conversation event breaks, timeline/day markers, section headers with optional labels (`Options.Text`), `Options.Content`, or `Options.Action`, and plain horizontal or vertical hairlines (`Options.Orientation`, `Options.Hairline`, `Options.Length`, `Options.Decorative`).
 - Use `divider.Single` for hairline breaks, `divider.Double` for framed markers, and `divider.Filled` for quiet full-width strip headers.
-- Do not use for vertical toolbar separators or orientation-adaptive plain rules; use `ui.Divider` directly.
 - Do not use `divider.Divider` as a clickable accordion or disclosure header; compose `ui/card` ([expandable-card.md](expandable-card.md)) or `ui/button` ([button.md](button.md)).
 
 ## Entry Points & Forms
@@ -28,7 +27,7 @@ Quiet horizontal section breaks supporting hairline rules, double-line frames, t
 
 ## Key Contracts & Pitfalls
 
-- Plain dividers (empty `Text`, nil `Content` and `Action`) expose a non-focusable separator role, whereas populated dividers expose a group role so interactive children inside `Content` and `Action` keep their own roles, names, and focus behavior.
+- Plain dividers (empty `Text`, nil `Content` and `Action`) expose a non-focusable separator role unless `Options.Decorative` hides them from accessibility trees; populated horizontal dividers expose a group role so interactive children inside `Content` and `Action` keep their own roles, names, and focus behavior. `Options.Orientation: ui.Vertical` always renders a plain 1-DIP vertical rule and ignores `Text`, `Content`, and `Action`.
 - `Options.Content` builds synchronously in a bounded row and replaces `Options.Text` when non-nil; size custom children to fit available width.
 - Long `Options.Text` visually ellipsizes while keeping its full string in native accessibility metadata.
 - `Options.Inset` applies only to `divider.Single` with `divider.Start` or `divider.End` alignment and shrinks gracefully when horizontal space is tight.

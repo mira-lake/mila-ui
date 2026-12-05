@@ -41,6 +41,7 @@ const (
 
 	fontBody float32 = 14
 
+	IconMicro   float32 = 12
 	IconSmall   float32 = 14
 	IconDefault float32 = 16
 	IconLarge   float32 = 20

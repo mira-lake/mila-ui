@@ -68,6 +68,8 @@ func NestedRadius(outer, inset float32) float32 {
 // containers such as segmented groups add outer track padding around inner
 // items of these heights.
 const (
+	// ControlHeightMini is a 20 DIP micro height for inline chip actions and compact clear triggers.
+	ControlHeightMini float32 = 20
 	// ControlHeightCompact is a 24 DIP dense height for inline chips and table tools.
 	ControlHeightCompact float32 = 24
 	// ControlHeightSmall is a 28 DIP compact desktop control height.

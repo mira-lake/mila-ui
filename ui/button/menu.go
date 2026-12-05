@@ -57,7 +57,13 @@ func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o Options) 
 	ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
 		c.Key("main-action")
 		main := o
-		action = Button(c, label, main).Scale(1, 1) // Fix the seam without suppressing progress.
+		r := buttonRadius(theme.TokensOf(c), main.Style)
+		rtl := c.Direction() == ui.RightToLeft
+		actionRadii := [4]float32{r, 0, 0, r}
+		if rtl {
+			actionRadii = [4]float32{0, r, r, 0}
+		}
+		action = buildButton(c, label, main, &actionRadii).Scale(1, 1) // Fix the seam without suppressing progress.
 		c.Key("menu-action")
 		menu := Options{Style: main.Style, Icon: icons.ChevronDown()}
 		menu.Style.IconOnly = true
@@ -70,8 +76,7 @@ func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o Options) 
 		}
 		menuParts = styleMenuButton(c, parts, menuLabel, menu, main.Style)
 		menuParts.Trigger.Scale(1, 1)
-		r := theme.TokensOf(c).Radius.Control
-		if c.Direction() == ui.RightToLeft {
+		if rtl {
 			action.Radius(0, r, r, 0)
 			menuParts.Trigger.Radius(r, 0, 0, r).BorderWidth(1, 0, 1, 1)
 		} else {

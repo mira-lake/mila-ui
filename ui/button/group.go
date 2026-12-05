@@ -58,7 +58,7 @@ type ToggleGroupOptions struct {
 // Set c.Key before calling. For exclusive single choice, use segmented.Segmented.
 func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	innerRadius := tok.Radius.Control
+	innerRadius := buttonRadius(tok, Style{Size: o.Size})
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	rtl := c.Direction() == ui.RightToLeft
 
@@ -530,6 +530,10 @@ func toggleItemActive(item ToggleItem) bool {
 
 func toggleGroupMetrics(tok theme.Tokens, size Size) (padX, gap, fontSize float32) {
 	switch size {
+	case Mini:
+		return 5, 3, tok.Typography.Caption
+	case Compact:
+		return 6, 4, tok.Typography.Caption
 	case Small:
 		return 8, 5, tok.Typography.Caption
 	case Large:

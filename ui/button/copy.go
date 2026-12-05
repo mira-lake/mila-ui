@@ -42,15 +42,28 @@ func CopyButton(c *ui.Context, label, content string, o CopyButtonOptions) ui.El
 	}
 	b.Description(shown)
 	if o.ExpandLabel {
-		if showExpandingTooltip(b, buttonLabelWidth(c, shown)) {
+		fontSize := buttonFontSize(theme.TokensOf(c), style)
+		wLabel := buttonLabelWidth(c, label, fontSize)
+		wCopied := buttonLabelWidth(c, copied, fontSize)
+		wFailed := buttonLabelWidth(c, failed, fontSize)
+		shownWidth := wLabel
+		switch status {
+		case clipboard.Succeeded:
+			shownWidth = wCopied
+		case clipboard.Failed:
+			shownWidth = wFailed
+		}
+		if showExpandingTooltip(b, shownWidth) {
 			b.Tooltip(shown)
 		}
-		expandingButtonContent(c, b, shown, max(buttonLabelWidth(c, label), buttonLabelWidth(c, copied), buttonLabelWidth(c, failed)), style, func() { copyButtonIcon(c, b, status, style) })
+		expandingButtonContent(c, b, shown, max(wLabel, wCopied, wFailed), style, func() { copyButtonIcon(c, b, status, style) })
 	} else {
 		b.Tooltip(shown)
 		if !style.IconOnly {
-			width := max(buttonLabelWidth(c, label), buttonLabelWidth(c, copied), buttonLabelWidth(c, failed))
-			b.MinWidth(width + style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2)
+			padding, gap := style.Size.spacing(c.Theme())
+			fontSize := buttonFontSize(theme.TokensOf(c), style)
+			width := max(buttonLabelWidth(c, label, fontSize), buttonLabelWidth(c, copied, fontSize), buttonLabelWidth(c, failed, fontSize))
+			b.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 		}
 		b.Children(func() {
 			copyButtonIcon(c, b, status, style)

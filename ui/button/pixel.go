@@ -89,7 +89,7 @@ func paintPixelField(c *ui.Context, b ui.Element, o PixelButtonOptions, still bo
 	f.base, f.lit = pixelFieldInk(tok, o.Style)
 	f.summary = o.SummaryGlyph
 	f.motion = o.Motion
-	f.radius = tok.Radius.Control
+	f.radius = buttonRadius(tok, o.Style)
 	f.prepare(c.Now(), b, o.Style.Busy, still || availability.disabled)
 	var pace motion.FramePace
 	if !still && !availability.disabled {

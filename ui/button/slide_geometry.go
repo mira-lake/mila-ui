@@ -21,7 +21,7 @@ const (
 
 func slideHeight(size Size) float32 {
 	switch size {
-	case Small:
+	case Small, Compact, Mini:
 		return slideHeightSmall
 	case Large:
 		return slideHeightLarge

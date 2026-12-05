@@ -29,6 +29,7 @@ type SlideConfirmOptions struct {
 	// Variant selects SlideDanger (default), SlidePrimary, or SlideNeutral.
 	Variant SlideVariant
 	// Size selects Small (48 DIP), Medium (56 DIP, default), or Large (64 DIP).
+	// Compact and Mini map to Small.
 	Size Size
 	// Icon overrides the resting thumb glyph (defaults to directional double chevrons).
 	Icon *ui.SVG

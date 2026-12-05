@@ -12,6 +12,11 @@ import (
 
 // buttonProgress is paint-only: the original label and icon keep their geometry.
 func buttonProgress(c *ui.Context, button ui.Element, style Style) {
+	r := buttonRadius(theme.TokensOf(c), style)
+	buttonProgressRadii(c, button, style, [4]float32{r, r, r, r})
+}
+
+func buttonProgressRadii(c *ui.Context, button ui.Element, style Style, radii [4]float32) {
 	tok := theme.TokensOf(c)
 	color := tok.Action.InlineText
 	switch style.Variant {
@@ -21,7 +26,6 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 		color = tok.Action.DangerText
 	}
 	disabledColor := tok.Disabled.Icon
-	radius := tok.Radius.Control
 	reduced := motion.Reduced(c, style.ReduceMotion)
 	var pace motion.FramePace
 	if !reduced && !style.Disabled {
@@ -34,11 +38,11 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 			return
 		}
 		if availability.disabledAtPaint(c) || style.Disabled {
-			p.Stroke(bounds, disabledColor, radius, stroke)
+			strokeOutlineRadii(p, bounds, radii, stroke, disabledColor)
 			return
 		}
 		if reduced || c.WindowHidden() || !c.WindowActive() {
-			p.Stroke(bounds, color, radius, stroke)
+			strokeOutlineRadii(p, bounds, radii, stroke, color)
 			return
 		}
 		// Keep the entire stroke on the existing edge, outside the content's layout.
@@ -47,8 +51,11 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		rad := min(max(float64(radius-inset), 0), float64(min(r.W, r.H))/2)
-		perimeter := 2*(float64(r.W+r.H)-4*rad) + 2*math.Pi*rad
+		rad := clampedProgressRadii(r, radii, inset)
+		perimeter := 2*float64(r.W+r.H) + (math.Pi/2-2)*(rad[0]+rad[1]+rad[2]+rad[3])
+		if perimeter <= 0 {
+			return
+		}
 		const period = 2600 * time.Millisecond
 		head := paintutil.CyclePhase(p.Now(), period) * perimeter
 		const segments = 40
@@ -65,43 +72,122 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 	})
 }
 
+func clampedProgressRadii(r ui.Rect, radii [4]float32, inset float32) [4]float64 {
+	w, h := float64(r.W), float64(r.H)
+	var out [4]float64
+	for i, raw := range radii {
+		out[i] = max(float64(raw-inset), 0)
+	}
+	scale := 1.0
+	if s := out[0] + out[1]; s > w && s > 0 {
+		scale = min(scale, w/s)
+	}
+	if s := out[3] + out[2]; s > w && s > 0 {
+		scale = min(scale, w/s)
+	}
+	if s := out[0] + out[3]; s > h && s > 0 {
+		scale = min(scale, h/s)
+	}
+	if s := out[1] + out[2]; s > h && s > 0 {
+		scale = min(scale, h/s)
+	}
+	if scale < 1 {
+		for i := range out {
+			out[i] *= scale
+		}
+	}
+	return out
+}
+
+func strokeOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color ui.Color) {
+	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
+		p.Stroke(bounds, color, radii[0], stroke)
+		return
+	}
+	inset := stroke / 2
+	r := ui.Rect{X: bounds.X + inset, Y: bounds.Y + inset, W: bounds.W - stroke, H: bounds.H - stroke}
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	rad := clampedProgressRadii(r, radii, inset)
+	tl, tr, br, bl := float32(rad[0]), float32(rad[1]), float32(rad[2]), float32(rad[3])
+	const k = float32(0.55228475)
+	x, y, w, h := r.X, r.Y, r.W, r.H
+	var path ui.Path
+	path.MoveTo(x+tl, y)
+	path.LineTo(x+w-tr, y)
+	if tr > 0 {
+		path.CubeTo(x+w-tr+tr*k, y, x+w, y+tr-tr*k, x+w, y+tr)
+	}
+	path.LineTo(x+w, y+h-br)
+	if br > 0 {
+		path.CubeTo(x+w, y+h-br+br*k, x+w-br+br*k, y+h, x+w-br, y+h)
+	}
+	path.LineTo(x+bl, y+h)
+	if bl > 0 {
+		path.CubeTo(x+bl-bl*k, y+h, x, y+h-bl+bl*k, x, y+h-bl)
+	}
+	path.LineTo(x, y+tl)
+	if tl > 0 {
+		path.CubeTo(x, y+tl-tl*k, x+tl-tl*k, y, x+tl, y)
+	}
+	path.Close()
+	p.StrokePath(&path, stroke, color)
+}
+
 // buttonOutlinePoint follows the straight edges and circular corners at uniform speed.
-func buttonOutlinePoint(r ui.Rect, radius, distance, perimeter float64) [2]float32 {
+func buttonOutlinePoint(r ui.Rect, radii [4]float64, distance, perimeter float64) [2]float32 {
 	distance = math.Mod(distance, perimeter)
 	if distance < 0 {
 		distance += perimeter
 	}
 	x, y, w, h := float64(r.X), float64(r.Y), float64(r.W), float64(r.H)
-	arc := math.Pi * radius / 2
-	lengths := [8]float64{w - 2*radius, arc, h - 2*radius, arc, w - 2*radius, arc, h - 2*radius, arc}
+	tl, tr, br, bl := radii[0], radii[1], radii[2], radii[3]
+	lengths := [8]float64{
+		w - tl - tr,
+		math.Pi * tr / 2,
+		h - tr - br,
+		math.Pi * br / 2,
+		w - br - bl,
+		math.Pi * bl / 2,
+		h - bl - tl,
+		math.Pi * tl / 2,
+	}
 	for side, length := range lengths {
+		if length <= 0 {
+			continue
+		}
 		if distance > length {
 			distance -= length
 			continue
 		}
 		switch side {
 		case 0:
-			return [2]float32{float32(x + radius + distance), float32(y)}
+			return [2]float32{float32(x + tl + distance), float32(y)}
 		case 2:
-			return [2]float32{float32(x + w), float32(y + radius + distance)}
+			return [2]float32{float32(x + w), float32(y + tr + distance)}
 		case 4:
-			return [2]float32{float32(x + w - radius - distance), float32(y + h)}
+			return [2]float32{float32(x + w - br - distance), float32(y + h)}
 		case 6:
-			return [2]float32{float32(x), float32(y + h - radius - distance)}
+			return [2]float32{float32(x), float32(y + h - bl - distance)}
 		default:
-			if radius == 0 {
+			var rad, cx, cy float64
+			switch side {
+			case 1:
+				rad, cx, cy = tr, x+w-tr, y+tr
+			case 3:
+				rad, cx, cy = br, x+w-br, y+h-br
+			case 5:
+				rad, cx, cy = bl, x+bl, y+h-bl
+			case 7:
+				rad, cx, cy = tl, x+tl, y+tl
+			}
+			if rad == 0 {
 				continue
 			}
-			angle := float64(side-3)*math.Pi/4 + distance/radius
-			cx, cy := x+radius, y+radius
-			if side == 1 || side == 3 {
-				cx = x + w - radius
-			}
-			if side == 3 || side == 5 {
-				cy = y + h - radius
-			}
-			return [2]float32{float32(cx + radius*math.Cos(angle)), float32(cy + radius*math.Sin(angle))}
+			angle := float64(side-3)*math.Pi/4 + distance/rad
+			return [2]float32{float32(cx + rad*math.Cos(angle)), float32(cy + rad*math.Sin(angle))}
 		}
 	}
-	return [2]float32{float32(x + radius), float32(y)}
+	return [2]float32{float32(x + tl), float32(y)}
 }

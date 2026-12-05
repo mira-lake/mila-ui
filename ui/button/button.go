@@ -31,11 +31,19 @@ const (
 	Small
 	// Large is the 44 DIP control for touch and spacious surfaces.
 	Large
+	// Compact is the 24 DIP high-density control for inline chips, popovers, and row tools.
+	Compact
+	// Mini is the 20 DIP micro control for embedded clear buttons, pill tags, and tight utility bars.
+	Mini
 )
 
 // Height returns the control height in DIPs.
 func (s Size) Height() float32 {
 	switch s {
+	case Mini:
+		return theme.ControlHeightMini
+	case Compact:
+		return theme.ControlHeightCompact
 	case Small:
 		return theme.ControlHeightSmall
 	case Large:
@@ -48,6 +56,8 @@ func (s Size) Height() float32 {
 // IconSize returns the associated glyph size in DIPs.
 func (s Size) IconSize() float32 {
 	switch s {
+	case Mini, Compact:
+		return theme.IconMicro
 	case Small:
 		return theme.IconSmall
 	case Large:
@@ -59,6 +69,10 @@ func (s Size) IconSize() float32 {
 
 func (s Size) spacing(t *ui.Theme) (padding, gap float32) {
 	switch s {
+	case Mini:
+		return t.Space(1.25), t.Space(0.75)
+	case Compact:
+		return t.Space(1.5), t.Space(1)
 	case Small:
 		return t.Space(2), t.Space(1)
 	case Large:
@@ -68,6 +82,23 @@ func (s Size) spacing(t *ui.Theme) (padding, gap float32) {
 	}
 }
 
+func buttonRadius(tok theme.Tokens, o Style) float32 {
+	if o.Pill {
+		return tok.Radius.Pill
+	}
+	if o.Size == Compact || o.Size == Mini {
+		return tok.Radius.Small
+	}
+	return tok.Radius.Control
+}
+
+func buttonFontSize(tok theme.Tokens, o Style) float32 {
+	if o.Size == Compact || o.Size == Mini {
+		return tok.Typography.Caption
+	}
+	return tok.Typography.Body
+}
+
 // Style configures a native button's face and availability.
 // Busy preserves the label and geometry, blocks activation and exposes the
 // accessibility busy state. Render progress text beside the button if needed.
@@ -75,6 +106,8 @@ type Style struct {
 	Variant  Variant
 	Size     Size
 	IconOnly bool
+	// Pill rounds the button corners to a full capsule (or circle when IconOnly).
+	Pill bool
 	// Selected marks a persistent destination or active-filter action.
 	// It sets native selected semantics and applies selection styling for
 	// Neutral and Quiet variants while leaving Primary and Danger intact.
@@ -136,7 +169,7 @@ func styleActionFace(c *ui.Context, b ui.Element, o Style, unavailable bool) ui.
 	// Busy alone keeps the action readable. Preserve native dimming for
 	// callers that disable an otherwise available action after styling.
 	b.DimDisabled(!unavailable && !o.Busy).Busy(o.Busy).Shrink(0).
-		Radius(tok.Radius.Control).FontSize(tok.Typography.Body).FontWeight(500)
+		Radius(buttonRadius(tok, o)).FontSize(buttonFontSize(tok, o)).FontWeight(500)
 	if o.Selected {
 		b.Selected(true)
 	}

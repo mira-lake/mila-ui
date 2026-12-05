@@ -278,8 +278,9 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	if !style.IconOnly {
 		width := float32(0)
 		padding, gap := style.Size.spacing(c.Theme())
+		fontSize := buttonFontSize(tok, style)
 		for _, text := range labels {
-			width = max(width, buttonLabelWidth(c, text))
+			width = max(width, buttonLabelWidth(c, text, fontSize))
 		}
 		b.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 	}
@@ -404,7 +405,7 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 		strokeBorder = tok.Status.Success.Border
 	}
 	start, duration, phase := s.start, s.duration, s.phase
-	radius, reduced := tok.Radius.Control, motion.Reduced(c, style.ReduceMotion)
+	radius, reduced := buttonRadius(tok, style), motion.Reduced(c, style.ReduceMotion)
 	var pace motion.FramePace
 	if phase == UndoPending {
 		pace = motion.PaceOf(c, motion.CadenceInteractive)
@@ -432,7 +433,7 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 
 func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Style, availability *buttonAvailability) {
 	tok := theme.TokensOf(c)
-	radius := tok.Radius.Control
+	radius := buttonRadius(tok, style)
 	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	drainStart, drainDur, drainFrom := m.drain.RetractTiming()
 	baseColor := m.drainColor

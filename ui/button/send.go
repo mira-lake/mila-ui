@@ -113,7 +113,7 @@ func SendButton(c *ui.Context, o SendButtonOptions) ui.Element {
 	}
 	b := StyleButton(c, ui.ButtonBase(c), style).Label(label).Tooltip(label)
 	tok := theme.TokensOf(c)
-	radius := tok.Radius.Control
+	radius := buttonRadius(tok, style)
 	if o.Shape == SendRound {
 		radius = o.Size.Height() / 2
 	}
@@ -292,6 +292,10 @@ func sendButtonFace(c *ui.Context, b ui.Element, tok theme.Tokens, o SendButtonO
 
 func sendGlyphSize(size Size) float32 {
 	switch size {
+	case Mini:
+		return theme.IconMicro
+	case Compact:
+		return 14
 	case Small:
 		return 16
 	case Large:
@@ -323,6 +327,10 @@ func sendArc(c *ui.Context, diameter float32, ink, trackColor ui.Color) {
 
 func sendStopSize(size Size) float32 {
 	switch size {
+	case Mini:
+		return 8
+	case Compact:
+		return 9
 	case Small:
 		return 11
 	case Large:

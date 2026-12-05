@@ -18,7 +18,8 @@ func showExpandingTooltip(b ui.Element, labelWidth float32) bool {
 func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style Style) ui.Element {
 	style.IconOnly = true
 	b := StyleButton(c, ui.ButtonBase(c), style).AlignSelf(ui.Start).Label(label)
-	labelWidth := buttonLabelWidth(c, label)
+	fontSize := buttonFontSize(theme.TokensOf(c), style)
+	labelWidth := buttonLabelWidth(c, label, fontSize)
 	// Suppress the duplicate tooltip while the label is visibly expanded; keep
 	// it when collapsed, disabled, or truncated beyond the 200-DIP cap.
 	if showExpandingTooltip(b, labelWidth) {
@@ -30,8 +31,8 @@ func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style Style)
 	return b
 }
 
-func buttonLabelWidth(c *ui.Context, label string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 500})
+func buttonLabelWidth(c *ui.Context, label string, fontSize float32) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: fontSize, Weight: 500})
 	return w
 }
 

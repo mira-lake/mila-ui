@@ -29,10 +29,23 @@ const (
 	End
 )
 
-// Options configures a horizontal Divider. Its zero value draws a plain hairline.
+// Options configures a horizontal or vertical Divider. Its zero value draws a
+// plain full-width horizontal hairline.
 type Options struct {
 	Variant Variant
 	Align   Alignment
+	// Orientation defaults to ui.Horizontal. Setting ui.Vertical renders a
+	// plain 1-DIP vertical separator (Text, Content, and Action are ignored).
+	Orientation ui.Orientation
+	// Hairline selects the lighter tok.Border.Hairline tone instead of
+	// tok.Border.Subtle. High contrast promotes both to tok.Border.Base.
+	Hairline bool
+	// Length optionally fixes the span of a plain rule in DIPs (width when
+	// horizontal, height when vertical). Values <= 0 fill available space.
+	Length float32
+	// Decorative hides a plain rule from accessibility trees instead of
+	// exposing ui.RoleSeparator. Ignored on populated dividers.
+	Decorative bool
 	// Inset adds a short outer hairline beside Start or End content in the
 	// Single variant. It can shrink when horizontal space runs out.
 	Inset bool
@@ -52,16 +65,35 @@ type Options struct {
 	Label string
 }
 
-// Divider renders a horizontal section break using the current theme. Plain
-// breaks expose a nonfocusable separator; populated breaks expose a group so
-// native controls in Content remain accessible. It retains no state and returns
-// an element valid only for the current build. Use ui.Divider for a plain
-// orientation-adaptive native rule or a vertical toolbar separator.
+// Divider renders a horizontal or vertical section break using the current
+// theme. Plain breaks expose a nonfocusable separator unless Decorative is set;
+// populated horizontal breaks expose a group so native controls in Content
+// remain accessible. It retains no state and returns an element valid only for
+// the current build.
 func Divider(c *ui.Context, o Options) ui.Element {
 	tok := theme.TokensOf(c)
 	edge := tok.Border.Subtle
+	if o.Hairline {
+		edge = tok.Border.Hairline
+	}
 	if tok.HighContrast {
 		edge = tok.Border.Base
+	}
+	if o.Orientation == ui.Vertical {
+		rule := ui.Box(c).Width(theme.BorderWidthBase).Shrink(0).Background(edge)
+		if o.Length > 0 {
+			rule.Height(o.Length)
+		} else {
+			rule.FillHeight()
+		}
+		if o.Decorative {
+			return rule.AccessHidden(true)
+		}
+		rule.Role(ui.RoleSeparator).Orientation(ui.Vertical)
+		if o.Label != "" {
+			rule.Label(o.Label)
+		}
+		return rule
 	}
 	variant := o.Variant
 	if variant > Filled {
@@ -72,13 +104,20 @@ func Divider(c *ui.Context, o Options) ui.Element {
 		align = Center
 	}
 	populated := o.Text != "" || o.Content != nil || o.Action != nil
-	row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).AlignItems(ui.Center)
+	row := ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center)
+	if !populated && o.Length > 0 {
+		row.Width(o.Length)
+	} else {
+		row.FillWidth()
+	}
 	if populated {
 		row.Role(ui.RoleGroup)
+	} else if o.Decorative {
+		row.AccessHidden(true)
 	} else {
 		row.Role(ui.RoleSeparator).Orientation(ui.Horizontal)
 	}
-	if o.Label != "" {
+	if o.Label != "" && (populated || !o.Decorative) {
 		row.Label(o.Label)
 	}
 	switch variant {

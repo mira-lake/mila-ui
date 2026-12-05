@@ -51,6 +51,9 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	innerRadius := tok.Radius.Control
+	if o.Size == button.Compact || o.Size == button.Mini {
+		innerRadius = tok.Radius.Small
+	}
 	if o.Round {
 		innerRadius = o.Size.Height() / 2
 	}
@@ -187,6 +190,10 @@ func segmentedTrack(c *ui.Context, o Options, wrap bool) ui.Element {
 
 func segmentedItemMetrics(tok theme.Tokens, size button.Size) (padding, fontSize float32) {
 	switch size {
+	case button.Mini:
+		return 4, tok.Typography.Caption
+	case button.Compact:
+		return 5, tok.Typography.Caption
 	case button.Small:
 		return 6, tok.Typography.Caption
 	case button.Large:
@@ -197,14 +204,21 @@ func segmentedItemMetrics(tok theme.Tokens, size button.Size) (padding, fontSize
 }
 
 func segmentedItemGeometry(item ui.Element, o Options, style segmentedMeasureStyle, radius, minWidth float32) ui.Element {
+	padY := theme.SpaceMicro
+	switch o.Size {
+	case button.Compact:
+		padY = 2
+	case button.Mini:
+		padY = 1
+	}
 	item.Shrink(0).MinWidth(minWidth).MaxWidthPercent(100).MinHeight(o.Size.Height()).
-		Padding(theme.SpaceMicro, style.padding).Radius(radius).Center().
+		Padding(padY, style.padding).Radius(radius).Center().
 		Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight)
 	if o.Block && !o.Vertical {
 		item.Basis(0).Grow(1).Shrink(1)
 	}
 	if o.IconOnly {
-		item.Padding(theme.SpaceMicro)
+		item.Padding(padY)
 	}
 	return item
 }

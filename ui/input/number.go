@@ -353,6 +353,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	invalid := st.fault != numberFine
 	showEditor := !disabled && !o.ReadOnly && (st.editing || invalid)
 
+	borderless := o.Appearance == InputBorderless
 	tok.ApplyControl(frame).Radius(tok.Radius.Control)
 
 	focusWithin := !disabled && frame.FocusWithin()
@@ -364,6 +365,8 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 		edge, filledQuiet = resolveFilledBorder(tok, edge, invalid, focusWithin, false, o.ReadOnly)
 	case InputUnderlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
+	case InputBorderless:
+		frame.Background(ui.Transparent).Radius(0).BorderWidth(0)
 	}
 	if o.ReadOnly {
 		frame.Background(ui.Transparent)
@@ -375,29 +378,40 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	if disabled {
 		ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
 		filledQuiet = false
-		if !o.ReadOnly && o.Appearance != InputUnderlined {
+		if !o.ReadOnly && o.Appearance != InputUnderlined && !borderless {
 			frame.Background(tok.Disabled.Surface)
 		}
 	}
-	frame.BorderColor(edge)
+	if !borderless {
+		frame.BorderColor(edge)
+	}
 	if filledQuiet && tok.Mode == theme.AppearanceBlack {
 		paintFilledBottomRule(frame, tok.Border.Control, tok.Radius.Control)
+	}
+
+	innerH := o.Size.Height() - 2
+	if borderless {
+		innerH = o.Size.Height()
+	}
+	fontSize := tok.Typography.Body
+	if o.Size == button.Compact || o.Size == button.Mini {
+		fontSize = tok.Typography.Caption
 	}
 
 	var primaryControl ui.Element
 	frame.Children(func() {
 		if o.Prefix != "" {
 			c.Key("prefix")
-			ui.Text(c, o.Prefix).FontSize(tok.Typography.Body).TextColor(hint).SingleLine().Shrink(0).
+			ui.Text(c, o.Prefix).FontSize(fontSize).TextColor(hint).SingleLine().Shrink(0).
 				PaddingStart(12).PaddingEnd(4).AccessHidden(true)
 		}
 
 		if showEditor {
 			c.Key(st.editorGeneration)
 			ed := ui.TextInputBase(c, &st.draft).
-				Grow(1).MinWidth(0).Height(o.Size.Height()-2).
+				Grow(1).MinWidth(0).Height(innerH).
 				Padding(0, 8, 0, 12).
-				FontSize(tok.Typography.Body).FontFeatures("tnum").TextColor(ink).
+				FontSize(fontSize).FontFeatures("tnum").TextColor(ink).
 				Label(o.Label).ReadOnly(o.ReadOnly).Invalid(invalid).FocusRing(false)
 			if o.Prefix != "" {
 				ed.PaddingStart(0)
@@ -449,7 +463,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 			c.Key("display")
 			displayText := st.canonical()
 			slot := ui.ButtonBase(c).
-				Grow(1).MinWidth(0).Height(o.Size.Height()-2).
+				Grow(1).MinWidth(0).Height(innerH).
 				Padding(0, 8, 0, 12).
 				AlignItems(ui.Center).Justify(ui.Start).
 				FocusRing(false).Disabled(disabled).DimDisabled(false).
@@ -487,7 +501,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 					motion.NumericText(c, displayText, rollVal, motion.NumericOptions{
 						Tempo:        motion.NumericCompact,
 						ReduceMotion: o.ReduceMotion || disabled || o.ReadOnly,
-					}).FontSize(tok.Typography.Body).TextColor(ink).SingleLine().AccessHidden(true)
+					}).FontSize(fontSize).TextColor(ink).SingleLine().AccessHidden(true)
 				})
 			})
 			primaryControl = slot
@@ -495,14 +509,19 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 
 		if o.Suffix != "" {
 			c.Key("suffix")
-			ui.Text(c, o.Suffix).FontSize(tok.Typography.Body).TextColor(hint).SingleLine().Shrink(0).
+			ui.Text(c, o.Suffix).FontSize(fontSize).TextColor(hint).SingleLine().Shrink(0).
 				PaddingEnd(6).AccessHidden(true)
 		}
 
 		c.Key("steppers")
 		btnSide := max(float32(22), o.Size.Height()-8)
+		stepperPadEnd := float32(3)
+		if o.Size.Height() < theme.ControlHeightSmall {
+			btnSide = max(float32(16), o.Size.Height()-4)
+			stepperPadEnd = 2
+		}
 		btnRadius := theme.NestedRadius(tok.Radius.Control, 2)
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).PaddingEnd(3).Children(func() {
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).PaddingEnd(stepperPadEnd).Children(func() {
 			stepper := func(key, label string, icon *ui.SVG, direction int64) {
 				limited := st.atLimit(direction)
 				if limited {
@@ -524,7 +543,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 		})
 	})
 
-	if !disabled && frame.FocusWithin() {
+	if !disabled && !borderless && frame.FocusWithin() {
 		tok.ApplyFocusRing(frame.ZIndex(1), invalid)
 	}
 
