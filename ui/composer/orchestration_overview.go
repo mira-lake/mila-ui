@@ -186,14 +186,7 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 
 			oledControl(tok, row, false, false)
 			row.Children(func() {
-				// Checkbox indicator
-				boxBg, boxBorder, checkInk := scopeCheckColors(tok, checked)
-				ui.Row(c).Size(14, 14).Radius(tok.Radius.Small).Background(boxBg).Border(1, boxBorder).
-					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-					if checked {
-						ui.Icon(c, icons.Check()).Size(10, 10).TextColor(checkInk).AccessHidden(true)
-					}
-				})
+				renderComposerScopeCheckBox(c, row, tok, checked, !available() || isCheckedOut, o.ReduceMotion)
 
 				ui.Text(c, fmt.Sprintf("#%d", curTurnIdx)).FontSize(tok.Typography.Micro).FontWeight(700).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
 				ui.Text(c, shortText).

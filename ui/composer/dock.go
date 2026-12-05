@@ -703,13 +703,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 				}
 				oledControl(tok, row, false, false)
 				row.Children(func() {
-					boxBg, boxBorder, checkInk := scopeCheckColors(tok, inc)
-					ui.Row(c).Size(14, 14).Radius(tok.Radius.Small).Background(boxBg).Border(1, boxBorder).
-						AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-						if inc {
-							ui.Icon(c, icons.Check()).Size(10, 10).TextColor(checkInk).AccessHidden(true)
-						}
-					})
+					renderComposerScopeCheckBox(c, row, tok, inc, o.Disabled, o.ReduceMotion)
 					ui.Text(c, att.Name).FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).
 						Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					if att.Subtitle != "" {

@@ -703,26 +703,31 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 	help := galleryText(c.Locale(), "shellSearchHelp")
 	frame := input.StyleInput(c, ui.Row(c)).Grow(1).MaxWidth(420).Padding(0, 8, 0, 12).AlignItems(ui.Center)
 	frame.Children(func() {
-		c.Key("editor")
-		editor := ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(button.Medium.Height() - 2).
-			FontSize(uitheme.TokensOf(c).Typography.Body).FocusRing(false).Label(galleryText(c.Locale(), "shellSearchLabel")).
-			Description(help).
-			Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).OnPaste(func(text string) bool {
-			// The native editor may receive the clipboard after the result list was built.
-			if text != "" {
-				services.Invalidate()
-			}
-			return false
-		}).OnChange(changed).OnSubmit(func() {
-			if entry, ok := submittedCatalogEntry(s.Query); ok {
-				s.Category = ""
-				s.Browser.focusDocumentPending = true
-				s.browserNavigate(entry.Index, "~")
-			} else if modKey, ok := lookupBrowserModule(s.Query); ok {
-				s.Category = ""
-				s.Browser.focusDocumentPending = true
-				s.browserNavigateModule(modKey)
-			}
+		var editor ui.Element
+		ui.Box(c.Key("editor-slot")).Grow(1).MinWidth(0).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Children(func() {
+			c.Key("editor")
+			editor = input.Input(c, &s.Query, input.Options{
+				Appearance:  input.InputBorderless,
+				Size:        button.Medium,
+				Label:       galleryText(c.Locale(), "shellSearchLabel"),
+				Placeholder: galleryText(c.Locale(), "shellSearchPlaceholder"),
+			}).Height(button.Medium.Height() - 2).Description(help).OnPaste(func(text string) bool {
+				// The native editor may receive the clipboard after the result list was built.
+				if text != "" {
+					services.Invalidate()
+				}
+				return false
+			}).OnChange(changed).OnSubmit(func() {
+				if entry, ok := submittedCatalogEntry(s.Query); ok {
+					s.Category = ""
+					s.Browser.focusDocumentPending = true
+					s.browserNavigate(entry.Index, "~")
+				} else if modKey, ok := lookupBrowserModule(s.Query); ok {
+					s.Category = ""
+					s.Browser.focusDocumentPending = true
+					s.browserNavigateModule(modKey)
+				}
+			})
 		})
 		if !s.Browser.searchHelpDismissed {
 			editor.Tooltip(help)

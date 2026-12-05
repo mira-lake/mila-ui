@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -388,8 +389,12 @@ func renderTurnChangesRow(
 			}
 
 			if trailingCount > 0 {
-				ui.Box(c.Key("actions-divider")).Width(theme.BorderWidthBase).Height(12).Shrink(0).
-					Background(tok.Border.Hairline).AccessHidden(true)
+				divider.Divider(c.Key("actions-divider"), divider.Options{
+					Orientation: ui.Vertical,
+					Hairline:    true,
+					Length:      12,
+					Decorative:  true,
+				})
 				ui.Row(c.Key("row-actions")).Shrink(0).Gap(2).AlignItems(ui.Center).Children(func() {
 					if o.OnOpenDiff != nil {
 						fileCopy := f

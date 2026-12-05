@@ -2,6 +2,7 @@ package composer
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -104,14 +105,37 @@ func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, press
 	}
 }
 
-func scopeCheckColors(tok theme.Tokens, checked bool) (face, edge, ink ui.Color) {
-	if !checked {
-		return ui.Transparent, tok.Border.Control, tok.Text.Muted
+func renderComposerScopeCheckBox(c *ui.Context, owner ui.Element, tok theme.Tokens, checked, disabled, reduceMotion bool) {
+	state := ui.CheckOff
+	if checked {
+		state = ui.CheckOn
 	}
+	checkedFill, checkedBorder, markInk := tok.Action.Primary, tok.Action.Primary, tok.Action.OnPrimary
+	pressGlow, uncheckedGlow := tok.Action.Primary, tok.Border.Strong
 	if tok.Mode == theme.AppearanceBlack {
-		return tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
+		checkedFill, checkedBorder, markInk = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
+		pressGlow, uncheckedGlow = ui.Transparent, ui.Transparent
 	}
-	return tok.Action.Primary, tok.Action.Primary, tok.Action.OnPrimary
+	if disabled {
+		pressGlow, uncheckedGlow = ui.Transparent, ui.Transparent
+	}
+	choiceface.CheckboxBox(c, owner, choiceface.CheckboxBoxOptions{
+		Size:               14,
+		Radius:             tok.Radius.Small,
+		State:              state,
+		Pressed:            !disabled && owner.Pressed(),
+		Hovered:            !disabled && owner.Hovered(),
+		Disabled:           disabled,
+		ReduceMotion:       reduceMotion,
+		UncheckedFill:      ui.Transparent,
+		UncheckedBorder:    tok.Border.Control,
+		HoverBorder:        tok.Border.Strong,
+		CheckedFill:        checkedFill,
+		CheckedBorder:      checkedBorder,
+		MarkInk:            markInk,
+		PressGlow:          pressGlow,
+		UncheckedPressGlow: uncheckedGlow,
+	})
 }
 
 func neutralFace(tok theme.Tokens, color ui.Color) ui.Color {

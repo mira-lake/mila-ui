@@ -75,22 +75,20 @@ func renderCodeLayout(c *ui.Context, d *codeLayoutDemo, width float32) {
 		ToolSwitch: func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "C2").FontSize(12).TextColor(c.Theme().TextMuted).Margin(0, 4)
-				ui.RadioGroup(c, func() {
+				ui.Row(c).Gap(4).Role(ui.RoleGroup).Label("C2").Children(func() {
 					for i, label := range []string{"01", "02"} {
 						c.Key(label)
-						activate := func() {
+						style := quiet
+						style.Selected = d.ToolID == i && !d.ToolClosed
+						uibutton.Button(c, label, uibutton.Options{Style: style}).OnClick(func() {
+							d.ToolID = i
 							d.ToolClosed = false
 							if compact {
 								d.NarrowPane = split.WorkbenchTool
 							}
-						}
-						button := uibutton.StyleButton(c, ui.RadioBase(c, &d.ToolID, i), quiet).Label(label)
-						if d.ToolID == i && !d.ToolClosed {
-							button.Background(c.Theme().Accent.Alpha(.1)).TextColor(c.Theme().Accent)
-						}
-						button.OnChange(activate).OnClick(activate).Children(func() { ui.Text(c, label) })
+						})
 					}
-				}).Row().Gap(4).Label("C2")
+				})
 				uibutton.IconButton(c, layoutCopy(c.Locale(), "ToggleC"), icons.PanelRight(), quiet).OnClick(func() {
 					if compact {
 						if d.NarrowPane == split.WorkbenchTool {

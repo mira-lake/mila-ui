@@ -425,7 +425,6 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 	}
 
 	tok := theme.TokensOf(c)
-	black := tok.Mode == theme.AppearanceBlack
 	hairline := tok.Border.Hairline
 	pinLabel := text("settingsDemoPinSubNav")
 	pinIcon := icons.PinOff()
@@ -434,10 +433,8 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 		pinIcon = icons.Pin()
 	}
 	profileLabel := text("settingsDemoProviderContext")
-	profileDot := tok.Status.Success.Mark
 	if d.altProfile {
 		profileLabel = text("settingsDemoProfileAlt")
-		profileDot = tok.Status.Warning.Mark
 	}
 	var subNavViewport float32
 	if d.pinSubNav {
@@ -471,36 +468,18 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase(c *ui.Context) {
 			Title:       text("settingsDemoProviderTitle"),
 			Description: text("settingsDemoProviderDesc"),
 			ContextSlot: func() {
-				tok := theme.TokensOf(c)
 				// Interactive context switcher beside Title (ContextSlot).
-				btn := ui.ButtonBase(c.Key("profile-switch")).Height(24).Padding(0, 9).Gap(6).Radius(theme.RadiusPill).
-					Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-					Label(profileLabel).Tooltip(text("settingsDemoProfileSwitchTip"))
-				bg, edge, ink := tok.Surface.Base, tok.Border.Subtle, tok.Text.Secondary
-				if black {
-					bg = tok.Surface.Canvas
-					edge = tok.Border.Subtle
-					if btn.Pressed() || btn.Focused() {
-						edge = tok.Focus.Ring
-						ink = tok.Text.Primary
-					} else if btn.Hovered() {
-						edge = tok.Border.Base
-						ink = tok.Text.Primary
-					}
-				} else if btn.Pressed() {
-					bg = tok.Surface.Pressed
-					ink = tok.Text.Primary
-				} else if btn.Hovered() || btn.Focused() {
-					bg = tok.Surface.Hover
-					edge = tok.Border.Base
-					ink = tok.Text.Primary
-				}
-				btn.Background(bg).Border(theme.BorderWidthBase, edge).OnClick(func() {
+				c.Key("profile-switch")
+				button.Button(c, profileLabel, button.Options{
+					Icon:    icons.CircleDot(),
+					EndIcon: icons.ChevronDown(),
+					Style: button.Style{
+						Variant: button.Neutral,
+						Size:    button.Compact,
+						Pill:    true,
+					},
+				}).Tooltip(text("settingsDemoProfileSwitchTip")).OnClick(func() {
 					d.altProfile = !d.altProfile
-				}).Children(func() {
-					ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).Background(profileDot).AccessHidden(true)
-					ui.Text(c, profileLabel).FontSize(11.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
-					ui.Icon(c, icons.ChevronDown()).Size(11, 11).Shrink(0).TextColor(tok.Text.Tertiary).AccessHidden(true)
 				})
 			},
 		})
