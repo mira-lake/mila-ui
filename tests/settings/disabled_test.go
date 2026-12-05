@@ -124,3 +124,41 @@ func TestDisabledSubNavKeepsSelectionAndMutesTabs(t *testing.T) {
 		t.Errorf("disabled selection border=%v, want %v", pixel, edge)
 	}
 }
+
+func TestPinnedStagePinToggleInheritsDisabledFace(t *testing.T) {
+	pinned, disabled := true, false
+	tok := theme.TokensFor(theme.Theme(false))
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Background(tok.Surface.Canvas).Disabled(disabled).DimDisabled(false).Children(func() {
+			settings.PinnedStage(c, &pinned, settings.PinnedStageOptions{Title: "Preview", ViewportHeight: 380}, func() {
+				ui.Box(c).Height(48)
+			}, nil)
+		})
+	}, 440, 420)
+	tt.SetLocale("en")
+	findPin := func() ui.Rect {
+		t.Helper()
+		pin, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview")
+		if !ok || pin.Disabled != disabled {
+			t.Fatalf("pin toggle with disabled ancestor=%t: found=%t, node=%+v", disabled, ok, pin)
+		}
+		return pin.Bounds
+	}
+	pixel := func(r ui.Rect) [3]uint8 {
+		p := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+3))
+		return [3]uint8{p.R, p.G, p.B}
+	}
+	enabledFill := pixel(findPin())
+	disabled = true
+	tt.Frame()
+	target := findPin()
+	if got := pixel(target); got == enabledFill {
+		t.Fatal("pin toggle retained its enabled selection fill under a disabled ancestor")
+	}
+	tt.Move(target.X+target.W/2, target.Y+target.H/2)
+	clickNode(t, tt, ui.RoleButton, "Unpin preview")
+	if tt.Cursor() == ui.CursorPointer || !pinned {
+		t.Fatalf("disabled pin toggle retained active cursor or toggled: cursor=%v, pinned=%t", tt.Cursor(), pinned)
+	}
+}

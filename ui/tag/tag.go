@@ -272,6 +272,7 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 					o.OnClose()
 				}
 			}
+			// The nested target shares the tag palette and fits inside the compact row.
 			c.Key("close")
 			btn := ui.ButtonBase(c).Size(tagCloseSize, tagCloseSize).Shrink(0).Radius(theme.NestedRadius(tok.Radius.Small, 2)).
 				Label(closeLabel).Tooltip(closeLabel).Disabled(o.Disabled)

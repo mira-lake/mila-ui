@@ -2,6 +2,7 @@ package hovercard
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -115,7 +116,7 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 		}
 
 		if len(o.Metrics) > 0 {
-			ui.Box(c).FillWidth().Height(theme.BorderWidthBase).Background(tok.Border.Subtle)
+			divider.Divider(c, divider.Options{Decorative: true})
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(22).GapY(8).Children(func() {
 				for i, m := range o.Metrics {
 					c.Key(i)

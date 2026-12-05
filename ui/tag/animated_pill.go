@@ -58,6 +58,7 @@ func renderAnimatedSelectedPill(
 		padStart = animatedTagIconPad
 	}
 
+	// The full pill surface owns activation as its contents morph.
 	btn := ui.ButtonBase(c).Bind(handle).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(animatedTagHeight).
 		Padding(0, animatedTagPadX).PaddingStart(padStart).PaddingEnd(animatedTagRemovePad).
@@ -136,6 +137,7 @@ func renderAnimatedAvailablePill(
 	handle *ui.Handle,
 ) ui.Element {
 	actionLabel := i18n.Text(c, "animatedTagAdd", map[string]any{"label": item.Label})
+	// The full pill surface owns activation as its contents morph.
 	btn := ui.ButtonBase(c).Bind(handle).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(animatedTagHeight).
 		Padding(0, animatedTagPadX).PaddingStart(animatedTagIconPad).

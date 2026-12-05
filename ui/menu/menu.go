@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -227,7 +228,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 					ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
 						menuIdentityContent(c, &tok, *o.HeaderIdentity, 36)
 					})
-					menuSeparator(c, &tok)
+					menuSeparator(c)
 				})
 		} else {
 			menuHeader(c, panel, &tok, o.Title, o.Detail, o.HeaderIcon)
@@ -333,7 +334,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				}
 				groupBox.Children(func() {
 					if shown {
-						menuSeparator(c, &tok)
+						menuSeparator(c)
 					}
 					shown = true
 					renderMenuGroupHeader(c, m, tok, group.Label, group.ActionLabel, group.OnAction)
@@ -541,12 +542,14 @@ func menuHeader(c *ui.Context, panel ui.Element, tok *theme.Tokens, title, detai
 					}
 				})
 			})
-			menuSeparator(c, tok)
+			menuSeparator(c)
 		})
 }
 
-func menuSeparator(c *ui.Context, tok *theme.Tokens) {
-	ui.Box(c).Height(1).Margin(6, 4).Background(tok.Border.Hairline).Role(ui.RoleSeparator)
+func menuSeparator(c *ui.Context) {
+	ui.Column(c).Margin(6, 4).Shrink(0).Children(func() {
+		divider.Divider(c, divider.Options{Hairline: true})
+	})
 }
 
 func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {

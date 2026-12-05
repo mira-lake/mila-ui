@@ -58,6 +58,7 @@ func (v *view) renderPrompt(c *ui.Context, zoneRadius float32, dragging, rowsIns
 		}
 	}
 
+	// The entire prompt is the activation and file drop surface.
 	btn := ui.ButtonBase(c).Column().FillWidth().MinWidth(0).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Radius(zoneRadius).Background(ui.Transparent).

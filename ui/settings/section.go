@@ -3,6 +3,8 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -179,8 +181,7 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 	s.count++
 	return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		if showDivider {
-			edge := theme.TokensOf(c).Border.Hairline
-			ui.Box(c.Key("sep")).FillWidth().Height(1).AccessHidden(true).Background(edge)
+			divider.Divider(c.Key("sep"), divider.Options{Hairline: true, Decorative: true})
 		}
 		render()
 	})
@@ -252,11 +253,11 @@ func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element 
 }
 
 func renderSectionReset(c *ui.Context, tok *theme.Tokens, label string, disabled bool, onReset func()) {
-	radius := tok.Radius.Control
-	btn := ui.ButtonBase(c).MinHeight(22).Padding(0, 7).Gap(4).Radius(radius).
-		Shrink(0).AlignItems(ui.Center).
-		Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
-	tok.ConfigureFocusRing(btn, false)
+	btn := button.Button(c, label, button.Options{
+		Style: button.Style{Size: button.Mini, Variant: button.Quiet, Disabled: disabled},
+		Icon:  icons.RotateCcw(),
+	}).Height(22).Padding(0, 7).Gap(4).Radius(tok.Radius.Control).
+		Tooltip(label).FontFeatures("tnum")
 	if !disabled {
 		btn.Cursor(ui.CursorPointer)
 	}
@@ -280,16 +281,7 @@ func renderSectionReset(c *ui.Context, tok *theme.Tokens, label string, disabled
 	default:
 		bg = tok.Status.Info.Surface
 	}
-	btn.Background(bg)
-	if edge.A != 0 {
-		btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(r, edge, radius, theme.BorderWidthBase)
-		})
-	}
-	btn.OnClick(onReset).Children(func() {
-		ui.Icon(c, icons.RotateCcw()).Size(11.5, 11.5).Shrink(0).TextColor(ink).AccessHidden(true)
-		ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine()
-	})
+	btn.Background(bg).BorderColor(edge).TextColor(ink).OnClick(onReset)
 }
 
 func statusTone(tok *theme.Tokens, tone Tone) theme.Tone {

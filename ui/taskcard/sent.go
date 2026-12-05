@@ -1,14 +1,15 @@
 package taskcard
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -135,18 +136,14 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 				})
 			}
 			if o.Attempt.TargetID != "" && o.Actions.Session != "" && o.Actions.OnIntent != nil {
-				ui.Box(c.Key("divider")).Width(1).Height(12).Background(tok.Border.Hairline)
+				divider.Divider(c.Key("divider"), divider.Options{
+					Orientation: ui.Vertical, Hairline: true, Length: 12, Decorative: true,
+				})
 				ui.Row(c.Key("dest-wrap")).Padding(0, 4, 0, 2).Shrink(0).AlignItems(ui.Center).Children(func() {
-					jump := ui.ButtonBase(c.Key("destination")).Size(26, 26).Shrink(0).Center().Radius(tok.Radius.Control).Cursor(ui.CursorPointer).
-						Label(o.Actions.Session).Description(o.Attempt.Target).Tooltip(l.To + " " + o.Attempt.Target)
-					tok.ConfigureFocusRing(jump, false).FocusRingOffset(-2)
-					ink := tok.Text.Secondary
-					if jump.Hovered() || jump.FocusVisible() {
-						jump.Background(tok.Action.GhostHover)
-						ink = tok.Action.InlineText
-					}
-					jump.Children(func() { ui.Icon(c, icons.ArrowUpRight()).Size(14, 14).TextColor(ink).AccessHidden(true) })
-					jump.OnClick(func() {
+					button.IconButton(c.Key("destination"), l.To+" "+o.Attempt.Target, icons.ArrowUpRight(), button.Style{
+						Size: button.Compact, Variant: button.Quiet, ReduceMotion: reduced,
+					}).Size(26, 26).Label(o.Actions.Session).Description(o.Attempt.Target).
+						FocusRingOffset(-2).OnClick(func() {
 						o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
 					})
 				})

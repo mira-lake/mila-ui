@@ -108,6 +108,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 
 	var root ui.Element
 	if interactive {
+		// An interactive pool makes the entire custom-painted circle the hit target.
 		root = ui.ButtonBase(c).Size(size, size).Shrink(0).Center().Radius(size / 2).
 			Label(label).Value(valueText).Disabled(pool.Disabled)
 		if !root.IsDisabled() {

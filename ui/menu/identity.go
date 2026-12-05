@@ -69,7 +69,7 @@ func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []
 		return
 	}
 	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
-		menuSeparator(c, tok)
+		menuSeparator(c)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(4).Gap(8).Children(func() {
 			for _, action := range actions {
 				c.Key(action.ID)

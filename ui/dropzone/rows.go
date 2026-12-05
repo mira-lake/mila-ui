@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -248,25 +249,17 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					retryLabel := i18n.Text(c, "dropzoneRetry", nil)
 					retryAria := i18n.Text(c, "dropzoneRetryFile", map[string]any{"name": itemName})
 					c.Key("retry")
-					rb := ui.ButtonBase(c).Row().Height(30).Radius(theme.RadiusPill).
-						AlignItems(ui.Center).Justify(ui.Center).
-						Border(1, tok.Border.Control).Background(tok.Surface.Base).
-						Cursor(ui.CursorPointer).Disabled(o.Disabled).DimDisabled(false).
-						Label(retryAria).Tooltip(retryLabel)
-					tok.ConfigureFocusRing(rb, false)
+					rb := button.Button(c, retryLabel, button.Options{
+						Style: button.Style{
+							Size: button.Small, Pill: true, IconOnly: narrowRetry,
+							Disabled: o.Disabled, ReduceMotion: v.reduced,
+						},
+						Icon: icons.RotateCw(),
+					}).Height(30).Label(retryAria).Cursor(ui.CursorPointer)
 					if narrowRetry {
-						rb.Width(30).Padding(0)
+						rb.Width(30)
 					} else {
-						rb.Padding(0).PaddingStart(10).PaddingEnd(12).Gap(5)
-					}
-					retryInk := tok.Text.Primary
-					if rb.IsDisabled() {
-						rb.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
-						retryInk = tok.Disabled.Text
-					} else if v.available && rb.Pressed() {
-						rb.Background(tok.Action.SecondaryPressed).BorderColor(tok.Action.SecondaryBorderPressed)
-					} else if v.available && rb.Hovered() {
-						rb.Background(tok.Action.SecondaryHover).BorderColor(tok.Action.SecondaryBorderHover)
+						rb.Tooltip(retryLabel)
 					}
 					if rh.retry == (ui.Handle{}) {
 						rh.retry = handlepool.For(c).Take()
@@ -275,34 +268,15 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					if v.available && rb.Clicked() {
 						v.queue(viewAction{kind: retryFile, itemID: itemID})
 					}
-					rb.Children(func() {
-						ui.Icon(c, icons.RotateCw()).Size(14, 14).TextColor(retryInk).Shrink(0).AccessHidden(true)
-						if !narrowRetry {
-							ui.Text(c, retryLabel).FontSize(tok.Typography.Caption).FontWeight(500).
-								TextColor(retryInk).SingleLine().AccessHidden(true)
-						}
-					})
 				}
 
 				removeTip := i18n.Text(c, "dropzoneRemove", nil)
 				removeAria := i18n.Text(c, "dropzoneRemoveFile", map[string]any{"name": itemName})
 				c.Key("remove")
-				xb := ui.ButtonBase(c).Row().Size(32, 32).Radius(theme.RadiusPill).
-					AlignItems(ui.Center).Justify(ui.Center).
-					Background(ui.Transparent).Cursor(ui.CursorPointer).Disabled(o.Disabled).DimDisabled(false).
-					Label(removeAria).Tooltip(removeTip)
-				tok.ConfigureFocusRing(xb, false)
-				xColor := tok.Text.Secondary
-				switch {
-				case xb.IsDisabled():
-					xColor = tok.Disabled.Icon
-				case v.available && xb.Pressed():
-					xb.Background(tok.Action.GhostPressed)
-					xColor = tok.Action.OnGhost
-				case v.available && xb.Hovered():
-					xb.Background(tok.Action.GhostHover)
-					xColor = tok.Action.OnGhost
-				}
+				xb := button.IconButton(c, removeTip, icons.X(), button.Style{
+					Size: button.Small, Variant: button.Quiet, Pill: true,
+					Disabled: o.Disabled, ReduceMotion: v.reduced,
+				}).Size(32, 32).Label(removeAria).Cursor(ui.CursorPointer)
 				if rh.remove == (ui.Handle{}) {
 					rh.remove = handlepool.For(c).Take()
 				}
@@ -310,9 +284,6 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 				if v.available && xb.Clicked() {
 					v.queue(viewAction{kind: removeFile, itemID: itemID})
 				}
-				xb.Children(func() {
-					ui.Icon(c, icons.X()).Size(16, 16).TextColor(xColor).AccessHidden(true)
-				})
 			})
 		})
 		if v.available {

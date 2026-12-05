@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -215,7 +216,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 						}
 						ui.Row(c).FillWidth().Padding(topPad, 12, 4, 12).AlignItems(ui.Center).Gap(8).Children(func() {
 							ui.Text(c, item.Group).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine()
-							ui.Box(c).Grow(1).Height(1).Background(tok.Border.Hairline).AccessHidden(true)
+							divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Width(0).Grow(1)
 						})
 					}
 					lastGroup = item.Group

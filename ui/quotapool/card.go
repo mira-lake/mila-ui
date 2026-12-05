@@ -2,7 +2,6 @@ package quotapool
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strings"
 	"time"
@@ -10,9 +9,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -103,7 +106,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 			groupOcc := make(map[string]int, len(groups))
 			for gi, grp := range groups {
 				if gi > 0 {
-					ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
+					divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 				}
 				var gKey cardGroupKey
 				if grp.ID != "" {
@@ -205,13 +208,13 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
 					if hasModeToggle {
 						c.Key("quotapool-card-display-mode")
-						renderCardDisplayModeTag(c, tok, o.DisplayMode, disabled, o.OnDisplayModeChange)
+						renderCardDisplayModeTag(c, tok, o.DisplayMode, disabled, rowReduced, o.OnDisplayModeChange)
 					}
 					if hasRefresh || hasClose {
 						ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
 							if hasRefresh {
 								c.Key("quotapool-card-refresh")
-								renderCardRefreshButton(c, tok, refreshTone, refreshing, refreshOwner, disabled, o.OnRefresh)
+								renderCardRefreshButton(c, tok, refreshTone, refreshing, refreshOwner, disabled, rowReduced, o.OnRefresh)
 							}
 							if hasClose {
 								c.Key("quotapool-card-close")
@@ -238,7 +241,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 
 		if o.RenderFooter != nil {
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(11).Children(func() {
-				ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
+				divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 				o.RenderFooter(c, pool)
 			})
 		}
@@ -247,7 +250,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	return card
 }
 
-func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode, disabled bool, onChange func(DisplayMode)) {
+func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode, disabled, reduced bool, onChange func(DisplayMode)) {
 	isRemaining := mode == DisplayRemaining
 	shortKey := "quotaPoolModeUsed"
 	actionKey := "quotaPoolModeSwitchToRemaining"
@@ -264,11 +267,14 @@ func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode,
 	shortText := i18n.Text(c, shortKey, nil)
 	actionLabel := i18n.Text(c, actionKey, nil)
 
-	btn := ui.ButtonBase(c).Height(22).Shrink(0).
-		Padding(0, 7).PaddingStart(6).Gap(5).
-		Radius(tok.Radius.Small).AlignItems(ui.Center).Justify(ui.Center).
-		Label(actionLabel).Tooltip(actionLabel).KeepFocus().
-		Disabled(disabled || onChange == nil).DimDisabled(false)
+	btn := button.Button(c, shortText, button.Options{
+		Style: button.Style{
+			Size: button.Mini, Variant: button.Quiet,
+			Disabled: disabled || onChange == nil, ReduceMotion: reduced,
+		},
+	}).Height(22).Padding(0, 7).PaddingStart(16).
+		FontSize(tok.Typography.Micro).FontWeight(600).
+		Label(actionLabel).Tooltip(actionLabel).KeepFocus()
 
 	bg, fg, edge := tone.Surface, tone.Text, tone.Border
 	switch {
@@ -293,68 +299,52 @@ func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode,
 			onChange(nextMode)
 		})
 	}
-	btn.Background(bg)
-	if btn.FocusVisible() {
-		btn.Border(1.5, tok.Focus.Ring)
-	} else {
-		btn.Border(theme.BorderWidthBase, edge)
-	}
-	btn.Children(func() {
-		ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Shrink(0).Background(dotColor).AccessHidden(true)
-		ui.Text(c, shortText).FontSize(tok.Typography.Micro).FontWeight(600).LineHeight(1).
-			TextColor(fg).SingleLine().AccessHidden(true)
+	btn.Background(bg).BorderColor(edge).TextColor(fg)
+	rtl := c.Direction() == ui.RightToLeft
+	btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		const dotSize = 5
+		x := r.X + 6
+		if rtl {
+			x = r.X + r.W - 6 - dotSize
+		}
+		p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-dotSize)/2, W: dotSize, H: dotSize}, dotColor, theme.RadiusPill)
 	})
 }
 
-func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing bool, owner *motionOwner, disabled bool, onRefresh func()) {
-	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
+func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing bool, owner *motionOwner, disabled, reduced bool, onRefresh func()) {
 	label := i18n.Text(c, "quotaPoolRefreshDetail", nil)
-	btn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(tok.Radius.Control).Center().
-		Label(label).Tooltip(label).KeepFocus().Busy(refreshing).Disabled(disabled || (onRefresh == nil && !refreshing))
+	glyph := icons.RefreshCw()
+	if refreshing {
+		glyph = nil
+	}
+	btn := button.IconButton(c, label, glyph, button.Style{
+		Size: button.Compact, Variant: button.Quiet,
+		Disabled: disabled || (onRefresh == nil && !refreshing), ReduceMotion: reduced,
+	}).KeepFocus().Busy(refreshing)
 	if onRefresh != nil && !btn.IsDisabled() {
 		btn.Cursor(ui.CursorPointer).OnClick(onRefresh)
 	}
-	bg := ui.Color{}
-	fg := tok.Text.Muted
-	if refreshing {
-		fg = refreshTone
-	}
-	switch {
-	case btn.Pressed() && onRefresh != nil && !btn.IsDisabled():
-		bg = tok.Surface.Pressed
-		fg = tok.Text.Primary
-	case btn.Hovered() && onRefresh != nil && !btn.IsDisabled():
-		bg = tok.Surface.Hover
-		if !refreshing {
-			fg = tok.Text.Primary
+	if !refreshing {
+		if !btn.IsDisabled() && !btn.Hovered() && !btn.Pressed() {
+			btn.TextColor(tok.Text.Muted)
 		}
+		return
 	}
-	if bg.A > 0 {
-		btn.Background(bg)
-	}
-	if btn.FocusVisible() {
-		btn.Border(1.5, tok.Focus.Ring)
-	}
-	glyph := icons.RefreshCw()
-	btn.Children(func() {
-		if owner == nil {
-			ui.Icon(c, glyph).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
+
+	pace := motion.PaceOf(c, motion.CadenceAmbient)
+	track := tok.Border.Hairline
+	btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		const size = float32(spinner.XSmall)
+		arc := ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}
+		if !paintutil.VisibleOverlap(arc, p.Visible()) {
 			return
 		}
-		ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-			if !paintutil.VisibleOverlap(r, p.Visible()) {
-				return
-			}
-			if owner.disabledAtPaint(c) {
-				p.Icon(glyph, r, fg)
-				return
-			}
-			angle := float32(360 * paintutil.CyclePhase(p.Now(), 720*time.Millisecond))
-			p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() {
-				p.Icon(glyph, r, fg)
-			})
-			motion.RequestFrame(p, ambientPace)
-		})
+		head := -math.Pi / 2
+		if owner != nil && !owner.disabledAtPaint(c) {
+			head += paintutil.CyclePhase(p.Now(), 720*time.Millisecond) * 2 * math.Pi
+			motion.RequestFrame(p, pace)
+		}
+		spinnerpaint.PaintArc(p, arc, refreshTone, track, head)
 	})
 }
 

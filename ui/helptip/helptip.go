@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -64,7 +65,6 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 	reduced := motion.Reduced(c, o.ReduceMotion)
 
 	size := finitePositive(o.TriggerSize, defaultTriggerSize)
-	iconSize := min(float32(15), max(float32(12), size-10))
 	label := o.Label
 	if label == "" {
 		if o.Variant == VariantInfo {
@@ -88,9 +88,10 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 	}
 	// Do not call c.Key before creating the root trigger button so the caller's
 	// key directly identifies this instance among siblings under one parent.
-	btn := ui.ButtonBase(c).Size(size, size).Radius(btnRadius).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(label).Disabled(o.Disabled)
+	// Only a closed click-triggered popover shows the caller-provided tooltip.
+	btn := button.IconButton(c, "", glyph, button.Style{
+		Size: button.Compact, Variant: button.Quiet, Pill: true, Disabled: o.Disabled, ReduceMotion: reduced,
+	}).Size(size, size).Radius(btnRadius).Label(label)
 	if o.KeepFocus {
 		// Keep pointer clicks from stealing focus away from an active editor
 		// while preserving keyboard Tab reachability to the help trigger.
@@ -113,9 +114,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 			st.retire()
 		}
 		styleTrigger(tok, btn, false, disabled, highContrast)
-		btn.Children(func() {
-			ui.Icon(c, glyph).Size(iconSize, iconSize).TextColor(triggerInk(tok, btn, false, disabled)).AccessHidden(true)
-		})
+		btn.TextColor(triggerInk(tok, btn, false, disabled))
 
 		width := finitePositive(o.Width, defaultWidth)
 		maxH := finitePositive(o.MaxHeight, defaultMaxHeight)
@@ -179,11 +178,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 	}
 	btn.HasPopup(ui.PopupDialog).Expanded(*openPtr)
 	styleTrigger(tok, btn, *openPtr, disabled, highContrast)
-	btn.Children(func() {
-		ui.Icon(c, glyph).Size(iconSize, iconSize).
-			TextColor(triggerInk(tok, btn, *openPtr, disabled)).
-			AccessHidden(true)
-	})
+	btn.TextColor(triggerInk(tok, btn, *openPtr, disabled))
 
 	if *openPtr {
 		renderClickPopover(c, btn, openPtr, o, emitOpen)
@@ -279,13 +274,6 @@ func neutralFace(tok theme.Tokens, face ui.Color) ui.Color {
 		return tok.Surface.Canvas
 	}
 	return face
-}
-
-func dividerColor(tok theme.Tokens, highContrast bool) ui.Color {
-	if tok.Mode == theme.AppearanceBlack || highContrast {
-		return tok.Border.Base
-	}
-	return tok.Border.Hairline
 }
 
 func quietBorderColor(tok theme.Tokens, highContrast bool) ui.Color {

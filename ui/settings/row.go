@@ -3,6 +3,7 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -402,7 +403,8 @@ func renderInlineResetSpacer(c *ui.Context, tok *theme.Tokens, onReset func()) {
 	shortText := i18nui.Text(c, "settingsResetShort", nil)
 	ui.Row(c).MinHeight(20).Padding(0, 6).Gap(3.5).Shrink(0).AlignItems(ui.Center).
 		Opacity(0).AccessHidden(true).Children(func() {
-		ui.Box(c).Size(11, 11).Shrink(0)
+		iconSize := button.Mini.IconSize()
+		ui.Box(c).Size(iconSize, iconSize).Shrink(0)
 		ui.Text(c, shortText).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).SingleLine()
 	})
 }
@@ -432,14 +434,11 @@ func renderInlineReset(c *ui.Context, tok *theme.Tokens, title, resetLabel strin
 		ariaLabel = title + " · " + tip
 	}
 
-	// Quiet tinted ghost micro-action built on ui.ButtonBase: restrained chip
-	// at rest, deepening gently on row hover and brightening crisply on direct
-	// hover/focus/press.
-	radius := tok.Radius.Control
-	btn := ui.ButtonBase(c).MinHeight(20).Padding(0, 6).Gap(3.5).Radius(radius).
-		Shrink(0).AlignItems(ui.Center).
-		Label(ariaLabel).Tooltip(tip).Disabled(disabled).DimDisabled(false)
-	tok.ConfigureFocusRing(btn, false)
+	btn := button.Button(c, shortText, button.Options{
+		Style: button.Style{Size: button.Mini, Variant: button.Quiet, Disabled: disabled},
+		Icon:  icons.RotateCcw(),
+	}).Padding(0, 6).Gap(3.5).Radius(tok.Radius.Control).
+		Label(ariaLabel).Tooltip(tip).FontSize(tok.Typography.Caption - 0.5)
 	if !disabled {
 		btn.Cursor(ui.CursorPointer)
 	}
@@ -467,14 +466,5 @@ func renderInlineReset(c *ui.Context, tok *theme.Tokens, title, resetLabel strin
 	default:
 		bg = tok.Status.Info.Surface
 	}
-	btn.Background(bg)
-	if edge.A != 0 {
-		btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(r, edge, radius, 1)
-		})
-	}
-	btn.OnClick(onReset).Children(func() {
-		ui.Icon(c, icons.RotateCcw()).Size(11, 11).Shrink(0).TextColor(ink).AccessHidden(true)
-		ui.Text(c, shortText).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
-	})
+	btn.Background(bg).BorderColor(edge).TextColor(ink).OnClick(onReset)
 }

@@ -136,6 +136,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 		ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Disabled(childDisabled).Children(func() {
 			c.Key("title")
 			if o.OnActivate != nil {
+				// The row summary owns activation independently of its trailing actions.
 				name := ui.ButtonBase(c).Label(item.Title).Description(detail).Tooltip(tooltip).Height(rowHeight).
 					Width(titleWidth).MinWidth(0).Shrink(1).Radius(tok.Radius.Control).FontWeight(500).TextColor(tok.Text.Primary).
 					OnClick(o.OnActivate).OnShortcut(0, ui.KeyEnter, o.OnActivate)

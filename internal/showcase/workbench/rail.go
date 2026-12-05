@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
@@ -137,7 +138,6 @@ func (s *State) ensureQuotaPools(locale string) {
 }
 
 func (s *State) renderNavRail(c *ui.Context, locale string, bg ui.Color, reduced bool) {
-	tok := theme.TokensOf(c)
 	pools := slices.Clone(s.quotaPools)
 	s.quotaRefresh.apply(c, locale, pools)
 
@@ -200,7 +200,7 @@ func (s *State) renderNavRail(c *ui.Context, locale string, bg ui.Color, reduced
 
 			// Bottom utility anchor.
 			ui.Column(c).FillWidth().Shrink(0).Padding(theme.SpaceMicro, 0, theme.SpaceTight, 0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Width(24).Height(theme.BorderWidthBase).Background(tok.Border.Hairline).AccessHidden(true)
+				divider.Divider(c, divider.Options{Hairline: true, Length: 24, Decorative: true})
 				s.renderRailNavButton(c, railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings(), reduced, func() {
 					s.activeRailID = railIDSettings
 				})

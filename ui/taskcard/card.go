@@ -111,6 +111,7 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 		if state == nil {
 			trigger = ui.Row(c).Role(ui.RoleGroup)
 		} else {
+			// The heading is a full-width disclosure surface above the task body.
 			trigger = ui.ButtonBase(c).Expanded(open).Cursor(ui.CursorPointer)
 		}
 		trigger.FillWidth().MinWidth(0).MinHeight(40).Padding(10, 12).

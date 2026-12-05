@@ -164,6 +164,7 @@ func renderAnimatedClearButton(
 ) {
 	c.Key("animated-tags-clear")
 	clearDisabled := disabled || (o.OnClear == nil && !hasRemovableSelected)
+	// The clear zone spans the animated pill body and follows its current bounds.
 	btn := ui.ButtonBase(c).Bind(&st.clearHandle).
 		MinHeight(22).Padding(0, 8).Gap(4).AlignItems(ui.Center).
 		Radius(tok.Radius.Small).Label(clearLabel).

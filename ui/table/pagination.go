@@ -1,7 +1,6 @@
 package table
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"strconv"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -202,7 +202,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		c.Key("previous")
 		prevTarget := page - 1
 		prevBoundary := page <= 1
-		pageNavArrowButton(c, &tok, i18n.Text(c, "paginationPrevious", nil), prevIcon, !interactive || prevBoundary, o.Disabled || prevBoundary || onChange == nil, func() {
+		pageNavArrowButton(c, i18n.Text(c, "paginationPrevious", nil), prevIcon, !interactive || prevBoundary, o.Disabled || prevBoundary || onChange == nil, still, func() {
 			onChange(prevTarget)
 		})
 
@@ -249,7 +249,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 						slotX = min(max(slotX, -pageNavPitch*2), viewportW+pageNavPitch*2)
 					}
 					c.Key(pageNavItemKey{page: targetPage})
-					pageNavPageButton(c, &tok, targetPage, targetPage == page, slotX, alpha, interactive, o.Disabled, onChange)
+					pageNavPageButton(c, &tok, targetPage, targetPage == page, slotX, alpha, interactive, o.Disabled, still, onChange)
 				}
 			})
 		})
@@ -257,7 +257,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		c.Key("next")
 		nextTarget := min(page, pageCount-1) + 1
 		nextBoundary := page >= pageCount
-		pageNavArrowButton(c, &tok, i18n.Text(c, "paginationNext", nil), nextIcon, !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, func() {
+		pageNavArrowButton(c, i18n.Text(c, "paginationNext", nil), nextIcon, !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, still, func() {
 			onChange(nextTarget)
 		})
 	})
@@ -293,28 +293,16 @@ func pageNavMotionOffsets(c *ui.Context, pageCount, windowStart, maxStart int, m
 	return track.Spring("belt-x", beltTarget, pageNavBeltSpring), track.Spring("mark-x", markTarget, pageNavMarkSpring)
 }
 
-func pageNavArrowButton(c *ui.Context, tok *theme.Tokens, label string, icon *ui.SVG, disabled, dim bool, onClick func()) {
-	btn := ui.ButtonBase(c).
-		Size(pageNavSlotSize, pageNavSlotSize).Radius(theme.RadiusPill).
-		Center().Shrink(0).ZIndex(2).FocusRingOffset(-2).FocusRingColor(tok.Focus.Ring).
-		Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
-	color := tok.Text.Muted
+func pageNavArrowButton(c *ui.Context, label string, icon *ui.SVG, disabled, dim, reduced bool, onClick func()) {
+	btn := button.IconButton(c, label, icon, button.Style{
+		Size: button.Small, Variant: button.Quiet, Pill: true, Disabled: disabled, ReduceMotion: reduced,
+	}).Size(pageNavSlotSize, pageNavSlotSize).ZIndex(2).FocusRingOffset(-2)
 	if dim {
 		btn.Opacity(.6)
 	}
 	if !btn.IsDisabled() {
 		btn.Cursor(ui.CursorPointer).OnClick(onClick)
-		if btn.Pressed() {
-			color = tok.Text.Primary
-			btn.Background(tok.Surface.Pressed)
-		} else if btn.Hovered() {
-			color = tok.Text.Primary
-			btn.Background(tok.Surface.Hover)
-		}
 	}
-	btn.Children(func() {
-		ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).TextColor(color).AccessHidden(true)
-	})
 }
 
 func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled bool) {
@@ -329,13 +317,16 @@ func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled
 	}
 }
 
-func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, slotX, alpha float32, interactive, groupDisabled bool, onChange func(int)) {
-	btn := ui.ButtonBase(c).
-		Absolute().Start(slotX+pageNavClipPadX).Top(pageNavClipPadY).
-		Size(pageNavSlotSize, pageNavSlotSize).Radius(theme.RadiusPill).
-		Center().Shrink(0).FocusRingOffset(-2).FocusRingColor(tok.Focus.Ring).
+func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, slotX, alpha float32, interactive, groupDisabled, reduced bool, onChange func(int)) {
+	btn := button.Button(c, strconv.Itoa(page), button.Options{
+		Style: button.Style{
+			Size: button.Small, Variant: button.Quiet, Pill: true,
+			Selected: active, Disabled: !interactive, ReduceMotion: reduced,
+		},
+	}).Absolute().Start(slotX+pageNavClipPadX).Top(pageNavClipPadY).
+		Size(pageNavSlotSize, pageNavSlotSize).Padding(0).Center().FocusRingOffset(-2).
 		Label(i18n.Text(c, "paginationPage", map[string]any{"page": page})).
-		Disabled(!interactive).DimDisabled(false)
+		FontSize(pageNavFontSize(page, tok.Typography)).FontFeatures("tnum").FontWeight(400)
 	if alpha <= 0 {
 		// Opacity alone leaves native input active. Keep the host's current
 		// page readable to assistive technology even while its numeral enters.
@@ -351,29 +342,16 @@ func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, 
 	if alpha < 0.999 {
 		btn.Opacity(alpha)
 	}
-	color := tok.Text.Muted
-	weight := 400
 	if active {
-		btn.Current(ui.CurrentPage)
-		color = tok.Text.Primary
-		weight = 600
+		// The sliding mark paints the selected face beneath the numeral.
+		btn.Current(ui.CurrentPage).Background(ui.Transparent).BorderColor(ui.Transparent).
+			TextColor(tok.Text.Primary).FontWeight(600)
 	} else if !btn.IsDisabled() {
-		btn.Cursor(ui.CursorPointer).OnClick(func() {
-			onChange(page)
-		})
-		if btn.Pressed() {
-			color = tok.Text.Primary
-			btn.Background(tok.Surface.Pressed)
-		} else if btn.Hovered() {
-			color = tok.Text.Primary
-			btn.Background(tok.Surface.Hover)
+		btn.Cursor(ui.CursorPointer).OnClick(func() { onChange(page) })
+		if !btn.Hovered() && !btn.Pressed() {
+			btn.TextColor(tok.Text.Muted)
 		}
 	}
-	btn.Children(func() {
-		ui.Text(c, strconv.Itoa(page)).
-			SingleLine().FontSize(pageNavFontSize(page, tok.Typography)).FontWeight(weight).
-			FontFeatures("tnum").TextColor(color).AccessHidden(true)
-	})
 }
 
 func pageNavTransitItem(c *ui.Context, tok *theme.Tokens, page int, slotX, alpha float32, groupDisabled bool) {

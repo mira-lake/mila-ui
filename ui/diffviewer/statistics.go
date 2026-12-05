@@ -195,8 +195,9 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	var root ui.Element
 	interactive := o.Variant == StatsBar || o.Variant == StatsCompact
 	if interactive {
-		root = button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small}).
-			Height(24).Padding(0, 4).MinWidth(0).Gap(4).AlignItems(ui.Center).AlignSelf(ui.Start)
+		// One disclosure target wraps both independently colored statistics and the distribution bar.
+		root = button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Compact}).
+			Padding(0, 4).MinWidth(0).Gap(4).AlignItems(ui.Center).AlignSelf(ui.Start)
 	} else {
 		root = ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center)
 	}

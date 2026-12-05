@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -327,10 +328,19 @@ func renderPinToggle(c *ui.Context, tok *theme.Tokens, handle *ui.Handle, wantsP
 		tip = i18nui.Text(c, "settingsPin", nil)
 	}
 
-	btn := ui.ButtonBase(c).Bind(handle).MinHeight(22).Padding(0, 7).Gap(4).Radius(tok.Radius.Control).
-		Shrink(0).AlignItems(ui.Center).
-		Label(tip).Tooltip(tip).Selected(pinned).Cursor(ui.CursorPointer)
-	tok.ConfigureFocusRing(btn, false)
+	icon := icons.PinOff()
+	if pinned {
+		icon = icons.Pin()
+	}
+	btn := button.Button(c, shortLabel, button.Options{
+		Style: button.Style{Size: button.Mini, Variant: button.Quiet, Selected: pinned},
+		Icon:  icon,
+	}).Bind(handle).Height(22).Padding(0, 7).Gap(4).Radius(tok.Radius.Control).
+		FontSize(tok.Typography.Caption - 0.5).Label(tip).Tooltip(tip)
+	if btn.IsDisabled() {
+		return
+	}
+	btn.Cursor(ui.CursorPointer)
 	bg, edge, ink := ui.Transparent, tok.Border.Control, tok.Text.Secondary
 	if pinned {
 		bg, edge, ink = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
@@ -349,13 +359,5 @@ func renderPinToggle(c *ui.Context, tok *theme.Tokens, handle *ui.Handle, wantsP
 			bg = tok.Action.Secondary
 		}
 	}
-	btn.Background(bg).Border(theme.BorderWidthBase, edge)
-	icon := icons.Pin()
-	if !pinned {
-		icon = icons.PinOff()
-	}
-	btn.OnClick(onToggle).Children(func() {
-		ui.Icon(c, icon).Size(12, 12).Shrink(0).TextColor(ink).AccessHidden(true)
-		ui.Text(c, shortLabel).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).TextColor(ink).SingleLine().AccessHidden(true)
-	})
+	btn.Background(bg).BorderColor(edge).TextColor(ink).OnClick(onToggle)
 }

@@ -217,7 +217,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 						continue
 					}
 					if shown {
-						menuSeparator(c, &tok)
+						menuSeparator(c)
 					}
 					shown = true
 					for _, a := range list {

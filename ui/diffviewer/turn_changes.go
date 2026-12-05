@@ -426,6 +426,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 		disabled := root.IsDisabled()
 		var header ui.Element
 		if disclosable {
+			// The section header discloses the whole group of file rows.
 			header = ui.ButtonBase(c.Key("header")).Bind(headerHandle).Expanded(expanded).Cursor(ui.CursorPointer)
 			tok.ConfigureFocusRing(header, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 			header.OnClick(func() {

@@ -529,6 +529,7 @@ func railFadeMask(tok theme.Tokens, hasAbove, hasBelow bool) (ui.LinearGradient,
 func renderRailNudge(c *ui.Context, tok theme.Tokens, up bool, railWidth float32, label string, onClick func()) {
 	const btnW float32 = 26
 	start := max(float32(0), (railWidth-btnW)/2)
+	// The rail capsule scrolls the pool strip and owns its absolute hit target.
 	btn := ui.ButtonBase(c).Absolute().Start(start).Size(btnW, 14).Radius(theme.RadiusPill).
 		Background(tok.Surface.Overlay).Border(theme.BorderWidthBase, tok.Border.Base).
 		AlignItems(ui.Center).Justify(ui.Center).

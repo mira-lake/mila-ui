@@ -100,7 +100,7 @@ type Group struct {
 // and reorders; empty or duplicate IDs degrade safely without panicking.
 //
 // Set Refreshing while the host is fetching fresh quota telemetry for this
-// pool; DetailCard displays a smooth spin and subtle top sweep while true and
+// pool; DetailCard displays a spinner and subtle top sweep while true and
 // stops animating immediately once cleared.
 type Pool struct {
 	ID               string

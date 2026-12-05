@@ -342,10 +342,14 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				if tip == "" {
 					tip = a.Label
 				}
-				act := ui.ButtonBase(c.Key("trailing-action")).Absolute().Top(-3).Start(-3).Size(22, 22).ZIndex(1).Center().
-					Cursor(ui.CursorPointer).Radius(tok.Radius.Control).
-					Label(a.Label).Description(a.Description).Tooltip(tip).OnClick(a.OnClick)
-				tok.ConfigureFocusRing(act, false).FocusRingOffset(-1)
+				// Keep the glyph legible inside the 22-DIP target over the status slot.
+				act := button.IconButton(c.Key("trailing-action"), tip, a.Icon, button.Style{
+					Variant: button.Quiet, Size: button.Small, ReduceMotion: reduceMotion,
+				}).Absolute().Top(-3).Start(-3).Size(22, 22).ZIndex(1).
+					Cursor(ui.CursorPointer).Label(a.Label).FocusRingOffset(-1).OnClick(a.OnClick)
+				if a.Description != "" {
+					act.Description(a.Description)
+				}
 
 				actActive := !act.IsDisabled() && (act.Hovered() || act.Focused() || act.Pressed())
 				rowHovered := !box.IsDisabled() && (head.Hovered() || box.Hovered())
@@ -362,22 +366,15 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 					reveal = stateOwner.AnimateTo("trailing-reveal", target, toolCallHoverMotion)
 				}
 
-				ink := tok.Text.Secondary
-				if !act.IsDisabled() && (act.Hovered() || act.Pressed()) {
-					if black {
-						act.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Control)
-						ink = tok.Text.Primary
-					} else {
-						tok.ApplyInteractive(act, false, act.Hovered(), act.Pressed()).BorderWidth(0)
-						ink = tok.Action.OnGhost
+				if !act.IsDisabled() {
+					switch {
+					case act.FocusVisible():
+						act.TextColor(tok.Text.Primary)
+					case !act.Hovered() && !act.Pressed():
+						act.TextColor(tok.Text.Secondary)
 					}
-				} else if !act.IsDisabled() && act.FocusVisible() {
-					ink = tok.Text.Primary
 				}
-				iconScale := .85 + .15*reveal
-				act.Opacity(reveal).Children(func() {
-					ui.Icon(c, a.Icon).Size(14, 14).TextColor(ink).Scale(iconScale, iconScale).AccessHidden(true)
-				})
+				act.Opacity(reveal)
 			}
 
 			markLayer := ui.Box(c.Key("status-mark-layer")).Absolute().Top(0).Start(0).Size(16, 16).Center().
@@ -454,6 +451,7 @@ func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summa
 	if summaryLabel == "" {
 		summaryLabel = summary
 	}
+	// The summary target is a disclosure surface with selectable text layered beside it.
 	btn := ui.ButtonBase(c.Key("summary-target")).MinWidth(0).Shrink(1).MinHeight(20).Padding(0).
 		AlignItems(ui.Center).Radius(tok.Radius.Small).Cursor(ui.CursorPointer).
 		Label(summaryLabel).Tooltip(summaryLabel).OnClick(o.OnOpenSummary)

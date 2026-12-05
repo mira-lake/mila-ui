@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/helptipcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -199,9 +201,10 @@ func renderCardBody(
 }
 
 func renderHairlineDivider(c *ui.Context, tok theme.Tokens, highContrast bool, key any) {
-	c.Key(key)
-	ui.Box(c).FillWidth().Height(1).Shrink(0).
-		Background(dividerColor(tok, highContrast)).AccessHidden(true)
+	rule := divider.Divider(c.Key(key), divider.Options{Hairline: true, Decorative: true})
+	if tok.Mode == theme.AppearanceBlack || highContrast {
+		rule.Background(tok.Border.Base)
+	}
 }
 
 func renderMarkdownBlocks(c *ui.Context, tok theme.Tokens, highContrast bool, raw string, key any) {
@@ -416,28 +419,13 @@ func renderFooterAction(
 		return
 	}
 
-	c.Key("helptip-footer")
-	btn := ui.ButtonBase(c).FillWidth().Height(26).Shrink(0).Padding(0, 6).Radius(tok.Radius.Small).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).
-		Label(act.Label).Disabled(disabled).DimDisabled(false)
-	ink := tok.Selection.Mark
-	switch {
-	case btn.IsDisabled():
-		ink = tok.Disabled.Text
-		btn.Cursor(ui.CursorDefault)
-	case btn.Pressed():
-		btn.Background(neutralFace(tok, tok.Surface.Pressed)).Cursor(ui.CursorPointer)
-	case btn.Hovered():
-		btn.Background(neutralFace(tok, tok.Surface.Hover)).Cursor(ui.CursorPointer)
-	default:
-		btn.Cursor(ui.CursorPointer)
+	btn := button.Button(c.Key("helptip-footer"), act.Label, button.Options{
+		Style:   button.Style{Size: button.Compact, Variant: button.Quiet, Disabled: disabled},
+		EndIcon: icons.ChevronRight(),
+	}).FillWidth().MinWidth(0).Height(26).Justify(ui.SpaceBetween).LineHeight(theme.LineHeightCaption)
+	if !btn.IsDisabled() {
+		btn.TextColor(tok.Selection.Mark).Cursor(ui.CursorPointer)
 	}
-	oledControl(tok, btn, false, false, tok.Radius.Small)
-	btn.Children(func() {
-		ui.Text(c, act.Label).FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).FontWeight(500).
-			TextColor(ink).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
-		ui.Icon(c, icons.ChevronRight()).Size(13, 13).TextColor(ink).Shrink(0).AccessHidden(true)
-	})
 	btn.OnClick(func() {
 		if btn.IsDisabled() || (available != nil && !available()) {
 			return

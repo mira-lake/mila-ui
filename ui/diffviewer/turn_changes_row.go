@@ -284,6 +284,7 @@ func renderTurnChangesRow(
 		bar.Children(func() {
 			var trigger ui.Element
 			if canExpand || fallbackAction != nil {
+				// The row trigger spans the file summary while its actions stay separate.
 				trigger = ui.ButtonBase(c.Key("trigger")).Bind(rowTriggerHandle).Cursor(ui.CursorPointer)
 				if canExpand {
 					trigger.Expanded(rowOpen)
@@ -461,10 +462,12 @@ func renderTurnChangesRow(
 }
 
 func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, icon *ui.SVG, tok theme.Tokens, rowHovered, reduced bool, onClick func()) bool {
-	b := ui.ButtonBase(c).Size(turnChangesRowActionSize, turnChangesRowActionSize).MinHeight(turnChangesRowActionSize).
-		Shrink(0).Padding(0).Center().Radius(tok.Radius.Control).Cursor(ui.CursorPointer).
-		Label(accessLabel).Description(detail).Tooltip(tooltip)
-	tok.ConfigureFocusRing(b, false).FocusRingOffset(-1)
+	b := button.IconButton(c, tooltip, icon, button.Style{
+		Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
+	}).Cursor(ui.CursorPointer).Label(accessLabel).FocusRingOffset(-1)
+	if detail != "" {
+		b.Description(detail)
+	}
 	if reduced {
 		b.Transition(ui.ElementTransition{Colors: true, Duration: -1})
 	} else {
@@ -494,9 +497,9 @@ func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, ico
 	case b.FocusVisible():
 		ink = tok.Text.Primary
 	}
-	b.Children(func() {
-		ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).TextColor(ink).AccessHidden(true)
-	})
+	if active {
+		b.TextColor(ink)
+	}
 	b.OnClick(onClick)
 	return hovered || pressed
 }

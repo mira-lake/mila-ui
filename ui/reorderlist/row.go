@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -225,6 +226,7 @@ func (b *rowBuilder) buildGrip(c *ui.Context, i int, item Item, ordPos int, rowR
 	}
 
 	c.Key("grip")
+	// The grip is a drag surface with its own keyboard reorder actions.
 	grip := ui.ButtonBase(c).
 		Size(b.gripSize, b.gripSize).
 		Shrink(0).
@@ -439,27 +441,21 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 				if hdr.collapsed {
 					toggleLabel = i18n.Text(c, "reorderListGroupExpand", map[string]any{"title": hdr.title})
 				}
-				c.Key("collapse")
-				btn := ui.ButtonBase(c).Size(20, 20).Shrink(0).Radius(tok.Radius.Control).
-					AlignItems(ui.Center).Justify(ui.Center).
-					Label(toggleLabel).Expanded(!hdr.collapsed).
-					Cursor(ui.CursorPointer).TextColor(supporting)
-				if btn.Hovered() || btn.FocusVisible() {
-					btn.Background(tok.Action.GhostHover).TextColor(tok.Text.Primary)
+				glyph := icons.ChevronDown()
+				if hdr.collapsed {
+					glyph = icons.ChevronRight()
+					if c.Direction() == ui.RightToLeft {
+						glyph = icons.ChevronLeft()
+					}
 				}
-				tok.ConfigureFocusRing(btn, false).OnClick(func() {
+				btn := button.IconButton(c.Key("collapse"), toggleLabel, glyph, button.Style{
+					Size: button.Mini, Variant: button.Quiet, ReduceMotion: b.reduced,
+				}).Expanded(!hdr.collapsed).Cursor(ui.CursorPointer).OnClick(func() {
 					onToggleCollapse(gid, nextCollapsed)
 				})
-				btn.Children(func() {
-					glyph := icons.ChevronDown()
-					if hdr.collapsed {
-						glyph = icons.ChevronRight()
-						if c.Direction() == ui.RightToLeft {
-							glyph = icons.ChevronLeft()
-						}
-					}
-					ui.Icon(c, glyph).Size(12, 12).AccessHidden(true)
-				})
+				if !btn.IsDisabled() && !btn.Hovered() && !btn.Pressed() && !btn.FocusVisible() {
+					btn.TextColor(supporting)
+				}
 			}
 
 			if hdr.icon != nil {

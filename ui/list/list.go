@@ -3,6 +3,8 @@ package list
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -161,38 +163,32 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				description = ""
 			}
 			if o.Bordered && !o.Flush && count > 0 {
-				ui.Box(c.Key("expansion-sep")).FillWidth().Height(1).Margin(3, 4, 2, 4).Background(tok.Border.Hairline).AccessHidden(true)
+				ui.Column(c.Key("expansion-sep")).Margin(3, 4, 2, 4).Shrink(0).Children(func() {
+					divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
+				})
 			}
-			c.Key("expansion")
-			control := ui.ButtonBase(c).Label(label).Description(description).Height(26).AlignSelf(ui.Start).MinWidth(0).MaxWidthPercent(100).Shrink(0).
-				Padding(0).PaddingStart(6).PaddingEnd(8).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(tok.Radius.Control).FocusRingOffset(0).
-				TextColor(tok.Text.Muted).Expanded(o.Expanded).Disabled(o.OnExpandedChange == nil).OnClick(func() {
-				if o.OnExpandedChange != nil {
-					o.OnExpandedChange(!o.Expanded)
-				}
-			})
+			glyph := icons.ChevronDown()
+			if o.Expanded {
+				glyph = icons.ChevronUp()
+			}
+			control := button.Button(c.Key("expansion"), label, button.Options{
+				Style: button.Style{Size: button.Compact, Variant: button.Quiet, Disabled: o.OnExpandedChange == nil},
+				Icon:  glyph,
+			}).Description(description).Height(26).AlignSelf(ui.Start).MinWidth(0).MaxWidthPercent(100).
+				Padding(0).PaddingStart(7).PaddingEnd(8).Gap(7).Justify(ui.Start).
+				FocusRingOffset(0).Expanded(o.Expanded).FontFeatures("tnum")
+			if o.OnExpandedChange != nil {
+				control.OnClick(func() { o.OnExpandedChange(!o.Expanded) })
+			}
 			if !o.Bordered || o.Flush {
 				control.Margin(2, 0, 0, 0)
 			}
 			if o.Flush {
-				control.Padding(0).PaddingStart(0).PaddingEnd(6)
+				control.PaddingStart(1).PaddingEnd(6)
 			}
-			tok.ConfigureFocusRing(control, false).FocusRingOffset(0)
-			if !control.IsDisabled() {
-				hovered, pressed := control.Hovered(), control.Pressed()
-				tok.ApplyInteractive(control, false, hovered, pressed).Border(0, ui.Transparent).Radius(tok.Radius.Control)
-				if hovered || pressed || control.FocusVisible() {
-					control.TextColor(tok.Text.Primary)
-				}
+			if !control.IsDisabled() && !control.Hovered() && !control.Pressed() && !control.FocusVisible() {
+				control.TextColor(tok.Text.Muted)
 			}
-			control.Children(func() {
-				glyph := icons.ChevronDown()
-				if o.Expanded {
-					glyph = icons.ChevronUp()
-				}
-				ui.Box(c).Size(leadingWidth, 26).Shrink(0).Center().AccessHidden(true).Children(func() { ui.Icon(c, glyph).Size(12, 12).AccessHidden(true) })
-				ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
-			})
 		}
 	})
 	return root

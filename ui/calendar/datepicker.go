@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -272,7 +273,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			})
 			if o.Confirm {
 				ui.Column(c.Key("footer")).FillWidth().Shrink(0).Gap(theme.SpaceTight).Children(func() {
-					ui.Box(c).FillWidth().Height(1).Shrink(0).Background(tok.Border.Hairline)
+					divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 					summary := ""
 					if o.Mode == CalendarRange && !s.draft.Start.IsZero() {
 						summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + calendarText(c, "End")

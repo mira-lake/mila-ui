@@ -7,12 +7,12 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func chartReadoutDivider(c *ui.Context) {
-	t := theme.TokensOf(c)
-	ui.Box(c).FillWidth().Height(1).Background(t.Border.Hairline)
+	divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 }
 
 const (
