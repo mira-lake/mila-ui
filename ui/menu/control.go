@@ -4,13 +4,13 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -97,62 +97,81 @@ func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, labe
 	})
 }
 
-func renderMenuInlineCheckbox(c *ui.Context, tok theme.Tokens, checked, disabled bool) {
-	box := ui.Box(c).Size(16, 16).Shrink(0).Radius(tok.Radius.Small).Center().AccessHidden(true)
-	switch {
-	case disabled:
-		box.Background(tok.Disabled.Surface).Border(theme.BorderWidthBase, tok.Disabled.Border)
-		if checked {
-			box.Children(func() {
-				ui.Icon(c, icons.Check()).Size(11, 11).TextColor(tok.Disabled.Icon)
-			})
-		}
-	case checked:
-		bg, ink := tok.Action.Primary, tok.Action.OnPrimary
-		if tok.Mode == theme.AppearanceBlack {
-			bg, ink = tok.Text.Primary, tok.Surface.Canvas
-		}
-		box.Background(bg)
-		box.Children(func() {
-			ui.Icon(c, icons.Check()).Size(11, 11).TextColor(ink)
-		})
-	default:
-		box.Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Control)
+func renderMenuInlineCheckbox(c *ui.Context, item ui.Element, tok theme.Tokens, checked, disabled bool) {
+	state := ui.CheckOff
+	if checked {
+		state = ui.CheckOn
 	}
+	checkedFill, markInk := tok.Action.Primary, tok.Action.OnPrimary
+	if tok.Mode == theme.AppearanceBlack {
+		checkedFill, markInk = tok.Text.Primary, tok.Surface.Canvas
+	}
+	uncheckedFill, uncheckedBorder, hoverBorder := tok.Surface.Inset, tok.Border.Control, tok.Border.Strong
+	checkedBorder := ui.Transparent
+	if disabled {
+		uncheckedFill, checkedFill = tok.Disabled.Surface, tok.Disabled.Surface
+		uncheckedBorder, hoverBorder, checkedBorder = tok.Disabled.Border, tok.Disabled.Border, tok.Disabled.Border
+		markInk = tok.Disabled.Icon
+	}
+	var pressGlow, uncheckedPressGlow ui.Color
+	if !disabled && tok.Mode != theme.AppearanceBlack {
+		pressGlow = checkedFill
+		uncheckedPressGlow = tok.Border.Strong
+	}
+	choiceface.CheckboxBox(c, item, choiceface.CheckboxBoxOptions{
+		Size:               16,
+		Radius:             tok.Radius.Small,
+		State:              state,
+		Pressed:            item.Pressed(),
+		Hovered:            item.Hovered() || item.Highlighted(),
+		Disabled:           disabled,
+		UncheckedFill:      uncheckedFill,
+		UncheckedBorder:    uncheckedBorder,
+		HoverBorder:        hoverBorder,
+		CheckedFill:        checkedFill,
+		CheckedBorder:      checkedBorder,
+		MarkInk:            markInk,
+		PressGlow:          pressGlow,
+		UncheckedPressGlow: uncheckedPressGlow,
+	})
 }
 
 func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, host ui.Color, on, disabled bool) {
-	target := float32(0)
-	if on {
-		target = 1
-	}
-	pos := target
-	if motion.Reduced(c, false) {
-		item.Jump("menu-switch-thumb", target)
-	} else {
-		pos = item.AnimateTo("menu-switch-thumb", target, ui.Animation{Duration: theme.DurationFast})
-	}
-	trackColor, thumbColor := menuSwitchColors(tok, host, pos)
-	edge := tok.Border.Control
-	if on {
-		edge = ui.Transparent
-	}
-	if disabled {
-		trackColor, thumbColor, edge = tok.Disabled.Surface, tok.Disabled.Icon, tok.Disabled.Border
-	}
-	radius := menuSwitchTrackH / 2
-	track := ui.Box(c).Size(menuSwitchTrackW, menuSwitchTrackH).Shrink(0).
-		Radius(radius).Background(trackColor).AccessHidden(true)
-	if edge.A != 0 {
-		track.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, edge, radius, theme.BorderWidthBase)
-		})
-	}
-	travel := menuSwitchTrackW - menuSwitchThumb - 4
-	track.Children(func() {
-		ui.Box(c).Absolute().Start(2+pos*travel).Top(2).
-			Size(menuSwitchThumb, menuSwitchThumb).Radius(theme.RadiusPill).
-			Background(thumbColor)
+	choiceface.SwitchTrack(c, item, choiceface.SwitchTrackOptions{
+		Width:     menuSwitchTrackW,
+		Height:    menuSwitchTrackH,
+		ThumbSize: menuSwitchThumb,
+		On:        on,
+		Pressed:   item.Pressed(),
+		Disabled:  disabled,
+		Colors: func(pos float32) choiceface.SwitchColors {
+			if disabled {
+				return choiceface.SwitchColors{
+					Track: tok.Disabled.Surface,
+					Thumb: tok.Disabled.Icon,
+					Edge:  tok.Disabled.Border,
+				}
+			}
+			trackColor, thumbColor := menuSwitchColors(tok, host, pos)
+			edge := tok.Border.Control.Alpha(1 - pos)
+			var glow, thumbRim ui.Color
+			var thumbShadow theme.ShadowSpec
+			if tok.Mode == theme.AppearanceBlack {
+				thumbRim = tok.Text.Primary
+			} else {
+				thumbRim = tok.Border.Control
+				thumbShadow = tok.Shadow.Subtle
+				glow = tok.Border.Strong.Mix(tok.Action.Primary, pos)
+			}
+			return choiceface.SwitchColors{
+				Track:       trackColor,
+				Thumb:       thumbColor,
+				Edge:        edge,
+				ThumbRim:    thumbRim,
+				ThumbShadow: thumbShadow,
+				PressGlow:   glow,
+			}
+		},
 	})
 }
 

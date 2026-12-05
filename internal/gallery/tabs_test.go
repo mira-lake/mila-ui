@@ -377,6 +377,8 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 		t.Fatalf("CustomAccent did not paint brand accent color on live Tabs-08 selected string: dark=%v brand=%v bounds=%+v sample=%v",
 			s.Dark, brand, ov.Bounds, img.RGBAAt(int(ov.Bounds.X+ov.Bounds.W/2), restY))
 	}
+	// Let the control checkboxes settle before checking that hovering a tab schedules zero frames.
+	tt.Advance(time.Second)
 	planTab, _ := tt.AccessByRole(ui.RoleTab, "计划")
 	tt.Move(planTab.Bounds.X+planTab.Bounds.W/2, planTab.Bounds.Y+planTab.Bounds.H*0.4)
 	_ = tt.Image()

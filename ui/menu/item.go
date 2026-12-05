@@ -132,7 +132,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().TextColor(iconColor).AccessHidden(true).Children(func() {
 				switch {
 				case e.Checked != nil && e.Control == MenuControlCheckbox:
-					renderMenuInlineCheckbox(c, *tok, *e.Checked, disabled)
+					renderMenuInlineCheckbox(c, item, *tok, *e.Checked, disabled)
 				case e.Checked != nil && e.Control == MenuControlDefault && *e.Checked:
 					menuGlyph(c, icons.Check(), theme.IconDefault, checkInk, highlighted)
 				case e.Checked != nil && e.Control == MenuControlDefault && e.Avatar == nil && e.Icon == nil:

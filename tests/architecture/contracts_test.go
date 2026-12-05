@@ -56,7 +56,7 @@ func mirrorImportProblems(f *ast.File, component string) []string {
 // pickers own surfaces (L2), and meter owns ContextWindow composition (L3).
 var responsibilityLayer = map[string]int{
 	"ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
-	"internal/uishared/choiceinput": 0, "internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/filedrag": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
+	"internal/uishared/choiceface": 0, "internal/uishared/choiceinput": 0, "internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/filedrag": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/handlepool": 0, "internal/uishared/mount": 0, "internal/uishared/overlay": 0,
 	"internal/uishared/draggeom": 0, "internal/uishared/paintutil": 0,
 	"internal/uishared/spinnerpaint": 0, "internal/uishared/tablecolumns": 0, "internal/uishared/terrainnative": 0,
@@ -98,6 +98,7 @@ var responsibilityLayer = map[string]int{
 var peerComposition = map[string]map[string]bool{
 	"ui/composer":                     {"ui/recorder": true, "ui/dropzone": true, "ui/imageviewer": true, "ui/meter": true},
 	"ui/quotapool":                    {"ui/meter": true},
+	"internal/uishared/choiceface":    {"internal/uishared/paintutil": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/overlay":       {"internal/uishared/handlepool": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/paintutil":     {"internal/uishared/handlepool": true, "ui/theme": true},
 	"internal/uishared/spinnerpaint":  {"internal/uishared/paintutil": true},

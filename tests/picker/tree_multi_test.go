@@ -478,13 +478,13 @@ func TestTreeMultiWrappedTagHeightConvergesAndSupportsRTL(t *testing.T) {
 		})
 	}
 	ids := []string{"a"}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func(c *ui.Context) {
 		ui.Column(c).Width(220).Children(func() {
 			picker.TreeMultiSelect(c, &ids, &state, nodes, picker.TreeMultiSelectOptions{
 				TreeSelectOptions: picker.TreeSelectOptions{Label: "Choices"},
 			})
 		})
-	}, 320, 420)
+	}, 320, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 

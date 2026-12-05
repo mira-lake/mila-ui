@@ -2,7 +2,6 @@ package menu_test
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"testing"
 	"time"
@@ -41,17 +40,19 @@ func TestMenuThumbContrastDuringTravel(t *testing.T) {
 					check := func(pos float32) {
 						t.Helper()
 						img := tt.Image()
-						x := r.X + 2 + thumbDiameter/2 + pos*(r.W-thumbDiameter-4)
-						trackX := r.X + r.W - 5
-						if pos >= .5 {
-							trackX = r.X + 4
+						colorPos := max(float32(0), min(float32(1), pos))
+						visualPos := max(float32(-0.14), min(float32(1.14), pos))
+						x := r.X + 2 + thumbDiameter/2 + visualPos*(r.W-thumbDiameter-4)
+						trackX := r.X + r.W - 3
+						if colorPos >= .5 {
+							trackX = r.X + 2
 						}
 						under, thumb := img.RGBAAt(int(trackX), y), img.RGBAAt(int(x), y)
 						offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
 						if tok.Mode == theme.AppearanceBlack {
 							offTrack, onTrack = tok.Surface.Canvas, tok.Text.Primary
 						}
-						want := theme.Composite(offTrack.Mix(onTrack, pos), tok.Surface.Canvas)
+						want := theme.Composite(offTrack.Mix(onTrack, colorPos), tok.Surface.Canvas)
 						delta := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 						if delta(under.R, want.R)+delta(under.G, want.G)+delta(under.B, want.B) > 5 {
 							t.Errorf("travel %.2f: sampled track %v, want %v", pos, under, want)
@@ -64,15 +65,36 @@ func TestMenuThumbContrastDuringTravel(t *testing.T) {
 					check(0)
 					on = true
 					tt.Frame()
-					duration := theme.DurationFast
+					spring := ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.44, Precision: 0.003}
 					var elapsed time.Duration
-					for _, pos := range []float32{.1, .2, .25, .3, .4, .5, .55, .6, .7, .75, .8, .9, 1} {
-						// Invert the ease-out curve to sample a specific spatial position.
-						at := time.Duration(float64(duration) * (1 - math.Cbrt(1-float64(pos))))
+					var seenBelowMid, seenAboveMid bool
+					for _, at := range []time.Duration{
+						20 * time.Millisecond,
+						40 * time.Millisecond,
+						60 * time.Millisecond,
+						75 * time.Millisecond,
+						85 * time.Millisecond,
+						95 * time.Millisecond,
+						110 * time.Millisecond,
+						140 * time.Millisecond,
+						180 * time.Millisecond,
+						260 * time.Millisecond,
+						450 * time.Millisecond,
+					} {
 						tt.Advance(at - elapsed)
 						tt.Frame()
+						pos := float32(spring.Progress(at))
+						if pos >= 0.35 && pos < 0.5 {
+							seenBelowMid = true
+						}
+						if pos >= 0.5 && pos <= 0.65 {
+							seenAboveMid = true
+						}
 						check(pos)
 						elapsed = at
+					}
+					if !seenBelowMid || !seenAboveMid {
+						t.Fatalf("midpoint coverage incomplete: below=%v above=%v", seenBelowMid, seenAboveMid)
 					}
 				})
 			}

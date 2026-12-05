@@ -2,11 +2,15 @@ package checkbox
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type iconDisabledKey struct{}
 
 // Options supplies caller-localized text and an optional selection color.
 // A transparent Color uses the window accent. Custom colors become opaque;
@@ -145,7 +149,23 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 			case e.Hovered():
 				e.Background(tok.Action.GhostHover)
 			}
-			ui.Icon(c, glyph).Size(theme.IconLarge, theme.IconLarge).TextColor(ink).AccessHidden(true)
+			icon := ui.Icon(c, glyph).Size(theme.IconLarge, theme.IconLarge).TextColor(ink).AccessHidden(true)
+			reduced := motion.Reduced(c, false)
+			lateDisabled := ui.Local(e, iconDisabledKey{}, func() bool { return false })
+			if disabled {
+				*lateDisabled = false
+			}
+			effectiveDisabled := disabled || *lateDisabled
+			snap := reduced || effectiveDisabled || c.WindowHidden() || !c.WindowActive() || !e.InView()
+			swell, moving := choiceface.PressSwell(c, e, e.Pressed() && !effectiveDisabled, snap, uint8(state))
+			if (moving || *lateDisabled) && !disabled {
+				watch := paintutil.BindDisabledWatch(c, icon)
+				icon.DrawOver(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, lateDisabled) })
+			}
+			if swell != 0 {
+				scale := max(float32(0.92), min(float32(1.22), 1+0.16*swell))
+				icon.Scale(scale, scale)
+			}
 			return
 		}
 		checkboxSquare(c, e, tok, state, o)
@@ -166,38 +186,52 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 
 func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.CheckState, o Options) {
 	disabled := e.IsDisabled()
-	checked := state == ui.CheckOn || state == ui.CheckMixed
-	fill, border, ink := tok.Surface.Inset, tok.Border.Control, tok.Action.OnPrimary
-	if checked {
-		fill = tok.Action.Primary
-		if o.Color.A != 0 {
-			fill, ink = opaqueCheckColors(o.Color)
-		} else if tok.Mode == theme.AppearanceBlack {
-			fill, ink = tok.Text.Primary, tok.Surface.Canvas
-		} else if fill.A != 255 {
-			fill, ink = opaqueCheckColors(fill)
-		}
-	} else if e.Hovered() {
-		border = tok.Border.Strong
+	checkedFill, markInk := tok.Action.Primary, tok.Action.OnPrimary
+	if o.Color.A != 0 {
+		checkedFill, markInk = opaqueCheckColors(o.Color)
+	} else if tok.Mode == theme.AppearanceBlack {
+		checkedFill, markInk = tok.Text.Primary, tok.Surface.Canvas
+	} else if checkedFill.A != 255 {
+		checkedFill, markInk = opaqueCheckColors(checkedFill)
 	}
+
+	uncheckedFill, uncheckedBorder, hoverBorder := tok.Surface.Inset, tok.Border.Control, tok.Border.Strong
+	checkedBorder := ui.Transparent
 	if o.Invalid {
-		border = tok.Status.Danger.Mark
+		uncheckedBorder, hoverBorder, checkedBorder = tok.Status.Danger.Mark, tok.Status.Danger.Mark, tok.Status.Danger.Mark
 	}
 	if disabled {
-		fill, border, ink = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
+		uncheckedFill, checkedFill = tok.Disabled.Surface, tok.Disabled.Surface
+		uncheckedBorder, hoverBorder, checkedBorder = tok.Disabled.Border, tok.Disabled.Border, tok.Disabled.Border
+		markInk = tok.Disabled.Icon
 	}
-	mark := ui.Box(c).Size(18, 18).Shrink(0).Margin(9, 0).Radius(tok.Radius.Small).Center().
-		Background(fill).AccessHidden(true)
-	if !checked || o.Invalid || disabled {
-		mark.Border(theme.BorderWidthBase, border)
+
+	var pressGlow, uncheckedPressGlow ui.Color
+	if !disabled && tok.Mode != theme.AppearanceBlack {
+		if o.Invalid {
+			pressGlow = tok.Status.Danger.Mark
+			uncheckedPressGlow = pressGlow
+		} else {
+			pressGlow = checkedFill
+			uncheckedPressGlow = tok.Border.Strong
+		}
 	}
-	if checked {
-		mark.Children(func() {
-			shape := icons.Check()
-			if state == ui.CheckMixed {
-				shape = icons.Minus()
-			}
-			ui.Icon(c, shape).Size(14, 14).TextColor(ink).AccessHidden(true)
-		})
-	}
+
+	choiceface.CheckboxBox(c, e, choiceface.CheckboxBoxOptions{
+		Size:               18,
+		Radius:             tok.Radius.Small,
+		State:              state,
+		Pressed:            e.Pressed(),
+		Hovered:            e.Hovered(),
+		Disabled:           disabled,
+		Invalid:            o.Invalid,
+		UncheckedFill:      uncheckedFill,
+		UncheckedBorder:    uncheckedBorder,
+		HoverBorder:        hoverBorder,
+		CheckedFill:        checkedFill,
+		CheckedBorder:      checkedBorder,
+		MarkInk:            markInk,
+		PressGlow:          pressGlow,
+		UncheckedPressGlow: uncheckedPressGlow,
+	}).Margin(9, 0)
 }

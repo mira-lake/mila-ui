@@ -38,7 +38,6 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"calendar":           {directShadow: 0, numericFontSize: 0, rawMillis: 2},
 	"card":               {directShadow: 0, numericFontSize: 0, rawMillis: 7},
 	"chart":              {directShadow: 0, numericFontSize: 1, rawMillis: 4}, // numericFontSize: pie.go donut-center KPI figure bounded by ring hole geometry
-	"checkboxcard":       {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"checklist":          {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"colorpicker":        {directShadow: 0, numericFontSize: 0, rawMillis: 4},
 	"composer":           {directShadow: 1, numericFontSize: 1, rawMillis: 10}, // directShadow: appearance.go inset ring stroke; numericFontSize: execution_providers.go 16x16 emblem corner badge
@@ -75,7 +74,6 @@ var customPatternBudgets = map[string]customPatternBudget{
 	"tag":                {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"taskcard":           {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"terrain":            {directShadow: 0, numericFontSize: 1, rawMillis: 5}, // numericFontSize: terrain.go hero KPI figure
-	"toggle":             {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"toolbar":            {directShadow: 0, numericFontSize: 0, rawMillis: 1},
 	"working":            {directShadow: 0, numericFontSize: 0, rawMillis: 19},
 }

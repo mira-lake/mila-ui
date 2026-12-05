@@ -3,14 +3,17 @@ package checkboxcard
 import (
 	"math"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type cardDisabledKey struct{}
 
 // Option describes one independent choice. IDs must be nonempty and unique
 // among siblings. Labels may repeat. Checked points to the host's persistent
@@ -86,6 +89,12 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 			if !disabled {
 				card.Cursor(ui.CursorPointer)
 			}
+			lateDisabled := ui.Local(card, cardDisabledKey{}, func() bool { return false })
+			if disabled {
+				*lateDisabled = false
+			}
+			effectiveDisabled := disabled || *lateDisabled
+			cardSnap := snap || effectiveDisabled || c.WindowHidden() || !c.WindowActive() || !card.InView()
 			target := float32(0)
 			// Use the pre-input value. The rebuilt view sees the host's
 			// decision after OnChange, including a declined edit.
@@ -93,10 +102,16 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 				target = 1
 			}
 			progress := target
-			if snap {
+			if cardSnap {
 				card.Jump("checked", target)
 			} else {
-				progress = card.AnimateTo("checked", target, ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut})
+				progress = card.AnimateTo("checked", target, ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut})
+			}
+			if (progress != target || *lateDisabled) && !disabled {
+				watch := paintutil.BindDisabledWatch(c, card)
+				card.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+					watch.Sample(c, lateDisabled)
+				})
 			}
 			base, edge := tok.Surface.Canvas, tok.Border.Control
 			selectedFace, selectedEdge := tok.Selection.Surface, tok.Selection.Border
@@ -132,11 +147,40 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 				ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Stretch).AccessHidden(true).Children(func() {
 					// The mark is decoration inside the one native input. It
 					// never becomes a second checkbox or another click target.
-					ui.Box(c).Size(18, 18).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(tok.Radius.Small).
-						Border(1, edge.Mix(selectedEdge, progress)).
-						Background(tok.Surface.Canvas.Mix(boxFill, progress)).Center().Children(func() {
-						ui.Icon(c, icons.Check()).Size(14, 14).TextColor(boxInk).Opacity(progress)
-					})
+					state := ui.CheckOff
+					if checked {
+						state = ui.CheckOn
+					}
+					uncheckedBoxFill := tok.Surface.Canvas
+					checkedBoxFill := boxFill
+					uncheckedBoxEdge, checkedBoxEdge := edge, selectedEdge
+					hoverBoxEdge := tok.Border.Strong
+					var pressGlow, uncheckedPressGlow ui.Color
+					if disabled {
+						uncheckedBoxFill = tok.Disabled.Surface
+						checkedBoxFill = tok.Disabled.Icon
+						hoverBoxEdge = tok.Disabled.Border
+					} else if tok.Mode != theme.AppearanceBlack {
+						pressGlow = checkedBoxFill
+						uncheckedPressGlow = tok.Border.Strong
+					}
+					choiceface.CheckboxBox(c, card, choiceface.CheckboxBoxOptions{
+						Size:               18,
+						Radius:             tok.Radius.Small,
+						State:              state,
+						Pressed:            card.Pressed(),
+						Hovered:            card.Hovered(),
+						Disabled:           effectiveDisabled,
+						ReduceMotion:       cardSnap,
+						UncheckedFill:      uncheckedBoxFill,
+						UncheckedBorder:    uncheckedBoxEdge,
+						HoverBorder:        hoverBoxEdge,
+						CheckedFill:        checkedBoxFill,
+						CheckedBorder:      checkedBoxEdge,
+						MarkInk:            boxInk,
+						PressGlow:          pressGlow,
+						UncheckedPressGlow: uncheckedPressGlow,
+					}).Margin(2, 0, 0, 0).AlignSelf(ui.Start)
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 						if option.Icon != nil {
 							ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {

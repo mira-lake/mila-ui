@@ -38,6 +38,8 @@ func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
 			}
 			d.Reduced = true
 			tt.Frame()
+			// Let the settings checkbox spring settle before verifying the reduced-motion ring stays static.
+			tt.Advance(time.Second)
 			before, count = append(before[:0], tt.Image().Pix...), builds
 			tt.Advance(time.Second)
 			if !bytes.Equal(before, tt.Image().Pix) || builds != count || tt.FramePending() {
