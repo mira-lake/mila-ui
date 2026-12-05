@@ -6,7 +6,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -152,11 +155,11 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 	searchRow := overlay.SearchRow(c, 32, 6).FillWidth().MinWidth(0).Padding(0, 8)
 	overlay.ApplySearchRowFocus(tok, searchRow, tok.Radius.Control)
 	searchRow.Children(func() {
-		ui.Icon(c, icons.Search()).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
-		c.Key(query)
-		searchInput = ui.TextInputBase(c, query).Bind(st.input).AutoFocus().
-			MinWidth(0).Grow(1).Height(28).Padding(0).FontSize(theme.TokensOf(c).Typography.Label).
-			Placeholder(placeholder).Label(placeholder).FocusRing(false)
+		// The popup owns Escape dismissal; the separate clear action keeps editor focus.
+		searchInput = input.Input(c.Key(query), query, input.Options{
+			Size: button.Small, Appearance: input.InputBorderless,
+			Icon: icons.Search(), Label: placeholder, Placeholder: placeholder,
+		}).Bind(st.input).AutoFocus().FontSize(tok.Typography.Label)
 		if *query != "" {
 			c.Key("clear-query")
 			selectAction(c, i18n.Text(c, "selectClear", nil), icons.X(), o.Disabled, SelectMinimal).
@@ -170,6 +173,6 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 			})
 		}
 	})
-	ui.Box(c).FillWidth().Height(1).Margin(4, 0).Background(theme.TokensOf(c).Border.Hairline)
+	divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Margin(4, 0)
 	return searchInput
 }

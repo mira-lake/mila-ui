@@ -9,7 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -67,6 +69,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 		formatted = FormatColor(current, state.Format)
 	}
 
+	// The popover trigger owns the painted color preview and its hit target.
 	trigger := ui.ButtonBase(c).
 		Row().Height(44).MinWidth(184).Shrink(1).
 		Padding(5, 12, 5, 5).Gap(10).AlignItems(ui.Center).
@@ -247,7 +250,6 @@ func stylePickerPanel(panel ui.Element, tok *theme.Tokens) ui.Element {
 
 func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canAct, canEdit func() bool) ui.Element {
 	var editor ui.Element
-	radius := tok.Radius.Control
 	editable := !o.Disabled && !o.ReadOnly
 
 	c.Key("input-section")
@@ -256,117 +258,80 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 		ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 			c.Key("format-btn")
 			fmtName := state.Format.String()
-			fmtBtn := ui.ButtonBase(c).
-				Row().MinWidth(68).Height(32).Shrink(0).Padding(0, 8).Gap(4).
-				AlignItems(ui.Center).Justify(ui.SpaceBetween).
-				Label(i18n.Text(c, "colorPickerFormatLabel", nil)).
-				Description(fmtName).
-				Disabled(o.Disabled)
-			tok.ConfigureFocusRing(tok.ApplyControl(fmtBtn).Radius(radius), false)
-			if !o.Disabled {
-				if fmtBtn.Pressed() {
-					fmtBtn.Background(tok.Action.SecondaryPressed)
-				} else if fmtBtn.Hovered() {
-					fmtBtn.Background(tok.Action.SecondaryHover)
+			button.Button(c, fmtName, button.Options{
+				Style:   button.Style{Size: button.Compact, Variant: button.Neutral, Disabled: o.Disabled, ReduceMotion: reduced},
+				EndIcon: icons.Repeat(),
+			}).MinWidth(68).Justify(ui.SpaceBetween).Label(i18n.Text(c, "colorPickerFormatLabel", nil)).
+				Description(fmtName).OnClick(func() {
+				if !canAct() {
+					return
 				}
-				fmtBtn.OnClick(func() {
-					if !canAct() {
-						return
-					}
-					next := state.Format.Next()
-					state.Format = next
-					state.lastFormat = next
-					state.normalizeDraftText(*color)
-					if o.OnFormatChange != nil {
-						o.OnFormatChange(next)
-					}
-				})
-			}
-			fmtBtn.Children(func() {
-				txt := ui.Text(c, fmtName).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
-				if !reduced {
-					txt.ContentTransition(ui.ContentTransition{Morph: true})
+				next := state.Format.Next()
+				state.Format = next
+				state.lastFormat = next
+				state.normalizeDraftText(*color)
+				if o.OnFormatChange != nil {
+					o.OnFormatChange(next)
 				}
-				ui.Icon(c, icons.Repeat()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
 			})
-
-			c.Key("draft-frame")
-			frame := ui.Row(c).Grow(1).MinWidth(0).Height(32).AlignItems(ui.Center).
-				Disabled(o.Disabled)
-			tok.ApplyControl(frame).Radius(radius)
-			if o.ReadOnly {
-				frame.Background(ui.Transparent)
-			}
 
 			inputFontSize := tok.Typography.Caption
 			if state.Format == FormatOKLCH {
 				inputFontSize = 11.5
 			}
-			frame.Children(func() {
-				c.Key("draft-editor")
-				editor = ui.TextInputBase(c, &state.draft).
-					Grow(1).MinWidth(0).Height(30).Padding(0, 7).
-					FontSize(inputFontSize).FontFeatures("tnum").TextColor(tok.Text.Primary).
-					Label(i18n.Text(c, "colorPickerInputLabel", nil)).
-					ReadOnly(o.ReadOnly).Disabled(o.Disabled).
-					Invalid(state.invalid).FocusRing(false).MaxLength(64)
+			editor = input.Input(c.Key("draft"), &state.draft, input.Options{
+				Size: button.Small, Label: i18n.Text(c, "colorPickerInputLabel", nil),
+				ReadOnly: o.ReadOnly, Disabled: o.Disabled, Invalid: state.invalid, MaxLength: 64,
+			}).FontSize(inputFontSize).FontFeatures("tnum").Padding(0, 7)
 
-				focused := editor.Focused()
-				if state.editorFocused && !focused && editable && !state.invalid && state.manualDraft {
-					prevDraft := state.draft
-					state.normalizeDraftText(*color)
-					if state.draft != prevDraft {
-						c.Invalidate()
-					}
+			focused := editor.Focused()
+			if state.editorFocused && !focused && editable && !state.invalid && state.manualDraft {
+				prevDraft := state.draft
+				state.normalizeDraftText(*color)
+				if state.draft != prevDraft {
+					c.Invalidate()
 				}
-				state.editorFocused = focused
-
-				if editable {
-					editor.OnChange(func() {
-						if !canEdit() {
-							return
-						}
-						state.manualDraft = true
-						parsed, err := colorcore.Parse(state.draft)
-						if err != nil {
-							state.invalid = true
-							state.gamutClamped = false
-							return
-						}
-						state.invalid = false
-						state.gamutClamped = parsed.Clamped
-
-						prevRGBA := toCoreRGBA(*color)
-						prevAchromatic := prevRGBA.R == prevRGBA.G && prevRGBA.G == prevRGBA.B
-						nextAchromatic := parsed.RGBA.R == parsed.RGBA.G && parsed.RGBA.G == parsed.RGBA.B
-						if parsed.HasHue && !(prevAchromatic && nextAchromatic && parsed.ExplicitHue == 0) {
-							nextHSV := clampWorkingHSV(parsed.HSV)
-							if parsed.RGBA.R == 0 && parsed.RGBA.G == 0 && parsed.RGBA.B == 0 &&
-								prevRGBA.R == 0 && prevRGBA.G == 0 && prevRGBA.B == 0 && nextHSV.S == 0 {
-								nextHSV.S = state.hsv.S
-							}
-							state.hsv = nextHSV
-						} else {
-							state.hsv = colorcore.FromRGBA8WithFallback(parsed.RGBA, state.hsv.H, state.hsv.S)
-						}
-						state.adoptColor(color, fromCoreRGBA(parsed.RGBA), o.OnChange)
-					})
-					editor.OnSubmit(func() {
-						if !canEdit() {
-							return
-						}
-						if !state.invalid {
-							state.normalizeDraftText(*color)
-						}
-					})
-				}
-			})
-
-			if frame.FocusWithin() && !frame.IsDisabled() {
-				tok.ApplyFocusRing(frame, state.invalid).ZIndex(1)
 			}
-			if state.invalid {
-				frame.BorderColor(tok.Focus.InvalidRing)
+			state.editorFocused = focused
+
+			if editable {
+				editor.OnChange(func() {
+					if !canEdit() {
+						return
+					}
+					state.manualDraft = true
+					parsed, err := colorcore.Parse(state.draft)
+					if err != nil {
+						state.invalid = true
+						state.gamutClamped = false
+						return
+					}
+					state.invalid = false
+					state.gamutClamped = parsed.Clamped
+
+					prevRGBA := toCoreRGBA(*color)
+					prevAchromatic := prevRGBA.R == prevRGBA.G && prevRGBA.G == prevRGBA.B
+					nextAchromatic := parsed.RGBA.R == parsed.RGBA.G && parsed.RGBA.G == parsed.RGBA.B
+					if parsed.HasHue && !(prevAchromatic && nextAchromatic && parsed.ExplicitHue == 0) {
+						nextHSV := clampWorkingHSV(parsed.HSV)
+						if parsed.RGBA.R == 0 && parsed.RGBA.G == 0 && parsed.RGBA.B == 0 &&
+							prevRGBA.R == 0 && prevRGBA.G == 0 && prevRGBA.B == 0 && nextHSV.S == 0 {
+							nextHSV.S = state.hsv.S
+						}
+						state.hsv = nextHSV
+					} else {
+						state.hsv = colorcore.FromRGBA8WithFallback(parsed.RGBA, state.hsv.H, state.hsv.S)
+					}
+					state.adoptColor(color, fromCoreRGBA(parsed.RGBA), o.OnChange)
+				})
+				editor.OnSubmit(func() {
+					if !canEdit() {
+						return
+					}
+					if !state.invalid {
+						state.normalizeDraftText(*color)
+					}
+				})
 			}
 		})
 

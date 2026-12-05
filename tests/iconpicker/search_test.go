@@ -49,6 +49,71 @@ func TestSearchResultsFollowBoundEdit(t *testing.T) {
 	}
 }
 
+func TestSearchClearKeepsPickerKeyboardContract(t *testing.T) {
+	s := iconpicker.State{Open: true}
+	value := "folder"
+	tt := ui.NewTester(func(c *ui.Context) {
+		iconpicker.Picker(c, &value, &s, iconpicker.Options{
+			Label: "Icon", SearchLabel: "Find icons", ClearSearchLabel: "Clear query",
+		})
+	}, 380, 450)
+	tt.Type("folder")
+	tt.Key(0, ui.KeyTab)
+	if tt.Focused("Clear query") {
+		t.Fatal("Tab stopped on the inline query clear action")
+	}
+	click(t, tt, ui.RoleTextField, "Find icons")
+	tt.Key(0, ui.KeyEscape)
+	if s.Open || !tt.Focused("Icon") || s.Query != "folder" || value != "folder" {
+		t.Fatalf("Escape: open=%t trigger focused=%t query=%q value=%q", s.Open, tt.Focused("Icon"), s.Query, value)
+	}
+}
+
+func TestSearchClearIgnoresReleaseAfterOwnerRetires(t *testing.T) {
+	for _, reason := range []string{"disabled", "replaced"} {
+		t.Run(reason, func(t *testing.T) {
+			cat := makeCatalog(t, iconpicker.Entry{Name: "folder"}, iconpicker.Entry{Name: "heart"})
+			first := iconpicker.State{Open: true, Query: "folder"}
+			replacement := iconpicker.State{Query: "heart"}
+			state := &first
+			value := "folder"
+			disabled, focusOutside := false, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				route := ui.Column(c).Width(260)
+				route.Children(func() {
+					iconpicker.Picker(c.Key("picker"), &value, state, iconpicker.Options{
+						Label: "Icon", SearchLabel: "Find icons", ClearSearchLabel: "Clear query", Catalog: cat,
+					})
+				})
+				// Defer owner availability until after the popup has been built.
+				route.Disabled(disabled)
+				outside := ui.Button(c, "Outside")
+				if focusOutside {
+					outside.Focus()
+					focusOutside = false
+				}
+			}, 400, 480)
+			btn, ok := tt.AccessByRole(ui.RoleButton, "Clear query")
+			if !ok || !tt.Focused("Find icons") {
+				t.Fatal("search and clear action were not ready")
+			}
+			x, y := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
+			tt.Press(x, y)
+			if reason == "disabled" {
+				disabled = true
+			} else {
+				state = &replacement
+			}
+			focusOutside = true
+			tt.Release(x, y)
+			if first.Open || first.Query != "folder" || replacement.Query != "heart" || !tt.Focused("Outside") {
+				t.Fatalf("late clear: open=%t query=%q replacement=%q outside focused=%t",
+					first.Open, first.Query, replacement.Query, tt.Focused("Outside"))
+			}
+		})
+	}
+}
+
 func TestPickerRetiresStateOnReplacementAndUnmount(t *testing.T) {
 	cat := makeCatalog(t, iconpicker.Entry{Name: "star"}, iconpicker.Entry{Name: "heart"})
 	first := iconpicker.State{Open: true, Query: "star"}

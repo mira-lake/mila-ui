@@ -1,17 +1,20 @@
 package picker
 
 import (
+	"math"
+	"slices"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
-
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"slices"
-	"strings"
 )
 
 const (
@@ -497,9 +500,14 @@ func selectStatus(c *ui.Context, o SelectOptions) bool {
 	if o.Loading {
 		ui.Row(c).Padding(8, 12).Gap(8).Role(ui.RoleStatus).Busy(true).Children(func() {
 			if motion.Reduced(c, false) {
-				ui.Icon(c, icons.LoaderCircle()).Size(16, 16).AccessHidden(true)
+				tok := theme.TokensOf(c)
+				ink, track := tok.Text.Muted, tok.Border.Hairline
+				size := float32(spinner.Small)
+				ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					spinnerpaint.PaintArc(p, r, ink, track, -math.Pi/2)
+				})
 			} else {
-				ui.Spinner(c).Size(16, 16).AccessHidden(true)
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small}).AccessHidden(true)
 			}
 			ui.Text(c, i18n.Text(c, "selectLoading", nil)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Muted)
 		})

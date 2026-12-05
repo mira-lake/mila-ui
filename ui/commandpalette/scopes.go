@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -64,11 +65,10 @@ func resolveScopes(raw []Scope, selected string) (scopes []Scope, activeID strin
 	return scopes, ""
 }
 
-func renderScopeBar(c *ui.Context, s *State, scopes []Scope, activeID string, tok theme.Tokens, onChange func(string)) {
+func renderScopeBar(c *ui.Context, s *State, scopes []Scope, activeID string, onChange func(string)) {
 	if len(scopes) == 0 {
 		return
 	}
-	black := tok.Mode == theme.AppearanceBlack
 	selectScope := func(id string) {
 		if id == activeID {
 			if s.Scope != id {
@@ -90,61 +90,18 @@ func renderScopeBar(c *ui.Context, s *State, scopes []Scope, activeID string, to
 			sc := sc
 			selected := !sc.Disabled && sc.ID == activeID
 			c.Key("scope:" + sc.ID)
-			pill := ui.ButtonBase(c).Height(26).Padding(0, 10).Shrink(0).
-				Radius(tok.Radius.Control).AlignItems(ui.Center).Justify(ui.Center).
-				Role(ui.RoleTab).Label(sc.Label).Selected(selected).Checked(selected).
-				Disabled(sc.Disabled).DimDisabled(false).
-				KeepFocus().Border(1, ui.Transparent)
-			if !sc.Disabled {
-				pill.Focusable().Cursor(ui.CursorPointer)
-			}
-			tok.ConfigureFocusRing(pill, false)
+			pill := button.Button(c, sc.Label, button.Options{Style: button.Style{
+				Size: button.Compact, Variant: button.Quiet, Pill: true, Selected: selected, Disabled: sc.Disabled,
+			}}).Role(ui.RoleTab).Checked(selected).KeepFocus()
 
 			// Automatic activation when FocusGroup moves keyboard focus across tabs.
-			if !sc.Disabled && pill.Focused() && sc.ID != activeID {
+			if !sc.Disabled && pill.Focused() && !selected {
 				selectScope(sc.ID)
-				selected = true
+				pill.Selected(true).Checked(true)
+				c.Invalidate()
 			}
 
-			hovered := !sc.Disabled && pill.Hovered()
-			pressed := !sc.Disabled && pill.Pressed()
-			ink := tok.Text.Secondary
-			weight := 500
-			switch {
-			case sc.Disabled:
-				ink = tok.Disabled.Text
-			case selected && pressed:
-				pill.Background(tok.Selection.SurfacePressed)
-				ink = tok.Selection.Text
-				weight = 600
-			case selected && hovered:
-				pill.Background(tok.Selection.SurfaceHover)
-				ink = tok.Selection.Text
-				weight = 600
-			case selected:
-				pill.Background(tok.Selection.Surface)
-				ink = tok.Selection.Text
-				weight = 600
-			case pressed:
-				pill.Background(tok.Surface.Pressed)
-				ink = tok.Text.Primary
-			case hovered:
-				pill.Background(tok.Surface.Hover)
-				ink = tok.Text.Primary
-			}
-			if selected && (black || tok.HighContrast) {
-				pill.BorderColor(tok.Selection.Border)
-			}
-
-			pill.OnClick(func() {
-				if sc.Disabled {
-					return
-				}
-				selectScope(sc.ID)
-			}).Children(func() {
-				ui.Text(c, sc.Label).FontSize(tok.Typography.Caption).FontWeight(weight).
-					TextColor(ink).SingleLine().AccessHidden(true)
-			})
+			pill.OnClick(func() { selectScope(sc.ID) })
 		}
 	})
 }

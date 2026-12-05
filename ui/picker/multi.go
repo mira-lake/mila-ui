@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -392,6 +393,6 @@ func renderUnavailableSelectedChips(c *ui.Context, ids []string, multiple *[]str
 				})
 			}
 		})
-		ui.Box(c).FillWidth().Height(1).Margin(2, 0, 4, 0).Background(tok.Border.Hairline).AccessHidden(true)
+		divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Margin(2, 0, 4, 0)
 	})
 }

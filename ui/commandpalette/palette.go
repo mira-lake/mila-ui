@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -128,8 +129,9 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
 			ui.Icon(c, icons.Command()).Size(18, 18).TextColor(tok.Text.Muted).AccessHidden(true)
 			c.Key("query")
-			editor = ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(40).FontSize(tok.Typography.Body).
-				Label(title).Placeholder(text(o.Placeholder, "palettePlaceholder")).AutoFocus().
+			editor = input.Input(c, &s.Query, input.Options{
+				Appearance: input.InputBorderless, Label: title, Placeholder: text(o.Placeholder, "palettePlaceholder"),
+			}).Height(40).AutoFocus().
 				Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList).Expanded(true).Busy(o.Loading).
 				OnSubmit(func() { choose(s.active) })
 			keycap(c, "Esc")
@@ -140,7 +142,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			s.shown = ""
 		}
 
-		// TextInputBase edits before the results are projected, preserving CJK input.
+		// The native editor applies edits before the results are projected, preserving CJK input.
 		if o.Loading || o.Error != "" {
 			s.filter = filterCache{}
 		} else {
@@ -234,6 +236,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				item := items[entry.index]
 				selected := s.active == item.ID
 				c.Key(item.ID)
+				// The option row couples full-width activation with list semantics.
 				row := ui.ButtonBase(c).Role(ui.RoleOption).Label(item.Label).Description(item.Detail).
 					AccessSelected(selected).TabStop(false).KeepFocus().Disabled(item.Disabled).
 					FillWidth().MinHeight(38).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(radius).Border(1, ui.Transparent).
@@ -334,7 +337,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			ui.Row(c).Shrink(0).MinHeight(44).Padding(8, 12).Gap(8).Wrap().
 				AlignItems(ui.Center).Justify(ui.SpaceBetween).
 				BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
-				renderScopeBar(c, s, scopes, activeScope, tok, o.OnScopeChange)
+				renderScopeBar(c, s, scopes, activeScope, o.OnScopeChange)
 				renderFooterHints()
 			})
 		} else {

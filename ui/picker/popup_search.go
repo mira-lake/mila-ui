@@ -118,6 +118,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					}
 					renderSelectedChips(c, ids, tags, font, chipHeight, togglePopup)
 					c.Key("trigger")
+					// The dropdown trigger owns the popup independently of the chip strip.
 					trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open).
 						MinWidth(0).Grow(1).Height(height).Padding(0).Label(o.Label).Value(summary.text).Tooltip(summary.text).
 						Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false)
@@ -135,6 +136,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				})
 			} else {
 				c.Key("trigger")
+				// The dropdown trigger hosts the value and disclosure as one focus target.
 				trigger = ui.ButtonBase(c).Bind(st.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupListBox).Expanded(st.open)
 				if o.Variant == SelectMinimal {
 					trigger.FontSize(tok.Typography.Label)

@@ -7,9 +7,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
-
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -62,6 +62,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	display := s.displayName(*value)
 	t := c.Theme()
 	tok := theme.TokensOf(c)
+	// The popover trigger hosts both icon-only and labeled dropdown faces.
 	b := ui.ButtonBase(c.Key(s)).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
 	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
@@ -158,14 +159,36 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				panelBorder    = 1
 				panelGap       = 8
 				panelMaxHeight = 380
-				searchHeight   = 32
+				searchHeight   = theme.ControlHeightSmall
 				footerHeight   = 28
 				emptyHeight    = 112
 			)
 			theme.TokensOf(c).ApplyFloating(panel).Bind(&s.panel).Column().
 				Padding(panelPadding).Gap(panelGap).
 				AttachEdgeMargin(edgeMargin).Label(label)
-			edit := searchHeader(c, s, searchHeight, text(o.SearchLabel, "iconPickerSearch"), text(o.ClearSearchLabel, "iconPickerClearSearch"), act)
+			searchLabel := text(o.SearchLabel, "iconPickerSearch")
+			var edit ui.Element
+			// The editor and its clear action share one Tab stop. Text editing
+			// keeps its horizontal caret keys inside the group.
+			ui.Row(c.Key("search-header")).FillWidth().Gap(theme.SpaceMicro).AlignItems(ui.Center).
+				FocusGroup(ui.Horizontal).Children(func() {
+				ui.Box(c.Key("search-slot")).Grow(1).MinWidth(0).Children(func() {
+					edit = input.Input(c.Key("search"), &s.Query, input.Options{
+						Label: searchLabel, Placeholder: searchLabel, Size: button.Small,
+					}).Bind(&s.search)
+				})
+				if s.Query != "" {
+					clear := text(o.ClearSearchLabel, "iconPickerClearSearch")
+					button.IconButton(c.Key("clear-query"), clear, icons.X(), button.Style{
+						Size: button.Small, Variant: button.Quiet,
+					}).KeepFocus().OnClick(func() {
+						if act() {
+							s.Query = ""
+							s.search.Focus(c)
+						}
+					})
+				}
+			})
 			keys := overlay.TrackPreedit(edit)
 			down := keys.Shortcut(edit, 0, ui.KeyDown)
 			if keys.Shortcut(edit, 0, ui.KeyEscape) && act() {
@@ -249,7 +272,8 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				ui.Text(c, reading).Role(ui.RoleStatus).FontSize(tok.Typography.Micro).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
 				if o.Clearable && *value != "" {
 					clear := text(o.ClearLabel, "iconPickerClear")
-					ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(tok.Typography.Micro).SingleLine() })
+					button.Button(c, clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).
+						OnClick(func() { confirm("") })
 				}
 			})
 		})
@@ -274,21 +298,4 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	s.hadFocus = s.Open && s.panel.FocusWithin(c)
 	s.shown = s.Open
 	return b
-}
-
-func searchHeader(c *ui.Context, s *State, height float32, label, clear string, available func() bool) ui.Element {
-	var edit ui.Element
-	c.Key("search-frame")
-	overlay.SearchRow(c, height, 6).FillWidth().Shrink(0).Children(func() {
-		edit = input.StyleInput(c, ui.TextInputBase(c.Key("search"), &s.Query)).Bind(&s.search).
-			Grow(1).MinWidth(0).Height(height).Label(label).Placeholder(label)
-		ui.ButtonBase(c.Key("clear-query")).Size(28, 28).Center().Radius(c.Theme().Radius).
-			Label(clear).Tooltip(clear).TabStop(false).Disabled(s.Query == "").OnClick(func() {
-			if available() {
-				s.Query = ""
-				s.search.Focus(c)
-			}
-		}).Children(func() { ui.Icon(c, icons.X()).Size(14, 14) })
-	})
-	return edit
 }

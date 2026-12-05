@@ -48,8 +48,9 @@ func (v *treeView) nameEditor(c *ui.Context) {
 		model *fileTreeModel
 		draft uint64
 	}{m, gen})).Bind(v.editor).Disabled(!m.available).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-		input := ui.TextInput(c.Key(target), &m.Name)
-		inputpkg.StyleInput(c, input).Height(28).Grow(1).MinWidth(0).ReadOnly(readOnly).Label(fileTreeText(c, "Name"))
+		input := inputpkg.Input(c.Key(target), &m.Name, inputpkg.Options{
+			Size: button.Small, ReadOnly: readOnly, Label: fileTreeText(c, "Name"),
+		})
 		if m.focusEdit && m.visibleDraft == gen && v.canAct() {
 			input.Focus()
 			end := utf8.RuneCountInString(m.Name)

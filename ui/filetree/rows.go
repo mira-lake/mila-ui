@@ -1,13 +1,16 @@
 package filetree
 
 import (
-	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -186,10 +189,13 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting 
 			slot(func() {
 				label := fileTreeText(c, "Loading")
 				if motion.Reduced(c, false) {
-					ui.Icon(c, icons.LoaderCircle()).Size(12, 12).Shrink(0).TextColor(supporting).
-						Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
+					size := float32(spinner.XSmall)
+					ui.Box(c).Size(size, size).Shrink(0).Role(ui.RoleProgress).Range(0, 1, -1).Label(label).
+						Draw(func(p *ui.Painter, r ui.Rect) {
+							spinnerpaint.PaintArc(p, r, supporting, ui.Transparent, -math.Pi/2)
+						})
 				} else {
-					ui.Spinner(c).Size(12, 12).Label(label)
+					spinner.Spinner(c, spinner.Options{Size: spinner.XSmall, Color: supporting, Label: label, HideTrack: true})
 				}
 			})
 		} else if retry {

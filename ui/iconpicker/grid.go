@@ -74,6 +74,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 			for j := r.from; j < r.to; j++ {
 				name := cat.entries[s.results[j]].Name
 				c.Key(name)
+				// The grid cell remains the full-slot hit target for the icon and highlight.
 				tile := ui.ButtonBase(c).Grow(1).Basis(0).MinWidth(0).Height(gridCellSize).Center().Radius(t.Radius).
 					TabStop(false).Label(name).AccessSelected(name == value).OnClick(func() { confirm(name) })
 				if !s.list.Focused(c) {

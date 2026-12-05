@@ -146,6 +146,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	var trigger ui.Element
 	frame.Children(func() {
 		c.Key("trigger")
+		// The dropdown trigger owns the tree popup and its composed value face.
 		trigger = ui.ButtonBase(c).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
 			Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
 			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).

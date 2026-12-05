@@ -6,6 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,7 +30,7 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 	editable := !o.Disabled && !o.ReadOnly
 	current := color.SRGB()
 	c.Key("swatches-divider")
-	ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
+	divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 
 	c.Key("swatches-row")
 	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(swatchGap).AlignItems(ui.Center).
@@ -62,6 +64,7 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 			hexName := FormatColor(projected, FormatHex)
 			selected := projected == current
 
+			// The swatch tile owns color painting, drag gestures and its context menu.
 			btn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(swatchRadius).
 				Label(i18n.Text(c, "colorPickerSwatchSelect", map[string]any{"color": hexName})).
 				Selected(selected).
@@ -130,7 +133,7 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 						*menuOpen = false
 						later()
 					})
-					ui.Box(c).FillWidth().Height(1).Margin(2, 4).Background(popupTok.Border.Hairline).AccessHidden(true)
+					divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Margin(2, 4)
 					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchRemove", nil), icons.Trash(), false, true, &popupTok, func() {
 						*menuOpen = false
 						remove()
@@ -178,26 +181,13 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 		if o.OnSwatchesChange != nil && len(o.Swatches) < maxSwatches {
 			c.Key("swatch-add")
 			addLabel := i18n.Text(c, "colorPickerSwatchAdd", nil)
-			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(swatchRadius).
-				Center().Label(addLabel).
-				Disabled(!canMutate).DimDisabled(o.Disabled)
-			tok.ConfigureFocusRing(tok.ApplyControl(addBtn), false)
+			addBtn := button.IconButton(c, addLabel, icons.Plus(), button.Style{
+				Size: button.Compact, Variant: button.Quiet, Disabled: !canMutate, ReduceMotion: reduced,
+			}).Size(swatchSize, swatchSize).Radius(swatchRadius)
 			if canMutate && focus != nil && focus.index == -1 {
 				addBtn.Focus()
 			}
-			if canMutate {
-				if addBtn.Pressed() {
-					addBtn.Background(tok.Action.SecondaryPressed)
-				} else if addBtn.Hovered() {
-					addBtn.Background(tok.Action.SecondaryHover).Tooltip(addLabel)
-				}
-				addBtn.OnClick(func() {
-					queue(swatchAction{kind: swatchAdd})
-				})
-			}
-			addBtn.Children(func() {
-				ui.Icon(c, icons.Plus()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
-			})
+			addBtn.OnClick(func() { queue(swatchAction{kind: swatchAdd}) })
 		}
 	})
 	// Finish reading the displayed list, then commit while these options

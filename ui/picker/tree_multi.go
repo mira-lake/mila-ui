@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -185,8 +186,8 @@ func treeMultiRemove(selected *[]string, id string, changed func()) {
 }
 
 func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, room float32, available func() bool, treeBody func()) {
-	const regionGap, dividerHeight = 6, 1
-	const separator = 2*regionGap + dividerHeight
+	const regionGap = 6
+	const separator = 2*regionGap + theme.BorderWidthBase
 	count := len(*selected)
 	maxTagHeight := float32(0)
 	fitsBoth := false
@@ -206,7 +207,7 @@ func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, ot
 	col.Children(func() {
 		if count > 0 {
 			treeMultiTags(c, selected, firstLabel, otherLabels, o, maxTagHeight, available)
-			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(theme.TokensOf(c).Border.Hairline).AccessHidden(true)
+			divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 		}
 		// Keep room for a complete tree row. In very short windows the outer
 		// viewport can scroll the tag strip and tree viewport together.
