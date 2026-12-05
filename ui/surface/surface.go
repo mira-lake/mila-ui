@@ -44,11 +44,11 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 		}
 		iconAction := func(key, label string, icon *ui.SVG, fn func()) {
 			c.Key(key)
-			b := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).Label(label).Description(label)
+			b := button.IconButton(c, label, icon, button.Style{Variant: button.Quiet, Size: button.Small}).Description(label)
 			if o.Narrow {
 				b.Size(32, 32)
 			}
-			b.Children(func() { ui.Icon(c, icon).Size(16, 16) }).OnClick(fn)
+			b.OnClick(fn)
 		}
 		if o.Expand != nil {
 			message, icon := "panelExpand", panelExpand

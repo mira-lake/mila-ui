@@ -34,7 +34,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	title := resolveTitle(c, opts)
 	desc := triggerDescription(c, counts)
 
-	trigger := button.StyleButton(c, ui.Button(c, ""), button.Style{
+	trigger := button.StyleButton(c, ui.ButtonBase(c), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: opts.ReduceMotion,

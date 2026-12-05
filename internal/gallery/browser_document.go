@@ -395,10 +395,12 @@ func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float
 
 func documentBreadcrumbButton(c *ui.Context, label string, onClick func()) {
 	tok := theme.TokensOf(c)
-	b := uibutton.StyleButton(c, ui.Button(c, label), uibutton.Style{
-		Variant:      uibutton.Quiet,
-		Size:         uibutton.Small,
-		ReduceMotion: true,
+	b := uibutton.Button(c, label, uibutton.Options{
+		Style: uibutton.Style{
+			Variant:      uibutton.Quiet,
+			Size:         uibutton.Small,
+			ReduceMotion: true,
+		},
 	}).Height(22).Padding(0, 4).Margin(0, -4).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Tertiary).OnClick(onClick)
 	if b.Hovered() {
 		b.TextColor(tok.Text.Primary)
@@ -685,7 +687,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 					row.Children(func() {
 						c.Key("heading")
 						name := displayName(c.Locale(), entry)
-						uibutton.StyleButton(c, ui.Button(c, name).Tooltip(name), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
+						uibutton.Button(c, name, uibutton.Options{Style: uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}}).Tooltip(name).
 							MinWidth(0).Justify(ui.Start).Padding(0, 6).Margin(0, 0, 0, -6).Height(28).
 							FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600).TextColor(tok.Text.Primary).
 							OnClick(func() { s.browserNavigateReference(entry) })
@@ -867,7 +869,7 @@ func (s *State) browserContents(c *ui.Context, outline []documentOutlineItem) {
 	for _, section := range outline {
 		c.Key(section.ID)
 		current := section.ID == d.Active
-		button := uibutton.StyleButton(c, ui.Button(c, section.Title), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
+		button := uibutton.Button(c, section.Title, uibutton.Options{Style: uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}}).
 			Label(galleryText(c.Locale(), "browserContents01", map[string]any{"section": section.Title})).FillWidth().MinWidth(0).Justify(ui.Start).Height(36).Padding(8, 12)
 		if black {
 			button.AccessSelected(current)
@@ -897,8 +899,10 @@ func (s *State) browserContents(c *ui.Context, outline []documentOutlineItem) {
 
 func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool) ui.Element {
 	tok := theme.TokensOf(c)
-	b := uibutton.StyleButton(c, ui.Button(c, ""), uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
-		Height(26).Padding(0, 9).Gap(5).Radius(tok.Radius.Control)
+	b := uibutton.Button(c, label, uibutton.Options{
+		Style: uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true},
+		Icon:  icon,
+	}).Height(26).Padding(0, 9).Gap(4).Radius(tok.Radius.Control)
 	fg := tok.Text.Secondary
 	edge := tok.Border.Subtle
 	bg := tok.Surface.Base.Alpha(.55)
@@ -919,12 +923,6 @@ func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool
 		}
 	}
 	b.Background(bg).TextColor(fg).Border(theme.BorderWidthBase, edge).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500)
-	b.Children(func() {
-		if icon != nil {
-			ui.Icon(c, icon).Size(13, 13).AccessHidden(true)
-		}
-		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).SingleLine()
-	})
 	return b
 }
 

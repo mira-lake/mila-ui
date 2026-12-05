@@ -125,7 +125,7 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 			summary = i18n.Text(c, "todoUpdating", nil)
 		}
 	}
-	trigger := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
+	trigger := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
 		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).Tooltip(title + " · " + summary).HasPopup(ui.PopupDialog)
 	countVal := math.NaN()
 	if len(o.Items) > 0 {

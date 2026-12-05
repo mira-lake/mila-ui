@@ -141,7 +141,8 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			if s.Query != s.ran && o.OnSearch != nil {
 				submitVariant = button.Primary
 			}
-			search := button.StyleButton(c, ui.Button(c.Key("submit"), text("Search")), button.Style{Variant: submitVariant, Size: button.Small}).Disabled(o.OnSearch == nil)
+			c.Key("submit")
+			search := button.Button(c, text("Search"), button.Options{Style: button.Style{Variant: submitVariant, Size: button.Small}}).Disabled(o.OnSearch == nil)
 			bindQuery(input, search, submit, func() {
 				if _, ok := s.Selected(); ok {
 					back()

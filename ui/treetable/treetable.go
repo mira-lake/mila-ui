@@ -117,7 +117,7 @@ func treeTableLoadButton(c *ui.Context, s *State, n *treeTableNode, label string
 		}
 	}
 	// The focused button takes Enter ahead of OutlineTable's row submission.
-	button.StyleButton(c, ui.Button(c, label), button.Style{Size: button.Small, Disabled: disabled}).
+	button.Button(c, label, button.Options{Style: button.Style{Size: button.Small, Disabled: disabled}}).
 		Shrink(0).OnClick(request).OnShortcut(0, ui.KeyEnter, request)
 }
 

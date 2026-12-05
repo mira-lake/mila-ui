@@ -5,7 +5,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // actionButton renders one host action as a native button. The stable action
@@ -27,18 +26,8 @@ func actionButton(c *ui.Context, o Options, index int, a Action) {
 	if a.Destructive {
 		style.Variant = button.Danger
 	}
-	b := button.StyleButton(c, ui.Button(c, ""), style).Label(a.Label).MaxWidth(actionMaxWidth).MinWidth(0).Shrink(1)
-	b.Children(func() {
-		if a.Icon != nil {
-			c.Key("icon")
-			ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Center().AccessHidden(true).Children(func() {
-				ui.Icon(c, a.Icon).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
-			})
-		}
-		// The shared face constrains long labels; keep the full host label as
-		// the accessible name while the visible line ends in an ellipsis.
-		ui.Text(c, a.Label).MinWidth(0).SingleLine().Ellipsis("…")
-	})
+	b := button.Button(c, a.Label, button.Options{Style: style, Icon: a.Icon}).
+		MaxWidth(actionMaxWidth).MinWidth(0).Shrink(1)
 	if a.OnClick != nil {
 		b.OnClick(a.OnClick)
 	}

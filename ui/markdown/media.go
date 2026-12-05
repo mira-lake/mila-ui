@@ -75,7 +75,7 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 		ui.Row(c).Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
 			if item.Picture != nil {
 				c.Key("thumbnail")
-				button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Disabled: item.Preview == nil}).Size(72, 56).Padding(0).
+				button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Disabled: item.Preview == nil}).Size(72, 56).Padding(0).
 					Label(i18n.Text(c, "mediaPreviewThumbnail", map[string]any{"name": item.Name})).Children(func() { ui.Image(c, item.Picture).Size(72, 56).Fit(ui.Contain) }).
 					OnClick(func() {
 						if item.Preview != nil {
@@ -87,9 +87,11 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 				c.Key("name")
-				b := button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet}).FillWidth().MinWidth(0).Justify(ui.Start).Label(i18n.Text(c, "mediaFullName", map[string]any{"name": item.Name}))
+				b := button.Button(c, item.Name, button.Options{Style: button.Style{Variant: button.Quiet}}).
+					FillWidth().MinWidth(0).Justify(ui.Start).FontWeight(600).
+					Label(i18n.Text(c, "mediaFullName", map[string]any{"name": item.Name}))
 				full := ui.Local(b, "full-name", func() bool { return false })
-				b.Children(func() { ui.Text(c, item.Name).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *full = !*full })
+				b.OnClick(func() { *full = !*full })
 				overlay.WatchAnchor(c, b, full, nil)
 				surfacepkg.Popover(c, b, full, func() { ui.Text(c, item.Name).Selectable() })
 				ui.Text(c, item.Metadata).FontSize(tok.Typography.Caption).TextColor(muted)
@@ -99,13 +101,13 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 		ui.Text(c, mediaStatus(c, item)).FontSize(tok.Typography.Caption).TextColor(muted)
 		button.ActionGroup(c).Children(func() {
 			c.Key("preview")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaPreview", nil)), button.Style{Disabled: item.Preview == nil}).OnClick(func() {
+			button.Button(c, i18n.Text(c, "mediaPreview", nil), button.Options{Style: button.Style{Disabled: item.Preview == nil}}).OnClick(func() {
 				if item.Preview != nil {
 					item.Preview(item.Ref)
 				}
 			})
 			c.Key("download")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaDownload", nil)), button.Style{Disabled: item.Download == nil}).OnClick(func() {
+			button.Button(c, i18n.Text(c, "mediaDownload", nil), button.Options{Style: button.Style{Disabled: item.Download == nil}}).OnClick(func() {
 				if item.Download != nil {
 					item.Download(item.Ref)
 				}
@@ -265,8 +267,10 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 		}
 		button.ActionGroup(c).Children(func() {
 			control := func(key, message string, disabled bool, run func(float32)) {
-				btn := ui.Button(c.Key(key), i18n.Text(c, message, nil))
-				button.StyleButton(c, btn, button.Style{Size: button.Small, Disabled: disabled}).OnClick(action(func() {
+				c.Key(key)
+				button.Button(c, i18n.Text(c, message, nil), button.Options{
+					Style: button.Style{Size: button.Small, Disabled: disabled},
+				}).OnClick(action(func() {
 					if _, _, current := p.pictureScale(vw, vh); current > 0 {
 						run(current)
 					}
@@ -314,7 +318,7 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 	}, func() {
 		if item.Download != nil {
 			c.Key("preview-download")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "mediaDownloadOriginal", nil)), button.Style{}).OnClick(action(func() {
+			button.Button(c, i18n.Text(c, "mediaDownloadOriginal", nil), button.Options{}).OnClick(action(func() {
 				if download := p.item.Download; download != nil {
 					download(request.Ref)
 				}

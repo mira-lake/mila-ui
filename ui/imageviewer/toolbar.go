@@ -183,11 +183,10 @@ func (t viewerToolbar) zoomControls(c *ui.Context, panel ui.Element, tok *theme.
 }
 
 func (t viewerToolbar) iconButton(c *ui.Context, icon, label string, disabled bool) ui.Element {
-	return button.StyleButton(c, ui.Button(c, ""), button.Style{
+	return button.IconButton(c, i18n.Text(c, label, nil), icons.Must(icon), button.Style{
 		Variant: button.Quiet, Size: button.Small, ReduceMotion: t.reduceMotion,
-		IconOnly: true, Disabled: disabled,
-	}).Shrink(0).Label(i18n.Text(c, label, nil)).
-		Children(func() { ui.Icon(c, icons.Must(icon)).Size(15, 15) })
+		Disabled: disabled,
+	}).Shrink(0)
 }
 
 func (t viewerToolbar) modeButton(c *ui.Context, text, label string, selected bool) ui.Element {
@@ -195,9 +194,11 @@ func (t viewerToolbar) modeButton(c *ui.Context, text, label string, selected bo
 	if selected {
 		variant = button.Neutral
 	}
-	return button.StyleButton(c, ui.Button(c, i18n.Text(c, text, nil)), button.Style{
-		Variant: variant, Size: button.Small, ReduceMotion: t.reduceMotion,
-		Disabled: !t.hasImage || selected,
+	return button.Button(c, i18n.Text(c, text, nil), button.Options{
+		Style: button.Style{
+			Variant: variant, Size: button.Small, ReduceMotion: t.reduceMotion,
+			Disabled: !t.hasImage || selected,
+		},
 	}).Shrink(0).Label(i18n.Text(c, label, nil))
 }
 

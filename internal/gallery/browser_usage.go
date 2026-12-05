@@ -196,7 +196,7 @@ sidebar.Sidebar(c, nodes, sidebar.Options{
     SelectedID: selectedID,
     OnSelect:   navigate,
 }).Width(280).Height(500)`,
-		"button":               "c.Key(\"apply\")\nbutton.StyleButton(c,\n    ui.Button(c, \"应用\"),\n    button.Style{\n        Variant: button.Primary,\n    },\n).OnClick(apply)\n\nc.Key(\"copy-reply\")\nbutton.CopyButton(c, \"Copy reply\", replyText, button.CopyButtonOptions{\n    Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},\n})",
+		"button":               "c.Key(\"apply\")\nbutton.Button(c, \"应用\", button.Options{\n    Style: button.Style{Variant: button.Primary},\n}).OnClick(apply)\n\nc.Key(\"copy-reply\")\nbutton.CopyButton(c, \"Copy reply\", replyText, button.CopyButtonOptions{\n    Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: true},\n})",
 		"send-button":          "c.Key(\"send\")\nbutton.SendButton(c, button.SendButtonOptions{\n    Status: status,\n    Empty:  strings.TrimSpace(draft) == \"\",\n    OnSend: send,\n    OnStop: stop,\n})",
 		"calendar":             `calendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{Label: "Date"})`,
 		"foundation":           "c.SetTheme(theme.Theme(dark))",

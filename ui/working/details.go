@@ -197,16 +197,13 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 			}
 			c.Key("metrics-close")
 			closeLabel := i18n.Text(c, "metricsClose", nil)
-			cb := button.StyleButton(c, ui.Button(c, ""), button.Style{
-				Size: button.Small, Variant: button.Quiet, IconOnly: true,
-			}).Size(22, 22).MinHeight(22).Padding(0).Label(closeLabel).Tooltip(closeLabel)
-			fg := tok.Text.Muted
+			cb := button.IconButton(c, closeLabel, icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).
+				Size(22, 22).MinHeight(22).OnClick(func() { *open = false })
 			if cb.Hovered() || cb.Pressed() {
-				fg = tok.Text.Primary
+				cb.TextColor(tok.Text.Primary)
+			} else {
+				cb.TextColor(tok.Text.Muted)
 			}
-			cb.Children(func() {
-				ui.Icon(c, icons.X()).Size(13, 13).TextColor(fg).AccessHidden(true)
-			}).OnClick(func() { *open = false })
 		})
 	})
 
@@ -380,7 +377,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 	if o.Settings != nil {
 		ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
 			c.Key("metrics-settings")
-			button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsSettings", nil)), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
+			button.Button(c, i18n.Text(c, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { o.Settings(s.Ref, location) })
 		})
 	}
 }
@@ -446,7 +443,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		if o.Settings != nil {
 			ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
 				c.Key("metrics-settings")
-				button.StyleButton(c, ui.Button(c, i18n.Text(c, "metricsSettings", nil)), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
+				button.Button(c, i18n.Text(c, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { o.Settings(s.Ref, location) })
 			})
 		}
 	}
@@ -471,24 +468,23 @@ func metricsDetailButton(c *ui.Context, open *bool, compact bool, width float32,
 	label := i18n.Text(c, "metricsDetails", nil)
 	c.Key("metrics-detail")
 	if compact {
-		b := button.StyleButton(c, ui.Button(c, ""), button.Style{
-			Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: reduceMotion,
-		}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize).
-			Padding(0).Label(label).Tooltip(label)
-		fg := tok.Text.Muted
+		b := button.IconButton(c, label, icons.Info(), button.Style{
+			Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
+		}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize)
 		if b.Hovered() || b.Pressed() || *open {
-			fg = tok.Text.Primary
+			b.TextColor(tok.Text.Primary)
+		} else {
+			b.TextColor(tok.Text.Muted)
 		}
-		b.Children(func() {
-			ui.Icon(c, icons.Info()).Size(13, 13).TextColor(fg).AccessHidden(true)
-		})
 		return b.OnClick(func() { *open = !*open })
 	}
 	if width <= 0 {
 		width = metricsDetailButtonWidth(c, label, detailButtonFont(c, tok.Typography))
 	}
-	b := button.StyleButton(c, ui.Button(c, label), button.Style{
-		Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
+	b := button.Button(c, label, button.Options{
+		Style: button.Style{
+			Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
+		},
 	}).Width(width).Shrink(0).Padding(0, 6).FontSize(tok.Typography.Caption).FontWeight(400)
 	if b.Hovered() || b.Pressed() || *open {
 		b.TextColor(tok.Text.Primary)

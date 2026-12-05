@@ -82,12 +82,31 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	var available func() bool
 	openAtBuild := s.Open
 	root.Children(func() {
-		triggerOptions := button.Options{Icon: icons.ListTree(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}
+		triggerStyle := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}
+		triggerLabel := text("Open")
+		triggerIcon := icons.ListTree()
 		triggerSize := float32(28)
 		if coarse {
 			triggerSize = 44
 		}
-		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(tok.Radius.Control).HasPopup(ui.PopupDialog)
+		c.Key("directory-trigger")
+		if c.Direction() == ui.RightToLeft {
+			anchor = button.StyleButton(c, ui.ButtonBase(c), triggerStyle).Label(triggerLabel)
+			iconSize := triggerStyle.Size.IconSize()
+			anchor.Children(func() {
+				ui.Box(c.Key("button-icon")).Size(iconSize, iconSize).Shrink(0).Center().AccessHidden(true).Children(func() {
+					ui.Icon(c, triggerIcon).Size(iconSize, iconSize).Scale(-1, 1).AccessHidden(true)
+				})
+			})
+			if !s.Open {
+				anchor.Tooltip(triggerLabel)
+			}
+		} else if s.Open {
+			anchor = button.Button(c, "", button.Options{Style: triggerStyle, Icon: triggerIcon}).Label(triggerLabel)
+		} else {
+			anchor = button.IconButton(c, triggerLabel, triggerIcon, triggerStyle)
+		}
+		anchor.Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(tok.Radius.Control).HasPopup(ui.PopupDialog)
 		available = overlay.WatchAnchor(c, anchor, &s.Open, s.retire)
 		anchor.Expanded(s.Open)
 		anchor.TextColor(tok.Text.Muted)
@@ -100,19 +119,6 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			}
 		} else if anchor.Hovered() {
 			anchor.TextColor(tok.Text.Primary)
-		}
-		if c.Direction() == ui.RightToLeft {
-			iconSize := triggerOptions.Style.Size.IconSize()
-			anchor.Children(func() {
-				ui.Box(c.Key("button-icon")).Size(iconSize, iconSize).Shrink(0).Center().AccessHidden(true).Children(func() {
-					ui.Icon(c, triggerOptions.Icon).Size(iconSize, iconSize).Scale(-1, 1).AccessHidden(true)
-				})
-			})
-		} else {
-			button.RenderContent(c, anchor, text("Open"), triggerOptions)
-		}
-		if !s.Open {
-			anchor.Tooltip(text("Open"))
 		}
 		anchor.OnClick(func() { s.Open = !s.Open })
 		railOptions := o.Options
@@ -238,7 +244,8 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 						}
 					}))
 				})
-				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(tok.Radius.Control).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
+				c.Key("latest")
+				latest := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(tok.Radius.Control).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
 				arrowColor := tok.Text.Muted
 				if latest.IsDisabled() {
 					arrowColor = tok.Disabled.Icon

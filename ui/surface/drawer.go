@@ -123,9 +123,8 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 					}
 				})
 				c.Key("drawer-close")
-				button.StyleButton(c, ui.Button(c, ""), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-					Width(closeWidth).Label(i18n.Text(c, "drawerClose", nil)).
-					Children(func() { ui.Icon(c, panelClose).Size(16, 16) }).OnClick(func() { *open = false })
+				button.IconButton(c, i18n.Text(c, "drawerClose", nil), panelClose, button.Style{Variant: button.Quiet, Size: button.Small}).
+					Width(closeWidth).OnClick(func() { *open = false })
 			})
 		})
 		c.Key("drawer-body")

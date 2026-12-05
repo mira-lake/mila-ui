@@ -152,7 +152,8 @@ func (v *panelView) empty(c *ui.Context, submit func()) {
 		} else if s.failure != "" {
 			ui.Icon(c, icons.Search()).Size(20, 20).TextColor(tok.Text.Muted).AccessHidden(true)
 			if o.OnSearch != nil {
-				button.StyleButton(c, ui.Button(c.Key("retry"), text("Retry")), button.Style{Variant: button.Neutral, Size: button.Small}).OnClick(func() { submit(); s.input.Focus(c) })
+				c.Key("retry")
+				button.Button(c, text("Retry"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() { submit(); s.input.Focus(c) })
 			}
 		} else {
 			message := text("Empty")

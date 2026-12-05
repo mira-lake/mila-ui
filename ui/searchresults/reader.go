@@ -38,7 +38,8 @@ func (v *panelView) reader(c *ui.Context, root, list ui.Element, previewHeight f
 		ui.Row(c.Key("reader-tools")).Hidden(!ok).FillWidth().Height(readerToolsHeight).Shrink(0).Padding(0, 12).Gap(6).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
 			if narrow || o.Preview == nil {
-				backButton = button.StyleButton(c, ui.Button(c.Key("back"), text("Back")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(back)
+				c.Key("back")
+				backButton = button.Button(c, text("Back"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(back)
 				ui.Box(c).Size(1, 14).Shrink(0).Background(dividerColor)
 			}
 			ui.Row(c.Key("source-identity")).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -70,7 +71,8 @@ func (v *panelView) reader(c *ui.Context, root, list ui.Element, previewHeight f
 			}
 			if o.OnOpen != nil {
 				ui.Box(c).Size(1, 14).Shrink(0).Background(dividerColor)
-				b := button.StyleButton(c, ui.Button(c.Key("open"), text("Open")), button.Style{Variant: button.Neutral, Size: button.Small}).Disabled(!ok)
+				c.Key("open")
+				b := button.Button(c, text("Open"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(!ok)
 				onSelectionClick(b, target, open)
 			}
 		})

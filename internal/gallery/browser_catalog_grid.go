@@ -416,7 +416,7 @@ func (s *State) renderCatalogCardWithTag(c *ui.Context, e CatalogEntry, cardWidt
 			}
 			c.Key("open")
 			name := sidebarLabel(c.Locale(), e)
-			title := button.StyleButton(c, ui.Button(c, name), button.Style{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(26).FontSize(16).FontWeight(600).TextColor(tok.Text.Primary).OnClick(func() { s.browserNavigate(e.Index, "~") })
+			title := button.Button(c, name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(26).FontSize(16).FontWeight(600).TextColor(tok.Text.Primary).OnClick(func() { s.browserNavigate(e.Index, "~") })
 			if s.catalogTitleOverflows(c, e.Index, name, cardWidth) {
 				title.Tooltip(name)
 			}

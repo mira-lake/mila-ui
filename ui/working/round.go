@@ -16,10 +16,9 @@ func metricsRoundDetailButton(c *ui.Context, open *bool, alertTone MetricTone, r
 	tok := theme.TokensOf(c)
 	palette, hasAlert := metricTonePalette(tok, alertTone)
 	c.Key("metrics-detail")
-	b := button.StyleButton(c, ui.Button(c, ""), button.Style{
-		Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: reduceMotion,
-	}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize).
-		Shrink(0).Padding(0).Label(label).Tooltip(label)
+	b := button.IconButton(c, label, icons.ChartNoAxesColumn(), button.Style{
+		Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
+	}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize)
 	fg := tok.Text.Muted
 	if hasAlert {
 		fg = palette.Mark
@@ -29,9 +28,7 @@ func metricsRoundDetailButton(c *ui.Context, open *bool, alertTone MetricTone, r
 	} else if b.Hovered() || b.Pressed() || *open {
 		fg = tok.Text.Primary
 	}
-	b.Children(func() {
-		ui.Icon(c, icons.ChartNoAxesColumn()).Size(theme.IconSmall, theme.IconSmall).TextColor(fg).AccessHidden(true)
-	})
+	b.TextColor(fg)
 	if hasAlert {
 		dotColor := palette.Mark
 		rtl := c.Direction() == ui.RightToLeft

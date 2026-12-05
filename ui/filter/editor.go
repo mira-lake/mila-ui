@@ -184,13 +184,19 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		}
 		actions.Children(func() {
 			c.Key("add")
+			addOptions := button.Options{
+				Style: button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled},
+				Icon:  icons.Plus(),
+			}
 			if cascade {
 				cascadeMenu = ui.MenuBase(c, &s.open)
-				add = cascadeMenu.Trigger
+				add = button.StyleButton(c, cascadeMenu.Trigger, addOptions.Style).Label(l.Add)
+				button.RenderContent(c, add, l.Add, addOptions)
 			} else {
-				add = ui.ButtonBase(c)
+				add = button.Button(c, l.Add, addOptions)
 			}
-			add = button.StyleButton(c, add, button.Style{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Bind(&s.addHandle).Label(l.Add).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(5).Radius(tok.Radius.Control)
+			add.Bind(&s.addHandle).Height(filterControlHeight).Padding(0, 10).PaddingStart(8).Gap(4).
+				Radius(tok.Radius.Control).FontSize(tok.Typography.Label)
 			if !addDisabled {
 				bg, edge := ui.Transparent, tok.Border.Control
 				if len(conditions) == 0 {
@@ -209,14 +215,6 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					tok.Shadow.Subtle.Apply(add)
 				}
 			}
-			add.Children(func() {
-				plusInk := tok.Text.Muted
-				if s.open || (!addDisabled && add.Hovered()) {
-					plusInk = tok.Text.Primary
-				}
-				ui.Icon(c, icons.Plus()).Size(13, 13).TextColor(plusInk).AccessHidden(true)
-				ui.Text(c, l.Add).FontSize(tok.Typography.Label).FontWeight(500)
-			})
 			if !cascade {
 				add.HasPopup(ui.PopupMenu).Expanded(s.open).OnClick(func() {
 					if s.open {
@@ -227,7 +225,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
 			}
 			if len(conditions) > 0 {
-				clearBtn := button.StyleButton(c, ui.Button(c.Key(mutation), l.Clear), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}).Height(filterControlHeight).Padding(0, 8).Radius(tok.Radius.Control).FontSize(tok.Typography.Caption)
+				c.Key(mutation)
+				clearBtn := button.Button(c, l.Clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled || o.OnChange == nil}}).Height(filterControlHeight).Padding(0, 8).Radius(tok.Radius.Control).FontSize(tok.Typography.Caption)
 				if keepActionFocus && actions.FocusWithin() && !add.Focused() {
 					focusAction = clearBtn
 				}
