@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -64,20 +65,17 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, tok theme.Toke
 
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
 			c.Key("checkout-cancel-btn")
-			cancelBtn := ui.ButtonBase(c).Height(20).Padding(0, 7).Radius(tok.Radius.Small).
-				Background(tok.Action.Secondary).Border(1, tok.Border.Control).AlignItems(ui.Center).
-				Label(i18n.Text(c, "composerOrchCancelBtn", nil)).Disabled(o.Disabled || o.ReadOnly).KeepFocus()
+			cancelBtn := button.Button(c, cancelText, button.Options{
+				Style: button.Style{
+					Size:         button.Mini,
+					Variant:      button.Quiet,
+					Disabled:     o.Disabled || o.ReadOnly,
+					ReduceMotion: o.ReduceMotion,
+				},
+			}).Label(i18n.Text(c, "composerOrchCancelBtn", nil)).KeepFocus()
 			if narrow {
 				cancelBtn.Tooltip(i18n.Text(c, "composerOrchCancelBtn", nil))
 			}
-			if cancelBtn.Hovered() {
-				cancelBtn.Background(neutralFace(tok, tok.Surface.Hover))
-			}
-			oledControl(tok, cancelBtn, true, false)
-			cancelBtn.Children(func() {
-				ui.Text(c, cancelText).
-					FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
-			})
 			cancelBtn.OnClick(func() {
 				if state.CancelCheckout() && o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
@@ -85,20 +83,18 @@ func renderCheckoutBanner(c *ui.Context, state *State, o Options, tok theme.Toke
 			})
 
 			c.Key("checkout-commit-btn")
-			saveBtn := ui.ButtonBase(c).Height(20).Padding(0, 8).Radius(tok.Radius.Small).
-				Background(tok.Selection.Surface).Border(1, tok.Selection.Border).AlignItems(ui.Center).
-				Label(saveFullTip).Disabled(o.Disabled || o.ReadOnly || composerAttachmentsPreparing(o, state.activeFiles)).KeepFocus()
+			saveBtn := button.Button(c, saveText, button.Options{
+				Style: button.Style{
+					Size:    button.Mini,
+					Variant: button.Primary,
+					Disabled: o.Disabled || o.ReadOnly || composerAttachmentsPreparing(o,
+						state.activeFiles),
+					ReduceMotion: o.ReduceMotion,
+				},
+			}).Label(saveFullTip).KeepFocus()
 			if narrow {
 				saveBtn.Tooltip(saveFullTip)
 			}
-			if saveBtn.Hovered() {
-				saveBtn.Background(tok.Selection.SurfaceHover)
-			}
-			oledControl(tok, saveBtn, true, false)
-			saveBtn.Children(func() {
-				ui.Text(c, saveText).
-					FontSize(tok.Typography.Micro).FontWeight(600).TextColor(titleCol).SingleLine()
-			})
 			saveBtn.OnClick(func() {
 				if state.CommitCheckout() && o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()

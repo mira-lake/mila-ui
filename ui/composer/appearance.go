@@ -104,13 +104,6 @@ func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, press
 	}
 }
 
-func actionText(tok theme.Tokens) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
-		return tok.Text.Primary
-	}
-	return tok.Action.OnPrimary
-}
-
 func scopeCheckColors(tok theme.Tokens, checked bool) (face, edge, ink ui.Color) {
 	if !checked {
 		return ui.Transparent, tok.Border.Control, tok.Text.Muted

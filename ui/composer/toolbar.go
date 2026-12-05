@@ -165,39 +165,34 @@ func renderPlanModePill(c *ui.Context, state *State, o Options, tok theme.Tokens
 	c.Key(&state.PlanMode)
 	tip := i18n.Text(c, "composerPlanModeTooltip", nil)
 	activeLabel := i18n.Text(c, "composerPlanModeActive", nil)
-	b := ui.ButtonBase(c).Height(toolbarControlHeight).Shrink(0).Radius(theme.RadiusPill).
-		AlignItems(ui.Center).Justify(ui.Center).Gap(5).
-		Label(activeLabel).Tooltip(tip).Disabled(o.Disabled || o.ReadOnly)
-	if narrow {
-		b.Width(toolbarControlHeight).Padding(0)
-	} else {
-		b.Padding(0, 10, 0, 8)
+	b := button.Button(c, i18n.Text(c, "composerPlanMode", nil), button.Options{
+		Style: button.Style{
+			Size:         button.Small,
+			Variant:      button.Quiet,
+			Pill:         true,
+			IconOnly:     narrow,
+			Disabled:     o.Disabled || o.ReadOnly,
+			ReduceMotion: o.ReduceMotion,
+		},
+		Icon: icons.Compass(),
+	}).Label(activeLabel).Tooltip(tip).FontSize(tok.Typography.Caption)
+	if b.IsDisabled() {
+		return
 	}
 	bg := palette.plan.Surface
-	if !b.IsDisabled() {
-		if b.Pressed() {
-			bg = palette.plan.SurfacePressed
-		} else if b.Hovered() {
-			bg = palette.plan.SurfaceHover
-		}
+	if b.Pressed() {
+		bg = palette.plan.SurfacePressed
+	} else if b.Hovered() {
+		bg = palette.plan.SurfaceHover
 	}
 	b.Background(bg).Border(1, palette.plan.Border).TextColor(palette.plan.Text)
 	oledToneControl(tok, b, palette.plan)
-	b.Children(func() {
-		ui.Icon(c, icons.Compass()).Size(theme.IconSmall, theme.IconSmall).TextColor(palette.plan.Text).Shrink(0).AccessHidden(true)
-		if !narrow {
-			ui.Text(c, i18n.Text(c, "composerPlanMode", nil)).FontSize(tok.Typography.Caption).FontWeight(500).
-				TextColor(palette.plan.Text).SingleLine().Shrink(0)
+	b.OnClick(func() {
+		state.PlanMode = !state.PlanMode
+		if o.OnPlanModeChange != nil {
+			o.OnPlanModeChange(state.PlanMode)
 		}
 	})
-	if !o.Disabled && !o.ReadOnly {
-		b.OnClick(func() {
-			state.PlanMode = !state.PlanMode
-			if o.OnPlanModeChange != nil {
-				o.OnPlanModeChange(state.PlanMode)
-			}
-		})
-	}
 }
 
 func showSendModeSelector(vis SendModeVisibility, status Status) bool {

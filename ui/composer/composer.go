@@ -346,6 +346,7 @@ func renderExpandButton(
 	}
 
 	c.Key("expand-toggle")
+	// The corner trigger follows the hover and focus state of the entire shell.
 	b := ui.ButtonBase(c).
 		Absolute().Top(0).End(0).ZIndex(2).
 		Size(composerExpandBadgeSize, composerExpandBadgeSize).

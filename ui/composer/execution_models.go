@@ -8,7 +8,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -103,16 +106,18 @@ func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOpti
 	searchRow.Children(func() {
 		ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		c.Key("exec-search-input")
-		inp := ui.TextInputBase(c, &state.Query).
-			Bind(&state.searchInput).
-			Grow(1).MinWidth(0).Height(28).
-			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
-			FontSize(tok.Typography.Label).
-			TextColor(tok.Text.Primary).
-			Padding(0).
-			FocusRing(false).
-			Disabled(o.Disabled).
-			Label(placeholder)
+		clearLabel := i18n.Text(c, "selectClear", nil)
+		collapseSearch := func() { state.collapseSearch(c) }
+		inp := input.SearchInput(c, &state.Query, input.SearchOptions{
+			Placeholder:  placeholder,
+			ClearLabel:   clearLabel,
+			HideIcon:     true,
+			Size:         button.Compact,
+			Appearance:   input.InputBorderless,
+			Disabled:     o.Disabled,
+			ReduceMotion: o.ReduceMotion,
+			OnClear:      collapseSearch,
+		}).Bind(&state.searchInput).Height(28).FontSize(tok.Typography.Label).SelectionColor(tok.Selection.TextSurface)
 		keys := overlay.TrackPreedit(inp)
 		if o.Disabled {
 			return
@@ -128,19 +133,14 @@ func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOpti
 		}
 		escape = keys.Shortcut(inp, 0, ui.KeyEscape)
 
-		c.Key("exec-search-clear")
-		clr := ui.ButtonBase(c).Size(22, 22).Radius(tok.Radius.Control).
-			AlignItems(ui.Center).Justify(ui.Center).
-			Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
-			Label(i18n.Text(c, "selectClear", nil))
-		if clr.Hovered() {
-			clr.Background(tok.Surface.Hover)
+		// The expanded empty search still needs a pointer target to collapse it.
+		if state.Query == "" {
+			button.IconButton(c.Key("exec-search-collapse"), clearLabel, icons.X(), button.Style{
+				Size:         button.Mini,
+				Variant:      button.Quiet,
+				ReduceMotion: o.ReduceMotion,
+			}).TabStop(false).KeepFocus().OnClick(collapseSearch)
 		}
-		oledControl(tok, clr, false, false)
-		clr.OnClick(func() { state.collapseSearch(c) })
-		clr.Children(func() {
-			ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
-		})
 	})
 	return step, escape
 }
@@ -175,26 +175,15 @@ func renderExecutionScopeHeader(c *ui.Context, state *ExecutionState, o Executio
 		})
 		if !o.Disabled {
 			c.Key("exec-search-trigger")
-			btn := ui.ButtonBase(c).Size(26, 26).Radius(tok.Radius.Control).Shrink(0).
-				AlignItems(ui.Center).Justify(ui.Center).
-				Cursor(ui.CursorPointer).
-				Label(placeholder)
-			icColor := tok.Text.Muted
-			if btn.Pressed() {
-				btn.Background(tok.Surface.Pressed)
-				icColor = tok.Text.Primary
-			} else if btn.Hovered() || btn.Focused() {
-				btn.Background(tok.Surface.Hover)
-				icColor = tok.Text.Primary
-			}
-			oledControl(tok, btn, false, false)
+			btn := button.IconButton(c, placeholder, icons.Search(), button.Style{
+				Size:         button.Compact,
+				Variant:      button.Quiet,
+				ReduceMotion: o.ReduceMotion,
+			})
 			btn.OnClick(func() {
 				state.searchOpen = true
 				state.searchInput.Focus(c)
 				c.Invalidate()
-			})
-			btn.Children(func() {
-				ui.Icon(c, icons.Search()).Size(13.5, 13.5).TextColor(icColor).AccessHidden(true)
 			})
 		}
 	})
@@ -233,7 +222,7 @@ func renderExecutionModelList(
 	toggleFavorite := o.OnToggleFavorite
 	canStar := toggleFavorite != nil && !o.Disabled
 
-	ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+	divider.Divider(c, divider.Options{Decorative: true})
 	executionModelViewport(c, len(o.Models), narrow).
 		Role(ui.RoleListBox).Label(i18n.Text(c, "composerModelLabel", nil)).Children(func() {
 		if rows.count == 0 {
@@ -288,6 +277,7 @@ func renderExecutionModelList(
 
 			rowWrap.Children(func() {
 				c.Key("select")
+				// The model row groups metadata alongside the independent favorite action.
 				row := ui.ButtonBase(c).
 					Grow(1).MinWidth(0).FillHeight().
 					Gap(7).
@@ -372,31 +362,22 @@ func renderExecutionModelList(
 					if model.Favorite {
 						favLabel = i18n.Text(c, "composerExecUnpinFavorite", map[string]any{"label": model.Label})
 					}
-					starBtn := ui.ButtonBase(c).Size(22, 22).MarginEnd(3).Radius(tok.Radius.Small).Shrink(0).
-						Background(ui.Transparent).
-						AlignItems(ui.Center).Justify(ui.Center).
-						Cursor(ui.CursorPointer).KeepFocus().
-						Label(favLabel).Tooltip(favLabel).AccessSelected(model.Favorite)
 					starIcon := icons.Star()
-					starColor := metaInk
-					starActiveVisual := starBtn.Hovered() || starBtn.FocusVisible()
 					if model.Favorite {
 						starIcon = execFilledStarIcon()
-						starColor = tok.Accent.Amber.Mark
-						if starActiveVisual {
-							starBtn.Background(tok.Surface.Hover)
-						}
-					} else if starActiveVisual {
-						starColor = tok.Text.Primary
-						starBtn.Background(tok.Surface.Hover)
 					}
-					oledControl(tok, starBtn, false, false)
+					starBtn := button.IconButton(c, favLabel, starIcon, button.Style{
+						Size:         button.Mini,
+						Variant:      button.Quiet,
+						Selected:     model.Favorite,
+						ReduceMotion: o.ReduceMotion,
+					}).MarginEnd(3).KeepFocus()
+					if model.Favorite {
+						starBtn.TextColor(tok.Accent.Amber.Mark)
+					}
 					starBtn.OnClick(func() {
 						toggleFavorite(id)
 						c.Invalidate()
-					})
-					starBtn.Children(func() {
-						ui.Icon(c, starIcon).Size(12, 12).TextColor(starColor).AccessHidden(true)
 					})
 				}
 			})

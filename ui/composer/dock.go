@@ -11,6 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -200,7 +202,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 					}
 				}
 				if preparing {
-					trackChip(renderPreparingAttachmentChip(c, tok, palette))
+					trackChip(renderPreparingAttachmentChip(c, tok, palette, o.ReduceMotion))
 				}
 				for i, sn := range state.pastedSnippets {
 					trackChip(renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette, reduced))
@@ -251,65 +253,62 @@ func renderDockCollapseToggle(
 	c.Key("dock-collapse-toggle")
 	if collapsed {
 		tip := i18n.Text(c, "composerDockExpand", map[string]any{"count": visibleCount})
-		btn := ui.ButtonBase(c).Height(compactDockChipHeight).Padding(0, 7).
-			Radius(tok.Radius.Control).Shrink(0).
-			AlignItems(ui.Center).Justify(ui.Center).Gap(4).
-			Label(tip).Tooltip(tip).Expanded(false).Disabled(o.Disabled).KeepFocus().
-			Background(palette.chipBg).Border(1, palette.chipBorder)
+		btn := button.Button(c, fmt.Sprintf("%d", visibleCount), button.Options{
+			Style: button.Style{
+				Size:         button.Compact,
+				Variant:      button.Neutral,
+				Disabled:     o.Disabled,
+				ReduceMotion: o.ReduceMotion,
+			},
+			Icon: icons.Paperclip(),
+		}).Label(tip).Tooltip(tip).Expanded(false).KeepFocus().FontFeatures("tnum")
+		if btn.IsDisabled() {
+			return btn
+		}
+		btn.Background(palette.chipBg).Border(1, palette.chipBorder)
 		ink := tok.Text.Secondary
-		if !o.Disabled {
-			btn.Cursor(ui.CursorPointer)
-			if btn.Hovered() || btn.Focused() || btn.Pressed() {
-				btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, palette.chipHoverBorder)
-				ink = tok.Text.Primary
-			}
+		btn.Cursor(ui.CursorPointer)
+		if btn.Hovered() || btn.Focused() || btn.Pressed() {
+			btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, palette.chipHoverBorder)
+			ink = tok.Text.Primary
 		}
 		oledControl(tok, btn, true, false)
-		btn.Children(func() {
-			ui.Icon(c, icons.Paperclip()).Size(12, 12).TextColor(ink).Shrink(0).AccessHidden(true)
-			ui.Text(c, fmt.Sprintf("%d", visibleCount)).
-				FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").LineHeight(1).
-				TextColor(ink).SingleLine().AccessHidden(true)
+		btn.TextColor(ink)
+		btn.OnClick(func() {
+			state.DockCollapsed = false
+			if o.Dock.OnCollapsedChange != nil {
+				o.Dock.OnCollapsedChange(false)
+			}
 		})
-		if !o.Disabled {
-			btn.OnClick(func() {
-				state.DockCollapsed = false
-				if o.Dock.OnCollapsedChange != nil {
-					o.Dock.OnCollapsedChange(false)
-				}
-			})
-		}
 		return btn
 	}
 
 	tip := i18n.Text(c, "composerDockCollapse", nil)
-	btn := ui.ButtonBase(c).Size(22, compactDockChipHeight).
-		Radius(tok.Radius.Control).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(tip).Tooltip(tip).Expanded(true).Disabled(o.Disabled).KeepFocus().
-		Background(ui.Transparent).Border(1, ui.Transparent)
+	btn := button.IconButton(c, tip, backwardChevron(c.Direction()), button.Style{
+		Size:         button.Compact,
+		Variant:      button.Quiet,
+		Disabled:     o.Disabled,
+		ReduceMotion: o.ReduceMotion,
+	}).Width(22).Expanded(true).KeepFocus()
+	if btn.IsDisabled() {
+		return btn
+	}
 	ink := tok.Text.Muted
-	if !o.Disabled {
-		btn.Cursor(ui.CursorPointer)
-		if btn.Hovered() || btn.Focused() || btn.Pressed() {
-			btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Control)
-			ink = tok.Text.Primary
-		}
+	btn.Cursor(ui.CursorPointer)
+	if btn.Hovered() || btn.Focused() || btn.Pressed() {
+		btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Control)
+		ink = tok.Text.Primary
 	}
 	oledControl(tok, btn, false, false)
-	btn.Children(func() {
-		ui.Icon(c, backwardChevron(c.Direction())).Size(12, 12).TextColor(ink).AccessHidden(true)
+	btn.TextColor(ink)
+	btn.OnClick(func() {
+		state.DockCollapsed = true
+		state.dockScopeOpen = false
+		state.expandedSnippetID = ""
+		if o.Dock.OnCollapsedChange != nil {
+			o.Dock.OnCollapsedChange(true)
+		}
 	})
-	if !o.Disabled {
-		btn.OnClick(func() {
-			state.DockCollapsed = true
-			state.dockScopeOpen = false
-			state.expandedSnippetID = ""
-			if o.Dock.OnCollapsedChange != nil {
-				o.Dock.OnCollapsedChange(true)
-			}
-		})
-	}
 	return btn
 }
 
@@ -319,42 +318,36 @@ func renderDockOverflowCue(c *ui.Context, state *State, o Options, tok theme.Tok
 		tip = i18n.Text(c, "composerDockOverflow", map[string]any{"count": hidden})
 	}
 	c.Key("dock-overflow-cue")
-	btn := ui.ButtonBase(c).Height(compactDockChipHeight).MinWidth(26).Padding(0, 6).
-		Radius(tok.Radius.Control).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(tip).Tooltip(tip).Disabled(o.Disabled).KeepFocus().
-		Border(1, tok.Border.Control).Background(tok.Action.Secondary)
+	style := button.Style{Size: button.Compact, Variant: button.Neutral, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}
+	var btn ui.Element
+	if hidden > 0 {
+		btn = button.Button(c, fmt.Sprintf("+%d", hidden), button.Options{Style: style}).Label(tip).Tooltip(tip)
+	} else {
+		btn = button.IconButton(c, tip, forwardChevron(c.Direction()), style)
+	}
+	btn.MinWidth(26).KeepFocus()
+	if btn.IsDisabled() {
+		return
+	}
 	ink := tok.Text.Muted
-	if !o.Disabled {
-		btn.Cursor(ui.CursorPointer)
-		if btn.Hovered() || btn.Focused() || btn.Pressed() {
-			btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Strong)
-			ink = tok.Text.Primary
-		}
+	btn.Cursor(ui.CursorPointer)
+	if btn.Hovered() || btn.Focused() || btn.Pressed() {
+		btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Strong)
+		ink = tok.Text.Primary
 	}
 	oledControl(tok, btn, true, false)
-	btn.Children(func() {
-		if hidden > 0 {
-			ui.Text(c, fmt.Sprintf("+%d", hidden)).
-				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
-				TextColor(ink).SingleLine()
+	btn.TextColor(ink)
+	btn.OnClick(func() {
+		if state.dockScroll.MaxX <= 0 {
+			return
+		}
+		step := max(float32(80), ov.scrollW*0.75)
+		if state.dockScroll.X >= state.dockScroll.MaxX-4 {
+			state.dockScroll.X = 0
 		} else {
-			ui.Icon(c, forwardChevron(c.Direction())).Size(11, 11).TextColor(ink).AccessHidden(true)
+			state.dockScroll.X = min(state.dockScroll.MaxX, state.dockScroll.X+step)
 		}
 	})
-	if !o.Disabled {
-		btn.OnClick(func() {
-			if state.dockScroll.MaxX <= 0 {
-				return
-			}
-			step := max(float32(80), ov.scrollW*0.75)
-			if state.dockScroll.X >= state.dockScroll.MaxX-4 {
-				state.dockScroll.X = 0
-			} else {
-				state.dockScroll.X = min(state.dockScroll.MaxX, state.dockScroll.X+step)
-			}
-		})
-	}
 }
 
 func maskDockEdges(c *ui.Context, scroll ui.Element, pos ui.ScrollState, tok theme.Tokens) {
@@ -387,7 +380,7 @@ type dockChip struct {
 	remove               func()
 }
 
-func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, palette composerPalette, spec dockChip) ui.Element {
+func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, palette composerPalette, spec dockChip, reduced bool) ui.Element {
 	bg, border, fg := palette.chipBg, palette.chipBorder, tok.Text.Primary
 	if spec.bg.A > 0 {
 		bg = spec.bg
@@ -431,7 +424,10 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 		c.Key("body")
 		if spec.bodyAction != nil {
 			handle := handlepool.Local(c, chip, "trigger")
-			body := ui.ButtonBase(c).MinWidth(0).Height(20).Shrink(1).Padding(0, 2).Radius(tok.Radius.Small).
+			// The interactive body shares its glyph, ellipsized label and badges with the passive row.
+			body := button.StyleButton(c, ui.ButtonBase(c), button.Style{
+				Size: button.Mini, Variant: button.Quiet, ReduceMotion: reduced,
+			}).MinWidth(0).Shrink(1).Padding(0, 2).Border(0, ui.Transparent).
 				Gap(4).AlignItems(ui.Center).Label(spec.label).Tooltip(spec.tooltip).
 				Cursor(spec.cursor).Bind(handle)
 			if spec.popup != 0 {
@@ -464,12 +460,12 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 
 		if spec.retry != nil {
 			c.Key("retry")
-			renderDockIconButton(c, tok, spec.retryLabel, icons.RotateCw(), tok.Status.Danger.Text).OnClick(spec.retry)
+			renderDockIconButton(c, tok, spec.retryLabel, icons.RotateCw(), tok.Status.Danger.Text, reduced).OnClick(spec.retry)
 		}
 		if spec.remove != nil {
 			handle := handlepool.Local(c, chip, "remove-focus")
 			c.Key("remove")
-			renderDockIconButton(c, tok, spec.removeLabel, icons.X(), tok.Text.Muted).
+			renderDockIconButton(c, tok, spec.removeLabel, icons.X(), tok.Text.Muted, reduced).
 				Bind(handle).OnClick(spec.remove)
 			if state.pendingFocusID == key {
 				state.pendingFocusID = ""
@@ -480,9 +476,12 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 	return chip
 }
 
-func renderDockIconButton(c *ui.Context, tok theme.Tokens, label string, icon *ui.SVG, color ui.Color) ui.Element {
-	b := ui.ButtonBase(c).Size(16, 18).Radius(tok.Radius.Small).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label)
+func renderDockIconButton(c *ui.Context, tok theme.Tokens, label string, icon *ui.SVG, color ui.Color, reduced bool) ui.Element {
+	b := button.IconButton(c, label, icon, button.Style{
+		Size:         button.Mini,
+		Variant:      button.Quiet,
+		ReduceMotion: reduced,
+	}).Size(16, 18)
 	hot := b.Hovered() || b.Focused() || b.Pressed()
 	if b.Hovered() {
 		b.Background(tok.Surface.Hover)
@@ -499,9 +498,7 @@ func renderDockIconButton(c *ui.Context, tok theme.Tokens, label string, icon *u
 			ink = tok.Text.Muted
 		}
 	}
-	b.Children(func() {
-		ui.Icon(c, icon).Size(11, 11).TextColor(ink).AccessHidden(true)
-	})
+	b.TextColor(ink)
 	return b
 }
 
@@ -564,7 +561,7 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 		spec.cursor = ui.CursorZoomIn
 		spec.bodyAction = func(handle *ui.Handle) { openAttachmentImage(state, files, viewer, preview, handle, att.ID) }
 	}
-	return renderDockChip(c, state, "draft-"+att.ID, tok, palette, spec)
+	return renderDockChip(c, state, "draft-"+att.ID, tok, palette, spec, o.ReduceMotion)
 }
 
 // A lightweight attachment has no text range. Only an unambiguous
@@ -619,7 +616,7 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 		}
 	}
 	// Multiple occurrences of the same token need distinct element identities.
-	return renderDockChip(c, state, fmt.Sprintf("ref-%d-%s", idx, ref.ID), tok, palette, spec)
+	return renderDockChip(c, state, fmt.Sprintf("ref-%d-%s", idx, ref.ID), tok, palette, spec, o.ReduceMotion)
 }
 
 // Prefer opening above the dock when there is room for the panel, as there is
@@ -644,28 +641,32 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 	}
 	c.Key("dock-scope-btn")
 	tip := i18n.Text(c, "composerDockScopeTooltip", nil)
-	btn := ui.ButtonBase(c).Height(compactDockChipHeight).Padding(0, 6).Radius(tok.Radius.Control).Shrink(0).
-		AlignItems(ui.Center).Gap(3).
-		Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.dockScopeOpen).
-		Border(1, tok.Border.Control).Background(tok.Action.Secondary).KeepFocus()
+	opts := button.Options{
+		Style: button.Style{
+			Size:         button.Compact,
+			Variant:      button.Neutral,
+			ReduceMotion: o.ReduceMotion,
+		}, EndIcon: icons.Ellipsis()}
+	count := ""
+	if includedCount < len(draftAtts) {
+		count = fmt.Sprintf("%d/%d", includedCount, len(draftAtts))
+	} else if scrollCollapsed {
+		opts.Icon = icons.Paperclip()
+		count = fmt.Sprintf("%d", len(draftAtts))
+	}
+	var btn ui.Element
+	if count == "" {
+		btn = button.IconButton(c, tip, opts.EndIcon, opts.Style)
+	} else {
+		btn = button.Button(c, count, opts)
+	}
+	btn.Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.dockScopeOpen).KeepFocus()
 	active := btn.Hovered() || state.dockScopeOpen
 	if active {
 		btn.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
 	}
 	oledControl(tok, btn, true, state.dockScopeOpen)
-	countInk := dockScopeInk(tok, palette.surface, tok.Action.InlineText, active)
-	muted := dockScopeInk(tok, palette.surface, tok.Text.Muted, active)
-	btn.Children(func() {
-		if includedCount < len(draftAtts) {
-			ui.Text(c, fmt.Sprintf("%d/%d", includedCount, len(draftAtts))).
-				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(countInk).SingleLine()
-		} else if scrollCollapsed {
-			ui.Icon(c, icons.Paperclip()).Size(10.5, 10.5).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, fmt.Sprintf("%d", len(draftAtts))).
-				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(muted).SingleLine()
-		}
-		ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
-	})
+	btn.FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(dockScopeInk(tok, palette.surface, tok.Action.InlineText, active))
 	btn.OnClick(func() {
 		state.dockScopeOpen = !state.dockScopeOpen
 	})
@@ -722,18 +723,16 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 				})
 			}
 
-			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).Margin(2, 0).AccessHidden(true)
+			divider.Divider(c, divider.Options{Decorative: true}).Margin(2, 0)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
 				c.Key("dock-toggle-all")
-				tog := ui.ButtonBase(c).Height(26).Padding(0, 9).Radius(tok.Radius.Control).
-					Border(1, tok.Border.Base).AlignItems(ui.Center).KeepFocus()
-				if tog.Hovered() {
-					tog.Background(tok.Surface.Hover)
-				}
-				oledControl(tok, tog, true, false)
-				tog.Children(func() {
-					ui.Text(c, i18n.Text(c, "composerDockToggleAll", nil)).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine()
-				})
+				tog := button.Button(c, i18n.Text(c, "composerDockToggleAll", nil), button.Options{
+					Style: button.Style{
+						Size:         button.Compact,
+						Variant:      button.Neutral,
+						ReduceMotion: o.ReduceMotion,
+					},
+				}).KeepFocus()
 				tog.OnClick(func() {
 					if !available() {
 						return
@@ -752,13 +751,13 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 				})
 
 				c.Key("dock-done")
-				done := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(tok.Radius.Control).
-					Background(tok.Action.Primary).AlignItems(ui.Center).KeepFocus()
-				oledControl(tok, done, true, false)
-				done.Children(func() {
-					ui.Text(c, i18n.Text(c, "composerDockDone", nil)).
-						FontSize(tok.Typography.Caption).FontWeight(600).TextColor(actionText(tok)).SingleLine()
-				})
+				done := button.Button(c, i18n.Text(c, "composerDockDone", nil), button.Options{
+					Style: button.Style{
+						Size:         button.Compact,
+						Variant:      button.Primary,
+						ReduceMotion: o.ReduceMotion,
+					},
+				}).KeepFocus()
 				done.OnClick(func() {
 					if available() {
 						state.dockScopeOpen = false

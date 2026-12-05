@@ -101,9 +101,9 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 		tooltip = goalLabel + " · " + desc
 	}
 
-	trigger := button.StyleButton(c, ui.Button(c, ""), button.Style{
+	trigger := button.IconButton(c, goalLabel, icons.Goal(), button.Style{
 		Variant:      button.Quiet,
-		Size:         button.Small,
+		Size:         button.Compact,
 		ReduceMotion: o.ReduceMotion,
 	}).Bind(&state.trigger).Size(24, 24).MinHeight(24).Padding(0).
 		Label(goalLabel).Description(desc).Tooltip(tooltip).Disabled(c.WindowHidden())
@@ -123,26 +123,11 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 	}
 
 	oledControl(tok, trigger, o.Status != GoalInactive, state.Open)
-	trigger.Children(func() {
-		// Compact icon-only trigger using the classic bullseye-with-arrow glyph (icons.Goal).
-		switch o.Status {
-		case GoalActive:
-			c.Key("goal-active-indicator")
-			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(accentCol).AccessHidden(true)
-		case GoalPaused:
-			c.Key("goal-paused-indicator")
-			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(tok.Text.Muted).AccessHidden(true)
-		case GoalCompleted:
-			c.Key("goal-completed-indicator")
-			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(accentCol).AccessHidden(true)
-		case GoalInactive:
-			c.Key("goal-inactive-indicator")
-			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(tok.Text.Muted).AccessHidden(true)
-		default:
-			c.Key("goal-stopped-indicator")
-			ui.Icon(c, icons.Goal()).Size(13.5, 13.5).TextColor(tok.Text.Muted).AccessHidden(true)
-		}
-	})
+	if o.Status == GoalActive || o.Status == GoalCompleted {
+		trigger.TextColor(accentCol)
+	} else {
+		trigger.TextColor(tok.Text.Muted)
+	}
 
 	mount.Bind(c, trigger, "goal-popover-mount", state, (*GoalState).Close)
 	if o.Status == GoalInactive {

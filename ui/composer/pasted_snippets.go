@@ -175,7 +175,7 @@ func renderPastedSnippetChip(
 		spec.removeLabel = i18n.Text(c, "composerPastedRemove", map[string]any{"lines": lineStr})
 		spec.remove = remove
 	}
-	chip := renderDockChip(c, state, "paste-"+sn.ID, tok, palette, spec)
+	chip := renderDockChip(c, state, "paste-"+sn.ID, tok, palette, spec, o.ReduceMotion)
 	open := state.expandedSnippetID == sn.ID
 	available := overlay.WatchAnchor(c, chip, &open, func() {
 		if state.expandedSnippetID == sn.ID {

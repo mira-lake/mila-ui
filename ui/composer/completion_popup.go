@@ -9,7 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -150,13 +152,13 @@ func renderCompletionHeader(
 		BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).
 		Children(func() {
 			if len(session.categories) > 0 {
-				renderCategoryTab(c, state, session, 0, "", i18n.Text(c, "composerCompletionAll", nil), nil, tok)
+				renderCategoryTab(c, state, session, 0, "", i18n.Text(c, "composerCompletionAll", nil), nil, o.ReduceMotion)
 				for ci, cat := range session.categories {
 					label := cat.Label
 					if label == "" && session.trigger.Kind == composercore.TriggerMention {
 						label = categoryGroupLabel(c, strings.ToLower(cat.ID), nil)
 					}
-					renderCategoryTab(c, state, session, ci+1, cat.ID, label, cat.Icon, tok)
+					renderCategoryTab(c, state, session, ci+1, cat.ID, label, cat.Icon, o.ReduceMotion)
 				}
 			} else {
 				ui.Text(c, triggerSectionTitle(c, session.trigger.Kind)).
@@ -210,15 +212,13 @@ func renderChooserFilterInput(
 	box.Children(func() {
 		ui.Icon(c, icons.Search()).Size(11.5, 11.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		c.Key("chooser-filter-input")
-		inp := ui.TextInputBase(c, &state.chooserQuery).
-			Bind(&state.chooserFilterInput).
-			Grow(1).MinWidth(0).MinHeight(22).
-			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface).
-			FontSize(tok.Typography.Caption).
-			TextColor(tok.Text.Primary).
-			Padding(0).
-			FocusRing(false).
-			Label(placeholder)
+		inp := input.SearchInput(c, &state.chooserQuery, input.SearchOptions{
+			Placeholder:  placeholder,
+			HideIcon:     true,
+			Size:         button.Compact,
+			Appearance:   input.InputBorderless,
+			ReduceMotion: o.ReduceMotion,
+		}).Bind(&state.chooserFilterInput).SelectionColor(tok.Selection.TextSurface)
 		if !state.chooserAutoFocused {
 			inp.AutoFocus()
 			state.chooserAutoFocused = true
@@ -239,12 +239,11 @@ func bindChooserKeys(c *ui.Context, input ui.Element, state *State, o Options, s
 			*dismiss = true
 		}
 	})
-	input.OnShortcut(0, ui.KeyEscape, func() {
-		if dismissOnDelivery && available() {
-			state.resetCompletionPopup()
-			state.editorHandle.Focus(c)
-		}
-	})
+	// Claim Escape before the search field dispatches its deferred clear action.
+	if input.Shortcut(0, ui.KeyEscape) && dismissOnDelivery && available() {
+		state.resetCompletionPopup()
+		state.editorHandle.Focus(c)
+	}
 	onUnmarkedTextKey(input, preedit, func(k ui.TextKey) bool {
 		if *dismiss {
 			return false
@@ -265,36 +264,19 @@ func renderCategoryTab(
 	catID string,
 	label string,
 	icon *ui.SVG,
-	tok theme.Tokens,
+	reduced bool,
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
 	c.Key(fmt.Sprintf("cat-%d-%s", tabIdx, catID))
-	tab := ui.ButtonBase(c).Height(24).Radius(tok.Radius.Control).Shrink(0).
-		AlignItems(ui.Center).
-		Label(label).AccessSelected(selected).KeepFocus().TabStop(false)
-	if icon != nil {
-		tab.Padding(0, 8, 0, 6).Gap(5)
-	} else {
-		tab.Padding(0, 9)
-	}
-	if selected {
-		tab.Background(tok.Selection.Surface).Border(1, tok.Selection.Border).TextColor(tok.Selection.Text)
-	} else if tab.Hovered() {
-		tab.Background(neutralFace(tok, tok.Surface.Hover)).TextColor(tok.Text.Primary)
-	} else {
-		tab.TextColor(tok.Text.Muted)
-	}
-	oledControl(tok, tab, selected, false)
-	tab.Children(func() {
-		if icon != nil {
-			ui.Icon(c, icon).Size(12, 12).Shrink(0).AccessHidden(true)
-		}
-		weight := 500
-		if selected {
-			weight = 600
-		}
-		ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(weight).SingleLine()
-	})
+	tab := button.Button(c, label, button.Options{
+		Style: button.Style{
+			Size:         button.Compact,
+			Variant:      button.Quiet,
+			Selected:     selected,
+			ReduceMotion: reduced,
+		},
+		Icon: icon,
+	}).KeepFocus().TabStop(false)
 	tab.OnClick(func() {
 		if !session.popupAvailable() {
 			return

@@ -2,6 +2,7 @@ package composer_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -174,6 +175,9 @@ func TestChooserPreeditBetweenBuilds(t *testing.T) {
 			f.batch(func() { f.Compose("x", 1) }, func() { f.Key(0, key) })
 			if f.escapes != 0 || f.state.Text != "" || !f.Focused("Filter…") {
 				t.Fatalf("preedit key left chooser: draft=%q outer escapes=%d", f.state.Text, f.escapes)
+			}
+			if field, ok := f.AccessByRole(ui.RoleTextField, "Filter…"); !ok || !strings.Contains(field.Value, "beta") {
+				t.Fatalf("preedit key cleared the chooser query: %q", field.Value)
 			}
 			f.batch(func() { f.Compose("", 0) }, func() { f.Key(0, key) })
 			want := ""

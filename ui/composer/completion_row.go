@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -50,6 +51,8 @@ func (cache *completionMeasureCache) measure(c *ui.Context, key completionMeasur
 	return w
 }
 
+const variantCapsuleWeight = 600
+
 func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, tok theme.Tokens, popupWidth float32, item CompletionItem) bool {
 	baseFont := tok.Typography.UIFont
 	variants := item.Variants
@@ -67,14 +70,12 @@ func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, tok theme
 		if i > 0 {
 			capW += 3
 		}
-		// Measure with the selected weight (600) matching renderVariantCapsules
-		// so proportional Latin and CJK variants pack accurately without
-		// shifting rows when moving variant selection.
+		// Use the same typography and horizontal insets as the rendered capsule.
 		w := cache.measure(c, completionMeasureKey{
 			text:   v,
 			font:   baseFont,
 			size:   tok.Typography.Micro,
-			weight: 600,
+			weight: variantCapsuleWeight,
 			locale: locale,
 		})
 		capW += w + 16
@@ -185,6 +186,7 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 	item, tok := m.item, rows.tokens
 	secondary, _ := popupRowInk(tok, isActive || rowHovered)
 	c.Key("main")
+	// The list target spans the item glyph, label and argument hint.
 	mainBtn := ui.ButtonBase(c).MinWidth(0).MinHeight(26).
 		AlignItems(ui.Center).Justify(ui.Start).Gap(8).
 		Label(item.Label).AccessSelected(isActive).KeepFocus().TabStop(false)
@@ -263,8 +265,15 @@ func (rows *completionRows) variantCapsules(c *ui.Context, m *completionMatch, s
 			variant := v
 			selected := strings.EqualFold(variant, selectedVariant)
 			c.Key(fmt.Sprintf("var-%d-%s", vi, variant))
-			capBtn := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(theme.RadiusPill).Shrink(0).
-				AlignItems(ui.Center).Justify(ui.Center).BorderWidth(1)
+			capBtn := button.Button(c, variant, button.Options{
+				Style: button.Style{
+					Size:         button.Mini,
+					Variant:      button.Quiet,
+					Pill:         true,
+					Selected:     selected && isActive,
+					ReduceMotion: rows.options.ReduceMotion,
+				},
+			}).FontSize(tok.Typography.Micro).FontWeight(variantCapsuleWeight).Padding(0, 7)
 			if stackVariants {
 				capBtn.MinWidth(0).MaxWidthPercent(100)
 			}
@@ -296,16 +305,6 @@ func (rows *completionRows) variantCapsules(c *ui.Context, m *completionMatch, s
 				oledControl(tok, capBtn, true, selected)
 				capBtn.OnClick(func() { rows.selectMatch(c, m, variant) })
 			}
-			capBtn.Children(func() {
-				weight := 400
-				if selected {
-					weight = 600
-				}
-				label := ui.Text(c, variant).FontSize(tok.Typography.Micro).FontWeight(weight).SingleLine()
-				if stackVariants {
-					label.MinWidth(0).Shrink(1).Ellipsis("…")
-				}
-			})
 		}
 	})
 }
@@ -321,14 +320,14 @@ func (rows *completionRows) folderButton(c *ui.Context, m *completionMatch, isAc
 	state, session, tok := rows.state, rows.session, rows.tokens
 	c.Key("open-folder")
 	label := i18n.Text(c, "composerCompletionOpenFolder", nil)
-	drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(tok.Radius.Small).
-		AlignItems(ui.Center).Justify(ui.Center).Gap(3).Shrink(0).
-		Label(label).KeepFocus().TabStop(false)
+	style := button.Style{Size: button.Compact, Variant: button.Quiet, ReduceMotion: rows.options.ReduceMotion}
+	var drill ui.Element
 	if isActive {
-		drill.Padding(0, 4, 0, 6)
+		drill = button.Button(c, "Tab", button.Options{Style: style, EndIcon: forwardChevron(c.Direction())}).Label(label)
 	} else {
-		drill.Padding(0, 5)
+		drill = button.IconButton(c, label, forwardChevron(c.Direction()), style)
 	}
+	drill.KeepFocus().TabStop(false)
 	color := tok.Text.Muted
 	if drill.Hovered() {
 		drill.Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
@@ -341,12 +340,7 @@ func (rows *completionRows) folderButton(c *ui.Context, m *completionMatch, isAc
 		color = tok.Text.Muted
 	}
 	oledControl(tok, drill, isActive, false)
-	drill.Children(func() {
-		if isActive {
-			ui.Text(c, "Tab").FontSize(tok.Typography.Micro).FontWeight(500).TextColor(color).SingleLine().AccessHidden(true)
-		}
-		ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(color).AccessHidden(true)
-	})
+	drill.TextColor(color)
 	drill.OnClick(func() {
 		if session.popupAvailable() && state.Text == session.buildText {
 			applyFolderDrillDown(state, session.trigger, *m, state.Text, nil)

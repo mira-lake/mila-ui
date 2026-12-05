@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -234,7 +235,7 @@ func renderOrchBlockPill(
 			tray.Children(func() {
 				action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
 					actionCount++
-					renderOrchMicroAction(c, tok, key+blk.ID, icon, label, tone, &activeHint, onClick)
+					renderOrchMicroAction(c, tok, key+blk.ID, icon, label, tone, reduced, &activeHint, onClick)
 				}
 				if access.checkedOut {
 					action("cancel-", icons.CornerUpLeft(),
@@ -475,6 +476,7 @@ func renderOrchMicroAction(
 	icon *ui.SVG,
 	label string,
 	tone theme.Tone,
+	reduced bool,
 	activeHint *orchActionHint,
 	onClick func(),
 ) {
@@ -483,9 +485,10 @@ func renderOrchMicroAction(
 	// floating hover preview card above this pill, so a second native tooltip would
 	// overlap underneath it. Instead, hovered/focused micro-action labels surface
 	// cleanly in the preview card's footer while .Label(label) preserves a11y.
-	b := ui.ButtonBase(c).Size(orchMicroBtnSize, orchMicroBtnSize).Radius(tok.Radius.Small).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(label).KeepFocus()
+	b := button.IconButton(c, label, icon, button.Style{
+		Size:    button.Mini,
+		Variant: button.Quiet, ReduceMotion: reduced,
+	}).Size(orchMicroBtnSize, orchMicroBtnSize).Tooltip("").KeepFocus()
 	underPointer := b.Hovered() || b.Pressed()
 	hot := underPointer || b.Focused()
 	iconColor := tok.Text.Muted
@@ -497,9 +500,7 @@ func renderOrchMicroAction(
 		}
 	}
 	oledControl(tok, b, false, false)
-	b.Children(func() {
-		ui.Icon(c, icon).Size(11, 11).TextColor(iconColor).AccessHidden(true)
-	})
+	b.TextColor(iconColor)
 	b.OnClick(onClick)
 }
 

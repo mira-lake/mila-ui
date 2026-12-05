@@ -3,6 +3,7 @@ package composer
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -52,6 +53,7 @@ func renderExecutionProviderRail(
 		effDisabled := o.Disabled || disabled
 		c.Key("provider-" + id)
 
+		// The rail card groups the provider glyph and its badge.
 		btn := ui.ButtonBase(c).
 			Size(execProviderButtonSize, execProviderButtonSize).
 			Shrink(0).
@@ -166,7 +168,7 @@ func renderExecutionProviderRail(
 		bar.Children(func() {
 			if scope.showFavorites {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
-				ui.Box(c).Width(1).Height(20).Shrink(0).Background(tok.Border.Subtle).AccessHidden(true)
+				divider.Divider(c, divider.Options{Orientation: ui.Vertical, Decorative: true, Length: 20})
 			}
 			sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Scrollbars(false)
 			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced)
@@ -198,7 +200,7 @@ func renderExecutionProviderRail(
 			ui.Row(c).FillWidth().Height(execModelHeaderHeight).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 			})
-			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+			divider.Divider(c, divider.Options{Decorative: true})
 		}
 
 		c.Key("exec-provider-scroll-wrap")
@@ -238,6 +240,7 @@ func renderExecutionProviderRail(
 }
 
 func executionProviderNudgeButton(c *ui.Context, tok theme.Tokens, label string, icon *ui.SVG) ui.Element {
+	// The scroll nudge floats over the rail without moving keyboard focus.
 	btn := ui.ButtonBase(c).Absolute().Start(9).Size(26, 14).Radius(theme.RadiusPill).
 		Background(tok.Surface.Raised).Border(1, tok.Border.Control).
 		AlignItems(ui.Center).Justify(ui.Center).

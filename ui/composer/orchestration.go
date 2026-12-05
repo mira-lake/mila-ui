@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -273,12 +275,10 @@ func renderOrchestrationRail(
 				}
 			})
 
-			// Subtle vertical divider
-			divCol := tok.Border.Subtle
+			rule := divider.Divider(c, divider.Options{Orientation: ui.Vertical, Length: 14, Decorative: true})
 			if paused {
-				divCol = tok.Status.Warning.Border
+				rule.Background(tok.Status.Warning.Border)
 			}
-			ui.Box(c).Size(1, 14).Background(divCol).Shrink(0).AccessHidden(true)
 
 			if len(blocks) == 0 {
 				emptyKey := "composerOrchInFlightEmpty"
@@ -404,13 +404,20 @@ func renderOrchPauseToggle(c *ui.Context, o Options, tok theme.Tokens) {
 	disabled := o.Disabled || o.ReadOnly || o.Orchestration.OnPausedChange == nil
 
 	c.Key("orch-pause-toggle")
-	btn := ui.ButtonBase(c).Size(22, orchPillHeight).Radius(tok.Radius.Control).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(tip).Tooltip(tip).AccessSelected(paused).Disabled(disabled).KeepFocus()
+	btn := button.IconButton(c, tip, icon, button.Style{
+		Size:         button.Compact,
+		Variant:      button.Quiet,
+		Selected:     paused,
+		Disabled:     disabled,
+		ReduceMotion: o.ReduceMotion,
+	}).KeepFocus()
+	if btn.IsDisabled() {
+		return
+	}
 	ink := tok.Text.Muted
 	if paused {
 		bg := tok.Status.Warning.Surface
-		if !disabled && btn.Hovered() {
+		if btn.Hovered() {
 			bg = tok.Status.Warning.SurfaceHover
 		}
 		btn.Background(bg).Border(1, tok.Status.Warning.Border)
@@ -418,24 +425,16 @@ func renderOrchPauseToggle(c *ui.Context, o Options, tok theme.Tokens) {
 		oledToneControl(tok, btn, tok.Status.Warning)
 	} else {
 		bg, edge := tok.Action.Secondary, tok.Border.Control
-		if !disabled && btn.Hovered() {
+		if btn.Hovered() {
 			bg, edge = neutralFace(tok, tok.Surface.Hover), tok.Border.Strong
 			ink = tok.Text.Primary
 		}
 		btn.Background(bg).Border(1, edge)
 		oledControl(tok, btn, true, false)
 	}
-	if !disabled {
-		btn.Cursor(ui.CursorPointer)
-	}
-	btn.Children(func() {
-		ui.Icon(c, icon).Size(11, 11).TextColor(ink).AccessHidden(true)
+	btn.Cursor(ui.CursorPointer).TextColor(ink).OnClick(func() {
+		o.Orchestration.OnPausedChange(!paused)
 	})
-	if !disabled {
-		btn.OnClick(func() {
-			o.Orchestration.OnPausedChange(!paused)
-		})
-	}
 }
 
 func turnNumberAt(blocks []composercore.TurnBlock, targetIdx int) int {

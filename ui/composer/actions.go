@@ -178,6 +178,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 	var mainFocus, pinTarget bool
 	row.Children(func() {
 		c.Key("action")
+		// The menu row lays out the action summary and shortcut separately.
 		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(tok.Radius.Small).
 			Background(ui.Transparent).
 			AlignItems(ui.Center).Gap(8).Label(a.Label).Disabled(rowDisabled)
@@ -250,20 +251,30 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 				pinLabel = i18n.Text(c, "composerUnpinAction", map[string]any{"label": a.Label})
 			}
 			pinDisabled := o.Disabled || o.ReadOnly
-			pinBtn := ui.ButtonBase(c).Size(24, 24).Shrink(0).Radius(tok.Radius.Small).
-				Background(ui.Transparent).
-				AlignItems(ui.Center).Justify(ui.Center).
-				Label(pinLabel).Tooltip(pinLabel).AccessSelected(pinned).Disabled(pinDisabled)
+			showUnpin := ui.Local(row, "show-unpin", func() bool { return false })
+			pinIcon := icons.Pin()
+			if pinned && *showUnpin {
+				pinIcon = icons.PinOff()
+			}
+			pinBtn := button.IconButton(c, pinLabel, pinIcon, button.Style{
+				Size:         button.Compact,
+				Variant:      button.Quiet,
+				Selected:     pinned,
+				Disabled:     pinDisabled,
+				ReduceMotion: o.ReduceMotion,
+			})
 			if !pinDisabled {
 				pinBtn.Cursor(ui.CursorPointer)
 			}
 			pinHovered := !pinDisabled && (pinBtn.Hovered() || pinBtn.Focused())
 			pinTarget = pinHovered
-			pinIcon := icons.Pin()
+			if reveal := pinned && pinHovered; reveal != *showUnpin {
+				*showUnpin = reveal
+				c.Invalidate()
+			}
 			pinColor := tok.Text.Muted
 			switch {
 			case pinned && pinHovered:
-				pinIcon = icons.PinOff()
 				pinColor = accent
 				if a.IsPlanMode {
 					pinColor = palette.plan.Text
@@ -286,10 +297,9 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 			default:
 				pinColor = tok.Text.Muted
 			}
+			pinBtn.Border(0, ui.Transparent)
 			oledControl(tok, pinBtn, false, false)
-			pinBtn.Children(func() {
-				ui.Icon(c, pinIcon).Size(13, 13).TextColor(pinColor).AccessHidden(true)
-			})
+			pinBtn.TextColor(pinColor)
 			if !pinDisabled {
 				actionID := a.ID
 				pinBtn.OnClick(func() {
@@ -357,13 +367,17 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	}
 	iconOnly := narrow && a.Icon != nil
 
-	radius := tok.Radius.Control
-	if active {
-		radius = theme.RadiusPill
-	}
-	b := ui.ButtonBase(c).Height(toolbarControlHeight).Shrink(0).Radius(radius).
-		AlignItems(ui.Center).Justify(ui.Center).Gap(4).
-		Label(a.Label).Tooltip(tip).Disabled(disabled)
+	b := button.Button(c, short, button.Options{
+		Style: button.Style{
+			Size:         button.Small,
+			Variant:      button.Quiet,
+			Pill:         active,
+			IconOnly:     iconOnly,
+			Disabled:     disabled,
+			ReduceMotion: o.ReduceMotion,
+		},
+		Icon: a.Icon,
+	}).Label(a.Label).Tooltip(tip).FontSize(tok.Typography.Caption)
 	if a.Toggle || a.IsPlanMode {
 		if tok.Mode == theme.AppearanceBlack {
 			b.AccessSelected(active)
@@ -426,19 +440,6 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 		b.Opacity(.5)
 	}
 
-	b.Children(func() {
-		if a.Icon != nil {
-			ui.Icon(c, a.Icon).Size(theme.IconSmall, theme.IconSmall).TextColor(fg).Shrink(0).AccessHidden(true)
-		}
-		if !iconOnly {
-			weight := 400
-			if active {
-				weight = 500
-			}
-			ui.Text(c, short).FontSize(tok.Typography.Caption).FontWeight(weight).
-				TextColor(fg).SingleLine().Shrink(0).AccessHidden(true)
-		}
-	})
 	if !disabled {
 		b.OnClick(func() {
 			invokeToolbarAction(c, state, o, a)

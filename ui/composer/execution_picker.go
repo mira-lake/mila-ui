@@ -58,6 +58,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 
 	// Consume the caller's pending c.Key directly on the trigger so sibling
 	// ExecutionPickers with distinct caller keys never collide.
+	// The picker trigger groups the model and execution settings.
 	trigger := ui.ButtonBase(c).
 		Height(execTriggerHeight).
 		Padding(0, 7, 0, 9).

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -199,13 +200,13 @@ func renderOrchPreviewContent(c *ui.Context, tok theme.Tokens, frame orchPreview
 		for idx, msg := range blk.Messages {
 			if idx > 0 {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Margin(2, 0).Children(func() {
-					ui.Box(c).Grow(1).Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+					divider.Divider(c, divider.Options{Decorative: true}).Width(0).Grow(1)
 					ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Children(func() {
 						ui.Icon(c, icons.Link2()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
 						ui.Text(c, i18n.Text(c, "composerOrchMergedSeam", nil)).
 							FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
 					})
-					ui.Box(c).Grow(1).Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+					divider.Divider(c, divider.Options{Decorative: true}).Width(0).Grow(1)
 				})
 			}
 			if strings.TrimSpace(msg.Text) != "" {

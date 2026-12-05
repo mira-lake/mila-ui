@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -131,9 +132,9 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 				renderExecutionProviderRail(c, state, o, scope, narrow, selectProvider, attachTypeToSearch)
 				c.Key("exec-provider-divider")
 				if narrow {
-					ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+					divider.Divider(c, divider.Options{Decorative: true})
 				} else {
-					ui.Box(c).Width(1).Shrink(0).Background(tok.Border.Subtle).AccessHidden(true)
+					divider.Divider(c, divider.Options{Orientation: ui.Vertical, Decorative: true})
 				}
 			}
 
@@ -157,9 +158,9 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 
 			c.Key("exec-pane-divider")
 			if narrow {
-				ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+				divider.Divider(c, divider.Options{Decorative: true})
 			} else {
-				ui.Box(c).Width(1).Shrink(0).Background(tok.Border.Subtle).AccessHidden(true)
+				divider.Divider(c, divider.Options{Orientation: ui.Vertical, Decorative: true})
 			}
 		}
 
@@ -199,7 +200,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 	if len(o.Permissions) > 0 {
 		if hasModel {
 			c.Key("exec-perm-divider")
-			ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).AccessHidden(true)
+			divider.Divider(c, divider.Options{Decorative: true})
 		}
 		renderExecutionPermissions(c, o, narrow)
 	}

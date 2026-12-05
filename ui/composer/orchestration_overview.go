@@ -7,6 +7,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,18 +23,22 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 	}
 	c.Key("orch-more-btn")
 	tip := i18n.Text(c, "composerOrchMore", nil)
-	btn := ui.ButtonBase(c).Height(orchPillHeight).Padding(0, 6).Radius(tok.Radius.Control).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.orchMoreOpen).
-		Disabled(o.Disabled || o.ReadOnly).
-		Border(1, tok.Border.Control).Background(tok.Action.Secondary).KeepFocus()
-	if btn.Hovered() || state.orchMoreOpen {
-		btn.Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Strong)
+	btn := button.IconButton(c, tip, icons.Ellipsis(), button.Style{
+		Size:         button.Compact,
+		Variant:      button.Neutral,
+		Disabled:     o.Disabled || o.ReadOnly,
+		ReduceMotion: o.ReduceMotion,
+	}).HasPopup(ui.PopupDialog).Expanded(state.orchMoreOpen).KeepFocus()
+	if !btn.IsDisabled() {
+		bg, edge := tok.Action.Secondary, tok.Border.Control
+		if state.orchMoreOpen {
+			bg, edge = tok.Selection.Surface, tok.Selection.Border
+		} else if btn.Hovered() || btn.Pressed() {
+			bg, edge = neutralFace(tok, tok.Surface.Hover), tok.Border.Strong
+		}
+		btn.Background(bg).Border(1, edge)
+		oledControl(tok, btn, true, state.orchMoreOpen)
 	}
-	oledControl(tok, btn, true, state.orchMoreOpen)
-	btn.Children(func() {
-		ui.Icon(c, icons.Ellipsis()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
-	})
 	available := func() bool {
 		return !o.Disabled && !o.ReadOnly && !btn.IsDisabled() && btn.InView() && !c.WindowHidden()
 	}
@@ -225,20 +231,17 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 }
 
 func renderOrchOverviewActions(c *ui.Context, state *State, o Options, tok theme.Tokens, selectedCount, userBlockCount int, available, act func() bool) {
-	ui.Box(c).FillWidth().Height(1).Background(tok.Border.Subtle).Margin(2, 0).AccessHidden(true)
+	divider.Divider(c, divider.Options{Decorative: true}).Margin(2, 0)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
 		c.Key("orch-clear-all")
-		clr := ui.ButtonBase(c).Height(26).Padding(0, 9).Radius(tok.Radius.Control).
-			Border(1, tok.Border.Base).AlignItems(ui.Center).Disabled(!available() || userBlockCount == 0).KeepFocus()
-		if userBlockCount == 0 {
-			clr.Opacity(.45)
-		} else if clr.Hovered() {
-			clr.Background(tok.Action.DangerSurfaceHover).Border(1, tok.Action.DangerBorder)
-		}
-		oledControl(tok, clr, true, false)
-		clr.Children(func() {
-			ui.Text(c, i18n.Text(c, "composerOrchClearAll", nil)).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Status.Danger.Text).SingleLine()
-		})
+		clr := button.Button(c, i18n.Text(c, "composerOrchClearAll", nil), button.Options{
+			Style: button.Style{
+				Size:         button.Compact,
+				Variant:      button.Danger,
+				Disabled:     !available() || userBlockCount == 0,
+				ReduceMotion: o.ReduceMotion,
+			},
+		}).KeepFocus()
 		clr.OnClick(func() {
 			if !available() || !act() || userBlockCount == 0 {
 				return
@@ -250,16 +253,14 @@ func renderOrchOverviewActions(c *ui.Context, state *State, o Options, tok theme
 		})
 
 		c.Key("orch-merge-sel")
-		mergeBtn := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(tok.Radius.Control).
-			Background(tok.Action.Primary).AlignItems(ui.Center).Disabled(!available() || selectedCount < 2).KeepFocus()
-		if selectedCount < 2 {
-			mergeBtn.Opacity(.45)
-		}
-		oledControl(tok, mergeBtn, true, false)
-		mergeBtn.Children(func() {
-			ui.Text(c, i18n.Text(c, "composerOrchMergeSelected", nil)).
-				FontSize(tok.Typography.Caption).FontWeight(600).TextColor(actionText(tok)).SingleLine()
-		})
+		mergeBtn := button.Button(c, i18n.Text(c, "composerOrchMergeSelected", nil), button.Options{
+			Style: button.Style{
+				Size:         button.Compact,
+				Variant:      button.Primary,
+				Disabled:     !available() || selectedCount < 2,
+				ReduceMotion: o.ReduceMotion,
+			},
+		}).KeepFocus()
 		mergeBtn.OnClick(func() {
 			if !available() || !act() {
 				return
@@ -297,9 +298,11 @@ func renderOrchPopoverRemoveButton(
 ) {
 	rmLabel := i18n.Text(c, "composerOrchRemoveItem", map[string]any{"label": itemLabel})
 	c.Key("rm")
-	btn := ui.ButtonBase(c).Size(22, 22).Radius(tok.Radius.Small).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(rmLabel).Tooltip(rmLabel).Disabled(!enabled).KeepFocus()
+	btn := button.IconButton(c, rmLabel, icons.X(), button.Style{
+		Size:     button.Mini,
+		Variant:  button.Quiet,
+		Disabled: !enabled, ReduceMotion: o.ReduceMotion,
+	}).KeepFocus()
 	ink := tok.Text.Muted
 	if !enabled {
 		btn.Opacity(.4)
@@ -311,9 +314,7 @@ func renderOrchPopoverRemoveButton(
 		}
 	}
 	oledControl(tok, btn, false, false)
-	btn.Children(func() {
-		ui.Icon(c, icons.X()).Size(11, 11).TextColor(ink).AccessHidden(true)
-	})
+	btn.TextColor(ink)
 	if enabled {
 		btn.OnClick(func() {
 			if !act() || state.orchestration.IsCheckedOut(blkID) {

@@ -10,9 +10,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -266,18 +268,12 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 			FontSize(tok.Typography.Caption).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
 		c.Key("dismiss-error")
 		dismissLabel := i18n.Text(c, "composerAttachmentDismissError", nil)
-		btn := ui.ButtonBase(c).Size(20, 20).Radius(theme.RadiusPill).Shrink(0).
-			AlignItems(ui.Center).Justify(ui.Center).
-			Label(dismissLabel).Tooltip(dismissLabel).Disabled(o.Disabled)
-		if btn.Focused() {
-			btn.Border(1.5, tok.Focus.Ring)
-		}
-		if btn.Hovered() {
-			btn.Background(tok.Surface.Hover)
-		}
-		oledControl(tok, btn, false, false)
-		btn.Children(func() {
-			ui.Icon(c, icons.X()).Size(11, 11).TextColor(tok.Text.Muted).AccessHidden(true)
+		btn := button.IconButton(c, dismissLabel, icons.X(), button.Style{
+			Size:         button.Mini,
+			Variant:      button.Quiet,
+			Pill:         true,
+			Disabled:     o.Disabled,
+			ReduceMotion: o.ReduceMotion,
 		})
 		btn.OnClick(func() {
 			if o.Disabled || btn.IsDisabled() {
@@ -289,13 +285,13 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 	})
 }
 
-func renderPreparingAttachmentChip(c *ui.Context, tok theme.Tokens, palette composerPalette) ui.Element {
+func renderPreparingAttachmentChip(c *ui.Context, tok theme.Tokens, palette composerPalette, reduced bool) ui.Element {
 	label := i18n.Text(c, "composerAttachmentPreparing", nil)
 	c.Key("att-preparing")
 	return ui.Row(c).Height(compactDockChipHeight).Shrink(0).Padding(0, 6).Gap(4).AlignItems(ui.Center).
 		Radius(tok.Radius.Control).Background(palette.chipBg).Border(1, palette.chipBorder).
 		Role(ui.RoleStatus).Label(label).Children(func() {
-		ui.Icon(c, icons.LoaderCircle()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+		spinner.Spinner(c, spinner.Options{Size: spinner.XSmall, Color: tok.Text.Muted, ReduceMotion: reduced}).AccessHidden(true)
 		ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
 	})
 }
@@ -401,7 +397,7 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 			files.Remove(item.ID)
 		}
 	}
-	return renderDockChip(c, state, "file-"+item.ID, tok, palette, spec)
+	return renderDockChip(c, state, "file-"+item.ID, tok, palette, spec, o.ReduceMotion)
 }
 
 func attachmentFileIcon(it dropzone.ItemSummary) *ui.SVG {
