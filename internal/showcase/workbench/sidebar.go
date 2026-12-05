@@ -315,9 +315,10 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 func (s *State) renderSidebarArchivedRow(c *ui.Context, locale string) {
 	tok := theme.TokensOf(c)
 	count := s.nav.archivedCount()
+	hairline := tok.Mode != theme.AppearanceLight
 	ui.Column(c).FillWidth().Shrink(0).Children(func() {
-		divider.Divider(c, divider.Options{})
-		ui.Box(c).FillWidth().Shrink(0).Padding(theme.SpaceMicro, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight).Children(func() {
+		divider.Divider(c, divider.Options{Hairline: hairline})
+		ui.Row(c).FillWidth().Height(shellFooterHeight).Shrink(0).Padding(0, theme.SpaceTight).AlignItems(ui.Center).Children(func() {
 			c.Key("wb-nav-archived")
 			var trailing func(*ui.Context)
 			if count > 0 {

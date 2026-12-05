@@ -18,6 +18,7 @@ const (
 	railIDTasks       = "tasks"
 	railIDAutomations = "automations"
 	railIDExtensions  = "extensions"
+	railIDUsage       = "usage"
 	railIDSettings    = "settings"
 
 	railQuotaPoolSize   float32 = 34
@@ -198,11 +199,21 @@ func (s *State) renderNavRail(c *ui.Context, locale string, bg ui.Color, reduced
 				})
 			})
 
-			// Bottom utility anchor.
-			ui.Column(c).FillWidth().Shrink(0).Padding(theme.SpaceMicro, 0, theme.SpaceTight, 0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-				divider.Divider(c, divider.Options{Hairline: true, Length: 24, Decorative: true})
-				s.renderRailNavButton(c, railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings(), reduced, func() {
-					s.activeRailID = railIDSettings
+			// Usage dashboard entry grouped directly beneath the live quota pools, above the settings divider.
+			ui.Box(c).FillWidth().Shrink(0).Padding(0, 0, theme.SpaceTight, 0).Center().Children(func() {
+				s.renderRailNavButton(c, railIDUsage, wbText(locale, "用量", "Usage"), icons.Gauge(), reduced, func() {
+					s.activeRailID = railIDUsage
+				})
+			})
+
+			// Bottom utility anchor aligned horizontally with the sidebar archived footer band.
+			hairline := theme.TokensOf(c).Mode != theme.AppearanceLight
+			ui.Column(c).FillWidth().Shrink(0).Children(func() {
+				divider.Divider(c, divider.Options{Hairline: hairline, Decorative: true})
+				ui.Box(c).FillWidth().Height(shellFooterHeight).Shrink(0).Center().Children(func() {
+					s.renderRailNavButton(c, railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings(), reduced, func() {
+						s.activeRailID = railIDSettings
+					})
 				})
 			})
 		})

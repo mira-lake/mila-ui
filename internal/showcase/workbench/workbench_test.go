@@ -1,6 +1,7 @@
 package workbench_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -72,12 +73,47 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		t.Fatalf("unexpected tab lists mounted at this stage: %v", tabs)
 	}
 
-	// Navigation rail exposes global destinations and live quota pool rail.
-	for _, label := range []string{"收起侧边栏", "主页", "任务", "自动化", "扩展", "设置"} {
+	// Navigation rail exposes global destinations, usage entry, and live quota pool rail.
+	for _, label := range []string{"收起侧边栏", "主页", "任务", "自动化", "扩展", "用量", "设置"} {
 		if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
 			t.Fatalf("missing rail button %q", label)
 		}
 	}
+	// Usage button sits beneath the quota pools and above the bottom footer divider,
+	// while Settings (A1) and Archived (A2) align vertically on the same footer midline.
+	geminiRect, okG := tt.Find("Gemini")
+	usageBtn, okU := tt.AccessByRole(ui.RoleButton, "用量")
+	settingsBtn, okS := tt.AccessByRole(ui.RoleButton, "设置")
+	archivedBtn, okA := tt.AccessByRole(ui.RoleButton, "已归档")
+	footerSep, okSep := tt.AccessByRole(ui.RoleSeparator, "")
+	if !okG || !okU || !okS || !okA || !okSep {
+		t.Fatalf("missing footer geometry nodes: gemini=%v usage=%v settings=%v archived=%v sep=%v", okG, okU, okS, okA, okSep)
+	}
+	if usageBtn.Bounds.Y < geminiRect.Y+geminiRect.H || usageBtn.Bounds.Y+usageBtn.Bounds.H > footerSep.Bounds.Y {
+		t.Fatalf("usage button not placed between quota pools and bottom divider: gemini=%+v usage=%+v sep=%+v", geminiRect, usageBtn.Bounds, footerSep.Bounds)
+	}
+	settingsMidY := settingsBtn.Bounds.Y + settingsBtn.Bounds.H/2
+	archivedMidY := archivedBtn.Bounds.Y + archivedBtn.Bounds.H/2
+	if math.Abs(float64(settingsMidY-archivedMidY)) > 0.5 {
+		t.Fatalf("A1 settings and A2 archived footer vertical centers misaligned: settings=%.1f archived=%.1f", settingsMidY, archivedMidY)
+	}
+	// Verify the A1 and A2 bottom horizontal dividers paint on the exact same pixel row.
+	img := tt.Image()
+	sepY := int(footerSep.Bounds.Y)
+	if a1Px, a2Px := img.RGBAAt(25, sepY), img.RGBAAt(120, sepY); a1Px != a2Px {
+		t.Fatalf("A1 and A2 bottom divider pixels differ at y=%d: a1=%v a2=%v", sepY, a1Px, a2Px)
+	}
+	if err := tt.Click("用量"); err != nil {
+		t.Fatalf("click usage rail button: %v", err)
+	}
+	tt.Frame()
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "用量"); !ok || !btn.Checked {
+		t.Fatalf("clicking 用量 did not select usage rail button: %+v", btn)
+	}
+	if err := tt.Click("主页"); err != nil {
+		t.Fatalf("restore home rail selection: %v", err)
+	}
+	tt.Frame()
 	if !tt.HasText("工作台") || !tt.HasText("新会话") || !tt.HasText("项目") {
 		t.Fatal("navigation sidebar missing expected header or section labels")
 	}

@@ -16,6 +16,7 @@ import (
 const (
 	shellRailWidth        float32 = 52
 	shellHeaderHeight     float32 = 38
+	shellFooterHeight     float32 = 44
 	shellNavDefaultWidth  float32 = 260
 	shellNavMinWidth      float32 = 220
 	shellNavMaxWidth      float32 = 420
