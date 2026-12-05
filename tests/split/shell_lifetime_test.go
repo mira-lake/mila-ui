@@ -71,10 +71,13 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 					}
 					if visible {
 						wantX := float32(1400 - 320 - 1)
+						if shell {
+							wantX = 1400 - 320 - 5
+						}
 						if toolRail {
 							wantX = 220
 							if shell {
-								wantX += 52
+								wantX = 52 + 220 - 4
 							}
 						}
 						if rail.Bounds.X != wantX {
@@ -213,9 +216,9 @@ func TestShellNativeResetCompressionAndRestore(t *testing.T) {
 			}
 			tt.ClickAt(x, 300)
 			tt.ClickAt(x, 300)
-			wantNavigation, wantTool := float32(220), float32(600)
+			wantNavigation, wantTool := float32(260), float32(600)
 			if toolRail {
-				wantNavigation, wantTool = 500, 320
+				wantNavigation, wantTool = 500, 340
 			}
 			if navigation != wantNavigation || tool != wantTool {
 				t.Fatalf("native reset affected wrong preference: %v %v, want %v %v", navigation, tool, wantNavigation, wantTool)
@@ -227,9 +230,9 @@ func TestShellNativeResetCompressionAndRestore(t *testing.T) {
 			// Derive the compressed rail from its displayed boundary, not
 			// the saved preference. The other resizable region is closed.
 			if toolRail {
-				x = bounds[2].X - 7.5
+				x = bounds[2].X
 			} else {
-				x = bounds[0].X + bounds[0].W + 6.5
+				x = bounds[0].X + bounds[0].W
 			}
 			tt.Press(x, 300)
 			if navigation != wantNavigation || tool != wantTool {
@@ -424,10 +427,10 @@ func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 		width, height = size[0], size[1]
 		tt.Frame()
 		tt.Frame() // Read the new committed bounds through persistent handles.
-		if b1.X != 20+52 || b1.W != width-52 || b1.Y != 44 || b1.H != height-44 {
+		if b1.X != 20+52 || b1.W != width-52 || b1.Y != 38 || b1.H != height-38 {
 			t.Fatalf("shell did not use local bounded width: B1=%+v, local width=%v", b1, width)
 		}
-		wantW, wantH := min(224, .9*b1.W, b1.W-16), min(.8*b1.H, b1.H-16)
+		wantW, wantH := min(280, .9*b1.W, b1.W-16), min(.8*b1.H, b1.H-16)
 		for name, delta := range map[string]float32{
 			"right inset": b1.X + b1.W - b2.X - b2.W - 16,
 			"top inset":   b2.Y - b1.Y - 16,
@@ -438,8 +441,8 @@ func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 				t.Errorf("%s: delta=%v, B1=%+v B2=%+v", name, delta, b1, b2)
 			}
 		}
-		if c2.Y != 0 || c2.H != 43 || c2.X < 20+52 || c2.X+c2.W > 20+width {
-			t.Fatalf("closed tool recovery escaped its 44 DIP header: %+v", c2)
+		if c2.Y != 0 || c2.H != 37 || c2.X < 20+52 || c2.X+c2.W > 20+width {
+			t.Fatalf("closed tool recovery escaped its 38 DIP header: %+v", c2)
 		}
 		before := b1
 		cardsClosed = true
@@ -503,7 +506,7 @@ func TestShellCompressedRailsLeaveConversationAndIndependentDividers(t *testing.
 		t.Fatalf("compressed navigation drag changed wrong widths: A2=%v C1=%v", navigation, tool)
 	}
 	tt.Frame()
-	x = c1.X - 7
+	x = c1.X
 	tt.Press(x, y)
 	tt.Move(x+20, y)
 	tt.Release(x+20, y)

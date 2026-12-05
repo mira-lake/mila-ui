@@ -31,7 +31,6 @@ func TestShellRightWingGeometryBoundsAndReset(t *testing.T) {
 			Width:                w,
 			RailWidth:            52,
 			HeaderHeight:         38,
-			HeaderPlacement:      split.ShellHeaderRightWing,
 			CardsMaxWidth:        280,
 			NavigationWidth:      &navW,
 			ToolWidth:            &toolW,
@@ -203,7 +202,6 @@ func TestShellRightWingDragCollapseOptIn(t *testing.T) {
 			Width:                w,
 			RailWidth:            52,
 			HeaderHeight:         38,
-			HeaderPlacement:      split.ShellHeaderRightWing,
 			NavigationWidth:      &navW,
 			ToolWidth:            &toolW,
 			NavigationReset:      260,
@@ -292,7 +290,6 @@ func TestShellRightWingHairlineTJunctions(t *testing.T) {
 					Width:              1200,
 					RailWidth:          52,
 					HeaderHeight:       38,
-					HeaderPlacement:    split.ShellHeaderRightWing,
 					NavigationWidth:    &navW,
 					ToolWidth:          &toolW,
 					NavigationMin:      220,
@@ -372,7 +369,6 @@ func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testi
 			Width:              w,
 			RailWidth:          52,
 			HeaderHeight:       38,
-			HeaderPlacement:    split.ShellHeaderRightWing,
 			NavigationWidth:    &navW,
 			ToolWidth:          &toolW,
 			NavigationMin:      220,
@@ -450,7 +446,6 @@ func TestShellRightWingAndBoundedWorkbenchAnimateReveal(t *testing.T) {
 						Width:            w,
 						RailWidth:        52,
 						HeaderHeight:     38,
-						HeaderPlacement:  split.ShellHeaderRightWing,
 						NavigationWidth:  &navW,
 						ToolWidth:        &toolW,
 						NavigationMin:    220,
@@ -545,7 +540,6 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				Width:                w,
 				RailWidth:            52,
 				HeaderHeight:         38,
-				HeaderPlacement:      split.ShellHeaderRightWing,
 				NavigationWidth:      &navW,
 				ToolWidth:            &toolW,
 				NavigationReset:      260,
@@ -605,7 +599,6 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				Width:                1200,
 				RailWidth:            52,
 				HeaderHeight:         38,
-				HeaderPlacement:      split.ShellHeaderRightWing,
 				NavigationWidth:      &navW,
 				ToolWidth:            &toolW,
 				NavigationMin:        220,
@@ -645,7 +638,6 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				Width:           1052,
 				RailWidth:       52,
 				HeaderHeight:    38,
-				HeaderPlacement: split.ShellHeaderRightWing,
 				NavigationWidth: &navW,
 				ToolWidth:       &toolW,
 				NavigationMin:   1e30,
@@ -663,4 +655,70 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 			t.Fatalf("extreme finite NavigationMin broke bounds: A2=%+v B1=%+v", bA2, bB1)
 		}
 	})
+}
+
+func TestShellLateDisabledReenableRestoresDividers(t *testing.T) {
+	navW, toolW := float32(260), float32(340)
+	lateDisabled := false
+	builds := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		parent := ui.Box(c).Fill()
+		parent.Children(func() {
+			c.Key("rw-late-disabled")
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width:           1200,
+				NavigationWidth: &navW,
+				ToolWidth:       &toolW,
+				ReduceMotion:    true,
+			}, split.ShellLayoutSlots{}).FillHeight()
+		})
+		if lateDisabled {
+			parent.Disabled(true)
+		}
+	}, 1200, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	for _, name := range []string{"Navigation divider", "Tool divider"} {
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, name); !ok {
+			t.Fatalf("initial shell missing %q", name)
+		}
+	}
+
+	// Disable parent after Children: watch schedules one rebuild to unmount splitters, then settles.
+	lateDisabled = true
+	before := builds
+	tt.Frame()
+	if builds-before != 2 || tt.FramePending() {
+		t.Fatalf("late disable expected 2 builds then idle: builds=%d pending=%v", builds-before, tt.FramePending())
+	}
+	for _, name := range []string{"Navigation divider", "Tool divider"} {
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, name); ok {
+			t.Fatalf("disabled shell still exposed %q", name)
+		}
+	}
+
+	// Re-enable parent: a single host update must schedule the follow-up rebuild
+	// and restore both focusable splitters without an extra manual frame.
+	lateDisabled = false
+	before = builds
+	tt.Frame()
+	if builds-before != 2 || tt.FramePending() {
+		t.Fatalf("re-enable expected 2 builds then idle: builds=%d pending=%v", builds-before, tt.FramePending())
+	}
+	for _, name := range []string{"Navigation divider", "Tool divider"} {
+		node, ok := tt.AccessByRole(ui.RoleSplitter, name)
+		if !ok || node.Offscreen {
+			t.Fatalf("re-enabled shell failed to restore %q: %+v", name, node)
+		}
+	}
+
+	// Verify restored divider accepts pointer drag immediately.
+	tt.Press(52+260, 300)
+	tt.Move(52+280, 300)
+	tt.Release(52+280, 300)
+	if navW != 280 {
+		t.Fatalf("restored divider did not resize A2: got %v, want 280", navW)
+	}
 }

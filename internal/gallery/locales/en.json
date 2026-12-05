@@ -5125,6 +5125,7 @@
   "layoutBoth": "Show both panes",
   "layoutCodePurpose": "General multi-pane workbench layout with a fixed rail, resizable sidebars and floating cards.",
   "layoutCodeTitle": "Layout Skeleton",
+  "layoutDragCollapse": "Drag past minimum to collapse",
   "layoutOnlyA": "Pane A only",
   "layoutOnlyB": "Pane B only",
   "layoutPurpose0": "Drag the divider between adjacent panes to resize left and right widths.",

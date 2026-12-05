@@ -4,7 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -295,7 +295,7 @@ type boundedDividersInput struct {
 }
 
 func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, toolArmed bool) {
-	navRes := renderSeamDivider(c, seamDividerOptions{
+	navArmed = renderSeamDivider(c, seamDividerOptions{
 		key:               "navigation-rail",
 		label:             "Navigation divider",
 		visible:           in.showA && in.bAlloc.draggable,
@@ -315,7 +315,7 @@ func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, to
 		onCollapse:        in.onNavCollapse,
 		focusHandle:       in.navFocus,
 	})
-	toolRes := renderSeamDivider(c, seamDividerOptions{
+	toolArmed = renderSeamDivider(c, seamDividerOptions{
 		key:               "tool-rail",
 		label:             "Tool divider",
 		visible:           in.showC && in.bAlloc.draggable,
@@ -335,7 +335,7 @@ func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, to
 		onCollapse:        in.onToolCollapse,
 		focusHandle:       in.toolFocus,
 	})
-	return navRes.collapseArmed, toolRes.collapseArmed
+	return navArmed, toolArmed
 }
 
 type seamDividerState struct {
@@ -369,11 +369,6 @@ type seamDividerOptions struct {
 	collapseThreshold float32
 	onCollapse        func()
 	focusHandle       *ui.Handle
-}
-
-type seamDividerResult struct {
-	dragging      bool
-	collapseArmed bool
 }
 
 func commitResizeWidth(width *float32, shown, next, dragMin, dragMax float32) {
@@ -418,7 +413,8 @@ func shellSeamColor(tok theme.Tokens) ui.Color {
 // It uses MyGo's native drag capture (Dragged/DragEnded/DoubleClicked) and
 // keyboard shortcuts while preserving pixel-flush pane backgrounds and exact
 // [dragMin, dragMax] bounds with overshoot deadband and optional drag-collapse.
-func renderSeamDivider(c *ui.Context, o seamDividerOptions) seamDividerResult {
+// Returns whether drag-collapse is currently armed.
+func renderSeamDivider(c *ui.Context, o seamDividerOptions) bool {
 	c.Key(o.key)
 	rail := ui.Box(c).Absolute().Top(o.topInset).Bottom(0).Left(o.seamX - (seamHitWidth-1)/2).Width(seamHitWidth).
 		ZIndex(3).Hidden(!o.visible)
@@ -441,18 +437,21 @@ func renderSeamDivider(c *ui.Context, o seamDividerOptions) seamDividerResult {
 		st.width = o.width
 	}
 
+	if !present {
+		return false
+	}
+
 	tok := theme.TokensOf(c)
 	hairlineCol := shellSeamColor(tok)
 
-	if !present {
-		return seamDividerResult{}
+	var watch paintutil.DisabledWatch
+	if o.focusHandle != nil {
+		watch = paintutil.WatchDisabledHandle(c, o.focusHandle)
+	} else {
+		watch = paintutil.BindDisabledWatch(c, rail)
 	}
-
-	anchor := handlepool.Local(c, rail, "seam-disabled-watch")
-	rail.Bind(anchor).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-		if committed := c.Resolve(*anchor); committed.Valid() {
-			st.disabled = committed.IsDisabled()
-		}
+	rail.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		watch.Sample(c, &st.disabled)
 	})
 
 	if !active {
@@ -465,7 +464,7 @@ func renderSeamDivider(c *ui.Context, o seamDividerOptions) seamDividerResult {
 				p.Fill(ui.Rect{X: r.X + (r.W-1)/2, Y: r.Y, W: 1, H: r.H}, hairlineCol, 0)
 			})
 		}
-		return seamDividerResult{}
+		return false
 	}
 
 	accentCol := tok.Brand.Primary
@@ -583,8 +582,5 @@ func renderSeamDivider(c *ui.Context, o seamDividerOptions) seamDividerResult {
 		})
 	})
 
-	return seamDividerResult{
-		dragging:      st.dragging,
-		collapseArmed: st.armed,
-	}
+	return st.armed
 }

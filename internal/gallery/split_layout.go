@@ -41,7 +41,7 @@ func newLayoutFamily() layoutFamily {
 	for i := range f.Splits {
 		f.Splits[i] = newResizableDemo(i)
 	}
-	f.Code.Navigation, f.Code.Tool = 220, 320
+	f.Code.Navigation, f.Code.Tool = 260, 340
 	return f
 }
 

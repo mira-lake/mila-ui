@@ -34,6 +34,9 @@ func TestShellLayoutFloatingCardsAndIndependentWidths(t *testing.T) {
 	if bounds[0].W+1 != 52 || bounds[0].H != 720 {
 		t.Fatalf("A1 must stay fixed: %+v", bounds[0])
 	}
+	if bounds[1].Y != 0 || bounds[1].H != 720 {
+		t.Fatalf("A2 must span full height to top: %+v", bounds[1])
+	}
 	if bounds[3].X <= bounds[2].X || bounds[3].X+bounds[3].W > bounds[2].X+bounds[2].W || bounds[3].Y < bounds[2].Y {
 		t.Fatalf("B2 must float inside B1: B1=%+v, B2=%+v", bounds[2], bounds[3])
 	}
@@ -129,9 +132,13 @@ func TestShellDividersUseAppearanceHairline(t *testing.T) {
 				}, split.ShellLayoutSlots{}).Height(160)
 			}, 900, 160)
 			img := tt.Image()
-			hairline := theme.Composite(tok.Border.Hairline, tok.Surface.Canvas)
-			want := color.RGBA{hairline.R, hairline.G, hairline.B, 255}
-			for _, pt := range [][2]int{{51, 20}, {400, 43}} {
+			seam := tok.Border.Hairline
+			if tok.Mode == theme.AppearanceLight {
+				seam = tok.Border.Subtle
+			}
+			composited := theme.Composite(seam, tok.Surface.Canvas)
+			want := color.RGBA{composited.R, composited.G, composited.B, 255}
+			for _, pt := range [][2]int{{51, 20}, {400, 37}} {
 				got := img.RGBAAt(pt[0], pt[1])
 				if max(absChannel(got.R, want.R), absChannel(got.G, want.G), absChannel(got.B, want.B)) > 1 || got.A != want.A {
 					t.Fatalf("divider at %v = %v, want %v", pt, got, want)

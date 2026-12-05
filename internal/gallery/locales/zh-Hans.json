@@ -7630,6 +7630,7 @@
   "layoutBoth": "显示两区",
   "layoutCodePurpose": "包含固定导航、可调侧栏与悬浮层的通用多栏布局。",
   "layoutCodeTitle": "布局骨架",
+  "layoutDragCollapse": "拖过下限自动收起",
   "layoutOnlyA": "仅 A 区",
   "layoutOnlyB": "仅 B 区",
   "layoutPurpose0": "拖动相邻区域之间的分隔线，调整左右宽度。",

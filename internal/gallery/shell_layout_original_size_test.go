@@ -35,7 +35,7 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 		t.Fatal("the stage should own the full window, focus and the same route")
 	}
 	rail, ok := tt.AccessByRole(ui.RoleSplitter, "")
-	if !ok || rail.Offscreen || rail.Bounds.X != 272 || rail.Bounds.Y != 88 || rail.Bounds.H != 812 {
+	if !ok || rail.Offscreen || rail.Bounds.X != 308 || rail.Bounds.Y != 44 || rail.Bounds.W != 9 || rail.Bounds.H != 856 {
 		t.Fatalf("the wide stage should expose the native A2 divider at its real bounds: %+v", rail)
 	}
 	for _, label := range []string{"A2", "B1", "B2", "C1 · 01"} {
@@ -49,8 +49,8 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 	tt.Press(x, y)
 	tt.Move(x+20, y)
 	tt.Release(x+20, y)
-	if d.Navigation != 240 {
-		t.Fatalf("native drag set A2 width to %v, want 240", d.Navigation)
+	if d.Navigation != 280 {
+		t.Fatalf("native drag set A2 width to %v, want 280", d.Navigation)
 	}
 	clickOriginalSize(t, tt, "02")
 	if d.ToolID != 1 || !tt.HasText("C1 · 02") {
@@ -58,11 +58,11 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 	}
 
 	clickOriginalSize(t, tt, "Back to details")
-	if !tt.Focused("Original-size preview") || doc.Scroll.Y != detailY || d.Navigation != 240 {
+	if !tt.Focused("Original-size preview") || doc.Scroll.Y != detailY || d.Navigation != 280 {
 		t.Fatalf("back lost detail focus, scroll or width: focus=%v, scroll=%v, width=%v", tt.Focused("Original-size preview"), doc.Scroll.Y, d.Navigation)
 	}
 	clickOriginalSize(t, tt, "Original-size preview")
-	if rail, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || rail.Bounds.X != 292 {
+	if rail, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || rail.Bounds.X != 328 {
 		t.Fatalf("reopening lost the adjusted divider: %+v", rail)
 	}
 

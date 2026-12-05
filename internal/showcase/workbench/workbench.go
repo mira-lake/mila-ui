@@ -16,7 +16,6 @@ import (
 const (
 	shellRailWidth        float32 = 52
 	shellHeaderHeight     float32 = 38
-	shellCardsMaxWidth    float32 = 280
 	shellNavDefaultWidth  float32 = 260
 	shellNavMinWidth      float32 = 220
 	shellNavMaxWidth      float32 = 420
@@ -183,10 +182,6 @@ func (s *State) View(c *ui.Context, host Host) {
 		c.Key("workbench-shell")
 		split.ShellLayout(c, split.ShellLayoutOptions{
 			Width:                w,
-			RailWidth:            shellRailWidth,
-			HeaderHeight:         shellHeaderHeight,
-			HeaderPlacement:      split.ShellHeaderRightWing,
-			CardsMaxWidth:        shellCardsMaxWidth,
 			NavigationWidth:      &s.navWidth,
 			ToolWidth:            &s.toolWidth,
 			NavigationReset:      shellNavDefaultWidth,
