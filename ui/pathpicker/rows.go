@@ -61,6 +61,7 @@ func renderEntryRow(
 
 	row.Children(func() {
 		c.Key("main")
+		// One hit target selects the entry across its name and metadata.
 		mainBtn := ui.ButtonBase(c).
 			Grow(1).MinWidth(0).MinHeight(26).
 			AlignItems(ui.Center).Justify(ui.Start).Gap(8).
@@ -139,7 +140,7 @@ func renderEntryRow(
 		if entry.IsDir && o.OnToggleFavorite != nil && !o.Disabled {
 			showStar := item.favorite || rowHovered || isActive
 			if showStar {
-				renderFavoriteButton(c, tok, entry.Name, item.favorite, func() {
+				renderFavoriteButton(c, entry.Name, item.favorite, o.ReduceMotion, func() {
 					if act.available != nil && !act.available() {
 						return
 					}
@@ -152,7 +153,7 @@ func renderEntryRow(
 
 		// Inline Tab▸ drill-in button on directory rows.
 		if entry.IsDir && !disabled && act.onDrill != nil {
-			renderDrillButton(c, tok, isActive, rowHovered, func() {
+			renderDrillButton(c, isActive, o.ReduceMotion, func() {
 				if act.available != nil && !act.available() {
 					return
 				}
@@ -270,69 +271,30 @@ func renderGitBadge(c *ui.Context, tok theme.Tokens, branch string, emphasized b
 	})
 }
 
-func renderFavoriteButton(c *ui.Context, tok theme.Tokens, name string, favorited bool, onClick func()) {
+func renderFavoriteButton(c *ui.Context, name string, favorited, reduced bool, onClick func()) {
 	c.Key("favorite")
 	labelKey := "pathPickerAddFavorite"
 	if favorited {
 		labelKey = "pathPickerRemoveFavorite"
 	}
 	label := i18n.Text(c, labelKey, nil)
-	btn := ui.ButtonBase(c).Size(24, 24).Radius(tok.Radius.Small).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(label + " " + name).Tooltip(label).
-		AccessSelected(favorited).KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
-	ink := tok.Text.Muted
-	if favorited {
-		ink = tok.Accent.Amber.Mark
-	}
-	if btn.Hovered() {
-		btn.Background(neutralFace(tok, tok.Surface.Base)).Border(theme.BorderWidthBase, tok.Border.Subtle)
-		if !favorited {
-			ink = tok.Accent.Amber.Mark
-		}
-	} else if favorited {
-		btn.Background(ui.Transparent)
-	}
-	oledControl(tok, btn, false, false, tok.Radius.Small)
-	btn.Children(func() {
-		ui.Icon(c, icons.Star()).Size(13, 13).TextColor(ink).AccessHidden(true)
-	})
+	btn := button.IconButton(c, label+" "+name, icons.Star(), button.Style{
+		Variant: button.Quiet, Size: button.Compact, Selected: favorited, ReduceMotion: reduced,
+	}).AccessSelected(favorited).Tooltip(label).KeepFocus().TabStop(false)
 	onVisibleClick(btn, onClick)
 }
 
-func renderDrillButton(c *ui.Context, tok theme.Tokens, isActive, rowHovered bool, onClick func()) {
+func renderDrillButton(c *ui.Context, isActive, reduced bool, onClick func()) {
 	c.Key("open-folder")
 	label := i18n.Text(c, "pathPickerOpenFolder", nil)
-	drill := ui.ButtonBase(c).MinWidth(24).Height(24).Radius(tok.Radius.Small).
-		AlignItems(ui.Center).Justify(ui.Center).Gap(3).Shrink(0).
-		Label(label).Tooltip(label).KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
+	style := button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced}
+	var drill ui.Element
 	if isActive {
-		drill.Padding(0, 4, 0, 6)
+		drill = button.Button(c, "Tab", button.Options{EndIcon: forwardChevron(c.Direction()), Style: style}).Label(label)
 	} else {
-		drill.Padding(0, 5)
+		drill = button.IconButton(c, label, forwardChevron(c.Direction()), style)
 	}
-	ink := tok.Text.Muted
-	switch {
-	case drill.Hovered():
-		drill.Background(neutralFace(tok, tok.Surface.Base)).Border(theme.BorderWidthBase, tok.Border.Control)
-		ink = tok.Text.Primary
-	case isActive:
-		drill.Background(neutralFace(tok, tok.Surface.Base)).Border(theme.BorderWidthBase, tok.Border.Control)
-		ink = tok.Text.Secondary
-	case rowHovered:
-		drill.Background(neutralFace(tok, tok.Surface.Hover))
-		ink = tok.Text.Secondary
-	default:
-		ink = tok.Text.Tertiary
-	}
-	oledControl(tok, drill, isActive, false, tok.Radius.Small)
-	drill.Children(func() {
-		if isActive {
-			ui.Text(c, "Tab").FontSize(tok.Typography.Micro).FontWeight(500).
-				TextColor(ink).SingleLine().AccessHidden(true)
-		}
-		ui.Icon(c, forwardChevron(c.Direction())).Size(13, 13).TextColor(ink).AccessHidden(true)
-	})
+	drill.Tooltip(label).KeepFocus().TabStop(false)
 	onVisibleClick(drill, onClick)
 }
 

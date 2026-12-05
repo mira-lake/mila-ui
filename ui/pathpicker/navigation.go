@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -94,18 +95,10 @@ func renderOmnibar(
 			}
 
 			c.Key("omnibar-input")
-			ed := ui.TextInputBase(c, &state.inputText).
-				Bind(&state.omnibarHandle).
-				Grow(1).MinWidth(0).Height(theme.ControlHeightMedium - 2).
-				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
-				TextColor(tok.Text.Primary).
-				Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).
-				SelectionColor(tok.Selection.TextSurface).
-				Disabled(o.Disabled).
-				FocusRing(false).
-				Role(ui.RoleComboBox).
-				AutoComplete(ui.AutoCompleteList).
-				Label(placeholder)
+			ed := input.Input(c, &state.inputText, input.Options{
+				Size: button.Medium, Appearance: input.InputBorderless, Label: placeholder, Placeholder: placeholder, Disabled: o.Disabled,
+			}).Bind(&state.omnibarHandle).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
+				SelectionColor(tok.Selection.TextSurface).Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList)
 			if autoFocus {
 				ed.AutoFocus()
 			}
@@ -118,21 +111,12 @@ func renderOmnibar(
 				sess.resolveEditorEdit(ed, state, o, false, allowDrill)
 			})
 
-			// Quick clear filter button when a query tail is active.
+			// Clear only the query tail. Escape belongs to the enclosing picker.
 			if sess.parts.Query != "" && !o.Disabled {
 				c.Key("clear-filter")
-				clearBtn := ui.ButtonBase(c).Size(22, 22).Radius(tok.Radius.Small).Shrink(0).
-					AlignItems(ui.Center).Justify(ui.Center).
-					Label(i18n.Text(c, "pathPickerClearFilter", nil)).
-					Tooltip(i18n.Text(c, "pathPickerClearFilter", nil)).
-					KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
-				if clearBtn.Hovered() {
-					clearBtn.Background(neutralFace(tok, tok.Surface.Hover))
-				}
-				oledControl(tok, clearBtn, false, false, tok.Radius.Small)
-				clearBtn.Children(func() {
-					ui.Icon(c, icons.X()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
-				})
+				clearBtn := button.IconButton(c, i18n.Text(c, "pathPickerClearFilter", nil), icons.X(), button.Style{
+					Variant: button.Quiet, Size: button.Mini, ReduceMotion: reduced,
+				}).KeepFocus().TabStop(false)
 				onVisibleClick(clearBtn, func() {
 					next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
 					state.relativeBaseDir = ""
@@ -160,7 +144,6 @@ func renderBreadcrumbAndTools(
 	reduced bool,
 	showTrailingHelp bool,
 ) {
-	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	segs := pathcore.Breadcrumbs(sess.parts.Dir, o.HomePath, sess.style)
 	autoRevealed := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
 
@@ -190,17 +173,9 @@ func renderBreadcrumbAndTools(
 					if folded && i == 1 {
 						c.Key("crumb-ellipsis")
 						parentTarget := segs[len(segs)-4].Path
-						elBtn := ui.ButtonBase(c).Height(22).Padding(0, 5).Radius(tok.Radius.Small).
-							AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
-							Label("…").Tooltip(parentTarget).Disabled(o.Disabled).
-							KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
-						if elBtn.Hovered() {
-							elBtn.Background(neutralFace(tok, tok.Surface.Hover))
-						}
-						oledControl(tok, elBtn, false, false, tok.Radius.Small)
-						elBtn.Children(func() {
-							ui.Icon(c, icons.Ellipsis()).Size(12, 12).TextColor(tok.Text.Muted).AccessHidden(true)
-						})
+						elBtn := button.IconButton(c, "…", icons.Ellipsis(), button.Style{
+							Variant: button.Quiet, Size: button.Compact, Disabled: o.Disabled, ReduceMotion: reduced,
+						}).Tooltip(parentTarget).KeepFocus().TabStop(false)
 						onVisibleClick(elBtn, func() {
 							state.navigateTo(parentTarget, sess.style, true, false, o.OnLoadDirectory)
 							state.omnibarHandle.Focus(c)
@@ -210,38 +185,16 @@ func renderBreadcrumbAndTools(
 					}
 
 					c.Key(placeKey{"crumb", i, segCopy.Path})
-					btn := ui.ButtonBase(c).Height(22).Padding(0, 6).Radius(tok.Radius.Small).
-						AlignItems(ui.Center).Gap(4).Shrink(0).
-						Label(segCopy.Label).Tooltip(segCopy.Path).
-						Disabled(o.Disabled || isLast).DimDisabled(false).
-						KeepFocus().TabStop(false)
-					if !isLast && !o.Disabled {
-						btn.Cursor(ui.CursorPointer)
-						if btn.Pressed() {
-							btn.Background(neutralFace(tok, tok.Surface.Pressed))
-						} else if btn.Hovered() {
-							btn.Background(neutralFace(tok, tok.Surface.Hover))
-						}
+					var glyph *ui.SVG
+					if segCopy.IsHome {
+						glyph = icons.Home()
 					}
+					btn := button.Button(c, segCopy.Label, button.Options{Icon: glyph, Style: button.Style{
+						Variant: button.Quiet, Size: button.Compact, Disabled: o.Disabled || isLast, ReduceMotion: reduced,
+					}}).Tooltip(segCopy.Path).KeepFocus().TabStop(false)
 					if isLast {
-						btn.Current(ui.CurrentPage)
+						btn.Current(ui.CurrentPage).TextColor(tok.Text.Primary).FontWeight(600)
 					}
-					oledControl(tok, btn, false, false, tok.Radius.Small)
-					btn.Children(func() {
-						ink := tok.Text.Secondary
-						weight := 400
-						if isLast {
-							ink = tok.Text.Primary
-							weight = 600
-						} else if btn.Hovered() {
-							ink = tok.Text.Primary
-						}
-						if segCopy.IsHome {
-							ui.Icon(c, icons.Home()).Size(11.5, 11.5).TextColor(ink).Shrink(0).AccessHidden(true)
-						}
-						ui.Text(c, segCopy.Label).FontSize(tok.Typography.Caption).FontWeight(weight).
-							TextColor(ink).SingleLine().AccessHidden(true)
-					})
 					if !isLast {
 						onVisibleClick(btn, func() {
 							state.navigateTo(segCopy.Path, sess.style, true, false, o.OnLoadDirectory)
@@ -256,7 +209,7 @@ func renderBreadcrumbAndTools(
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
 			// Dotfiles visibility toggle.
 			c.Key("toggle-hidden")
-			hBtn := renderDotfilesToggle(c, state, tok, autoRevealed, highContrast, o.Disabled, false)
+			hBtn := renderDotfilesToggle(c, state, tok, autoRevealed, reduced, o.Disabled, false)
 			onVisibleClick(hBtn, func() {
 				state.showHidden = !state.showHidden
 			})
@@ -266,35 +219,10 @@ func renderBreadcrumbAndTools(
 			if o.CreatePolicy != CreateForbidden {
 				canNew := !o.Disabled && state.status == LoadReady && o.OnCreateDirectory != nil
 				c.Key("new-folder")
-				nfBtn := ui.ButtonBase(c).Height(24).Padding(0, 8).Radius(tok.Radius.Control).Shrink(0).
-					AlignItems(ui.Center).Gap(5).
-					Label(i18n.Text(c, "pathPickerNewFolder", nil)).
-					Tooltip(i18n.Text(c, "pathPickerNewFolder", nil)).
-					Disabled(!canNew).KeepFocus().TabStop(false)
-				if canNew {
-					nfBtn.Cursor(ui.CursorPointer)
-				}
-				nfInk := tok.Text.Secondary
-				if !canNew {
-					nfInk = tok.Disabled.Text
-				}
-				if state.creatingOpen {
-					nfBtn.Background(neutralFace(tok, tok.Selection.Surface)).
-						Border(theme.BorderWidthBase, tok.Selection.Border)
-					nfInk = tok.Selection.Text
-				} else if canNew && nfBtn.Hovered() {
-					nfBtn.Background(neutralFace(tok, tok.Surface.Hover)).
-						Border(theme.BorderWidthBase, tok.Border.Control)
-					nfInk = tok.Text.Primary
-				} else {
-					nfBtn.Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
-				}
-				oledControl(tok, nfBtn, true, state.creatingOpen, tok.Radius.Control)
-				nfBtn.Children(func() {
-					ui.Icon(c, icons.FolderPlus()).Size(12.5, 12.5).TextColor(nfInk).Shrink(0).AccessHidden(true)
-					ui.Text(c, i18n.Text(c, "pathPickerNewFolder", nil)).
-						FontSize(tok.Typography.Caption).FontWeight(500).TextColor(nfInk).SingleLine().AccessHidden(true)
-				})
+				label := i18n.Text(c, "pathPickerNewFolder", nil)
+				nfBtn := button.Button(c, label, button.Options{Icon: icons.FolderPlus(), Style: button.Style{
+					Variant: button.Quiet, Size: button.Compact, Selected: state.creatingOpen, Disabled: !canNew, ReduceMotion: reduced,
+				}}).Tooltip(label).KeepFocus().TabStop(false)
 				onVisibleClick(nfBtn, func() {
 					if state.creatingOpen {
 						state.CancelCreateFolder()
@@ -367,12 +295,11 @@ func renderPathPickerHelpTip(
 	})
 }
 
-func renderDotfilesToggle(c *ui.Context, state *State, tok theme.Tokens, autoRevealed, highContrast, disabled, compact bool) ui.Element {
-	height, pad, radius, gap, iconSize, fontSize := float32(24), float32(7), tok.Radius.Control, float32(4), float32(12), tok.Typography.Caption
+func renderDotfilesToggle(c *ui.Context, state *State, tok theme.Tokens, autoRevealed, reduced, disabled, compact bool) ui.Element {
+	size := button.Compact
 	if compact {
-		height, pad, radius, gap, iconSize, fontSize = 20, 6, tok.Radius.Small, 3, 11, tok.Typography.Micro
+		size = button.Mini
 	}
-	hiddenActive := state.showHidden || autoRevealed
 	hiddenIcon := icons.EyeOff()
 	hiddenTip := i18n.Text(c, "pathPickerShowHidden", nil)
 	if state.showHidden {
@@ -382,33 +309,11 @@ func renderDotfilesToggle(c *ui.Context, state *State, tok theme.Tokens, autoRev
 		hiddenIcon = icons.Eye()
 		hiddenTip = i18n.Text(c, "pathPickerHiddenAuto", nil)
 	}
-	hBtn := ui.ButtonBase(c).Height(height).Padding(0, pad).Radius(radius).Shrink(0).
-		AlignItems(ui.Center).Gap(gap).
-		Label(hiddenTip).Tooltip(hiddenTip).
-		AccessSelected(state.showHidden).Disabled(disabled).
-		KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
-	hInk := tok.Text.Muted
-	switch {
-	case state.showHidden:
-		hBtn.Background(neutralFace(tok, tok.Selection.Surface)).
-			Border(theme.BorderWidthBase, tok.Selection.Border)
-		hInk = tok.Selection.Text
-	case autoRevealed:
-		hBtn.Background(neutralFace(tok, tok.Status.Info.Surface)).
-			Border(theme.BorderWidthBase, tok.Status.Info.Border)
-		hInk = tok.Status.Info.Text
-	case hBtn.Hovered():
-		hBtn.Background(neutralFace(tok, tok.Surface.Hover)).
-			Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
-		hInk = tok.Text.Primary
-	default:
-		hBtn.Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
+	hBtn := button.Button(c, ".", button.Options{Icon: hiddenIcon, Style: button.Style{
+		Variant: button.Quiet, Size: size, Selected: state.showHidden, Disabled: disabled, ReduceMotion: reduced,
+	}}).AccessSelected(state.showHidden).Label(hiddenTip).Tooltip(hiddenTip).KeepFocus().TabStop(false)
+	if autoRevealed {
+		hBtn.TextColor(tok.Status.Info.Text).Background(tok.Status.Info.Surface).BorderColor(tok.Status.Info.Border)
 	}
-	oledControl(tok, hBtn, true, hiddenActive, radius)
-	hBtn.Children(func() {
-		ui.Icon(c, hiddenIcon).Size(iconSize, iconSize).TextColor(hInk).Shrink(0).AccessHidden(true)
-		ui.Text(c, ".").Font(tok.Typography.MonoFont).FontSize(fontSize).FontWeight(700).
-			TextColor(hInk).SingleLine().AccessHidden(true)
-	})
 	return hBtn
 }

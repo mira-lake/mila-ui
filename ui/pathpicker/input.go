@@ -4,7 +4,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -42,11 +45,12 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		}
 	}
 
-	controlH := theme.ControlHeightMedium
+	size := button.Medium
 	if o.Compact {
-		controlH = theme.ControlHeightSmall
+		size = button.Small
 	}
 
+	controlH := size.Height()
 	frame := ui.Row(c).FillWidth().MinWidth(0).Height(controlH).AlignItems(ui.Center).Gap(0)
 	frame.Disabled(o.Disabled || c.WindowHidden() || clipped(frame)).DimDisabled(false)
 	mount.Bind(c, frame, "pathinput-owner", state, (*State).dismissTransient)
@@ -124,20 +128,12 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		// Promote native text only when its change notice is delivered.
 		// A late ancestor disable can discard the edit before that point.
 		editText := state.inputText
-		ed := ui.TextInputBase(c, &editText).
-			Bind(&state.inputHandle).
-			Grow(1).MinWidth(0).Height(controlH-2).
-			Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
-			TextColor(tok.Text.Primary).
-			Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).
-			SelectionColor(tok.Selection.TextSurface).
-			Padding(0, 6, 0, 0).
-			Disabled(o.Disabled).ReadOnly(o.ReadOnly).Invalid(isInvalid).
-			FocusRing(false).
-			Role(ui.RoleComboBox).
-			AutoComplete(ui.AutoCompleteList).
-			Expanded(state.popupOpen).
-			Label(label)
+		ed := input.Input(c, &editText, input.Options{
+			Size: size, Appearance: input.InputBorderless, Label: label, Placeholder: placeholder,
+			Disabled: o.Disabled, ReadOnly: o.ReadOnly, Invalid: isInvalid,
+		}).Bind(&state.inputHandle).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
+			SelectionColor(tok.Selection.TextSurface).Role(ui.RoleComboBox).
+			AutoComplete(ui.AutoCompleteList).Expanded(state.popupOpen)
 		if frame.IsDisabled() {
 			ed.TextColor(tok.Disabled.Text)
 		}
@@ -190,37 +186,13 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 
 		// Joined trailing browse button launching PathPickerDialog.
 		if !o.HideBrowseButton {
-			ui.Box(c).Width(1).Height(controlH - 12).Shrink(0).
-				Background(dividerColor(tok, highContrast)).AccessHidden(true)
+			divider.Divider(c, divider.Options{Orientation: ui.Vertical, Hairline: true, Length: controlH - 12, Decorative: true}).
+				Background(dividerColor(tok, highContrast))
 			c.Key("browse-trigger")
 			browseLabel := i18n.Text(c, "pathPickerBrowse", nil)
-			btn := ui.ButtonBase(c).Height(controlH-2).Padding(0, 10).Shrink(0).
-				AlignItems(ui.Center).Justify(ui.Center).Gap(5).
-				Radius(theme.NestedRadius(tok.Radius.Control, 1)).
-				Label(browseLabel).Tooltip(browseLabel).
-				Disabled(o.Disabled)
-			if !o.Disabled {
-				btn.Cursor(ui.CursorPointer)
-			}
-			ink := tok.Text.Secondary
-			switch {
-			case o.Disabled:
-				ink = tok.Disabled.Text
-			case btn.Pressed():
-				btn.Background(neutralFace(tok, tok.Surface.Pressed))
-				ink = tok.Text.Primary
-			case btn.Hovered() || state.dialogOpen:
-				btn.Background(neutralFace(tok, tok.Surface.Hover))
-				ink = tok.Text.Primary
-			}
-			oledControl(tok, btn, false, state.dialogOpen, tok.Radius.Small)
-			btn.Children(func() {
-				ui.Icon(c, icons.FolderOpen()).Size(14, 14).TextColor(ink).Shrink(0).AccessHidden(true)
-				if !o.Compact {
-					ui.Text(c, browseLabel).FontSize(tok.Typography.Caption).FontWeight(500).
-						TextColor(ink).SingleLine().AccessHidden(true)
-				}
-			})
+			btn := button.Button(c, browseLabel, button.Options{Icon: icons.FolderOpen(), Style: button.Style{
+				Size: button.Compact, Variant: button.Quiet, IconOnly: o.Compact, Disabled: o.Disabled, ReduceMotion: reduced,
+			}}).Tooltip(browseLabel).Height(controlH - 2)
 			onVisibleClick(btn, state.OpenDialog)
 		}
 		state.renderBrowseDialog(c, frame, *value, o, sess.style, inputOpts.OnConfirm)

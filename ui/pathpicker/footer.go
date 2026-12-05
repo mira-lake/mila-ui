@@ -5,7 +5,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -86,36 +85,17 @@ func renderFooterBar(
 
 				confirmLabel := resolveConfirmButtonLabel(c, o, sess.target)
 				c.Key("footer-confirm")
-				confirmBtn := ui.ButtonBase(c).Height(theme.ControlHeightSmall).Padding(0, 12).
-					Radius(tok.Radius.Control).AlignItems(ui.Center).Justify(ui.Center).Gap(6).
-					Label(confirmLabel).Disabled(o.Disabled || !sess.target.canConfirm).Shrink(0)
-				disabled := confirmBtn.IsDisabled()
-				face, btnInk, edge := confirmCTAFace(tok, sess.target.willCreate, disabled, !disabled && confirmBtn.Hovered(), !disabled && confirmBtn.Pressed())
-				confirmBtn.Background(face).Border(theme.BorderWidthBase, edge)
-				if disabled {
-					confirmBtn.Cursor(ui.CursorDefault)
-				} else {
-					confirmBtn.Cursor(ui.CursorPointer)
+				glyph := icons.Check()
+				if sess.target.willCreate {
+					glyph = icons.FolderPlus()
 				}
-				confirmBtn.Children(func() {
-					if sess.target.willCreate {
-						ui.Icon(c, icons.FolderPlus()).Size(13.5, 13.5).TextColor(btnInk).Shrink(0).AccessHidden(true)
-					} else {
-						ui.Icon(c, icons.Check()).Size(13.5, 13.5).TextColor(btnInk).Shrink(0).AccessHidden(true)
-					}
-					c.Key("cta-swap")
-					motion.TextSwap(c, confirmLabel, motion.TextSwapOptions{
-						Duration:     theme.DurationFast,
-						Shift:        5,
-						Color:        btnInk,
-						ReduceMotion: reduced,
-						AccessHidden: true,
-						Build: func(text string, color ui.Color, _ bool) ui.Element {
-							return ui.Text(c, text).FontSize(tok.Typography.Caption).FontWeight(600).
-								TextColor(color).SingleLine()
-						},
-					})
-				})
+				confirmBtn := button.Button(c, confirmLabel, button.Options{Icon: glyph, Style: button.Style{
+					Variant: button.Primary, Size: button.Small, Disabled: o.Disabled || !sess.target.canConfirm, ReduceMotion: reduced,
+				}}).Padding(0, 12)
+				if sess.target.willCreate || tok.Mode == theme.AppearanceBlack {
+					fill, ink, edge := confirmCTAFace(tok, sess.target.willCreate, confirmBtn.IsDisabled(), confirmBtn.Hovered(), confirmBtn.Pressed())
+					confirmBtn.Background(fill).TextColor(ink).BorderColor(edge)
+				}
 				onVisibleClick(confirmBtn, func() {
 					if sess.target.canConfirm {
 						confirmItem(state, o, sess.style, sess.target.path, sess.target.isDir, sess.target.willCreate, false)

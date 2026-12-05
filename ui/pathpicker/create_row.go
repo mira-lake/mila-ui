@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -73,17 +74,10 @@ func renderInlineCreateRow(
 
 				c.Key("create-input")
 				placeholder := i18n.Text(c, "pathPickerNewFolderPlaceholder", nil)
-				ed := ui.TextInputBase(c, &state.createDraft).
-					Bind(&state.createHandle).
-					Grow(1).MinWidth(0).Height(createInputHeight).
-					FontSize(tok.Typography.Label).TextColor(tok.Text.Primary).
-					Placeholder(placeholder).PlaceholderColor(tok.Text.Muted).
-					SelectionColor(tok.Selection.TextSurface).
-					Padding(0, 6).Radius(tok.Radius.Small).
-					Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Control).
-					Disabled(state.createPending).
-					Invalid(hasErr).
-					Label(i18n.Text(c, "pathPickerNewFolder", nil)).
+				ed := input.Input(c, &state.createDraft, input.Options{
+					Size: button.Small, Label: i18n.Text(c, "pathPickerNewFolder", nil), Placeholder: placeholder,
+					Disabled: state.createPending, Invalid: hasErr,
+				}).Bind(&state.createHandle).FontSize(tok.Typography.Label).SelectionColor(tok.Selection.TextSurface).
 					OnChange(func() { state.createError = "" })
 				if state.createAutoFocus {
 					ed.AutoFocus()

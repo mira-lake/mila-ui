@@ -46,13 +46,6 @@ func dividerColor(tok theme.Tokens, highContrast bool) ui.Color {
 	return tok.Border.Hairline
 }
 
-func quietBorderColor(tok theme.Tokens, highContrast bool) ui.Color {
-	if tok.Mode == theme.AppearanceBlack || highContrast {
-		return tok.Border.Base
-	}
-	return tok.Border.Subtle
-}
-
 func compactFocusWidth(tok theme.Tokens) float32 {
 	if tok.Focus.Width > theme.BorderWidthStrong {
 		return tok.Focus.Width
@@ -113,33 +106,6 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 		return
 	}
 	tok.ApplyInteractiveIn(c, row, active, hovered, pressed)
-}
-
-func stylePlacesRow(tok theme.Tokens, row ui.Element, active, hovered, pressed, disabled bool) {
-	row.Radius(tok.Radius.Control)
-	if disabled {
-		row.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
-		return
-	}
-	if tok.Mode == theme.AppearanceBlack {
-		row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, ui.Transparent)
-		if active {
-			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Control, tok.Radius.Control)
-		} else if hovered || pressed {
-			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, tok.Radius.Control)
-		}
-		return
-	}
-	switch {
-	case pressed:
-		row.Background(tok.Surface.Pressed).Border(theme.BorderWidthBase, ui.Transparent)
-	case active:
-		row.Background(tok.Surface.Hover).Border(theme.BorderWidthBase, tok.Border.Subtle)
-	case hovered:
-		row.Background(tok.Surface.Hover).Border(theme.BorderWidthBase, ui.Transparent)
-	default:
-		row.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
-	}
 }
 
 func forwardChevron(dir ui.Direction) *ui.SVG {

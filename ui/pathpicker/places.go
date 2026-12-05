@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -43,13 +44,13 @@ func renderPlacesRail(
 		BorderWidth(0, 1, 0, 0).BorderColor(dividerColor(tok, highContrast)).
 		Padding(8, 8).Gap(8).Children(func() {
 		if len(shortcuts) > 0 {
-			renderPlacesSection(c, state, o, tok, sess, "quick", i18n.Text(c, "pathPickerSectionQuick", nil), shortcuts, icons.Home(), tok.Text.Secondary)
+			renderPlacesSection(c, state, o, tok, sess, "quick", i18n.Text(c, "pathPickerSectionQuick", nil), shortcuts, icons.Home())
 		}
 		if len(o.Favorites) > 0 {
-			renderPlacesSection(c, state, o, tok, sess, "favorites", i18n.Text(c, "pathPickerSectionFavorites", nil), o.Favorites, icons.Star(), tok.Accent.Amber.Mark)
+			renderPlacesSection(c, state, o, tok, sess, "favorites", i18n.Text(c, "pathPickerSectionFavorites", nil), o.Favorites, icons.Star())
 		}
 		if len(o.Recent) > 0 {
-			renderPlacesSection(c, state, o, tok, sess, "recent", i18n.Text(c, "pathPickerSectionRecent", nil), o.Recent, icons.Clock(), tok.Text.Muted)
+			renderPlacesSection(c, state, o, tok, sess, "recent", i18n.Text(c, "pathPickerSectionRecent", nil), o.Recent, icons.Clock())
 		}
 	})
 }
@@ -64,7 +65,6 @@ func renderPlacesSection(
 	title string,
 	places []Place,
 	defaultIcon *ui.SVG,
-	defaultIconColor ui.Color,
 ) {
 	c.Key("places-sec-" + sectionID)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
@@ -78,36 +78,13 @@ func renderPlacesSection(
 			}
 			active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
 			c.Key(placeKey{sectionID, i, place.Path})
-			btn := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(28).Padding(0, 8).
-				AlignItems(ui.Center).Justify(ui.Start).Gap(7).
-				Label(label).Tooltip(place.Path).AccessSelected(active).
-				Disabled(o.Disabled).KeepFocus().TabStop(false)
-			if !o.Disabled {
-				btn.Cursor(ui.CursorPointer)
+			glyph := place.Icon
+			if glyph == nil {
+				glyph = defaultIcon
 			}
-			stylePlacesRow(tok, btn, active, btn.Hovered(), btn.Pressed(), o.Disabled)
-			btn.Children(func() {
-				glyph := place.Icon
-				if glyph == nil {
-					glyph = defaultIcon
-				}
-				iconInk := defaultIconColor
-				if active {
-					iconInk = tok.Selection.Mark
-				}
-				ui.Icon(c, glyph).Size(13.5, 13.5).TextColor(iconInk).Shrink(0).AccessHidden(true)
-
-				textInk := tok.Text.Secondary
-				weight := 400
-				if active {
-					textInk = tok.Text.Primary
-					weight = 600
-				} else if btn.Hovered() {
-					textInk = tok.Text.Primary
-				}
-				ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(weight).
-					TextColor(textInk).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
-			})
+			btn := button.Button(c, label, button.Options{Icon: glyph, Style: button.Style{
+				Variant: button.Quiet, Size: button.Small, Selected: active, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
+			}}).AccessSelected(active).Tooltip(place.Path).KeepFocus().TabStop(false).FillWidth().MinWidth(0).Justify(ui.Start).FontSize(tok.Typography.Caption)
 			onVisibleClick(btn, func() {
 				state.navigateTo(place.Path, sess.style, true, false, o.OnLoadDirectory)
 				state.omnibarHandle.Focus(c)
@@ -129,17 +106,16 @@ func renderPlacesStrip(
 		section string
 		place   Place
 		icon    *ui.SVG
-		ink     ui.Color
 	}
 	var all []chipItem
 	for _, p := range shortcuts {
-		all = append(all, chipItem{"q", p, icons.Home(), tok.Text.Secondary})
+		all = append(all, chipItem{"q", p, icons.Home()})
 	}
 	for _, p := range o.Favorites {
-		all = append(all, chipItem{"f", p, icons.Star(), tok.Accent.Amber.Mark})
+		all = append(all, chipItem{"f", p, icons.Star()})
 	}
 	for _, p := range o.Recent {
-		all = append(all, chipItem{"r", p, icons.Clock(), tok.Text.Muted})
+		all = append(all, chipItem{"r", p, icons.Clock()})
 	}
 	if len(all) == 0 {
 		return
@@ -157,32 +133,13 @@ func renderPlacesStrip(
 				}
 				active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
 				c.Key(placeKey{item.section, i, place.Path})
-				chip := ui.ButtonBase(c).Height(24).Padding(0, 8).Radius(tok.Radius.Control).Shrink(0).
-					AlignItems(ui.Center).Gap(5).Label(label).Tooltip(place.Path).
-					AccessSelected(active).Disabled(o.Disabled).KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
-				if active {
-					chip.Background(neutralFace(tok, tok.Selection.Surface)).
-						Border(theme.BorderWidthBase, tok.Selection.Border)
-				} else if chip.Hovered() {
-					chip.Background(neutralFace(tok, tok.Surface.Hover)).
-						Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
-				} else {
-					chip.Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
+				glyph := place.Icon
+				if glyph == nil {
+					glyph = item.icon
 				}
-				oledControl(tok, chip, true, active, tok.Radius.Control)
-				chip.Children(func() {
-					glyph := place.Icon
-					if glyph == nil {
-						glyph = item.icon
-					}
-					ui.Icon(c, glyph).Size(12, 12).TextColor(item.ink).Shrink(0).AccessHidden(true)
-					txtInk := tok.Text.Secondary
-					if active {
-						txtInk = tok.Selection.Text
-					}
-					ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).
-						TextColor(txtInk).SingleLine().AccessHidden(true)
-				})
+				chip := button.Button(c, label, button.Options{Icon: glyph, Style: button.Style{
+					Variant: button.Quiet, Size: button.Compact, Selected: active, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
+				}}).AccessSelected(active).Tooltip(place.Path).KeepFocus().TabStop(false)
 				onVisibleClick(chip, func() {
 					state.navigateTo(place.Path, sess.style, true, false, o.OnLoadDirectory)
 					state.omnibarHandle.Focus(c)

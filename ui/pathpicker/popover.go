@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -68,7 +69,7 @@ func renderPathCompletionPopover(
 
 					// Dotfiles quick toggle inside popover (unified icon + dot pill grammar).
 					autoDot := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
-					dotBtn := renderDotfilesToggle(c.Key("popup-dotfiles"), state, tok, autoDot, highContrast, false, true)
+					dotBtn := renderDotfilesToggle(c.Key("popup-dotfiles"), state, tok, autoDot, reduced, false, true)
 					onVisibleClick(dotBtn, func() {
 						if !popupAvailable() {
 							return
@@ -199,31 +200,16 @@ func renderPopoverQuickPlaces(
 						label = pathcore.BaseName(place.Path, sess.style)
 					}
 					c.Key(placeKey{"quick", i, place.Path})
-					chip := ui.ButtonBase(c).Height(22).Padding(0, 7).Radius(tok.Radius.Small).Shrink(0).
-						AlignItems(ui.Center).Gap(4).Label(label).Tooltip(place.Path).
-						KeepFocus().TabStop(false).Cursor(ui.CursorPointer)
-					if chip.Hovered() {
-						chip.Background(neutralFace(tok, tok.Surface.Hover)).
-							Border(theme.BorderWidthBase, tok.Border.Control)
-					} else {
-						chip.Background(neutralFace(tok, tok.Surface.Base)).
-							Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast))
-					}
-					oledControl(tok, chip, true, false, tok.Radius.Small)
-					chip.Children(func() {
-						glyph := icons.Clock()
-						ink := tok.Text.Muted
+					glyph := place.Icon
+					if glyph == nil {
+						glyph = icons.Clock()
 						if q.isFav {
 							glyph = icons.Star()
-							ink = tok.Accent.Amber.Mark
 						}
-						if place.Icon != nil {
-							glyph = place.Icon
-						}
-						ui.Icon(c, glyph).Size(11, 11).TextColor(ink).Shrink(0).AccessHidden(true)
-						ui.Text(c, label).FontSize(tok.Typography.Micro).FontWeight(500).
-							TextColor(tok.Text.Secondary).SingleLine().AccessHidden(true)
-					})
+					}
+					chip := button.Button(c, label, button.Options{Icon: glyph, Style: button.Style{
+						Variant: button.Neutral, Size: button.Compact, ReduceMotion: o.ReduceMotion,
+					}}).Tooltip(place.Path).KeepFocus().TabStop(false)
 					onVisibleClick(chip, func() {
 						if !popupAvailable() {
 							return
