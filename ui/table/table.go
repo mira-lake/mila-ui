@@ -262,3 +262,14 @@ func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 	}
 	return styled
 }
+
+// ApplyBorderlessStyle applies shared table width, typography, canvas surface,
+// focus ring and label without an outer box border or corner frame, so full-page
+// directory and collection tables sit directly on the surrounding canvas.
+func ApplyBorderlessStyle(c *ui.Context, table ui.Element, label string) ui.Element {
+	tok := theme.TokensOf(c)
+	return table.
+		FillWidth().MinWidth(0).FontSize(tok.Typography.Body).
+		Background(tok.Surface.Canvas).Border(0, ui.Transparent).
+		FocusRingColor(tok.Focus.Ring).Radius(0).NoShadow().Label(label)
+}

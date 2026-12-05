@@ -6,22 +6,27 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// State retains one palette's current query, selection and scroll per window.
-// Query survives dismissal. Clear it explicitly when a new opening should start
-// blank. Keep State on the host model; do not share it between windows.
+// State retains one palette's current query, selected scope, highlight, and
+// scroll per window. Query and Scope survive dismissal; clear them explicitly
+// when a new opening should start from defaults. Keep State on the host model;
+// do not share it between windows.
 type State struct {
-	Open                 bool
-	Query                string
-	active, query, shown string
-	wasOpen              bool
-	list                 ui.ListState
-	filter               filterCache
+	Open  bool
+	Query string
+	// Scope holds the active [Scope.ID] when [Options.Scopes] is configured.
+	// The empty string selects the "All" scope.
+	Scope string
+
+	active, query, scope, shown string
+	wasOpen                     bool
+	list                        ui.ListState
+	filter                      filterCache
 }
 
 func (s *State) dismiss() {
 	s.Open = false
 	s.wasOpen = false
-	s.active, s.query, s.shown = "", "", ""
+	s.active, s.query, s.scope, s.shown = "", "", "", ""
 	s.list = ui.ListState{}
 	s.filter = filterCache{}
 }
@@ -42,6 +47,7 @@ func (r row) choice(items []Item) string {
 // activation read the host's items for this build.
 type filterCache struct {
 	query  string
+	scope  string
 	inputs []filterInput
 	result projection
 }
@@ -52,7 +58,7 @@ type filterInput struct {
 }
 
 type filterKey struct {
-	id, group, label, detail, keywords, meta string
+	id, group, scope, label, detail, keywords, meta string
 }
 
 type projection struct {
@@ -60,9 +66,10 @@ type projection struct {
 	byID map[string]int // Row index, or -1 if the first item with this ID was filtered out.
 }
 
-func (f *filterCache) updateInputs(items []Item, query string) bool {
-	changed := f.query != query
+func (f *filterCache) updateInputs(items []Item, query, scope string) bool {
+	changed := f.query != query || f.scope != scope
 	f.query = query
+	f.scope = scope
 	if len(f.inputs) != len(items) {
 		f.inputs = make([]filterInput, len(items))
 		changed = true
@@ -70,6 +77,9 @@ func (f *filterCache) updateInputs(items []Item, query string) bool {
 	for i := range items {
 		item := &items[i]
 		key := filterKey{id: item.ID, group: item.Group}
+		if scope != "" {
+			key.scope = item.Scope
+		}
 		if query != "" {
 			key.label, key.detail = item.Label, item.Detail
 			key.keywords, key.meta = item.Keywords, item.Meta
@@ -82,12 +92,13 @@ func (f *filterCache) updateInputs(items []Item, query string) bool {
 	return changed
 }
 
-func (s *State) project(items []Item, prepared bool) projection {
+func (s *State) project(items []Item, prepared bool, scope string) projection {
 	query := s.Query
 	if prepared {
 		query = ""
+		scope = ""
 	}
-	if !s.filter.updateInputs(items, query) {
+	if !s.filter.updateInputs(items, query, scope) {
 		return s.filter.result
 	}
 	words := strings.Fields(strings.ToLower(query))
@@ -99,6 +110,10 @@ func (s *State) project(items []Item, prepared bool) projection {
 			continue
 		}
 		if _, seen := p.byID[input.id]; seen {
+			continue
+		}
+		if scope != "" && input.scope != scope {
+			p.byID[input.id] = -1
 			continue
 		}
 		if len(words) > 0 && !input.matches(words) {

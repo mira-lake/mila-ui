@@ -38,16 +38,11 @@ func TestBrowserWorkbenchShowcaseFullscreenRouteAndLazyMount(t *testing.T) {
 	if tt.HasText("mila-ui") {
 		t.Fatal("fullscreen workbench leaked gallery header wordmark")
 	}
-	if !tt.HasText("atlas-engine") || !tt.HasText("返回组件库") {
-		t.Fatal("fullscreen workbench did not mount expected workspace content")
+	if _, ok := tt.Find("关闭"); !ok {
+		t.Fatal("fullscreen workbench did not mount window close control")
 	}
 
-	// Open workbench palette, then navigate Back via history -> palette must be dismissed on Forward re-entry.
-	tt.Key(ui.Ctrl, ui.KeyK)
-	tt.Frame()
-	if !tt.HasText("工作台命令面板") {
-		t.Fatal("Ctrl+K inside fullscreen workbench did not open workbench palette")
-	}
+	// Navigate Back via history and Forward back into the shell cleanly.
 	s.BrowserBack()
 	tt.Frame()
 	if s.Mode != "" || s.BrowserLocation() != "#components/Button-01" {
@@ -55,13 +50,16 @@ func TestBrowserWorkbenchShowcaseFullscreenRouteAndLazyMount(t *testing.T) {
 	}
 	s.BrowserForward()
 	tt.Frame()
-	if s.Mode != "showcase" || tt.HasText("工作台命令面板") {
-		t.Fatal("BrowserForward back into workbench leaked previously open palette")
+	if s.Mode != "showcase" {
+		t.Fatal("BrowserForward back into workbench did not restore fullscreen shell")
+	}
+	if _, ok := tt.Find("关闭"); !ok {
+		t.Fatal("BrowserForward back into workbench missing window close control")
 	}
 
-	// Return to the exact prior Gallery detail page.
-	if err := tt.Click("返回组件库"); err != nil {
-		t.Fatalf("click return to gallery: %v", err)
+	// Return to the exact prior Gallery detail page via window close control.
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatalf("click window close control: %v", err)
 	}
 	tt.Frame()
 	if s.Mode != "" || s.BrowserLocation() != "#components/Button-01" {
@@ -71,11 +69,11 @@ func TestBrowserWorkbenchShowcaseFullscreenRouteAndLazyMount(t *testing.T) {
 	// Direct fragment deep-link clears stale return location and exits back to catalog overview.
 	s.RestoreBrowserLocation("#showcase/workbench")
 	tt.Frame()
-	if s.Mode != "showcase" || !tt.HasText("atlas-engine") {
+	if s.Mode != "showcase" {
 		t.Fatalf("deep-link #showcase/workbench failed: mode=%q", s.Mode)
 	}
-	if err := tt.Click("返回组件库"); err != nil {
-		t.Fatalf("click return after direct deep-link: %v", err)
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatalf("click close after direct deep-link: %v", err)
 	}
 	tt.Frame()
 	if s.Mode != "catalog" {
@@ -90,7 +88,7 @@ func TestBrowserWorkbenchShowcaseFullscreenRouteAndLazyMount(t *testing.T) {
 	tt2 := ui.NewTesterWith(s2.View, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt2.SetLocale("zh-Hans")
 	tt2.Frame()
-	if !tt2.HasText("atlas-engine") || !tt2.HasText("返回组件库") {
+	if _, ok := tt2.Find("关闭"); !ok {
 		t.Fatal("ComponentsOnly=false failed to render fullscreen workbench route")
 	}
 }
@@ -123,8 +121,8 @@ func TestBrowserWorkbenchPausesPlaybackAndIsolatesGalleryToasts(t *testing.T) {
 			t.Fatalf("detail playback advanced while inside showcase: %v -> %v", pausedAt, s.toolCall.story.elapsed)
 		}
 
-		if err := tt.Click("返回组件库"); err != nil {
-			t.Fatalf("click return to gallery: %v", err)
+		if err := tt.Click("关闭"); err != nil {
+			t.Fatalf("click window close control: %v", err)
 		}
 		tt.Frame()
 		if s.toolCall.story.elapsed != pausedAt {
@@ -208,8 +206,8 @@ func TestBrowserWorkbenchPlatformHistoryRoundTripPreservesReturnAnchor(t *testin
 		t.Fatalf("platform Forward gave mode=%q loc=%q, want #showcase/workbench", s.Mode, s.BrowserLocation())
 	}
 
-	if err := tt.Click("返回组件库"); err != nil {
-		t.Fatalf("click return to gallery after platform Forward: %v", err)
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatalf("click window close control after platform Forward: %v", err)
 	}
 	tt.Frame()
 	if s.Mode != "" || s.BrowserLocation() != "#components/Button-01" {
@@ -253,8 +251,8 @@ func TestBrowserWorkbenchPlatformHistoryRoundTripPreservesReturnAnchor(t *testin
 		t.Fatalf("3rd Back gave mode=%q loc=%q, want #showcase/workbench", s.Mode, s.BrowserLocation())
 	}
 
-	if err := tt.Click("返回组件库"); err != nil {
-		t.Fatalf("click return to gallery from earlier workbench history entry: %v", err)
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatalf("click window close control from earlier workbench history entry: %v", err)
 	}
 	tt.Frame()
 	if s.Mode != "" || s.BrowserLocation() != "#components/Button-01" {

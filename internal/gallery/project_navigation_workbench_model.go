@@ -71,7 +71,6 @@ type navWorkbenchDemo struct {
 	ShowWorktrees         bool
 	ShowWorktreeGuides    bool
 	ShowWorktreeNodes     bool
-	SortMode              string
 	ShowWorkerBadges      bool
 	BadgeTint             theme.Tint
 	BadgeTintEdit         settings.SliderEdit
@@ -91,25 +90,8 @@ type navWorkbenchDemo struct {
 	WorktreePeekSimulated bool
 	Reduced               bool
 
-	// Top-bar quick search and composable view/filter control menu state.
-	SearchOpen           bool
-	SearchQuery          string
-	ViewMenuOpen         bool
-	HideHibernated       bool
-	HideEmptyWorktrees   bool
-	FilterStatRunning    bool
-	FilterStatWaiting    bool
-	FilterStatIdle       bool
-	FilterStatHibernated bool
-	FilterTypeAgent      bool
-	FilterTypeCLI        bool
-	FilterUnreadYes      bool
-	FilterUnreadNo       bool
-	FilterWorkersYes     bool
-	FilterWorkersNo      bool
-	ProjectVisible       map[string]*bool
-	FilterOpenOverrides  map[string]*bool
-	lastFilterSig        string
+	// Top-bar quick search, view menu, and project/session filter state.
+	Filter sidebar.WorkspaceFilterState
 
 	// Retained interactive states (disposed in close).
 	HoverScope    hovercard.Scope
@@ -211,7 +193,7 @@ func (d *navWorkbenchDemo) applyDefaultPrefs() {
 	d.ShowWorktrees = true
 	d.ShowWorktreeGuides = true
 	d.ShowWorktreeNodes = true
-	d.SortMode = "recent"
+	d.Filter.Sort = sidebar.WorkspaceSortRecent
 	d.ShowWorkerBadges = true
 	d.BadgeTint = theme.Tint{}
 	d.ShowRuntimeTag = true
@@ -230,34 +212,10 @@ func (d *navWorkbenchDemo) applyDefaultPrefs() {
 	d.Reduced = false
 }
 
-func (d *navWorkbenchDemo) applyDefaultFilters() {
-	d.HideHibernated = false
-	d.HideEmptyWorktrees = false
-	d.FilterStatRunning = true
-	d.FilterStatWaiting = true
-	d.FilterStatIdle = true
-	d.FilterStatHibernated = true
-	d.FilterTypeAgent = true
-	d.FilterTypeCLI = true
-	d.FilterUnreadYes = true
-	d.FilterUnreadNo = true
-	d.FilterWorkersYes = true
-	d.FilterWorkersNo = true
-	for _, ptr := range d.ProjectVisible {
-		if ptr != nil {
-			*ptr = true
-		}
-	}
-	clear(d.FilterOpenOverrides)
-	d.lastFilterSig = ""
-}
-
 func (d *navWorkbenchDemo) init(locale string) {
 	if !d.initialized {
 		d.applyDefaultPrefs()
-		d.ProjectVisible = make(map[string]*bool)
-		d.FilterOpenOverrides = make(map[string]*bool)
-		d.applyDefaultFilters()
+		d.Filter.Reset()
 		d.WorktreeMenus = make(map[string]*menu.ActionMenuState)
 		d.SessionMenus = make(map[string]*menu.ActionMenuState)
 		d.Archives = make(map[string]*button.UndoButtonState)
@@ -276,11 +234,7 @@ func (d *navWorkbenchDemo) init(locale string) {
 func (d *navWorkbenchDemo) reset(locale string) {
 	d.close()
 	d.applyDefaultPrefs()
-	d.SearchOpen = false
-	d.SearchQuery = ""
-	d.ViewMenuOpen = false
-	clear(d.ProjectVisible)
-	d.applyDefaultFilters()
+	d.Filter.Reset()
 	d.Scroll = ui.ScrollState{}
 	d.RevealID = ""
 	d.LastEvent = ""
@@ -654,6 +608,9 @@ func (d *navWorkbenchDemo) selectFallback() {
 }
 
 func (d *navWorkbenchDemo) pruneSettledArchives() {
+	if len(d.Archived) == 0 {
+		return
+	}
 	isSettled := func(s sidebar.WorkspaceSession) bool {
 		if !d.Archived[s.ID] {
 			return false
@@ -756,20 +713,20 @@ func (d *navWorkbenchDemo) handleWorktreeAction(locale, projID string, wt sideba
 	}
 }
 
-func (d *navWorkbenchDemo) handleSessionAction(locale, projID, wtID string, sess sidebar.WorkspaceSession, actionID string) {
-	switch actionID {
-	case "open":
+func (d *navWorkbenchDemo) handleSessionAction(locale, projID, wtID string, sess sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
+	switch action {
+	case sidebar.SessionActionOpen:
 		d.SelectedID = sess.ID
 		d.markSessionRead(sess.ID)
 		d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedSession"), sess.Title)
-	case "fork":
+	case sidebar.SessionActionFork:
 		d.createSessionInTarget(locale, projID, wtID)
-	case "hibernate":
+	case sidebar.SessionActionHibernate:
 		d.toggleHibernateByID(locale, sess.ID)
-	case "mark-read":
+	case sidebar.SessionActionMarkRead:
 		d.markSessionRead(sess.ID)
 		d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventMarkedRead"), sess.Title)
-	case "archive", "delete":
+	case sidebar.SessionActionArchive, sidebar.SessionActionDelete:
 		d.removeSessionByID(locale, sess.ID)
 	}
 }
@@ -785,7 +742,7 @@ func (d *navWorkbenchDemo) hierarchyModifiedCount() int {
 	if !d.ShowWorktreeNodes {
 		n++
 	}
-	if d.SortMode != "" && d.SortMode != "recent" {
+	if d.Filter.Sort != "" && d.Filter.Sort != sidebar.WorkspaceSortRecent {
 		n++
 	}
 	return n
@@ -795,7 +752,7 @@ func (d *navWorkbenchDemo) resetHierarchy() {
 	d.ShowWorktrees = true
 	d.ShowWorktreeGuides = true
 	d.ShowWorktreeNodes = true
-	d.SortMode = "recent"
+	d.Filter.Sort = sidebar.WorkspaceSortRecent
 }
 
 func (d *navWorkbenchDemo) badgesModifiedCount() int {

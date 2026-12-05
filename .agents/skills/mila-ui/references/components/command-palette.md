@@ -16,8 +16,8 @@ Grouped, searchable modal command launcher with keyboard navigation, decorative 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/commandpalette`.
-- Primary call: `commandpalette.Palette(c, s, items, o)` with `*commandpalette.State`, `[]commandpalette.Item`, and `commandpalette.Options`.
-- Forms: `CommandPalette-01` (grouped searchable command modal with keyboard hints and optional search handoff).
+- Primary call: `commandpalette.Palette(c, s, items, o)` with `*commandpalette.State`, `[]commandpalette.Item`, `[]commandpalette.Scope`, and `commandpalette.Options`.
+- Forms: `CommandPalette-01` (grouped searchable command modal with optional bottom `Options.Scopes` category tabs, keyboard hints, and optional search handoff).
 
 ## State, Identity & Host Ownership
 
@@ -28,7 +28,8 @@ Grouped, searchable modal command launcher with keyboard navigation, decorative 
 
 ## Key Contracts & Pitfalls
 
-- `State.Query` persists across modal dismissals; clear `State.Query = ""` explicitly before reopening if each session should start blank.
+- `State.Query` and `State.Scope` persist across modal dismissals; clear them explicitly before reopening if each session should start blank/default.
+- `Options.Scopes` renders a bottom `RoleTabList` category filter strip (`Scope.ID == ""` matches all items; nonempty ID matches `Item.Scope` unless `Options.HostFiltered` is true) and locks the modal height to the resolved `MaxHeight` so switching scopes or filtering never shifts the footer. Clicking a scope pill preserves editor focus (`KeepFocus`), and `Left`/`Right`/`Home`/`End` navigate enabled tabs when focused.
 - `Item.ID` must be non-empty and unique; contiguous items sharing `Item.Group` render under one group heading. `Item.Shortcut` is decorative keycap text only and never registers global hotkeys.
 - `Up`/`Down` wrap and skip `Item.Disabled` entries; `Enter` closes the modal and invokes `Options.OnChoose(id)` once; `Escape` and backdrop clicks dismiss without invoking.
 - Setting `Options.OnSearch` turns `Tab` into a dismiss-and-handoff trigger passing the current query; leave `Options.OnSearch` nil to preserve normal native `Tab` focus movement.

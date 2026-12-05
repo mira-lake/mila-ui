@@ -1,262 +1,133 @@
 package workbench
 
 import (
-	"slices"
-	"time"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
-	"github.com/mira-lake/mila-ui/ui/composer"
-	"github.com/mira-lake/mila-ui/ui/filetree"
-	"github.com/mira-lake/mila-ui/ui/hovercard"
-	"github.com/mira-lake/mila-ui/ui/list"
-	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
-// Host supplies optional host-window controls (return to gallery, theme mode,
-// locale, and zoom) so the workbench stays fully decoupled from any gallery
-// internals while sharing the active window appearance.
+const (
+	shellRailWidth        float32 = 52
+	shellHeaderHeight     float32 = 38
+	shellCardsMaxWidth    float32 = 280
+	shellNavDefaultWidth  float32 = 260
+	shellNavMinWidth      float32 = 220
+	shellNavMaxWidth      float32 = 420
+	shellNavMaxRatio      float32 = 0.35
+	shellToolDefaultWidth float32 = 340
+	shellToolMinWidth     float32 = 280
+	shellToolMaxWidth     float32 = 800
+	shellToolMaxRatio     float32 = 0.55
+	shellConversationMin  float32 = 420
+)
+
+// Host supplies optional native window controls so the workbench shell remains
+// decoupled from host internals while reflecting real window state.
+// Unavailable callbacks (nil) disable the corresponding window button.
 type Host struct {
-	OnExit         func()
-	AppearanceMode func() theme.AppearanceMode
-	OnAppearance   func(theme.AppearanceMode)
-	SetLocale      func(string)
-	OnResetZoom    func()
-	CodeStyle      func() codeblock.CodeStyle
+	OnExit           func()
+	OnMinimize       func()
+	OnToggleMaximize func()
+	IsMaximized      func() bool
 }
 
-// State owns all retained UI and workspace state for one mounted fullscreen
-// ADE workbench instance. Always call Close when discarding State.
+// State owns retained layout, rail, and sidebar navigation state for one
+// mounted fullscreen workbench. Call Close when discarding State.
 type State struct {
 	closed bool
 
-	// Shell layout & pane visibility.
-	navWidth         float32
-	toolWidth        float32
-	navClosed        bool
-	toolClosed       bool
-	cardsClosed      bool
-	activeInspector  inspectorPane
-	narrowPane       split.WorkbenchPane
-	showWorktrees    bool
-	hideWorktreeNode bool
-	hideWorkerBadges bool
+	navWidth     float32
+	toolWidth    float32
+	navClosed    bool
+	toolClosed   bool
+	cardsClosed  bool
+	dragCollapse bool
 
-	// Workspace tree & metadata.
-	projects          []sidebar.WorkspaceProject
-	worktrees         map[string]*worktreeMeta
-	sessions          map[string]*sessionMeta
-	sidebarFilter     string
-	sidebarScroll     ui.ScrollState
-	treeVersion       uint64
-	cachedFilterQuery string
-	cachedFilterVer   uint64
-	cachedFiltered    []sidebar.WorkspaceProject
-	viewMenuOpen      bool
-	worktreeMenus     map[string]*menu.ActionMenuState
-	worktreeNote      string
-	hoverScope        *hovercard.Scope
-	nextSessionSeq    int
-	nextTurnSeq       int
+	activeRailID     string
+	quotaRail        quotapool.RailState
+	quotaDisplayMode quotapool.DisplayMode
+	quotaRefresh     quotaRefreshState
+	quotaPools       []quotapool.Pool
+	quotaLocale      string
 
-	// Center tabs (sessions + opened code files).
-	tabs          []*centerTab
-	activeTabID   string
-	lastSessionID string
-
-	// Composer & execution settings.
-	providers        []composer.ExecutionProvider
-	models           []composer.ExecutionModel
-	permissions      []composer.ExecutionPermission
-	fastEnabled      bool
-	permissionID     string
-	focusComposer    bool
-	compacting       bool
-	cachedCompLocale string
-	cachedCompItems  []composer.CompletionItem
-
-	// Right inspector panes.
-	infoOverviewOpen bool
-	infoChangesOpen  bool
-	infoWorkersOpen  bool
-	infoScroll       ui.ScrollState
-	infoChangesList  list.State
-	infoWorkersList  list.State
-	fileTreeState    filetree.State
-	fileDocs         map[string]workspaceFileDoc
-	filePaths        []string
-	diffFiles        []*diffFileEntry
-	diffByPath       map[string]*diffFileEntry
-	activeDiffID     string
-	nextAnnSeq       int
-
-	// Rail & top bar widgets.
-	headerToolbar    toolbar.State
-	notifState       notificationcenter.State
-	notifItems       []notificationcenter.Item
-	notifLocale      string
-	notifInitialized bool
-	notifDismissed   map[string]bool
-	quotaRailState   quotapool.RailState
-	quotaMode        quotapool.DisplayMode
-	cachedQuotaLoc   string
-	cachedQuotaPools []quotapool.Pool
-	quotaSyncSeq     int
-	palette          commandpalette.State
-	paletteMounted   bool
-
-	// Clock anchor for deterministic relative times.
-	anchorTime time.Time
+	nav          navState
+	palette      commandpalette.State
+	showArchived bool
+	archivedView sidebar.ArchivedSessionsState
 }
 
-// New creates a ready-to-render black-box ADE workbench state.
+// New creates a fullscreen workbench state with the standard desktop shell
+// proportions (rail=52, navigation=260 [220..420], workspace>=420,
+// tool=340 [280..800]).
 func New() *State {
-	diffs := buildInitialDiffFiles()
-	docs := buildWorkspaceFileDocs(diffs)
-	projects, worktrees, sessions := buildInitialWorkspace()
-	providers, models, perms := buildExecutionCatalog()
-
-	wtMenus := make(map[string]*menu.ActionMenuState, len(worktrees))
-	for id := range worktrees {
-		wtMenus[id] = &menu.ActionMenuState{}
+	return &State{
+		navWidth:     shellNavDefaultWidth,
+		toolWidth:    shellToolDefaultWidth,
+		cardsClosed:  true,
+		activeRailID: railIDWorkspace,
 	}
-	filePaths := make([]string, 0, len(docs))
-	for p := range docs {
-		filePaths = append(filePaths, p)
-	}
-	slices.Sort(filePaths)
-	diffByPath := make(map[string]*diffFileEntry, len(diffs))
-	for _, df := range diffs {
-		diffByPath[df.Path] = df
-	}
-
-	s := &State{
-		navWidth:         272,
-		toolWidth:        396,
-		cardsClosed:      true,
-		activeInspector:  inspectorDiff,
-		narrowPane:       split.WorkbenchConversation,
-		showWorktrees:    true,
-		projects:         projects,
-		worktrees:        worktrees,
-		sessions:         sessions,
-		worktreeMenus:    wtMenus,
-		hoverScope:       &hovercard.Scope{},
-		nextSessionSeq:   1,
-		nextTurnSeq:      10,
-		lastSessionID:    "sess-stream-sse",
-		providers:        providers,
-		models:           models,
-		permissions:      perms,
-		permissionID:     "review",
-		infoOverviewOpen: true,
-		infoChangesOpen:  true,
-		infoWorkersOpen:  true,
-		fileDocs:         docs,
-		filePaths:        filePaths,
-		diffFiles:        diffs,
-		diffByPath:       diffByPath,
-		activeDiffID:     diffs[0].ID,
-		nextAnnSeq:       2,
-		notifDismissed:   make(map[string]bool),
-		anchorTime:       time.Now(),
-	}
-	s.fileTreeState.Ref = filetree.FileRef{Source: "atlas-engine", Path: "."}
-	s.fileTreeState.CWD = "atlas-engine/main"
-	s.fileTreeState.Replace(buildFileTreeNodes())
-
-	s.tabs = []*centerTab{
-		{ID: "tab:sess-stream-sse", Kind: tabSession, SessionID: "sess-stream-sse", Title: "SSE 多行帧解析与上限保护"},
-		{ID: "tab:sess-bench-approval", Kind: tabSession, SessionID: "sess-bench-approval", Title: "高并发帧解码基准压测"},
-	}
-	s.activeTabID = s.tabs[0].ID
-	for _, df := range s.diffFiles {
-		s.syncFileAnnotations(df)
-	}
-	return s
 }
 
-// Leave dismisses transient overlays and popups when navigating away from the
-// workbench while retaining workspace session data for subsequent re-entry.
+// DragCollapse reports whether dragging the navigation or tool pane past its
+// minimum width collapses the pane on release. Defaults to false (clamp at
+// minimum).
+func (s *State) DragCollapse() bool {
+	if s == nil {
+		return false
+	}
+	return s.dragCollapse
+}
+
+// SetDragCollapse configures whether dragging the navigation or tool pane past
+// its minimum width collapses the pane on release.
+func (s *State) SetDragCollapse(enabled bool) {
+	if s == nil {
+		return
+	}
+	s.dragCollapse = enabled
+}
+
+// Leave resets transient popovers and menus when navigating away while keeping
+// pane widths, open/closed preferences, and session tree state intact.
 func (s *State) Leave() {
 	if s == nil || s.closed {
 		return
 	}
+	s.quotaRail.Dismiss()
+	s.nav.dismissTransient()
+	s.archivedView.DismissTransient()
 	s.palette.Open = false
-	s.notifState.Open = false
-	s.viewMenuOpen = false
-	s.focusComposer = false
-	s.quotaRailState.Dismiss()
-	if s.hoverScope != nil {
-		s.hoverScope.Close()
-	}
-	for _, sess := range s.sessions {
-		sess.ExecutionUI.Open = false
-		if sess.ContextCap != nil {
-			sess.ContextCap.Close()
-		}
-	}
 }
 
-// Close releases all retained component states owned by this workbench.
+// Close releases retained resources owned by this workbench.
 func (s *State) Close() {
 	if s == nil || s.closed {
 		return
 	}
 	s.closed = true
-	if s.hoverScope != nil {
-		s.hoverScope.Close()
-	}
-	s.quotaRailState.Close()
-	s.headerToolbar.Close()
-	for _, sess := range s.sessions {
-		if sess.Composer != nil {
-			sess.Composer.Close()
-		}
-		sess.ExecutionUI.Close()
-		if sess.ContextCap != nil {
-			sess.ContextCap.Close()
-		}
-		for _, turn := range sess.Turns {
-			if turn.ToolGroupState != nil {
-				turn.ToolGroupState.Close()
-			}
-		}
-	}
+	s.quotaRail.Close()
+	s.quotaRefresh.reset()
+	s.nav.close()
+	s.archivedView.Close()
+	s.palette.Open = false
 }
 
-func (s *State) ensureNotifications(locale string) {
-	if s.notifInitialized && s.notifLocale == locale {
-		return
+func isEnglish(locale string) bool {
+	return strings.HasPrefix(strings.ToLower(locale), "en")
+}
+
+func wbText(locale, zh, en string) string {
+	if isEnglish(locale) {
+		return en
 	}
-	prevRead := make(map[string]bool, len(s.notifItems))
-	for _, it := range s.notifItems {
-		prevRead[it.ID] = it.Read
-	}
-	base := buildNotifications(locale)
-	items := make([]notificationcenter.Item, 0, len(base))
-	for _, it := range base {
-		if s.notifDismissed[it.ID] {
-			continue
-		}
-		if r, ok := prevRead[it.ID]; ok {
-			it.Read = r
-		}
-		items = append(items, it)
-	}
-	s.notifItems = items
-	s.notifLocale = locale
-	s.notifInitialized = true
-	_ = s.notifState.SetItems(items)
+	return zh
 }
 
 func registerModShortcut(c *ui.Context, key ui.Key, fn func()) {
@@ -266,61 +137,128 @@ func registerModShortcut(c *ui.Context, key ui.Key, fn func()) {
 	}
 }
 
-// View renders the complete full-viewport ADE workbench.
+func leftWingSurface(tok theme.Tokens) ui.Color {
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		return tok.Surface.Canvas
+	case theme.AppearanceDark:
+		return tok.Surface.Inset
+	default:
+		return tok.Surface.Subtle
+	}
+}
+
+// View renders the fullscreen workbench across the entire window.
 func (s *State) View(c *ui.Context, host Host) {
-	if s.closed {
+	if s == nil || s.closed {
 		return
 	}
 	locale := c.Locale()
-	s.ensureNotifications(locale)
 	tok := theme.TokensOf(c)
-	w, h := c.Size()
+	w, _ := c.Size()
 	reduced := motion.Reduced(c, false)
+	leftBg := leftWingSurface(tok)
+	canvasBg := tok.Surface.Canvas
 
-	// Workbench-owned window shortcuts (isolated from Gallery chrome).
-	registerModShortcut(c, ui.KeyK, func() {
-		s.palette.Query = ""
-		s.palette.Open = true
-	})
+	s.nav.init(locale)
+	s.nav.pruneSettledArchives(locale)
+	s.ensureQuotaPools(locale)
+
 	registerModShortcut(c, ui.KeyB, func() {
 		s.navClosed = !s.navClosed
 	})
 	registerModShortcut(c, ui.KeyJ, func() {
 		s.toolClosed = !s.toolClosed
 	})
+	registerModShortcut(c, ui.KeyN, func() {
+		s.navClosed = false
+		s.showArchived = false
+		s.nav.createSessionInActiveTarget(locale)
+	})
+	registerModShortcut(c, ui.KeyK, func() {
+		s.openCommandPalette()
+	})
 
-	ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-		s.renderTopBar(c, host, locale, w, reduced)
-
-		shellH := max(float32(0), h-topBarHeight)
-		compact := w < 860
-		pane := split.WorkbenchAll
-		if compact {
-			pane = s.narrowPane
-			if pane == split.WorkbenchAll {
-				pane = split.WorkbenchConversation
-			}
-		}
+	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).Children(func() {
 		c.Key("workbench-shell")
-		ui.Column(c).FillWidth().Height(shellH).MinHeight(0).Clip().Children(func() {
-			split.ShellLayout(c, split.ShellLayoutOptions{
-				Width:            w,
-				NavigationWidth:  &s.navWidth,
-				ToolWidth:        &s.toolWidth,
-				NavigationClosed: s.navClosed,
-				ToolClosed:       s.toolClosed,
-				CardsClosed:      s.cardsClosed,
-				Pane:             pane,
-			}, split.ShellLayoutSlots{
-				NavigationRail: func() { s.renderRail(c, locale, compact, reduced) },
-				Navigation:     func() { s.renderWorkspaceSidebar(c, locale, reduced) },
-				Conversation:   func() { s.renderConversationPane(c, host, locale, reduced) },
-				Cards:          func() { s.renderWorkerChainCard(c, locale, reduced) },
-				Tool:           func() { s.renderInspectorBody(c, host, locale, reduced) },
-				ToolSwitch:     func() { s.renderInspectorSwitch(c, locale, compact) },
-			}).FillHeight()
-		})
+		split.ShellLayout(c, split.ShellLayoutOptions{
+			Width:                w,
+			RailWidth:            shellRailWidth,
+			HeaderHeight:         shellHeaderHeight,
+			HeaderPlacement:      split.ShellHeaderRightWing,
+			CardsMaxWidth:        shellCardsMaxWidth,
+			NavigationWidth:      &s.navWidth,
+			ToolWidth:            &s.toolWidth,
+			NavigationReset:      shellNavDefaultWidth,
+			ToolReset:            shellToolDefaultWidth,
+			NavigationMin:        shellNavMinWidth,
+			NavigationMax:        shellNavMaxWidth,
+			NavigationMaxRatio:   shellNavMaxRatio,
+			ToolMin:              shellToolMinWidth,
+			ToolMax:              shellToolMaxWidth,
+			ToolMaxRatio:         shellToolMaxRatio,
+			ConversationMin:      shellConversationMin,
+			DragCollapse:         s.dragCollapse,
+			OnNavigationCollapse: func() { s.navClosed = true },
+			OnToolCollapse:       func() { s.toolClosed = true },
+			NavigationClosed:     s.navClosed,
+			ToolClosed:           s.toolClosed,
+			CardsClosed:          s.cardsClosed,
+			Pane:                 split.WorkbenchAll,
+			ReduceMotion:         reduced,
+		}, split.ShellLayoutSlots{
+			NavigationRail: func() {
+				s.renderNavRail(c, locale, leftBg, reduced)
+			},
+			Navigation: func() {
+				s.renderNavSidebar(c, locale, leftBg, reduced)
+			},
+			Conversation: func() {
+				if s.showArchived {
+					c.Key("wb-workspace-archived")
+					sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
+						ReduceMotion: reduced,
+						OnRestore: func(ids []string) {
+							s.nav.restoreArchivedSessions(ids)
+						},
+						OnDelete: func(ids []string) {
+							s.nav.deleteArchivedSessions(ids)
+						},
+						OnClose: func() {
+							s.showArchived = false
+						},
+					})
+					return
+				}
+				ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
+					Label(wbText(locale, "主工作区", "Main Workspace"))
+			},
+			Tool: func() {
+				ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
+					Label(wbText(locale, "右侧面板", "Tool Panel"))
+			},
+			ToolSwitch: func() {
+				s.renderRightWingHeader(c, host)
+			},
+		}).Grow(1).MinHeight(0)
+		s.renderCommandPalette(c, locale)
+	})
+}
 
-		s.renderCommandPalette(c, host, locale)
+func (s *State) renderRightWingHeader(c *ui.Context, host Host) {
+	tok := theme.TokensOf(c)
+	ui.Row(c).Fill().MinWidth(0).Background(tok.Surface.Canvas).AlignItems(ui.Stretch).Children(func() {
+		// Drag region spanning the open right-wing titlebar space.
+		ui.Box(c).Grow(1).MinWidth(0).FillHeight().DragWindow()
+
+		// Standard desktop window controls flush to the top-right corner.
+		maximized := host.OnToggleMaximize != nil && host.IsMaximized != nil && host.IsMaximized()
+		c.Key("wb-win-controls")
+		split.WindowControls(c, split.WindowControlsOptions{
+			Maximized:        maximized,
+			OnMinimize:       host.OnMinimize,
+			OnToggleMaximize: host.OnToggleMaximize,
+			OnClose:          host.OnExit,
+		})
 	})
 }

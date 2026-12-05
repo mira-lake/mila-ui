@@ -16,7 +16,7 @@ Hierarchical data table (`treetable.TreeTable`) over MyGo `ui.OutlineTable` with
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/treetable`.
-- Primary call & constructor: `treetable.NewTreeTableState(rows)` returning `(*treetable.State, error)`, and `treetable.TreeTable(c, s, columns, cell, o)` with `treetable.Options`, `treetable.TreeTableRow`, `treetable.TreeTableRequest`.
+- Primary calls & constructor: `treetable.NewTreeTableState(rows)` returning `(*treetable.State, error)`, `treetable.TreeTable(c, s, columns, cell, o)` (`treetable.Options` including `Borderless` and `HideSortColumnSurface`, `treetable.TreeTableRow`, `treetable.TreeTableRequest`), and `treetable.CollectionView(c, s, columns, cell, o)` (`treetable.CollectionOptions` composing header search, on-demand batch toggle, borderless full-width default or `Boxed`/`MaxWidth` opt-in, empty notice, and floating `selectionbar.Bar`).
 - State methods: `State.ReplaceRows(rows)`, `State.ReceiveChildren(req, rows, loadErr)`, `State.RequestChildren(id)`, `State.Close()`, `State.SetExpanded(id, open)`, `State.ExpandLoaded()`, `State.CollapseAll()`, `State.SetChecked(id, on)`, `State.SetAllChecked(on)`, `State.CheckState(id)`, `State.AllCheckState()`, `State.CheckedLeafIDs()`, `State.CheckedLeafCount()`, `State.PendingBranchIDs()`, `State.PendingBranchCount()`, `State.LoadState(id)`, `State.LoadError(id)`, `State.CurrentID()`.
 - Load states: `treetable.TreeTableReady`, `treetable.TreeTableUnloaded`, `treetable.TreeTableLoading`, `treetable.TreeTableLoadFailed`.
 - Forms: `TreeTable-01..03` (hierarchical sibling-sorted rows, mixed parent/child selection with leaf-only totals, lazy unloaded/loading/failed/retry branches).

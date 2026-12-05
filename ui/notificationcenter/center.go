@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -83,63 +82,28 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	l := labels(c, o.Labels)
 	tok := theme.TokensOf(c)
 
-	var anchor ui.Element
-	var available func() bool
-	wrap := ui.Row(c).Size(40, 40).Shrink(0).Center()
-	lateDisabled := ui.Local(wrap, triggerLateStateKey{}, func() bool { return false })
-	mount.Bind(c, wrap, "mount", s, (*State).resetPresentation)
-	wrap.Children(func() {
-		label := i18n.Text(c, "notificationCenterTrigger", map[string]any{
-			"title": l.Title, "count": s.UnreadCount(), "unread": l.Unread,
-		})
-		style := button.Style{IconOnly: true, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}
-		anchor = button.StyleButton(c, ui.ButtonBase(c), style).Label(label).Bind(&s.trigger).Size(40, 40).Radius(tok.Radius.Control)
-		available = overlay.WatchAnchor(c, anchor, &s.Open, s.resetPresentation)
-		anchor.Expanded(s.Open).Tooltip(label)
-		disabledNow := anchor.IsDisabled()
-		if disabledNow {
-			*lateDisabled = true
-		}
-		deferLate := *lateDisabled && !disabledNow
-		var bellActive bool
-		var bellSync func() bool
-		anchor.Children(func() {
-			bellActive, bellSync = renderBellIcon(c, s, anchor, &tok, disabledNow, deferLate, o.ReduceMotion)
-		})
-		switch {
-		case disabledNow:
-			anchor.BorderColor(tok.Disabled.Border)
-		case s.Open:
-			anchor.Background(tok.Action.Secondary).BorderColor(tok.Action.SecondaryBorderHover)
-		case !anchor.Hovered() && !anchor.Pressed():
-			anchor.BorderColor(tok.Border.Control)
-		}
-		tok.ConfigureFocusRing(anchor, false)
-		anchor.OnClick(func() {
-			if !c.WindowHidden() && anchor.InView() {
-				s.Open = !s.Open
-			}
-		})
-		badgeActive, badgeSync := unreadBadge(c, s, &tok, s.UnreadCount(), anchor.InView(), disabledNow, deferLate, o.ReduceMotion)
-		if deferLate || bellActive || badgeActive {
-			watch := paintutil.WatchDisabledHandle(c, &s.trigger)
-			services := c.Services()
-			wrap.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-				disabled, _ := watch.Sample(c, lateDisabled)
-				if disabled {
-					changed := false
-					if bellSync != nil {
-						changed = bellSync() || changed
-					}
-					if badgeSync != nil {
-						changed = badgeSync() || changed
-					}
-					if changed {
-						services.Invalidate()
-					}
-				}
-			})
-		}
+	label := i18n.Text(c, "notificationCenterTrigger", map[string]any{
+		"title": l.Title, "count": s.UnreadCount(), "unread": l.Unread,
+	})
+	wrap, anchor, available := renderBellTrigger(c, bellTriggerSpec{
+		owner:         s,
+		triggerHandle: &s.trigger,
+		onWrap: func(w ui.Element) {
+			mount.Bind(c, w, "mount", s, (*State).resetPresentation)
+		},
+		count:        s.UnreadCount(),
+		active:       s.Open,
+		popoverOpen:  &s.Open,
+		onReset:      s.resetPresentation,
+		label:        label,
+		tooltip:      label,
+		size:         button.Medium,
+		variant:      button.Neutral,
+		disabled:     o.Disabled,
+		reduceMotion: o.ReduceMotion,
+		onClick: func() {
+			s.Open = !s.Open
+		},
 	})
 	if available == nil {
 		if s.wasOpen && !anchor.IsDisabled() && !c.WindowHidden() && anchor.InView() {

@@ -1,5 +1,4 @@
-// Package workbench assembles a full-viewport agentic development environment
-// workbench exclusively from public github.com/mira-lake/mila-ui/ui/* APIs and
-// MyGo primitives. It serves as an end-to-end black-box integration showcase
-// mounted from the gallery via a dedicated fullscreen route.
+// Package workbench hosts the fullscreen desktop workbench showcase consuming
+// public Mila UI packages (split, sidebar, quotapool, hovercard, menu, button,
+// status, theme, motion).
 package workbench

@@ -24,10 +24,16 @@ type Options struct {
 	Label                              string
 	EmptyMessage                       string
 	Selectable, ReduceMotion, Disabled bool
-	Compare                            func(column, a, b string) int
-	OnLoad                             func(TreeTableRequest)
-	OnSelectionChange                  func()
-	OnActivate                         func(id string)
+	// Borderless omits the outer table box border and corner frame so full-page
+	// directory trees sit directly on the surrounding canvas.
+	Borderless bool
+	// HideSortColumnSurface omits the sorted column's vertical background tint
+	// while keeping the native sort indicator on the header.
+	HideSortColumnSurface bool
+	Compare               func(column, a, b string) int
+	OnLoad                func(TreeTableRequest)
+	OnSelectionChange     func()
+	OnActivate            func(id string)
 }
 
 func treeTableSubmit(s *State, key treeTableKey, o Options) {
@@ -160,6 +166,13 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	s.previousOutline = weak.Pointer[ui.OutlineState[treeTableKey]]{}
 	s.pendingCursor = treeTableKey{}
 	outline := s.outline
+	if !s.selectableInit {
+		s.selectableInit = true
+		s.lastSelectable = o.Selectable
+	} else if s.lastSelectable != o.Selectable {
+		s.lastSelectable = o.Selectable
+		outline.Generation = max(1, outline.Generation+1)
+	}
 	outline.List.Selected = &s.cursor
 	outline.List.Sort = &s.Sort
 	outline.List.KeepOffset = true
@@ -206,7 +219,11 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	}
 	reduced := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.closed
 	motion.SetRowMotion(&outline.List, reduced)
-	motion.SetTableSurfaces(&outline.List, tok.Surface.Canvas, tok.Surface.Base)
+	sortedSurface := tok.Surface.Base
+	if o.HideSortColumnSurface {
+		sortedSurface = ui.Transparent
+	}
+	motion.SetTableSurfaces(&outline.List, tok.Surface.Canvas, sortedSurface)
 	subtleCurrent := tablepkg.ApplySelectionStyle(&outline.List, tok, true)
 	nativeClick := configureTreeClick(s, o)
 	s.lockDisclosures(outline, o.Disabled || s.closed)
@@ -366,7 +383,11 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			}
 		})
 	}
-	table = tablepkg.ApplyStyle(c, table, o.Label)
+	if o.Borderless {
+		table = tablepkg.ApplyBorderlessStyle(c, table, o.Label)
+	} else {
+		table = tablepkg.ApplyStyle(c, table, o.Label)
+	}
 	if len(s.roots) == 0 {
 		tablepkg.EmptyState(c, table, o.EmptyMessage)
 	}

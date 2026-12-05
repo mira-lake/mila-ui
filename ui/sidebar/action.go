@@ -3,7 +3,86 @@ package sidebar
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+const actionRowDefaultHeight float32 = 32
+
+// ActionRowOptions configures a full-width sidebar command row aligned with
+// Sidebar and WorkspaceTree rows (such as "New session" or "Open folder").
+type ActionRowOptions struct {
+	// Selected highlights the row using sidebar selection styling.
+	Selected bool
+	// Disabled prevents activation and dims the row text and icon.
+	Disabled bool
+	// Height overrides the row height in DIPs. Values <= 0 default to 32 DIP.
+	Height float32
+	// Tooltip optionally attaches a hover tooltip.
+	Tooltip string
+	// Trailing optionally renders compact trailing content after the label.
+	Trailing func(*ui.Context)
+	// OnClick runs when the user activates the row.
+	OnClick func()
+}
+
+// ActionRow builds a left-aligned full-width sidebar command button that shares
+// hover, press, selection, OLED, and focus styling with sidebar navigation rows.
+// Key each row with c.Key before calling.
+func ActionRow(c *ui.Context, label string, icon *ui.SVG, o ActionRowOptions) ui.Element {
+	tok := theme.TokensOf(c)
+	height := o.Height
+	if height <= 0 {
+		height = actionRowDefaultHeight
+	}
+	radius := tok.Radius.Control
+	row := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(height).Shrink(0).
+		AlignItems(ui.Center).Padding(0, theme.SpaceTight).Gap(theme.SpaceTight).
+		Radius(radius).Label(label).Selected(o.Selected).Disabled(o.Disabled).DimDisabled(false)
+	if o.Tooltip != "" {
+		row.Tooltip(o.Tooltip)
+	}
+	unavailable := o.Disabled || row.IsDisabled()
+	if !unavailable {
+		row.Cursor(ui.CursorPointer)
+	}
+	hovered := !unavailable && row.Hovered()
+	pressed := !unavailable && row.Pressed()
+	row.Background(navigationRowFill(tok, o.Selected && !unavailable, hovered, pressed))
+	if tok.Mode == theme.AppearanceBlack {
+		styleBlackNavigationRow(row, tok, radius, o.Selected && !unavailable)
+	} else {
+		tok.ConfigureFocusRing(row, false)
+	}
+
+	iconCol := tok.Text.Secondary
+	textCol := tok.Text.Primary
+	switch {
+	case unavailable:
+		iconCol = tok.Disabled.Icon
+		textCol = tok.Disabled.Text
+	case o.Selected:
+		iconCol = tok.Selection.Text
+		textCol = tok.Selection.Text
+	case hovered || pressed:
+		iconCol = tok.Text.Primary
+	}
+
+	if o.OnClick != nil && !unavailable {
+		row.OnClick(o.OnClick)
+	}
+	row.Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconCol).AccessHidden(true)
+		}
+		ui.Text(c, label).Grow(1).MinWidth(0).
+			FontSize(tok.Typography.Label).FontWeight(500).
+			TextColor(textCol).SingleLine().Ellipsis("…").AccessHidden(true)
+		if o.Trailing != nil {
+			o.Trailing(c)
+		}
+	})
+	return row
+}
 
 // RowAction builds a quiet icon button that appears while its current-build
 // row is hovered or keyboard-focused, or the button has focus.

@@ -2447,5 +2447,145 @@
         "type": "String"
       }
     }
+  },
+  "sessionMenuOpen": "打开会话",
+  "sessionMenuFork": "分支续做",
+  "sessionMenuHibernate": "休眠会话",
+  "sessionMenuResume": "唤醒会话",
+  "sessionMenuMarkRead": "标为已读",
+  "sessionMenuArchive": "归档",
+  "sessionMenuHoldDelete": "长按删除",
+  "sessionMenuTriggerFallback": "会话操作菜单",
+  "sessionMenuTrigger": "{title} 操作菜单",
+  "@sessionMenuTrigger": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceNavProjects": "项目",
+  "workspaceNavPriority": "待关注",
+  "workspaceNavPriorityCount": "待关注 · {count}",
+  "@workspaceNavPriorityCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceNavSearch": "快速搜索",
+  "workspaceNavSearchPlaceholder": "按标题或分支筛选…",
+  "workspaceNavViewMenu": "视图与筛选",
+  "workspaceNavViewMenuCount": "视图与筛选 ({count})",
+  "@workspaceNavViewMenuCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceNavNewProject": "新建项目",
+  "workspaceNavNewSession": "新建会话",
+  "workspaceNavClearFilter": "清空筛选",
+  "workspaceNavActiveFilter": "已筛选 · {count} 项条件",
+  "@workspaceNavActiveFilter": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceNavEmptyFilter": "当前筛选条件下没有匹配的会话",
+  "workspaceNavEmptyAttention": "暂无需要关注的会话",
+  "workspaceNavShowAllProjects": "查看全部项目",
+  "workspaceNavGroupView": "视图选项",
+  "workspaceNavGroupActions": "快捷操作",
+  "workspaceNavReset": "重置",
+  "workspaceNavShowAll": "显示全部",
+  "workspaceNavSort": "排序",
+  "workspaceNavSortRecent": "最近活跃",
+  "workspaceNavSortName": "名称",
+  "workspaceNavSortStatus": "状态优先",
+  "workspaceNavFilter": "筛选",
+  "workspaceNavFilterSearch": "筛选条件…",
+  "workspaceNavFacetStatus": "运行状态",
+  "workspaceNavStatusRunning": "运行中",
+  "workspaceNavStatusWaiting": "等待关注 / 异常",
+  "workspaceNavStatusIdle": "空闲 / 未读",
+  "workspaceNavStatusHibernated": "休眠",
+  "workspaceNavFacetRuntime": "运行类型",
+  "workspaceNavFacetUnread": "未读状态",
+  "workspaceNavUnreadYes": "仅未读",
+  "workspaceNavUnreadNo": "已读",
+  "workspaceNavFacetWorkers": "后台子任务",
+  "workspaceNavWorkersActive": "含活跃子任务",
+  "workspaceNavWorkersNone": "无后台子任务",
+  "workspaceNavProjectsVis": "项目显隐",
+  "workspaceNavVisibility": "显示要素",
+  "workspaceNavVisGuides": "Worktree 连线",
+  "workspaceNavVisNodes": "Worktree 服务器",
+  "workspaceNavVisWorkers": "紫色后台任务微标",
+  "workspaceNavVisRuntime": "运行类型标签",
+  "workspaceNavVisHover": "悬浮详情卡",
+  "workspaceNavShowWorktrees": "显示 Worktree 层级",
+  "workspaceNavHideHibernated": "隐藏休眠项",
+  "workspaceNavHideEmpty": "隐藏空 Worktree",
+  "workspaceNavExpandAll": "展开全部 Worktree",
+  "workspaceNavMarkAllRead": "全部标为已读",
+  "workspaceNavOpenSettings": "全部侧栏设置…",
+  "paletteScopesLabel": "分类筛选",
+  "windowControlMinimize": "最小化",
+  "windowControlMaximize": "最大化",
+  "windowControlRestore": "还原",
+  "windowControlClose": "关闭",
+  "inputSearchLabel": "搜索",
+  "inputSearchClear": "清除搜索",
+  "collectionBatchManage": "批量管理",
+  "collectionBatchDone": "完成",
+  "archivedSessionsTitle": "已归档",
+  "archivedSessionsCount": "{count} 条",
+  "@archivedSessionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsColName": "名称",
+  "archivedSessionsColArchivedAt": "归档时间",
+  "archivedSessionsColActions": "操作",
+  "archivedSessionsRestore": "恢复",
+  "archivedSessionsRestoreGroup": "恢复该组全部",
+  "archivedSessionsRestoreUndo": "撤销恢复",
+  "archivedSessionsRestored": "已恢复",
+  "archivedSessionsDeletePermanent": "彻底删除",
+  "archivedSessionsDeleteHold": "长按彻底删除",
+  "archivedSessionsDeleted": "已删除",
+  "archivedSessionsClose": "关闭已归档",
+  "archivedSessionsEmptyTitle": "暂无已归档会话",
+  "archivedSessionsEmptyDetail": "在左侧栏归档的会话会保留在这里，可随时恢复或彻底删除。",
+  "archivedSessionsNoMatchTitle": "没有找到匹配的已归档会话",
+  "archivedSessionsNoMatchDetail": "试试更换关键词，或清除搜索查看全部已归档记录。",
+  "archivedSessionsSearchPlaceholder": "搜索已归档",
+  "archivedSessionsNoun": "条会话",
+  "archivedSessionsNounPlural": "条会话",
+  "archivedSessionsBulkDeleteTitle": "彻底删除 {count} 条已归档会话？",
+  "@archivedSessionsBulkDeleteTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsBulkDeleteDesc": "此操作不可撤销，所选已归档会话记录将被永久移除。",
+  "archivedSessionsCancel": "取消",
+  "archivedSessionsDeleteConfirm": "彻底删除 ({count})",
+  "@archivedSessionsDeleteConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

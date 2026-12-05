@@ -17,14 +17,15 @@ Hierarchical project, Git worktree, and AI session navigation combining `sidebar
 
 - Import `github.com/mira-lake/mila-ui/ui/hovercard`, `github.com/mira-lake/mila-ui/ui/sidebar`, and `github.com/mira-lake/mila-ui/ui/status`.
 - Tree & rows: `sidebar.WorkspaceTree(c, projects, treeOpts)`, `sidebar.Sidebar(c, nodes, opts)`, `sidebar.RowAction`, `sidebar.StyleRowAction`, `sidebar.StyleNavigationRow`, `sidebar.WorkspaceProject`, `sidebar.WorkspaceWorktree`, `sidebar.WorkspaceSession`, `sidebar.WorkspaceTreeOptions`.
-- Hover & actions: `sidebar.SessionHoverCard`, `sidebar.SessionHoverCardContent`, `sidebar.WorktreeHoverCard`, `sidebar.WorktreeHoverCardContent`, `sidebar.WorktreeActionMenu`, `hovercard.HoverCard`, `hovercard.Scope`, plus `status.SessionStatusDot`, `status.SessionShellBadge`, `status.SessionWorkerBadge`, `status.SessionRunningBadge`, `status.SessionWorktreeBadge`.
+- Section bar & filter state: `sidebar.WorkspaceFilterState` (`EnsureInit`, `FilterProjects`, `ClearFilters`, `Reset`, `ResetFacets`, `ActiveFacetCount`, `ActiveViewFilterCount`, `ExpandAllOverrides`, `ProjectVisiblePtr`, `IsProjectVisible`, `HiddenProjectCount`, `ShowAllProjects`, `PruneProjectVisibility`), `sidebar.WorkspaceSectionBar`, `sidebar.WorkspaceSectionBarOptions`, `sidebar.WorkspaceDisplayPrefs`, `sidebar.WorkspaceEmptyFilterFooter`, `sidebar.WorkspaceEmptyFilterOptions`, `sidebar.SessionNeedsAttention`, `sidebar.AttentionCount`, `sidebar.HasUnreadSessions`, `sidebar.WorkspaceSortRecent` / `WorkspaceSortName` / `WorkspaceSortStatus`.
+- Hover, actions & archive view: `sidebar.SessionHoverCard`, `sidebar.SessionHoverCardContent`, `sidebar.WorktreeHoverCard`, `sidebar.WorktreeHoverCardContent`, `sidebar.WorktreeActionMenu`, `sidebar.SessionActionMenu`, `sidebar.SessionMenuItems`, `sidebar.SessionMenuOptions`, `sidebar.SessionMenuActionID`, `sidebar.DefaultSessionDeleteHoldDuration`, `sidebar.ArchivedSessionsView`, `sidebar.ArchivedSessionsState` (`Close`, `DismissTransient`), `sidebar.ArchivedSessionsOptions`, `sidebar.ArchivedSession`, `hovercard.HoverCard`, `hovercard.Scope`, plus `status.SessionStatusDot`, `status.SessionShellBadge`, `status.SessionWorkerBadge`, `status.SessionRunningBadge`, `status.SessionWorktreeBadge`.
 - Forms: `ProjectNavigation-01..ProjectNavigation-05` (project/session list with archive undo & unread counts, worktree badge conservation, slow session/worktree hover cards, full workspace tree workbench, navigation & appearance settings).
 
 ## State, Identity & Host Ownership
 
 - Provide unique IDs across `WorkspaceProject`, `WorkspaceWorktree`, and `WorkspaceSession` (keys prefix `p:`, `w:`, and `s:` internally, while `SelectedID` and `RevealID` match raw IDs).
-- Retain one `*hovercard.Scope` per navigation container and call `hovercard.Scope.Close()` when retiring the container to dismiss active previews and reset warm-handoff timers.
-- Host owns session/worktree data, read acknowledgement (`status.SessionHasUnread`), archive undo states (`button.UndoButtonState`), per-worktree `menu.ActionMenuState`, and `WorkspaceTreeOptions` selection/disclosure callbacks.
+- Retain one `*hovercard.Scope` per navigation container and call `hovercard.Scope.Close()` when retiring the container to dismiss active previews and reset warm-handoff timers; call `ArchivedSessionsState.Close()` when retiring `sidebar.ArchivedSessionsView`.
+- Host owns session/worktree data, read acknowledgement (`status.SessionHasUnread`), per-session archive undo states (`button.UndoButtonState`, call `Close()` on disposal or session removal), per-worktree and per-session `menu.ActionMenuState`, and `WorkspaceTreeOptions` selection/disclosure callbacks.
 
 ## Key Contracts & Pitfalls
 

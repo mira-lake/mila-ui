@@ -24,7 +24,7 @@ var badgeInstantAnim = ui.Animation{Duration: -1}
 type badgeStateKey struct{}
 
 type badgeMotionState struct {
-	owner       *State
+	owner       any
 	initialized bool
 	wasVisible  bool
 	lastCount   int
@@ -44,18 +44,18 @@ func (st *badgeMotionState) snap(count int) {
 	st.lastCount = count
 }
 
-func measureBadgePill(c *ui.Context, count int) (string, float32) {
+func measureBadgePill(c *ui.Context, count int, metrics bellMetrics) (string, float32) {
 	display := badge.FormatBadgeCount(count, 0)
 	width, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Micro, Weight: 600, Features: "tnum"})
-	return display, max(float32(18), width+6)
+	return display, max(metrics.badgeMinWidth, width+metrics.badgePadX)
 }
 
-func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorInView, disabledNow, deferLate, reduced bool) (active bool, syncDisabled func() bool) {
+func unreadBadge(c *ui.Context, owner any, triggerHandle *ui.Handle, tok *theme.Tokens, metrics bellMetrics, count int, anchorInView, disabledNow, deferLate, reduced bool) (active bool, syncDisabled func() bool) {
 	c.Key("unread-badge")
 	pill := badge.Badge(c, badge.Options{Dot: true, Decorative: true, Tone: badge.BadgeNeutral})
 	st := ui.Local(pill, badgeStateKey{}, func() badgeMotionState { return badgeMotionState{} })
 
-	rebound := !st.initialized || st.owner != s
+	rebound := !st.initialized || st.owner != owner
 	disabled := disabledNow || pill.IsDisabled()
 	// Use the badge's own committed visibility once it was already visible on
 	// the preceding frame so a scrolled-off badge never burns frames while only
@@ -77,11 +77,11 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 	if !rebound && !hardSuppressed && deferLate {
 		effectiveCount = st.lastCount
 	}
-	display, pillWidth := measureBadgePill(c, effectiveCount)
+	display, pillWidth := measureBadgePill(c, effectiveCount, metrics)
 
 	switch {
 	case rebound:
-		st.owner = s
+		st.owner = owner
 		st.initialized = true
 		st.wasVisible = false
 		st.snap(effectiveCount)
@@ -122,7 +122,7 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 					st.exitDisplay = st.lastDisplay
 					st.exitWidth = st.lastWidth
 				} else {
-					st.exitDisplay, st.exitWidth = measureBadgePill(c, st.lastCount)
+					st.exitDisplay, st.exitWidth = measureBadgePill(c, st.lastCount, metrics)
 				}
 			case effectiveCount > st.lastCount:
 				st.motion.Mode = bellcore.BadgePop
@@ -165,10 +165,10 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 	if exiting && st.exitDisplay != "" {
 		shownText = st.exitDisplay
 		shownValue = float64(st.exitCount)
-		shownWidth = max(float32(18), st.exitWidth)
+		shownWidth = max(metrics.badgeMinWidth, st.exitWidth)
 	}
 
-	pill.Absolute().End(-5).Top(-5).Size(shownWidth, 18).Radius(theme.RadiusPill).
+	pill.Absolute().End(metrics.badgeOffsetEnd).Top(metrics.badgeOffsetTop).Size(shownWidth, metrics.badgeHeight).Radius(theme.RadiusPill).
 		Background(tok.Text.Primary).Clip().Center().TransformOrigin(.5, .5).Hidden(!visible)
 
 	if visible {
@@ -183,7 +183,7 @@ func unreadBadge(c *ui.Context, s *State, tok *theme.Tokens, count int, anchorIn
 	animating := st.motion.Mode != bellcore.BadgeIdle && !hardSuppressed && !deferLate
 	if animating {
 		c.AnimationFrame()
-		watch := paintutil.WatchDisabledHandle(c, &s.trigger)
+		watch := paintutil.WatchDisabledHandle(c, triggerHandle)
 		pill.Draw(func(p *ui.Painter, r ui.Rect) {
 			if watch.Disabled(c) || !paintutil.PaintActive(c, r, p.Visible()) {
 				st.snap(st.lastCount)

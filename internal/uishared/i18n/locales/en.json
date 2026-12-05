@@ -2305,5 +2305,145 @@
         "type": "String"
       }
     }
+  },
+  "sessionMenuOpen": "Open session",
+  "sessionMenuFork": "Fork session",
+  "sessionMenuHibernate": "Hibernate session",
+  "sessionMenuResume": "Resume session",
+  "sessionMenuMarkRead": "Mark as read",
+  "sessionMenuArchive": "Archive",
+  "sessionMenuHoldDelete": "Hold to delete",
+  "sessionMenuTriggerFallback": "Session actions",
+  "sessionMenuTrigger": "{title} actions",
+  "@sessionMenuTrigger": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceNavProjects": "Projects",
+  "workspaceNavPriority": "Priority",
+  "workspaceNavPriorityCount": "Priority · {count}",
+  "@workspaceNavPriorityCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceNavSearch": "Quick search",
+  "workspaceNavSearchPlaceholder": "Filter by title or branch…",
+  "workspaceNavViewMenu": "View and filter",
+  "workspaceNavViewMenuCount": "View and filter ({count})",
+  "@workspaceNavViewMenuCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceNavNewProject": "New project",
+  "workspaceNavNewSession": "New session",
+  "workspaceNavClearFilter": "Clear filters",
+  "workspaceNavActiveFilter": "Filtered · {count} active",
+  "@workspaceNavActiveFilter": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceNavEmptyFilter": "No sessions match the current filters",
+  "workspaceNavEmptyAttention": "No sessions need attention",
+  "workspaceNavShowAllProjects": "Show all projects",
+  "workspaceNavGroupView": "View options",
+  "workspaceNavGroupActions": "Actions",
+  "workspaceNavReset": "Reset",
+  "workspaceNavShowAll": "Show all",
+  "workspaceNavSort": "Sort",
+  "workspaceNavSortRecent": "Recent activity",
+  "workspaceNavSortName": "Name",
+  "workspaceNavSortStatus": "Status priority",
+  "workspaceNavFilter": "Filter",
+  "workspaceNavFilterSearch": "Filter criteria…",
+  "workspaceNavFacetStatus": "Run status",
+  "workspaceNavStatusRunning": "Running",
+  "workspaceNavStatusWaiting": "Needs attention",
+  "workspaceNavStatusIdle": "Idle / Unread",
+  "workspaceNavStatusHibernated": "Hibernated",
+  "workspaceNavFacetRuntime": "Runtime",
+  "workspaceNavFacetUnread": "Unread",
+  "workspaceNavUnreadYes": "Unread only",
+  "workspaceNavUnreadNo": "Read",
+  "workspaceNavFacetWorkers": "Background tasks",
+  "workspaceNavWorkersActive": "Active tasks",
+  "workspaceNavWorkersNone": "No background tasks",
+  "workspaceNavProjectsVis": "Visible projects",
+  "workspaceNavVisibility": "Visibility",
+  "workspaceNavVisGuides": "Worktree guides",
+  "workspaceNavVisNodes": "Worktree nodes",
+  "workspaceNavVisWorkers": "Worker count badges",
+  "workspaceNavVisRuntime": "Runtime kind tags",
+  "workspaceNavVisHover": "Hover detail cards",
+  "workspaceNavShowWorktrees": "Show Worktree levels",
+  "workspaceNavHideHibernated": "Hide hibernated",
+  "workspaceNavHideEmpty": "Hide empty Worktrees",
+  "workspaceNavExpandAll": "Expand all Worktrees",
+  "workspaceNavMarkAllRead": "Mark all as read",
+  "workspaceNavOpenSettings": "All sidebar settings…",
+  "paletteScopesLabel": "Category filter",
+  "windowControlMinimize": "Minimize",
+  "windowControlMaximize": "Maximize",
+  "windowControlRestore": "Restore",
+  "windowControlClose": "Close",
+  "inputSearchLabel": "Search",
+  "inputSearchClear": "Clear search",
+  "collectionBatchManage": "Select",
+  "collectionBatchDone": "Done",
+  "archivedSessionsTitle": "Archived",
+  "archivedSessionsCount": "{count} items",
+  "@archivedSessionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsColName": "Name",
+  "archivedSessionsColArchivedAt": "Archived",
+  "archivedSessionsColActions": "Actions",
+  "archivedSessionsRestore": "Restore",
+  "archivedSessionsRestoreGroup": "Restore all in group",
+  "archivedSessionsRestoreUndo": "Undo restore",
+  "archivedSessionsRestored": "Restored",
+  "archivedSessionsDeletePermanent": "Delete permanently",
+  "archivedSessionsDeleteHold": "Hold to delete permanently",
+  "archivedSessionsDeleted": "Deleted",
+  "archivedSessionsClose": "Close archived",
+  "archivedSessionsEmptyTitle": "No archived sessions",
+  "archivedSessionsEmptyDetail": "Sessions archived from the sidebar stay here until you restore or permanently delete them.",
+  "archivedSessionsNoMatchTitle": "No matching archived sessions",
+  "archivedSessionsNoMatchDetail": "Try another keyword or clear search to view all archived records.",
+  "archivedSessionsSearchPlaceholder": "Search archived",
+  "archivedSessionsNoun": "session",
+  "archivedSessionsNounPlural": "sessions",
+  "archivedSessionsBulkDeleteTitle": "Delete {count} archived sessions permanently?",
+  "@archivedSessionsBulkDeleteTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsBulkDeleteDesc": "This cannot be undone. The selected archived sessions will be permanently removed.",
+  "archivedSessionsCancel": "Cancel",
+  "archivedSessionsDeleteConfirm": "Delete ({count})",
+  "@archivedSessionsDeleteConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

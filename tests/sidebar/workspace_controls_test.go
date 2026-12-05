@@ -1,0 +1,386 @@
+package sidebar_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func sampleFilterProjects() []sidebar.WorkspaceProject {
+	return []sidebar.WorkspaceProject{
+		{
+			ID: "p-main", Label: "studio-app", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{
+					ID: "wt-main", Branch: "main", Primary: true, Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{
+						{
+							ID: "s-run", Title: "Running task", ProviderIcon: brands.OpenAI(),
+							Runtime: status.RuntimeAgent,
+							Status:  status.SessionStatusOptions{Tone: status.SessionRunning},
+						},
+						{
+							ID: "s-unread", Title: "Unread summary", ProviderIcon: brands.Gemini(),
+							Runtime: status.RuntimeAgent,
+							Status:  status.SessionStatusOptions{Tone: status.SessionIdle, Unread: true},
+						},
+					},
+				},
+				{
+					ID: "wt-feat", Branch: "feat/urgent", Expanded: false,
+					Sessions: []sidebar.WorkspaceSession{
+						{
+							ID: "s-wait", Title: "Approval needed", ProviderIcon: brands.Claude(),
+							Runtime: status.RuntimeAgent, ActiveWorkers: 2,
+							Status: status.SessionStatusOptions{Tone: status.SessionWaiting},
+						},
+						{
+							ID: "s-err", Title: "Build failure", ProviderIcon: brands.OpenAI(),
+							Runtime: status.RuntimeCLI,
+							Status:  status.SessionStatusOptions{Tone: status.SessionError},
+						},
+					},
+				},
+				{
+					ID: "wt-empty", Branch: "chore/empty", Expanded: false,
+				},
+			},
+		},
+		{
+			ID: "p-notes", Label: "notes", Expanded: true,
+			Sessions: []sidebar.WorkspaceSession{
+				{
+					ID: "s-hib", Title: "Archived draft", ProviderIcon: brands.Gemini(),
+					Runtime: status.RuntimeCLI,
+					Status:  status.SessionStatusOptions{Tone: status.SessionHibernated},
+				},
+			},
+		},
+	}
+}
+
+func TestWorkspaceFilterStateAttentionAndFacets(t *testing.T) {
+	projects := sampleFilterProjects()
+	if got := sidebar.AttentionCount(projects); got != 3 {
+		t.Fatalf("AttentionCount = %d, want 3 (unread + waiting + error)", got)
+	}
+	if !sidebar.HasUnreadSessions(projects) {
+		t.Fatal("HasUnreadSessions = false, want true")
+	}
+
+	// Zero-value WorkspaceFilterState starts unfiltered with all facets enabled.
+	var st sidebar.WorkspaceFilterState
+	vis, filtering := st.FilterProjects(projects, true)
+	if filtering || len(vis) != 2 {
+		t.Fatalf("zero FilterProjects = (len=%d, filtering=%v), want (2, false)", len(vis), filtering)
+	}
+
+	// AttentionOnly keeps only sessions needing attention, auto-opens matched collapsed worktrees,
+	// and orders error -> waiting -> unread by default.
+	st.AttentionOnly = true
+	vis, filtering = st.FilterProjects(projects, true)
+	if !filtering || len(vis) != 1 || len(vis[0].Worktrees) != 2 {
+		t.Fatalf("AttentionOnly filtered projects = %+v (filtering=%v)", vis, filtering)
+	}
+	featWT := vis[0].Worktrees[1]
+	if featWT.Open == nil || !*featWT.Open {
+		t.Fatal("AttentionOnly did not open collapsed matching worktree via FilterOpenOverrides")
+	}
+	if len(featWT.Sessions) != 2 || featWT.Sessions[0].ID != "s-err" || featWT.Sessions[1].ID != "s-wait" {
+		t.Fatalf("AttentionOnly urgency order = %+v, want [s-err, s-wait]", featWT.Sessions)
+	}
+
+	// Collapsing a matched worktree under AttentionOnly persists across rebuilds.
+	*featWT.Open = false
+	vis2, _ := st.FilterProjects(projects, true)
+	if vis2[0].Worktrees[1].Open == nil || *vis2[0].Worktrees[1].Open {
+		t.Fatal("collapsed FilterOpenOverrides did not persist across rebuild")
+	}
+
+	// ClearFilters resets attention mode, search, and all facets.
+	st.SearchOpen = true
+	st.SearchQuery = "approval"
+	st.HideHibernated = true
+	st.HideEmptyWorktrees = true
+	st.ClearFilters()
+	if st.AttentionOnly || st.SearchOpen || st.SearchQuery != "" || st.HideHibernated || st.HideEmptyWorktrees {
+		t.Fatalf("ClearFilters left stale state: %+v", st)
+	}
+
+	// Sorting preserves caller-supplied external Open pointers instead of overwriting with &Expanded.
+	extProjOpen, extWTOpen := true, true
+	extProjects := []sidebar.WorkspaceProject{{
+		ID: "p-ext", Label: "ext", Expanded: false, Open: &extProjOpen,
+		Worktrees: []sidebar.WorkspaceWorktree{{
+			ID: "wt-ext", Branch: "main", Expanded: false, Open: &extWTOpen,
+			Sessions: []sidebar.WorkspaceSession{
+				{ID: "b", Title: "Beta", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				{ID: "a", Title: "Alpha", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+			},
+		}},
+	}}
+	st.Sort = sidebar.WorkspaceSortName
+	sorted, _ := st.FilterProjects(extProjects, true)
+	if len(sorted) != 1 || sorted[0].Open != &extProjOpen || sorted[0].Worktrees[0].Open != &extWTOpen {
+		t.Fatal("sorting replaced caller-supplied Open pointers with &Expanded")
+	}
+	if sorted[0].Worktrees[0].Sessions[0].ID != "a" {
+		t.Fatalf("name sort order = %q first, want a", sorted[0].Worktrees[0].Sessions[0].ID)
+	}
+	st.Sort = sidebar.WorkspaceSortRecent
+
+	// Single status group filter must not leak uncategorized tones.
+	allTones := []sidebar.WorkspaceProject{{
+		ID: "p-tones", Label: "tones", Expanded: true,
+		Sessions: []sidebar.WorkspaceSession{
+			{ID: "t-run", Title: "run", Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
+			{ID: "t-agents", Title: "agents", Status: status.SessionStatusOptions{Tone: status.SessionAgents}},
+			{ID: "t-wait", Title: "wait", Status: status.SessionStatusOptions{Tone: status.SessionWaiting}},
+			{ID: "t-int", Title: "int", Status: status.SessionStatusOptions{Tone: status.SessionInterrupting}},
+			{ID: "t-err", Title: "err", Status: status.SessionStatusOptions{Tone: status.SessionError}},
+			{ID: "t-idle", Title: "idle", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+			{ID: "t-unread", Title: "unread", Status: status.SessionStatusOptions{Tone: status.SessionUnread}},
+			{ID: "t-hib", Title: "hib", Status: status.SessionStatusOptions{Tone: status.SessionHibernated}},
+			{ID: "t-off", Title: "off", Status: status.SessionStatusOptions{Tone: status.SessionOffline}},
+			{ID: "t-unk", Title: "unk", Status: status.SessionStatusOptions{Tone: status.SessionUnknown}},
+			{ID: "t-zero", Title: "zero", Status: status.SessionStatusOptions{}},
+		},
+	}}
+	// Unfiltered keeps every tone including Offline, Unknown, and zero value.
+	allVis, _ := st.FilterProjects(allTones, true)
+	if len(allVis) != 1 || len(allVis[0].Sessions) != 11 {
+		t.Fatalf("unfiltered tone count = %d, want 11", len(allVis[0].Sessions))
+	}
+	// Hibernated-only must match ONLY SessionHibernated.
+	st.EnsureInit()
+	st.FilterRunning, st.FilterWaiting, st.FilterIdle, st.FilterHibernated = false, false, false, true
+	hibOnly, _ := st.FilterProjects(allTones, true)
+	if len(hibOnly) != 1 || len(hibOnly[0].Sessions) != 1 || hibOnly[0].Sessions[0].ID != "t-hib" {
+		t.Fatalf("hibernated-only matched %+v, want only [t-hib]", hibOnly)
+	}
+	// Running-only matches Running + Agents.
+	st.FilterRunning, st.FilterHibernated = true, false
+	runOnly, _ := st.FilterProjects(allTones, true)
+	if len(runOnly) != 1 || len(runOnly[0].Sessions) != 2 {
+		t.Fatalf("running-only matched %+v, want [t-run, t-agents]", runOnly)
+	}
+	// Waiting-only matches Waiting + Interrupting + Error.
+	st.FilterRunning, st.FilterWaiting = false, true
+	waitOnly, _ := st.FilterProjects(allTones, true)
+	if len(waitOnly) != 1 || len(waitOnly[0].Sessions) != 3 {
+		t.Fatalf("waiting-only matched %+v, want [t-wait, t-int, t-err]", waitOnly)
+	}
+	// Idle-only matches Idle + Unread.
+	st.FilterWaiting, st.FilterIdle = false, true
+	idleOnly, _ := st.FilterProjects(allTones, true)
+	if len(idleOnly) != 1 || len(idleOnly[0].Sessions) != 2 {
+		t.Fatalf("idle-only matched %+v, want [t-idle, t-unread]", idleOnly)
+	}
+
+	// Nil receiver ProjectVisiblePtr is safe and PruneProjectVisibility drops stale IDs.
+	var nilState *sidebar.WorkspaceFilterState
+	if p := nilState.ProjectVisiblePtr("x"); p == nil || !*p {
+		t.Fatal("nil ProjectVisiblePtr did not return true pointer")
+	}
+	*st.ProjectVisiblePtr("stale-proj") = false
+	st.PruneProjectVisibility(projects)
+	if _, exists := st.ProjectVisible["stale-proj"]; exists {
+		t.Fatal("PruneProjectVisibility did not remove stale project ID")
+	}
+}
+
+func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
+	projects := sampleFilterProjects()
+	var st sidebar.WorkspaceFilterState
+	showWT := true
+	hideSearch := false
+	newProjClicks, newSessClicks := 0, 0
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		vis, filtering := st.FilterProjects(projects, showWT)
+		ui.Column(c).Width(280).Height(420).Children(func() {
+			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
+				HideSearchButton: hideSearch,
+				Display:          sidebar.WorkspaceDisplayPrefs{ShowWorktrees: &showWT},
+				OnNewProject:     func() { newProjClicks++ },
+				OnNewSession:     func() { newSessClicks++ },
+			})
+			if filtering && len(vis) == 0 {
+				sidebar.WorkspaceEmptyFilterFooter(c, &st, sidebar.WorkspaceEmptyFilterOptions{})
+			}
+		})
+	}, 360, 460, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Default shows search button; clicking focuses search editor and Escape closes + restores trigger focus.
+	searchBtn, ok := tt.AccessByRole(ui.RoleButton, "快速搜索")
+	if !ok {
+		t.Fatal("missing default quick search button in WorkspaceSectionBar")
+	}
+	tt.ClickAt(searchBtn.Bounds.X+searchBtn.Bounds.W/2, searchBtn.Bounds.Y+searchBtn.Bounds.H/2)
+	tt.Frame()
+	if !st.SearchOpen || !tt.Focused("快速搜索") {
+		t.Fatalf("opening search did not focus input editor: open=%v focused=%v", st.SearchOpen, tt.Focused("快速搜索"))
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Frame()
+	if st.SearchOpen {
+		t.Fatal("Escape inside focused search input did not close search")
+	}
+	if !tt.Focused("快速搜索") {
+		t.Fatal("closing search via Escape did not restore focus to search trigger button")
+	}
+
+	hideSearch = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "快速搜索"); ok {
+		t.Fatal("HideSearchButton: true still rendered search button")
+	}
+
+	// AttentionOnly switches section heading to Priority with live count.
+	st.AttentionOnly = true
+	tt.Frame()
+	if !tt.HasText("待关注 · 3") {
+		t.Fatal("AttentionOnly did not update section bar heading to 待关注 · 3")
+	}
+
+	// Hiding all projects while AttentionOnly is active is a combined filter,
+	// so the empty footer must offer ClearFilters (not ShowAllProjects leaving projects hidden).
+	for _, p := range projects {
+		*st.ProjectVisiblePtr(p.ID) = false
+	}
+	tt.Frame()
+	if !tt.HasText("当前筛选条件下没有匹配的会话") {
+		t.Fatal("combined AttentionOnly + hidden projects wrongly rendered pure-attention empty copy")
+	}
+	clearCombo, ok := tt.AccessByRole(ui.RoleButton, "清空筛选")
+	if !ok {
+		t.Fatal("combined empty footer missing 清空筛选 button")
+	}
+	tt.ClickAt(clearCombo.Bounds.X+clearCombo.Bounds.W/2, clearCombo.Bounds.Y+clearCombo.Bounds.H/2)
+	tt.Frame()
+	if st.AttentionOnly || st.HiddenProjectCount(projects) != 0 {
+		t.Fatalf("combined empty footer clear left stale filters: attn=%v hidden=%d", st.AttentionOnly, st.HiddenProjectCount(projects))
+	}
+	st.AttentionOnly = true
+
+	// Empty attention view renders dedicated attention empty copy and return button.
+	projects = []sidebar.WorkspaceProject{{
+		ID: "p-idle", Label: "clean", Expanded: true,
+		Sessions: []sidebar.WorkspaceSession{{
+			ID: "s-idle", Title: "Quiet", Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+		}},
+	}}
+	tt.Frame()
+	if !tt.HasText("暂无需要关注的会话") {
+		t.Fatal("empty attention state missing dedicated message")
+	}
+	retBtn, ok := tt.AccessByRole(ui.RoleButton, "查看全部项目")
+	if !ok {
+		t.Fatal("empty attention state missing return button")
+	}
+	tt.ClickAt(retBtn.Bounds.X+retBtn.Bounds.W/2, retBtn.Bounds.Y+retBtn.Bounds.H/2)
+	tt.Frame()
+	if st.AttentionOnly {
+		t.Fatal("clicking 查看全部项目 did not turn off AttentionOnly")
+	}
+
+	// Action buttons fire callbacks.
+	if err := tt.Click("新建项目"); err != nil {
+		t.Fatalf("click new project: %v", err)
+	}
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatalf("click new session: %v", err)
+	}
+	tt.Frame()
+	if newProjClicks != 1 || newSessClicks != 1 {
+		t.Fatalf("action counts = (%d, %d), want (1, 1)", newProjClicks, newSessClicks)
+	}
+}
+
+func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
+	var state menu.ActionMenuState
+	tone := status.SessionIdle
+	unread := false
+	var gotID string
+	var gotAction sidebar.SessionMenuActionID
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		row := ui.Box(c).Size(220, 34).Label("Session Row")
+		c.Key("sess-menu")
+		sidebar.SessionActionMenu(c, &state, sidebar.SessionMenuOptions{
+			ObjectID:    "s-1",
+			Title:       "Refactor layout",
+			Tone:        tone,
+			Unread:      unread,
+			ContextOnly: true,
+			OnAction: func(id string, action sidebar.SessionMenuActionID) {
+				gotID = id
+				gotAction = action
+			},
+		}, row)
+	}, 400, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	rowBounds, ok := tt.Find("Session Row")
+	if !ok {
+		t.Fatal("missing Session Row target")
+	}
+	tt.RightClickAt(rowBounds.X+rowBounds.W/2, rowBounds.Y+rowBounds.H/2)
+	tt.Advance(200 * time.Millisecond)
+
+	if !tt.HasText("休眠会话") || !tt.HasText("长按删除") {
+		t.Fatal("SessionActionMenu did not open expected zh-Hans items")
+	}
+	markRead, ok := tt.AccessByRole(ui.RoleMenuItem, "标为已读")
+	if !ok || !markRead.Disabled {
+		t.Fatalf("MarkRead item for read session: ok=%v disabled=%v, want (true, true)", ok, markRead.Disabled)
+	}
+	forkItem, ok := tt.AccessByRole(ui.RoleMenuItem, "分支续做")
+	if !ok {
+		t.Fatal("missing Fork menu item")
+	}
+	tt.ClickAt(forkItem.Bounds.X+forkItem.Bounds.W/2, forkItem.Bounds.Y+forkItem.Bounds.H/2)
+	tt.Frame()
+	if gotID != "s-1" || gotAction != sidebar.SessionActionFork {
+		t.Fatalf("OnAction = (%q, %q), want (s-1, fork)", gotID, gotAction)
+	}
+
+	// Hibernated + Unread session switches Hibernate -> Resume and enables MarkRead.
+	tone = status.SessionHibernated
+	unread = true
+	tt.Frame()
+	tt.RightClickAt(rowBounds.X+rowBounds.W/2, rowBounds.Y+rowBounds.H/2)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("唤醒会话") {
+		t.Fatal("hibernated session did not switch label to 唤醒会话")
+	}
+	markRead, ok = tt.AccessByRole(ui.RoleMenuItem, "标为已读")
+	if !ok || markRead.Disabled {
+		t.Fatalf("MarkRead item for unread session: ok=%v disabled=%v, want (true, false)", ok, markRead.Disabled)
+	}
+
+	// Zero-value inline SessionActionMenu keeps a localized fallback trigger label.
+	var inlineState menu.ActionMenuState
+	ttInline := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		c.Key("inline-sess-menu")
+		sidebar.SessionActionMenu(c, &inlineState, sidebar.SessionMenuOptions{}, ui.Element{})
+	}, 260, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	ttInline.SetLocale("zh-Hans")
+	ttInline.Frame()
+	if _, ok := ttInline.AccessByRole(ui.RoleMenuButton, "会话操作菜单"); !ok {
+		t.Fatal("zero-value inline SessionActionMenu missing fallback accessible label 会话操作菜单")
+	}
+}

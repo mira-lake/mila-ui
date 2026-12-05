@@ -43,12 +43,12 @@ type HoldButtonOptions struct {
 // Changing the confirmed pointer cancels an in-flight hold and requires a fresh press.
 // Keep confirmed with the original object and window, initially false. Reset it
 // after undo/failure or to permit another confirmation. Resetting during a hold
-// cannot repeat that hold. Set c.Key before construction and supply a text label.
+// cannot repeat that hold. Set c.Key before construction and supply a text label
+// (used as accessible name and tooltip when Style.IconOnly is true).
 // Use OnConfirm for the action, never the returned element's OnClick/Clicked.
 // The returned element permits layout and focus configuration for this build.
 func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOptions) ui.Element {
 	style := o.Style
-	style.IconOnly = false
 	done := confirmed != nil && *confirmed
 	style.Disabled = style.Disabled || confirmed == nil || done
 	b := ui.ButtonBase(c).AlignSelf(ui.Start).Role(ui.RoleButton)
@@ -99,6 +99,9 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 		}
 	}
 	b.Label(shown).Description(i18n.Text(c, "holdHint", map[string]any{"seconds": duration.Seconds()}))
+	if style.IconOnly {
+		b.Tooltip(shown)
+	}
 	RenderContent(c, b, shown, Options{Style: style, Icon: icon})
 	if !done {
 		m.confirmStart = time.Time{}
@@ -182,7 +185,7 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 		b.Border(theme.BorderWidthBase, ui.Transparent)
 		strokeBorder = tok.Action.DangerBorder
 	}
-	targetBase, _, _ := resolveActionFace(tok, style, false, b.Hovered() && !b.IsDisabled(), false)
+	targetBase, _, targetEdge := resolveActionFace(tok, style, false, b.Hovered() && !b.IsDisabled(), false)
 	crossfadeBase := m.base != targetBase
 	if crossfadeBase {
 		// Let Draw paint the single cross-faded base surface so translucent
@@ -203,8 +206,8 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 					p.Fill(bounds, targetBase, 0)
 				})
 			}
-			if strokeBorder.A > 0 {
-				p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
+			if targetEdge.A > 0 {
+				p.Stroke(bounds, targetEdge, radius, theme.BorderWidthBase)
 			}
 			return
 		}

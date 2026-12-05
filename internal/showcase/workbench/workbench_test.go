@@ -1,8 +1,8 @@
 package workbench_test
 
 import (
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -10,23 +10,44 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func composerValue(tt *ui.Tester, label string) (string, bool) {
-	if a, ok := tt.AccessByRole(ui.RoleTextField, label); ok {
-		return a.Value, true
+func collectAccessRoles(nodes []ui.AccessInfo, role ui.Role) []string {
+	var labels []string
+	for _, n := range nodes {
+		if n.Role == role {
+			labels = append(labels, n.Name)
+		}
 	}
-	return "", false
+	return labels
 }
 
-func TestWorkbenchMountAndCoreFlows(t *testing.T) {
+func countButtonsNamed(nodes []ui.AccessInfo, name string) int {
+	n := 0
+	for _, node := range nodes {
+		if node.Role == ui.RoleButton && node.Name == name {
+			n++
+		}
+	}
+	return n
+}
+
+func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 	wb := workbench.New()
 	defer wb.Close()
 
+	if wb.DragCollapse() {
+		t.Fatal("DragCollapse must default to false")
+	}
+
 	mode := theme.AppearanceDark
-	exited := false
+	minimized := 0
+	maximized := false
+	maxToggles := 0
+	exited := 0
 	host := workbench.Host{
-		OnExit:         func() { exited = true },
-		AppearanceMode: func() theme.AppearanceMode { return mode },
-		OnAppearance:   func(m theme.AppearanceMode) { mode = m },
+		OnMinimize:       func() { minimized++ },
+		OnToggleMaximize: func() { maxToggles++; maximized = !maximized },
+		IsMaximized:      func() bool { return maximized },
+		OnExit:           func() { exited++ },
 	}
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
@@ -37,160 +58,424 @@ func TestWorkbenchMountAndCoreFlows(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	for _, want := range []string{"atlas-engine", "SSE 多行帧解析与上限保护", "返回组件库", "变更"} {
-		if !tt.HasText(want) {
-			t.Fatalf("initial workbench missing expected text %q", want)
+	// Render cleanly across Light, Dark, and OLED appearances.
+	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		mode = m
+		tt.Frame()
+	}
+
+	// Main workspace stays empty at this stage (no composer text field or tab strip mounted at rest).
+	if fields := collectAccessRoles(tt.AccessAll(), ui.RoleTextField); len(fields) > 0 {
+		t.Fatalf("unexpected text fields mounted at rest: %v", fields)
+	}
+	if tabs := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabs) > 0 {
+		t.Fatalf("unexpected tab lists mounted at this stage: %v", tabs)
+	}
+
+	// Navigation rail exposes global destinations and live quota pool rail.
+	for _, label := range []string{"收起侧边栏", "主页", "任务", "自动化", "扩展", "设置"} {
+		if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
+			t.Fatalf("missing rail button %q", label)
 		}
 	}
-
-	// Switch to the approval session tab and approve the pending command.
-	if err := tt.Click("高并发帧解码基准压测"); err != nil {
-		t.Fatalf("click approval tab: %v", err)
+	if !tt.HasText("工作台") || !tt.HasText("新会话") || !tt.HasText("项目") {
+		t.Fatal("navigation sidebar missing expected header or section labels")
 	}
-	tt.Frame()
-	if !tt.HasText("批准运行") {
-		t.Fatal("approval session missing Approve action button")
+	// Search trigger must appear exactly once (in the sidebar header, opening CommandPalette).
+	if got := countButtonsNamed(tt.AccessAll(), "搜索"); got != 1 {
+		t.Fatalf("search button count = %d, want 1", got)
 	}
-	if err := tt.Click("批准运行"); err != nil {
-		t.Fatalf("click approve: %v", err)
-	}
-	tt.Frame()
-	if !tt.HasText("已批准并完成") {
-		t.Fatal("approving command did not transition approval card state")
+	if got := countButtonsNamed(tt.AccessAll(), "快速搜索"); got != 0 {
+		t.Fatalf("unexpected duplicate inline search button count = %d", got)
 	}
 
-	// Switch right inspector across Info -> Files -> Diff.
-	if err := tt.Click("详情"); err != nil {
-		t.Fatalf("switch to Info inspector: %v", err)
+	// Clicking the rail sidebar toggle collapses navigation; clicking 主页 reopens it.
+	if err := tt.Click("收起侧边栏"); err != nil {
+		t.Fatalf("click collapse sidebar: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("会话概览") {
-		t.Fatal("Info inspector missing Session Overview section")
+	if _, stillVisible := tt.Find("左侧栏"); stillVisible {
+		t.Fatal("rail collapse toggle did not hide navigation sidebar")
 	}
-
-	if err := tt.Click("文件"); err != nil {
-		t.Fatalf("switch to Files inspector: %v", err)
-	}
-	tt.Frame()
-	if !tt.HasText("parser.go") {
-		t.Fatal("Files inspector missing workspace file tree")
-	}
-
-	if err := tt.Click("变更"); err != nil {
-		t.Fatalf("switch back to Diff inspector: %v", err)
+	if err := tt.Click("主页"); err != nil {
+		t.Fatalf("click home to reopen navigation sidebar: %v", err)
 	}
 	tt.Frame()
+	if r, ok := tt.Find("左侧栏"); !ok || r.W <= 0 {
+		t.Fatalf("clicking 主页 did not reopen navigation sidebar: ok=%v bounds=%+v", ok, r)
+	}
 
-	// Type a unique review comment on parser.go, verify switching diff files isolates per-file draft.
-	reviewField, ok := tt.AccessByRole(ui.RoleTextField, "代码评审意见")
+	// Clicking the header Attention bell switches list to Priority mode and filters to sessions needing attention.
+	if err := tt.Click("待关注"); err != nil {
+		t.Fatalf("click attention bell: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("待关注 · 3") {
+		t.Fatal("activating attention bell did not switch section title to 待关注 · 3")
+	}
+	if tt.HasText("本地构建与单测终端") {
+		t.Fatal("hibernated session remained visible under AttentionOnly")
+	}
+	if !tt.HasText("终端会话流重连排查") || !tt.HasText("异源审阅与回归检查") {
+		t.Fatal("urgent sessions missing under AttentionOnly")
+	}
+	// Toggling bell off restores Projects view.
+	if err := tt.Click("待关注"); err != nil {
+		t.Fatalf("toggle off attention bell: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("项目") || !tt.HasText("本地构建与单测终端") {
+		t.Fatal("toggling attention bell off did not restore full project tree")
+	}
+
+	// Clicking the sidebar search button opens global CommandPalette with bottom category tabs; switching scope filters results, and Escape restores opener focus.
+	if err := tt.Click("搜索"); err != nil {
+		t.Fatalf("click search button: %v", err)
+	}
+	tt.Frame()
+	if !tt.Focused("搜索工作台") {
+		t.Fatal("CommandPalette search editor did not receive focus")
+	}
+	for _, scopeLabel := range []string{"全部", "会话", "操作", "Worktree"} {
+		if _, ok := tt.AccessByRole(ui.RoleTab, scopeLabel); !ok {
+			t.Fatalf("missing CommandPalette bottom scope tab %q", scopeLabel)
+		}
+	}
+	sessTab, ok := tt.AccessByRole(ui.RoleTab, "会话")
 	if !ok {
-		t.Fatal("missing diff review note field")
+		t.Fatal("missing 会话 scope tab")
 	}
-	tt.ClickAt(reviewField.Bounds.X+16, reviewField.Bounds.Y+reviewField.Bounds.H/2)
-	tt.Type("UNIQUE-PARSER-NOTE-42")
+	tt.ClickAt(sessTab.Bounds.X+sessTab.Bounds.W/2, sessTab.Bounds.Y+sessTab.Bounds.H/2)
 	tt.Frame()
-	if err := tt.Click("backoff.go"); err != nil {
-		t.Fatalf("switch diff file to backoff.go: %v", err)
-	}
-	tt.Frame()
-	if f, ok := tt.AccessByRole(ui.RoleTextField, "代码评审意见"); ok && strings.Contains(f.Value, "UNIQUE-PARSER-NOTE-42") {
-		t.Fatalf("switching diff files leaked parser.go review draft into backoff.go: %q", f.Value)
-	}
-	if err := tt.Click("parser.go"); err != nil {
-		t.Fatalf("switch back to parser.go: %v", err)
-	}
-	tt.Frame()
-
-	// Open Claude session ("指数退避全抖动改造") and verify ExecutionPicker reflects its model.
-	if err := tt.Click("指数退避全抖动改造"); err != nil {
-		t.Fatalf("select Claude session: %v", err)
-	}
-	tt.Frame()
-	if !tt.HasText("Opus 4.6") {
-		t.Fatal("switching to Claude session did not update ExecutionPicker to Opus 4.6")
-	}
-
-	// Seed a draft with leading spaces in the Claude session, open a code file tab,
-	// then send parser.go's review note: it must append to the Claude session (NOT sess-stream-sse)
-	// while preserving verbatim whitespace.
-	compField, ok := tt.AccessByRole(ui.RoleTextField, "工作台指令输入框")
-	if !ok {
-		t.Fatal("missing composer text field")
-	}
-	tt.ClickAt(compField.Bounds.X+24, compField.Bounds.Y+compField.Bounds.H/2)
-	tt.Type("  keep-leading-space")
-	tt.Frame()
-
-	// Open a file tab via Command Palette (Ctrl+K) so active tab is a file tab.
-	tt.Key(ui.Ctrl, ui.KeyK)
-	tt.Frame()
-	if !tt.HasText("工作台命令面板") {
-		t.Fatal("Ctrl+K did not open workbench Command Palette")
-	}
-	tt.Type("cmd/atlas/main.go")
-	tt.Frame()
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	if !tt.HasText("cmd/atlas/main.go") || !tt.HasText("main.go") {
-		t.Fatal("opening cmd/atlas/main.go from palette did not mount file tab")
-	}
-
-	// Send review note while file tab is active -> must return to Claude session and append note verbatim.
-	if err := tt.Click("送入输入框"); err != nil {
-		t.Fatalf("click send review note from file tab: %v", err)
-	}
-	tt.Frame()
-	val, ok := composerValue(tt, "工作台指令输入框")
-	if !ok {
-		t.Fatal("composer editor missing after sending review note")
-	}
-	if !strings.HasPrefix(val, "  keep-leading-space\n") || !strings.Contains(val, "UNIQUE-PARSER-NOTE-42") {
-		t.Fatalf("review note did not preserve verbatim draft or target active Claude session: got %q", val)
-	}
-	if !tt.HasText("Opus 4.6") {
-		t.Fatal("sending review note from file tab jumped to wrong session instead of last active Claude session")
-	}
-
-	// Verify SSE session's own composer was NOT polluted.
-	if err := tt.Click("SSE 多行帧解析与上限保护"); err != nil {
-		t.Fatalf("switch back to SSE session: %v", err)
-	}
-	tt.Frame()
-	if !tt.HasText("Codex 5.4") {
-		t.Fatal("clicking SSE tab did not synchronize ExecutionPicker back to Codex 5.4")
-	}
-	if sseVal, ok := composerValue(tt, "工作台指令输入框"); !ok || strings.Contains(sseVal, "UNIQUE-PARSER-NOTE-42") {
-		t.Fatalf("SSE session composer was unexpectedly polluted: ok=%v val=%q", ok, sseVal)
-	}
-
-	// Escape closes workbench Command Palette cleanly.
-	tt.Key(ui.Ctrl, ui.KeyK)
-	tt.Frame()
-	if !tt.HasText("工作台命令面板") {
-		t.Fatal("Ctrl+K did not open palette")
+	if tt.HasText("切换右侧面板") || !tt.HasText("滚动裁剪与虚拟化边界") {
+		t.Fatal("Sessions scope tab did not filter out actions or surface sessions")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if tt.HasText("工作台命令面板") {
-		t.Fatal("Escape did not dismiss workbench Command Palette")
+	if !tt.Focused("搜索") {
+		t.Fatal("Escape closing CommandPalette did not restore focus to search button")
 	}
 
-	// Verify all three default appearances & English locale render cleanly.
-	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		mode = m
-		tt.SetLocale("en")
-		tt.Frame()
-		if !tt.HasText("Gallery") {
-			t.Fatalf("English top bar missing Gallery return button in mode %q", m)
-		}
+	// Ctrl+K also opens CommandPalette and choosing a session jumps to it.
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	if !tt.Focused("搜索工作台") {
+		t.Fatal("Ctrl+K did not open and focus CommandPalette")
+	}
+	tt.Type("滚动裁剪")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if tt.Focused("搜索工作台") {
+		t.Fatal("Enter did not confirm and dismiss CommandPalette")
+	}
+	if !tt.HasText("滚动裁剪与虚拟化边界") {
+		t.Fatal("choosing session from CommandPalette did not expand and reveal it in navigation sidebar")
 	}
 
-	// Exit callback fires on clicking return button.
-	if err := tt.Click("Gallery"); err != nil {
-		t.Fatalf("click Gallery return button: %v", err)
+	// Clicking "新会话" inserts and reveals a new session row.
+	if err := tt.Click("新会话"); err != nil {
+		t.Fatalf("click new session: %v", err)
 	}
 	tt.Frame()
-	if !exited {
-		t.Fatal("clicking Gallery return button did not invoke Host.OnExit")
+	if !tt.HasText("新会话 #1") {
+		t.Fatal("clicking 新会话 did not create 新会话 #1")
+	}
+
+	// Ctrl+N while AttentionOnly is active exits Priority mode so the new session stays visible.
+	if err := tt.Click("待关注"); err != nil {
+		t.Fatalf("re-enable attention bell: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("待关注 · 3") {
+		t.Fatal("attention bell did not re-activate before Ctrl+N test")
+	}
+	tt.Key(ui.Ctrl, ui.KeyN)
+	tt.Frame()
+	if !tt.HasText("项目") || !tt.HasText("新会话 #2") {
+		t.Fatal("Ctrl+N while in Priority mode did not exit AttentionOnly and reveal 新会话 #2")
+	}
+
+	// Right-clicking a worktree row exposes real CopyPath clipboard action and disables unmounted-panel actions.
+	wtBox, ok := tt.Find("feat/nav-bar")
+	if !ok {
+		t.Fatal("missing seeded worktree row feat/nav-bar")
+	}
+	tt.RightClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+	tt.Advance(200 * time.Millisecond)
+	diffItem, ok := tt.AccessByRole(ui.RoleMenuItem, "查看 Diff")
+	if !ok || !diffItem.Disabled {
+		t.Fatalf("unmounted-panel worktree action 查看 Diff: ok=%v disabled=%v, want (true, true)", ok, diffItem.Disabled)
+	}
+	copyItem, ok := tt.AccessByRole(ui.RoleMenuItem, "复制路径")
+	if !ok || copyItem.Disabled {
+		t.Fatalf("worktree CopyPath action: ok=%v disabled=%v, want (true, false)", ok, copyItem.Disabled)
+	}
+	tt.ClickAt(copyItem.Bounds.X+copyItem.Bounds.W/2, copyItem.Bounds.Y+copyItem.Bounds.H/2)
+	tt.Frame()
+	if got := tt.Clipboard(); got != "~/worktrees/studio-app/nav-bar" {
+		t.Fatalf("CopyPath clipboard = %q, want ~/worktrees/studio-app/nav-bar", got)
+	}
+
+	// Right-clicking a session row opens the shared SessionActionMenu.
+	sessBox, ok := tt.Find("桌面壳层与侧栏装配")
+	if !ok {
+		t.Fatal("missing seeded session row")
+	}
+	tt.RightClickAt(sessBox.X+sessBox.W/2, sessBox.Y+sessBox.H/2)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("分支续做") || !tt.HasText("长按删除") {
+		t.Fatal("right-clicking session row did not open SessionActionMenu")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+
+	// Opening pool A then quickly opening pool B within 650ms settles both refreshes.
+	openA, ok := tt.Find("Codex")
+	if !ok {
+		t.Fatal("missing Codex quota pool in navigation rail")
+	}
+	tt.ClickAt(openA.X+openA.W/2, openA.Y+openA.H/2)
+	tt.Advance(150 * time.Millisecond)
+	openB, ok := tt.Find("Claude")
+	if !ok {
+		t.Fatal("missing Claude quota pool in navigation rail")
+	}
+	tt.ClickAt(openB.X+openB.W/2, openB.Y+openB.H/2)
+	tt.Advance(800 * time.Millisecond)
+	if !tt.HasText("刚刚刷新") {
+		t.Fatal("Claude pool did not settle refresh timestamp")
+	}
+	tt.ClickAt(openA.X+openA.W/2, openA.Y+openA.H/2)
+	tt.Advance(800 * time.Millisecond)
+	if !tt.HasText("刚刚刷新") {
+		t.Fatal("OpenAI pool lost its settled refresh after concurrent Claude open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+
+	// Standard top-right window controls reflect real host state.
+	if err := tt.Click("最小化"); err != nil {
+		t.Fatalf("click minimize: %v", err)
+	}
+	tt.Frame()
+	if minimized != 1 {
+		t.Fatalf("OnMinimize count = %d, want 1", minimized)
+	}
+	if err := tt.Click("最大化"); err != nil {
+		t.Fatalf("click maximize: %v", err)
+	}
+	tt.Frame()
+	if maxToggles != 1 || !maximized {
+		t.Fatalf("maximize state = (%d, %v), want (1, true)", maxToggles, maximized)
+	}
+	if _, ok := tt.Find("还原"); !ok {
+		t.Fatal("maximized host did not switch button label to 还原")
+	}
+	if err := tt.Click("还原"); err != nil {
+		t.Fatalf("click restore: %v", err)
+	}
+	tt.Frame()
+	if maxToggles != 2 || maximized {
+		t.Fatalf("restore state = (%d, %v), want (2, false)", maxToggles, maximized)
+	}
+
+	// Shortcuts toggle navigation and tool pane visibility.
+	tt.Key(ui.Ctrl, ui.KeyB)
+	tt.Frame()
+	if _, stillVisible := tt.Find("左侧栏"); stillVisible {
+		t.Fatal("Ctrl+B did not hide navigation sidebar")
+	}
+	tt.Key(ui.Ctrl, ui.KeyJ)
+	tt.Frame()
+	if _, stillVisible := tt.Find("右侧面板"); stillVisible {
+		t.Fatal("Ctrl+J did not hide tool panel")
+	}
+	tt.Key(ui.Ctrl, ui.KeyB)
+	tt.Key(ui.Ctrl, ui.KeyJ)
+	tt.Frame()
+	if r, ok := tt.Find("左侧栏"); !ok || r.W <= 0 {
+		t.Fatalf("Ctrl+B did not restore navigation sidebar: ok=%v bounds=%+v", ok, r)
+	}
+	if r, ok := tt.Find("右侧面板"); !ok || r.W <= 0 {
+		t.Fatalf("Ctrl+J did not restore tool panel: ok=%v bounds=%+v", ok, r)
+	}
+
+	// DragCollapse setting can be enabled on State.
+	wb.SetDragCollapse(true)
+	if !wb.DragCollapse() {
+		t.Fatal("SetDragCollapse(true) did not stick")
+	}
+
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatalf("click close: %v", err)
+	}
+	tt.Frame()
+	if exited != 1 {
+		t.Fatalf("OnExit count = %d, want 1", exited)
+	}
+
+	wb.Leave()
+	wb.Close()
+	wb.Close()
+	tt.Frame()
+}
+
+func TestWorkbenchShellDisablesUnavailableWindowControls(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+
+	exited := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		wb.View(c, workbench.Host{
+			OnExit: func() { exited++ },
+		})
+	}, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	for _, label := range []string{"Minimize", "Maximize"} {
+		node, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatalf("missing disabled caption button %q", label)
+		}
+		if !node.Disabled {
+			t.Fatalf("caption button %q should be disabled when host callback is nil", label)
+		}
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("click Close: %v", err)
+	}
+	tt.Frame()
+	if exited != 1 {
+		t.Fatalf("Close callback count = %d, want 1", exited)
+	}
+}
+
+func TestWorkbenchAttentionBellUsesNumericCountWithoutInboxPopover(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		wb.View(c, workbench.Host{})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	bell, ok := tt.AccessByRole(ui.RoleButton, "待关注")
+	if !ok {
+		t.Fatal("missing attention BellButton in navigation header")
+	}
+	if bell.Bounds.W != theme.ControlHeightSmall || bell.Bounds.H != theme.ControlHeightSmall {
+		t.Fatalf("attention bell bounds = %.0fx%.0f, want 28x28", bell.Bounds.W, bell.Bounds.H)
+	}
+	if bell.Checked {
+		t.Fatal("attention bell should start unselected")
+	}
+
+	// Clicking toggles attention-only filter cleanly without mounting an inbox popover.
+	if err := tt.Click("待关注"); err != nil {
+		t.Fatalf("click attention bell: %v", err)
+	}
+	tt.Frame()
+	bell, ok = tt.AccessByRole(ui.RoleButton, "待关注")
+	if !ok || !bell.Checked {
+		t.Fatalf("attention bell should report active Checked state after click, got %+v", bell)
+	}
+	if _, popup := tt.AccessByRole(ui.RolePopup, "通知"); popup {
+		t.Fatal("workbench attention bell must not mount a notification inbox popover")
+	}
+}
+
+func TestWorkbenchArchivedEntryOpensViewAndRestoresToSidebar(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		wb.View(c, workbench.Host{})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	archBtn, ok := tt.AccessByRole(ui.RoleButton, "已归档")
+	if !ok {
+		t.Fatal("missing bottom Archived entry in navigation sidebar")
+	}
+	if archBtn.Checked {
+		t.Fatal("Archived entry should start inactive")
+	}
+
+	// Open archived sessions tree table view in the main workspace.
+	if err := tt.Click("已归档"); err != nil {
+		t.Fatalf("click Archived row: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("命令面板焦点回退排查") {
+		t.Fatal("archived view did not render seeded archived session")
+	}
+
+	// Restoring the newest archived session via UndoButton moves it right back into the workspace tree.
+	if err := tt.Click("恢复"); err != nil {
+		t.Fatalf("click restore in archived view: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(2600 * time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+
+	// Closing archived view returns cleanly while the restored session stays visible in the sidebar.
+	if err := tt.Click("关闭已归档"); err != nil {
+		t.Fatalf("click close archived view: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("命令面板焦点回退排查") {
+		t.Fatal("restored archived session did not appear in workspace tree")
+	}
+}
+
+func TestWorkbenchSessionArchiveUndoSurvivesClickingOtherSession(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		wb.View(c, workbench.Host{})
+	}, 1440, 900)
+
+	row, ok := tt.Find("纯黑主题对比度复核")
+	if !ok {
+		t.Fatal("missing target session row")
+	}
+	tt.Move(row.X+40, row.Y+row.H/2)
+	tt.Frame()
+	if err := tt.Click("归档 · 纯黑主题对比度复核"); err != nil {
+		t.Fatalf("click archive UndoButton: %v", err)
+	}
+	tt.Frame()
+
+	// Clicking another session mid-countdown must not unmount or cancel the active undo reservoir.
+	tt.Advance(500 * time.Millisecond)
+	if err := tt.Click("本地构建与单测终端"); err != nil {
+		t.Fatalf("click another session: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("撤销 · 纯黑主题对比度复核"); !ok {
+		t.Fatal("archive UndoButton was canceled when clicking another session")
+	}
+
+	// Let the 2.5s window + 600ms success feedback complete and prune into the archived view.
+	tt.Advance(2100 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("纯黑主题对比度复核") {
+		t.Fatal("archived session did not leave navigation sidebar after UndoButton settled")
+	}
+	if err := tt.Click("已归档"); err != nil {
+		t.Fatalf("open archived view: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("纯黑主题对比度复核") {
+		t.Fatal("archived session did not appear in ArchivedSessionsView")
 	}
 }

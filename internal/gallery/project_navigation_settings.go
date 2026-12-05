@@ -212,11 +212,11 @@ func renderNavHierarchySettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Title:       navSettingsCopy(locale, "SortTitle"),
 			Description: navSettingsCopy(locale, "SortDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.ArrowUpDown()),
-			Modified:    d.SortMode != "" && d.SortMode != "recent",
-			OnReset:     func() { d.SortMode = "recent" },
+			Modified:    d.Filter.Sort != "" && d.Filter.Sort != sidebar.WorkspaceSortRecent,
+			OnReset:     func() { d.Filter.Sort = sidebar.WorkspaceSortRecent },
 		}, func() {
 			ui.Box(c).Width(240).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &d.SortMode, navSortOptions(locale), segmented.Options{
+				segmented.Segmented(c.Key("seg"), &d.Filter.Sort, navSortOptions(locale), segmented.Options{
 					Label: navSettingsCopy(locale, "SortTitle"), Size: button.Small, Block: true,
 				})
 			})

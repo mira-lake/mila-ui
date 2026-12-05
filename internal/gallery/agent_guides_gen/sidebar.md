@@ -17,7 +17,7 @@ Grouped navigation lists and expandable tree sidebars with caller-owned nodes, s
 
 - Import `github.com/mira-lake/mila-ui/ui/sidebar`.
 - Primary calls: `sidebar.Sidebar(c, nodes, o)` with `sidebar.SidebarNode` and `sidebar.Options`.
-- Row helpers: `sidebar.StyleNavigationRow(c, row, depth, selected)`, `sidebar.RowAction(c, row, label, icon)`, `sidebar.StyleRowAction(row, action, active)`.
+- Row helpers: `sidebar.ActionRow(c, label, icon, o)` (`sidebar.ActionRowOptions` for standalone full-width command rows aligned with sidebar/workspace rows), `sidebar.StyleNavigationRow(c, row, depth, selected)`, `sidebar.RowAction(c, row, label, icon)`, `sidebar.StyleRowAction(row, action, active)`.
 - Forms: `Sidebar-01..09` (grouped destinations with `Section` and `SelectOnFocus`, icon destinations, nested tree, `Accordion` disclosure, badges/status/disabled/danger rows, bounded middle scroller with `Header`/`Footer`, connected `TreeGuides` collapsible sidebar, `HideDisclosure` arrowless variant, icon-led connected tree).
 
 ## State, Identity & Host Ownership

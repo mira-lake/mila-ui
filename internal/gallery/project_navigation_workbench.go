@@ -26,27 +26,39 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 	if compact {
 		paneW, paneH = 290, 176
 	}
-	projects, filtering := d.visibleProjects()
+	projects, filtering := d.Filter.FilterProjects(d.Projects, d.ShowWorktrees)
 	badgeTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint)
 
 	var headerFn func(*ui.Context)
 	if !compact {
 		headerFn = func(c *ui.Context) {
-			renderNavWorkbenchTopBar(c, d, openSettings)
+			sidebar.WorkspaceSectionBar(c, &d.Filter, d.Projects, sidebar.WorkspaceSectionBarOptions{
+				Display: sidebar.WorkspaceDisplayPrefs{
+					ShowWorktrees:      &d.ShowWorktrees,
+					ShowWorktreeGuides: &d.ShowWorktreeGuides,
+					ShowWorktreeNodes:  &d.ShowWorktreeNodes,
+					ShowWorkerBadges:   &d.ShowWorkerBadges,
+					ShowRuntimeTag:     &d.ShowRuntimeTag,
+					HoverEnabled:       &d.HoverEnabled,
+				},
+				ReduceMotion: d.Reduced,
+				OnNewProject: func() { d.createProject(locale) },
+				OnNewSession: func() {
+					pID, wID := d.targetProjectAndWorktree()
+					d.createSessionInTarget(locale, pID, wID)
+				},
+				OnExpandAll:    func() { d.expandAllWorktrees(locale) },
+				OnMarkAllRead:  func() { d.markAllSessionsRead(locale) },
+				OnOpenSettings: openSettings,
+				OnViewReset:    func() { d.LastEvent = navWorkbenchCopy(locale, "EventViewReset") },
+			})
 		}
 	}
 	var footerFn func(*ui.Context)
 	if !compact && filtering && len(projects) == 0 {
 		footerFn = func(c *ui.Context) {
-			tok := theme.TokensOf(c)
-			ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, navWorkbenchCopy(locale, "EmptyFilterMessage")).
-					FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
-				c.Key("wb-empty-clear")
-				button.Button(c, navWorkbenchCopy(locale, "TopClearFilter"), button.Options{
-					Icon:  icons.RotateCcw(),
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.Reduced},
-				}).OnClick(func() { d.clearFilters() })
+			sidebar.WorkspaceEmptyFilterFooter(c, &d.Filter, sidebar.WorkspaceEmptyFilterOptions{
+				ReduceMotion: d.Reduced,
 			})
 		}
 	}
@@ -157,16 +169,21 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			if compact {
 				return
 			}
-			origWT := d.findWorktreeByID(wt.ID)
-			if origWT == nil {
-				origWT = &wt
-			}
-			menuState := d.worktreeMenuState(origWT.ID)
+			menuState := d.worktreeMenuState(wt.ID)
 			menuOpen := menuState.Open || menuState.ContextOpen
 			hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
+			activeHover := d.HoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == wt.ID || hoveredOrFocused)
+
+			var origWT *sidebar.WorkspaceWorktree
+			if activeHover || menuOpen || hoveredOrFocused {
+				origWT = d.findWorktreeByID(wt.ID)
+				if origWT == nil {
+					origWT = &wt
+				}
+			}
 
 			hoverOpts := sidebar.WorktreeHoverCardOptions{
-				ID:           origWT.ID,
+				ID:           wt.ID,
 				Scope:        &d.HoverScope,
 				Placement:    sidebar.HoverPlacementEndStart,
 				OpenDelay:    hovercard.SlowOpenDelay,
@@ -174,9 +191,9 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 				Disabled:     !d.HoverEnabled || menuOpen,
 				ReduceMotion: d.Reduced,
 
-				Branch: origWT.Branch,
+				Branch: wt.Branch,
 			}
-			if d.HoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == origWT.ID || hoveredOrFocused) {
+			if activeHover && origWT != nil {
 				meta := d.ensureWorktreeMeta(*origWT)
 				hoverOpts.SyncSummary = fmt.Sprintf("↑%d · ↓%d · %s", meta.Ahead, meta.Behind, meta.BaseRef)
 				hoverOpts.ChangeSummary = navWorkbenchCopy(locale, "HoverCleanTree")
@@ -190,13 +207,13 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 				hoverOpts.Node = meta.Node
 				hoverOpts.Path = meta.Path
 			}
-			c.Key("wt-hover:" + origWT.ID)
+			c.Key("wt-hover:" + wt.ID)
 			sidebar.WorktreeHoverCard(c, row, hoverOpts)
 
-			c.Key("wt-ctx-menu:" + origWT.ID)
+			c.Key("wt-ctx-menu:" + wt.ID)
 			if !menuOpen && !hoveredOrFocused {
 				menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
-					ObjectID:    origWT.ID,
+					ObjectID:    wt.ID,
 					ContextOnly: true,
 				}, row)
 				return
@@ -273,40 +290,16 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 				}, row)
 				return
 			}
-			hibLabel := navWorkbenchCopy(locale, "SessionMenuHibernate")
-			hibIcon := icons.Moon()
-			if sess.Status.Tone == status.SessionHibernated {
-				hibLabel = navWorkbenchCopy(locale, "SessionMenuResume")
-				hibIcon = icons.Play()
-			}
-			actions := []menu.ActionItem{
-				{ID: "open", Label: navWorkbenchCopy(locale, "SessionMenuOpen"), Section: 0, LeadingIcon: icons.AppWindow(), Invoke: func(string) {
-					d.handleSessionAction(locale, proj.ID, wtID, sess, "open")
-				}},
-				{ID: "fork", Label: navWorkbenchCopy(locale, "SessionMenuFork"), Command: "/fork", Section: 0, LeadingIcon: icons.GitFork(), Invoke: func(string) {
-					d.handleSessionAction(locale, proj.ID, wtID, sess, "fork")
-				}},
-				{ID: "hibernate", Label: hibLabel, Section: 1, LeadingIcon: hibIcon, Invoke: func(string) {
-					d.handleSessionAction(locale, proj.ID, wtID, sess, "hibernate")
-				}},
-				{ID: "mark-read", Label: navWorkbenchCopy(locale, "SessionMenuMarkRead"), Section: 1, LeadingIcon: icons.Check(), Disabled: !status.SessionHasUnread(sess.Status.Tone, sess.Status.Unread), Invoke: func(string) {
-					d.handleSessionAction(locale, proj.ID, wtID, sess, "mark-read")
-				}},
-				{ID: "archive", Label: projectNavigationText(locale, "archive"), Command: "/archive", Section: 2, LeadingIcon: icons.Archive(), Invoke: func(string) {
-					d.handleSessionAction(locale, proj.ID, wtID, sess, "archive")
-				}},
-				{ID: "delete", Label: menuCopy(locale, "HoldDelete"), Command: "/delete", Section: 2, Danger: true, HoldDuration: sidebar.DefaultWorktreeRemoveHoldDuration, LeadingIcon: icons.Trash2(), Invoke: func(string) {
-					d.handleSessionAction(locale, proj.ID, wtID, sess, "delete")
-				}},
-			}
-			menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
+			sidebar.SessionActionMenu(c, menuState, sidebar.SessionMenuOptions{
 				ObjectID:    sess.ID,
 				Title:       sess.Title,
-				Detail:      status.SessionStatusText(c, sess.Status.Tone),
 				HeaderIcon:  sess.ProviderIcon,
+				Tone:        sess.Status.Tone,
+				Unread:      sess.Status.Unread,
 				ContextOnly: true,
-
-				Actions: actions,
+				OnAction: func(_ string, action sidebar.SessionMenuActionID) {
+					d.handleSessionAction(locale, proj.ID, wtID, sess, action)
+				},
 			}, row)
 		},
 	}).Width(paneW).MaxWidthPercent(100).Height(paneH)

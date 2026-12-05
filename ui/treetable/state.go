@@ -88,6 +88,8 @@ type State struct {
 	sorted                              ui.SortOrder
 	revision, orderedRevision, sequence uint64
 	eligibleTotal                       int
+	selectableInit                      bool
+	lastSelectable                      bool
 	leafIDs, pendingIDs                 []string
 	hasDisabled                         bool
 	lockAll                             bool

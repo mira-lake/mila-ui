@@ -145,18 +145,17 @@ func paintBell(p *ui.Painter, r ui.Rect, bodyDeg, clapperRelDeg float32, ink ui.
 type bellStateKey struct{}
 
 type bellMotionState struct {
-	owner       *State
+	owner       any
 	initialized bool
 	lastUnread  int
 	motion      bellcore.BellMotion
 }
 
-func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Tokens, disabledNow, deferLate, reduced bool) (active bool, syncDisabled func() bool) {
+func renderBellIcon(c *ui.Context, owner any, triggerHandle *ui.Handle, anchor ui.Element, iconSize float32, unread int, activePose bool, ink ui.Color, disabledNow, deferLate, reduced bool) (active bool, syncDisabled func() bool) {
 	c.Key("button-icon")
-	box := ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().AccessHidden(true)
+	box := ui.Box(c).Size(iconSize, iconSize).Shrink(0).Center().AccessHidden(true)
 	st := ui.Local(box, bellStateKey{}, func() bellMotionState { return bellMotionState{} })
 
-	unread := s.UnreadCount()
 	inView := anchor.InView()
 	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	prefReduced := motion.Reduced(c, reduced)
@@ -164,35 +163,30 @@ func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Token
 	now := c.Now()
 
 	switch {
-	case !st.initialized || st.owner != s:
-		st.owner = s
+	case !st.initialized || st.owner != owner:
+		st.owner = owner
 		st.initialized = true
 		st.lastUnread = unread
-		st.motion.Snap(s.Open)
+		st.motion.Snap(activePose)
 	case hardInstant:
 		st.lastUnread = unread
-		st.motion.Snap(s.Open)
+		st.motion.Snap(activePose)
 	case deferLate:
 		// Keep prior settled pose and unread baseline until the shared wrapper
 		// confirms committed disabled state in paint.
 		st.motion.Snap(st.motion.Open)
 	default:
-		if s.Open != st.motion.Open {
-			st.motion.StartTilt(now, s.Open, bellMotionConfig)
+		if activePose != st.motion.Open {
+			st.motion.StartTilt(now, activePose, bellMotionConfig)
 		}
 		if unread > st.lastUnread {
-			st.motion.TriggerRing(now, s.Open, bellMotionConfig)
+			st.motion.TriggerRing(now, activePose, bellMotionConfig)
 		}
 		st.lastUnread = unread
 		st.motion.PruneFinished(now, bellMotionConfig)
 	}
 
-	ink := tok.Action.OnSecondary
-	if disabledNow {
-		ink = tok.Disabled.Icon
-	}
-
-	pendingUnread, pendingOpen := unread, s.Open
+	pendingUnread, pendingOpen := unread, activePose
 	syncDisabled = func() bool {
 		changed := st.lastUnread != pendingUnread || st.motion.Open != pendingOpen || st.motion.Animating()
 		st.lastUnread = pendingUnread
@@ -208,7 +202,7 @@ func renderBellIcon(c *ui.Context, s *State, anchor ui.Element, tok *theme.Token
 		return false, syncDisabled
 	}
 
-	watch := paintutil.WatchDisabledHandle(c, &s.trigger)
+	watch := paintutil.WatchDisabledHandle(c, triggerHandle)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {

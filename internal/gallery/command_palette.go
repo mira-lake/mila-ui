@@ -13,16 +13,16 @@ import (
 )
 
 type commandPaletteDemo struct {
-	Palette                   commandpalette.State
-	Loading, Failed, NoSearch bool
-	Receipt                   string
-	Width                     float32
-	code                      exampleCodeCache[commandPaletteCodeKey]
+	Palette                               commandpalette.State
+	Loading, Failed, NoSearch, ShowScopes bool
+	Receipt                               string
+	Width                                 float32
+	code                                  exampleCodeCache[commandPaletteCodeKey]
 }
 type commandPaletteCodeKey struct {
-	Language                  string
-	Width                     float32
-	Loading, Failed, NoSearch bool
+	Language                              string
+	Width                                 float32
+	Loading, Failed, NoSearch, ShowScopes bool
 }
 
 type commandPaletteFamily struct{ Form, Module, Preview commandPaletteDemo }
@@ -35,14 +35,14 @@ func paletteItems(language string) []commandpalette.Item {
 	glyphs := []*ui.SVG{icons.Plus(), icons.FolderPlus(), icons.Search(), icons.ArrowLeftRight(), icons.Sun(), icons.CircleDot(), icons.Circle(), icons.CircleDot(), icons.House(), icons.Inbox(), icons.FileText(), icons.Folder(), icons.Calendar(), icons.List(), icons.Users()}
 	result := make([]commandpalette.Item, len(paletteItemIDs))
 	for i, id := range paletteItemIDs {
-		group := "Suggestions"
+		group, scope := "Suggestions", "suggestions"
 		if i >= 5 {
-			group = "Recent"
+			group, scope = "Recent", "recent"
 		}
 		if i >= 8 {
-			group = "Navigation"
+			group, scope = "Navigation", "navigation"
 		}
-		result[i] = commandpalette.Item{ID: id, Label: paletteCopy(language, fmt.Sprintf("Item%d", i)), Group: paletteCopy(language, group), Icon: glyphs[i]}
+		result[i] = commandpalette.Item{ID: id, Label: paletteCopy(language, fmt.Sprintf("Item%d", i)), Group: paletteCopy(language, group), Scope: scope, Icon: glyphs[i]}
 	}
 	result[0].Shortcut = []string{"N"}
 	result[1].Shortcut = []string{"P"}
@@ -90,6 +90,14 @@ func renderCommandPalette(c *ui.Context, d *commandPaletteDemo, compact bool) {
 	if !d.NoSearch {
 		o.OnSearch = func(query string) { d.Receipt = paletteCopy(language, "SearchRequested") + query }
 	}
+	if d.ShowScopes {
+		o.Scopes = []commandpalette.Scope{
+			{ID: "", Label: paletteCopy(language, "ScopeAll")},
+			{ID: "suggestions", Label: paletteCopy(language, "Suggestions")},
+			{ID: "recent", Label: paletteCopy(language, "Recent")},
+			{ID: "navigation", Label: paletteCopy(language, "Navigation")},
+		}
+	}
 	c.Key(d)
 	commandpalette.Palette(c, &d.Palette, items, o)
 }
@@ -112,6 +120,7 @@ func (s *State) commandPaletteSections() documentDetail {
 					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: paletteCopy(c.Locale(), "Loading")})
 					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: paletteCopy(c.Locale(), "Failed")})
 					checkbox.Checkbox(c, &d.NoSearch, checkbox.Options{Label: paletteCopy(c.Locale(), "NoSearch")})
+					checkbox.Checkbox(c, &d.ShowScopes, checkbox.Options{Label: paletteCopy(c.Locale(), "ShowScopes")})
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, galleryText(c.Locale(), "dialogWidth")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						for _, width := range []float32{400, 640} {
@@ -140,13 +149,17 @@ func commandPaletteCatalogEntry() CatalogEntry {
 }
 
 func (d *commandPaletteDemo) source(language string) string {
-	return d.code.get(commandPaletteCodeKey{language, d.Width, d.Loading, d.Failed, d.NoSearch}, func() string { return d.buildSource(language) })
+	return d.code.get(commandPaletteCodeKey{language, d.Width, d.Loading, d.Failed, d.NoSearch, d.ShowScopes}, func() string { return d.buildSource(language) })
 }
 
 func (d *commandPaletteDemo) buildSource(language string) string {
 	var entries strings.Builder
 	for i, item := range paletteItems(language) {
-		fmt.Fprintf(&entries, "        {ID: %q, Label: %q, Group: %q, Icon: %s", item.ID, item.Label, item.Group, iconSource(item.Icon))
+		fmt.Fprintf(&entries, "        {ID: %q, Label: %q, Group: %q", item.ID, item.Label, item.Group)
+		if d.ShowScopes && item.Scope != "" {
+			fmt.Fprintf(&entries, ", Scope: %q", item.Scope)
+		}
+		fmt.Fprintf(&entries, ", Icon: %s", iconSource(item.Icon))
 		if i == 5 {
 			fmt.Fprint(&entries, ", IconColor: &c.Theme().Success")
 		}
@@ -168,6 +181,16 @@ func (d *commandPaletteDemo) buildSource(language string) string {
 	search := ""
 	if !d.NoSearch {
 		search = fmt.Sprintf("\n    options.OnSearch = func(query string) { m.Receipt = %q + query }", paletteCopy(language, "SearchRequested"))
+	}
+	scopes := ""
+	if d.ShowScopes {
+		scopes = fmt.Sprintf(`
+    options.Scopes = []commandpalette.Scope{
+        {ID: "", Label: %q},
+        {ID: "suggestions", Label: %q},
+        {ID: "recent", Label: %q},
+        {ID: "navigation", Label: %q},
+    }`, paletteCopy(language, "ScopeAll"), paletteCopy(language, "Suggestions"), paletteCopy(language, "Recent"), paletteCopy(language, "Navigation"))
 	}
 	errorText := ""
 	if d.Failed {
@@ -200,9 +223,9 @@ func (m *CommandPaletteExample) View(c *ui.Context) {
             // Replace this receipt with the host's command dispatch.
             for _, item := range items { if item.ID == id { m.Receipt = %q + item.Label; return } }
         },
-    }%s
+    }%s%s
     c.Key("palette")
     commandpalette.Palette(c, &m.Palette, items, options)
 }
-`, entries.String(), paletteCopy(language, "Open"), d.Width, d.Loading, errorText, paletteCopy(language, "Chosen"), search)
+`, entries.String(), paletteCopy(language, "Open"), d.Width, d.Loading, errorText, paletteCopy(language, "Chosen"), search, scopes)
 }

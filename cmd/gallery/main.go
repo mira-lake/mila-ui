@@ -68,9 +68,18 @@ func main() {
 			window.SetTitle(gallery.WindowTitle(language))
 		})
 		s.ConfigureHost(func(fn func()) { window.Update(fn) })
+		s.ConfigureWindowControls(gallery.WindowControls{
+			CanMinimize:    window.IsMinimizable,
+			Minimize:       window.Minimize,
+			CanMaximize:    window.IsMaximizable,
+			ToggleMaximize: window.ToggleMaximize,
+			IsMaximized:    window.IsMaximized,
+		})
+		offMax := window.OnMaximize(func() { window.Update(func() {}) })
+		offUnmax := window.OnUnmaximize(func() { window.Update(func() {}) })
 		configureFilePicker(s, window)
 		closeNavigation := configureNavigation(s, func(fn func()) { window.Update(fn) })
-		window.OnClosed(func() { closeLocale(); closeNavigation(); s.Close() })
+		window.OnClosed(func() { offMax(); offUnmax(); closeLocale(); closeNavigation(); s.Close() })
 		signalPreviewReady()
 	})
 	if err := mygo.App.Run(); err != nil {

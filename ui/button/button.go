@@ -75,6 +75,10 @@ type Style struct {
 	Variant  Variant
 	Size     Size
 	IconOnly bool
+	// Selected marks a persistent destination or active-filter action.
+	// It sets native selected semantics and applies selection styling for
+	// Neutral and Quiet variants while leaving Primary and Danger intact.
+	Selected bool
 	Disabled bool
 	Busy     bool
 	// ReduceMotion also disables press movement when the application requests it.
@@ -133,6 +137,9 @@ func styleActionFace(c *ui.Context, b ui.Element, o Style, unavailable bool) ui.
 	// callers that disable an otherwise available action after styling.
 	b.DimDisabled(!unavailable && !o.Busy).Busy(o.Busy).Shrink(0).
 		Radius(tok.Radius.Control).FontSize(tok.Typography.Body).FontWeight(500)
+	if o.Selected {
+		b.Selected(true)
+	}
 	tok.ConfigureFocusRing(b, false)
 	enabled := !unavailable && !o.Busy
 	applyActionFace(b, tok, o, unavailable, enabled && b.Hovered(), enabled && b.Pressed())
@@ -174,11 +181,22 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 		hover, press = a.DangerSurfaceHover, a.DangerSurfacePressed
 		hoverEdge, pressEdge = edge, edge
 	}
-	if tok.Mode == theme.AppearanceBlack && o.Variant != Primary && o.Variant != Danger {
-		hover, press = tok.Surface.Canvas, tok.Surface.Canvas
-	}
-	if o.IconOnly && o.Variant != Primary {
-		bg, edge = ui.Transparent, ui.Transparent
+	selectedFace := o.Selected && !unavailable && o.Variant != Primary && o.Variant != Danger
+	if selectedFace {
+		bg, ink = tok.Selection.Surface, tok.Selection.Text
+		hover, press = tok.Selection.SurfaceHover, tok.Selection.SurfacePressed
+		if o.Variant == Neutral || tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+			edge, hoverEdge, pressEdge = tok.Selection.Border, tok.Selection.Border, tok.Selection.Border
+		} else {
+			edge, hoverEdge, pressEdge = ui.Transparent, ui.Transparent, ui.Transparent
+		}
+	} else {
+		if tok.Mode == theme.AppearanceBlack && o.Variant != Primary && o.Variant != Danger {
+			hover, press = tok.Surface.Canvas, tok.Surface.Canvas
+		}
+		if o.IconOnly && o.Variant != Primary {
+			bg, edge = ui.Transparent, ui.Transparent
+		}
 	}
 	switch {
 	case unavailable:

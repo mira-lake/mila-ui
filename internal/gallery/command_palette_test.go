@@ -83,7 +83,7 @@ func TestCommandPaletteCopiedUsage(t *testing.T) {
 	dir := t.TempDir()
 	replacements := map[string]string{}
 	for _, language := range []string{"en", "zh-Hans"} {
-		for _, d := range []commandPaletteDemo{{}, {Loading: true}, {Failed: true, NoSearch: true, Width: 400}} {
+		for _, d := range []commandPaletteDemo{{}, {Loading: true}, {Failed: true, NoSearch: true, ShowScopes: true, Width: 400}} {
 			number := len(replacements)
 			name := fmt.Sprintf("PaletteConsumer%d", number)
 			source := "package commandpalette_test\n" + strings.Replace(d.source(language), "import (", "import (\n\"testing\"", 1)
@@ -142,6 +142,7 @@ func TestCommandPaletteUsageCacheInvalidation(t *testing.T) {
 		{func() { d.Failed = true }, paletteCopy("en", "Error")},
 		{func() { d.Width = 400 }, "Width: 400"},
 		{func() { d.NoSearch = true }, "options.OnSearch"},
+		{func() { d.ShowScopes = true }, "options.Scopes"},
 	}
 	for _, check := range checks {
 		previous := d.source("en")

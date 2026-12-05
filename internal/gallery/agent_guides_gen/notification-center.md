@@ -8,7 +8,7 @@ Anchored inbox popover triggered by an animated bell button with rolling unread 
 
 ## Use / Do Not Use
 
-- Use `notificationcenter.Center` for persistent user-reviewable inbox history (up to `notificationcenter.MaxItems` = 200 items) with unread counts, grouped records, expandable details, and explicit read/dismiss intents.
+- Use `notificationcenter.Center` for persistent user-reviewable inbox history (up to `notificationcenter.MaxItems` = 200 items), or standalone `notificationcenter.BellButton` for the same animated vector bell and rolling numeric badge without mounting an inbox popover.
 - Use `ui/notification` (`components/notification.md`) for transient window-level toast popups; the two packages are independent.
 - Do not use `ui/notificationcenter` as an unbounded virtualized feed; `State.SetItems` returns an error above `notificationcenter.MaxItems`.
 - Do not mutate `State` items inside row click callbacks without updating host truth first; emit changes via `Options.OnIntent` and push validated snapshots back via `State.SetItems`.
@@ -16,13 +16,13 @@ Anchored inbox popover triggered by an animated bell button with rolling unread 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/notificationcenter`.
-- Primary call: `notificationcenter.Center(c, &state, o)` with `notificationcenter.State`, `notificationcenter.Options`, `notificationcenter.Item`, `notificationcenter.Intent`, `notificationcenter.Labels`, `notificationcenter.Tone`, and constant `notificationcenter.MaxItems`.
+- Primary calls: `notificationcenter.Center(c, &state, o)` (`notificationcenter.State`, `notificationcenter.Options`, `notificationcenter.Item`, `notificationcenter.Intent`, `notificationcenter.Labels`, `notificationcenter.Tone`, `notificationcenter.MaxItems`) and standalone `notificationcenter.BellButton(c, o)` (`notificationcenter.BellButtonOptions`).
 - State methods: `State.SetItems(items)` and `State.UnreadCount()`.
 - Forms: `NotificationCenter-01` (animated bell trigger with rolling badge, `All`/`Unread` segmented filter, grouped expandable rows, floating row action pill, and Clear read footer).
 
 ## State, Identity & Host Ownership
 
-- Key `notificationcenter.Center` with `c.Key(...)` and retain one `notificationcenter.State` per window/instance (zero value is ready; `State.Open` and `State.UnreadOnly` can also be observed/driven by host).
+- Key `notificationcenter.Center` (with one retained `notificationcenter.State`) and standalone `notificationcenter.BellButton` (stateless for caller; keyed motion lives on the element) with `c.Key(...)`. Pass `Label`, `Tooltip`, and `OnClick` via `BellButtonOptions` so they bind directly to the inner trigger button.
 - Supply unique, non-empty `Item.ID` values so disclosure expansion survives snapshot updates and reordering; call `State.SetItems` on the UI thread when host records change.
 - No public `Close()` method exists on `ui/notificationcenter`; closing the panel, disabling, or unmounting tears down transient row transitions automatically.
 - Host owns record persistence, timestamp formatting, unread mutations (`Options.OnIntent`), and navigation (`Options.OnAction`).

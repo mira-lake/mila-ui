@@ -4,11 +4,24 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
-	"github.com/mira-lake/mila-ui/ui/codeblock"
-	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const workbenchShowcasePath = "showcase/workbench"
+
+// WindowControls wires optional native window actions (minimize, maximize)
+// from the host application into fullscreen showcase routes.
+type WindowControls struct {
+	CanMinimize    func() bool
+	Minimize       func()
+	CanMaximize    func() bool
+	ToggleMaximize func()
+	IsMaximized    func() bool
+}
+
+// ConfigureWindowControls attaches host-provided native window controls.
+func (s *State) ConfigureWindowControls(controls WindowControls) {
+	s.windowControls = controls
+}
 
 func (s *State) openWorkbenchShowcase() {
 	if s.Mode != "showcase" {
@@ -38,18 +51,17 @@ func (s *State) renderWorkbenchShowcase(c *ui.Context) {
 	if s.workbench == nil {
 		s.workbench = workbench.New()
 	}
+	var onMinimize, onToggleMax func()
+	if s.windowControls.Minimize != nil && (s.windowControls.CanMinimize == nil || s.windowControls.CanMinimize()) {
+		onMinimize = s.windowControls.Minimize
+	}
+	if s.windowControls.ToggleMaximize != nil && (s.windowControls.CanMaximize == nil || s.windowControls.CanMaximize()) {
+		onToggleMax = s.windowControls.ToggleMaximize
+	}
 	s.workbench.View(c, workbench.Host{
-		OnExit: s.closeWorkbenchShowcase,
-		AppearanceMode: func() uitheme.AppearanceMode {
-			return s.appearanceSelection
-		},
-		OnAppearance: s.selectAppearance,
-		SetLocale:    s.setLocale,
-		OnResetZoom: func() {
-			s.setZoom(1)
-		},
-		CodeStyle: func() codeblock.CodeStyle {
-			return s.effectiveCodeStyle()
-		},
+		OnExit:           s.closeWorkbenchShowcase,
+		OnMinimize:       onMinimize,
+		OnToggleMaximize: onToggleMax,
+		IsMaximized:      s.windowControls.IsMaximized,
 	})
 }

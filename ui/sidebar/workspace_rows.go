@@ -301,6 +301,7 @@ func renderWorkspaceProjectRow(
 			TextColor(textColor).SingleLine().Ellipsis("…")
 
 		if o.OnProjectTail != nil {
+			c.Key("proj-tail-slot")
 			tailBox := ui.Box(c).Size(workspaceTailSlotWidth, workspaceTailSlotWidth).
 				Absolute().Top(1).Bottom(1).Center()
 			if rtl {
@@ -530,6 +531,7 @@ func renderWorkspaceWorktreeRow(
 		)
 
 		if o.OnWorktreeTail != nil {
+			c.Key("wt-tail-slot")
 			tailRow := ui.Row(c).Height(workspaceTailSlotWidth).Shrink(0).
 				Absolute().Top(1).Bottom(1).AlignItems(ui.Center).Gap(theme.SpaceHairline)
 			if rtl {
@@ -732,6 +734,7 @@ func renderWorkspaceSession(
 	hovered := row.Hovered() && interactive
 	row.Children(func() {
 		if sess.ProviderIcon != nil {
+			c.Key("provider-icon")
 			iconColor := tok.Text.Secondary
 			if selected || hovered {
 				iconColor = tok.Text.Primary
@@ -751,6 +754,7 @@ func renderWorkspaceSession(
 		// Show compact icon-only worktree membership badge only in flattened
 		// mode for sessions attached to a standalone (non-primary) worktree.
 		if !o.ShowWorktrees && wt != nil && !wt.Primary && wt.Branch != "" {
+			c.Key("wt-badge")
 			wtBadge := status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: wt.Branch})
 			if jumpMode && wtBadge.Valid() {
 				wtBadge.Opacity(workspaceJumpDimOpacity)
@@ -769,6 +773,7 @@ func renderWorkspaceSession(
 		if sessDisabled {
 			textColor = tok.Disabled.Text
 		}
+		c.Key("title")
 		ui.Text(c, sess.Title).Grow(1).MinWidth(0).
 			FontSize(tok.Typography.Label).FontWeight(fontWeight).
 			TextColor(textColor).SingleLine().Ellipsis("…")
@@ -810,6 +815,7 @@ func renderWorkspaceSession(
 			}
 		}
 		if reserveWorkerSlot {
+			c.Key("worker-slot")
 			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 				if showWorker {
 					wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
@@ -829,6 +835,7 @@ func renderWorkspaceSession(
 		}
 
 		showJumpCap := jumpMode && jumpSlot > 0
+		c.Key("tail-slot")
 		ui.Box(c).Size(workspaceTailSlotWidth, workspaceTailSlotWidth).Shrink(0).Children(func() {
 			c.Key("observation")
 			dotLayer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()

@@ -14,22 +14,27 @@ import (
 )
 
 // Item is an action, object or destination supplied by the host. IDs must be
-// nonempty and unique. Contiguous Group values share a heading. Shortcut is
+// nonempty and unique. Contiguous Group values share a heading. Scope
+// optionally tags the item for bottom category filtering when [Options.Scopes]
+// is configured (empty Scope matches only an empty-ID "All" scope). Shortcut is
 // decorative keycap text; it does not register or execute a keyboard command.
 // Detail is optional secondary text, also searched. Disabled items stay readable
 // but cannot be selected or invoked. IconColor optionally conveys supplied status.
 type Item struct {
-	ID, Label, Group, Detail, Keywords, Meta string
-	Icon                                     *ui.SVG
-	IconColor                                *ui.Color
-	Shortcut                                 []string
-	Disabled                                 bool
+	ID, Label, Group, Scope, Detail, Keywords, Meta string
+	Icon                                            *ui.SVG
+	IconColor                                       *ui.Color
+	Shortcut                                        []string
+	Disabled                                        bool
 }
 
 // Options configures one standard palette. Width defaults to 640 DIP; MaxHeight
 // defaults to 600 DIP, both constrained to the viewport. Loading or Error replaces
 // results and prevents invocation. HostFiltered accepts Items as prepared results;
-// otherwise every query word must occur in the item's label, detail, ID, metadata or keywords.
+// otherwise every query word must occur in the item's label, detail, ID, metadata or keywords
+// and the active [Scope] filters by Item.Scope.
+// Scopes optionally renders a bottom category filter strip in the palette footer.
+// OnScopeChange optionally runs when the user selects a different scope pill.
 // OnChoose receives a stable ID once after explicit activation and dismissal.
 // OnSearch optionally receives the current query on Tab, after dismissal; the host
 // owns that separate search workflow. Nil OnSearch leaves normal native Tab focus.
@@ -39,6 +44,8 @@ type Options struct {
 	Error                                      string
 	Width, MaxHeight                           float32
 	Loading, HostFiltered                      bool
+	Scopes                                     []Scope
+	OnScopeChange                              func(string)
 	OnChoose                                   func(string)
 	OnSearch                                   func(string)
 }
@@ -50,12 +57,12 @@ type Options struct {
 // without invoking. Native DialogBase traps focus and returns it to the opener.
 // Appearance and locale changes preserve the editor and current query.
 func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
-	owner := ui.Box(c).Absolute().Size(0, 0).PassThrough().AccessHidden(true)
+	owner := ui.Box(c).Absolute().Size(1, 1).PassThrough().AccessHidden(true)
 	mount.Bind(c, owner, "palette-owner", s, (*State).dismiss)
 	if s == nil {
 		return ui.Element{}
 	}
-	if !s.Open || c.WindowHidden() || owner.IsDisabled() {
+	if !s.Open || c.WindowHidden() || owner.IsDisabled() || (s.wasOpen && !owner.InView()) {
 		s.dismiss()
 		return ui.Element{}
 	}
@@ -82,6 +89,8 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	if !(height > 0) {
 		height = 600
 	}
+	scopes, activeScope := resolveScopes(o.Scopes, s.Scope)
+	fixedHeight := len(scopes) > 0
 	const edgeMargin float32 = 12
 	topInset := min(float32(120), max(edgeMargin, float32(math.Round(float64(h)*0.14))))
 	panelMaxH := min(height, max(0, h-topInset-edgeMargin))
@@ -92,14 +101,13 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		// resizes only the results below without moving the query input.
 		back.Size(w, h).Column().Justify(ui.Start).AlignItems(ui.Center).
 			Padding(topInset, edgeMargin, edgeMargin, edgeMargin).
-			AttachTo(owner, ui.AnchorCenter, ui.AnchorCenter).AttachEdgeMargin(0).
 			Background(tok.Surface.Scrim)
-		if s.wasOpen && !back.InView() {
-			s.dismiss()
-		}
 		tok.ApplyFloating(panel).Column().MinWidth(0).
 			Width(min(width, max(0, w-2*edgeMargin))).MaxHeight(panelMaxH).
 			Label(title)
+		if fixedHeight {
+			panel.Height(panelMaxH)
+		}
 		if tok.HighContrast || c.Preferences().HighContrast {
 			panel.BorderColor(tok.Border.Base)
 		}
@@ -126,14 +134,20 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				OnSubmit(func() { choose(s.active) })
 			keycap(c, "Esc")
 		})
+		scopeChanged := s.wasOpen && s.scope != activeScope
+		if scopeChanged {
+			s.list = ui.ListState{}
+			s.shown = ""
+		}
+
 		// TextInputBase edits before the results are projected, preserving CJK input.
 		if o.Loading || o.Error != "" {
 			s.filter = filterCache{}
 		} else {
-			results = s.project(items, o.HostFiltered)
+			results = s.project(items, o.HostFiltered, activeScope)
 		}
-		selectedRow := s.reconcile(items, results, !s.wasOpen || s.query != s.Query)
-		s.query, s.wasOpen = s.Query, true
+		selectedRow := s.reconcile(items, results, !s.wasOpen || s.query != s.Query || scopeChanged)
+		s.query, s.scope, s.wasOpen = s.Query, activeScope, true
 		keys := overlay.TrackPreedit(editor)
 		editor.OnTextKey(func(k ui.TextKey) bool {
 			return (k.Key == ui.KeyEnter || k.Key == ui.KeyTab) && keys.Composing(k)
@@ -171,12 +185,18 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			if o.Error != "" {
 				message = o.Error
 			}
-			bodyHeight := min(float32(160), max(0, panelMaxH-94))
-			ui.Scroll(c).Height(bodyHeight).MinHeight(0).Shrink(1).Padding(16).Children(func() {
-				ui.Column(c).FillWidth().MinWidth(0).MinHeight(max(0, bodyHeight-32)).Justify(ui.Center).Children(func() {
+			if fixedHeight {
+				ui.Column(c).FillWidth().Grow(1).MinHeight(0).Padding(16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					ui.Text(c, message).Role(ui.RoleStatus).TextColor(tok.Text.Muted).FontSize(tok.Typography.Body).LineHeight(1.5)
 				})
-			})
+			} else {
+				bodyHeight := min(float32(160), max(0, panelMaxH-94))
+				ui.Scroll(c).Height(bodyHeight).MinHeight(0).Shrink(1).Padding(16).Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).MinHeight(max(0, bodyHeight-32)).Justify(ui.Center).Children(func() {
+						ui.Text(c, message).Role(ui.RoleStatus).TextColor(tok.Text.Muted).FontSize(tok.Typography.Body).LineHeight(1.5)
+					})
+				})
+			}
 		} else {
 			if s.shown != s.active {
 				if selectedRow >= 0 {
@@ -184,8 +204,8 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				}
 				s.shown = s.active
 			}
-			list := ui.List(c, &s.list, len(rows)).Role(ui.RoleListBox).Label(title).MinHeight(0).Shrink(1).
-				MaxHeight(max(0, panelMaxH-94)).Padding(6).ItemKey(func(i int) any {
+			list := ui.List(c, &s.list, len(rows)).Role(ui.RoleListBox).Label(title).
+				MinHeight(0).Padding(6).ItemKey(func(i int) any {
 				if rows[i].heading != "" {
 					return struct {
 						Heading string
@@ -194,6 +214,11 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				}
 				return items[rows[i].index].ID
 			})
+			if fixedHeight {
+				list.Grow(1)
+			} else {
+				list.Shrink(1).MaxHeight(max(0, panelMaxH-94))
+			}
 			editor.Controls(list)
 			selection, typography, radius := tok.Selection, tok.Typography, tok.Radius.Control
 			mutedInk, disabledInk, black := tok.Text.Muted, tok.Disabled.Text, tok.Mode == theme.AppearanceBlack
@@ -286,24 +311,38 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				})
 			})
 		}
-		ui.Row(c).Shrink(0).MinHeight(40).Padding(8, 14).Gap(6).Wrap().AlignItems(ui.Center).
-			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
-			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
-				keycap(c, "↑")
-				keycap(c, "↓")
-				ui.Text(c, i18n.Text(c, "paletteNavigate", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-			})
-			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
-				keycap(c, "↵")
-				ui.Text(c, i18n.Text(c, "paletteSelect", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-			})
-			if o.OnSearch != nil {
-				ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
-					keycap(c, "Tab")
-					ui.Text(c, i18n.Text(c, "paletteSearch", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+		renderFooterHints := func() {
+			ui.Row(c).Shrink(0).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
+					keycap(c, "↑")
+					keycap(c, "↓")
+					ui.Text(c, i18n.Text(c, "paletteNavigate", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 				})
-			}
-		})
+				ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
+					keycap(c, "↵")
+					ui.Text(c, i18n.Text(c, "paletteSelect", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+				})
+				if o.OnSearch != nil {
+					ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+						keycap(c, "Tab")
+						ui.Text(c, i18n.Text(c, "paletteSearch", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+					})
+				}
+			})
+		}
+		if len(scopes) > 0 {
+			ui.Row(c).Shrink(0).MinHeight(44).Padding(8, 12).Gap(8).Wrap().
+				AlignItems(ui.Center).Justify(ui.SpaceBetween).
+				BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
+				renderScopeBar(c, s, scopes, activeScope, tok, o.OnScopeChange)
+				renderFooterHints()
+			})
+		} else {
+			ui.Row(c).Shrink(0).MinHeight(40).Padding(8, 14).Gap(6).Wrap().AlignItems(ui.Center).
+				BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
+				renderFooterHints()
+			})
+		}
 	})
 }
 

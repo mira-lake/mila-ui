@@ -1,0 +1,181 @@
+package sidebar
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/status"
+)
+
+// DefaultSessionDeleteHoldDuration is the continuous hold duration required to
+// confirm destructive session deletion when HoldDuration is left zero.
+const DefaultSessionDeleteHoldDuration = overlay.HoldConfirmDuration
+
+// SessionMenuActionID identifies a canonical action emitted by
+// [SessionActionMenu].
+type SessionMenuActionID string
+
+const (
+	// SessionActionOpen opens or focuses the session view.
+	SessionActionOpen SessionMenuActionID = "open"
+	// SessionActionFork creates a branched continuation session.
+	SessionActionFork SessionMenuActionID = "fork"
+	// SessionActionHibernate suspends an active session or resumes a hibernated one.
+	SessionActionHibernate SessionMenuActionID = "hibernate"
+	// SessionActionMarkRead clears the session's unread indicator.
+	SessionActionMarkRead SessionMenuActionID = "mark-read"
+	// SessionActionArchive moves the session out of the active sidebar list.
+	SessionActionArchive SessionMenuActionID = "archive"
+	// SessionActionDelete permanently removes the session after hold confirmation.
+	SessionActionDelete SessionMenuActionID = "delete"
+)
+
+// SessionMenuOptions describes host-supplied session identity, status, and
+// action callbacks for [SessionActionMenu]. Zero values produce a standard
+// three-section session context menu.
+type SessionMenuOptions struct {
+	// ObjectID identifies this session across rebuilds and is passed unchanged
+	// to OnAction.
+	ObjectID string
+	// Title is the session heading rendered in the menu header.
+	Title string
+	// Detail optionally overrides the localized status subtitle in the header.
+	// When empty, it derives from Tone via [status.SessionStatusText].
+	Detail string
+	// HeaderIcon optionally displays the session provider glyph in the header.
+	HeaderIcon *ui.SVG
+	// Tone reports the session's current lifecycle state. Hibernated sessions
+	// switch the hibernate action label and icon to resume.
+	Tone status.SessionTone
+	// Unread reports whether the session currently has unread activity.
+	Unread bool
+	// TriggerLabel optionally overrides the accessible menu trigger label.
+	TriggerLabel string
+	// Outcome optionally displays a host-reported status message in the menu.
+	Outcome string
+	// ContextOnly omits the inline trigger button when contextTarget is valid.
+	ContextOnly bool
+	// MaxHeight optionally caps the menu popup height in DIPs.
+	MaxHeight float32
+	// HoldDuration overrides [DefaultSessionDeleteHoldDuration] (600ms) for
+	// SessionActionDelete.
+	HoldDuration time.Duration
+	// ExtraActions optionally appends additional caller actions into their
+	// declared menu sections.
+	ExtraActions []menu.ActionItem
+	// OnAction handles canonical session menu actions with the original ObjectID.
+	OnAction func(objectID string, action SessionMenuActionID)
+}
+
+// SessionMenuItems builds the canonical localized action list for a persistent
+// session context menu so callers can pass options directly to
+// [SessionActionMenu] or inspect and extend the structured items.
+func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
+	invoke := func(action SessionMenuActionID) func(string) {
+		if o.OnAction == nil {
+			return nil
+		}
+		return func(id string) { o.OnAction(id, action) }
+	}
+	holdDur := o.HoldDuration
+	if holdDur <= 0 {
+		holdDur = DefaultSessionDeleteHoldDuration
+	}
+
+	hibLabel := i18n.Text(c, "sessionMenuHibernate", nil)
+	hibIcon := icons.Moon()
+	if o.Tone == status.SessionHibernated {
+		hibLabel = i18n.Text(c, "sessionMenuResume", nil)
+		hibIcon = icons.Play()
+	}
+
+	items := make([]menu.ActionItem, 0, 6+len(o.ExtraActions))
+	items = append(items,
+		menu.ActionItem{
+			ID:          string(SessionActionOpen),
+			Label:       i18n.Text(c, "sessionMenuOpen", nil),
+			Section:     0,
+			LeadingIcon: icons.AppWindow(),
+			Invoke:      invoke(SessionActionOpen),
+		},
+		menu.ActionItem{
+			ID:          string(SessionActionFork),
+			Label:       i18n.Text(c, "sessionMenuFork", nil),
+			Command:     "/fork",
+			Section:     0,
+			LeadingIcon: icons.GitFork(),
+			Invoke:      invoke(SessionActionFork),
+		},
+		menu.ActionItem{
+			ID:          string(SessionActionHibernate),
+			Label:       hibLabel,
+			Section:     1,
+			LeadingIcon: hibIcon,
+			Invoke:      invoke(SessionActionHibernate),
+		},
+		menu.ActionItem{
+			ID:          string(SessionActionMarkRead),
+			Label:       i18n.Text(c, "sessionMenuMarkRead", nil),
+			Section:     1,
+			LeadingIcon: icons.Check(),
+			Disabled:    !status.SessionHasUnread(o.Tone, o.Unread),
+			Invoke:      invoke(SessionActionMarkRead),
+		},
+		menu.ActionItem{
+			ID:          string(SessionActionArchive),
+			Label:       i18n.Text(c, "sessionMenuArchive", nil),
+			Command:     "/archive",
+			Section:     2,
+			LeadingIcon: icons.Archive(),
+			Invoke:      invoke(SessionActionArchive),
+		},
+		menu.ActionItem{
+			ID:           string(SessionActionDelete),
+			Label:        i18n.Text(c, "sessionMenuHoldDelete", nil),
+			Command:      "/delete",
+			Section:      2,
+			Danger:       true,
+			HoldDuration: holdDur,
+			LeadingIcon:  icons.Trash2(),
+			Invoke:       invoke(SessionActionDelete),
+		},
+	)
+	if len(o.ExtraActions) > 0 {
+		items = append(items, o.ExtraActions...)
+	}
+	return items
+}
+
+// SessionActionMenu attaches a canonical three-section contextual menu to a
+// persistent session row using [menu.ActionMenu]. Callers retain one
+// *menu.ActionMenuState per session ID and set a stable c.Key before calling.
+func SessionActionMenu(c *ui.Context, state *menu.ActionMenuState, o SessionMenuOptions, contextTarget ui.Element) ui.Element {
+	detail := strings.TrimSpace(o.Detail)
+	if detail == "" {
+		detail = status.SessionStatusText(c, o.Tone)
+	}
+	triggerLabel := strings.TrimSpace(o.TriggerLabel)
+	if triggerLabel == "" {
+		if strings.TrimSpace(o.Title) != "" {
+			triggerLabel = i18n.Text(c, "sessionMenuTrigger", map[string]any{"title": o.Title})
+		} else {
+			triggerLabel = i18n.Text(c, "sessionMenuTriggerFallback", nil)
+		}
+	}
+	return menu.ActionMenu(c, state, menu.ActionMenuOptions{
+		ObjectID:     o.ObjectID,
+		Title:        o.Title,
+		Detail:       detail,
+		HeaderIcon:   o.HeaderIcon,
+		TriggerLabel: triggerLabel,
+		Outcome:      o.Outcome,
+		ContextOnly:  o.ContextOnly,
+		MaxHeight:    o.MaxHeight,
+		Actions:      SessionMenuItems(c, o),
+	}, contextTarget)
+}

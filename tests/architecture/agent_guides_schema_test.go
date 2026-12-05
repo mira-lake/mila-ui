@@ -40,15 +40,16 @@ var extendedAgentGuides = map[string]bool{
 // package shared across multiple guides (or consumed across packages) to its
 // canonical owning guide slug(s), independent of guide prose.
 var splitPackageCloseOwners = map[string][]string{
-	"ui/button.UndoButtonState":     {"button"},
-	"ui/card.ToolGroupState":        {"tool-call"},
-	"ui/composer.ExecutionState":    {"composer", "model-selector"},
-	"ui/composer.GoalState":         {"composer"},
-	"ui/composer.State":             {"composer"},
-	"ui/hovercard.Scope":            {"hover-card", "project-navigation"},
-	"ui/meter.ContextCapacityState": {"context-meter"},
-	"ui/shortcut.RecorderState":     {"shortcut", "keybindings-settings"},
-	"ui/status.PreferenceField":     {"toggle"},
+	"ui/button.UndoButtonState":        {"button"},
+	"ui/card.ToolGroupState":           {"tool-call"},
+	"ui/composer.ExecutionState":       {"composer", "model-selector"},
+	"ui/composer.GoalState":            {"composer"},
+	"ui/composer.State":                {"composer"},
+	"ui/hovercard.Scope":               {"hover-card", "project-navigation"},
+	"ui/meter.ContextCapacityState":    {"context-meter"},
+	"ui/shortcut.RecorderState":        {"shortcut", "keybindings-settings"},
+	"ui/sidebar.ArchivedSessionsState": {"project-navigation"},
+	"ui/status.PreferenceField":        {"toggle"},
 }
 
 var (

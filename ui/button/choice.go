@@ -17,6 +17,7 @@ func toggleFace(c *ui.Context, value *bool, style Style, progress bool) ui.Eleme
 // ToggleButton is a persistent on/off button, using native toggle semantics.
 // The caller owns on. Observe Changed/OnChange; do not invert it again in OnClick.
 func ToggleButton(c *ui.Context, on *bool, label string, o Options) ui.Element {
+	o.Style.Selected = false
 	b := toggleFace(c, on, o.Style, o.Progress)
 	unavailable := o.Style.Disabled || b.IsDisabled()
 	styleContentButton(c, b, o).Label(label)
@@ -72,6 +73,7 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 	}
 	style.Variant = current.Variant
 	style.IconOnly = false
+	style.Selected = false
 	o := Options{Style: style, Icon: current.Icon, Progress: first.Icon != nil || alternate.Icon != nil}
 	b := styleContentButton(c, toggleFace(c, second, style, o.Progress), o).
 		Label(i18n.Text(c, "modeSwitch", map[string]any{"current": current.Label, "next": next.Label})).
