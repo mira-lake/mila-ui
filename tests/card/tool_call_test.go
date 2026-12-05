@@ -25,17 +25,23 @@ func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
 		image := tt.Image()
 		before := bytes.Clone(image.Pix)
 		beforeBuilds := builds
-		tt.Advance(900 * time.Millisecond)
-		image = tt.Image()
 		edgeChanged := false
-		for y := 11; y < 15; y++ {
-			i := image.PixOffset(24, y)
-			j := image.PixOffset(390, y)
-			edgeChanged = edgeChanged || !bytes.Equal(before[i:j], image.Pix[i:j])
+		interiorChanged := false
+		// Sample across one full 3600ms outline orbit so wall-clock start phase
+		// never leaves both samples on the opposite edge of the card.
+		for step := 0; step < 4; step++ {
+			tt.Advance(900 * time.Millisecond)
+			image = tt.Image()
+			for y := 11; y < 15; y++ {
+				i := image.PixOffset(24, y)
+				j := image.PixOffset(390, y)
+				edgeChanged = edgeChanged || !bytes.Equal(before[i:j], image.Pix[i:j])
+			}
+			i := image.PixOffset(200, 26)
+			interiorChanged = interiorChanged || !bytes.Equal(before[i:i+4], image.Pix[i:i+4])
 		}
-		i := image.PixOffset(200, 26)
-		if edgeChanged == reduced || !bytes.Equal(before[i:i+4], image.Pix[i:i+4]) || builds != beforeBuilds {
-			t.Fatalf("reduced=%v edge changed=%v view builds=%d, expected %d", reduced, edgeChanged, builds, beforeBuilds)
+		if edgeChanged == reduced || interiorChanged || builds != beforeBuilds {
+			t.Fatalf("reduced=%v edge changed=%v interior changed=%v view builds=%d, expected %d", reduced, edgeChanged, interiorChanged, builds, beforeBuilds)
 		}
 		busy = false
 		tt.Frame()
