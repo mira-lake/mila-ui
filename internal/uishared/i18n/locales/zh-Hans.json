@@ -2587,5 +2587,149 @@
         "type": "int"
       }
     }
-  }
+  },
+  "threadPanelBack": "返回",
+  "threadPanelOpenPanel": "打开子面板",
+  "threadPanelOpenInWorkspace": "在主标签打开",
+  "threadPanelCopyPath": "复制路径",
+  "threadPanelCopySHA": "复制提交 SHA",
+  "threadPanelMoreItems": "展开剩余 {count} 项",
+  "@threadPanelMoreItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelLessItems": "收起",
+  "threadPanelGitTitle": "Git",
+  "threadPanelGitBranch": "分支",
+  "threadPanelGitBase": "比较基准",
+  "threadPanelGitSync": "同步状态",
+  "threadPanelGitClean": "Worktree 干净",
+  "threadPanelGitEven": "与 {base} 齐平",
+  "@threadPanelGitEven": {
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "threadPanelGitAheadBehind": "领先 {ahead}、落后 {behind}（相对 {base}）",
+  "@threadPanelGitAheadBehind": {
+    "placeholders": {
+      "ahead": {
+        "type": "int"
+      },
+      "behind": {
+        "type": "int"
+      },
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "threadPanelGitCommitPlaceholder": "输入提交说明…",
+  "threadPanelGitCommitLabel": "提交说明",
+  "threadPanelGitCommits": "提交记录",
+  "threadPanelGitNoCommits": "相对基准暂无新提交",
+  "threadPanelGitMoreActions": "更多 Git 操作",
+  "threadPanelGitOpenChanges": "变更文件（{count}）",
+  "@threadPanelGitOpenChanges": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelGitCommitDetail": "提交详情",
+  "threadPanelGitSelectCommit": "选择一条提交查看详情与改动文件",
+  "threadPanelGitAuthor": "作者",
+  "threadPanelGitDate": "时间",
+  "threadPanelGitSHA": "SHA",
+  "threadPanelGitFiles": "涉及文件",
+  "threadPanelChangesTitle": "变更",
+  "threadPanelChangesScope": "变更范围",
+  "threadPanelChangesScopeUncommitted": "未提交改动",
+  "threadPanelChangesScopeBranch": "分支相对基准",
+  "threadPanelChangesScopeTurn": "本轮改动",
+  "threadPanelChangesScopeCommit": "选中提交",
+  "threadPanelChangesFilter": "筛选文件路径…",
+  "threadPanelChangesReviewedCount": "已审阅 {reviewed}/{total}",
+  "@threadPanelChangesReviewedCount": {
+    "placeholders": {
+      "reviewed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesStaged": "已暂存",
+  "threadPanelChangesUnstaged": "未暂存",
+  "threadPanelChangesStage": "暂存文件",
+  "threadPanelChangesUnstage": "取消暂存",
+  "threadPanelChangesRevert": "还原文件",
+  "threadPanelChangesStageHunk": "暂存此块",
+  "threadPanelChangesRevertHunk": "还原此块",
+  "threadPanelChangesViewed": "已审阅",
+  "threadPanelChangesTreeMode": "树形视图",
+  "threadPanelChangesListMode": "列表视图",
+  "threadPanelChangesHideTests": "隐藏测试文件",
+  "threadPanelChangesIgnoreWhitespace": "忽略空白差异",
+  "threadPanelChangesToggleTree": "折叠或展开文件列表",
+  "threadPanelChangesNotes": "审阅批注（{count}）",
+  "@threadPanelChangesNotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesCopyNotes": "复制全部批注",
+  "threadPanelChangesSendNotes": "发回对话",
+  "threadPanelChangesCommentsNav": "批注 {current}/{total}",
+  "@threadPanelChangesCommentsNav": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesEmpty": "当前范围内暂无文件变更",
+  "threadPanelChangesSelectFile": "选择一个变更文件查看 Diff",
+  "threadPanelArtifactsTitle": "产物",
+  "threadPanelArtifactsSearch": "筛选产物…",
+  "threadPanelArtifactsFilterAll": "全部",
+  "threadPanelArtifactsFilterDocs": "文档",
+  "threadPanelArtifactsFilterImages": "图片",
+  "threadPanelArtifactsFilterData": "数据",
+  "threadPanelArtifactsFilterPages": "页面",
+  "threadPanelArtifactsVersion": "版本",
+  "threadPanelArtifactsOlderBanner": "正在查看 v{current} / 共 {total} 版",
+  "@threadPanelArtifactsOlderBanner": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelArtifactsLatest": "最新",
+  "threadPanelArtifactsSource": "来源",
+  "threadPanelArtifactsCurrentSession": "当前会话",
+  "threadPanelArtifactsUpdated": "更新于",
+  "threadPanelArtifactsSize": "大小",
+  "threadPanelArtifactsPath": "路径",
+  "threadPanelArtifactsJumpToTurn": "定位到对话",
+  "threadPanelArtifactsSiblings": "同轮产出",
+  "threadPanelArtifactsEmpty": "暂无产物",
+  "threadPanelArtifactsSelectItem": "选择一项产物进行预览",
+  "threadPanelArtifactsUnsupported": "此类型暂不支持直接预览"
 }

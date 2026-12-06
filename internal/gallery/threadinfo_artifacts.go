@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -164,9 +165,25 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 				}
 			}})
 		}
+		artLimit := 0
+		if d.FitViewport && !m.Search && d.autoArtifactsLimit > 0 && d.autoArtifactsLimit < len(items) && !d.Expanded["artifacts"] {
+			artLimit = d.autoArtifactsLimit
+		}
 		ui.Column(c.Key("artifact-list")).MinWidth(0).Margin(0, -6).Children(func() {
-			list.List(c, &m.List, items, list.Options{Label: t("Artifacts"), TrailingWidth: 36, SelectedID: m.Selected, EmptyMessage: t("NoArtifacts"),
-				OnSelect: func(id string) { m.Selected = id }, OnActivate: m.open,
+			list.List(c, &m.List, items, list.Options{
+				Label: t("Artifacts"), TrailingWidth: 36, SelectedID: m.Selected, EmptyMessage: t("NoArtifacts"),
+				Limit:      artLimit,
+				Expanded:   d.Expanded["artifacts"],
+				MoreLabel:  fmt.Sprintf(t("MoreItems"), max(0, len(items)-artLimit)),
+				LessLabel:  t("LessItems"),
+				OnSelect:   func(id string) { m.Selected = id },
+				OnActivate: m.open,
+				OnExpandedChange: func(value bool) {
+					d.Expanded["artifacts"] = value
+					if value {
+						d.userToggled["artifacts"] = true
+					}
+				},
 			})
 		})
 	})

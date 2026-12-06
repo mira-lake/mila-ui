@@ -644,3 +644,67 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		wb.View(c, workbench.Host{
+			Chrome: workbench.ChromeWindows,
+			RenderThreadInfo: func(c *ui.Context) {
+				ui.Text(c, "THREAD_INFO_LIVE")
+			},
+		})
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Default C1 panel shows ThreadInfo-01 with active text+icon button and inactive icon-only Files button.
+	if !tt.HasText("THREAD_INFO_LIVE") {
+		t.Fatal("default C1 panel did not render ThreadInfo")
+	}
+	infoBtn, okI := tt.AccessByRole(ui.RoleButton, "会话信息")
+	filesBtn, okF := tt.AccessByRole(ui.RoleButton, "文件")
+	if !okI || !okF || !infoBtn.Checked || filesBtn.Checked {
+		t.Fatalf("initial C1 button states wrong: info=%+v files=%+v", infoBtn, filesBtn)
+	}
+	if infoBtn.Bounds.W <= filesBtn.Bounds.W {
+		t.Fatalf("active button should be wider (icon+text) than inactive icon-only button: info=%.0f files=%.0f", infoBtn.Bounds.W, filesBtn.Bounds.W)
+	}
+
+	// Switch to Files empty shell, then drag Tool divider past 650 DIP (unlocked from old 560 cap) -> enters two-column shell.
+	if err := tt.Click("文件"); err != nil {
+		t.Fatalf("click 文件: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("文件（空壳）") {
+		t.Fatal("narrow Files shell did not render")
+	}
+	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	if !ok {
+		t.Fatal("missing Tool divider")
+	}
+	rx, ry := toolDiv.Bounds.X+toolDiv.Bounds.W/2, toolDiv.Bounds.Y+toolDiv.Bounds.H/2
+	tt.Press(rx, ry)
+	tt.Move(rx-360, ry)
+	tt.Release(rx-360, ry)
+	tt.Frame()
+	if !tt.HasText("文件正文区（空壳）") || !tt.HasText("目录树（空壳）") {
+		t.Fatal("dragging C1 wide did not unlock past old cap and show two-column file shell")
+	}
+
+	// Collapse and reopen C1 cleanly via B1 recovery button.
+	if err := tt.Click("收起右侧面板"); err != nil {
+		t.Fatalf("collapse C1: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("展开右侧面板"); err != nil {
+		t.Fatalf("reopen C1: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("文件正文区（空壳）") {
+		t.Fatal("reopening C1 lost Files panel")
+	}
+}

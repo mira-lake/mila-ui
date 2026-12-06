@@ -1,0 +1,8 @@
+// Package threadpanel provides reusable desktop session inspector panels
+// composed from Mila UI controls: session Overview, Git status and commit
+// history (GitPanel), revision-bound Changes review (ChangesPanel), and
+// multi-version deliverable browser (ArtifactsPanel).
+//
+// Every panel is caller-owned and performs no Git, filesystem, or network I/O;
+// hosts supply snapshots and handle all intents via explicit callbacks.
+package threadpanel

@@ -408,3 +408,73 @@ func TestThreadInfoDropdownBaselineAndRightEdgeAlignment(t *testing.T) {
 		}
 	}
 }
+
+func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
+	// 1. Standard 900-DIP window (830-DIP body): Commits, Files changed, and Artifacts
+	// fold in sync so every section fits cleanly within one screen with zero scroll.
+	d := threadInfoModel{}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Column(c).Fill().Children(func() { renderThreadInfoPane(c, &d) })
+	}, 340, 830, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	if *d.Open["commits"] || *d.Open["files"] || *d.Open["artifacts"] {
+		t.Fatalf("at 830-DIP pane height expected all 3 secondary sections folded in sync: commits=%v files=%v artifacts=%v",
+			*d.Open["commits"], *d.Open["files"], *d.Open["artifacts"])
+	}
+	if d.Scroll.MaxY > 1 {
+		t.Fatalf("at 830-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY)
+	}
+
+	// 2. Medium 1080-DIP viewport (1010-DIP body): all 3 secondary sections open in sync
+	// with equal balanced item quotas and zero vertical overflow.
+	tt.SetSize(340, 1010)
+	tt.Frame()
+	tt.Frame()
+	if !*d.Open["commits"] || !*d.Open["files"] || !*d.Open["artifacts"] {
+		t.Fatalf("at 1010-DIP pane height expected all 3 secondary sections open in sync: commits=%v files=%v artifacts=%v",
+			*d.Open["commits"], *d.Open["files"], *d.Open["artifacts"])
+	}
+	if d.autoCommitsLimit < 2 || d.autoCommitsLimit != d.autoFilesLimit || d.autoFilesLimit != d.autoArtifactsLimit {
+		t.Fatalf("at 1010-DIP pane height expected equal synchronized quotas >=2: commits=%d files=%d artifacts=%d",
+			d.autoCommitsLimit, d.autoFilesLimit, d.autoArtifactsLimit)
+	}
+	if d.Scroll.MaxY > 1 {
+		t.Fatalf("at 1010-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY)
+	}
+
+	// 3. Tall 1360-DIP viewport: all 3 secondary sections open completely with zero overflow.
+	tt.SetSize(340, 1360)
+	tt.Frame()
+	tt.Frame()
+	if !*d.Open["commits"] || d.autoCommitsLimit != 0 || !*d.Open["files"] || d.autoFilesLimit != 0 || !*d.Open["artifacts"] || d.autoArtifactsLimit != 0 {
+		t.Fatalf("at 1360-DIP pane height expected full open: commits=(%v,%d) files=(%v,%d) artifacts=(%v,%d)",
+			*d.Open["commits"], d.autoCommitsLimit, *d.Open["files"], d.autoFilesLimit, *d.Open["artifacts"], d.autoArtifactsLimit)
+	}
+	if d.Scroll.MaxY > 1 {
+		t.Fatalf("at 1360-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY)
+	}
+
+	// 4. Back to 830-DIP, user clicks Files changed header -> expands ALL 7 files and stays user-owned.
+	tt.SetSize(340, 830)
+	tt.Frame()
+	tt.Frame()
+	if *d.Open["files"] {
+		t.Fatal("shrinking back before user toggle should fold secondary sections in sync again")
+	}
+	if err := tt.Click(threadInfoText("zh-Hans", "FilesChanged")); err != nil {
+		t.Fatalf("click FilesChanged header: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !*d.Open["files"] || !d.FilesExpanded["files"] || !d.userToggled["files"] {
+		t.Fatalf("clicking FilesChanged did not hand full expansion to user: open=%v exp=%v user=%v",
+			*d.Open["files"], d.FilesExpanded["files"], d.userToggled["files"])
+	}
+	if !tt.HasText("review.md") {
+		t.Fatal("user-expanded FilesChanged did not show all files (missing docs/review.md)")
+	}
+}

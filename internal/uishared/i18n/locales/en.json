@@ -2445,5 +2445,149 @@
         "type": "int"
       }
     }
-  }
+  },
+  "threadPanelBack": "Back",
+  "threadPanelOpenPanel": "Open panel",
+  "threadPanelOpenInWorkspace": "Open in main tab",
+  "threadPanelCopyPath": "Copy path",
+  "threadPanelCopySHA": "Copy commit SHA",
+  "threadPanelMoreItems": "Show {count} more",
+  "@threadPanelMoreItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelLessItems": "Show less",
+  "threadPanelGitTitle": "Git",
+  "threadPanelGitBranch": "Branch",
+  "threadPanelGitBase": "Compare base",
+  "threadPanelGitSync": "Sync",
+  "threadPanelGitClean": "Working tree clean",
+  "threadPanelGitEven": "Even with {base}",
+  "@threadPanelGitEven": {
+    "placeholders": {
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "threadPanelGitAheadBehind": "{ahead} ahead, {behind} behind {base}",
+  "@threadPanelGitAheadBehind": {
+    "placeholders": {
+      "ahead": {
+        "type": "int"
+      },
+      "behind": {
+        "type": "int"
+      },
+      "base": {
+        "type": "String"
+      }
+    }
+  },
+  "threadPanelGitCommitPlaceholder": "Commit message…",
+  "threadPanelGitCommitLabel": "Commit message",
+  "threadPanelGitCommits": "Commits",
+  "threadPanelGitNoCommits": "No commits ahead of base",
+  "threadPanelGitMoreActions": "More Git actions",
+  "threadPanelGitOpenChanges": "Changed files ({count})",
+  "@threadPanelGitOpenChanges": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelGitCommitDetail": "Commit details",
+  "threadPanelGitSelectCommit": "Select a commit to inspect its files",
+  "threadPanelGitAuthor": "Author",
+  "threadPanelGitDate": "Date",
+  "threadPanelGitSHA": "SHA",
+  "threadPanelGitFiles": "Files changed",
+  "threadPanelChangesTitle": "Changes",
+  "threadPanelChangesScope": "Diff scope",
+  "threadPanelChangesScopeUncommitted": "Uncommitted",
+  "threadPanelChangesScopeBranch": "Branch vs base",
+  "threadPanelChangesScopeTurn": "Current turn",
+  "threadPanelChangesScopeCommit": "Selected commit",
+  "threadPanelChangesFilter": "Filter files…",
+  "threadPanelChangesReviewedCount": "Reviewed {reviewed}/{total}",
+  "@threadPanelChangesReviewedCount": {
+    "placeholders": {
+      "reviewed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesStaged": "Staged",
+  "threadPanelChangesUnstaged": "Changes",
+  "threadPanelChangesStage": "Stage file",
+  "threadPanelChangesUnstage": "Unstage file",
+  "threadPanelChangesRevert": "Revert file",
+  "threadPanelChangesStageHunk": "Stage hunk",
+  "threadPanelChangesRevertHunk": "Revert hunk",
+  "threadPanelChangesViewed": "Viewed",
+  "threadPanelChangesTreeMode": "Tree view",
+  "threadPanelChangesListMode": "List view",
+  "threadPanelChangesHideTests": "Hide tests",
+  "threadPanelChangesIgnoreWhitespace": "Ignore whitespace",
+  "threadPanelChangesToggleTree": "Toggle file list",
+  "threadPanelChangesNotes": "Review notes ({count})",
+  "@threadPanelChangesNotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesCopyNotes": "Copy all notes",
+  "threadPanelChangesSendNotes": "Send to chat",
+  "threadPanelChangesCommentsNav": "Comments {current}/{total}",
+  "@threadPanelChangesCommentsNav": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesEmpty": "No file changes in this scope",
+  "threadPanelChangesSelectFile": "Select a changed file to review its diff",
+  "threadPanelArtifactsTitle": "Artifacts",
+  "threadPanelArtifactsSearch": "Filter artifacts…",
+  "threadPanelArtifactsFilterAll": "All",
+  "threadPanelArtifactsFilterDocs": "Docs",
+  "threadPanelArtifactsFilterImages": "Images",
+  "threadPanelArtifactsFilterData": "Data",
+  "threadPanelArtifactsFilterPages": "Pages",
+  "threadPanelArtifactsVersion": "Version",
+  "threadPanelArtifactsOlderBanner": "Viewing v{current} of {total}",
+  "@threadPanelArtifactsOlderBanner": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelArtifactsLatest": "Latest",
+  "threadPanelArtifactsSource": "Source",
+  "threadPanelArtifactsCurrentSession": "Current session",
+  "threadPanelArtifactsUpdated": "Updated",
+  "threadPanelArtifactsSize": "Size",
+  "threadPanelArtifactsPath": "Path",
+  "threadPanelArtifactsJumpToTurn": "Show in conversation",
+  "threadPanelArtifactsSiblings": "Same turn",
+  "threadPanelArtifactsEmpty": "No artifacts yet",
+  "threadPanelArtifactsSelectItem": "Select an artifact to preview",
+  "threadPanelArtifactsUnsupported": "Preview unavailable for this file type"
 }

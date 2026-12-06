@@ -63,5 +63,8 @@ func (s *State) renderWorkbenchShowcase(c *ui.Context) {
 		OnMinimize:       onMinimize,
 		OnToggleMaximize: onToggleMax,
 		IsMaximized:      s.windowControls.IsMaximized,
+		RenderThreadInfo: func(c *ui.Context) {
+			renderThreadInfoPane(c, &s.WorkbenchThreadInfo)
+		},
 	})
 }

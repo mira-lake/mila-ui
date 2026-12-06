@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -68,12 +69,18 @@ func newThreadInfoFileTree(id string, files []threadInfoFile) *threadInfoFileTre
 }
 
 func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files []threadInfoFile) {
+	shown := files
+	hiddenCount := 0
+	if d.FitViewport && id == "files" && d.autoFilesLimit > 0 && d.autoFilesLimit < len(files) && !d.FilesExpanded[id] {
+		shown = files[:d.autoFilesLimit]
+		hiddenCount = len(files) - d.autoFilesLimit
+	}
 	tree := d.FileTrees[id]
 	if tree == nil {
-		tree = newThreadInfoFileTree(id, files)
+		tree = newThreadInfoFileTree(id, shown)
 		d.FileTrees[id] = tree
-	} else if !slices.Equal(tree.snapshot, files) {
-		next := newThreadInfoFileTree(id, files)
+	} else if !slices.Equal(tree.snapshot, shown) {
+		next := newThreadInfoFileTree(id, shown)
 		tree.state.Replace(next.state.Nodes)
 		tree.files, tree.counts, tree.snapshot = next.files, next.counts, next.snapshot
 	}
@@ -98,6 +105,20 @@ func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files [
 			}
 		},
 	}).BorderWidth(0).Radius(0)
+	if hiddenCount > 0 {
+		moreLabel := fmt.Sprintf(threadInfoText(c.Locale(), "MoreItems"), hiddenCount)
+		c.Key("files-more-" + id)
+		uibutton.Button(c, moreLabel, uibutton.Options{
+			Icon: icons.ChevronDown(),
+			Style: uibutton.Style{
+				Variant: uibutton.Quiet,
+				Size:    uibutton.Compact,
+			},
+		}).FillWidth().Justify(ui.Start).TextColor(c.Theme().TextMuted).OnClick(func() {
+			d.FilesExpanded[id] = true
+			d.userToggled[id] = true
+		})
+	}
 	// Replace can clear a removed cursor without an input-driven OnSelection.
 	d.Selected[id] = tree.state.Selected
 }
