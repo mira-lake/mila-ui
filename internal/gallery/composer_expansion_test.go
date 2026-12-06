@@ -347,6 +347,11 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			s, tt := openComposerConversation(t, 1280, 900, mode)
 			d := &s.Composers.ConversationForm
+			if d.preferences.UsageBorderMode != "monochrome" {
+				t.Fatalf("Composer-07 default UsageBorderMode = %q, want monochrome", d.preferences.UsageBorderMode)
+			}
+			// Preserve full regression coverage for standard non-usage card borders.
+			d.preferences.UsageBorderMode = "off"
 			state := &d.toolbar.Composer
 			d.tray.WorkingExecKey = "completed"
 			tt.Frame()

@@ -365,6 +365,7 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 	if compact {
 		maxLines = 2
 	}
+	rem, remKnown := composerDemoModelUsageRemaining(toolbar.Model)
 	return composer.Options{
 		SendModeVisibility: composer.SendModeHidden,
 		Status:             status,
@@ -374,8 +375,10 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 		DraftBox:           d.preferences.draftBoxOptions(),
 		MinLines:           2, MaxLines: maxLines, DisableExpand: compact,
 		ReduceMotion: compact, Voice: d.voice.options(c), Completion: completion,
-		Dock:    d.preferences.dockOptions(),
-		TagTint: d.preferences.tagTint(),
+		Dock:        d.preferences.dockOptions(),
+		TagTint:     d.preferences.tagTint(),
+		UsageBorder: d.preferences.usageBorderOptions(rem, remKnown),
+		PlanTint:    d.preferences.planTintOption(),
 		Attachments: composer.AttachmentOptions{
 			Enabled:                  true,
 			Files:                    d.toolbar.Files,
@@ -783,6 +786,8 @@ composer.Composer(c, &m.Draft, composer.Options{
     SubmitShortcut:     m.inputPreferences.SubmitShortcut,
     CollapseOnSubmit:   m.inputPreferences.CollapseOnSubmit,
     EscapeStop:         m.inputPreferences.EscapeStop,
+    UsageBorder:        composer.UsageBorderOptions{Enabled: true, Remaining: m.activeModelRemaining()},
+    PlanTint:           m.inputPreferences.PlanTint,
     Completion:         m.completionOptions(),
     Attachments: composer.AttachmentOptions{
         Enabled:                  true,

@@ -128,9 +128,23 @@ starts background work or timers.
   submission shortcuts, `Shift+Tab`, draft-slot shortcuts, and `Escape` voice
   cancellation defer to the input method.
 - **Plan mode (`Shift+Tab`)**: toggles `State.PlanMode` and notifies
-  `OnPlanModeChange`. The card uses the theme's Plan wash on the conversation
-  canvas with a constant 1-DIP border and a clickable Plan pill in the inner
-  bottom toolbar.
+  `OnPlanModeChange`. By default the card uses the theme's Plan wash on the
+  conversation canvas with a constant 1-DIP border and a clickable Plan pill in
+  the inner bottom toolbar. Set `Options.PlanTint` to `theme.TintPercent(0)` to
+  suppress the card surface wash and border tint while keeping the toolbar Plan
+  pill active, or supply an intermediate percentage to scale the tint.
+- **Perimeter usage border (`UsageBorderOptions`)**: set `UsageBorder.Enabled: true`
+  with `Remaining` (`0..100`) to turn the composer card's outer perimeter into
+  an ambient, non-interactive remaining-usage progress ring (e.g. bound to the
+  active model's shortest usable quota window). `100` closes the full perimeter
+  and depletes clockwise from the top-left corner while keeping a quiet base
+  track underneath; `Unknown: true` (or a non-finite `Remaining`) falls back to
+  a full neutral border. `UsageBorderMonochrome` (default) uses quiet neutral
+  strokes and omits OLED corner brackets, elevating luminance and focus stroke
+  width on hover/focus without filling the depleted gap. `UsageBorderSemantic`
+  colors the arc green above `WarnAt` (default `DefaultUsageWarnAt`, 25), amber
+  at or below `WarnAt`, and red at or below `DangerAt` (default
+  `DefaultUsageDangerAt`, 10).
 - **Multi-slot draft box (`DraftBoxOptions`)**: enabled by default with 2 cyclic
   slots (up to 32). Switching is blocked during active checkout. Slots are switched via `Alt+Up` / `Alt+Down` (customizable through `PrevShortcut`
   and `NextShortcut`, or disabled via `Disabled: true`). Each slot isolates its

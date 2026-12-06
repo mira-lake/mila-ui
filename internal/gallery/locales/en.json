@@ -473,6 +473,13 @@
       }
     }
   },
+  "@composerToolbarUsageRemaining": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "@etBody": {
     "description": "Expandable text gallery and usage."
   },
@@ -3647,7 +3654,10 @@
   "composerSettingsOrderModelsFirst": "Models first",
   "composerSettingsOrderSessionsFirst": "Sessions first",
   "composerSettingsPlaceholder": "Type @ to test group order and Tab drill-down, or # for models and sessions…",
+  "composerSettingsPlanTintDesc": "Tint the composer card surface and outline green while Plan mode is active. Turn off to keep only the toolbar Plan pill.",
+  "composerSettingsPlanTintTitle": "Plan mode card tint",
   "composerSettingsPreviewIdle": "Idle",
+  "composerSettingsPreviewPlan": "Plan mode",
   "composerSettingsPreviewStreaming": "Streaming",
   "composerSettingsPreviewWidthExpanded": "Expanded",
   "composerSettingsPreviewWidthLabel": "Preview width",
@@ -3703,6 +3713,12 @@
   "composerSettingsTagTintDesc": "Scales inline tag pill fill, border, and ink from 0% monochrome to 100% vivid semantic tint; defaults to 40%",
   "composerSettingsTagTintTitle": "Inline tag tint intensity",
   "composerSettingsTitle": "AI Composer Settings",
+  "composerSettingsUsageBorderDesc": "Turn the composer card outline into an ambient remaining-usage ring for the active model's shortest window.",
+  "composerSettingsUsageBorderMonochrome": "Monochrome",
+  "composerSettingsUsageBorderOff": "Off",
+  "composerSettingsUsageBorderSemantic": "Green / Amber / Red",
+  "composerSettingsUsageBorderTitle": "Usage border",
+  "composerSettingsUsageSimLabel": "Simulated remaining",
   "composerShellDraftBoxToggle": "Enable draft box",
   "composerShellDraftPreviewToggle": "Floating slot preview",
   "composerShellDraftSlotsLabel": "Draft box slots",
@@ -3804,6 +3820,8 @@
   "composerToolbarSwitchNoEffort": "Toggle no-effort model",
   "composerToolbarTitle": "Toolbar & Model Selector",
   "composerToolbarTogglePinPlan": "Toggle Pin Plan",
+  "composerToolbarUsageRemaining": "5h remaining: {percent}%",
+  "composerToolbarUsageUnknown": "5h remaining: —",
   "contextPercentAt": "14:30 UTC",
   "contextPercentBands": "Below 70% uses success; 70–90% uses warning; 90% and above uses danger. Unknown remains neutral.",
   "contextPercentBasis": "Latest confirmed snapshot",

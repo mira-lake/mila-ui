@@ -1530,6 +1530,13 @@
       }
     }
   },
+  "@composerToolbarUsageRemaining": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "@documentCode01": {
     "description": "internal/gallery/browser_document.go · documentCode; keep API identifiers unchanged."
   },
@@ -6152,7 +6159,10 @@
   "composerSettingsOrderModelsFirst": "模型优先",
   "composerSettingsOrderSessionsFirst": "会话优先",
   "composerSettingsPlaceholder": "输入 @ 试文件/目录顺序与 Tab 下钻，或输入 # 试模型/会话排序…",
+  "composerSettingsPlanTintDesc": "开启 Plan 模式时为输入框卡片与外框染绿；关闭后仅保留底栏 Plan 胶囊。",
+  "composerSettingsPlanTintTitle": "Plan 模式卡片染色",
   "composerSettingsPreviewIdle": "空闲",
+  "composerSettingsPreviewPlan": "Plan 模式",
   "composerSettingsPreviewStreaming": "生成中",
   "composerSettingsPreviewWidthExpanded": "扩展",
   "composerSettingsPreviewWidthLabel": "预览宽度",
@@ -6208,6 +6218,12 @@
   "composerSettingsTagTintDesc": "按 0%（单色）到 100%（鲜明语义色）调节正文标签胶囊底色、描边与字色浓度；默认 40%",
   "composerSettingsTagTintTitle": "行内标签色彩浓度",
   "composerSettingsTitle": "AI 输入框设置",
+  "composerSettingsUsageBorderDesc": "将输入框外框变为当前模型最短可用窗的剩余用量环，纯视觉辅助、不截鼠标。",
+  "composerSettingsUsageBorderMonochrome": "素雅",
+  "composerSettingsUsageBorderOff": "关闭",
+  "composerSettingsUsageBorderSemantic": "绿黄红",
+  "composerSettingsUsageBorderTitle": "用量外框",
+  "composerSettingsUsageSimLabel": "模拟剩余用量",
   "composerShellDraftBoxToggle": "启用草稿箱",
   "composerShellDraftPreviewToggle": "切槽悬浮预览",
   "composerShellDraftSlotsLabel": "草稿箱槽位上限",
@@ -6309,6 +6325,8 @@
   "composerToolbarSwitchNoEffort": "切换无思考档模型",
   "composerToolbarTitle": "工具栏与模型选择器",
   "composerToolbarTogglePinPlan": "切换 Pin 计划模式",
+  "composerToolbarUsageRemaining": "当前窗剩余：{percent}%",
+  "composerToolbarUsageUnknown": "当前窗剩余：—",
   "contextPercentAt": "14:30 UTC",
   "contextPercentBands": "低于 70% 用柔和绿，70% 至低于 90% 用柔和黄，90% 起用柔和红；未知为中性灰。",
   "contextPercentBasis": "最近确认快照",

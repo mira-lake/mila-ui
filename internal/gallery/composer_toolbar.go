@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 const composerToolbarID = "composer-toolbar"
@@ -29,6 +30,8 @@ type composerToolbarDemo struct {
 
 	composerExecutionSettings
 	WidthKey        string
+	UsageBorderMode string
+	PlanCardTint    bool
 	picking         bool
 	Compaction      meter.ContextCompaction
 	CompactRequest  int
@@ -76,6 +79,8 @@ func (d *composerToolbarDemo) seed(locale string) {
 	d.Seeded, d.contextLocale = true, locale
 	d.composerExecutionSettings.reset()
 	d.WidthKey = "regular"
+	d.UsageBorderMode = "monochrome"
+	d.PlanCardTint = true
 	d.Files = dropzone.NewState()
 	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
 		Readable: true,
@@ -784,11 +789,72 @@ func (d *composerToolbarDemo) feedback(locale string) string {
 			break
 		}
 	}
-	return galleryText(locale, "composerToolbarFeedbackIdle", map[string]any{
+	base := galleryText(locale, "composerToolbarFeedbackIdle", map[string]any{
 		"model":  d.Model,
 		"effort": effort,
 		"pinned": pinned,
 	})
+	if rem, known := composerDemoModelUsageRemaining(d.Model); known {
+		return base + " · " + galleryText(locale, "composerToolbarUsageRemaining", map[string]any{
+			"percent": fmt.Sprintf("%.0f", rem),
+		})
+	}
+	return base + " · " + composerToolbarCopy(locale, "UsageUnknown")
+}
+
+type composerDemoUsageSample struct {
+	remaining float64
+	known     bool
+}
+
+var composerDemoUsageByModel = sync.OnceValue(func() map[string]composerDemoUsageSample {
+	// Deterministic sample remaining ratios distributed across catalog provider
+	// and brand-family buckets so switching models exercises healthy, warning,
+	// danger, full, exhausted, and unknown perimeter states without encoding
+	// account-tier routing tables.
+	samples := [...]composerDemoUsageSample{
+		{76, true},
+		{42, true},
+		{68, true},
+		{84, true},
+		{91, true},
+		{18, true},
+		{8, true},
+		{64, true},
+		{100, true},
+		{53, true},
+		{0, true},
+		{0, false},
+	}
+	type bucketKey struct {
+		provider string
+		icon     *ui.SVG
+	}
+	buckets := make(map[bucketKey]composerDemoUsageSample)
+	models := composerBaseExecutionModels()
+	out := make(map[string]composerDemoUsageSample, len(models))
+	next := 0
+	for _, m := range models {
+		key := bucketKey{provider: m.ProviderID, icon: m.Icon}
+		sample, ok := buckets[key]
+		if !ok {
+			sample = samples[next%len(samples)]
+			buckets[key] = sample
+			next++
+		}
+		out[m.ID] = sample
+	}
+	return out
+})
+
+// composerDemoModelUsageRemaining returns the demo shortest-window remaining
+// quota for modelID, or (0, false) when telemetry is unavailable.
+func composerDemoModelUsageRemaining(modelID string) (float64, bool) {
+	sample, ok := composerDemoUsageByModel()[modelID]
+	if !ok {
+		return 0, false
+	}
+	return sample.remaining, sample.known
 }
 
 func (d *composerToolbarDemo) pauseCompaction(now time.Time) {
@@ -919,11 +985,14 @@ func (s *State) renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, com
 		})
 	}
 
+	rem, remKnown := composerDemoModelUsageRemaining(d.Model)
 	opts := composer.Options{
 		SendModeVisibility: composer.SendModeHidden,
 		Placeholder:        composerToolbarCopy(locale, "Placeholder"),
 		MinLines:           2,
 		MaxLines:           6,
+		UsageBorder:        usageBorderOptionsForMode(d.UsageBorderMode, rem, remKnown),
+		PlanTint:           planTintOptionForEnabled(d.PlanCardTint),
 		Attachments:        composer.AttachmentOptions{Enabled: true, Files: d.Files},
 		Completion: composer.CompletionOptions{
 			Items:      append(composerWorkspaceItems(locale), composerPlanCommand(locale)),
@@ -1002,7 +1071,12 @@ func (s *State) renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, com
 
 func composerToolbarUsageSnippet() string {
 	return `composer.Composer(c, state, composer.Options{
-	Completion: composer.CompletionOptions{Items: workspaceItems, OnCommand: applyCommand},
+	UsageBorder: composer.UsageBorderOptions{
+		Enabled:   true,
+		Remaining: shortestWindowRemaining(model),
+		Style:     composer.UsageBorderMonochrome,
+	},
+	Completion:  composer.CompletionOptions{Items: workspaceItems, OnCommand: applyCommand},
 	Attachments: composer.AttachmentOptions{Enabled: true, Files: files},
 	Toolbar: composer.ToolbarOptions{
 		Actions: []composer.ToolbarAction{
@@ -1051,17 +1125,44 @@ func (s *State) composerToolbarSections() documentDetail {
 			},
 			Settings: func(c *ui.Context) {
 				locale := c.Locale()
-				c.Key("toolbar-width")
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, composerCopy(locale, "WidthLabel")).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
-						{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
-						{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
-					}, segmented.Options{
-						Label:    composerCopy(locale, "WidthLabel"),
-						Size:     button.Small,
-						OnChange: func(string) { c.After(0) },
+				ui.Row(c).FillWidth().Wrap().AlignItems(ui.End).Gap(16).Children(func() {
+					c.Key("toolbar-width")
+					ui.Column(c).Gap(6).Children(func() {
+						ui.Text(c, composerCopy(locale, "WidthLabel")).
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
+							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
+							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
+						}, segmented.Options{
+							Label:    composerCopy(locale, "WidthLabel"),
+							Size:     button.Small,
+							OnChange: func(string) { c.After(0) },
+						})
+					})
+
+					c.Key("toolbar-usage-border")
+					ui.Column(c).Gap(6).Children(func() {
+						ui.Text(c, composerSettingsCopy(locale, "UsageBorderTitle")).
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+						segmented.Segmented(c, &d.UsageBorderMode, []segmented.SegmentOption{
+							{ID: "off", Label: composerSettingsCopy(locale, "UsageBorderOff")},
+							{ID: "monochrome", Label: composerSettingsCopy(locale, "UsageBorderMonochrome")},
+							{ID: "semantic", Label: composerSettingsCopy(locale, "UsageBorderSemantic")},
+						}, segmented.Options{
+							Label:    composerSettingsCopy(locale, "UsageBorderTitle"),
+							Size:     button.Small,
+							OnChange: func(string) { c.After(0) },
+						})
+					})
+
+					c.Key("toolbar-plan-tint")
+					ui.Row(c).Height(button.Small.Height()).AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Text(c, composerSettingsCopy(locale, "PlanTintTitle")).
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine()
+						c.Key("toolbar-plan-tint-switch")
+						toggle.Switch(c, &d.PlanCardTint, toggle.SwitchOptions{
+							Label: composerSettingsCopy(locale, "PlanTintTitle"),
+						})
 					})
 				})
 			},

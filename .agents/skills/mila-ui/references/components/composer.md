@@ -19,7 +19,8 @@ Native AI message composer shell with multiline editing, four-symbol trigger com
 - Import `github.com/mira-lake/mila-ui/ui/composer`.
 - Primary calls: `composer.Composer(c, state, o)`, `composer.ExecutionPicker(c, state, o)`, `composer.ExecutionPanel(c, state, o, width)`, `composer.GoalPopover(c, state, o)`.
 - Helpers: `composer.NewState`, `composer.ShortcutGuide`, `composer.DraftBoxShortcutRows`, `composer.DefaultDraftPrevShortcut`, `composer.DefaultDraftNextShortcut`, `composer.CodexLevelRenderer`, `composer.UltrafastIcon`.
-- Key option structs: `composer.Options`, `composer.CompletionOptions`, `composer.AttachmentOptions`, `composer.ToolbarOptions`, `composer.ExecutionOptions`, `composer.ContextOptions`, `composer.OrchestrationOptions`, `composer.DraftBoxOptions`, `composer.DockOptions`, `composer.VoiceOptions`, `composer.GoalOptions`.
+- Key option structs: `composer.Options`, `composer.CompletionOptions`, `composer.AttachmentOptions`, `composer.ToolbarOptions`, `composer.ExecutionOptions`, `composer.ContextOptions`, `composer.UsageBorderOptions`, `composer.OrchestrationOptions`, `composer.DraftBoxOptions`, `composer.DockOptions`, `composer.VoiceOptions`, `composer.GoalOptions`.
+- Border & tint options: `composer.UsageBorderStyle` (`composer.UsageBorderMonochrome`, `composer.UsageBorderSemantic`), `composer.DefaultUsageWarnAt`, `composer.DefaultUsageDangerAt`, `Options.PlanTint`.
 - Forms: `Composer-01..08` (composer shell, completion, attachments/anchors, toolbar/model selector, top utility rail, input orchestration, complete conversation composer, composer settings).
 
 ## State, Identity & Host Ownership
@@ -37,6 +38,7 @@ Native AI message composer shell with multiline editing, four-symbol trigger com
 - `CompletionOptions.Items` supports four trigger kinds: `composer.TriggerMention` (`@`), `composer.TriggerEntity` (`#`), `composer.TriggerSkill` (`$`), and `composer.TriggerCommand` (`/`). Commands with `ExecuteOnSelect: true` fire `OnCommand` immediately.
 - When `OrchestrationOptions.Enabled` is true, handle `ev.Mode == composer.SendModeSteer` in `OnSubmit` for immediate steering and enqueue normal turns via `State.EnqueueSubmissionWithPolicy`, `State.EnqueueBlock`, or `State.EnqueueBlockWithPolicy`.
 - `TopTray` renders synchronously above the card (e.g. a docked `working.WorkingBar` with trailing `GoalPopover`, todo, and task monitor popovers); keep tray closures lightweight.
+- `UsageBorder` turns the card outer perimeter into an ambient, non-interactive remaining-usage ring (default `UsageBorderMonochrome` removes OLED corner brackets and tracks hover/focus via neutral luminance; `UsageBorderSemantic` colors green/amber/red by threshold). Set `PlanTint: theme.TintPercent(0)` to suppress Plan mode's green card wash/border while keeping the toolbar Plan pill.
 - Call `State.ClearDraft()` inside `OnSubmit` only after accepting the submission so rejected inputs stay editable.
 
 ## Layout & Sizing

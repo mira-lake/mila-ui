@@ -486,8 +486,6 @@ func handleComposerCardDrop(c *ui.Context, card ui.Element, state *State, files 
 	handleFileTreeDrop(c, card, state, files, o, focused)
 	if state.dragActive || state.fileRefDragActive {
 		card.Border(1, palette.dropVeilBorder)
-		if tok.Mode == theme.AppearanceBlack && !state.PlanMode {
-			card.DrawOver(nil)
-		}
+		card.DrawOver(nil)
 	}
 }

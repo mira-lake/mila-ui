@@ -30,10 +30,11 @@ type composerControlKey struct {
 }
 
 type composerLayoutState struct {
-	owner     *State
-	narrow    bool
-	narrowSet bool
-	extent    float32
+	owner        *State
+	narrow       bool
+	narrowSet    bool
+	extent       float32
+	usageEnabled bool
 }
 
 type localComposer struct {
@@ -133,6 +134,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 		layout.owner = state
 		layout.extent = 0
+		layout.usageEnabled = false
 	}
 	width := root.Bounds().W
 	if width <= 0 {
@@ -154,7 +156,11 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 	focused := state.editorHandle.Focused(c)
 	tok := theme.TokensOf(c)
-	palette := resolveComposerPalette(tok, state.PlanMode, o.TagTint)
+	planTintAmount := float32(0)
+	if state.PlanMode {
+		planTintAmount = o.PlanTint.Amount(1)
+	}
+	palette := resolveComposerPalette(tok, state.PlanMode, o.PlanTint, o.TagTint)
 
 	expandedHeight := o.ExpandedHeight
 	if !(expandedHeight > 0) || math.IsInf(float64(expandedHeight), 0) {
@@ -199,7 +205,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			if bounded {
 				card.MinHeight(0)
 			}
-			styleComposerCard(card, tok, palette, state.PlanMode, focused, o.Disabled)
+			styleComposerCard(card, state, layout, tok, palette, o.UsageBorder, planTintAmount, focused, o.Disabled, reduced)
 			handleComposerCardDrop(c, card, state, files, o, tok, palette, focused)
 
 			armedRefIdx := -1
@@ -579,8 +585,28 @@ func submitComposerText(state *State, o Options, status Status, files *dropzone.
 	return state.Text != text || state.draftRevision != revision
 }
 
-func styleComposerCard(card ui.Element, tok theme.Tokens, palette composerPalette, planMode, focused, disabled bool) {
-	if tok.Mode == theme.AppearanceBlack && !planMode {
+func styleComposerCard(
+	card ui.Element,
+	state *State,
+	layout *composerLayoutState,
+	tok theme.Tokens,
+	palette composerPalette,
+	usage UsageBorderOptions,
+	planTintAmount float32,
+	focused, disabled, reduced bool,
+) {
+	if usage.Enabled {
+		wasEnabled := layout.usageEnabled
+		layout.usageEnabled = true
+		applyComposerUsageBorder(card, state, wasEnabled, tok, palette, usage, planTintAmount, focused, disabled, reduced)
+		if disabled {
+			card.Opacity(.6)
+		}
+		return
+	}
+	layout.usageEnabled = false
+	planTinted := planTintAmount > 0
+	if tok.Mode == theme.AppearanceBlack && !planTinted {
 		brState := theme.CornerBracketRest
 		if focused && !disabled {
 			brState = theme.CornerBracketFocus

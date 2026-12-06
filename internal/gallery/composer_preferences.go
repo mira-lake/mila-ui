@@ -85,6 +85,8 @@ type composerInputPreferences struct {
 	ShortcutKey          string // "mod-enter" or "enter"
 	CollapseOnSubmit     bool
 	EscapeStop           string // "double", "single", or "off"
+	UsageBorderMode      string // "monochrome", "semantic", or "off"
+	PlanCardTint         bool
 	ShortcutsPopoverOpen bool
 
 	// Card 2: Multi-slot draft box preferences
@@ -159,6 +161,8 @@ func (d *composerInputPreferences) resetInputDefaults() {
 	d.ShortcutKey = d.defaultShortcutKey()
 	d.CollapseOnSubmit = true
 	d.EscapeStop = "double"
+	d.UsageBorderMode = "monochrome"
+	d.PlanCardTint = true
 }
 
 func (d *composerInputPreferences) resetDraftBoxDefaults() {
@@ -201,6 +205,12 @@ func (d *composerInputPreferences) inputModifiedCount(showOrchestration bool) in
 		n++
 	}
 	if showOrchestration && d.EscapeStop != "double" {
+		n++
+	}
+	if d.UsageBorderMode != "" && d.UsageBorderMode != "monochrome" {
+		n++
+	}
+	if !d.PlanCardTint {
 		n++
 	}
 	return n
@@ -382,6 +392,42 @@ func (d *composerInputPreferences) escapeStop() composer.EscapeStopMode {
 
 func (d *composerInputPreferences) disableLongPasteCollapse() bool {
 	return d.LongPasteMode == "direct"
+}
+
+func (d *composerInputPreferences) usageBorderOptions(remaining float64, known bool) composer.UsageBorderOptions {
+	return usageBorderOptionsForMode(d.UsageBorderMode, remaining, known)
+}
+
+func (d *composerInputPreferences) planTintOption() theme.Tint {
+	return planTintOptionForEnabled(d.PlanCardTint)
+}
+
+func planTintOptionForEnabled(enabled bool) theme.Tint {
+	if !enabled {
+		return theme.TintPercent(0)
+	}
+	return theme.Tint{}
+}
+
+func usageBorderOptionsForMode(mode string, remaining float64, known bool) composer.UsageBorderOptions {
+	switch mode {
+	case "off":
+		return composer.UsageBorderOptions{}
+	case "semantic":
+		return composer.UsageBorderOptions{
+			Enabled:   true,
+			Remaining: remaining,
+			Unknown:   !known,
+			Style:     composer.UsageBorderSemantic,
+		}
+	default:
+		return composer.UsageBorderOptions{
+			Enabled:   true,
+			Remaining: remaining,
+			Unknown:   !known,
+			Style:     composer.UsageBorderMonochrome,
+		}
+	}
 }
 
 func (d *composerInputPreferences) categories(locale string) []composer.CompletionCategory {

@@ -742,12 +742,32 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 		t.Fatalf("Insert screenshot did not insert [Image 1] anchor: text=%q", s.Composers.SettingsForm.Composer.Text)
 	}
 
+	// Toggle Card 1 usage border mode and Plan card tint, then verify Reset all restores them.
+	if err := tt.Click("Green / Amber / Red"); err != nil {
+		t.Fatalf("switch Usage border mode to semantic on Composer-08: %v", err)
+	}
+	if s.Composers.SettingsForm.UsageBorderMode != "semantic" {
+		t.Fatalf("UsageBorderMode = %q, want semantic", s.Composers.SettingsForm.UsageBorderMode)
+	}
+	planTintSwitch, ok := tt.AccessByRole(ui.RoleSwitch, "Plan mode card tint")
+	if !ok {
+		t.Fatal("missing Plan mode card tint switch on Composer-08")
+	}
+	tt.ClickAt(planTintSwitch.Bounds.X+planTintSwitch.Bounds.W/2, planTintSwitch.Bounds.Y+planTintSwitch.Bounds.H/2)
+	if s.Composers.SettingsForm.PlanCardTint {
+		t.Fatal("PlanCardTint should be false after toggling off")
+	}
+
 	// Reset all restores defaults cleanly.
 	if err := tt.Click("Reset all"); err != nil {
 		t.Fatalf("click Reset all: %v", err)
 	}
 	if !s.Composers.SettingsForm.isDefault() {
 		t.Fatalf("Reset all did not restore default preferences: %+v", s.Composers.SettingsForm)
+	}
+	if s.Composers.SettingsForm.UsageBorderMode != "monochrome" || !s.Composers.SettingsForm.PlanCardTint || s.Composers.SettingsForm.UsageRemaining != 78 {
+		t.Fatalf("Reset all did not restore usage border defaults: mode=%q tint=%v rem=%.0f",
+			s.Composers.SettingsForm.UsageBorderMode, s.Composers.SettingsForm.PlanCardTint, s.Composers.SettingsForm.UsageRemaining)
 	}
 
 	// Verify independent Preview owner renders cleanly in browserPreview.

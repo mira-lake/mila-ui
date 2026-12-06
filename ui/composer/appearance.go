@@ -39,18 +39,32 @@ type composerPalette struct {
 	dropPillBg       ui.Color
 }
 
-func resolveComposerPalette(tok theme.Tokens, planMode bool, tagTint theme.Tint) composerPalette {
+func resolveComposerPalette(tok theme.Tokens, planMode bool, planTint, tagTint theme.Tint) composerPalette {
 	plan := tok.Accent.Green
 	border := tok.Border.Control
 	face := tok.Surface.Raised
+	planAmount := float32(0)
 	if planMode {
-		border = plan.Border
+		planAmount = planTint.Amount(1)
+	}
+	if planAmount > 0 {
+		planBorder := plan.Border
+		if planAmount < 1 {
+			border = border.MixOklab(planBorder, planAmount)
+		} else {
+			border = planBorder
+		}
 		// Keep Moon Dark on neutral Surface.Raised so the large composer card
 		// avoids a muddy tinted slab while remaining opaque over scrolling
 		// messages. Composite the Plan wash against Canvas on Light/OLED so the
 		// card surface never shifts when messages pass underneath it.
 		if tok.Mode != theme.AppearanceDark {
-			face = theme.Composite(plan.Surface, tok.Surface.Canvas)
+			planFace := theme.Composite(plan.Surface, tok.Surface.Canvas)
+			if planAmount < 1 {
+				face = face.MixOklab(planFace, planAmount)
+			} else {
+				face = planFace
+			}
 		}
 	}
 	return composerPalette{

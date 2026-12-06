@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
+	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -43,15 +44,16 @@ type composerSettingsDemo struct {
 	Files    *dropzone.State
 	Viewer   imageviewer.State
 	composerInputPreferences
-	tray          composerTopTray
-	StageWidthKey string // "regular" or "expanded"
-	StreamingKey  string // "idle" or "streaming"
-	QueuePaused   bool
-	CaptureCount  int
-	LastAction    string
-	LastEvent     composer.SubmitEvent
-	editorHandle  ui.Handle
-	DemoSeeded    bool
+	tray           composerTopTray
+	StageWidthKey  string // "regular" or "expanded"
+	StreamingKey   string // "idle" or "streaming"
+	UsageRemaining float64
+	QueuePaused    bool
+	CaptureCount   int
+	LastAction     string
+	LastEvent      composer.SubmitEvent
+	editorHandle   ui.Handle
+	DemoSeeded     bool
 }
 
 func renderSettingsRowIcon(c *ui.Context, icon *ui.SVG) func() {
@@ -176,6 +178,40 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 				})
 			})
 		}
+
+		s.Row(c.Key("usage-border-mode"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "UsageBorderTitle"),
+			Description: composerSettingsCopy(locale, "UsageBorderDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Gauge()),
+			Modified:    d.UsageBorderMode != "" && d.UsageBorderMode != "monochrome",
+			OnReset:     func() { d.UsageBorderMode = "monochrome" },
+		}, func() {
+			ui.Box(c).Width(280).MaxWidthPercent(100).Children(func() {
+				c.Key("usage-border-seg")
+				segmented.Segmented(c, &d.UsageBorderMode, []segmented.SegmentOption{
+					{ID: "off", Label: composerSettingsCopy(locale, "UsageBorderOff")},
+					{ID: "monochrome", Label: composerSettingsCopy(locale, "UsageBorderMonochrome")},
+					{ID: "semantic", Label: composerSettingsCopy(locale, "UsageBorderSemantic")},
+				}, segmented.Options{
+					Label: composerSettingsCopy(locale, "UsageBorderTitle"),
+					Size:  button.Small,
+					Block: true,
+				})
+			})
+		})
+
+		s.Row(c.Key("plan-card-tint"), settings.RowOptions{
+			Title:       composerSettingsCopy(locale, "PlanTintTitle"),
+			Description: composerSettingsCopy(locale, "PlanTintDesc"),
+			Leading:     renderSettingsRowIcon(c, icons.Compass()),
+			Modified:    !d.PlanCardTint,
+			OnReset:     func() { d.PlanCardTint = true },
+		}, func() {
+			c.Key("plan-card-tint-switch")
+			toggle.Switch(c, &d.PlanCardTint, toggle.SwitchOptions{
+				Label: composerSettingsCopy(locale, "PlanTintTitle"),
+			})
+		})
 	})
 }
 
@@ -655,6 +691,7 @@ func (d *composerSettingsDemo) seedDemo(locale string) {
 	d.composerInputPreferences.seed()
 	d.StageWidthKey = "regular"
 	d.StreamingKey = "idle"
+	d.UsageRemaining = 78
 	if d.Files == nil {
 		d.Files = dropzone.NewState()
 	}
@@ -712,9 +749,11 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					c.Key("reset-all-settings")
 					button.Button(c, composerSettingsCopy(locale, "ResetAll"), button.Options{
 						Icon:  icons.RotateCcw(),
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault() && d.tray.isWorkingDefault()},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isDefault() && d.tray.isWorkingDefault() && d.UsageRemaining == 78 && !d.Composer.PlanMode},
 					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
 						d.resetDefaults()
+						d.UsageRemaining = 78
+						d.Composer.PlanMode = false
 						d.tray.resetWorkingDefaults()
 						d.tray.reset(locale)
 					})
@@ -765,7 +804,34 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 							d.Composer.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
 						}
 					})
+					c.Key("preview-plan-toggle")
+					button.Button(c, composerSettingsCopy(locale, "PreviewPlan"), button.Options{
+						Icon: icons.Compass(),
+						Style: button.Style{
+							Variant:  button.Quiet,
+							Size:     button.Small,
+							Selected: d.Composer.PlanMode,
+						},
+					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
+						d.Composer.PlanMode = !d.Composer.PlanMode
+					})
 				})
+			})
+
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
+				ui.Text(c, composerSettingsCopy(locale, "UsageSimLabel")).
+					FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine().Shrink(0)
+				ui.Box(c).Grow(1).MinWidth(120).MaxWidth(240).Children(func() {
+					c.Key("preview-usage-remaining-slider")
+					slider.Slider(c, &d.UsageRemaining, 0, 100, slider.Options{
+						Label:    composerSettingsCopy(locale, "UsageSimLabel"),
+						Step:     1,
+						Disabled: d.UsageBorderMode == "off",
+					})
+				})
+				ui.Text(c, fmt.Sprintf("%.0f%%", d.UsageRemaining)).
+					Width(36).TextAlign(ui.End).FontSize(theme.TokensOf(c).Typography.Caption).
+					FontFeatures("tnum").TextColor(t.TextMuted).SingleLine().Shrink(0)
 			})
 
 			var topTray func(*ui.Context)
@@ -790,6 +856,8 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 				Completion:         d.completionOptions(locale, composerCompletionItems(locale)),
 				Dock:               d.dockOptions(),
 				TagTint:            d.tagTint(),
+				UsageBorder:        d.usageBorderOptions(d.UsageRemaining, true),
+				PlanTint:           d.planTintOption(),
 				Attachments: composer.AttachmentOptions{
 					Enabled:                  true,
 					Files:                    d.Files,
@@ -926,8 +994,10 @@ composer.Composer(c, &m.Composer, composer.Options{
         ShowReferences:   m.prefs.ShowDockRefs,
         DefaultCollapsed: m.prefs.DockCollapsed,
     },
-    TagTint:    m.prefs.TagTint, // zero value follows appearance DefaultTint (40%)
-    Completion: m.prefs.CompletionOptions(m.Candidates),
+    TagTint:         m.prefs.TagTint, // zero value follows appearance DefaultTint (40%)
+    UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: m.remainingQuota},
+    PlanTint:    m.prefs.PlanTint, // pass theme.TintPercent(0) to keep only the Plan pill
+    Completion:      m.prefs.CompletionOptions(m.Candidates),
     OnSubmit:   m.sendMessage,
     OnStop:     m.stopTurn,
 })`

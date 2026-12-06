@@ -702,7 +702,15 @@ type Options struct {
 	// 100% full accent saturation. The zero value inherits the appearance tint (40% by default).
 	TagTint theme.Tint
 	// IconTint overrides TagTint for file and folder icons.
-	IconTint      theme.Tint
+	IconTint theme.Tint
+	// UsageBorder optionally turns the composer card's outer perimeter into an
+	// ambient remaining-usage progress border. The zero value keeps the default
+	// card border.
+	UsageBorder UsageBorderOptions
+	// PlanTint scales the green card surface wash and border tint while
+	// State.PlanMode is active (0% disables card tinting and leaves only the
+	// toolbar Plan pill; the zero value keeps full Plan tinting).
+	PlanTint      theme.Tint
 	Orchestration OrchestrationOptions
 	Disabled      bool
 	ReadOnly      bool
