@@ -1714,3 +1714,39 @@ func TestChangesPanelQuickJumpShortcuts(t *testing.T) {
 		t.Fatal("shortcut must not open quick-jump when there are no files")
 	}
 }
+
+func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
+	data := sampleChangesData()
+	firstPath := data.Files[0].Path
+	state := &threadpanel.ChangesState{}
+
+	var tabOpened, wsOpened []string
+	opts := threadpanel.ChangesOptions{
+		Width:             760,
+		ReduceMotion:      true,
+		OnOpenFileInTab:   func(p string) { tabOpened = append(tabOpened, p) },
+		OnOpenInWorkspace: func(p string) { wsOpened = append(wsOpened, p) },
+	}
+	tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+
+	// When both callbacks are wired, the file menu's open-file action matches header precedence (OnOpenFileInTab).
+	clickCenter(t, tt, ui.RoleMenuButton, "File actions: "+firstPath)
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleMenuItem, "Open in main tab")
+	tt.Frame()
+	if len(tabOpened) != 1 || tabOpened[0] != firstPath || len(wsOpened) != 0 {
+		t.Fatalf("expected OnOpenFileInTab precedence: tab=%v ws=%v", tabOpened, wsOpened)
+	}
+
+	// Falling back to OnOpenInWorkspace when OnOpenFileInTab is nil.
+	tabOpened = nil
+	opts.OnOpenFileInTab = nil
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleMenuButton, "File actions: "+firstPath)
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleMenuItem, "Open in main tab")
+	tt.Frame()
+	if len(tabOpened) != 0 || len(wsOpened) != 1 || wsOpened[0] != firstPath {
+		t.Fatalf("expected fallback to OnOpenInWorkspace: tab=%v ws=%v", tabOpened, wsOpened)
+	}
+}

@@ -81,3 +81,75 @@ func TestFittedTreeCapsAndRevealsOffscreenRows(t *testing.T) {
 		t.Fatal("bounded fitted tree lost native reveal/scrolling")
 	}
 }
+
+func TestFramelessAndFillHeightEmbedding(t *testing.T) {
+	s := outlineTestTree()
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			ui.Box(c).FillWidth().Height(40).Shrink(0)
+			filetree.FileTree(c.Key("embedded"), &s, filetree.Options{
+				Label:      "Workspace files",
+				HideHeader: true,
+				Frameless:  true,
+				FillHeight: true,
+				Height:     120, // ignored when FillHeight is true and FitContent is false
+			})
+		})
+	}, 260, 500)
+	tt.Frame()
+
+	outline, ok := tt.AccessByRole(ui.RoleTree, "Workspace files")
+	if !ok {
+		t.Fatal("missing embedded tree")
+	}
+	if outline.Bounds.H < 455 || outline.Bounds.H > 460 {
+		t.Fatalf("FillHeight outline height = %.1f, want ~460 (500 - 40 header)", outline.Bounds.H)
+	}
+	if outline.Bounds.X != 0 || outline.Bounds.W != 260 {
+		t.Fatalf("Frameless outline bounds = %+v, expected zero outer border inset (X=0, W=260)", outline.Bounds)
+	}
+
+	// Default framed tree keeps its 1-DIP border inset and fixed Height.
+	framed := outlineTestTree()
+	ttFramed := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			filetree.FileTree(c.Key("framed"), &framed, filetree.Options{
+				Label:      "Framed files",
+				HideHeader: true,
+				Height:     200,
+			})
+		})
+	}, 260, 500)
+	ttFramed.Frame()
+	framedOutline, ok := ttFramed.AccessByRole(ui.RoleTree, "Framed files")
+	if !ok {
+		t.Fatal("missing framed tree")
+	}
+	if framedOutline.Bounds.X < 1 || framedOutline.Bounds.W > 258 {
+		t.Fatalf("default framed outline bounds = %+v, expected 1-DIP border inset", framedOutline.Bounds)
+	}
+	if framedOutline.Bounds.H < 196 || framedOutline.Bounds.H > 200 {
+		t.Fatalf("default framed outline height = %.1f, want ~198", framedOutline.Bounds.H)
+	}
+
+	// FitContent takes precedence over FillHeight.
+	fit := outlineTestTree()
+	fit.CollapseAll()
+	ttFit := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			filetree.FileTree(c.Key("fit"), &fit, filetree.Options{
+				Label:      "Fitted files",
+				HideHeader: true,
+				Frameless:  true,
+				FillHeight: true,
+				FitContent: true,
+				Height:     300,
+			})
+		})
+	}, 260, 500)
+	ttFit.Frame()
+	fitOutline, _ := ttFit.AccessByRole(ui.RoleTree, "Fitted files")
+	if fitOutline.Bounds.H > 60 {
+		t.Fatalf("FitContent should take precedence over FillHeight, got H=%.1f", fitOutline.Bounds.H)
+	}
+}

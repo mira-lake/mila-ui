@@ -66,12 +66,12 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		tt.Frame()
 	}
 
-	// Main workspace and tool pane stay empty at this stage (no composer text field or tab strip mounted at rest).
+	// Main workspace mounts the single B1 workspace tab strip at rest (no composer text field yet).
 	if fields := collectAccessRoles(tt.AccessAll(), ui.RoleTextField); len(fields) > 0 {
 		t.Fatalf("unexpected text fields mounted at rest: %v", fields)
 	}
-	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) > 0 {
-		t.Fatalf("unexpected tab lists mounted at rest: %v", tabLists)
+	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 1 || tabLists[0] != "工作区标签页" {
+		t.Fatalf("expected single B1 workspace tab list at rest, got: %v", tabLists)
 	}
 
 	// Navigation rail exposes global destinations, usage entry, and live quota pool rail.
@@ -707,13 +707,16 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 		t.Fatal("ArtifactsPanel did not mount sample deliverables")
 	}
 
-	// Switch to Files empty shell, then drag Tool divider past 650 DIP (unlocked from old 560 cap) -> enters two-column shell.
+	// Switch to live FilesPanel, then drag Tool divider past 520 DIP -> enters wide 2-column layout with docked right tree.
 	if err := tt.Click("文件"); err != nil {
 		t.Fatalf("click 文件: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("文件（空壳）") {
-		t.Fatal("narrow Files shell did not render")
+	if !tt.HasText("README.md") {
+		t.Fatal("narrow FilesPanel did not render default document")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTree, "文件目录树"); ok {
+		t.Fatal("narrow FilesPanel should keep overlay directory tree closed by default")
 	}
 	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
 	if !ok {
@@ -724,8 +727,9 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	tt.Move(rx-460, ry)
 	tt.Release(rx-460, ry)
 	tt.Frame()
-	if !tt.HasText("文件正文区（空壳）") || !tt.HasText("目录树（空壳）") {
-		t.Fatal("dragging C1 wide did not unlock past old cap and show two-column file shell")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTree, "文件目录树"); !ok {
+		t.Fatal("dragging C1 wide did not unlock past old cap and show docked file tree")
 	}
 
 	// Switching to ChangesPanel while C1 is wide renders live DiffViewer side-by-side without narrow drill-down!
@@ -1068,7 +1072,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 			t.Fatalf("expected C1 clamped near 280 DIP minimum width, got %.1f", c1Width)
 		}
 
-		tabs := []string{"会话信息", "Git", "变更", "产物", "文件"}
+		tabs := []string{"会话信息", "协作", "Git", "变更", "产物", "文件"}
 		checkHeaderGeometry := func(ctx string) {
 			t.Helper()
 			collapseBtn, ok := tt.AccessByRole(ui.RoleButton, "收起右侧面板")
@@ -1124,8 +1128,8 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		// Activate currently focused tab ("文件") with Enter and verify panel switches.
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
-		if !tt.HasText("文件（空壳）") {
-			t.Fatal("activating focused 文件 tab via Enter did not switch C1 panel")
+		if !tt.HasText("README.md") {
+			t.Fatal("activating focused 文件 tab via Enter did not switch C1 panel to live FilesPanel")
 		}
 
 		// Tab once more lands on trailing collapse button and collapses C1 cleanly.
@@ -1139,4 +1143,699 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 			t.Fatal("collapse button failed to collapse C1 at 280 DIP")
 		}
 	})
+}
+
+func TestWorkbenchB1ScopedTabsAndC1TabPromotion(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 860)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	// Main checkout starts on wb-sess-shell with an isolated session-scoped B1 tab bar.
+	if _, ok := tt.AccessByRole(ui.RoleTab, "桌面壳层与侧栏装配"); !ok {
+		t.Fatal("missing primary session tab in B1")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTab, "纯黑主题对比度复核"); ok {
+		t.Fatal("main checkout sibling session should NOT share B1 tab bar")
+	}
+
+	// Add a new tab via '+' and verify MountActiveOnly mounts only the active tab region.
+	if err := tt.Click("新增标签页"); err != nil {
+		t.Fatalf("click add B1 tab: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "新标签 1"); !ok {
+		t.Fatal("expected new local B1 tab after clicking '+'")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleRegion, "新标签 1"); !ok {
+		t.Fatal("expected active new tab region mounted")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleRegion, "桌面壳层与侧栏装配"); ok {
+		t.Fatal("inactive B1 tab region should remain unmounted under MountActiveOnly")
+	}
+
+	// Switch files inside live C1 FilesPanel (via narrow overlay drawer) and promote a file tab via [↗].
+	if err := tt.Click("文件"); err != nil {
+		t.Fatalf("click 文件: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("显示或隐藏文件树"); err != nil {
+		t.Fatalf("open C1 FilesPanel drawer: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("diagram.svg"); err != nil {
+		t.Fatalf("switch C1 FilesPanel to diagram.svg: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("Three-pane desktop workbench flow") {
+		t.Fatal("expected switching C1 FilesPanel to diagram.svg to display its image caption")
+	}
+	if err := tt.Click("在主标签打开"); err != nil {
+		t.Fatalf("click FilesPanel open-in-tab: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg"); !ok {
+		t.Fatal("expected diagram.svg promoted into B1 file tab")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleRegion, "新标签 1"); ok {
+		t.Fatal("previous B1 tab region should unmount when diagram.svg tab becomes active")
+	}
+
+	// Open a diff tab from C1 ChangesPanel via [↗] (OnOpenFileInTab).
+	if err := tt.Click("变更"); err != nil {
+		t.Fatalf("click 变更: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在主标签打开: internal/review/view.go"); err != nil {
+		t.Fatalf("click ChangesPanel open-in-tab: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "view.go · Diff"); !ok {
+		t.Fatal("expected view.go · Diff promoted into B1 diff tab")
+	}
+
+	// Open an artifact tab from C1 ArtifactsPanel via OnOpenInWorkspace.
+	if err := tt.Click("产物"); err != nil {
+		t.Fatalf("click 产物: %v", err)
+	}
+	tt.Frame()
+	openArtBtn, ok := tt.AccessByRole(ui.RoleButton, "在主标签打开")
+	if !ok {
+		// In narrow C1, drill into the artifact detail via select + Enter.
+		if err := tt.Click("审阅标记设计"); err != nil {
+			t.Fatalf("select artifact: %v", err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		openArtBtn, ok = tt.AccessByRole(ui.RoleButton, "在主标签打开")
+	}
+	if !ok {
+		t.Fatal("missing ArtifactsPanel open-in-workspace button")
+	}
+	tt.ClickAt(openArtBtn.Bounds.X+openArtBtn.Bounds.W/2, openArtBtn.Bounds.Y+openArtBtn.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "审阅标记设计"); !ok {
+		t.Fatal("expected artifact promoted into B1 artifact tab")
+	}
+
+	// Close the local '新标签 1' tab via its close button.
+	if err := tt.Click("关闭新标签 1"); err != nil {
+		t.Fatalf("close local B1 tab: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "新标签 1"); ok {
+		t.Fatal("closed tab should be removed from B1")
+	}
+
+	// Switching to sibling session on main checkout isolates its B1 tab strip.
+	if err := tt.Click("纯黑主题对比度复核"); err != nil {
+		t.Fatalf("switch to main sibling session: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "纯黑主题对比度复核"); !ok {
+		t.Fatal("expected isolated tab for wb-sess-contrast")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg"); ok {
+		t.Fatal("main checkout session tabs leaked across sibling sessions")
+	}
+
+	// Switching to an independent worktree shares ONE B1 tab strip across all sibling sessions.
+	if err := tt.Click("异源审阅与回归检查"); err != nil {
+		t.Fatalf("switch to worktree session 1: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "异源审阅与回归检查"); !ok {
+		t.Fatal("missing first worktree session tab")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTab, "本地构建与单测终端"); !ok {
+		t.Fatal("independent worktree should seed and share sibling session tabs in one B1 bar")
+	}
+	// Open a file tab inside the worktree scope and verify switching to its sibling keeps the shared file tab!
+	if err := tt.Click("文件"); err != nil {
+		t.Fatalf("click 文件 in worktree: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在主标签打开"); err != nil {
+		t.Fatalf("promote file in worktree: %v", err)
+	}
+	tt.Frame()
+	sibTab, ok := tt.AccessByRole(ui.RoleTab, "本地构建与单测终端")
+	if !ok {
+		t.Fatal("missing sibling worktree tab")
+	}
+	tt.ClickAt(sibTab.Bounds.X+sibTab.Bounds.W/2, sibTab.Bounds.Y+sibTab.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg"); !ok {
+		t.Fatal("shared worktree file tab disappeared when switching sibling sessions")
+	}
+}
+
+func TestWorkbenchCollaborationPanelAndOverviewBridge(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// Overview's Collaboration section drill-down jumps directly into C1 CollaborationPanel.
+	if err := tt.Click("打开协作"); err != nil {
+		t.Fatalf("click Overview collaboration bridge: %v", err)
+	}
+	tt.Frame()
+
+	if !tt.HasText("子会话") || !tt.HasText("子 Agent") || !tt.HasText("files-and-tabs") || !tt.HasText("审查已读状态的版本归属") || !tt.HasText("统一审阅标记术语") || !tt.HasText("Fork") || !tt.HasText("接续") {
+		t.Fatalf("C1 CollaborationPanel did not mount expected split sections and lineage rows")
+	}
+	if tt.HasText("未订阅子节点") {
+		t.Fatal("unwatched fork child row must not expand before being subscribed")
+	}
+
+	// Hovering the unwatched fork session reveals Subscribe; toggling updates subscription live.
+	forkRow, ok := tt.AccessByRole(ui.RoleTreeItem, "统一审阅标记术语")
+	if !ok {
+		t.Fatal("missing unwatched fork row")
+	}
+	tt.Move(forkRow.Bounds.X+24, forkRow.Bounds.Y+forkRow.Bounds.H/2)
+	tt.Frame()
+	subRect, ok := tt.Find("订阅: 统一审阅标记术语")
+	if !ok {
+		t.Fatal("missing Subscribe button on unwatched fork child")
+	}
+	tt.ClickAt(subRect.X+subRect.W/2, subRect.Y+subRect.H/2)
+	tt.Frame()
+	if _, ok := tt.Find("取消订阅: 统一审阅标记术语"); !ok {
+		t.Fatal("toggling subscription did not switch fork row to subscribed state")
+	}
+
+	// Clicking a subagent row opens it as a tab inside the active B1 workspace tab strip.
+	if err := tt.Click("检查键盘与焦点顺序"); err != nil {
+		t.Fatalf("click subagent row: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "检查键盘与焦点顺序"); !ok {
+		t.Fatal("clicking subagent did not open a B1 workspace tab")
+	}
+
+	// Hovering a stoppable subscribed worker reveals Hold-to-stop; quick click does nothing and 600ms hold stops only that node.
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "审查已读状态的版本归属")
+	if !ok {
+		t.Fatal("missing subscribed Layer-3 subagent tree item")
+	}
+	tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	tt.Frame()
+	stopRect, ok := tt.Find("长按停止: 审查已读状态的版本归属")
+	if !ok {
+		t.Fatal("missing Hold to stop button for hovered stoppable subagent")
+	}
+	sx, sy := stopRect.X+stopRect.W/2, stopRect.Y+stopRect.H/2
+	tt.ClickAt(sx, sy)
+	tt.Frame()
+	if !tt.HasText("审查已读状态的版本归属") {
+		t.Fatal("quick click on Hold to stop must not stop the worker")
+	}
+	tt.Press(sx, sy)
+	tt.Advance(600 * time.Millisecond)
+	tt.Release(sx, sy)
+	tt.Frame()
+	if tt.HasText("审查已读状态的版本归属") {
+		t.Fatal("stopped subagent should leave Active view")
+	}
+	if !tt.HasText("files-and-tabs") {
+		t.Fatal("stopping a child subagent must not stop its sibling or parent worktree")
+	}
+	// Switching filter to All reveals Completed · 3 (2 initial + 1 stopped).
+	if err := tt.Click("全部"); err != nil {
+		t.Fatalf("click All filter: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("已完成 · 3") {
+		t.Fatal("expected stopped node folded into Completed · 3 in All mode")
+	}
+
+	// In an independent worktree, clicking a sibling row activates that existing sibling tab in B1.
+	if err := tt.Click("异源审阅与回归检查"); err != nil {
+		t.Fatalf("switch to independent worktree session: %v", err)
+	}
+	tt.Frame()
+	sibRow, ok := tt.AccessByRole(ui.RoleTreeItem, "本地构建与单测终端")
+	if !ok {
+		t.Fatal("missing sibling row in worktree CollaborationPanel")
+	}
+	tt.ClickAt(sibRow.Bounds.X+sibRow.Bounds.W/2, sibRow.Bounds.Y+sibRow.Bounds.H/2)
+	tt.Frame()
+	sibTab, ok := tt.AccessByRole(ui.RoleTab, "本地构建与单测终端")
+	if !ok || !sibTab.Selected {
+		t.Fatalf("clicking sibling in CollaborationPanel did not activate shared B1 tab: ok=%v selected=%v", ok, sibTab.Selected)
+	}
+}
+
+func TestWorkbenchB1DiffTabScopeAndCommitIsolation(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// Widen C1 so GitPanel shows the commit box and commit detail side-by-side.
+	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	if !ok {
+		t.Fatal("missing Tool divider")
+	}
+	rx, ry := toolDiv.Bounds.X+toolDiv.Bounds.W/2, toolDiv.Bounds.Y+toolDiv.Bounds.H/2
+	tt.Press(rx, ry)
+	tt.Move(rx-420, ry)
+	tt.Release(rx-420, ry)
+	tt.Frame()
+
+	// 1. Promote internal/review/view.go from Uncommitted scope.
+	if err := tt.Click("变更"); err != nil {
+		t.Fatalf("click 变更: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在主标签打开: internal/review/view.go"); err != nil {
+		t.Fatalf("promote uncommitted view.go: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "view.go · Diff"); !ok {
+		t.Fatal("missing uncommitted B1 tab view.go · Diff")
+	}
+
+	// 2. Open Commit A (b74e91a) in ChangesPanel via Git tab and promote view.go + store.go.
+	if err := tt.Click("Git"); err != nil {
+		t.Fatalf("click Git: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在布局切换后保留文件审阅状态"); err != nil {
+		t.Fatalf("select commit b74e91a: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在变更面板查看完整 Diff"); err != nil {
+		t.Fatalf("open commit b74e91a diff: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在主标签打开: internal/review/view.go"); err != nil {
+		t.Fatalf("promote commit b74e91a view.go: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "view.go · Diff"); !ok {
+		t.Fatal("uncommitted tab view.go · Diff should remain distinct from commit diff tab")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTab, "view.go · Diff (b74e91a)"); !ok {
+		t.Fatal("expected distinct commit diff tab view.go · Diff (b74e91a)")
+	}
+	hasAccessSubstr := func(sub string) bool {
+		for _, n := range tt.AccessAll() {
+			if strings.Contains(n.Name, sub) || strings.Contains(n.Value, sub) || strings.Contains(n.Description, sub) {
+				return true
+			}
+		}
+		return false
+	}
+	if !tt.HasText("+88") || !tt.HasText("−20") || !hasAccessSubstr("PreserveLayout") {
+		t.Fatalf("expected commit b74e91a diff stats (+88/−20) and PreserveLayout for view.go")
+	}
+
+	// 3. Create Commit B (e900000) containing staged internal/review/view.go and switch global scope to it.
+	if err := tt.Click("Git"); err != nil {
+		t.Fatalf("click Git for commit B: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("AI 生成"); err != nil {
+		t.Fatalf("click AI 生成: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("保存并提交"); err != nil {
+		t.Fatalf("commit staged view.go as Commit B: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在变更面板查看完整 Diff"); err != nil {
+		t.Fatalf("open Commit B diff in Changes: %v", err)
+	}
+	tt.Frame()
+
+	// Commit A's view.go tab must retain Commit A's diff content (PreserveLayout, +88/−20) instead of Commit B.
+	tabViewA, ok := tt.AccessByRole(ui.RoleTab, "view.go · Diff (b74e91a)")
+	if !ok {
+		t.Fatal("lost view.go · Diff (b74e91a) tab")
+	}
+	tt.ClickAt(tabViewA.Bounds.X+tabViewA.Bounds.W/2, tabViewA.Bounds.Y+tabViewA.Bounds.H/2)
+	tt.Frame()
+	if tt.HasText("该文件当前没有可展示的 Diff") || !tt.HasText("+88") || !tt.HasText("−20") || !hasAccessSubstr("PreserveLayout") {
+		t.Fatal("Commit A view.go diff tab mutated when global selectedCommitSHA switched to Commit B")
+	}
+
+	// Promoting internal/review/view.go from Commit B opens a distinct second commit diff tab.
+	if err := tt.Click("在主标签打开: internal/review/view.go"); err != nil {
+		t.Fatalf("promote Commit B view.go: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "view.go · Diff (e900000)"); !ok {
+		t.Fatal("expected distinct second commit diff tab view.go · Diff (e900000)")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTab, "view.go · Diff (b74e91a)"); !ok {
+		t.Fatal("promoting Commit B overwrote Commit A diff tab")
+	}
+	if !hasAccessSubstr("store.SetRevision(path, rev)") {
+		t.Fatal("expected Commit B view.go diff tab to render Commit B content")
+	}
+
+	// Switching to a third commit lacking view.go (c31d7f2) still keeps Commit A's tab intact.
+	if err := tt.Click("Git"); err != nil {
+		t.Fatalf("click Git for commit C: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("为已读标记增加键盘操作"); err != nil {
+		t.Fatalf("select commit c31d7f2: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在变更面板查看完整 Diff"); err != nil {
+		t.Fatalf("open commit c31d7f2 diff: %v", err)
+	}
+	tt.Frame()
+	tabViewA, _ = tt.AccessByRole(ui.RoleTab, "view.go · Diff (b74e91a)")
+	tt.ClickAt(tabViewA.Bounds.X+tabViewA.Bounds.W/2, tabViewA.Bounds.Y+tabViewA.Bounds.H/2)
+	tt.Frame()
+	if tt.HasText("该文件当前没有可展示的 Diff") || !hasAccessSubstr("PreserveLayout") {
+		t.Fatal("Commit A view.go diff tab lost its content after selecting unrelated commit c31d7f2")
+	}
+}
+
+func TestWorkbenchB1SessionTabReconciliationAndEmptyPlaceholder(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Archive a sibling session in a shared worktree -> its bound B1 tab is removed and active tab stays valid.
+	if err := tt.Click("本地构建与单测终端"); err != nil {
+		t.Fatalf("select sibling session in shared worktree: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "本地构建与单测终端"); !ok {
+		t.Fatal("expected sibling B1 tab before archiving")
+	}
+	sessRow, ok := tt.Find("本地构建与单测终端")
+	if !ok {
+		t.Fatal("missing A2 row for 本地构建与单测终端")
+	}
+	tt.RightClickAt(sessRow.X+24, sessRow.Y+sessRow.H/2)
+	tt.Advance(200 * time.Millisecond)
+	archItem, ok := tt.AccessByRole(ui.RoleMenuItem, "归档")
+	if !ok {
+		t.Fatal("missing 归档 menu item on session context menu")
+	}
+	tt.ClickAt(archItem.Bounds.X+archItem.Bounds.W/2, archItem.Bounds.Y+archItem.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+	// Return to the surviving session in the shared worktree and confirm the archived tab was reconciled out.
+	if err := tt.Click("异源审阅与回归检查"); err != nil {
+		t.Fatalf("select surviving shared worktree session: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "本地构建与单测终端"); ok {
+		t.Fatal("archived session bound B1 tab was not reconciled out of shared worktree")
+	}
+	survTab, ok := tt.AccessByRole(ui.RoleTab, "异源审阅与回归检查")
+	if !ok || !survTab.Selected {
+		t.Fatalf("expected surviving sibling tab active: ok=%v selected=%v", ok, survTab.Selected)
+	}
+
+	// 2. Empty worktree starts with sess-empty placeholder; creating first real session removes it cleanly.
+	wtRow, ok := tt.Find("chore/sandbox")
+	if !ok {
+		t.Fatal("missing empty worktree chore/sandbox")
+	}
+	tt.Move(wtRow.X+wtRow.W/2, wtRow.Y+wtRow.H/2)
+	tt.Frame()
+	openWTBtn, ok := tt.Find("打开现场 · chore/sandbox")
+	if !ok {
+		t.Fatal("missing 打开现场 · chore/sandbox tail action")
+	}
+	tt.ClickAt(openWTBtn.X+openWTBtn.W/2, openWTBtn.Y+openWTBtn.H/2)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "chore/sandbox"); !ok {
+		t.Fatal("expected empty worktree placeholder tab chore/sandbox")
+	}
+	tt.Move(wtRow.X+wtRow.W/2, wtRow.Y+wtRow.H/2)
+	tt.Frame()
+	newBtn, ok := tt.Find("新建会话 · chore/sandbox")
+	if !ok {
+		t.Fatal("missing 新建会话 · chore/sandbox tail action")
+	}
+	tt.ClickAt(newBtn.X+newBtn.W/2, newBtn.Y+newBtn.H/2)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "chore/sandbox"); ok {
+		t.Fatal("sess-empty placeholder tab should be removed once the first real session is created")
+	}
+	newTab, ok := tt.AccessByRole(ui.RoleTab, "新会话 #1")
+	if !ok || !newTab.Selected {
+		t.Fatalf("expected newly created session tab 新会话 #1 active: ok=%v selected=%v", ok, newTab.Selected)
+	}
+}
+
+func TestWorkbenchB1ReopenClosedSessionTabByClickingSelectedA2Row(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// Select the second (closable) sibling in shared worktree feat/nav-bar.
+	if err := tt.Click("本地构建与单测终端"); err != nil {
+		t.Fatalf("select sibling session: %v", err)
+	}
+	tt.Frame()
+	// Open a file tab at the tail so closing index 1 falls back to the file tab (leaving A2 on that session).
+	if err := tt.Click("文件"); err != nil {
+		t.Fatalf("click 文件: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在主标签打开"); err != nil {
+		t.Fatalf("promote file tab: %v", err)
+	}
+	tt.Frame()
+	sibTab, ok := tt.AccessByRole(ui.RoleTab, "本地构建与单测终端")
+	if !ok {
+		t.Fatal("missing 本地构建与单测终端 tab")
+	}
+	tt.ClickAt(sibTab.Bounds.X+sibTab.Bounds.W/2, sibTab.Bounds.Y+sibTab.Bounds.H/2)
+	tt.Frame()
+
+	if err := tt.Click("关闭本地构建与单测终端"); err != nil {
+		t.Fatalf("close active bound session tab: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "本地构建与单测终端"); ok {
+		t.Fatal("expected 本地构建与单测终端 tab closed")
+	}
+
+	// Clicking the already-selected A2 row must re-add and activate its bound B1 session tab.
+	a2Row, ok := tt.AccessByRole(ui.RoleTreeItem, "本地构建与单测终端")
+	if !ok {
+		// Fall back to visual text rect in A2 sidebar.
+		rect, found := tt.Find("本地构建与单测终端")
+		if !found {
+			t.Fatal("missing A2 row for 本地构建与单测终端")
+		}
+		tt.ClickAt(rect.X+24, rect.Y+rect.H/2)
+	} else {
+		tt.ClickAt(a2Row.Bounds.X+24, a2Row.Bounds.Y+a2Row.Bounds.H/2)
+	}
+	tt.Frame()
+	reopened, ok := tt.AccessByRole(ui.RoleTab, "本地构建与单测终端")
+	if !ok || !reopened.Selected {
+		t.Fatalf("clicking already-selected A2 row did not reopen and activate B1 tab: ok=%v selected=%v", ok, reopened.Selected)
+	}
+}
+
+func TestWorkbenchB1RetireScopesOnPermanentDeletion(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// Seed a B1 scope for an isolated session, add a local tab, then permanently delete it via context menu.
+	if err := tt.Click("纯黑主题对比度复核"); err != nil {
+		t.Fatalf("select 纯黑主题对比度复核: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("新增标签页"); err != nil {
+		t.Fatalf("add local tab on session scope: %v", err)
+	}
+	tt.Frame()
+	sessRect, ok := tt.Find("纯黑主题对比度复核")
+	if !ok {
+		t.Fatal("missing A2 row 纯黑主题对比度复核")
+	}
+	tt.RightClickAt(sessRect.X+24, sessRect.Y+sessRect.H/2)
+	tt.Advance(200 * time.Millisecond)
+	delItem, ok := tt.AccessByRole(ui.RoleMenuItem, "长按删除")
+	if !ok {
+		t.Fatal("missing 长按删除 action in session context menu")
+	}
+	dx, dy := delItem.Bounds.X+delItem.Bounds.W/2, delItem.Bounds.Y+delItem.Bounds.H/2
+	tt.Move(dx, dy)
+	tt.Press(dx, dy)
+	tt.Advance(700 * time.Millisecond)
+	tt.Release(dx, dy)
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("纯黑主题对比度复核") {
+		t.Fatal("permanently deleted session still visible")
+	}
+
+	// Seed a B1 scope for clean empty worktree chore/sandbox, add a local tab, then permanently remove the worktree.
+	wtRect, ok := tt.Find("chore/sandbox")
+	if !ok {
+		t.Fatal("missing chore/sandbox row")
+	}
+	tt.Move(wtRect.X+wtRect.W/2, wtRect.Y+wtRect.H/2)
+	tt.Frame()
+	openWT, ok := tt.Find("打开现场 · chore/sandbox")
+	if !ok {
+		t.Fatal("missing 打开现场 · chore/sandbox tail action")
+	}
+	tt.ClickAt(openWT.X+openWT.W/2, openWT.Y+openWT.H/2)
+	tt.Frame()
+	if err := tt.Click("新增标签页"); err != nil {
+		t.Fatalf("add local tab on worktree scope: %v", err)
+	}
+	tt.Frame()
+	wtRect, ok = tt.Find("chore/sandbox")
+	if !ok {
+		t.Fatal("missing chore/sandbox row before removal")
+	}
+	tt.RightClickAt(wtRect.X+wtRect.W/2, wtRect.Y+wtRect.H/2)
+	tt.Advance(200 * time.Millisecond)
+	remItem, ok := tt.AccessByRole(ui.RoleMenuItem, "长按移除")
+	if !ok {
+		t.Fatal("missing 长按移除 action in worktree context menu")
+	}
+	rx, ry := remItem.Bounds.X+remItem.Bounds.W/2, remItem.Bounds.Y+remItem.Bounds.H/2
+	tt.Move(rx, ry)
+	tt.Press(rx, ry)
+	tt.Advance(700 * time.Millisecond)
+	tt.Release(rx, ry)
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("chore/sandbox") {
+		t.Fatal("removed worktree chore/sandbox still visible")
+	}
+
+	// Remaining sessions stay healthy when re-visited.
+	if err := tt.Click("桌面壳层与侧栏装配"); err != nil {
+		t.Fatalf("revisit surviving session: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "桌面壳层与侧栏装配"); !ok {
+		t.Fatal("surviving session tab did not render cleanly after scope retirements")
+	}
+}
+
+func TestWorkbenchB1ImageTabSwitchClosesLightbox(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// Promote diagram.svg into a B1 image tab.
+	if err := tt.Click("文件"); err != nil {
+		t.Fatalf("click 文件: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("显示或隐藏文件树"); err == nil {
+		tt.Frame()
+	}
+	if err := tt.Click("diagram.svg"); err != nil {
+		t.Fatalf("select diagram.svg in FilesPanel: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("在主标签打开"); err != nil {
+		t.Fatalf("promote diagram.svg into B1 tab: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg"); !ok {
+		t.Fatal("expected diagram.svg B1 tab")
+	}
+
+	// Open the imageViewer lightbox by clicking the thumbnail button.
+	thumbBtn, ok := tt.AccessByRole(ui.RoleButton, "放大查看：diagram.svg")
+	if !ok {
+		t.Fatal("missing imageViewer thumbnail button for diagram.svg")
+	}
+	tt.ClickAt(thumbBtn.Bounds.X+thumbBtn.Bounds.W/2, thumbBtn.Bounds.Y+thumbBtn.Bounds.H/2)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); !open {
+		t.Fatal("expected diagram.svg lightbox dialog to open")
+	}
+
+	// Dismissing the lightbox and switching away/back keeps it closed (same-scope programmatic,
+	// between-frame tab switch, and cross-scope transitions while open are covered by
+	// TestSetActiveB1TabClosesImageViewerLightbox in package workbench).
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
+		t.Fatal("Escape did not dismiss diagram.svg lightbox")
+	}
+	sessTab, ok := tt.AccessByRole(ui.RoleTab, "桌面壳层与侧栏装配")
+	if !ok {
+		t.Fatal("missing session B1 tab")
+	}
+	tt.ClickAt(sessTab.Bounds.X+sessTab.Bounds.W/2, sessTab.Bounds.Y+sessTab.Bounds.H/2)
+	tt.Frame()
+	imgTab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg")
+	if !ok {
+		t.Fatal("missing diagram.svg tab when switching back")
+	}
+	tt.ClickAt(imgTab.Bounds.X+imgTab.Bounds.W/2, imgTab.Bounds.Y+imgTab.Bounds.H/2)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
+		t.Fatal("lightbox dialog auto-reopened when returning to image tab")
+	}
 }

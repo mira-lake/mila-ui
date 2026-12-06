@@ -84,11 +84,11 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 				Header:             headerFn,
 				Footer:             footerFn,
 				OnSelectWorktree: func(_, wtID string) {
-					d.selectedID = wtID
+					d.selectID(wtID)
 					s.showArchived = false
 				},
 				OnSelectSession: func(_, _, sessID string) {
-					d.selectedID = sessID
+					d.selectID(sessID)
 					d.markSessionRead(sessID)
 					s.showArchived = false
 				},
@@ -110,7 +110,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						Label(openLabel + " · " + wt.Branch).
 						OnClick(func() {
 							s.showArchived = false
-							d.selectedID = wt.ID
+							d.selectID(wt.ID)
 						})
 
 					c.Key("wt-new")
@@ -222,7 +222,12 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						Locked:           meta.locked,
 						ContextOnly:      true,
 						OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
-							d.handleWorktreeAction(c, locale, proj.ID, origWT.ID, action)
+							if removed, sessIDs := d.handleWorktreeAction(c, locale, proj.ID, origWT.ID, action); removed {
+								s.retireB1Scope("wt:" + origWT.ID)
+								for _, sid := range sessIDs {
+									s.retireB1Scope("session:" + sid)
+								}
+							}
 						},
 					}
 					items := sidebar.WorktreeMenuItems(c, wtOpts)
@@ -301,7 +306,9 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						Unread:      sess.Status.Unread,
 						ContextOnly: true,
 						OnAction: func(_ string, action sidebar.SessionMenuActionID) {
-							d.handleSessionAction(locale, proj.ID, wtID, sess, action)
+							if d.handleSessionAction(locale, proj.ID, wtID, sess, action) {
+								s.retireB1Scope("session:" + sess.ID)
+							}
 						},
 					}, row)
 				},

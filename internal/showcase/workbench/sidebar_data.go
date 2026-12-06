@@ -47,6 +47,7 @@ type archivedSessionRecord struct {
 type navState struct {
 	projects     []sidebar.WorkspaceProject
 	selectedID   string
+	selectGen    uint64
 	worktreeMeta map[string]*worktreeMeta
 	sessionMeta  map[string]*sessionMeta
 
@@ -77,6 +78,11 @@ type navState struct {
 	nextSeq     int
 	locale      string
 	initialized bool
+}
+
+func (d *navState) selectID(id string) {
+	d.selectedID = id
+	d.selectGen++
 }
 
 func (d *navState) init(locale string) {
@@ -793,7 +799,7 @@ func (d *navState) createProject(locale string) {
 			},
 		},
 	})
-	d.selectedID = sessID
+	d.selectID(sessID)
 	d.reveal(sessID)
 }
 
@@ -844,7 +850,7 @@ func (d *navState) createSessionInTarget(locale, projectID, worktreeID string) {
 		} else {
 			p.Sessions = append([]sidebar.WorkspaceSession{sess}, p.Sessions...)
 		}
-		d.selectedID = id
+		d.selectID(id)
 		d.reveal(id)
 		return
 	}
@@ -956,7 +962,7 @@ func (d *navState) removeSessionByID(id string) {
 	}
 }
 
-func (d *navState) removeWorktreeByID(wtID string) {
+func (d *navState) removeWorktreeByID(wtID string) (bool, []string) {
 	for pi := range d.projects {
 		p := &d.projects[pi]
 		for wi := range p.Worktrees {
@@ -966,13 +972,15 @@ func (d *navState) removeWorktreeByID(wtID string) {
 			}
 			meta := d.ensureWorktreeMeta(*w)
 			if w.Primary || meta.locked || meta.dirtyFiles > 0 || meta.unmergedCommits > 0 || worktreeRunningCount(*w) > 0 {
-				return
+				return false, nil
 			}
 			selInside := d.selectedID == w.ID
+			removedSessions := make([]string, 0, len(w.Sessions))
 			for _, s := range w.Sessions {
 				if d.selectedID == s.ID {
 					selInside = true
 				}
+				removedSessions = append(removedSessions, s.ID)
 				d.disposeSessionState(s.ID)
 			}
 			delete(d.worktreeMenus, w.ID)
@@ -981,9 +989,10 @@ func (d *navState) removeWorktreeByID(wtID string) {
 			if selInside {
 				d.selectFallback()
 			}
-			return
+			return true, removedSessions
 		}
 	}
+	return false, nil
 }
 
 func (d *navState) selectFallback() {
@@ -1087,15 +1096,15 @@ func (d *navState) pruneSettledArchives(locale string) {
 	}
 }
 
-func (d *navState) handleWorktreeAction(c *ui.Context, locale, projID, wtID string, action sidebar.WorktreeMenuActionID) {
+func (d *navState) handleWorktreeAction(c *ui.Context, locale, projID, wtID string, action sidebar.WorktreeMenuActionID) (bool, []string) {
 	orig := d.findWorktreeByID(wtID)
 	if orig == nil {
-		return
+		return false, nil
 	}
 	meta := d.ensureWorktreeMeta(*orig)
 	switch action {
 	case sidebar.WorktreeActionOpenWorkspace:
-		d.selectedID = orig.ID
+		d.selectID(orig.ID)
 	case sidebar.WorktreeActionNewSession:
 		d.createSessionInTarget(locale, projID, orig.ID)
 	case sidebar.WorktreeActionCopyPath:
@@ -1116,14 +1125,15 @@ func (d *navState) handleWorktreeAction(c *ui.Context, locale, projID, wtID stri
 	case sidebar.WorktreeActionSyncBase:
 		meta.behind = 0
 	case sidebar.WorktreeActionRemove:
-		d.removeWorktreeByID(orig.ID)
+		return d.removeWorktreeByID(orig.ID)
 	}
+	return false, nil
 }
 
-func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
+func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) bool {
 	switch action {
 	case sidebar.SessionActionOpen:
-		d.selectedID = sess.ID
+		d.selectID(sess.ID)
 		d.markSessionRead(sess.ID)
 	case sidebar.SessionActionFork:
 		d.filter.AttentionOnly = false
@@ -1136,5 +1146,7 @@ func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar
 		d.archiveSessionByID(locale, sess.ID)
 	case sidebar.SessionActionDelete:
 		d.removeSessionByID(sess.ID)
+		return true
 	}
+	return false
 }

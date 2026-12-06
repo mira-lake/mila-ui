@@ -27,8 +27,9 @@ const (
 
 // TabItem is a local content page with a nonempty, unique, stable ID. Attention
 // is a host-owned notice, independent of selection, also exposed as a description.
-// Content builds under a keyed native Hidden parent even when inactive, keeping
-// editing state and undo. It must not start work or I/O merely by rendering.
+// By default Content builds under a keyed native Hidden parent even when
+// inactive, keeping editing state and undo; set Options.MountActiveOnly to build
+// only the selected tab's Content. It must not start work or I/O merely by rendering.
 type TabItem struct {
 	ID, Label          string
 	Icon               *ui.SVG
@@ -48,7 +49,21 @@ type Options struct {
 	Variant Variant
 	Accent  ui.Color
 	// MaxTabWidth defaults to 260 DIP; constrain it to the host slot for smaller containers.
-	MaxTabWidth  float32
+	MaxTabWidth float32
+	// MountActiveOnly builds only the currently selected tab's Content instead of
+	// mounting inactive tabs as hidden native trees, preserving O(1) active-tab
+	// mounting for heavy workspace or editor views.
+	MountActiveOnly bool
+	// Compact renders the strip at 36 DIP desktop chrome height with a flush bottom
+	// hairline border, zero vertical gap before the panel body, compact tab and
+	// close/add controls, and Caption typography.
+	Compact bool
+	// FillContent sizes the root and panels containers to fill their host pane
+	// both horizontally and vertically.
+	FillContent bool
+	// Trailing renders optional host chrome controls at the trailing end of the
+	// strip row (vertically centered, non-shrinking).
+	Trailing     func(*ui.Context)
 	Disabled     bool
 	ReduceMotion bool
 	OnClose      func(string)
@@ -86,7 +101,14 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 	if selectedID == nil {
 		selectedID = &fallbackSelected
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Disabled(o.Disabled)
+	rootGap := theme.SpaceControl
+	if o.Compact {
+		rootGap = 0
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(rootGap).Disabled(o.Disabled)
+	if o.FillContent {
+		root.Fill().Grow(1).MinWidth(0).MinHeight(0)
+	}
 	local := ui.Local(root, "tabs", func() tabsLocal {
 		return tabsLocal{
 			add:          handlepool.Local(c, root, "add-handle"),
@@ -139,14 +161,16 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		dragFrom := -1
 		showNavigation := false
 		if o.Variant != TabsDeck {
-			showNavigation = local.overflow.needsNavigation(o.OnAdd != nil)
+			showNavigation = local.overflow.needsNavigation(o.OnAdd != nil, o.Compact)
 			if showNavigation {
 				stripRow.Background(tok.Surface.Canvas)
 			}
 		}
+		var trailingEl ui.Element
+		hasTrailing := false
 		stripRow.Children(func() {
 			if showNavigation {
-				tabScrollButton(c, local, false, rtl)
+				tabScrollButton(c, local, false, rtl, o.Compact)
 			}
 			c.Key("scroll")
 			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&local.strip)
@@ -163,11 +187,19 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 				}
 				list := tabs.List.Label(label).Gap(theme.SpaceMicro).AlignItems(ui.Center)
 				if o.Variant == TabsDeck {
-					list.Padding(3)
+					if o.Compact {
+						list.Padding(2, 0)
+					} else {
+						list.Padding(3)
+					}
 				}
 				list.Bind(local.overflow.list)
 				listEl = list
 				list.Children(func() {
+					controlSize := button.Small
+					if o.Compact {
+						controlSize = button.Compact
+					}
 					for i, item := range items {
 						c.Key(item.ID)
 						tab := tabs.Tab(i).Label(item.Label).Description(item.Attention).Disabled(item.Disabled)
@@ -179,13 +211,13 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 						if o.Variant != TabsDeck && local.overflow.width > 0 {
 							// Use a stable cap independent of arrow visibility to avoid
 							// fit/overflow oscillation with a few very long labels.
-							limit := local.overflow.width
+							limit := local.overflow.width - local.overflow.trailingWidth
 							if len(items) > 1 {
 								limit -= 64
 							}
 							limit = max(float32(40), limit)
 							if o.OnAdd != nil {
-								limit = max(float32(40), limit-40)
+								limit = max(float32(40), limit-tabAddReserve(o.Compact))
 							}
 							if tabOptions.MaxTabWidth <= 0 {
 								tabOptions.MaxTabWidth = 260
@@ -225,7 +257,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 								c.Key("close")
 								button.IconButton(c, closeLabel, icons.X(), button.Style{
 									Variant:      button.Quiet,
-									Size:         button.Small,
+									Size:         controlSize,
 									Disabled:     o.OnClose == nil,
 									ReduceMotion: true,
 								}).TabStop(false).KeepFocus().OnClick(closeTab)
@@ -278,19 +310,28 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 			scrollView.Draw(func(_ *ui.Painter, r ui.Rect) {
 				s := &local.overflow
 				width, content := stripRow.LayoutBounds().W, listEl.LayoutBounds().W
-				if s.width == width && s.viewportWidth == r.W && s.listWidth == content {
+				trailingW := float32(0)
+				if hasTrailing {
+					if tw := trailingEl.LayoutBounds().W; tw > 0 {
+						trailingW = tw + theme.SpaceMicro
+					}
+				}
+				if s.width == width && s.viewportWidth == r.W && s.listWidth == content && s.trailingWidth == trailingW {
 					return
 				}
 				if s.viewportWidth > 0 && s.viewportWidth != r.W {
 					local.reveal = true
 				}
-				s.width, s.viewportWidth, s.listWidth = width, r.W, content
+				s.width, s.viewportWidth, s.listWidth, s.trailingWidth = width, r.W, content, trailingW
 				c.Invalidate()
 			})
 			if o.Variant == TabsDeck {
 				radius := theme.OuterRadius(tok.Radius.Control, 2)
+				if o.Compact {
+					radius = 0
+				}
 				leftRadius, rightRadius := radius, radius
-				if o.OnAdd != nil {
+				if o.OnAdd != nil || o.Trailing != nil {
 					if rtl {
 						leftRadius = 0
 					} else {
@@ -302,14 +343,20 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 			if o.Variant != TabsDeck {
 				drawTabOverflow(scrollView, listEl, tok.Surface.Canvas, false, 0, 0)
 				if showNavigation {
-					tabScrollButton(c, local, true, rtl)
+					tabScrollButton(c, local, true, rtl, o.Compact)
 				}
 			}
 			if o.OnAdd != nil {
+				addSize := button.Small
+				divH := float32(16)
+				if o.Compact {
+					addSize = button.Compact
+					divH = 14
+				}
 				c.Key("add")
 				addBtn := button.IconButton(c, i18n.Text(c, "tabsAdd", nil), icons.Plus(), button.Style{
 					Variant:      button.Quiet,
-					Size:         button.Small,
+					Size:         addSize,
 					ReduceMotion: true,
 				}).Bind(local.add).OnClick(o.OnAdd)
 				if o.Variant != TabsDeck {
@@ -329,9 +376,16 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 						if rtl {
 							x = r.X + r.W + theme.SpaceMicro/2 - .5
 						}
-						p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-16)/2, W: 1, H: 16}, divColor, .5)
+						p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-divH)/2, W: 1, H: divH}, divColor, .5)
 					})
 				}
+			}
+			if o.Trailing != nil {
+				hasTrailing = true
+				c.Key("trailing")
+				trailingEl = ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+					o.Trailing(c)
+				})
 			}
 		})
 
@@ -356,10 +410,32 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		stepPluckedStrings(c, local, stripRow, elements, items, selected, dragFrom, o, tok, mark, rtl, reduced, windowHidden)
 
 		c.Key("panels")
-		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+		panels := ui.Column(c).FillWidth().MinWidth(0)
+		if o.FillContent {
+			panels.Fill().Grow(1).MinWidth(0).MinHeight(0)
+		}
+		panels.Children(func() {
+			if o.MountActiveOnly {
+				if selected >= 0 && selected < len(items) {
+					item := items[selected]
+					c.Key(item.ID)
+					panel := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleRegion).Label(item.Label).LabelledBy(elements[selected]).Bind(local.activePanel)
+					if o.FillContent {
+						panel.Fill().Grow(1).MinWidth(0).MinHeight(0)
+					}
+					elements[selected].Controls(panel)
+					if item.Content != nil {
+						panel.Children(func() { item.Content(c) })
+					}
+				}
+				return
+			}
 			for i, item := range items {
 				c.Key(item.ID)
 				panel := ui.Column(c).FillWidth().MinWidth(0).Hidden(i != selected).Role(ui.RoleRegion).Label(item.Label).LabelledBy(elements[i])
+				if o.FillContent {
+					panel.Fill().Grow(1).MinWidth(0).MinHeight(0)
+				}
 				if i == selected {
 					panel.Bind(local.activePanel)
 				}
@@ -458,10 +534,28 @@ func enabledTabIndex(items []TabItem, from int) int {
 
 func styleTabStrip(c *ui.Context, o Options, tok theme.Tokens) ui.Element {
 	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
+	if o.Compact {
+		seam := tok.Border.Hairline
+		if tok.Mode == theme.AppearanceLight {
+			seam = tok.Border.Subtle
+		}
+		row.Height(36).Shrink(0).Border(theme.BorderWidthBase, seam).BorderWidth(0, 0, 1, 0)
+		if o.Variant == TabsDeck {
+			return row.Background(tok.Surface.Inset).Padding(0, theme.SpaceTight)
+		}
+		return row.Padding(0, theme.SpaceTight)
+	}
 	if o.Variant == TabsDeck {
 		return tok.ApplyInset(row).Radius(theme.OuterRadius(tok.Radius.Control, 3))
 	}
 	return row.Border(theme.BorderWidthBase, tok.Border.Subtle).BorderWidth(0, 0, 1, 0)
+}
+
+func tabFontSize(tok theme.Tokens, compact bool) float32 {
+	if compact {
+		return tok.Typography.Caption
+	}
+	return tok.Typography.Body
 }
 
 func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o Options, tok theme.Tokens, mark ui.Color) {
@@ -475,8 +569,12 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 	if reorderable && !disabled {
 		tab.Cursor(ui.CursorPointer)
 	}
-	tab.Gap(theme.SpaceInline).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
-		FontSize(tok.Typography.Body).FontWeight(500).TextColor(tok.Text.Muted).DimDisabled(false)
+	gap := theme.SpaceInline
+	if o.Compact {
+		gap = theme.SpaceMicro
+	}
+	tab.Gap(gap).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
+		FontSize(tabFontSize(tok, o.Compact)).FontWeight(500).TextColor(tok.Text.Muted).DimDisabled(false)
 	tok.ConfigureFocusRing(tab, false)
 
 	// The shared recipe supplies transient surfaces. This strip owns marker
@@ -528,12 +626,18 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 	if o.Variant == TabsPlucked {
 		bottomPad = 4
 	}
+	sidePad := theme.SpaceControl
+	closePad := float32(4)
+	if o.Compact {
+		sidePad = theme.SpaceTight
+		closePad = theme.SpaceHairline
+	}
 	if closable && c.Direction() == ui.RightToLeft {
-		tab.Padding(0, theme.SpaceControl, bottomPad, 4)
+		tab.Padding(0, sidePad, bottomPad, closePad)
 	} else if closable {
-		tab.Padding(0, 4, bottomPad, theme.SpaceControl)
+		tab.Padding(0, closePad, bottomPad, sidePad)
 	} else {
-		tab.Padding(0, theme.SpaceControl, bottomPad, theme.SpaceControl)
+		tab.Padding(0, sidePad, bottomPad, sidePad)
 	}
 
 	switch o.Variant {
@@ -548,12 +652,20 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 		case hovered && (tok.Mode == theme.AppearanceBlack || tok.HighContrast):
 			edge = tok.Action.GhostBorderHover
 		}
-		tab.Height(34).Radius(radius).Border(theme.BorderWidthBase, edge).FocusRingOffset(-tok.Focus.Width - 2)
+		h := float32(34)
+		if o.Compact {
+			h = 28
+		}
+		tab.Height(h).AlignItems(ui.Center).Radius(radius).Border(theme.BorderWidthBase, edge).FocusRingOffset(-tok.Focus.Width - 2)
 		return
 	case TabsPlucked:
 		// Reserve clear separation between the inset focus ring and the resting
 		// string while keeping full pluck amplitude inside the scroll viewport.
-		tab.Height(pluckedTabHeight).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 1)
+		h := pluckedTabHeight
+		if o.Compact {
+			h = 35
+		}
+		tab.Height(h).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 1)
 		return
 	case TabsCard:
 		edge := tok.Border.Control
@@ -566,11 +678,15 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o O
 	}
 	// The inset ring and bottom selection marker occupy separate pixels,
 	// including when High Contrast widens the ring.
-	tab.Height(38).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 3)
+	h := float32(38)
+	if o.Compact {
+		h = 35
+	}
+	tab.Height(h).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 3)
 	if on {
 		// Keep the inset underline independent of the native focus ring.
+		inset := sidePad
 		tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			inset := theme.SpaceControl
 			p.Fill(ui.Rect{X: r.X + inset, Y: r.Y + r.H - 2,
 				W: max(float32(0), r.W-2*inset), H: 2}, mark, 1)
 		})
@@ -642,7 +758,7 @@ func renderTabLabel(c *ui.Context, tab ui.Element, item TabItem, on bool, o Opti
 		if on && (o.Variant == TabsDeck || !tab.IsDisabled()) {
 			weight = 600
 		}
-		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: tok.Typography.Body, Weight: weight})
+		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: tabFontSize(tok, o.Compact), Weight: weight})
 		if width > label.LayoutBounds().W+.5 {
 			tip = item.Label
 		}

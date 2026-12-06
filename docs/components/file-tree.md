@@ -128,8 +128,12 @@ native keyboard commands, row context menus and optional search. Compose
 
 `FitContent: true` sizes the tree to the native outline's content, including
 expansion and filtering, up to `Height` (340 DIP when omitted). Above that cap
-the outline keeps its native scrolling and viewport rendering. The default
-remains a fixed-height tree with its toolbar.
+the outline keeps its native scrolling and viewport rendering. Set
+`FillHeight: true` (when `FitContent` is false) to replace the fixed `Height`
+with a flexible fill layout so the virtualized native outline fills its parent
+pane edge-to-edge. Set `Frameless: true` to omit the outer border and corner
+radius while preserving `Clip` for seamless embedding inside host panels and
+drawers. The default remains a fixed-height framed tree with its toolbar.
 
 Rows use 24px compact geometry by default, or 32px with
 `Density: FileTreeDensityComfortable`. Editing and search-result paths may

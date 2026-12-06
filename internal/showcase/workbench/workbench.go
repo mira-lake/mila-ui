@@ -28,8 +28,6 @@ const (
 	shellToolDefaultWidth float32 = 340
 	shellToolMinWidth     float32 = 280
 	shellConversationMin  float32 = 320
-	shellFilesTwoColMin   float32 = 520
-	shellFilesTreeWidth   float32 = 220
 )
 
 // ChromeStyle selects which platform window chrome the workbench renders.
@@ -95,6 +93,7 @@ type State struct {
 	palette      commandpalette.State
 	showArchived bool
 	archivedView sidebar.ArchivedSessionsState
+	b1           b1TabsState
 	c1Panel      c1Panel
 	c1           c1PanelsState
 }
@@ -152,6 +151,8 @@ func (s *State) Close() {
 	s.quotaRefresh.reset()
 	s.nav.close()
 	s.archivedView.Close()
+	s.b1.close()
+	s.c1.close()
 	s.palette.Open = false
 }
 
@@ -255,56 +256,7 @@ func (s *State) View(c *ui.Context, host Host) {
 				s.renderNavSidebar(c, locale, leftBg, reduced)
 			},
 			Conversation: func() {
-				ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
-					Label(wbText(locale, "主工作区", "Main Workspace")).Children(func() {
-					showWebExit := chrome == ChromeWeb && host.OnExit != nil
-					if showWebExit || s.toolClosed {
-						ui.Row(c).FillWidth().Height(shellHeaderHeight).Shrink(0).
-							Padding(0, theme.SpaceTight).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-							ui.Box(c).Grow(1).MinWidth(0)
-							if showWebExit {
-								exitLabel := wbText(locale, "返回展厅", "Back to gallery")
-								c.Key("wb-exit-showcase")
-								button.Button(c, exitLabel, button.Options{
-									Icon: icons.ArrowLeft(),
-									Style: button.Style{
-										Variant:      button.Quiet,
-										Size:         button.Compact,
-										ReduceMotion: reduced,
-									},
-								}).OnClick(host.OnExit)
-							}
-							if s.toolClosed {
-								openLabel := wbText(locale, "展开右侧面板", "Expand tool panel")
-								c.Key("wb-open-tool")
-								button.IconButton(c, openLabel, icons.PanelRight(), button.Style{
-									Variant:      button.Quiet,
-									Size:         button.Compact,
-									ReduceMotion: reduced,
-								}).Tooltip(openLabel).OnClick(func() {
-									s.toolClosed = false
-								})
-							}
-						})
-					}
-					if s.showArchived {
-						c.Key("wb-workspace-archived")
-						sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
-							ReduceMotion: reduced,
-							OnRestore: func(ids []string) {
-								s.nav.restoreArchivedSessions(ids)
-							},
-							OnDelete: func(ids []string) {
-								s.nav.deleteArchivedSessions(ids)
-							},
-							OnClose: func() {
-								s.showArchived = false
-							},
-						}).Grow(1).MinHeight(0)
-						return
-					}
-					ui.Box(c).FillWidth().Grow(1).MinHeight(0)
-				})
+				s.renderB1Workspace(c, locale, chrome, canvasBg, reduced, host)
 			},
 			Tool: func() {
 				s.renderC1Pane(c, locale, w, canvasBg, reduced)
@@ -389,10 +341,11 @@ func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canva
 		Label(wbText(locale, "右侧面板", "Tool Panel")).Children(func() {
 		// 36-DIP C1 header: active tab shows icon + label; unselected tabs reveal their label on hover/focus.
 		ui.Row(c).FillWidth().Height(shellHeaderHeight).Shrink(0).
-			Padding(0, theme.SpaceTight).AlignItems(ui.Center).Gap(theme.SpaceMicro).
+			Padding(0, theme.SpaceMicro).AlignItems(ui.Center).Gap(theme.SpaceHairline).
 			BorderWidth(0, 0, 1, 0).BorderColor(seam).Children(func() {
-			ui.Row(c.Key("wb-c1-tabs")).Grow(1).MinWidth(0).ClipX().AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+			ui.Row(c.Key("wb-c1-tabs")).Grow(1).MinWidth(0).ClipX().AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
 				s.renderC1SwitchButton(c, "wb-c1-thread", c1PanelThreadInfo, wbText(locale, "会话信息", "Overview"), icons.Info(), reduced)
+				s.renderC1SwitchButton(c, "wb-c1-collab", c1PanelCollaboration, wbText(locale, "协作", "Collaboration"), icons.Users(), reduced)
 				s.renderC1SwitchButton(c, "wb-c1-git", c1PanelGit, "Git", icons.GitBranch(), reduced)
 				s.renderC1SwitchButton(c, "wb-c1-changes", c1PanelChanges, wbText(locale, "变更", "Changes"), icons.FileDiff(), reduced)
 				s.renderC1SwitchButton(c, "wb-c1-artifacts", c1PanelArtifacts, wbText(locale, "产物", "Artifacts"), icons.Layers(), reduced)
@@ -413,10 +366,6 @@ func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canva
 
 		// Body below the 36-DIP header.
 		ui.Column(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-			if s.c1Panel == c1PanelFiles {
-				s.renderC1FilesShell(c, locale, effectiveW, tok, seam)
-				return
-			}
 			s.renderC1Body(c, locale, effectiveW, reduced)
 		})
 	})
@@ -445,36 +394,5 @@ func (s *State) renderC1SwitchButton(c *ui.Context, key string, target c1Panel, 
 		ReduceMotion: reduced,
 	}).AlignSelf(ui.Center).Shrink(0).OnClick(func() {
 		s.c1Panel = target
-	})
-}
-
-func (s *State) renderC1FilesShell(c *ui.Context, locale string, effectiveW float32, tok theme.Tokens, seam ui.Color) {
-	if effectiveW >= shellFilesTwoColMin {
-		ui.Row(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
-			// Left: file reader/editor placeholder area.
-			ui.Column(c).Grow(1).MinWidth(0).FillHeight().Center().Gap(theme.SpaceMicro).
-				Padding(theme.SpaceSection).BorderWidth(0, 1, 0, 0).BorderColor(seam).Children(func() {
-				ui.Icon(c, icons.FolderOpen()).Size(theme.IconDefault, theme.IconDefault).TextColor(tok.Text.Muted).AccessHidden(true)
-				ui.Text(c, wbText(locale, "文件正文区（空壳）", "File viewer (placeholder)")).
-					FontSize(tok.Typography.Body).FontWeight(500).TextColor(tok.Text.Secondary)
-				ui.Text(c, wbText(locale, "可在左侧 B1 聊天的同时拉宽此处阅读文档", "Drag wider to read documents alongside B1 chat")).
-					FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-			})
-			// Right: collapsible directory tree placeholder area.
-			ui.Column(c).Width(shellFilesTreeWidth).Shrink(0).FillHeight().
-				Padding(theme.SpaceGroup).Gap(theme.SpaceMicro).Children(func() {
-				ui.Text(c, wbText(locale, "目录树（空壳）", "File tree (placeholder)")).
-					FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted)
-			})
-		})
-		return
-	}
-
-	ui.Column(c).Fill().Center().Gap(theme.SpaceMicro).Padding(theme.SpaceSection).Children(func() {
-		ui.Icon(c, icons.FolderOpen()).Size(theme.IconDefault, theme.IconDefault).TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, wbText(locale, "文件（空壳）", "Files (placeholder)")).
-			FontSize(tok.Typography.Body).FontWeight(500).TextColor(tok.Text.Secondary)
-		ui.Text(c, wbText(locale, "向左拖宽 C1 可体验左正文 + 右目录树双栏", "Drag C1 wider to preview reader + tree split")).
-			FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 	})
 }

@@ -11,7 +11,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 - Use `tabs.Tabs` for switching local content panes (`TabItem.Content`) in a finite horizontal strip, with optional `OnClose`, `OnAdd`, and same-strip `OnReorder`.
 - Use `ui/segmented` for compact mutually-exclusive option selectors without full tabbed panels, or `ui/sidebar` / `ui/split` for multi-pane workspace navigation.
 - Do not expect `tabs.Tabs` to mutate `[]tabs.TabItem`, delete documents, save unsaved drafts, or push browser history; close, add, and reorder callbacks emit intents only.
-- `TabItem.Content` runs each build, including inactive pages under `Hidden` parents keyed by tab ID. Keep builds lightweight and side-effect free. Compare the tab ID with `*selectedID` inside the callback to pause hidden content.
+- By default `TabItem.Content` runs each build, including inactive pages under `Hidden` parents keyed by tab ID. Set `Options.MountActiveOnly: true` for heavy workspace/editor views so only the selected tab mounts its `Content` (retain drafts in caller-owned state). Keep builds lightweight and side-effect free.
 
 ## Entry Points & Forms
 
@@ -33,6 +33,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 - Supply `Options.OnClose` when setting `TabItem.Closable: true` (omitting `OnClose` disables close controls); omitting `Options.OnAdd` hides the add button.
 - Supply `Options.OnReorder` to enable drag-and-drop (past a 5-DIP threshold) and `Alt+Shift+Left` / `Alt+Shift+Right` keyboard reordering; pressing `Escape`, losing capture, or host rejection glides tabs back without stealing `*selectedID`.
 - Cap `Options.MaxTabWidth` (defaults to 260 DIP) explicitly for narrow `TabsDeck` strips so adjacent add buttons stay visible; `TabItem.Attention` shows a status dot and tooltip notice without selecting or focusing the tab.
+- Workspace strip modifiers on `tabs.Options`: `Compact` (36 DIP strip height, flush bottom hairline, zero gap, `Compact` tabs/close/add controls, `Caption` typography), `FillContent` (root and panels fill the host pane), and `Trailing` (non-shrinking right-edge strip slot factored into overflow sizing).
 
 ## Related & Next Hop
 

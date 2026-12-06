@@ -3042,6 +3042,36 @@
       }
     }
   },
+  "threadPanelFilesTitle": "文件",
+  "threadPanelFilesTreeLabel": "文件目录树",
+  "threadPanelFilesSearch": "搜索文件",
+  "threadPanelFilesFilterLabel": "筛选文件",
+  "threadPanelFilesFilterAll": "全部",
+  "threadPanelFilesFilterChanged": "已变更 ({count})",
+  "@threadPanelFilesFilterChanged": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelFilesNoChanged": "暂无变更文件",
+  "threadPanelFilesToggleTree": "显示或隐藏文件树",
+  "threadPanelFilesViewSource": "查看源码",
+  "threadPanelFilesViewPreview": "预览",
+  "threadPanelFilesSave": "保存",
+  "threadPanelFilesUnsaved": "有未保存的更改",
+  "threadPanelFilesEmptyTitle": "未选择文件",
+  "threadPanelFilesEmptyDetail": "从右侧目录树中选择文件以查看或编辑。",
+  "threadPanelFilesLoading": "正在加载文件…",
+  "threadPanelFilesErrorTitle": "无法打开文件",
+  "threadPanelFilesBinaryTitle": "二进制文件",
+  "threadPanelFilesBinaryDetail": "二进制文件暂不支持内联预览或编辑。",
+  "threadPanelFilesTooLargeTitle": "文件过大，无法内联显示",
+  "threadPanelFilesTooLargeDetail": "请在主 Workspace 标签或外部编辑器中查看。",
+  "threadPanelFilesImageUnavailable": "无法显示图片预览",
+  "threadPanelFilesHTMLNoticeTitle": "暂无 HTML 预览",
+  "threadPanelFilesHTMLNoticeDetail": "可切换到源码视图查看或编辑 HTML 内容。",
   "markdownEditorLabel": "Markdown 编辑器",
   "markdownEditorSourceLabel": "Markdown 源码编辑器",
   "markdownEditorToolbarLabel": "Markdown 格式工具栏",
@@ -3105,5 +3135,35 @@
         "type": "int"
       }
     }
-  }
+  },
+  "threadPanelCollabTitle": "协同",
+  "threadPanelCollabFilterLabel": "筛选协同成员",
+  "threadPanelCollabFilterActive": "活跃",
+  "threadPanelCollabFilterAll": "全部",
+  "threadPanelCollabActiveCount": "{count} 项活跃协同",
+  "threadPanelCollabSearch": "搜索协同",
+  "threadPanelCollabCloseSearch": "关闭协同搜索",
+  "threadPanelCollabSectionContext": "上级与兄弟",
+  "threadPanelCollabSectionChildSessions": "子会话",
+  "threadPanelCollabSectionSubagents": "子 Agent",
+  "threadPanelCollabSectionCompleted": "已完成 · {count}",
+  "threadPanelCollabRelationParent": "父",
+  "threadPanelCollabRelationCurrent": "当前",
+  "threadPanelCollabRelationSibling": "兄弟",
+  "threadPanelCollabRelationChildSession": "子会话",
+  "threadPanelCollabRelationSubagent": "子 Agent",
+  "threadPanelCollabSubSubscribed": "已订阅",
+  "threadPanelCollabSubUnwatched": "未订阅",
+  "threadPanelCollabSubscribe": "订阅",
+  "threadPanelCollabUnsubscribe": "取消订阅",
+  "threadPanelCollabOriginFork": "Fork",
+  "threadPanelCollabOriginCrossModelFork": "接续",
+  "threadPanelCollabOpenInTab": "在新标签页打开",
+  "threadPanelCollabStop": "长按停止",
+  "threadPanelCollabEmpty": "暂无协同会话",
+  "threadPanelCollabNoActive": "暂无活跃的派出协同",
+  "threadPanelCollabNoMatches": "没有匹配的会话",
+  "threadPanelCollabMoreDescendants": "还有 {count} 项更深层协同，打开以查看",
+  "threadPanelCollabExpand": "展开",
+  "threadPanelCollabCollapse": "收起"
 }

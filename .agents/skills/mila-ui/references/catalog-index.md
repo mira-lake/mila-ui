@@ -93,14 +93,14 @@
 | `ui/textarea` | Provides single-field multi-line text inputs with fixed or auto-growing height. | `TextArea`, `Options` | [textarea](components/textarea.md) | `ui/textarea/doc.go` |
 | `ui/textdiff` | Compares plain text and renders selectable inline changes. | `Options`, `View`, `Compare` | [text-diff](components/text-diff.md) | `ui/textdiff/doc.go` |
 | `ui/theme` | Defines color palettes, typography scales, spacing tokens, and appearance modes for Mila UI. | `Theme`, `Tokens`, `NewAppearance`, `Adopt`, `AppearanceOf`, `TokensFor`, `AppearanceOptions`, `CornerBracketState` | [design-foundation](components/design-foundation.md) | `ui/theme/doc.go` |
-| `ui/threadpanel` | Provides reusable desktop session inspector panels composed from Mila UI controls: session Overview, Git status and commit history (GitPanel). | `ArtifactsPanel`, `ChangesPanel`, `GitPanel`, `ArtifactsOptions`, `ArtifactsState`, `Overview`, `ChangesOptions`, `ChangesState` | [thread-info](components/thread-info.md) | `ui/threadpanel/doc.go` |
+| `ui/threadpanel` | Provides reusable desktop session inspector panels composed from Mila UI controls: session Overview, Git status and commit history (GitPanel). | `ArtifactsPanel`, `ChangesPanel`, `CollaborationPanel`, `ArtifactsOptions`, `ArtifactsState`, `FilesPanel`, `GitPanel`, `Overview` | [thread-info](components/thread-info.md) | `ui/threadpanel/doc.go` |
 | `ui/timer` | Provides duration and event-time readouts and caller-controlled timer actions for MyGo. | `Timer`, `Options`, `Controls`, `RelativeTime`, `ControlOptions`, `RelativeTimeOptions`, `FormatDuration`, `FormatRelativeTime` | [timer](components/timer.md) | `ui/timer/doc.go` |
 | `ui/toggle` | Provides binary switch controls, descriptive setting rows, and autosave preference switches. | `AutoSaveSwitch`, `Switch`, `SwitchRow`, `AutoSaveSwitchOptions`, `SwitchOptions`, `SwitchRowOptions` | [toggle](components/toggle.md) | `ui/toggle/doc.go` |
 | `ui/toolbar` | Provides single-line adaptive action toolbars with deterministic overflow menus, inline switches, and badge preservation. | `Toolbar`, `Options`, `State` | [toolbar](components/toolbar.md) | `ui/toolbar/doc.go` |
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `CollectionView`, `CollectionOptions`, `TreeTableLoadState` | [tree-table](components/tree-table.md) | `ui/treetable/doc.go` |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [working](components/working.md) | `ui/working/doc.go` |
 
-## Gallery showroom (542 forms, 119 modules)
+## Gallery showroom (544 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -276,7 +276,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Projects & Sessions | `ProjectNavigation-01..ProjectNavigation-05` | `project-navigation`, `project-navigation-hover-cards`, `project-navigation-row-elements`, `project-navigation-settings`, `project-navigation-workbench` | [project-navigation](components/project-navigation.md) | `internal/gallery/project_navigation_hover.go`, `internal/gallery/project_navigation_rows.go`, `internal/gallery/project_navigation_settings.go`, `internal/gallery/project_navigation_workbench.go`, `internal/gallery/sidebar.go` |
 | Session Status | `SessionStatus-01..SessionStatus-02` | `session-runtime-badges`, `session-status` | [session-status](components/session-status.md) | `internal/gallery/session_runtime_badges.go`, `internal/gallery/session_status.go` |
 | Session Action Menu | `SessionMenu-01`, `WorktreeMenu-01` | `menu` | [menu](components/menu.md) | `internal/gallery/menu.go`, `internal/gallery/menu_worktree.go` |
-| Session Panels | `ThreadInfo-01..ThreadInfo-04` | `thread-info` | [thread-info](components/thread-info.md) | `internal/gallery/threadinfo.go`, `internal/gallery/threadinfo_panels.go` |
+| Session Panels | `ThreadInfo-01..ThreadInfo-06` | `thread-info` | [thread-info](components/thread-info.md) | `internal/gallery/threadinfo.go`, `internal/gallery/threadinfo_collaboration.go`, `internal/gallery/threadinfo_files.go`, `internal/gallery/threadinfo_panels.go` |
 | Task Cards | `TaskCard-01..TaskCard-02` | `task-card` | [task-card](components/task-card.md) | `internal/gallery/taskcard.go` |
 | Background Tasks | `TaskMonitor-01` | `task-monitor` | [task-monitor](components/task-monitor.md) | `internal/gallery/taskmonitor.go` |
 

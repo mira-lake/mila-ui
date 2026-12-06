@@ -196,7 +196,7 @@ var catalogModules = []catalogModule{
 	{"AI 协同与编排", "项目与会话导航", "projects-sessions", strings.Fields("ProjectNavigation-01 ProjectNavigation-02 ProjectNavigation-03 ProjectNavigation-04 ProjectNavigation-05")},
 	{"AI 协同与编排", "会话状态", "session-status", strings.Fields("SessionStatus-01 SessionStatus-02")},
 	{"AI 协同与编排", "会话动作菜单", "session-action-menu", strings.Fields("SessionMenu-01 WorktreeMenu-01")},
-	{"AI 协同与编排", "会话面板", "session-info-panel", strings.Fields("ThreadInfo-01 ThreadInfo-02 ThreadInfo-03 ThreadInfo-04")},
+	{"AI 协同与编排", "会话面板", "session-info-panel", strings.Fields("ThreadInfo-01 ThreadInfo-02 ThreadInfo-03 ThreadInfo-04 ThreadInfo-05 ThreadInfo-06")},
 	{"AI 协同与编排", "派工卡片", "task-cards", strings.Fields("TaskCard-01 TaskCard-02")},
 	{"AI 协同与编排", "后台任务", "task-monitor", strings.Fields("TaskMonitor-01")},
 

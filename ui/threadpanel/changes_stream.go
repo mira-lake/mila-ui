@@ -155,11 +155,11 @@ func renderChangeFileSection(
 			return
 		}
 		if file.Kind == ChangeFileBinary {
-			renderFileNoticeRow(c, panelText(c, "threadPanelChangesBinaryNotice", nil), file.Path, o.OnOpenInWorkspace, reduced)
+			renderFileNoticeRow(c, panelText(c, "threadPanelChangesBinaryNotice", nil), file.Path, changesOpenFileCallback(o), reduced)
 			return
 		}
 		if file.OldText == "" && file.NewText == "" {
-			renderFileNoticeRow(c, panelText(c, "threadPanelChangesEmptyDiff", nil), file.Path, o.OnOpenInWorkspace, reduced)
+			renderFileNoticeRow(c, panelText(c, "threadPanelChangesEmptyDiff", nil), file.Path, changesOpenFileCallback(o), reduced)
 			return
 		}
 
@@ -302,9 +302,8 @@ func renderStickyFileHeader(
 				ReduceMotion: reduced,
 			}).Tooltip(viewedTip).OnClick(toggleViewed)
 
-			if o.OnOpenInWorkspace != nil {
+			if onOpen := changesOpenFileCallback(o); onOpen != nil {
 				openTip := panelText(c, "threadPanelOpenInWorkspace", nil)
-				onOpen := o.OnOpenInWorkspace
 				button.IconButton(c.Key("open-file"), openTip+": "+capturedFile.Path, icons.ArrowUpRight(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
@@ -361,7 +360,7 @@ func renderFileActionsMenu(
 	}
 
 	var actionItems []menu.Entry
-	if o.OnOpenInWorkspace != nil {
+	if o.OnOpenInWorkspace != nil || o.OnOpenFileInTab != nil {
 		actionItems = append(actionItems, menu.Entry{
 			ID:    "open-file",
 			Label: panelText(c, "threadPanelOpenInWorkspace", nil),
@@ -437,8 +436,8 @@ func renderFileActionsMenu(
 			case "toggle-viewed":
 				toggleViewed()
 			case "open-file":
-				if o.OnOpenInWorkspace != nil {
-					o.OnOpenInWorkspace(file.Path)
+				if onOpen := changesOpenFileCallback(o); onOpen != nil {
+					onOpen(file.Path)
 				}
 			case "open-external":
 				if o.OnOpenExternal != nil {
@@ -459,6 +458,13 @@ func renderFileActionsMenu(
 			}
 		},
 	}).Tooltip(menuTip)
+}
+
+func changesOpenFileCallback(o ChangesOptions) func(string) {
+	if o.OnOpenFileInTab != nil {
+		return o.OnOpenFileInTab
+	}
+	return o.OnOpenInWorkspace
 }
 
 func renderFileNoticeRow(c *ui.Context, message, filePath string, onOpen func(string), reduced bool) {

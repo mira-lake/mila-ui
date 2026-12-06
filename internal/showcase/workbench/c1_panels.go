@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -18,11 +20,61 @@ type c1Panel uint8
 
 const (
 	c1PanelThreadInfo c1Panel = iota
+	c1PanelCollaboration
 	c1PanelGit
 	c1PanelChanges
 	c1PanelArtifacts
 	c1PanelFiles
 )
+
+type wbFileRecord struct {
+	path          string
+	revision      int
+	content       string
+	language      string
+	sizeLabel     string
+	imageCaption  string
+	imageMetadata string
+	kind          threadpanel.FileKind
+	image         ui.ImageSource
+	binary        bool
+	modified      bool
+	readOnly      bool
+}
+
+const sampleDiagramSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="16" y="44" width="76" height="72" rx="10"/>
+  <rect x="122" y="28" width="76" height="104" rx="10"/>
+  <rect x="228" y="44" width="76" height="72" rx="10"/>
+  <path d="M92 80h30M198 80h30"/>
+  <path d="M114 72l8 8-8 8M220 72l8 8-8 8"/>
+  <line x1="34" y1="68" x2="74" y2="68"/>
+  <line x1="34" y1="84" x2="66" y2="84"/>
+  <line x1="140" y1="56" x2="180" y2="56"/>
+  <line x1="140" y1="74" x2="180" y2="74"/>
+  <line x1="140" y1="92" x2="170" y2="92"/>
+  <line x1="246" y1="68" x2="286" y2="68"/>
+  <line x1="246" y1="84" x2="278" y2="84"/>
+</svg>`
+
+const sampleSummaryHTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Workspace Overview</title>
+</head>
+<body>
+  <main>
+    <h1>Workspace Overview</h1>
+    <p>Sample HTML preview rendered inside the embedded file viewer.</p>
+    <ul>
+      <li>Embedded Markdown, code, image, and HTML views</li>
+      <li>Responsive single-column and split layouts at 340 and 760 DIP</li>
+    </ul>
+  </main>
+</body>
+</html>
+`
 
 type c1PanelsState struct {
 	initialized         bool
@@ -43,10 +95,26 @@ type c1PanelsState struct {
 	pendingDiscardPath  string
 	discardDialogOpen   bool
 	discardDialogScroll ui.ScrollState
+	files               map[string]*wbFileRecord
+	activeFilePath      string
+	filesTree           []*filetree.FileNode
+	filesFeedback       string
+	collabStopped       map[string]bool
+	collabSubs          map[string]threadpanel.CollabSubscription
 	overview            threadpanel.OverviewState
+	collab              threadpanel.CollaborationState
 	git                 threadpanel.GitState
 	changes             threadpanel.ChangesState
 	artifacts           threadpanel.ArtifactsState
+	filesPanel          threadpanel.FilesState
+}
+
+func (p *c1PanelsState) close() {
+	if p == nil {
+		return
+	}
+	p.collab.Close()
+	p.filesPanel.Close()
 }
 
 func (p *c1PanelsState) init() {
@@ -85,6 +153,267 @@ func (p *c1PanelsState) init() {
 	p.git.SelectedSHA = "b74e91a463197e9cc8f422b32ac083beb62cc841"
 	p.selectedCommitSHA = p.git.SelectedSHA
 	p.artifacts.SelectedID = "specification"
+	p.collabStopped = make(map[string]bool)
+	p.collabSubs = make(map[string]threadpanel.CollabSubscription)
+	p.initFiles()
+}
+
+func (p *c1PanelsState) initFiles() {
+	svgImg, _ := ui.ParseSVG([]byte(sampleDiagramSVG))
+	p.files = map[string]*wbFileRecord{
+		"README.md": {
+			path:      "README.md",
+			revision:  1,
+			language:  "markdown",
+			sizeLabel: "1.8 KB",
+			content:   "# Atlas Workspace\n\nDesktop review workspace combining scoped tabs with live inspector panels.\n\n## Highlights\n\n- **Files**: edit Markdown and source code inline beside a collapsible directory tree.\n- **Changes**: review staged and unstaged diffs with revision-bound viewed markers.\n- **Artifacts**: inspect versioned reports and promote them into the main workspace tab bar.\n\n```go\nfunc MarkViewed(path, rev string) bool {\n\treturn path != \"\" && rev != \"\"\n}\n```\n",
+		},
+		"docs/review.md": {
+			path:      "docs/review.md",
+			revision:  1,
+			language:  "markdown",
+			sizeLabel: "0.6 KB",
+			modified:  true,
+			content:   "# Review Workflow\n\nViewed markers bind to each file's revision token.\nWhen the working tree updates a file, its marker resets automatically.\n",
+		},
+		"internal/review/view.go": {
+			path:      "internal/review/view.go",
+			revision:  1,
+			language:  "go",
+			sizeLabel: "0.4 KB",
+			modified:  true,
+			content:   "package review\n\n// MarkViewed binds viewed status to the file's content revision.\nfunc MarkViewed(path, rev string) bool {\n\tif path == \"\" || rev == \"\" {\n\t\treturn false\n\t}\n\treturn store.SetRevision(path, rev)\n}\n",
+		},
+		"internal/review/state/store.go": {
+			path:      "internal/review/state/store.go",
+			revision:  1,
+			language:  "go",
+			sizeLabel: "0.5 KB",
+			modified:  true,
+			content:   "package state\n\ntype Store struct {\n\tviewed map[string]string\n}\n\n// IsViewed returns true only while the recorded revision still matches.\nfunc (s *Store) IsViewed(path, rev string) bool {\n\tif rev == \"\" {\n\t\treturn false\n\t}\n\treturn s.viewed[path] == rev\n}\n",
+		},
+		"assets/diagram.svg": {
+			path:          "assets/diagram.svg",
+			revision:      1,
+			kind:          threadpanel.FileKindImage,
+			language:      "xml",
+			sizeLabel:     "0.9 KB",
+			imageCaption:  "Three-pane desktop workbench flow",
+			imageMetadata: "320 × 160 · SVG",
+			image:         svgImg,
+			content:       sampleDiagramSVG,
+		},
+		"preview/summary.html": {
+			path:      "preview/summary.html",
+			revision:  1,
+			kind:      threadpanel.FileKindHTML,
+			language:  "html",
+			sizeLabel: "0.5 KB",
+			content:   sampleSummaryHTML,
+		},
+		"assets/snapshot.bin": {
+			path:      "assets/snapshot.bin",
+			revision:  1,
+			kind:      threadpanel.FileKindBinary,
+			sizeLabel: "2.4 MB",
+			binary:    true,
+			readOnly:  true,
+		},
+	}
+	p.activeFilePath = "README.md"
+	p.rebuildFilesTree()
+}
+
+func (p *c1PanelsState) rebuildFilesTree() {
+	fileNode := func(id, name, fullPath string) *filetree.FileNode {
+		rec := p.files[fullPath]
+		n := &filetree.FileNode{
+			ID:   id,
+			Name: name,
+			Path: fullPath,
+		}
+		if rec != nil {
+			n.Modified = rec.modified
+			n.ReadOnly = rec.readOnly
+			if rec.modified {
+				n.Status = "M"
+				n.StatusTone = filetree.FileTreeStatusWarning
+			}
+		}
+		return n
+	}
+	hasChanges := func(paths ...string) bool {
+		for _, fp := range paths {
+			if rec := p.files[fp]; rec != nil && rec.modified {
+				return true
+			}
+		}
+		return false
+	}
+
+	p.filesTree = []*filetree.FileNode{
+		fileNode("f-readme", "README.md", "README.md"),
+		{
+			ID: "d-docs", Name: "docs", Path: "docs", Directory: true, Loaded: true, Expanded: true,
+			ContainsChanges: hasChanges("docs/review.md"),
+			Children: []*filetree.FileNode{
+				fileNode("f-docs-review", "review.md", "docs/review.md"),
+			},
+		},
+		{
+			ID: "d-internal", Name: "internal", Path: "internal", Directory: true, Loaded: true, Expanded: true,
+			ContainsChanges: hasChanges("internal/review/view.go", "internal/review/state/store.go"),
+			Children: []*filetree.FileNode{
+				{
+					ID: "d-review", Name: "review", Path: "internal/review", Directory: true, Loaded: true, Expanded: true,
+					ContainsChanges: hasChanges("internal/review/view.go", "internal/review/state/store.go"),
+					Children: []*filetree.FileNode{
+						fileNode("f-review-view", "view.go", "internal/review/view.go"),
+						{
+							ID: "d-state", Name: "state", Path: "internal/review/state", Directory: true, Loaded: true, Expanded: true,
+							ContainsChanges: hasChanges("internal/review/state/store.go"),
+							Children: []*filetree.FileNode{
+								fileNode("f-state-store", "store.go", "internal/review/state/store.go"),
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			ID: "d-assets", Name: "assets", Path: "assets", Directory: true, Loaded: true, Expanded: true,
+			ContainsChanges: hasChanges("assets/diagram.svg"),
+			Children: []*filetree.FileNode{
+				fileNode("f-diagram", "diagram.svg", "assets/diagram.svg"),
+				fileNode("f-snapshot", "snapshot.bin", "assets/snapshot.bin"),
+			},
+		},
+		{
+			ID: "d-preview", Name: "preview", Path: "preview", Directory: true, Loaded: true, Expanded: true,
+			ContainsChanges: hasChanges("preview/summary.html"),
+			Children: []*filetree.FileNode{
+				fileNode("f-summary-html", "summary.html", "preview/summary.html"),
+			},
+		},
+	}
+}
+
+func (p *c1PanelsState) saveFile(filePath, content string) {
+	rec := p.files[filePath]
+	if rec == nil || rec.readOnly {
+		return
+	}
+	rec.content = content
+	rec.revision++
+	rec.modified = true
+	if strings.HasSuffix(strings.ToLower(rec.path), ".svg") {
+		if parsed, err := ui.ParseSVG([]byte(content)); err == nil && parsed != nil {
+			rec.image = parsed
+		}
+	}
+	p.rebuildFilesTree()
+}
+
+func (p *c1PanelsState) renderSampleHTMLPreview(c *ui.Context, locale string, rec *wbFileRecord) {
+	tok := theme.TokensOf(c)
+	ui.Column(c.Key("html-preview-stage")).Fill().MinWidth(0).MinHeight(0).
+		Padding(theme.SpacePanel).Gap(theme.SpaceControl).Background(tok.Surface.Inset).Children(func() {
+		cardBox := ui.Column(c.Key("html-preview-card")).FillWidth().MaxWidth(520).AlignSelf(ui.Center).
+			Padding(theme.SpacePanel).Gap(theme.SpaceTight).Radius(tok.Radius.Card).
+			Border(theme.BorderWidthBase, tok.Border.Base).Background(tok.Surface.Raised)
+		if tok.Mode == theme.AppearanceBlack {
+			cardBox.Background(tok.Surface.Canvas)
+		}
+		cardBox.Children(func() {
+			ui.Row(c.Key("preview-head")).FillWidth().AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+				ui.Icon(c, icons.Globe()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Text.Muted).AccessHidden(true)
+				ui.Text(c, rec.path).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Grow(1).SingleLine().Ellipsis("…")
+				badge.Badge(c.Key("tag"), badge.Options{Text: "HTML", Tone: badge.BadgeAccent, Size: badge.BadgeSmall, Decorative: true})
+			})
+			ui.Text(c, wbText(locale, "工作区概览", "Workspace Overview")).
+				FontSize(tok.Typography.Title).FontWeight(600).TextColor(tok.Text.Primary)
+			ui.Text(c, wbText(locale,
+				"嵌入文件查看器中渲染的 HTML 示例预览页面。",
+				"Sample HTML preview rendered inside the embedded file viewer.")).
+				FontSize(tok.Typography.Body).TextColor(tok.Text.Secondary)
+			ui.Row(c.Key("metrics")).Wrap().Gap(theme.SpaceTight).Padding(theme.SpaceMicro, 0, 0, 0).Children(func() {
+				badge.Badge(c.Key("passed"), badge.Options{Text: wbText(locale, "示例预览", "Sample preview"), Tone: badge.BadgeSuccess, Size: badge.BadgeSmall})
+				badge.Badge(c.Key("widths"), badge.Options{Text: "340 / 760 DIP", Tone: badge.BadgeNeutral, Size: badge.BadgeSmall})
+			})
+		})
+	})
+}
+
+func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
+	var doc *threadpanel.FileDocument
+	if rec := p.files[p.activeFilePath]; rec != nil {
+		d := &threadpanel.FileDocument{
+			Path:          rec.path,
+			Revision:      fmt.Sprintf("r%d", rec.revision),
+			Content:       rec.content,
+			Language:      rec.language,
+			SizeLabel:     rec.sizeLabel,
+			ImageCaption:  rec.imageCaption,
+			ImageMetadata: rec.imageMetadata,
+			Kind:          rec.kind,
+			Image:         rec.image,
+			ReadOnly:      rec.readOnly,
+			Binary:        rec.binary,
+		}
+		if rec.kind == threadpanel.FileKindHTML {
+			captured := rec
+			d.RenderPreview = func(c *ui.Context) {
+				p.renderSampleHTMLPreview(c, locale, captured)
+			}
+		}
+		doc = d
+	}
+	return threadpanel.FilesData{
+		Tree:     p.filesTree,
+		RootPath: "/workspace/atlas",
+		Document: doc,
+	}
+}
+
+func (p *c1PanelsState) resolvedCommitSHA(locale, sha string) string {
+	if sha == "" {
+		sha = p.selectedCommitSHA
+	}
+	if sha == "" {
+		sha = p.git.SelectedSHA
+	}
+	if sha == "" {
+		if commits := p.commits(locale); len(commits) > 0 {
+			sha = commits[0].SHA
+		}
+	}
+	return sha
+}
+
+func (p *c1PanelsState) findChangeFileForScope(locale string, scope threadpanel.ChangeScope, sha, filePath string) (threadpanel.ChangeFile, bool) {
+	if scope == threadpanel.ChangeScopeCommit {
+		for _, f := range p.commitChangeFiles(locale, sha) {
+			if f.Path == filePath {
+				return f, true
+			}
+		}
+		return threadpanel.ChangeFile{}, false
+	}
+	for _, f := range p.changeFiles {
+		if f.Path == filePath {
+			return f, true
+		}
+	}
+	return threadpanel.ChangeFile{}, false
+}
+
+func (p *c1PanelsState) findArtifact(locale, id string) (threadpanel.Artifact, bool) {
+	for _, item := range p.artifactsData(locale).Items {
+		if item.ID == id {
+			return item, true
+		}
+	}
+	return threadpanel.Artifact{}, false
 }
 
 func (p *c1PanelsState) setFileStaged(path string, staged bool) {
@@ -557,9 +886,235 @@ func (s *State) c1EffectiveWidth(totalW float32) float32 {
 	return min(s.toolWidth, avail)
 }
 
+func (s *State) collaborationData(locale string) threadpanel.CollaborationData {
+	s.c1.init()
+	ctx := s.resolveActiveB1Scope()
+	now := s.c1.now
+
+	currentID := ctx.sessionID
+	currentTitle := wbText(locale, "当前工作区会话", "Current workspace session")
+	currentRuntime := status.RuntimeAgent
+	currentTone := status.SessionRunning
+	for _, sess := range ctx.sessions {
+		if sess.ID == currentID {
+			currentTitle = sess.Title
+			if sess.Runtime != "" {
+				currentRuntime = sess.Runtime
+			}
+			if sess.Status.Tone != "" {
+				currentTone = sess.Status.Tone
+			}
+			break
+		}
+	}
+	if currentID == "" {
+		currentID = "collab-current"
+		if ctx.branch != "" {
+			currentTitle = ctx.branch
+		}
+	}
+
+	applyStop := func(m threadpanel.CollabMember) threadpanel.CollabMember {
+		if s.c1.collabStopped[m.ID] {
+			m.Completed = true
+			m.Tone = status.SessionIdle
+			m.Unread = false
+			m.CanStop = false
+			m.UpdatedAt = now
+		}
+		return m
+	}
+
+	subFor := func(id string, fallback threadpanel.CollabSubscription) threadpanel.CollabSubscription {
+		if sub, ok := s.c1.collabSubs[id]; ok {
+			return sub
+		}
+		return fallback
+	}
+
+	members := []threadpanel.CollabMember{
+		{
+			ID:           "collab-parent",
+			Title:        wbText(locale, "完善变更审阅工作流", "Improve the change review workflow"),
+			Relation:     threadpanel.CollabRelationParent,
+			Subscription: subFor("collab-parent", threadpanel.CollabSubscriptionUnwatched),
+			Runtime:      status.RuntimeAgent,
+			Tone:         status.SessionIdle,
+		},
+		{
+			ID:        currentID,
+			ParentID:  "collab-parent",
+			Title:     currentTitle,
+			Relation:  threadpanel.CollabRelationCurrent,
+			Runtime:   currentRuntime,
+			Tone:      currentTone,
+			StartedAt: now.Add(-18 * time.Minute),
+		},
+	}
+
+	addedSibling := false
+	for _, sess := range ctx.sessions {
+		if sess.ID == currentID {
+			continue
+		}
+		members = append(members, threadpanel.CollabMember{
+			ID:           sess.ID,
+			ParentID:     "collab-parent",
+			Title:        sess.Title,
+			Relation:     threadpanel.CollabRelationSibling,
+			Subscription: subFor(sess.ID, threadpanel.CollabSubscriptionUnwatched),
+			Runtime:      sess.Runtime,
+			Tone:         sess.Status.Tone,
+			Unread:       sess.Status.Unread,
+		})
+		addedSibling = true
+	}
+	if !addedSibling {
+		for _, peer := range s.sameScopeSiblingSessions(ctx) {
+			members = append(members, threadpanel.CollabMember{
+				ID:           peer.ID,
+				ParentID:     "collab-parent",
+				Title:        peer.Title,
+				Relation:     threadpanel.CollabRelationSibling,
+				Subscription: subFor(peer.ID, threadpanel.CollabSubscriptionUnwatched),
+				Runtime:      peer.Runtime,
+				Tone:         peer.Status.Tone,
+				Unread:       peer.Status.Unread,
+			})
+		}
+	}
+
+	members = append(members,
+		applyStop(threadpanel.CollabMember{
+			ID:           "collab-wt-files",
+			ParentID:     currentID,
+			Title:        "files-and-tabs",
+			Relation:     threadpanel.CollabRelationChildSession,
+			Subscription: subFor("collab-wt-files", threadpanel.CollabSubscriptionSubscribed),
+			Runtime:      status.RuntimeCLI,
+			Tone:         status.SessionAgents,
+			Worktree:     "feat/files-and-tabs",
+			Summary:      wbText(locale, "已订阅的子 Worktree，负责文件面板与标签栏实现。", "Subscribed child worktree implementing the files panel and tabs."),
+			StartedAt:    now.Add(-12 * time.Minute),
+			CanStop:      true,
+			DefaultOpen:  true,
+		}),
+		applyStop(threadpanel.CollabMember{
+			ID:           "collab-sub-revision",
+			ParentID:     "collab-wt-files",
+			Title:        wbText(locale, "审查已读状态的版本归属", "Review revision ownership"),
+			Relation:     threadpanel.CollabRelationSubagent,
+			Subscription: threadpanel.CollabSubscriptionSubscribed,
+			Runtime:      status.RuntimeExec,
+			Tone:         status.SessionRunning,
+			Summary:      wbText(locale, "核对 Revision 绑定与缓冲重载边界。", "Checking revision binding and buffer reload edges."),
+			StartedAt:    now.Add(-4 * time.Minute),
+			CanStop:      true,
+		}),
+		applyStop(threadpanel.CollabMember{
+			ID:           "collab-fork-terms",
+			ParentID:     currentID,
+			Title:        wbText(locale, "统一审阅标记术语", "Align review terminology"),
+			Relation:     threadpanel.CollabRelationChildSession,
+			Subscription: subFor("collab-fork-terms", threadpanel.CollabSubscriptionUnwatched),
+			Origin:       threadpanel.CollabOriginFork,
+			Runtime:      status.RuntimeAgent,
+			Tone:         status.SessionIdle,
+			Summary:      wbText(locale, "同模型 Fork 且当前未订阅，不展开下级。", "Same-model fork currently unwatched; descendants stay hidden."),
+			CanStop:      true,
+		}),
+		threadpanel.CollabMember{
+			ID:       "collab-fork-leaf",
+			ParentID: "collab-fork-terms",
+			Title:    wbText(locale, "未订阅子节点", "Unwatched child"),
+			Relation: threadpanel.CollabRelationSubagent,
+			Runtime:  status.RuntimeExec,
+			Tone:     status.SessionError,
+		},
+		applyStop(threadpanel.CollabMember{
+			ID:           "collab-cross-bench",
+			ParentID:     currentID,
+			Title:        wbText(locale, "跨模型回归复核", "Cross-model regression relay"),
+			Relation:     threadpanel.CollabRelationChildSession,
+			Subscription: subFor("collab-cross-bench", threadpanel.CollabSubscriptionUnwatched),
+			Origin:       threadpanel.CollabOriginCrossModelFork,
+			Runtime:      status.RuntimeCLI,
+			Tone:         status.SessionRunning,
+			Summary:      wbText(locale, "跨模型上下文接续且当前未订阅，保持单行显示。", "Cross-model context relay currently unwatched."),
+			StartedAt:    now.Add(-8 * time.Minute),
+			CanStop:      true,
+		}),
+		applyStop(threadpanel.CollabMember{
+			ID:           "collab-sub-keyboard",
+			ParentID:     currentID,
+			Title:        wbText(locale, "检查键盘与焦点顺序", "Check keyboard & focus order"),
+			Relation:     threadpanel.CollabRelationSubagent,
+			Subscription: threadpanel.CollabSubscriptionSubscribed,
+			Runtime:      status.RuntimeExec,
+			Tone:         status.SessionWaiting,
+			Summary:      wbText(locale, "等待确认抽屉 Escape 焦点回收方案。", "Waiting to confirm drawer Escape focus return."),
+			StartedAt:    now.Add(-2 * time.Minute),
+			CanStop:      true,
+		}),
+		threadpanel.CollabMember{
+			ID:        "collab-done-visual",
+			ParentID:  currentID,
+			Title:     wbText(locale, "检查审阅标记的视觉状态", "Check review marker visual states"),
+			Relation:  threadpanel.CollabRelationSubagent,
+			Runtime:   status.RuntimeExec,
+			Tone:      status.SessionIdle,
+			Completed: true,
+			UpdatedAt: now.Add(-14 * time.Minute),
+		},
+		threadpanel.CollabMember{
+			ID:        "collab-done-state",
+			ParentID:  currentID,
+			Title:     wbText(locale, "审查状态保存边界", "Review state ownership"),
+			Relation:  threadpanel.CollabRelationSubagent,
+			Runtime:   status.RuntimeCLI,
+			Tone:      status.SessionIdle,
+			Completed: true,
+			UpdatedAt: now.Add(-25 * time.Minute),
+		},
+	)
+
+	return threadpanel.CollaborationData{
+		Members:   members,
+		CurrentID: currentID,
+		Now:       now,
+	}
+}
+
 func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, reduced bool) {
 	s.c1.init()
 	switch s.c1Panel {
+	case c1PanelCollaboration:
+		c.Key("wb-c1-collab-panel")
+		threadpanel.CollaborationPanel(c, &s.c1.collab, s.collaborationData(locale), threadpanel.CollaborationOptions{
+			ReduceMotion: reduced,
+			OnOpen: func(id string) {
+				s.openCollabMemberInB1Tab(locale, id)
+			},
+			OnOpenInTab: func(id string) {
+				s.openCollabMemberInB1Tab(locale, id)
+			},
+			OnToggleSubscription: func(id string, subscribed bool) {
+				if s.c1.collabSubs == nil {
+					s.c1.collabSubs = make(map[string]threadpanel.CollabSubscription)
+				}
+				if subscribed {
+					s.c1.collabSubs[id] = threadpanel.CollabSubscriptionSubscribed
+				} else {
+					s.c1.collabSubs[id] = threadpanel.CollabSubscriptionUnwatched
+				}
+			},
+			OnStop: func(id string) {
+				if s.c1.collabStopped == nil {
+					s.c1.collabStopped = make(map[string]bool)
+				}
+				s.c1.collabStopped[id] = true
+			},
+		})
 	case c1PanelGit:
 		c.Key("wb-c1-git-panel")
 		threadpanel.GitPanel(c, &s.c1.git, s.c1.gitData(locale), threadpanel.GitOptions{
@@ -641,6 +1196,9 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 				OnRevertFile: func(path string) {
 					s.c1.pendingDiscardPath = path
 					s.c1.discardDialogOpen = true
+				},
+				OnOpenFileInTab: func(path string) {
+					s.openDiffInB1Tab(locale, path)
 				},
 				OnAttachToChat: func(ref threadpanel.ChangeSelectionRef) {
 					if ref.StartLine > 0 {
@@ -748,6 +1306,29 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 		threadpanel.ArtifactsPanel(c, &s.c1.artifacts, artData, threadpanel.ArtifactsOptions{
 			Width:        effectiveW,
 			ReduceMotion: reduced,
+			OnOpenInWorkspace: func(artifactID, filePath string) {
+				s.openArtifactInB1Tab(locale, artifactID, filePath)
+			},
+		})
+	case c1PanelFiles:
+		c.Key("wb-c1-files-panel")
+		threadpanel.FilesPanel(c, &s.c1.filesPanel, s.c1.filesData(locale), threadpanel.FilesOptions{
+			Width:        effectiveW,
+			ReduceMotion: reduced,
+			OnSelectFile: func(filePath string) {
+				if _, ok := s.c1.files[filePath]; ok {
+					s.c1.activeFilePath = filePath
+				}
+			},
+			OnOpenInTab: func(filePath string) {
+				s.openFileInB1Tab(locale, filePath)
+			},
+			OnSave: func(filePath, content string) {
+				s.c1.saveFile(filePath, content)
+				s.c1.filesFeedback = wbText(locale,
+					fmt.Sprintf("已保存 %s", filePath),
+					fmt.Sprintf("Saved %s", filePath))
+			},
 		})
 	default:
 		s.c1.overview.Base = s.c1.baseBranch
@@ -757,6 +1338,9 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 			ReduceMotion: reduced,
 			OnBaseChange: func(ref string) {
 				s.c1.baseBranch = ref
+			},
+			OnOpenCollaboration: func() {
+				s.c1Panel = c1PanelCollaboration
 			},
 			OnOpenGit: func() {
 				s.c1Panel = c1PanelGit

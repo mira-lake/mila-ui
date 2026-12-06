@@ -8,10 +8,12 @@ import (
 )
 
 const (
-	threadInfoPage          = 580
-	threadInfoGitPage       = 823
-	threadInfoChangesPage   = 824
-	threadInfoArtifactsPage = 825
+	threadInfoPage              = 580
+	threadInfoGitPage           = 823
+	threadInfoChangesPage       = 824
+	threadInfoArtifactsPage     = 825
+	threadInfoFilesPage         = 828
+	threadInfoCollaborationPage = 829
 
 	// Shared relative-time button inset preserved for alignment verification tests.
 	threadInfoRelativeTimeInset float32 = 5

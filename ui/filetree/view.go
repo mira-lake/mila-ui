@@ -26,6 +26,13 @@ type Options struct {
 	// FitContent lets the native outline size the tree up to Height (default 340).
 	// Taller content keeps its native scrolling and viewport rendering.
 	FitContent bool
+	// Frameless omits the outer border and corner radius while preserving Clip
+	// for seamless embedding inside host panels and drawers.
+	Frameless bool
+	// FillHeight replaces fixed Height sizing with a flexible fill layout when
+	// true and FitContent is false, so the virtualized native outline fills its
+	// parent container edge-to-edge.
+	FillHeight bool
 	// HideHeader omits the built-in toolbar when a host supplies the heading.
 	// Row context menus, keyboard commands and Search remain available.
 	HideHeader bool
@@ -89,7 +96,10 @@ func fileTreeText(c *ui.Context, key string) string {
 func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 	m := s.prepareView(o)
 	tok := theme.TokensOf(c)
-	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, tok.Border.Base).Radius(tok.Radius.Card).Clip().Gap(0)
+	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Clip().Gap(0)
+	if !o.Frameless {
+		root.Border(1, tok.Border.Base).Radius(tok.Radius.Card)
+	}
 	v := treeView{
 		s:           s,
 		m:           m,
@@ -106,6 +116,8 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 	height := positiveSize(o.Height, 340)
 	if o.FitContent {
 		root.MaxHeight(height)
+	} else if o.FillHeight {
+		root.FillHeight().Grow(1).MinHeight(0)
 	} else {
 		root.Height(height)
 	}

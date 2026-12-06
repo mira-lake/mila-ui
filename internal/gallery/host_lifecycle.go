@@ -87,6 +87,12 @@ func (s *State) Close() {
 	s.Timers = timerFamily{}
 	s.CodeEditors.close()
 	s.MarkdownEditors.close()
+	for i := range s.ThreadInfoFiles {
+		s.ThreadInfoFiles[i].close()
+	}
+	for i := range s.ThreadInfoCollaborations {
+		s.ThreadInfoCollaborations[i].close()
+	}
 	s.SearchResults.close()
 	s.Browser.Images = nil
 	s.Browser.History = nil

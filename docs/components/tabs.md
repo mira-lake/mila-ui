@@ -74,7 +74,13 @@ Native keyboard focus and selection changes reveal the selected tab. An
 unchanged selection does not continually reset manual scrolling. Long labels
 ellipsize with a full accessible name and tooltip. Fully visible labels omit the
 title tooltip. `MaxTabWidth` defaults to 260
-DIP. Line, Card, and Plucked additionally cap labels to the host rail, reserving room for
+DIP. Set `Compact: true` to render a 36 DIP desktop strip with a flush bottom
+hairline border, zero vertical gap before the panel body, `Compact`-sized tabs
+and close/add controls, and `Caption` typography. Set `FillContent: true` so the
+root column and panel region fill their host pane horizontally and vertically.
+Supply `Trailing` to mount non-shrinking, vertically centered host controls at
+the trailing edge of the strip row (paging overflow and `MaxTabWidth` caps
+account for the trailing slot automatically). Line, Card, and Plucked additionally cap labels to the host rail, reserving room for
 paging controls in multipage strips and for add when present. The cap remains
 stable when paging controls appear/disappear, avoiding fit/overflow oscillation.
 For Deck, pass a smaller value when the host's strip is narrower, leaving room
@@ -201,9 +207,13 @@ and page creation belong to the host; use fresh IDs for new page instances.
 
 ## Native panel lifetime
 
-Every page builds under its own keyed native `Hidden` container, including
+By default, every page builds under its own keyed native `Hidden` container, including
 inactive pages. Switching, locale changes, reordering and renaming therefore
-retain native editing state and undo with the original page. Permanent removal
+retain native editing state and undo with the original page. Set
+`MountActiveOnly: true` when hosting heavy workspace or editor views so only the
+currently selected tab builds its `Content` callback (wiring `Controls` only for
+the active panel and leaving inactive tabs unmounted until selected; retain any
+draft buffers in caller-owned state when enabling `MountActiveOnly`). Permanent removal
 unmounts that page. The host must dispose any independently owned resources;
 removing UI alone cannot close its external model. The supplied `Content`
 callback must be build-only and must not initiate work because an inactive page

@@ -2900,6 +2900,36 @@
       }
     }
   },
+  "threadPanelFilesTitle": "Files",
+  "threadPanelFilesTreeLabel": "File tree",
+  "threadPanelFilesSearch": "Search files",
+  "threadPanelFilesFilterLabel": "Filter files",
+  "threadPanelFilesFilterAll": "All",
+  "threadPanelFilesFilterChanged": "Changed ({count})",
+  "@threadPanelFilesFilterChanged": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelFilesNoChanged": "No changed files",
+  "threadPanelFilesToggleTree": "Show or hide file tree",
+  "threadPanelFilesViewSource": "View source",
+  "threadPanelFilesViewPreview": "Preview",
+  "threadPanelFilesSave": "Save",
+  "threadPanelFilesUnsaved": "Unsaved changes",
+  "threadPanelFilesEmptyTitle": "No file selected",
+  "threadPanelFilesEmptyDetail": "Choose a file from the directory tree to view or edit it.",
+  "threadPanelFilesLoading": "Loading file…",
+  "threadPanelFilesErrorTitle": "Unable to open file",
+  "threadPanelFilesBinaryTitle": "Binary file",
+  "threadPanelFilesBinaryDetail": "Inline preview and editing are unavailable for binary files.",
+  "threadPanelFilesTooLargeTitle": "File too large for inline view",
+  "threadPanelFilesTooLargeDetail": "Open the file in a main workspace tab or external editor.",
+  "threadPanelFilesImageUnavailable": "Image preview unavailable",
+  "threadPanelFilesHTMLNoticeTitle": "HTML preview unavailable",
+  "threadPanelFilesHTMLNoticeDetail": "Switch to source view to inspect or edit the markup.",
   "markdownEditorLabel": "Markdown editor",
   "markdownEditorSourceLabel": "Markdown source editor",
   "markdownEditorToolbarLabel": "Markdown formatting",
@@ -2963,5 +2993,35 @@
         "type": "int"
       }
     }
-  }
+  },
+  "threadPanelCollabTitle": "Collaboration",
+  "threadPanelCollabFilterLabel": "Filter collaboration members",
+  "threadPanelCollabFilterActive": "Active",
+  "threadPanelCollabFilterAll": "All",
+  "threadPanelCollabActiveCount": "{count} active dispatched",
+  "threadPanelCollabSearch": "Search collaboration",
+  "threadPanelCollabCloseSearch": "Close collaboration search",
+  "threadPanelCollabSectionContext": "Context",
+  "threadPanelCollabSectionChildSessions": "Child Sessions",
+  "threadPanelCollabSectionSubagents": "Subagents",
+  "threadPanelCollabSectionCompleted": "Completed · {count}",
+  "threadPanelCollabRelationParent": "Parent",
+  "threadPanelCollabRelationCurrent": "Current",
+  "threadPanelCollabRelationSibling": "Sibling",
+  "threadPanelCollabRelationChildSession": "Child",
+  "threadPanelCollabRelationSubagent": "Subagent",
+  "threadPanelCollabSubSubscribed": "Watched",
+  "threadPanelCollabSubUnwatched": "Unwatched",
+  "threadPanelCollabSubscribe": "Subscribe",
+  "threadPanelCollabUnsubscribe": "Unsubscribe",
+  "threadPanelCollabOriginFork": "Fork",
+  "threadPanelCollabOriginCrossModelFork": "Relay",
+  "threadPanelCollabOpenInTab": "Open in tab",
+  "threadPanelCollabStop": "Hold to stop",
+  "threadPanelCollabEmpty": "No collaboration sessions",
+  "threadPanelCollabNoActive": "No active dispatched sessions",
+  "threadPanelCollabNoMatches": "No matching sessions",
+  "threadPanelCollabMoreDescendants": "{count} deeper items hidden; open to inspect",
+  "threadPanelCollabExpand": "Expand",
+  "threadPanelCollabCollapse": "Collapse"
 }

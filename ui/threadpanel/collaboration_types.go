@@ -1,0 +1,369 @@
+package threadpanel
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/status"
+)
+
+// CollabRelation classifies a session's lineage relationship to the focal
+// session inspected by CollaborationPanel.
+type CollabRelation string
+
+const (
+	// CollabRelationParent identifies the dispatching or parent session.
+	CollabRelationParent CollabRelation = "parent"
+	// CollabRelationCurrent identifies the active focal session.
+	CollabRelationCurrent CollabRelation = "current"
+	// CollabRelationSibling identifies a peer session sharing the same parent or
+	// worktree. Sibling rows stay flat in the Context section.
+	CollabRelationSibling CollabRelation = "sibling"
+	// CollabRelationChildSession identifies an independent child session or
+	// child worktree worker dispatched from the focal session.
+	CollabRelationChildSession CollabRelation = "child-session"
+	// CollabRelationSubagent identifies a lightweight subagent leaf terminator
+	// that never expands further descendants.
+	CollabRelationSubagent CollabRelation = "subagent"
+)
+
+// CollabSubscription is the strictly binary monitoring state for a session:
+// actively watched/subscribed versus detached/unwatched. It is orthogonal to
+// CollabOrigin (how the session was spawned).
+type CollabSubscription string
+
+const (
+	// CollabSubscriptionSubscribed marks a watched session with live notifications,
+	// collapsed status bubbling, and (for Layer-2 child sessions) expansion of
+	// direct Layer-3 children up to the three-layer depth ceiling.
+	CollabSubscriptionSubscribed CollabSubscription = "subscribed"
+	// CollabSubscriptionUnwatched marks a detached or notify-off session rendered
+	// as a single-line entry without status forwarding or descendant expansion.
+	CollabSubscriptionUnwatched CollabSubscription = "unwatched"
+)
+
+// CollabOrigin classifies how a session was spawned, orthogonally to its live
+// CollabSubscription state.
+type CollabOrigin string
+
+const (
+	// CollabOriginFresh indicates a session started with a clean context; it is
+	// the zero value and renders no origin badge.
+	CollabOriginFresh CollabOrigin = ""
+	// CollabOriginFork indicates a same-model context fork.
+	CollabOriginFork CollabOrigin = "fork"
+	// CollabOriginCrossModelFork indicates a cross-model summary or context fork.
+	CollabOriginCrossModelFork CollabOrigin = "cross-model-fork"
+)
+
+// CollabFilter selects whether CollaborationPanel hides settled items or shows
+// the collapsible completed section at the bottom.
+type CollabFilter string
+
+const (
+	// CollabFilterActive shows context sessions and active dispatched work while
+	// hiding completed items unless matched by search. It is the zero-value default.
+	CollabFilterActive CollabFilter = "active"
+	// CollabFilterAll additionally reveals the collapsed completed section when
+	// settled dispatched items exist.
+	CollabFilterAll CollabFilter = "all"
+)
+
+// CollabMember describes one immutable session or subagent entry rendered by
+// CollaborationPanel.
+type CollabMember struct {
+	// ID uniquely identifies this member within CollaborationData.Members.
+	// A non-empty unique ID is required to enable member-level callbacks and
+	// trailing row actions.
+	ID string
+	// ParentID identifies the parent member ID within the lineage snapshot.
+	ParentID string
+	// Title is the single-line display name shown for the row. When empty, ID is shown.
+	Title string
+	// Relation selects the member's lineage role. When empty, a member matching
+	// CollaborationData.CurrentID defaults to CollabRelationCurrent and all other
+	// members default to CollabRelationChildSession.
+	Relation CollabRelation
+	// Subscription selects the binary monitoring state (Subscribed vs Unwatched).
+	// The zero value defaults to CollabSubscriptionUnwatched for Parent, Current,
+	// and Sibling rows, and to CollabSubscriptionSubscribed for ChildSession and
+	// Subagent rows.
+	Subscription CollabSubscription
+	// Origin describes how the session was spawned (Fresh, Fork, or CrossModelFork),
+	// independently of Subscription. Zero value (CollabOriginFresh) shows no badge.
+	Origin CollabOrigin
+	// Runtime selects the optional execution environment badge rendered via
+	// status.SessionRuntimeTag.
+	Runtime status.SessionRuntimeKind
+	// RuntimeLabel optionally provides the shell profile label passed to
+	// status.SessionRuntimeTag when Runtime is status.RuntimeShell.
+	RuntimeLabel string
+	// Tone supplies the host-observed session status dot tone. An empty value is
+	// rendered as status.SessionIdle so zero-value entries remain static at rest.
+	Tone status.SessionTone
+	// QueuePaused displays the orthogonal pause mark beside the status dot.
+	QueuePaused bool
+	// Unread marks unread output independently of primary execution tone.
+	Unread bool
+	// Worktree optionally identifies an attached standalone Git worktree or branch
+	// shown via status.SessionWorktreeBadge.
+	Worktree string
+	// Summary optionally provides a short status, error, or handoff excerpt shown
+	// in the row tooltip and matched by search.
+	Summary string
+	// StartedAt records when an active member started executing, used with
+	// CollaborationData.Now to render compact tabular elapsed durations whenever
+	// the row displays an active execution or attention tone.
+	StartedAt time.Time
+	// UpdatedAt records when the member was last updated. The zero time means unknown.
+	UpdatedAt time.Time
+	// Completed marks a settled dispatched item folded into the bottom Completed
+	// section in All mode and hidden in Active mode unless matched by search.
+	Completed bool
+	// CanStop declares explicit host permission to show the per-node Stop action.
+	// Stop is rendered only when CanStop is true, CollaborationOptions.OnStop is
+	// non-nil, Completed is false, the member is a dispatched ChildSession or
+	// Subagent, and its effective Subscription is CollabSubscriptionSubscribed.
+	CanStop bool
+	// DefaultOpen sets the initial disclosure state for an expandable subscribed
+	// child session before the user toggles it.
+	DefaultOpen bool
+}
+
+// CollaborationData carries the immutable lineage snapshot and reference clock
+// rendered by CollaborationPanel.
+type CollaborationData struct {
+	// Members holds the deduplicated lineage members supplied by the host.
+	Members []CollabMember
+	// CurrentID highlights the active focal session row and anchors dispatched
+	// children whose ParentID equals CurrentID.
+	CurrentID string
+	// Now is the caller-owned reference clock for deterministic elapsed durations.
+	// The zero time disables elapsed readouts.
+	Now time.Time
+}
+
+// CollaborationState retains caller-owned interactive state for one mounted
+// CollaborationPanel instance. Its zero value is ready to use; keep one
+// instance per mounted panel and window, and do not copy after first use.
+// Call Close when discarding state early; CollaborationPanel also wires Close
+// via mount.Bind so transient search and hover-order-hold state resets on unmount.
+type CollaborationState struct {
+	// Filter selects Active (default when empty) or All items.
+	Filter CollabFilter
+	// SearchOpen toggles the inline search strip directly below the panel header.
+	SearchOpen bool
+	// Query holds the case-insensitive substring applied to Title, Worktree, and Summary.
+	Query string
+	// SelectedID records the most recently focused or opened member ID.
+	SelectedID string
+	// Expanded stores caller-owned disclosure pointers for Layer-2 subscribed child
+	// sessions keyed by CollabMember.ID.
+	Expanded map[string]*bool
+	// CompletedOpen controls disclosure of the bottom Completed section. When nil,
+	// CollaborationPanel lazily initializes it to false (collapsed).
+	CompletedOpen *bool
+	// Scroll retains the vertical and horizontal scroll position of the panel body.
+	Scroll ui.ScrollState
+
+	filterExpanded      map[string]*bool
+	filterCompletedOpen *bool
+	filterKey           string
+	orderHold           collabOrderHold
+	stopHoldCurrentID   string
+	stopHolds           map[string]*bool
+	searchInput         ui.Handle
+	searchButton        ui.Handle
+}
+
+// Close resets transient search, hold-to-stop, and pointer-hover order-hold
+// state while preserving caller-owned Filter, Expanded, and CompletedOpen
+// preferences. It is safe to call on a nil receiver or repeatedly, and is also
+// invoked automatically when the panel unmounts.
+func (s *CollaborationState) Close() {
+	if s == nil {
+		return
+	}
+	s.SearchOpen = false
+	s.Query = ""
+	s.filterKey = ""
+	s.filterExpanded = nil
+	s.filterCompletedOpen = nil
+	s.stopHoldCurrentID = ""
+	s.stopHolds = nil
+	s.orderHold.reset()
+}
+
+func (s *CollaborationState) stopHoldFlag(key string) *bool {
+	if s.stopHolds == nil {
+		s.stopHolds = make(map[string]*bool)
+	}
+	if flag := s.stopHolds[key]; flag != nil {
+		return flag
+	}
+	flag := new(bool)
+	s.stopHolds[key] = flag
+	return flag
+}
+
+func (s *CollaborationState) pruneStopHolds(plan collabPlan) {
+	if s.stopHoldCurrentID != plan.currentID {
+		s.stopHolds = nil
+		s.stopHoldCurrentID = plan.currentID
+		return
+	}
+	if len(s.stopHolds) == 0 {
+		return
+	}
+	live := make(map[string]bool, len(plan.dispatched)*2)
+	for _, node := range plan.dispatched {
+		live[node.entry.key] = true
+		for _, child := range node.children {
+			live[child.entry.key] = true
+		}
+	}
+	for key := range s.stopHolds {
+		if !live[key] {
+			delete(s.stopHolds, key)
+		}
+	}
+}
+
+func (s *CollaborationState) ensureDefaults() {
+	s.Filter = normalizeCollabFilter(s.Filter)
+	if s.CompletedOpen == nil {
+		open := false
+		s.CompletedOpen = &open
+	}
+}
+
+func (s *CollaborationState) disclosure(id string, defaultOpen, searching, autoOpen bool) *bool {
+	if searching {
+		if s.filterExpanded == nil {
+			s.filterExpanded = make(map[string]*bool)
+		}
+		if ptr := s.filterExpanded[id]; ptr != nil {
+			return ptr
+		}
+		open := autoOpen
+		if !open && s.Expanded != nil && s.Expanded[id] != nil {
+			open = *s.Expanded[id]
+		} else if !open {
+			open = defaultOpen
+		}
+		s.filterExpanded[id] = &open
+		return &open
+	}
+	if s.Expanded == nil {
+		s.Expanded = make(map[string]*bool)
+	}
+	if ptr := s.Expanded[id]; ptr != nil {
+		return ptr
+	}
+	open := defaultOpen
+	s.Expanded[id] = &open
+	return &open
+}
+
+func (s *CollaborationState) completedDisclosure(searching bool) *bool {
+	s.ensureDefaults()
+	if !searching {
+		return s.CompletedOpen
+	}
+	if s.filterCompletedOpen == nil {
+		open := true
+		s.filterCompletedOpen = &open
+	}
+	return s.filterCompletedOpen
+}
+
+// CollaborationOptions configures accessibility labeling, motion preference,
+// header actions, and host intent callbacks for CollaborationPanel.
+type CollaborationOptions struct {
+	// Label overrides the accessible region label. When empty, the localized
+	// collaboration panel title is used.
+	Label string
+	// ReduceMotion disables local transitions and status dot motion in addition
+	// to system reduced-motion preferences.
+	ReduceMotion bool
+	// Actions optionally renders extra trailing controls in the 36-DIP header
+	// before the search toggle button.
+	Actions func(*ui.Context)
+	// OnOpen reports row activation (pointer click, Enter, or Space) for id.
+	OnOpen func(id string)
+	// OnOpenInTab optionally enables the trailing open-in-tab row action for id.
+	OnOpenInTab func(id string)
+	// OnToggleSubscription optionally enables a quiet trailing bell/bell-off
+	// toggle on active independent sessions (Parent, Sibling, ChildSession) to
+	// request switching their binary CollabSubscription state.
+	OnToggleSubscription func(id string, subscribed bool)
+	// OnStop optionally enables the per-node hold-to-stop button strictly for
+	// active, subscribed dispatched members whose CollabMember.CanStop is true.
+	OnStop func(id string)
+}
+
+func normalizeCollabFilter(filter CollabFilter) CollabFilter {
+	if filter == CollabFilterAll {
+		return CollabFilterAll
+	}
+	return CollabFilterActive
+}
+
+func normalizeCollabRelation(rel CollabRelation, id, currentID string) CollabRelation {
+	switch rel {
+	case CollabRelationParent,
+		CollabRelationCurrent,
+		CollabRelationSibling,
+		CollabRelationChildSession,
+		CollabRelationSubagent:
+		return rel
+	default:
+		if currentID != "" && id == currentID {
+			return CollabRelationCurrent
+		}
+		return CollabRelationChildSession
+	}
+}
+
+func effectiveCollabSubscription(rel CollabRelation, sub CollabSubscription) CollabSubscription {
+	switch sub {
+	case CollabSubscriptionSubscribed, CollabSubscriptionUnwatched:
+		return sub
+	default:
+		switch rel {
+		case CollabRelationParent, CollabRelationCurrent, CollabRelationSibling:
+			return CollabSubscriptionUnwatched
+		default:
+			return CollabSubscriptionSubscribed
+		}
+	}
+}
+
+func isCollabContextRelation(rel CollabRelation) bool {
+	return rel == CollabRelationParent || rel == CollabRelationCurrent || rel == CollabRelationSibling
+}
+
+func isCollabDispatchedRelation(rel CollabRelation) bool {
+	return rel == CollabRelationChildSession || rel == CollabRelationSubagent
+}
+
+func canToggleCollabSubscription(item collabEntry, o CollaborationOptions) bool {
+	if item.member.ID == "" || o.OnToggleSubscription == nil || item.member.Completed {
+		return false
+	}
+	switch item.relation {
+	case CollabRelationParent, CollabRelationSibling, CollabRelationChildSession:
+		return true
+	default:
+		return false
+	}
+}
+
+func canStopCollabMember(item collabEntry, o CollaborationOptions) bool {
+	return item.member.ID != "" &&
+		o.OnStop != nil &&
+		item.member.CanStop &&
+		!item.member.Completed &&
+		isCollabDispatchedRelation(item.relation) &&
+		item.subscription == CollabSubscriptionSubscribed
+}

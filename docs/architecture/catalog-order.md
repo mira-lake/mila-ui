@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 542 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 544 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -156,7 +156,7 @@ The inventory lists all 542 active forms in display order across three sidebar p
 - **项目与会话导航**: `ProjectNavigation-01`, `ProjectNavigation-02`, `ProjectNavigation-03`, `ProjectNavigation-04`, `ProjectNavigation-05`.
 - **会话状态**: `SessionStatus-01`, `SessionStatus-02`.
 - **会话动作菜单**: `SessionMenu-01`, `WorktreeMenu-01`.
-- **会话面板**: `ThreadInfo-01`, `ThreadInfo-02`, `ThreadInfo-03`, `ThreadInfo-04`.
+- **会话面板**: `ThreadInfo-01`, `ThreadInfo-02`, `ThreadInfo-03`, `ThreadInfo-04`, `ThreadInfo-05`, `ThreadInfo-06`.
 - **派工卡片**: `TaskCard-01`, `TaskCard-02`.
 - **后台任务**: `TaskMonitor-01`.
 

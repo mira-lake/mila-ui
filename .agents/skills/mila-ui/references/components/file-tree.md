@@ -37,7 +37,7 @@ Virtualized workspace file and directory tree (`FileTree`) with lazy directory l
 
 ## Layout & Sizing
 
-- `filetree.FileTree` defaults to 340 DIP height (`Options.Height`); set `Options.FitContent: true` to size up to `Options.Height` while scrolling taller trees cleanly.
+- `filetree.FileTree` defaults to 340 DIP height (`Options.Height`) with a framed border; set `Options.FitContent: true` to size up to `Options.Height`, `Options.FillHeight: true` (when `!FitContent`) to fill its parent pane height edge-to-edge, and `Options.Frameless: true` to omit the outer border and corner radius while preserving `Clip`.
 
 ## Related & Next Hop
 

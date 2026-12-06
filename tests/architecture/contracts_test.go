@@ -129,7 +129,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/markdown":                     {"ui/codeblock": true},
 	"ui/markdowneditor":               {"ui/codeeditor": true, "ui/codeblock": true},
 	"ui/sidebar":                      {"ui/treetable": true},
-	"ui/threadpanel":                  {"ui/codeblock": true, "ui/diffviewer": true, "ui/filetree": true, "ui/markdown": true, "ui/sidebar": true, "ui/timer": true},
+	"ui/threadpanel":                  {"ui/codeblock": true, "ui/codeeditor": true, "ui/diffviewer": true, "ui/filetree": true, "ui/imageviewer": true, "ui/markdown": true, "ui/markdowneditor": true, "ui/sidebar": true, "ui/timer": true},
 	"ui/treetable":                    {"ui/table": true},
 }
 

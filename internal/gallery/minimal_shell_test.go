@@ -81,8 +81,8 @@ func TestMinimalShellRegisteredAgentGuides(t *testing.T) {
 
 func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 	catalog := Catalog()
-	if len(catalog) != 542 {
-		t.Fatalf("Catalog() len = %d, want 542", len(catalog))
+	if len(catalog) != 544 {
+		t.Fatalf("Catalog() len = %d, want 544", len(catalog))
 	}
 
 	wantZeroCode := map[string]bool{

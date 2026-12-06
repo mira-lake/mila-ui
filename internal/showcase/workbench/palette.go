@@ -192,7 +192,7 @@ func (d *navState) jumpToSession(sessionID string) {
 					p.Expanded = true
 					w.Expanded = true
 					w.Sessions[si].Status.Unread = false
-					d.selectedID = sessionID
+					d.selectID(sessionID)
 					d.reveal(sessionID)
 					return
 				}
@@ -205,7 +205,7 @@ func (d *navState) jumpToSession(sessionID string) {
 				}
 				p.Expanded = true
 				p.Sessions[si].Status.Unread = false
-				d.selectedID = sessionID
+				d.selectID(sessionID)
 				d.reveal(sessionID)
 				return
 			}
@@ -221,7 +221,7 @@ func (d *navState) jumpToWorktree(worktreeID string) {
 				d.filter.AttentionOnly = false
 				p.Expanded = true
 				p.Worktrees[wi].Expanded = true
-				d.selectedID = worktreeID
+				d.selectID(worktreeID)
 				d.reveal(worktreeID)
 				return
 			}

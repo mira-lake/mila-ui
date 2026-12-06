@@ -286,6 +286,11 @@ type ChangesOptions struct {
 	OnRevertFile func(path string)
 	// OnOpenInWorkspace reports a user request to open a file in the main workspace tab.
 	OnOpenInWorkspace func(path string)
+	// OnOpenFileInTab reports a user request to promote a changed file's diff into
+	// a main workspace tab. When non-nil, it renders and handles the compact [↗]
+	// button on each sticky file header row (taking precedence over OnOpenInWorkspace
+	// for that button).
+	OnOpenFileInTab func(path string)
 	// OnOpenExternal reports a user request to reveal or open a file externally.
 	OnOpenExternal func(path string)
 	// OnAttachToChat reports a 1-click file or line-range attachment sent to chat.

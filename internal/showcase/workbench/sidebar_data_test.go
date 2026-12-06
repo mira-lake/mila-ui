@@ -4,7 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestNavStateRestoreMatchesWorktreeByIDBeforeBranchName(t *testing.T) {
@@ -143,5 +145,116 @@ func TestNavStateRelabelBuiltinsTranslatesNewlyArchivedBuiltinsAndPreservesCusto
 	}
 	if found != "OLED contrast verification" {
 		t.Fatalf("restored built-in session title = %q, want %q", found, "OLED contrast verification")
+	}
+}
+
+func TestRetireB1ScopeDeletesEntryAndClearsActiveKey(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.nav.init("zh-Hans")
+
+	s.nav.selectID("wb-sess-contrast")
+	s.syncB1Scope("zh-Hans")
+	if _, ok := s.b1.scopes["session:wb-sess-contrast"]; !ok {
+		t.Fatal("expected session:wb-sess-contrast scope seeded")
+	}
+
+	s.retireB1Scope("session:wb-sess-contrast")
+	if _, ok := s.b1.scopes["session:wb-sess-contrast"]; ok {
+		t.Fatal("expected session:wb-sess-contrast scope deleted on retire")
+	}
+	if s.b1.activeScopeKey != "" {
+		t.Fatalf("activeScopeKey = %q, want empty after retiring active scope", s.b1.activeScopeKey)
+	}
+
+	// Removing clean worktree returns removed=true and lists its sessions so caller can retire scopes.
+	s.nav.createSessionInTarget("zh-Hans", "wb-proj-ui", "wb-wt-ui-empty")
+	createdID := s.nav.selectedID
+	// Mark created session idle so removeWorktreeByID allows deletion.
+	wt := s.nav.findWorktreeByID("wb-wt-ui-empty")
+	wt.Sessions[0].Status.Tone = ""
+	s.syncB1Scope("zh-Hans")
+	if _, ok := s.b1.scopes["wt:wb-wt-ui-empty"]; !ok {
+		t.Fatal("expected wt:wb-wt-ui-empty scope seeded")
+	}
+	removed, sessIDs := s.nav.removeWorktreeByID("wb-wt-ui-empty")
+	if !removed || len(sessIDs) != 1 || sessIDs[0] != createdID {
+		t.Fatalf("removeWorktreeByID = (%v, %v), want (true, [%s])", removed, sessIDs, createdID)
+	}
+	s.retireB1Scope("wt:wb-wt-ui-empty")
+	for _, sid := range sessIDs {
+		s.retireB1Scope("session:" + sid)
+	}
+	if _, ok := s.b1.scopes["wt:wb-wt-ui-empty"]; ok {
+		t.Fatal("expected wt:wb-wt-ui-empty deleted after worktree removal")
+	}
+}
+
+func TestSetActiveB1TabClosesImageViewerLightbox(t *testing.T) {
+	s := New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, Host{Chrome: ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	s.openFileInB1Tab("zh-Hans", "assets/diagram.svg")
+	tt.Frame()
+	openLightbox := func(label string) {
+		t.Helper()
+		thumbBtn, ok := tt.AccessByRole(ui.RoleButton, "放大查看：diagram.svg")
+		if !ok {
+			t.Fatalf("%s: missing thumbnail button for diagram.svg", label)
+		}
+		tt.ClickAt(thumbBtn.Bounds.X+thumbBtn.Bounds.W/2, thumbBtn.Bounds.Y+thumbBtn.Bounds.H/2)
+		tt.Frame()
+		if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); !open {
+			t.Fatalf("%s: expected diagram.svg lightbox dialog to open", label)
+		}
+	}
+
+	// 1. Programmatic same-scope tab switch closes the image tab's lightbox.
+	openLightbox("programmatic")
+	s.openFileInB1Tab("zh-Hans", "README.md")
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
+		t.Fatal("lightbox remained open after programmatic switch in the same scope")
+	}
+	s.openFileInB1Tab("zh-Hans", "assets/diagram.svg")
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
+		t.Fatal("lightbox auto-reopened after returning from programmatic switch")
+	}
+
+	// 2. Direct &sc.activeTabID mutation (as performed by tabs.Tabs OnClick between frames) closes lightbox.
+	openLightbox("between-frame-tab-switch")
+	sc := s.b1.scopes[s.b1.activeScopeKey]
+	sc.activeTabID = "sess:wb-sess-shell"
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
+		t.Fatal("lightbox remained open after between-frame tab switch")
+	}
+	sc.activeTabID = "file:assets/diagram.svg"
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
+		t.Fatal("lightbox auto-reopened after returning from between-frame tab switch")
+	}
+
+	// 3. Cross-scope switch closes the previous scope's active image tab lightbox.
+	openLightbox("cross-scope")
+	s.nav.selectID("wb-sess-contrast")
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
+		t.Fatal("lightbox remained open after cross-scope switch")
+	}
+	s.nav.selectID("wb-sess-shell")
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
+		t.Fatal("lightbox auto-reopened after returning from cross-scope switch")
 	}
 }

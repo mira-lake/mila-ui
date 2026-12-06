@@ -490,6 +490,8 @@ func TestThreadInfoSiblingPanelsRoutesAndPreviews(t *testing.T) {
 		{"ThreadInfo-02", threadInfoGitPage, "feature/review-markers"},
 		{"ThreadInfo-03", threadInfoChangesPage, "view.go"},
 		{"ThreadInfo-04", threadInfoArtifactsPage, "Review specification"},
+		{"ThreadInfo-05", threadInfoFilesPage, "README.md"},
+		{"ThreadInfo-06", threadInfoCollaborationPage, "files-and-tabs"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.code, func(t *testing.T) {

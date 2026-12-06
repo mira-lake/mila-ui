@@ -26,39 +26,41 @@ type State struct {
 	Dividers       dividerFamily
 	TagInputs      tagInputFamily
 
-	EditableTexts        [2]editableTextDemo
-	EditableModules      [2]editableTextDemo
-	EditablePreviews     [2]editableTextDemo
-	SearchResults        searchResultsFamily
-	CommandPalettes      commandPaletteFamily
-	ThreadInfoNavigate   func(string)
-	ThreadInfos          [2]threadInfoModel
-	ThreadInfoGits       [2]threadInfoGitModel
-	ThreadInfoChanges    [2]threadInfoChangesModel
-	ThreadInfoArtifacts  [2]threadInfoArtifactsModel
-	Recorders            recorderFamily
-	Drawers              drawerFamily
-	Dialogs              dialogFamily
-	Spoilers             spoilerFamily
-	SessionStatuses      sessionStatusFamily
-	SessionRuntimeBadges sessionRuntimeBadgesFamily
-	NavRows              navRowsFamily
-	SessionHoverCards    sessionHoverCardsFamily
-	NavWorkbench         navWorkbenchFamily
-	NavSettings          navWorkbenchFamily
-	ContextPercents      contextPercentFamily
-	ContextWindows       contextWindowFamily
-	UsageMeters          usageFamily
-	ExpandableCards      expandableCardFamily
-	Metadata             metadataFamily
-	ColorPickers         colorPickerFamily
-	IconPickers          iconPickerFamily
-	Dropzones            dropzoneFamily
-	HoverCards           hoverCardFamily
-	HelpTips             helpTipFamily
-	Toolbars             toolbarFamily
-	ImageViewers         imageViewerFamily
-	MessageImages        messageImagesFamily
+	EditableTexts            [2]editableTextDemo
+	EditableModules          [2]editableTextDemo
+	EditablePreviews         [2]editableTextDemo
+	SearchResults            searchResultsFamily
+	CommandPalettes          commandPaletteFamily
+	ThreadInfoNavigate       func(string)
+	ThreadInfos              [2]threadInfoModel
+	ThreadInfoGits           [2]threadInfoGitModel
+	ThreadInfoChanges        [2]threadInfoChangesModel
+	ThreadInfoArtifacts      [2]threadInfoArtifactsModel
+	ThreadInfoFiles          [2]threadInfoFilesModel
+	ThreadInfoCollaborations [2]threadInfoCollaborationModel
+	Recorders                recorderFamily
+	Drawers                  drawerFamily
+	Dialogs                  dialogFamily
+	Spoilers                 spoilerFamily
+	SessionStatuses          sessionStatusFamily
+	SessionRuntimeBadges     sessionRuntimeBadgesFamily
+	NavRows                  navRowsFamily
+	SessionHoverCards        sessionHoverCardsFamily
+	NavWorkbench             navWorkbenchFamily
+	NavSettings              navWorkbenchFamily
+	ContextPercents          contextPercentFamily
+	ContextWindows           contextWindowFamily
+	UsageMeters              usageFamily
+	ExpandableCards          expandableCardFamily
+	Metadata                 metadataFamily
+	ColorPickers             colorPickerFamily
+	IconPickers              iconPickerFamily
+	Dropzones                dropzoneFamily
+	HoverCards               hoverCardFamily
+	HelpTips                 helpTipFamily
+	Toolbars                 toolbarFamily
+	ImageViewers             imageViewerFamily
+	MessageImages            messageImagesFamily
 
 	locale             string
 	setLocale          func(string)

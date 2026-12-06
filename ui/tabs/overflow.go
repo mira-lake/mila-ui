@@ -11,19 +11,26 @@ import (
 // Measure against the whole rail, so the arrows cannot keep themselves visible
 // by making an otherwise fitting list overflow.
 type tabOverflow struct {
-	list                            *ui.Handle
-	width, viewportWidth, listWidth float32
+	list                                           *ui.Handle
+	width, viewportWidth, listWidth, trailingWidth float32
 }
 
-func (s *tabOverflow) needsNavigation(hasAdd bool) bool {
-	width := s.width
+func tabAddReserve(compact bool) float32 {
+	if compact {
+		return 36 // 24 DIP add target, 8 DIP margins and 4 DIP rail gap.
+	}
+	return 40 // 28 DIP add target, 8 DIP margins and 4 DIP rail gap.
+}
+
+func (s *tabOverflow) needsNavigation(hasAdd, compact bool) bool {
+	width := s.width - s.trailingWidth
 	if hasAdd {
-		width -= 40 // 28 DIP add target, 8 DIP margins and 4 DIP rail gap.
+		width -= tabAddReserve(compact)
 	}
 	return width > 0 && s.listWidth > width+.5
 }
 
-func tabScrollButton(c *ui.Context, local *tabsLocal, forward, rtl bool) {
+func tabScrollButton(c *ui.Context, local *tabsLocal, forward, rtl, compact bool) {
 	key, label, icon := "scroll-back", "tabsScrollBack", icons.ChevronLeft()
 	if forward {
 		key, label, icon = "scroll-forward", "tabsScrollForward", icons.ChevronRight()
@@ -39,9 +46,13 @@ func tabScrollButton(c *ui.Context, local *tabsLocal, forward, rtl bool) {
 	if forward {
 		atEdge = local.strip.X >= local.strip.MaxX-.5
 	}
+	size := button.Small
+	if compact {
+		size = button.Compact
+	}
 	c.Key(key)
 	button.IconButton(c, i18n.Text(c, label, nil), icon, button.Style{
-		Variant: button.Quiet, Size: button.Small, Disabled: atEdge, ReduceMotion: true,
+		Variant: button.Quiet, Size: size, Disabled: atEdge, ReduceMotion: true,
 	}).TabStop(false).OnClick(func() {
 		step := max(float32(40), local.strip.Bounds(c).W*.7)
 		if !forward {
