@@ -95,10 +95,6 @@ type State struct {
 	palette      commandpalette.State
 	showArchived bool
 	archivedView sidebar.ArchivedSessionsState
-
-	toolTabs        []toolTab
-	activeToolTabID string
-	nextToolTabID   int
 }
 
 // New creates a fullscreen workbench state with the standard desktop shell
@@ -106,13 +102,10 @@ type State struct {
 // tool=340 [280..800]).
 func New() *State {
 	return &State{
-		navWidth:        shellNavDefaultWidth,
-		toolWidth:       shellToolDefaultWidth,
-		cardsClosed:     true,
-		activeRailID:    railIDWorkspace,
-		toolTabs:        []toolTab{{ID: "tab-1", Kind: toolKindNew}},
-		activeToolTabID: "tab-1",
-		nextToolTabID:   2,
+		navWidth:     shellNavDefaultWidth,
+		toolWidth:    shellToolDefaultWidth,
+		cardsClosed:  true,
+		activeRailID: railIDWorkspace,
 	}
 }
 
@@ -264,7 +257,22 @@ func (s *State) View(c *ui.Context, host Host) {
 			Conversation: func() {
 				ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
 					Label(wbText(locale, "主工作区", "Main Workspace")).Children(func() {
-					s.renderWorkspaceHeader(c, locale, chrome, reduced, host)
+					if chrome == ChromeWeb && host.OnExit != nil {
+						ui.Row(c).FillWidth().Height(shellHeaderHeight).Shrink(0).
+							Padding(0, theme.SpaceTight).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Grow(1).MinWidth(0)
+							exitLabel := wbText(locale, "返回展厅", "Back to gallery")
+							c.Key("wb-exit-showcase")
+							button.Button(c, exitLabel, button.Options{
+								Icon: icons.ArrowLeft(),
+								Style: button.Style{
+									Variant:      button.Quiet,
+									Size:         button.Compact,
+									ReduceMotion: reduced,
+								},
+							}).OnClick(host.OnExit)
+						})
+					}
 					if s.showArchived {
 						c.Key("wb-workspace-archived")
 						sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
@@ -285,7 +293,8 @@ func (s *State) View(c *ui.Context, host Host) {
 				})
 			},
 			Tool: func() {
-				s.renderToolPane(c, locale, canvasBg, reduced)
+				ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
+					Label(wbText(locale, "右侧面板", "Tool Panel"))
 			},
 		}).Grow(1).MinHeight(0)
 		s.renderCommandPalette(c, locale)

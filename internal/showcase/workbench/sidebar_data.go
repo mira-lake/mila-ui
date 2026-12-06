@@ -79,27 +79,6 @@ type navState struct {
 	initialized bool
 }
 
-func (d *navState) activeSessionTitle() string {
-	if d.selectedID == "" {
-		return ""
-	}
-	for _, p := range d.projects {
-		for _, wt := range p.Worktrees {
-			for _, s := range wt.Sessions {
-				if s.ID == d.selectedID {
-					return s.Title
-				}
-			}
-		}
-		for _, s := range p.Sessions {
-			if s.ID == d.selectedID {
-				return s.Title
-			}
-		}
-	}
-	return ""
-}
-
 func (d *navState) init(locale string) {
 	if !d.initialized {
 		d.showWorktrees = true

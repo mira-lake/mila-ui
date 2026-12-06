@@ -32,7 +32,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 - `Tabs` keeps a valid enabled selection. Otherwise it checks the previous index (clamped to the current list), then scans right and then left for an enabled page. It writes the resulting ID, or an empty string, to `*selectedID` before building content.
 - Supply `Options.OnClose` when setting `TabItem.Closable: true` (omitting `OnClose` disables close controls); omitting `Options.OnAdd` hides the add button.
 - Supply `Options.OnReorder` to enable drag-and-drop (past a 5-DIP threshold) and `Alt+Shift+Left` / `Alt+Shift+Right` keyboard reordering; pressing `Escape`, losing capture, or host rejection glides tabs back without stealing `*selectedID`.
-- Cap `Options.MaxTabWidth` (defaults to 260 DIP) explicitly for narrow `TabsDeck` strips so adjacent add buttons stay visible; set `Options.Compact` for a 36-DIP desktop pane header strip (zero panel gap, mini close controls, growing panels) and `Options.Trailing` for non-tab actions after `OnAdd`. `TabItem.Attention` shows a status dot and tooltip notice without selecting or focusing the tab.
+- Cap `Options.MaxTabWidth` (defaults to 260 DIP) explicitly for narrow `TabsDeck` strips so adjacent add buttons stay visible; `TabItem.Attention` shows a status dot and tooltip notice without selecting or focusing the tab.
 
 ## Related & Next Hop
 

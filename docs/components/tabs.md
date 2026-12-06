@@ -44,11 +44,6 @@ Reordering or renaming pages does not change their original IDs or drafts.
 Default `TabsLine` uses a quiet bottom rule and an inset, rounded selection
 marker. Its 38 DIP targets center icons, labels and optional close controls;
 selected labels use neutral theme ink unless a custom accent is supplied.
-Setting `Options.Compact` switches the strip to a 36 DIP desktop pane header
-(35 DIP tabs over a 1 DIP bottom seam, caption typography, mini close buttons,
-zero gap between strip and panels, and growing panels), and `Options.Trailing`
-places non-tab pane actions (such as a panel-collapse toggle) after `OnAdd`
-while keeping overflow paging calculations accurate.
 `TabsCard` keeps the individual top/card outline with a subtle elevated selected
 face and the same inset marker, rather than a fully accent-colored outline. `TabsDeck` frames tabs inside an inset deck rail with subtle inactive dividers and a floating
 elevated active card. `TabsPlucked` keeps tabs transparent without hover fill blocks over the
