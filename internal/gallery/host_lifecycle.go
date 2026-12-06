@@ -149,12 +149,7 @@ func (s *State) closeShortcutStates() {
 		&s.Keybindings.Preview,
 	} {
 		if d := *slot; d != nil {
-			d.AddRecorder.Close()
-			for _, item := range d.Items {
-				if item != nil {
-					item.State.Close()
-				}
-			}
+			d.Panel.Close()
 			*slot = nil
 		}
 	}

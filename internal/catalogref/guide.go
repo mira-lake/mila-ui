@@ -251,7 +251,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"image-viewer":         {"ui/imageviewer"},
 	"inline-edit":          {"ui/inlineedit"},
 	"input":                {"ui/input"},
-	"keybindings-settings": {"ui/shortcut", "ui/settings"},
+	"keybindings-settings": {"ui/keybindings"},
 	"line-chart":           {"ui/chart"},
 	"link":                 {"ui/link"},
 	"list":                 {"ui/list"},

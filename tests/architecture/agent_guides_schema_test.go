@@ -47,7 +47,6 @@ var splitPackageCloseOwners = map[string][]string{
 	"ui/composer.State":                {"composer"},
 	"ui/hovercard.Scope":               {"hover-card", "project-navigation"},
 	"ui/meter.ContextCapacityState":    {"context-meter"},
-	"ui/shortcut.RecorderState":        {"shortcut", "keybindings-settings"},
 	"ui/sidebar.ArchivedSessionsState": {"project-navigation"},
 	"ui/status.PreferenceField":        {"toggle"},
 }

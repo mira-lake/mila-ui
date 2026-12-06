@@ -4,7 +4,7 @@ Mila UI is an open-source visual and interaction component library for [MyGo](ht
 
 ## Live Component Browser
 
-The [Gallery](https://ui.withmila.dev/) contains 540 forms across 90 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+The [Gallery](https://ui.withmila.dev/) contains 540 forms across 91 public component packages. Search by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 
@@ -182,9 +182,10 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/speechbubble](ui/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
 | | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
 | | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
-| | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, sub-navigation, and keybindings layouts |
+| | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, and sub-navigation |
 | **Composite & Domain Widgets** | [ui/composer](ui/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-07. |
 | | [ui/enveditor](ui/enveditor) | Plaintext key/value rows, literal .env copy and atomic paste import |
+| | [ui/keybindings](ui/keybindings) | Searchable grouped keybindings settings panel, inline "When" scopes, conflict banners, custom binding creation, and JSON override export |
 | | [ui/meter](ui/meter) | Capacity bars, full-width capacity readings, aligned reading rows, usage meters, context percentage indicators, context window breakdowns |
 | | [ui/sidebar](ui/sidebar) | Grouped, icon-rail, nested tree, accordion, and connected sidebars |
 | | [ui/recorder](ui/recorder) | Microphone-to-strip recording with centered or adaptive anchored reveal and caller-owned audio |

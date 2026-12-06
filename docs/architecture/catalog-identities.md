@@ -415,7 +415,7 @@ All 540 active component forms use named families.
 | `ShortcutKeys-01` | Shortcut Keycaps | `shortcut-keys` | 602 | [Usage](../components/shortcut-recorder.md) |
 | `ShortcutRecorder-01` | Shortcut Recorder | `shortcut-recorder` | 603 | [Usage](../components/shortcut-recorder.md) |
 | `ShortcutRecorder-02` | Scoped Shortcut Rows | `shortcut-recorder-conflict` | 604 | [Usage](../components/shortcut-recorder.md) |
-| `Keybindings-01` | Keybindings Settings | `keybindings-settings` | 605 | [Composition](../components/keybindings-settings.md) |
+| `Keybindings-01` | Keybindings Settings | `keybindings-settings` | 605 | [Usage](../components/keybindings-settings.md) |
 | `ReorderableList-03` | Compact Reorderable List | `reorderable-list-compact` | 606 | [Usage](../components/reorderable-list.md) |
 | `ReorderableList-04` | Grouped Reorderable List | `reorderable-list-groups` | 607 | [Usage](../components/reorderable-list.md) |
 | `ReorderableList-05` | Visibility Groups | `reorderable-list-visibility` | 608 | [Usage](../components/reorderable-list.md) |

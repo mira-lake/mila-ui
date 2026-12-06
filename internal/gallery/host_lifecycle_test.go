@@ -50,8 +50,8 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	if s.Keybindings.Form == nil {
 		t.Fatal("expected Keybindings.Form to be initialized")
 	}
-	s.Keybindings.Form.AddRecorder.Start()
-	if !s.Keybindings.Form.AddRecorder.Recording() {
+	s.Keybindings.Form.Panel.AddRecorder.Start()
+	if !s.Keybindings.Form.Panel.AddRecorder.Recording() {
 		t.Fatal("expected keybindings recorder to enter recording state")
 	}
 	keybindingsForm := s.Keybindings.Form
@@ -151,7 +151,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	if s.Keybindings.Form != nil || s.Keybindings.Module != nil || s.Keybindings.Preview != nil {
 		t.Fatal("Close did not release Keybindings owners")
 	}
-	if keybindingsForm.AddRecorder.Recording() {
+	if keybindingsForm.Panel.AddRecorder.Recording() {
 		t.Fatal("Close did not close Keybindings AddRecorder")
 	}
 	if s.Shortcuts.Forms[1].PrimaryState.Recording() || s.Shortcuts.Modules[1].Rows[0].State.Recording() {

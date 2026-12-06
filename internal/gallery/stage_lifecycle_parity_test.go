@@ -15,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/keybindings"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
@@ -370,12 +371,21 @@ func TestGalleryKeybindingResetResolvesOverlap(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		t.Run(fmt.Sprint(replace), func(t *testing.T) {
 			d := newKeybindingsDemo()
+			defer d.Panel.Close()
 			d.ReplaceOnConflict = replace
+			d.Panel.Query = "Command Palette: Toggle"
 			palette := keybindingByID(t, d, "chat.palette")
 			palette.Chord = shortcut.Chord{}
 			donor := keybindingByID(t, d, "editor.find")
 			donor.Chord = palette.Default
-			d.applyChordChange("en", palette, shortcut.ChangeDetail{Previous: palette.Chord, Current: palette.Default, Reason: shortcut.ChangeReset})
+			tt := ui.NewTester(func(c *ui.Context) {
+				opts := d.panelOptions(c.Locale(), 360)
+				opts.OnResetAll = nil
+				keybindings.Panel(c.Key("kb"), &d.Panel, d.panelData(c.Locale()), opts)
+			}, 400, 800)
+			tt.SetLocale("en")
+			tt.Frame()
+			clickKeybindingsControl(t, tt, ui.RoleButton, "Reset modified")
 			if replace && (!palette.Chord.Equal(palette.Default) || !donor.Chord.IsZero()) {
 				t.Error("restored default did not replace the overlap")
 			}
@@ -383,9 +393,10 @@ func TestGalleryKeybindingResetResolvesOverlap(t *testing.T) {
 				t.Error("reset created an overlap with replacement disabled")
 			}
 			d.resetAll()
-			for _, item := range d.Items {
-				if other := d.firstConflict(item.ID, item.Scope, item.Chord); other != nil {
-					t.Errorf("defaults overlap: %s and %s", item.ID, other.ID)
+			data := d.panelData("en")
+			for _, item := range data.Items {
+				if conflicts := keybindings.FindConflicts(data.Items, item.ID, item.Scope, item.Chord, keybindingsScopesOverlap); len(conflicts) > 0 {
+					t.Errorf("defaults overlap: %s and %s", item.ID, conflicts[0].ID)
 				}
 			}
 		})

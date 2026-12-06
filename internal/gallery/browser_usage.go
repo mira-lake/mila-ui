@@ -212,7 +212,14 @@ sidebar.Sidebar(c, nodes, sidebar.Options{
 		"tag":                  "tag.Tag(c, \"processing\", tag.Options{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})\ntag.LinkTag(c, \"Docs\", \"https://example.com\", tag.LinkTagOptions{External: true})\ntag.CheckableTag(c, &state.Selected, \"MyGo\", tag.Options{})",
 		"shell-layout":         codeLayoutWindowsUsage,
 		"split":                "// Retain FirstWidth on the window model.\nui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()",
-		"keybindings-settings": "// Compose ui/input, ui/picker, ui.Scroll, and ui/shortcut over caller-owned grouped bindings.\nc.Key(item.ID)\nshortcut.Recorder(c, &item.Chord, &item.State, shortcut.RecorderOptions{BindingID: item.ID, Scope: item.Scope, Compact: true, AutoHideActions: true, Clearable: true, HasReset: true, ResetValue: item.Default, Bindings: activeBindings})",
+		"keybindings-settings": `// Retain keybindings.State on the window model and call state.Close() on retire.
+keybindings.Panel(c.Key("keybindings"), &model.Keybindings, data, keybindings.Options{
+    ScopesOverlap: model.ScopesOverlap,
+    OnChordChange: model.ApplyChordChange,
+    OnScopeChange: model.ApplyScopeChange,
+    OnAdd:         model.AddBinding,
+    OnResetAll:    model.ResetAll,
+})`,
 		"path-picker":          `pathpicker.PathInput(c.Key("workspace-dir"), &model.Dir, &model.Picker, pathpicker.InputOptions{Label: "Workspace directory", BrowserOptions: pathpicker.Options{HomeDir: "~", OnLoadDirectory: loadDir, OnConfirm: selectDir}})`,
 		"help-tip":             "helptip.HelpTip(c.Key(\"help\"), helptip.Options{Title: \"Quick reference\", Markdown: \"Press `Tab` to drill into a folder and `Enter` to confirm.\"})",
 		"scroll-progress":      "scrollprogress.Bar(c.Key(\"bar\"), scrollprogress.BarOptions{Scroll: &scroll})\nscrollprogress.Ring(c.Key(\"ring\"), scrollprogress.RingOptions{Scroll: &scroll, Label: \"Back to top\", OnClick: func() { scroll.ScrollTo(0, 0, ui.Smooth) }}).Absolute().Top(12).Right(14)",

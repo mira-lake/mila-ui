@@ -1,40 +1,41 @@
 ---
-packages: ["ui/settings", "ui/shortcut"]
+packages: ["ui/keybindings"]
 ---
 
-# Keybindings Settings (`ui/settings`, `ui/shortcut`)
+# Keybindings Settings (`ui/keybindings`)
 
-Interactive multi-group keyboard shortcut management pattern pairing `ui/shortcut` capture recorders and conflict detection with `ui/settings` layout structure, search filtering, and `When` scope selectors.
+Reusable caller-owned keyboard shortcut settings panel with live search, grouped command rows, inline `When` scope selectors, capture-scoped shortcut recording, conflict banners, custom binding creation, and JSON override export.
 
 ## Use / Do Not Use
 
-- Use this composition when building an application keybindings settings page with grouped commands, `When` context rules, live conflict checks, and reset/clear controls.
-- Use `ui/settings` alone (`components/settings.md`) for general preference pages without shortcut capture, or `ui/shortcut` alone (`components/shortcut.md`) for single shortcut fields.
-- Do not index rows by filtered slice position; filtering out an actively recording row would leak capture state across rows.
-- Do not skip `BindingIndex` or `ScopesOverlap` when bindings share keys across mutually exclusive focus scopes such as `editorFocus` and `terminalFocus`.
+- Use `keybindings.Panel` for full application keybindings settings pages with grouped commands, `When` context rules, live conflict checks, and reset/clear/JSON override controls.
+- Use `ui/settings` (`components/settings.md`) for general preference pages without shortcut capture, or `ui/shortcut` (`components/shortcut.md`) for standalone shortcut fields.
+- Do not mutate `Data.Items` directly inside render or omit stable `Item.ID` values; `Panel` keys rows and per-item recorders by `Item.ID`.
+- Do not omit `Options.ScopesOverlap` when host `When` expressions use custom boolean rules beyond default global/exact scope collision.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/settings` and `github.com/mira-lake/mila-ui/ui/shortcut`.
-- Shortcut primitives: `shortcut.Recorder`, `shortcut.ConflictBanner`, `shortcut.Keys`, `shortcut.IndexBindings`, `shortcut.Binding`, `shortcut.BindingIndex`, `shortcut.RecorderOptions`, `shortcut.RecorderState`, `shortcut.Chord`, `shortcut.Conflict`.
-- Settings layout primitives: `settings.Page`, `settings.PageHeader`, `settings.Section`, `settings.Row`, `settings.Scope`.
-- Forms: `Keybindings-01` (grouped searchable keybindings page with `When` context picker, compact flush-right `Recorder`, full-width `ConflictBanner`, and add/JSON override modals).
+- Import `github.com/mira-lake/mila-ui/ui/keybindings`.
+- Primary widget: `keybindings.Panel(c, state, data, o)` configured with `keybindings.State`, `keybindings.Data`, `keybindings.Group`, `keybindings.ScopeOption`, `keybindings.Item`, `keybindings.Options`, `keybindings.AddRequest`, and `keybindings.JSONEntry`.
+- Helpers: `keybindings.ModifiedCount`, `keybindings.MatchesQuery`, `keybindings.FindConflicts`, `keybindings.FormatOverridesJSON`, and `Item.IsModified`.
+- Forms: `Keybindings-01` (grouped searchable keybindings settings panel with `When` selector, compact flush-right recorder, full-width conflict banner, and add/JSON override modals).
 
 ## State, Identity & Host Ownership
 
-- Key every command row by its stable command ID (`c.Key(id)`), never by loop index after filtering, so removing a row cleanly cancels only its capture.
-- Retain one `shortcut.RecorderState` per command binding alongside the host's authoritative `shortcut.Chord`, `Scope` (`When` expression), search query, and `ui.ScrollState`.
-- Call `shortcut.RecorderState.Close()` when retiring or deleting a binding row so active key capture and mount registrations are released immediately.
-- The host owns persistence, command dispatch, `ScopesOverlap` boolean context evaluation, and JSON override import/export.
+- Retain one `keybindings.State` per mounted `Panel` at a stable address on the window model; key the panel with `c.Key(...)` when multiple instances coexist.
+- Call `keybindings.State.Close()` on the UI thread when retiring the panel so `State.AddRecorder` and every retained per-row recorder release native mounts and active capture immediately.
+- Use `State.Recorder(id)`, `State.CancelAll()`, `State.OpenAddDialog`, `State.OpenJSONDialog`, and `State.SubmitAdd` for imperative host control; removed item IDs are pruned and closed automatically on the next build.
+- The host owns `Data.Groups`, `Data.Scopes`, `Data.Items`, persistence, command dispatch, and mutations applied in `Options.OnChordChange`, `Options.OnScopeChange`, `Options.OnAdd`, and `Options.OnResetAll`.
 
 ## Key Contracts & Pitfalls
 
-- Set `RecorderOptions.Compact`, `RecorderOptions.AutoHideActions`, and `RecorderOptions.HideConflictBanner` to `true` in dense table rows so right-aligned keycap edges stay flush while `shortcut.ConflictBanner` spans the full row below.
-- Pass a pre-built `*shortcut.BindingIndex` from `shortcut.IndexBindings(bindings, scopesOverlap)` to avoid O(N^2) conflict scanning across large command lists.
-- On narrow viewports (`< 560` DIP), set `RecorderOptions.HideActionButtons: true` and place reset/clear buttons on a secondary touch row so command titles are not squeezed.
-- Inside a modal dialog, `shortcut.Recorder` claims `Escape` while actively recording or holding a pending conflict notice so `Escape` cancels capture before dismissing the dialog.
+- `Panel` never mutates `Data.Items` in place; handle updates in `Options.OnChordChange`, `Options.OnScopeChange`, `Options.OnAdd`, and `Options.OnResetAll`.
+- When `Options.ReplaceOnConflict` is false, `Panel` rejects conflicting reset operations and invokes `Options.OnConflict` instead of `Options.OnChordChange`; scope edits that introduce a new overlap are similarly rejected via `Options.OnConflict`.
+- Inside the Add dialog, active shortcut capture or a pending conflict claims `Escape` before dismissing the modal, and saving is blocked until the pending conflict is resolved.
+- Provide `Item.SearchTerms` and `Group.SearchTerms` for alias or alternate-locale search matches; set `Options.NarrowWidth` (or constrain width below 560 DIP) for the two-row touch layout with explicit reset and clear buttons.
 
 ## Related & Next Hop
 
+- Standalone shortcut keycaps and recorders: [shortcut.md](shortcut.md)
 - General settings page structure: [settings.md](settings.md)
 - Form layout and keyboard conventions: [patterns-forms.md](../patterns-forms.md)

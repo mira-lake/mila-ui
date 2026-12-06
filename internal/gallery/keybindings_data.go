@@ -1,11 +1,10 @@
 package gallery
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/keybindings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -40,7 +39,6 @@ type keybindingItem struct {
 	Default      shortcut.Chord
 	Chord        shortcut.Chord
 	Custom       bool
-	State        shortcut.RecorderState
 }
 
 func (it *keybindingItem) title(locale string) string {
@@ -61,6 +59,24 @@ func (it *keybindingItem) conflictsWith(id, scope string, chord shortcut.Chord) 
 	return it.ID != id && !chord.IsZero() && it.Chord.Equal(chord) && keybindingsScopesOverlap(scope, it.Scope)
 }
 
+func (it *keybindingItem) toPublic(locale string) keybindings.Item {
+	var terms []string
+	if it.CustomTitle == "" {
+		terms = []string{it.title("en"), it.title("zh-Hans")}
+	}
+	return keybindings.Item{
+		ID:           it.ID,
+		Group:        it.Group,
+		Title:        it.title(locale),
+		DefaultScope: it.DefaultScope,
+		Scope:        it.Scope,
+		Default:      it.Default,
+		Chord:        it.Chord,
+		Custom:       it.Custom,
+		SearchTerms:  terms,
+	}
+}
+
 func keybindingGroupTitle(locale, group string) string {
 	switch group {
 	case "navigation":
@@ -78,21 +94,22 @@ func keybindingGroupTitle(locale, group string) string {
 	}
 }
 
-func keybindingGroupOptions(locale string) []picker.SelectOption {
-	out := make([]picker.SelectOption, 0, len(keybindingGroupOrder))
+func keybindingsGroups(locale string) []keybindings.Group {
+	out := make([]keybindings.Group, 0, len(keybindingGroupOrder))
 	for _, g := range keybindingGroupOrder {
-		out = append(out, picker.SelectOption{
-			ID:    g,
-			Label: keybindingGroupTitle(locale, g),
+		out = append(out, keybindings.Group{
+			ID:          g,
+			Title:       keybindingGroupTitle(locale, g),
+			SearchTerms: []string{keybindingGroupTitle("en", g), keybindingGroupTitle("zh-Hans", g)},
 		})
 	}
 	return out
 }
 
-func keybindingWhenOptions(locale string) []picker.SelectOption {
-	out := make([]picker.SelectOption, 0, len(keybindingWhenValues))
+func keybindingsScopes(locale string) []keybindings.ScopeOption {
+	out := make([]keybindings.ScopeOption, 0, len(keybindingWhenValues))
 	for _, w := range keybindingWhenValues {
-		out = append(out, picker.SelectOption{
+		out = append(out, keybindings.ScopeOption{
 			ID:          w,
 			Label:       w,
 			Description: keybindingsCopy(locale, "WhenDesc_"+whenDescKey(w)),
@@ -260,83 +277,4 @@ func defaultKeybindingItems() []*keybindingItem {
 		row("inspector.toggle", "panels", "InspectorToggle", "!terminalFocus", ui.Cmd|ui.Shift, ui.KeyM),
 		row("theme.toggle", "panels", "ThemeToggle", "Always", ui.Cmd|ui.Shift, ui.KeyD),
 	}
-}
-
-func matchesKeybindingQuery(it *keybindingItem, locale string, platform shortcut.Platform, rawQuery string) bool {
-	q := strings.ToLower(strings.TrimSpace(rawQuery))
-	if q == "" {
-		return true
-	}
-	compactQ := strings.NewReplacer(" ", "", "+", "").Replace(q)
-	candidates := []string{
-		it.ID,
-		it.Scope,
-		it.title(locale),
-		it.title("en"),
-		it.title("zh-Hans"),
-		keybindingGroupTitle(locale, it.Group),
-		keybindingGroupTitle("en", it.Group),
-		keybindingGroupTitle("zh-Hans", it.Group),
-	}
-	if !it.Chord.IsZero() {
-		candidates = append(candidates,
-			it.Chord.String(),
-			it.Chord.Format(platform),
-			it.Chord.Format(shortcut.PlatformStandard),
-			it.Chord.Format(shortcut.PlatformMac),
-			it.Chord.Spoken(platform),
-		)
-	}
-	for _, c := range candidates {
-		low := strings.ToLower(c)
-		if strings.Contains(low, q) {
-			return true
-		}
-		if compactQ != "" && strings.Contains(strings.NewReplacer(" ", "", "+", "").Replace(low), compactQ) {
-			return true
-		}
-	}
-	return false
-}
-
-type keybindingJSONEntry struct {
-	Command string `json:"command"`
-	Key     string `json:"key"`
-	When    string `json:"when,omitempty"`
-}
-
-func normalizeWhenJSON(scope string) string {
-	s := strings.TrimSpace(scope)
-	if s == "" || s == "*" || strings.EqualFold(s, "Always") || strings.EqualFold(s, "global") {
-		return ""
-	}
-	return s
-}
-
-func formatKeybindingsJSON(items []*keybindingItem) string {
-	entries := make([]keybindingJSONEntry, 0, 8)
-	for _, it := range items {
-		if !it.isModified() {
-			continue
-		}
-		if !it.Custom && !it.Default.IsZero() {
-			entries = append(entries, keybindingJSONEntry{
-				Command: it.ID,
-				Key:     "-" + strings.ToLower(it.Default.String()),
-				When:    normalizeWhenJSON(it.DefaultScope),
-			})
-		}
-		if !it.Chord.IsZero() {
-			entries = append(entries, keybindingJSONEntry{
-				Command: it.ID,
-				Key:     strings.ToLower(it.Chord.String()),
-				When:    normalizeWhenJSON(it.Scope),
-			})
-		}
-	}
-	buf, err := json.MarshalIndent(entries, "", "  ")
-	if err != nil {
-		return "[]"
-	}
-	return string(buf)
 }

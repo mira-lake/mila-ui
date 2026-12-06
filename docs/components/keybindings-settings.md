@@ -1,184 +1,137 @@
-# Keybindings Settings composition
+# Keybindings Settings (`ui/keybindings`)
 
-`Keybindings-01` is an interactive settings composition under the **Layout, Overlays & Settings → Keyboard Shortcut Settings** (`布局、浮层与设置 → 快捷键设置`) module. It composes public controls in `internal/gallery`; it does not add a settings-page framework or push page-level state into `ui/shortcut`.
+`github.com/mira-lake/mila-ui/ui/keybindings` provides `keybindings.Panel`, a caller-owned keyboard shortcut settings panel demonstrated in `Keybindings-01` under **Layout, Overlays & Settings → Keyboard Shortcut Settings** (`布局、浮层与设置 → 快捷键设置`).
 
-## Page model
+## Capabilities
 
-The composition models a multi-group application keybindings page:
+`keybindings.Panel` renders a complete, responsive keybindings management view over host-owned data:
 
-1. **Header & live summary**: section title (`Keybindings` / `快捷键`), total or filtered binding count, modified override count, and a quick reset action when overrides exist.
-2. **Search & toolbar card**: wide search input (`Search keybindings`) matching command titles, group headings, `When` expressions, and key chords (`Ctrl+Shift+F`, `⌘ K`), paired with `+ Add keybinding` and `{}` JSON override actions.
-3. **Grouped scrollable list**: five semantic groups (`Navigation`, `Threads`, `Editor`, `Terminal`, `Panels & Review`, 28 default bindings) rendered as rounded card surfaces with `1px` row dividers inside a bounded `ui.Scroll` container.
-4. **Row-level scope & shortcut capture**: each row displays its command title, an interactive `When` context selector (`Always`, `!terminalFocus`, `editorFocus`, `terminalFocus`, `chatFocus`, `rightPanelOpen && !terminalFocus`, `!terminalFocus && !previewFocus`, `diffFocus`), and a right-aligned compact `shortcut.Recorder`.
+1. **Header & live summary**: localized section heading (`Options.Heading` overrideable), total or filtered binding count, modified override count (`ModifiedCount`), and a `Reset modified` action that restores keyboard focus to the search input.
+2. **Search & actions toolbar**: clearable `input.SearchInput` matching command titles, IDs, group headings, `SearchTerms` aliases, `When` expressions, and formatted or spoken shortcut chords (`MatchesQuery`), paired with `+ Add keybinding` and `{}` JSON overrides modal actions.
+3. **Grouped scrollable list**: rounded group cards inside a bounded `ui.Scroll` container (`Options.MaxListHeight`, default `520` DIP, `< 0` uncapped) with single-row desktop alignment (`When` beside the title and compact flush-right `shortcut.Recorder`) and two-row narrow layout (`< 560` DIP) with touch-accessible Reset and Clear buttons.
+4. **Conflict checking & modals**: pre-indexed scope-aware conflict detection (`Options.ScopesOverlap`, defaulting to `shortcut.ScopesCollide`) with full-width `shortcut.ConflictBanner`, `+ Add keybinding` modal with `Escape` capture isolation and pending-conflict save guard, and `{}` JSON overrides modal (`FormatOverridesJSON` or custom `Options.FormatJSON`).
 
-## Public controls used
+## State and host ownership
 
-| Responsibility | Controls | Guide |
-| --- | --- | --- |
-| Search and modal command fields | `input.Input` | [Input](input.md) |
-| Toolbar, dialog, and reset actions | `button.Button` | [Buttons](button.md) |
-| Inline `When` context and group choices | `picker.Select` (`SelectMinimal` and default) | [Picker](picker.md) |
-| Compact keycap display & shortcut capture | `shortcut.Recorder`, `shortcut.Keys`, `shortcut.Chord` | [Shortcut recorder](shortcut-recorder.md) |
-| `+ Add keybinding` and `{}` JSON modals | `surface.Dialog` | [Dialog](dialog.md) |
-| Cross-group vertical scrolling | Native `ui.Scroll` with retained `ui.ScrollState` | — |
+Retain one `keybindings.State` at a stable address on the owning window model and call `State.Close()` on the UI thread when retiring the panel so `State.AddRecorder` and every retained per-row recorder release native mounts immediately.
 
-## Interaction and state ownership
+- **Non-mutating data flow**: `Panel` never writes into `Data.Items` directly. Apply host updates in `Options.OnChordChange`, `Options.OnScopeChange`, `Options.OnAdd`, and `Options.OnResetAll`.
+- **Stable row identity & pruning**: every binding row keys by its stable `Item.ID`. Filtering out an actively recording row cancels only that row's capture on unmount; deleting an item from `Data.Items` prunes and closes its retained recorder on the next build.
+- **Conflict policy**: when `Options.ReplaceOnConflict` is false, resetting a binding whose default collides with another item is rejected and reported through `Options.OnConflict`. Scope edits that introduce a new overlap are rejected through `Options.OnConflict`, while valid scope edits cancel any stale pending conflict candidate on that row.
 
-Retain the search query, `ui.ScrollState`, grouped binding slice (including each item's `Chord`, `Scope`, and `shortcut.RecorderState`), and modal draft fields on the original host model. Separate lazy owners back the detail page (`Form`), module page (`Module`), and catalog preview (`Preview`).
+## Public API overview
 
-- **Stable row identity**: every row keys by its stable command ID (`c.Key(item.ID)`), never by filtered slice position. Filtering while a row is actively recording unmounts only the excluded row and automatically cancels its capture without leaking state across rows.
-- **Boolean `When` scope overlap**: caller-owned `ScopesOverlap` evaluates boolean context expressions across mutually exclusive focus targets (`chatFocus`, `editorFocus`, `terminalFocus`, `previewFocus`, `diffFocus`, plus `rightPanelOpen`). Disjoint scopes such as `editorFocus` and `terminalFocus` accept identical chords (`Ctrl+F`) without conflict, whereas `Always` or overlapping negations (`!terminalFocus`) surface an inline conflict banner.
-- **Modal `Escape` isolation**: inside `+ Add keybinding`, arming `shortcut.Recorder` or holding a pending conflict claims `Escape` at the focused control so pressing `Escape` cancels active capture or dismisses the conflict without closing `surface.Dialog`; pressing `Escape` while idle dismisses the dialog normally.
-- **Flush right-edge alignment & full-width conflict footer**: desktop rows place When beside the title and enable `Compact: true`, `AutoHideActions: true`, and `HideConflictBanner: true`, rendering `shortcut.ConflictBanner` beneath the two-column header so unmodified and modified rows keep a single flush right keycap edge and long conflict notices span the full row width without squeezing titles. Narrow containers (`< 560` DIP) arrange `[Title ··· Keycaps]` above `[When + Select ··· Reset/Clear]` for compact two-row touch ergonomics.
+| Symbol | Role |
+| --- | --- |
+| `Panel(c, state, data, o)` | Renders the complete keybindings settings panel and its dialogs |
+| `State` | Caller-retained search, scroll, dialog, and per-row recorder state (`Close`, `CancelAll`, `Recorder`, `OpenAddDialog`, `OpenJSONDialog`, `SubmitAdd`) |
+| `Data`, `Group`, `ScopeOption`, `Item` | Caller-owned groups, `When` choices, and binding rows (`Item.IsModified`) |
+| `Options`, `AddRequest`, `JSONEntry` | Configuration callbacks, custom-binding submission payload, and JSON export record |
+| `ModifiedCount`, `MatchesQuery`, `FindConflicts`, `FormatOverridesJSON` | Pure helpers for counts, filtering, scope-aware conflict lookup, and JSON override formatting |
 
-## Composition example
+## Usage example
 
 ```go
 package main
 
 import (
-	"strings"
+	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/keybindings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type bindingRow struct {
-	ID, Group, Title, Scope string
-	Default, Chord          shortcut.Chord
-	State                   shortcut.RecorderState
-}
-
 type keybindingsHost struct {
-	Query  string
-	Scroll ui.ScrollState
-	Rows   []bindingRow
+	Appearance *theme.Appearance
+	Panel      keybindings.State
+	Groups     []keybindings.Group
+	Scopes     []keybindings.ScopeOption
+	Items      []keybindings.Item
+	NextCustom int
 }
 
 func (h *keybindingsHost) View(c *ui.Context) {
-	c.SetTheme(theme.Theme(true))
-	whenChoices := []picker.SelectOption{
-		{ID: "Always", Label: "Always"},
-		{ID: "editorFocus", Label: "editorFocus"},
-		{ID: "terminalFocus", Label: "terminalFocus"},
-	}
-	width, _ := c.Size()
-	narrow := width > 0 && width < 560
-	bindings := make([]shortcut.Binding, len(h.Rows))
-	for i := range h.Rows {
-		bindings[i] = shortcut.Binding{
-			ID: h.Rows[i].ID, Label: h.Rows[i].Title, Scope: h.Rows[i].Scope, Chord: h.Rows[i].Chord,
-		}
-	}
-	bindingIndex := shortcut.IndexBindings(bindings, nil)
-
-	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
-		c.Key("search")
-		input.Input(c, &h.Query, input.Options{
-			Label:       "Search keybindings",
-			Placeholder: "Search keybindings",
-			Icon:        icons.Search(),
-		})
-
-		c.Key("list")
-		ui.Scroll(c).TrackScroll(&h.Scroll).FillWidth().MaxHeight(480).Gap(16).Children(func() {
-			ui.Column(c).FillWidth().Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-				pos := 0
-				for i := range h.Rows {
-					item := &h.Rows[i]
-					if h.Query != "" && !strings.Contains(strings.ToLower(item.Title), strings.ToLower(h.Query)) {
+	theme.Adopt(c, h.Appearance)
+	ui.Column(c).Fill().Padding(24).Children(func() {
+		keybindings.Panel(c.Key("keybindings"), &h.Panel, keybindings.Data{
+			Groups: h.Groups,
+			Scopes: h.Scopes,
+			Items:  h.Items,
+		}, keybindings.Options{
+			ReplaceOnConflict: true,
+			OnChordChange: func(id string, detail shortcut.ChangeDetail) {
+				for i := range h.Items {
+					if h.Items[i].ID == id {
+						h.Items[i].Chord = detail.Current
+						return
+					}
+				}
+			},
+			OnScopeChange: func(id, scope string) {
+				for i := range h.Items {
+					if h.Items[i].ID == id {
+						h.Items[i].Scope = scope
+						return
+					}
+				}
+			},
+			OnAdd: func(req keybindings.AddRequest) error {
+				h.NextCustom++
+				h.Items = append(h.Items, keybindings.Item{
+					ID:           fmt.Sprintf("custom.action_%d", h.NextCustom),
+					Group:        req.Group,
+					Title:        req.Title,
+					DefaultScope: req.Scope,
+					Scope:        req.Scope,
+					Chord:        req.Chord,
+					Custom:       true,
+				})
+				return nil
+			},
+			OnResetAll: func() {
+				kept := h.Items[:0]
+				for _, it := range h.Items {
+					if it.Custom {
 						continue
 					}
-					c.Key(item.ID)
-					recOpts := shortcut.RecorderOptions{
-						BindingID:          item.ID,
-						Scope:              item.Scope,
-						Label:              item.Title,
-						Compact:            true,
-						AutoHideActions:    true,
-						HideConflictBanner: true,
-						HideActionButtons:  narrow,
-						Clearable:          true,
-						HasReset:           true,
-						ResetValue:         item.Default,
-						BindingIndex:       bindingIndex,
-					}
-					row := ui.Column(c).FillWidth().Padding(12, 18).Gap(8)
-					if pos > 0 {
-						row.BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border)
-					}
-					pos++
-					row.Children(func() {
-						renderWhen := func() {
-							c.Key("when")
-							scope := item.Scope
-							picker.Select(c, &scope, whenChoices, picker.SelectOptions{
-								Variant: picker.SelectMinimal, Label: item.Title + " When",
-								OnChange: func() {
-									for i := range h.Rows {
-										other := &h.Rows[i]
-										if other.ID != item.ID && !item.Chord.IsZero() && other.Chord.Equal(item.Chord) &&
-											shortcut.ScopesCollide(scope, other.Scope) && !shortcut.ScopesCollide(item.Scope, other.Scope) {
-											return
-										}
-									}
-									item.State.Cancel()
-									item.Scope = scope
-								},
-							})
-						}
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-								ui.Text(c, item.Title).FontWeight(500)
-								if !narrow {
-									renderWhen()
-								}
-							})
-							c.Key("recorder")
-							shortcut.Recorder(c, &item.Chord, &item.State, recOpts)
-						})
-						if narrow {
-							ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-								renderWhen()
-								if !item.State.Recording() {
-									if !item.Chord.Equal(item.Default) {
-										ui.Button(c.Key("reset"), "Reset").Disabled(bindingIndex.FirstConflict(item.Default, item.ID, item.Scope) != nil).OnClick(func() {
-											item.State.Cancel()
-											item.Chord = item.Default
-										})
-									}
-									if !item.Chord.IsZero() {
-										ui.Button(c.Key("clear"), "Clear").OnClick(func() {
-											item.State.Cancel()
-											item.Chord = shortcut.Chord{}
-										})
-									}
-								}
-							})
-						}
-						shortcut.ConflictBanner(c, &item.Chord, &item.State, recOpts)
-					})
+					it.Chord = it.Default
+					it.Scope = it.DefaultScope
+					kept = append(kept, it)
 				}
-			})
+				h.Items = kept
+			},
 		})
 	})
 }
 
 func main() {
 	host := &keybindingsHost{
-		Rows: []bindingRow{
-			{ID: "chat.palette", Group: "Navigation", Title: "Command Palette: Toggle", Scope: "Always", Default: shortcut.MustParseChord("Ctrl+K"), Chord: shortcut.MustParseChord("Ctrl+K")},
-			{ID: "editor.find", Group: "Editor", Title: "Editor: Find", Scope: "editorFocus", Default: shortcut.MustParseChord("Ctrl+F"), Chord: shortcut.MustParseChord("Ctrl+F")},
+		Appearance: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
+		Groups: []keybindings.Group{
+			{ID: "navigation", Title: "Navigation"},
+			{ID: "editor", Title: "Editor"},
+		},
+		Scopes: []keybindings.ScopeOption{
+			{ID: "Always", Label: "Always"},
+			{ID: "editorFocus", Label: "editorFocus"},
+			{ID: "terminalFocus", Label: "terminalFocus"},
+		},
+		Items: []keybindings.Item{
+			{
+				ID: "chat.palette", Group: "navigation", Title: "Command Palette: Toggle",
+				DefaultScope: "Always", Scope: "Always",
+				Default: shortcut.MustParseChord("Ctrl+K"), Chord: shortcut.MustParseChord("Ctrl+K"),
+			},
+			{
+				ID: "editor.find", Group: "editor", Title: "Editor: Find",
+				DefaultScope: "editorFocus", Scope: "editorFocus",
+				Default: shortcut.MustParseChord("Ctrl+F"), Chord: shortcut.MustParseChord("Ctrl+F"),
+			},
 		},
 	}
+	defer host.Panel.Close()
 	_ = host.View
 }
 ```
-
-## Implementation
-
-The retained [settings composition and dialogs](../../internal/gallery/keybindings.go), [grouped dataset and boolean When evaluator](../../internal/gallery/keybindings_data.go), and [dynamic Go snippet builder](../../internal/gallery/keybindings_source.go) are application composition source in `internal/gallery`. Adapt them to caller-owned persistence and command dispatch using the public `ui/shortcut`, `ui/input`, `ui/picker`, `ui/button`, and `ui/surface` packages.
