@@ -305,7 +305,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"text-diff":            {"ui/textdiff"},
 	"text-motion":          {"ui/motion"},
 	"textarea":             {"ui/textarea"},
-	"thread-info":          {"ui/card", "ui/list"},
+	"thread-info":          {"ui/threadpanel"},
 	"timer":                {"ui/timer"},
 	"toggle":               {"ui/toggle"},
 	"toggle-group":         {"ui/button"},

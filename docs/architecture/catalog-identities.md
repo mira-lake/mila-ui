@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 537 active component forms use named families.
+All 540 active component forms use named families.
 
 ## Current identity index
 
@@ -404,7 +404,7 @@ All 537 active component forms use named families.
 | `DiffStats-03` | Compact Change Statistics | `inline-stats-compact` | 562 | [Usage](../components/diff-statistics.md) |
 | `RelativeTime-01` | Relative Event Time | `inline-relative-time` | 563 | [Usage](../components/relative-time.md) |
 | `RelativeTime-02` | Relative Time Boundaries | `inline-relative-boundaries` | 564 | [Usage](../components/relative-time.md) |
-| `ThreadInfo-01` | Thread Info | `thread-info` | 580 | [Composition](../components/thread-info.md) |
+| `ThreadInfo-01` | Thread Info | `thread-info` | 580 | [Usage](../components/thread-info.md) |
 | `Sparkline-01` | Metric Sparkline | `sparkline-metric` | 581 | [Usage](../components/sparkline.md) |
 | `Sparkline-02` | Inline Row Sparkline | `sparkline-inline` | 582 | [Usage](../components/sparkline.md) |
 | `Sparkline-03` | Bar Sparkline | `sparkline-bar` | 583 | [Usage](../components/sparkline.md) |
@@ -545,3 +545,6 @@ All 537 active component forms use named families.
 | `ShellLayout-02` | Mac Shell Layout | `shell-layout-mac` | 820 | [Usage](../components/shell-layout.md) |
 | `ShellLayout-03` | Web Shell Layout | `shell-layout-web` | 821 | [Usage](../components/shell-layout.md) |
 | `Backdrop-01` | Hexagon Backdrop | `hexagon-backdrop` | 822 | [Usage](../components/backdrop.md) |
+| `ThreadInfo-02` | Git Panel | `thread-info-git` | 823 | [Usage](../components/thread-info.md) |
+| `ThreadInfo-03` | Changes Panel | `thread-info-changes` | 824 | [Usage](../components/thread-info.md) |
+| `ThreadInfo-04` | Artifacts Panel | `thread-info-artifacts` | 825 | [Usage](../components/thread-info.md) |

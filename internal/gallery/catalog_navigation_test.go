@@ -131,7 +131,10 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 	}{
 		{"ProjectNavigation-01", "AI 协同与编排", "项目与会话导航", "projects-sessions"},
 		{"SessionMenu-01", "AI 协同与编排", "会话动作菜单", "session-action-menu"},
-		{"ThreadInfo-01", "AI 协同与编排", "会话信息面板", "session-info-panel"},
+		{"ThreadInfo-01", "AI 协同与编排", "会话面板", "session-info-panel"},
+		{"ThreadInfo-02", "AI 协同与编排", "会话面板", "session-info-panel"},
+		{"ThreadInfo-03", "AI 协同与编排", "会话面板", "session-info-panel"},
+		{"ThreadInfo-04", "AI 协同与编排", "会话面板", "session-info-panel"},
 		{"Working-02", "AI 对话与执行", "工作状态", "working-state"},
 		{"AIInlineEdit-01", "AI 对话与执行", "AI 行内编辑", "ai-inline-edit"},
 		{"Context-01", "AI 观测与装配", "上下文", "context"},

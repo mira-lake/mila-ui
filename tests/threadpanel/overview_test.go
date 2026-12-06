@@ -1,0 +1,375 @@
+package threadpanel_test
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+	"github.com/mira-lake/mila-ui/ui/timer"
+)
+
+func sampleOverviewData() threadpanel.OverviewData {
+	now := time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	return threadpanel.OverviewData{
+		ParentOptions: []threadpanel.OverviewSelectOption{
+			{ID: "none", Label: "None"},
+			{ID: "review", Label: "Improve the change review workflow"},
+		},
+		Project:      "atlas-workspace",
+		Environment:  "Worktree",
+		Machine:      "Dev-01",
+		Directory:    "/workspace/atlas/worktrees/review-markers",
+		RootPath:     "/workspace/atlas",
+		Branch:       "feature/review-markers",
+		BaseOptions:  []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}},
+		BaseRevision: "a71c9e2",
+		Ahead:        7,
+		Behind:       2,
+		Now:          now,
+		Collaborators: []threadpanel.OverviewCollaborator{
+			{ID: "revision", Title: "Review revision ownership of read markers", Tone: status.SessionAgents, DefaultOpen: true},
+			{ID: "visual", ParentID: "revision", Title: "Check review marker states", Tone: status.SessionIdle},
+			{ID: "keyboard", ParentID: "revision", Title: "Check keyboard controls and focus order", Tone: status.SessionAgents},
+			{ID: "regression", ParentID: "keyboard", Title: "Validate focus and keyboard shortcuts", Tone: status.SessionRunning},
+			{ID: "architecture", Title: "Review state ownership", Tone: status.SessionWaiting},
+			{ID: "terminology", Title: "Align review terminology", Tone: status.SessionIdle},
+		},
+		Commits: []threadpanel.GitCommit{
+			{SHA: "b74e91a463197e9cc8f422b32ac083beb62cc841", Subject: "Preserve file review status across layout changes", Timestamp: now.Add(-3 * time.Minute)},
+			{SHA: "c31d7f29b70df5015a1cffde3963cb9169ed4d02", Subject: "Add keyboard controls for review markers", Timestamp: now.Add(-12 * time.Minute)},
+			{SHA: "a81e965d578adbf7933f6a259c59d98dbe3e6b5e", Subject: "Filter reviewed files by their current revision", Timestamp: now.Add(-28 * time.Minute)},
+			{SHA: "8d9f1030ba725b94f9aefed869ca1e3802868f0e", Subject: "Reset review markers when file revisions change", Timestamp: now.Add(-44 * time.Minute)},
+			{SHA: "5c4602fe654b54ad3e3a1c1c5c788c24ae80a221", Subject: "Save review progress per worktree", Timestamp: now.Add(-63 * time.Minute)},
+			{SHA: "31c92a7b9acb048f36a263dff19a22217c23a730", Subject: "Cover renames and branch switching", Timestamp: now.Add(-98 * time.Minute)},
+			{SHA: "f209acd40132ae6ceded123ba90bd91c3fc3c118", Subject: "Define file review state and revision ownership", Timestamp: now.Add(-143 * time.Minute)},
+		},
+		CommittedFiles: []threadpanel.GitCommitFile{
+			{Path: "internal/review/view.go", Added: 88, Deleted: 20},
+			{Path: "internal/review/state/store.go", Added: 46, Deleted: 8},
+			{Path: "internal/review/state/revision.go", Added: 39, Deleted: 6},
+			{Path: "internal/review/state/cache/filter.go", Added: 22, Deleted: 10},
+			{Path: "internal/review/tests/review_test.go", Added: 65, Deleted: 0},
+			{Path: "internal/review/legacy.go", Added: 0, Deleted: 18},
+			{Path: "docs/review.md", Added: 58, Deleted: 12},
+		},
+		Artifacts: []threadpanel.Artifact{
+			{
+				ID: "specification", Title: "Review specification", Kind: threadpanel.ArtifactKindDoc, SourceAgent: "revision",
+				Revisions: []threadpanel.ArtifactRevision{
+					{ID: "1", Path: "/workspace/atlas/deliverables/review-spec-v1.md", UpdatedAt: now.Add(-52 * time.Minute)},
+					{ID: "2", Path: "/workspace/atlas/deliverables/review-spec-v2.md", UpdatedAt: now.Add(-12 * time.Minute)},
+				},
+			},
+			{
+				ID: "keyboard-report", Title: "Keyboard verification report", Kind: threadpanel.ArtifactKindDoc, SourceAgent: "keyboard",
+				Revisions: []threadpanel.ArtifactRevision{
+					{ID: "1", Path: "/workspace/atlas/deliverables/keyboard-checklist.md", UpdatedAt: now.Add(-18 * time.Minute)},
+				},
+			},
+			{
+				ID: "screenshots", Title: "Review screenshots", Kind: threadpanel.ArtifactKindImage, SourceAgent: "visual",
+				Revisions: []threadpanel.ArtifactRevision{
+					{ID: "1", Path: "/workspace/atlas/deliverables/review-screenshots.zip", UpdatedAt: now.Add(-24 * time.Minute)},
+				},
+			},
+			{
+				ID: "preview", Title: "Review marker preview", Kind: threadpanel.ArtifactKindPage,
+				Revisions: []threadpanel.ArtifactRevision{
+					{ID: "1", Path: "/workspace/atlas/deliverables/review-markers.html", UpdatedAt: now.Add(-8 * time.Minute)},
+				},
+			},
+			{
+				ID: "verification", Title: "Regression results", Kind: threadpanel.ArtifactKindData, SourceAgent: "regression",
+				Revisions: []threadpanel.ArtifactRevision{
+					{ID: "1", Path: "/workspace/atlas/deliverables/review-verification.json", UpdatedAt: now.Add(-3 * time.Minute)},
+				},
+			},
+		},
+	}
+}
+
+func TestOverviewThemesAndLocales(t *testing.T) {
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	for _, mode := range modes {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(fmt.Sprintf("mode-%v-%s", mode, locale), func(t *testing.T) {
+				var state threadpanel.OverviewState
+				data := sampleOverviewData()
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+					threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+				}, 340, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.SetLocale(locale)
+				tt.Frame()
+
+				if !tt.HasText("atlas-workspace") || !tt.HasText("feature/review-markers") {
+					t.Fatal("metadata values missing")
+				}
+				if !tt.HasText("Review specification") || !tt.HasText("review.md") {
+					t.Fatal("artifacts or changed files missing")
+				}
+			})
+		}
+	}
+}
+
+func TestOverviewViewportAutoFitAndHandover(t *testing.T) {
+	var state threadpanel.OverviewState
+	data := sampleOverviewData()
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
+			FitViewport:  true,
+			ReduceMotion: true,
+		})
+	}, 340, 830, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	if *state.Open["commits"] || *state.Open["files"] || *state.Open["artifacts"] {
+		t.Fatalf("expected secondary sections folded in sync at 830 DIP: commits=%v files=%v artifacts=%v",
+			*state.Open["commits"], *state.Open["files"], *state.Open["artifacts"])
+	}
+	if state.Scroll.MaxY > 1 {
+		t.Fatalf("expected zero scroll overflow at 830 DIP, got MaxY=%.1f", state.Scroll.MaxY)
+	}
+
+	tt.SetSize(340, 1010)
+	tt.Frame()
+	tt.Frame()
+	cLim, fLim, aLim := state.OverviewAutoLimits()
+	if !*state.Open["commits"] || !*state.Open["files"] || !*state.Open["artifacts"] {
+		t.Fatalf("expected secondary sections open in sync at 1010 DIP")
+	}
+	if cLim < 2 || cLim != fLim || fLim != aLim {
+		t.Fatalf("expected synchronized equal quotas >=2 at 1010 DIP: commits=%d files=%d artifacts=%d", cLim, fLim, aLim)
+	}
+	if state.Scroll.MaxY > 1 {
+		t.Fatalf("expected zero scroll overflow at 1010 DIP, got MaxY=%.1f", state.Scroll.MaxY)
+	}
+
+	tt.SetSize(340, 1360)
+	tt.Frame()
+	tt.Frame()
+	cLim, fLim, aLim = state.OverviewAutoLimits()
+	if !*state.Open["commits"] || cLim != 0 || !*state.Open["files"] || fLim != 0 || !*state.Open["artifacts"] || aLim != 0 {
+		t.Fatalf("expected full expansion at 1360 DIP: limits=(%d,%d,%d)", cLim, fLim, aLim)
+	}
+	if state.Scroll.MaxY > 1 {
+		t.Fatalf("expected zero scroll overflow at 1360 DIP, got MaxY=%.1f", state.Scroll.MaxY)
+	}
+
+	// Shrink back, then click Files changed -> user takes control and sees all files.
+	tt.SetSize(340, 830)
+	tt.Frame()
+	tt.Frame()
+	if *state.Open["files"] {
+		t.Fatal("expected files folded again before user toggle")
+	}
+	if err := tt.Click("文件变更"); err != nil {
+		t.Fatalf("click files header: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !*state.Open["files"] || !state.FilesExpanded["files"] || !state.UserToggledSection("files") {
+		t.Fatalf("clicking Files changed did not hand full expansion to user")
+	}
+	if !tt.HasText("review.md") {
+		t.Fatal("user-expanded Files changed missing docs/review.md")
+	}
+}
+
+func TestOverviewDrillDownCallbacksAndAlignment(t *testing.T) {
+	var state threadpanel.OverviewState
+	data := sampleOverviewData()
+	var opened []string
+	var openedArtifact string
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
+			ReduceMotion:        true,
+			OnOpenCollaboration: func() { opened = append(opened, "collaboration") },
+			OnOpenGit:           func() { opened = append(opened, "git") },
+			OnOpenChanges:       func() { opened = append(opened, "changes") },
+			OnOpenArtifacts:     func() { opened = append(opened, "artifacts") },
+			OnOpenArtifact:      func(id, ver string) { openedArtifact = id + "@v" + ver },
+		})
+	}, 360, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Inline search triggers are replaced by section drill-down triggers when callbacks are wired.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Search collaboration"); ok {
+		t.Fatal("inline collaboration search should be replaced when OnOpenCollaboration is set")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Search artifacts"); ok {
+		t.Fatal("inline artifact search should be replaced when OnOpenArtifacts is set")
+	}
+
+	// Verify Files changed +318 -74 right edge still aligns with commit timestamps and file row stats.
+	deletedTotal, ok := tt.Find("−74")
+	if !ok {
+		t.Fatal("missing −74 total")
+	}
+	commitLabel := timer.FormatRelativeTime(data.Commits[0].Timestamp, data.Now, "en")
+	commitTime, ok := tt.Find(commitLabel)
+	if !ok {
+		t.Fatalf("missing commit timestamp %q", commitLabel)
+	}
+	fileDel, ok := tt.Find("−12")
+	if !ok {
+		t.Fatal("missing file row deletion count")
+	}
+	headerRight := deletedTotal.X + deletedTotal.W
+	for name, r := range map[string]ui.Rect{
+		"Commit timestamp": commitTime,
+		"File row stats":   fileDel,
+	} {
+		if diff := (r.X + r.W) - headerRight; diff < -2 || diff > 2 {
+			t.Fatalf("%s right edge %.1f misaligned with Files changed total %.1f when drill button is active",
+				name, r.X+r.W, headerRight)
+		}
+	}
+
+	for _, tc := range []struct{ label, want string }{
+		{"Open Collaboration", "collaboration"},
+		{"Open Commits", "git"},
+		{"Open Files changed", "changes"},
+		{"Open Artifacts", "artifacts"},
+	} {
+		btn, ok := tt.AccessByRole(ui.RoleButton, tc.label)
+		if !ok {
+			t.Fatalf("missing drill-down button %q", tc.label)
+		}
+		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	}
+	if fmt.Sprint(opened) != "[collaboration git changes artifacts]" {
+		t.Fatalf("unexpected drill-down order: %v", opened)
+	}
+
+	// Activating an artifact row calls OnOpenArtifact when supplied.
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Review specification")
+	if !ok {
+		t.Fatal("missing artifact row button")
+	}
+	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	if openedArtifact != "specification@v2" {
+		t.Fatalf("OnOpenArtifact got %q, want specification@v2", openedArtifact)
+	}
+}
+
+func TestOverviewArtifactPopoverAndCollaboratorReveal(t *testing.T) {
+	var state threadpanel.OverviewState
+	data := sampleOverviewData()
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	}, 420, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Regression results")
+	if !ok {
+		t.Fatal("missing artifact button")
+	}
+	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	if !state.ArtifactDetailsOpen("verification") {
+		t.Fatal("clicking artifact did not open inline details popover")
+	}
+	if err := tt.Click("Locate artifact source"); err != nil {
+		t.Fatalf("click Locate artifact source: %v", err)
+	}
+	tt.Frame()
+	if state.ArtifactDetailsOpen("verification") {
+		t.Fatal("locating source left popover open")
+	}
+	if !*state.CollaborationOpen["keyboard"] || state.CollaborationSelected != "regression" {
+		t.Fatalf("locating source did not expand ancestor and focus regression: open=%v selected=%q",
+			state.CollaborationOpen["keyboard"], state.CollaborationSelected)
+	}
+}
+
+func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *testing.T) {
+	var state threadpanel.OverviewState
+	data := sampleOverviewData()
+	var openedVer string
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
+			ReduceMotion: true,
+			OnOpenArtifact: func(id, ver string) {
+				if id == "specification" {
+					openedVer = ver
+				}
+			},
+		})
+	}, 420, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Select v1, open popover, then drop v1 from snapshot -> must fall back to v2 everywhere.
+	state.ArtifactVersions["specification"] = "1"
+	state.OpenArtifactDetails("specification")
+	tt.Frame()
+	data.Artifacts[0].Revisions = data.Artifacts[0].Revisions[1:] // only v2 remains
+	tt.Frame()
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "Review specification"); ok {
+		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	}
+	if openedVer != "2" {
+		t.Fatalf("stale revision leaked to OnOpenArtifact: got %q, want 2", openedVer)
+	}
+
+	// Remove artifact while popover open, then re-add same ID -> must NOT reopen stale popover.
+	savedSpec := data.Artifacts[0]
+	data.Artifacts = data.Artifacts[1:]
+	tt.Frame()
+	if state.ArtifactDetailsOpen("specification") {
+		t.Fatal("removed artifact retained open popover state")
+	}
+	data.Artifacts = append([]threadpanel.Artifact{savedSpec}, data.Artifacts...)
+	tt.Frame()
+	if state.ArtifactDetailsOpen("specification") {
+		t.Fatal("re-added artifact reopened stale popover")
+	}
+
+	// Cyclic parent chain must not hang RevealCollaborator or rendering.
+	cyclic := []threadpanel.OverviewCollaborator{
+		{ID: "a", ParentID: "b", Title: "Cycle A", Tone: status.SessionIdle},
+		{ID: "b", ParentID: "a", Title: "Cycle B", Tone: status.SessionIdle},
+	}
+	state.RevealCollaborator(cyclic, "a")
+	data.Collaborators = append(data.Collaborators, cyclic...)
+	tt.Frame()
+
+	// Optional sections (Automations/Forks/Uncommitted) count toward FitViewport budget.
+	var fitState threadpanel.OverviewState
+	fitData := sampleOverviewData()
+	fitTT := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &fitState, fitData, threadpanel.OverviewOptions{
+			FitViewport:  true,
+			ReduceMotion: true,
+		})
+	}, 340, 1010, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	fitTT.SetLocale("en")
+	fitTT.Frame()
+	fitTT.Frame()
+	if !*fitState.Open["commits"] {
+		t.Fatal("expected secondary sections open at 1010 DIP without optional sections")
+	}
+	fitData.Automations = []threadpanel.OverviewAutomation{{ID: "a1", Title: "Nightly check", Schedule: "02:00"}}
+	fitData.Forks = []threadpanel.OverviewFork{{ID: "f1", Title: "Compare markers", UpdatedAt: fitData.Now.Add(-5 * time.Minute)}}
+	fitData.UncommittedFiles = []threadpanel.GitCommitFile{{Path: "docs/review.md", Added: 4, Deleted: 1}}
+	fitTT.Frame()
+	fitTT.Frame()
+	if *fitState.Open["commits"] || *fitState.Open["files"] || *fitState.Open["artifacts"] {
+		t.Fatalf("adding optional sections should reduce FitViewport budget and fold secondary sections: commits=%v files=%v artifacts=%v",
+			*fitState.Open["commits"], *fitState.Open["files"], *fitState.Open["artifacts"])
+	}
+}

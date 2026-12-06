@@ -112,8 +112,8 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 func splitGuideFixture() fstest.MapFS {
 	return fstest.MapFS{
 		"ui/surface/doc.go":    {Data: []byte("// Package surface provides dialogs, drawers, and popovers.\npackage surface\n")},
-		"ui/card/doc.go":       {Data: []byte("// Package card provides cards.\npackage card\n")},
-		"ui/list/doc.go":       {Data: []byte("// Package list provides lists.\npackage list\n")},
+		"ui/shortcut/doc.go":   {Data: []byte("// Package shortcut provides key chord recorders.\npackage shortcut\n")},
+		"ui/settings/doc.go":   {Data: []byte("// Package settings provides settings rows and sections.\npackage settings\n")},
 		"ui/unauthored/doc.go": {Data: []byte("// Package unauthored has no guide yet.\npackage unauthored\n")},
 		"internal/gallery/catalog.go": {Data: []byte(`package gallery
 import "strings"
@@ -123,8 +123,8 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 		ID: "dialog-confirm", Index: 1, sourceFile: "catalog.go"},
 	{Code: "Drawer-01", EnglishName: "Drawer", Name: "Drawer", Topic: "drawer", Guide: "drawer",
 		ID: "drawer-right", Index: 2, sourceFile: "catalog.go"},
-	{Code: "ThreadInfo-01", EnglishName: "Thread Info", Name: "Thread Info", Topic: "thread-info", Guide: "thread-info",
-		ID: "thread-info-panel", Index: 3, sourceFile: "catalog.go"},
+	{Code: "Keybindings-01", EnglishName: "Keybindings", Name: "Keybindings", Topic: "keybindings-settings", Guide: "keybindings-settings",
+		ID: "keybindings-panel", Index: 3, sourceFile: "catalog.go"},
 	{Code: "Unauthored-01", EnglishName: "Unauthored", Name: "Unauthored", Topic: "unauthored", Guide: "unauthored",
 		ID: "unauthored-form", Index: 4, sourceFile: "catalog.go"},
 })
@@ -132,12 +132,12 @@ var browserGroups = []string{"Controls"}
 var navigationEnglishNames = map[string]string{"Controls": "Controls"}
 var catalogModules = []catalogModule{
 	{"Controls", "Overlays", "overlays", strings.Fields("Dialog-01 Drawer-01")},
-	{"Controls", "Workbench", "workbench", strings.Fields("ThreadInfo-01 Unauthored-01")},
+	{"Controls", "Workbench", "workbench", strings.Fields("Keybindings-01 Unauthored-01")},
 }
 `)},
 		"internal/gallery/locales/zh-Hans.json": {Data: []byte(`{}`)},
 		"internal/gallery/locales/en.json":      {Data: []byte(`{}`)},
-		galleryExamplesPath:                     {Data: []byte(`{"Dialog-01":["surface.Dialog()"],"Drawer-01":["surface.Drawer()"],"ThreadInfo-01":[],"Unauthored-01":[]}`)},
+		galleryExamplesPath:                     {Data: []byte(`{"Dialog-01":["surface.Dialog()"],"Drawer-01":["surface.Drawer()"],"Keybindings-01":[],"Unauthored-01":[]}`)},
 		componentGuidesDir + "/surface.md": {Data: []byte(
 			"---\npackages: [\"ui/surface\"]\n---\n\n# Surface (`ui/surface`)\n\nShared popovers and surface primitives.\n",
 		)},
@@ -147,8 +147,8 @@ var catalogModules = []catalogModule{
 		componentGuidesDir + "/drawer.md": {Data: []byte(
 			"---\npackages: [\"ui/surface\"]\n---\n\n# Drawer (`ui/surface`)\n\nWindow-edge drawers.\n",
 		)},
-		componentGuidesDir + "/thread-info.md": {Data: []byte(
-			"---\npackages: [\"ui/card\", \"ui/list\"]\n---\n\n# Thread Info\n\nCross-package composition.\n",
+		componentGuidesDir + "/keybindings-settings.md": {Data: []byte(
+			"---\npackages: [\"ui/shortcut\", \"ui/settings\"]\n---\n\n# Keybindings\n\nCross-package composition.\n",
 		)},
 	}
 }
@@ -210,11 +210,11 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	}
 
 	// Cross-package composition resolves by slug, form code, form ID, and each claimed package.
-	for _, target := range []string{"thread-info", "ThreadInfo-01", "thread-info-panel", "ui/card", "card", "ui/list"} {
+	for _, target := range []string{"keybindings-settings", "Keybindings-01", "keybindings-panel", "ui/shortcut", "shortcut", "ui/settings"} {
 		got := decodeGuide(target)
-		if len(got.Guides) != 1 || got.Guides[0].Slug != "thread-info" ||
-			!slices.Equal(got.Guides[0].Packages, []string{"ui/card", "ui/list"}) ||
-			!slices.Equal(got.Guides[0].Forms, []string{"ThreadInfo-01"}) {
+		if len(got.Guides) != 1 || got.Guides[0].Slug != "keybindings-settings" ||
+			!slices.Equal(got.Guides[0].Packages, []string{"ui/shortcut", "ui/settings"}) ||
+			!slices.Equal(got.Guides[0].Forms, []string{"Keybindings-01"}) {
 			t.Errorf("target %q -> %+v", target, got)
 		}
 	}
@@ -235,15 +235,15 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	}
 
 	// Malformed frontmatter fails affected targets (dialog / Dialog-01 / ui/surface)
-	// without breaking unrelated packages (ui/list / ui/card / thread-info).
+	// without breaking unrelated packages (ui/settings / ui/shortcut / keybindings-settings).
 	source.MapFS[componentGuidesDir+"/dialog.md"].Data = []byte("missing frontmatter\n")
 	for _, target := range []string{"Dialog-01", "dialog", "ui/surface"} {
 		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, target)); !res.IsError {
 			t.Errorf("malformed guide should fail for %q, got %+v", target, res)
 		}
 	}
-	if unaffected := decodeGuide("ui/list"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "thread-info" {
-		t.Fatalf("unrelated package ui/list should stay healthy when dialog.md is malformed: %+v", unaffected)
+	if unaffected := decodeGuide("ui/settings"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "keybindings-settings" {
+		t.Fatalf("unrelated package ui/settings should stay healthy when dialog.md is malformed: %+v", unaffected)
 	}
 	if unaffected := decodeGuide("Drawer-01"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "drawer" {
 		t.Fatalf("unrelated form Drawer-01 should stay healthy when dialog.md is malformed: %+v", unaffected)
@@ -252,14 +252,14 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	// Registered guide claiming a non-canonical package fails its canonical targets
 	// and is not silently indexed under the mismatched package.
 	source.MapFS[componentGuidesDir+"/dialog.md"].Data = []byte(
-		"---\npackages: [\"ui/card\"]\n---\n\n# Dialog (`ui/card`)\n\nMismatched package claim.\n",
+		"---\npackages: [\"ui/shortcut\"]\n---\n\n# Dialog (`ui/shortcut`)\n\nMismatched package claim.\n",
 	)
 	for _, target := range []string{"Dialog-01", "dialog", "ui/surface"} {
 		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, target)); !res.IsError {
 			t.Errorf("mismatched canonical package should fail for %q, got %+v", target, res)
 		}
 	}
-	if cardGuides := decodeGuide("ui/card"); len(cardGuides.Guides) != 1 || cardGuides.Guides[0].Slug != "thread-info" {
-		t.Fatalf("ui/card should not absorb mismatched dialog guide: %+v", cardGuides)
+	if shortcutGuides := decodeGuide("ui/shortcut"); len(shortcutGuides.Guides) != 1 || shortcutGuides.Guides[0].Slug != "keybindings-settings" {
+		t.Fatalf("ui/shortcut should not absorb mismatched dialog guide: %+v", shortcutGuides)
 	}
 }

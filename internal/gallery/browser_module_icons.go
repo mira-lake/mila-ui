@@ -22,7 +22,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"读数标准":         icons.Gauge,
 	"上下文":          icons.Gauge,
 	"上下文窗口":        icons.CircleDot,
-	"会话信息面板":       icons.PanelsTopLeft,
+	"会话面板":         icons.PanelsTopLeft,
 	"信息面板":         icons.PanelsTopLeft,
 	"可折叠面板":        icons.PanelsTopLeft,
 	"用量条":          icons.ChartNoAxesCombined,

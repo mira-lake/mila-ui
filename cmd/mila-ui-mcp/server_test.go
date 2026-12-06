@@ -263,8 +263,8 @@ func TestSearchComponents(t *testing.T) {
 		{"带前置图标与树线的侧栏", "操作与导航", "Sidebar-09", "ui/sidebar", "sidebar", "sidebar"},
 		{"selectable rich paragraphs", "", "TextAnnotation-04", "ui/annotation", "text-annotation", "annotation"},
 		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap", "heatmap"},
-		{"thread-info", "", "ThreadInfo-01", "", "thread-info", "thread-info"},
-		{"Inspect thread context", "", "ThreadInfo-01", "", "thread-info", "thread-info"},
+		{"thread-info", "", "ThreadInfo-01", "ui/threadpanel", "thread-info", "thread-info"},
+		{"Inspect thread context", "", "ThreadInfo-01", "ui/threadpanel", "thread-info", "thread-info"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			hits := catalog.search(searchArguments{Query: tc.query, Group: tc.group, Limit: 1})

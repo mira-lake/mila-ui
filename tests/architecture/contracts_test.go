@@ -125,6 +125,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/diffviewer":                   {"ui/codeblock": true},
 	"ui/markdown":                     {"ui/codeblock": true},
 	"ui/sidebar":                      {"ui/treetable": true},
+	"ui/threadpanel":                  {"ui/codeblock": true, "ui/diffviewer": true, "ui/filetree": true, "ui/markdown": true, "ui/sidebar": true, "ui/timer": true},
 	"ui/treetable":                    {"ui/table": true},
 }
 

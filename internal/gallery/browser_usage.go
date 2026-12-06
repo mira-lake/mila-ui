@@ -31,9 +31,14 @@ var browserUsage = sync.OnceValue(func() map[string]string {
 
 		"filter":     (&filterDemo{}).source(0, "en"),
 		"pagination": (&paginationDemo{}).source(0, "en"),
-		"thread-info": `// Keep collaborator and change records on the window model.
-list.List(c.Key("collaborators"), &model.List, items, list.Options{Label: "Collaborators"})
-diffviewer.DiffStats(c.Key("changes"), diffviewer.DiffStatsOptions{Added: added, Deleted: deleted, Status: diffviewer.StatsComplete})`,
+		"thread-info": `c.Key("thread-overview")
+threadpanel.Overview(c, &state.Overview, data, threadpanel.OverviewOptions{
+    FitViewport:     true,
+    OnOpenSession:   openSession,
+    OnOpenGit:       openGitPanel,
+    OnOpenChanges:   openChangesPanel,
+    OnOpenArtifacts: openArtifactsPanel,
+})`,
 		"date-reel": (&dateReelDemo{}).source(0, "en"),
 		"shortcut-recorder": `c.Key("palette-shortcut")
 shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOptions{

@@ -76,7 +76,6 @@ func TestFormExamplesLinkToCompositionWithoutCopyCode(t *testing.T) {
 	source := checkout(t)
 	for _, tc := range []struct{ code, file, function string }{
 		{"ToolCall-01", "tool_call_states.go", "renderToolCallStates"},
-		{"ThreadInfo-01", "threadinfo.go", "renderThreadInfo"},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			var got componentExample
@@ -191,9 +190,9 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 
 	var hits []form
 	readToolResult(t, source, "search_components", `{"query":"thread-info","limit":1}`, &hits)
-	if len(hits) != 1 || hits[0].Package != "" || hits[0].Code != "ThreadInfo-01" ||
-		!slices.Contains(hits[0].Controls, "ui/list.List") {
-		t.Fatalf("unexpected composition: %+v", hits)
+	if len(hits) != 1 || hits[0].Package != "ui/threadpanel" || hits[0].Code != "ThreadInfo-01" ||
+		!slices.Contains(hits[0].Controls, "ui/threadpanel.Overview") {
+		t.Fatalf("unexpected threadpanel form: %+v", hits)
 	}
 	catalog, err := readCatalog(source)
 	if err != nil {
@@ -201,8 +200,8 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 	}
 	for _, target := range []string{hits[0].Code, "thread-info.md", hits[0].SourcePath} {
 		example, err := catalog.example(target)
-		if err != nil || example.Code != hits[0].Code || example.Topic != hits[0].Topic || example.Package != "" || example.DocPath != hits[0].SourcePath ||
-			example.Overview == "" || len(example.Sources) < 2 || len(example.Examples) != 0 {
+		if err != nil || example.Code != hits[0].Code || example.Topic != hits[0].Topic || example.Package != "ui/threadpanel" || example.DocPath != "ui/threadpanel/doc.go" ||
+			example.Overview == "" || len(example.Sources) < 2 || len(example.Examples) != 1 {
 			t.Fatalf("%s: %+v, %v", target, example, err)
 		}
 	}

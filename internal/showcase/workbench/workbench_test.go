@@ -653,25 +653,57 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		wb.View(c, workbench.Host{
 			Chrome: workbench.ChromeWindows,
-			RenderThreadInfo: func(c *ui.Context) {
-				ui.Text(c, "THREAD_INFO_LIVE")
-			},
 		})
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	tt.Frame()
 
-	// Default C1 panel shows ThreadInfo-01 with active text+icon button and inactive icon-only Files button.
-	if !tt.HasText("THREAD_INFO_LIVE") {
-		t.Fatal("default C1 panel did not render ThreadInfo")
+	// Default C1 panel renders live threadpanel.Overview with active text+icon button and inactive icon-only sibling buttons.
+	if !tt.HasText("atlas-workspace") || !tt.HasText("feature/review-markers") {
+		t.Fatal("default C1 panel did not render live threadpanel.Overview")
 	}
 	infoBtn, okI := tt.AccessByRole(ui.RoleButton, "会话信息")
+	gitBtn, okG := tt.AccessByRole(ui.RoleButton, "Git")
+	changesBtn, okC := tt.AccessByRole(ui.RoleButton, "变更")
+	artifactsBtn, okA := tt.AccessByRole(ui.RoleButton, "产物")
 	filesBtn, okF := tt.AccessByRole(ui.RoleButton, "文件")
-	if !okI || !okF || !infoBtn.Checked || filesBtn.Checked {
-		t.Fatalf("initial C1 button states wrong: info=%+v files=%+v", infoBtn, filesBtn)
+	if !okI || !okG || !okC || !okA || !okF {
+		t.Fatalf("missing C1 header buttons: info=%v git=%v changes=%v artifacts=%v files=%v", okI, okG, okC, okA, okF)
+	}
+	if !infoBtn.Checked || gitBtn.Checked || changesBtn.Checked || artifactsBtn.Checked || filesBtn.Checked {
+		t.Fatalf("initial C1 button states wrong: info=%v git=%v changes=%v artifacts=%v files=%v",
+			infoBtn.Checked, gitBtn.Checked, changesBtn.Checked, artifactsBtn.Checked, filesBtn.Checked)
 	}
 	if infoBtn.Bounds.W <= filesBtn.Bounds.W {
 		t.Fatalf("active button should be wider (icon+text) than inactive icon-only button: info=%.0f files=%.0f", infoBtn.Bounds.W, filesBtn.Bounds.W)
+	}
+
+	// Clicking ↗ drill-down on Overview Commits jumps straight into live GitPanel.
+	if err := tt.Click("打开提交"); err != nil {
+		t.Fatalf("click overview Git drill-down: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("提交说明") && !tt.HasText("提交记录") {
+		t.Fatal("Overview Git drill-down did not switch to GitPanel")
+	}
+
+	// Clicking GitPanel's changes bridge row jumps straight into live ChangesPanel.
+	if err := tt.Click("变更文件（4）"); err != nil {
+		t.Fatalf("click GitPanel changes bridge: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("已审阅 0/4") || !tt.HasText("view.go") {
+		t.Fatal("GitPanel changes bridge did not switch to ChangesPanel")
+	}
+
+	// Switch to ArtifactsPanel and verify live multi-version artifact list.
+	if err := tt.Click("产物"); err != nil {
+		t.Fatalf("click 产物: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("审阅标记设计") || !tt.HasText("回归验证记录") {
+		t.Fatal("ArtifactsPanel did not mount sample deliverables")
 	}
 
 	// Switch to Files empty shell, then drag Tool divider past 650 DIP (unlocked from old 560 cap) -> enters two-column shell.
@@ -688,11 +720,23 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	}
 	rx, ry := toolDiv.Bounds.X+toolDiv.Bounds.W/2, toolDiv.Bounds.Y+toolDiv.Bounds.H/2
 	tt.Press(rx, ry)
-	tt.Move(rx-360, ry)
-	tt.Release(rx-360, ry)
+	tt.Move(rx-460, ry)
+	tt.Release(rx-460, ry)
 	tt.Frame()
 	if !tt.HasText("文件正文区（空壳）") || !tt.HasText("目录树（空壳）") {
 		t.Fatal("dragging C1 wide did not unlock past old cap and show two-column file shell")
+	}
+
+	// Switching to ChangesPanel while C1 is wide renders live DiffViewer side-by-side without narrow drill-down!
+	if err := tt.Click("变更"); err != nil {
+		t.Fatalf("click 变更 in wide mode: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "折叠或展开文件列表"); !ok {
+		t.Fatal("wide ChangesPanel did not enter side-by-side mode with collapsible file tree toggle")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleCheckBox, "已审阅"); !ok {
+		t.Fatal("wide ChangesPanel did not render live diff header with Viewed checkbox")
 	}
 
 	// Collapse and reopen C1 cleanly via B1 recovery button.
@@ -704,7 +748,37 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 		t.Fatalf("reopen C1: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("文件正文区（空壳）") {
-		t.Fatal("reopening C1 lost Files panel")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "折叠或展开文件列表"); !ok {
+		t.Fatal("reopening C1 lost wide ChangesPanel state")
+	}
+
+	// In wide GitPanel, clicking an enabled menu action ("拉取更新") updates live Behind count,
+	// and clicking a commit file opens ChangesPanel in Commit scope (non-staging) with that commit's files.
+	if err := tt.Click("Git"); err != nil {
+		t.Fatalf("switch back to Git: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("更多 Git 操作"); err != nil {
+		t.Fatalf("open Git overflow menu: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("拉取更新"); err != nil {
+		t.Fatalf("click 拉取更新 menu action: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("领先 7、落后 0") {
+		t.Fatal("Git menu action 拉取更新 did not update live Behind count to 0")
+	}
+
+	// Click a file inside the selected commit's details -> switches to Commit scope (AllowStaging=false).
+	if err := tt.Click("internal/review/view.go"); err != nil {
+		t.Fatalf("click commit detail file: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("选中提交") {
+		t.Fatal("opening commit detail file did not switch ChangesPanel to Commit scope")
+	}
+	if tt.HasText("已暂存") {
+		t.Fatal("Commit scope must not show Staged/Unstaged working-tree groups")
 	}
 }

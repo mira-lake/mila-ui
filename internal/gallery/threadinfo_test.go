@@ -120,13 +120,13 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 		t.Fatal("folding discarded the list window")
 	}
 	threadInfoClick(t, tt, "Search artifacts")
-	d.Artifacts.Query = "keyboard"
+	d.ArtifactQuery = "keyboard"
 	tt.Frame()
-	if !tt.HasText("Keyboard verification report") || !*d.Collaboration.Open["revision"] {
+	if !tt.HasText("Keyboard navigation report") || !*d.CollaborationOpen["revision"] {
 		t.Fatal("artifact search failed or crossed collaboration state")
 	}
 	mustClick(t, tt, "Close artifact search")
-	if d.Artifacts.Query != "" || !*d.Collaboration.Open["revision"] {
+	if d.ArtifactQuery != "" || !*d.CollaborationOpen["revision"] {
 		t.Fatal("closing artifact search changed collaboration state")
 	}
 }
@@ -438,9 +438,10 @@ func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
 		t.Fatalf("at 1010-DIP pane height expected all 3 secondary sections open in sync: commits=%v files=%v artifacts=%v",
 			*d.Open["commits"], *d.Open["files"], *d.Open["artifacts"])
 	}
-	if d.autoCommitsLimit < 2 || d.autoCommitsLimit != d.autoFilesLimit || d.autoFilesLimit != d.autoArtifactsLimit {
+	cLim, fLim, aLim := d.OverviewAutoLimits()
+	if cLim < 2 || cLim != fLim || fLim != aLim {
 		t.Fatalf("at 1010-DIP pane height expected equal synchronized quotas >=2: commits=%d files=%d artifacts=%d",
-			d.autoCommitsLimit, d.autoFilesLimit, d.autoArtifactsLimit)
+			cLim, fLim, aLim)
 	}
 	if d.Scroll.MaxY > 1 {
 		t.Fatalf("at 1010-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY)
@@ -450,9 +451,10 @@ func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
 	tt.SetSize(340, 1360)
 	tt.Frame()
 	tt.Frame()
-	if !*d.Open["commits"] || d.autoCommitsLimit != 0 || !*d.Open["files"] || d.autoFilesLimit != 0 || !*d.Open["artifacts"] || d.autoArtifactsLimit != 0 {
+	cLim, fLim, aLim = d.OverviewAutoLimits()
+	if !*d.Open["commits"] || cLim != 0 || !*d.Open["files"] || fLim != 0 || !*d.Open["artifacts"] || aLim != 0 {
 		t.Fatalf("at 1360-DIP pane height expected full open: commits=(%v,%d) files=(%v,%d) artifacts=(%v,%d)",
-			*d.Open["commits"], d.autoCommitsLimit, *d.Open["files"], d.autoFilesLimit, *d.Open["artifacts"], d.autoArtifactsLimit)
+			*d.Open["commits"], cLim, *d.Open["files"], fLim, *d.Open["artifacts"], aLim)
 	}
 	if d.Scroll.MaxY > 1 {
 		t.Fatalf("at 1360-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY)
@@ -470,11 +472,40 @@ func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if !*d.Open["files"] || !d.FilesExpanded["files"] || !d.userToggled["files"] {
+	if !*d.Open["files"] || !d.FilesExpanded["files"] || !d.UserToggledSection("files") {
 		t.Fatalf("clicking FilesChanged did not hand full expansion to user: open=%v exp=%v user=%v",
-			*d.Open["files"], d.FilesExpanded["files"], d.userToggled["files"])
+			*d.Open["files"], d.FilesExpanded["files"], d.UserToggledSection("files"))
 	}
 	if !tt.HasText("review.md") {
 		t.Fatal("user-expanded FilesChanged did not show all files (missing docs/review.md)")
+	}
+}
+
+func TestThreadInfoSiblingPanelsRoutesAndPreviews(t *testing.T) {
+	cases := []struct {
+		code     string
+		page     int
+		wantText string
+	}{
+		{"ThreadInfo-02", threadInfoGitPage, "feature/review-markers"},
+		{"ThreadInfo-03", threadInfoChangesPage, "view.go"},
+		{"ThreadInfo-04", threadInfoArtifactsPage, "Review specification"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt := ui.NewTester(s.View, 1440, 1000)
+			tt.SetLocale("en")
+			tt.Frame()
+			if s.Page != tc.page {
+				t.Fatalf("route %s landed on page %d, want %d", tc.code, s.Page, tc.page)
+			}
+			if !tt.HasText(tc.wantText) {
+				t.Fatalf("route %s missing expected preview text %q", tc.code, tc.wantText)
+			}
+		})
 	}
 }

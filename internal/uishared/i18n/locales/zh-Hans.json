@@ -2731,5 +2731,84 @@
   "threadPanelArtifactsSiblings": "同轮产出",
   "threadPanelArtifactsEmpty": "暂无产物",
   "threadPanelArtifactsSelectItem": "选择一项产物进行预览",
-  "threadPanelArtifactsUnsupported": "此类型暂不支持直接预览"
+  "threadPanelArtifactsUnsupported": "此类型暂不支持直接预览",
+  "threadPanelOverviewTitle": "会话信息",
+  "threadPanelOverviewMetadata": "会话上下文",
+  "threadPanelOverviewParent": "父会话",
+  "threadPanelOverviewNoParent": "无",
+  "threadPanelOverviewNotify": "通知父会话",
+  "threadPanelOverviewOnChanges": "状态变化时",
+  "threadPanelOverviewOff": "关闭",
+  "threadPanelOverviewProject": "项目",
+  "threadPanelOverviewEnvironment": "环境",
+  "threadPanelOverviewMachine": "机器",
+  "threadPanelOverviewDirectory": "目录",
+  "threadPanelOverviewCopyDirectory": "复制工作目录",
+  "threadPanelOverviewCopyBranch": "复制分支名",
+  "threadPanelOverviewBase": "比较基准",
+  "threadPanelOverviewGitStatus": "Git 状态",
+  "threadPanelOverviewAheadBehind": "领先 {ahead}，落后 {behind} · {ref}",
+  "@threadPanelOverviewAheadBehind": {
+    "placeholders": {
+      "ahead": {
+        "type": "int"
+      },
+      "behind": {
+        "type": "int"
+      },
+      "ref": {
+        "type": "String"
+      }
+    }
+  },
+  "threadPanelOverviewPullRequest": "合并请求",
+  "threadPanelOverviewAutomations": "计划任务",
+  "threadPanelOverviewCollaboration": "协作",
+  "threadPanelOverviewSearchCollaboration": "搜索协作",
+  "threadPanelOverviewCloseCollaborationSearch": "关闭协作搜索",
+  "threadPanelOverviewNoCollaborators": "未找到匹配的协作",
+  "threadPanelOverviewTreeCounts": "直属 {direct} 个，共 {total} 个下级",
+  "@threadPanelOverviewTreeCounts": {
+    "placeholders": {
+      "direct": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelOverviewOpenSession": "打开会话",
+  "threadPanelOverviewForks": "分叉会话",
+  "threadPanelOverviewCommittedStats": "已提交文件统计",
+  "threadPanelOverviewUncommitted": "未提交文件",
+  "threadPanelOverviewWorkingStats": "未提交变更统计",
+  "threadPanelOverviewChangedFileCount": "{count} 个变更文件",
+  "@threadPanelOverviewChangedFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelOverviewSearchArtifacts": "搜索产物",
+  "threadPanelOverviewCloseArtifactsSearch": "关闭产物搜索",
+  "threadPanelOverviewNoArtifacts": "未找到匹配的产物",
+  "threadPanelOverviewArtifactDetails": "产物详情",
+  "threadPanelOverviewCloseArtifactDetails": "关闭产物详情",
+  "threadPanelOverviewArtifactLocation": "位置",
+  "threadPanelOverviewCopyArtifactPath": "复制产物路径",
+  "threadPanelOverviewCurrentThread": "当前会话",
+  "threadPanelOverviewLocateArtifactSource": "定位产物来源",
+  "threadPanelOverviewUpdated": "更新时间",
+  "threadPanelOverviewCommits": "提交",
+  "threadPanelOverviewFilesChanged": "文件变更",
+  "threadPanelOverviewOpenSection": "打开{section}",
+  "@threadPanelOverviewOpenSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  }
 }

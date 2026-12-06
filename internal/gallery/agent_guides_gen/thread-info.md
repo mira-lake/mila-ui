@@ -1,41 +1,42 @@
 ---
-packages: ["ui/card", "ui/list"]
+packages: ["ui/threadpanel"]
 ---
 
-# Thread Info (`ui/card`, `ui/list`)
+# Session Panels (`ui/threadpanel`)
 
-Session/thread inspector composition (`ThreadInfo-01`) combining collapsible `card.ExpandableCard` sections with `list.List` object/timeline rows, file trees, descriptions, and pickers.
+Desktop session inspector suite (`ThreadInfo-01..04`) providing four caller-owned panels: session `Overview`, `GitPanel`, revision-bound `ChangesPanel`, and multi-version `ArtifactsPanel`.
 
 ## Use / Do Not Use
 
-- Use `card.ExpandableCard` (with `ExpandableCardOptions.Flat: true`) and `list.List` together when building a multi-section thread or resource inspector panel (context metadata, collaboration tree, Git commits/files, artifacts).
-- Use `ui/taskcard` for individual conversation dispatch envelopes rather than a whole-session info panel.
-- Do not expect `card.ExpandableCard` or `list.List` to resolve Git references, load artifacts, or execute navigation; `list.Options.OnSelect` and `OnActivate` emit IDs only.
-- Do not retain `*ui.Context` or `ui.Element` values inside `ExpandableCardOptions` or `list.Item` slot closures (`Actions`, `Trailing`, `Overview`, `Footer`).
+- Use `ui/threadpanel` when building desktop inspector sidebars or wide master-detail panels for session context, Git sync and commits, staged/unstaged file diffs, or versioned deliverables.
+- Use `ui/taskcard` for single conversation dispatch cards, or `ui/diffviewer.TurnChanges` for inline per-turn change summaries inside a chat stream.
+- Do not expect `ui/threadpanel` to run Git commands, read files, or persist review markers; every panel renders immutable snapshots and reports intents via callbacks.
+- Do not retain `*ui.Context` or `ui.Element` values in callbacks or share one state struct across windows.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/card` and `github.com/mira-lake/mila-ui/ui/list`.
-- Card sections: `card.ExpandableCard(c, expanded, o, content)` with `*bool`, `card.ExpandableCardOptions` (`Flat`, `LeadingDisclosure`, `RevealActions`, `OverviewStyle`), `card.OverviewInline`.
-- Lists & rows: `list.List(c, state, items, o)` and `list.Row(c, item, o)` with `*list.State` (`State.Focus(c)`, `State.Reveal(id)`), `list.Item`, `list.Options`, `list.RowOptions`.
-- Forms: `ThreadInfo-01` (session info panel composing `card.ExpandableCard`, `list.List`, `descriptions.Descriptions`, `picker.Select`, `filetree.FileTree`, `diffviewer.DiffStats`, `timer.RelativeTime`, and `button.CopyButton`).
+- Import `github.com/mira-lake/mila-ui/ui/threadpanel`.
+- `threadpanel.Overview(c, state, data, o)` (`ThreadInfo-01`): `OverviewState` (`EnsureInitialized`, `RevealCollaborator`, `OpenArtifactDetails`, `ArtifactDetailsOpen`, `OverviewAutoLimits`, `UserToggledSection`), `OverviewData`, `OverviewOptions` (`FitViewport`, `OnOpenCollaboration`, `OnOpenGit`, `OnOpenChanges`, `OnOpenArtifacts`, `OnOpenArtifact`, `OnOpenSession`).
+- `threadpanel.GitPanel(c, state, data, o)` (`ThreadInfo-02`): `GitState`, `GitData` (`GitSyncState`, `GitPrimaryAction`, `GitMenuAction`, `GitCommit`, `GitCommitFile`, `GitBranchOption`), `GitOptions`.
+- `threadpanel.ChangesPanel(c, state, data, o)` (`ThreadInfo-03`): `ChangesState` (`IsViewed`, `SetViewed`, `ReviewedCount`), `ChangesData` (`ChangeScope`, `ChangeFile`, `ChangeReviewNote`), `ChangesOptions`.
+- `threadpanel.ArtifactsPanel(c, state, data, o)` (`ThreadInfo-04`): `ArtifactsState` (`ActiveRevision`), `ArtifactsData` (`Artifact`, `ArtifactKind`, `ArtifactRevision`), `ArtifactsOptions`.
+- Layout threshold: `threadpanel.WideSplitThreshold` (`520` DIP) switches narrow drill-down to side-by-side master-detail (`ChangesPanel` auto-switches `DiffViewer` to split at `>= 760` DIP).
 
 ## State, Identity & Host Ownership
 
-- Key every `card.ExpandableCard` and `list.List` with `c.Key(...)`, and assign every `list.Item.ID` a nonempty unique identifier that stays unchanged when labels or order change.
-- Caller owns section `*bool` disclosure pointers, `*list.State` instances (zero value is ready; one per list and window), `Options.SelectedID`, `Options.Expanded`, and panel `ui.ScrollState`.
-- No public `Close()` method exists on `card.ExpandableCardOptions` or `list.State`; section and list states clean up automatically on unmount.
-- The host owns context/branch resolution, artifact revision loading, session switching, and clearing missing cursors when snapshots update.
+- Key each mounted panel with `c.Key(...)`. Zero values of `OverviewState`, `GitState`, `ChangesState`, and `ArtifactsState` are ready to use; keep one per mounted panel and window.
+- No public `Close()` method exists on any `ui/threadpanel` state type; nested states clean up automatically on unmount.
+- Callers own clocks (`Now`), Git/file/artifact snapshots, staging mutations, and persisting `ChangesState.ViewedRevisions` or `ArtifactsState.SelectedVersions`.
 
 ## Key Contracts & Pitfalls
 
-- `list.Options` separates selection (`OnSelect` on row click/arrow move) from activation (`OnActivate` on title click, `Enter`, or double-click); focusing a row never activates it, and absent `SelectedID` renders unselected without mutating caller data.
-- `list.Options.Limit > 0` shows a finite preview window while `Expanded` is false (counting only supplied items); it is not pagination or virtualization.
-- Set `ExpandableCardOptions.RevealActions: false` while a header action popover or search box is active so hover-reveal does not collapse an open control; similarly, `list.Options.RevealActions` keeps focused trailing actions visible.
-- `ExpandableCardOptions.Flat: true` uses `Width` and ignores `ExpandedWidth`, keeping continuous stacked section spacing.
+- `OverviewOptions.FitViewport: true` adapts `Commits`, `Files changed`, and `Artifacts` symmetrically to fit one screen until the user toggles or expands a section; wiring `OnOpen*` replaces inline search triggers with `↗` drill-down actions while preserving trailing column alignment.
+- `GitPanel` deduplicates `MenuActions` whose non-empty `ID` matches `GitPrimaryAction.ID` and renders `GitPrimaryAction.DisabledReason` inline when disabled.
+- `ChangesState.IsViewed` binds to `ChangeFile.Revision` (using `"*"` when empty), so updating a file's revision automatically clears stale viewed marks.
+- `ArtifactsPanel` deduplicates items by `Artifact.ID`, treats the last revision as latest, caps inline Markdown/code previews at 32 KiB UTF-8, and surfaces an older-version banner with a one-click `Latest` jump.
 
 ## Related & Next Hop
 
-- Task and tool card composition in `ui/card`: [tool-call.md](tool-call.md)
-- Data and collection patterns: [patterns-data.md](../patterns-data.md)
-- Relative timestamps and copy buttons: [timer.md](timer.md), [button.md](button.md)
+- Underlying diff viewer and file tree controls: [diff-viewer.md](diff-viewer.md), [file-tree.md](file-tree.md)
+- Expandable sections and information lists: [expandable-card.md](expandable-card.md), [list.md](list.md)
+- Desktop workbench shell layout: [split.md](split.md)

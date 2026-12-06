@@ -81,22 +81,21 @@ func TestMinimalShellRegisteredAgentGuides(t *testing.T) {
 
 func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 	catalog := Catalog()
-	if len(catalog) != 537 {
-		t.Fatalf("Catalog() len = %d, want 537", len(catalog))
+	if len(catalog) != 540 {
+		t.Fatalf("Catalog() len = %d, want 540", len(catalog))
 	}
 
 	wantZeroCode := map[string]bool{
-		"FileTree-01":   true,
-		"Settings-01":   true,
-		"Settings-02":   true,
-		"ThreadInfo-01": true,
-		"ToolCall-01":   true,
-		"ToolCall-02":   true,
-		"ToolCall-03":   true,
-		"ToolCall-04":   true,
-		"ToolCall-05":   true,
-		"ToolCall-06":   true,
-		"ToolCall-07":   true,
+		"FileTree-01": true,
+		"Settings-01": true,
+		"Settings-02": true,
+		"ToolCall-01": true,
+		"ToolCall-02": true,
+		"ToolCall-03": true,
+		"ToolCall-04": true,
+		"ToolCall-05": true,
+		"ToolCall-06": true,
+		"ToolCall-07": true,
 	}
 
 	usedGuides := map[string]bool{}
@@ -323,7 +322,7 @@ func TestMinimalDetailShellLazyAgentGuideAndAccessibility(t *testing.T) {
 
 func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 	// Verify zero-code pages render Agent Guide + direct source-only Go row without dead Copy/Expand.
-	for _, code := range []string{"ThreadInfo-01", "Settings-01", "ToolCall-02"} {
+	for _, code := range []string{"FileTree-01", "Settings-01", "ToolCall-02"} {
 		t.Run(code, func(t *testing.T) {
 			s := New()
 			defer s.Close()

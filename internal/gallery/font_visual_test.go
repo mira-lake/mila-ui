@@ -15,8 +15,8 @@ func TestThreadInfoTimeDoesNotReachCopyAction(t *testing.T) {
 			d.init()
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				ui.Column(c).FillWidth().Children(func() { renderThreadInfoCommits(c, &d) })
-			}, width, 700)
+				ui.Column(c).Fill().Children(func() { renderThreadInfo(c, &d, 1480) })
+			}, width, 1500)
 			tt.SetLocale(lang)
 			tt.Advance(time.Second)
 			stamp, ok := tt.AccessByRole(ui.RoleButton, threadInfoText(lang, "Updated"))
@@ -59,20 +59,20 @@ func TestFoundationCardCaptionFitsPreview(t *testing.T) {
 
 func TestThreadInfoMeasuredTimestampIncludesButtonFace(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "en"} {
-		for _, minutes := range []int{3, 12, 65} {
-			d := threadInfoModel{}
-			d.init()
-			var reserved float32
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				reserved = threadInfoTimestampWidth(c, &d, minutes)
-				ui.Row(c).Width(reserved).Justify(ui.End).Children(func() { threadInfoTimestamp(c, &d, minutes) })
-			}, 200, 50)
-			tt.SetLocale(lang)
-			stamp, ok := tt.AccessByRole(ui.RoleButton, threadInfoText(lang, "Updated"))
-			if !ok || stamp.Bounds.X+stamp.Bounds.W > reserved+.1 {
-				t.Fatalf("%s/%d: timestamp face exceeds measured slot: width=%g bounds=%+v", lang, minutes, reserved, stamp.Bounds)
-			}
+		d := threadInfoModel{}
+		d.init()
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Children(func() { renderThreadInfo(c, &d, 1480) })
+		}, 360, 1500)
+		tt.SetLocale(lang)
+		stamp, ok := tt.AccessByRole(ui.RoleButton, threadInfoText(lang, "Updated"))
+		if !ok || stamp.Bounds.W <= 0 {
+			t.Fatalf("%s: missing timestamp button face: bounds=%+v", lang, stamp.Bounds)
+		}
+		copyBtn, ok := tt.AccessByRole(ui.RoleButton, threadInfoText(lang, "CopySHA"))
+		if !ok || stamp.Bounds.X+stamp.Bounds.W > copyBtn.Bounds.X {
+			t.Fatalf("%s: timestamp face collided with copy button: stamp=%+v copy=%+v", lang, stamp.Bounds, copyBtn.Bounds)
 		}
 	}
 }

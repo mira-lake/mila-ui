@@ -2589,5 +2589,84 @@
   "threadPanelArtifactsSiblings": "Same turn",
   "threadPanelArtifactsEmpty": "No artifacts yet",
   "threadPanelArtifactsSelectItem": "Select an artifact to preview",
-  "threadPanelArtifactsUnsupported": "Preview unavailable for this file type"
+  "threadPanelArtifactsUnsupported": "Preview unavailable for this file type",
+  "threadPanelOverviewTitle": "Thread info",
+  "threadPanelOverviewMetadata": "Thread context",
+  "threadPanelOverviewParent": "Parent",
+  "threadPanelOverviewNoParent": "None",
+  "threadPanelOverviewNotify": "Notify parent",
+  "threadPanelOverviewOnChanges": "On status changes",
+  "threadPanelOverviewOff": "Off",
+  "threadPanelOverviewProject": "Project",
+  "threadPanelOverviewEnvironment": "Environment",
+  "threadPanelOverviewMachine": "Machine",
+  "threadPanelOverviewDirectory": "Directory",
+  "threadPanelOverviewCopyDirectory": "Copy directory",
+  "threadPanelOverviewCopyBranch": "Copy branch",
+  "threadPanelOverviewBase": "Comparison base",
+  "threadPanelOverviewGitStatus": "Git status",
+  "threadPanelOverviewAheadBehind": "{ahead} ahead, {behind} behind · {ref}",
+  "@threadPanelOverviewAheadBehind": {
+    "placeholders": {
+      "ahead": {
+        "type": "int"
+      },
+      "behind": {
+        "type": "int"
+      },
+      "ref": {
+        "type": "String"
+      }
+    }
+  },
+  "threadPanelOverviewPullRequest": "Pull request",
+  "threadPanelOverviewAutomations": "Automations",
+  "threadPanelOverviewCollaboration": "Collaboration",
+  "threadPanelOverviewSearchCollaboration": "Search collaboration",
+  "threadPanelOverviewCloseCollaborationSearch": "Close collaboration search",
+  "threadPanelOverviewNoCollaborators": "No matching collaborators",
+  "threadPanelOverviewTreeCounts": "{direct} direct · {total} descendants",
+  "@threadPanelOverviewTreeCounts": {
+    "placeholders": {
+      "direct": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelOverviewOpenSession": "Open session",
+  "threadPanelOverviewForks": "Forks",
+  "threadPanelOverviewCommittedStats": "Committed file statistics",
+  "threadPanelOverviewUncommitted": "Uncommitted files",
+  "threadPanelOverviewWorkingStats": "Uncommitted change statistics",
+  "threadPanelOverviewChangedFileCount": "{count} changed files",
+  "@threadPanelOverviewChangedFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelOverviewSearchArtifacts": "Search artifacts",
+  "threadPanelOverviewCloseArtifactsSearch": "Close artifact search",
+  "threadPanelOverviewNoArtifacts": "No matching artifacts",
+  "threadPanelOverviewArtifactDetails": "Artifact details",
+  "threadPanelOverviewCloseArtifactDetails": "Close artifact details",
+  "threadPanelOverviewArtifactLocation": "Location",
+  "threadPanelOverviewCopyArtifactPath": "Copy artifact path",
+  "threadPanelOverviewCurrentThread": "Current thread",
+  "threadPanelOverviewLocateArtifactSource": "Locate artifact source",
+  "threadPanelOverviewUpdated": "Updated",
+  "threadPanelOverviewCommits": "Commits",
+  "threadPanelOverviewFilesChanged": "Files changed",
+  "threadPanelOverviewOpenSection": "Open {section}",
+  "@threadPanelOverviewOpenSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  }
 }

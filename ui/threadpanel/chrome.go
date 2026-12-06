@@ -1,12 +1,21 @@
 package threadpanel
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func saturatingAddUint64(a, b uint64) uint64 {
+	if math.MaxUint64-a < b {
+		return math.MaxUint64
+	}
+	return a + b
+}
 
 const (
 	// WideSplitThreshold is the container width in DIPs at which inspector
@@ -29,11 +38,15 @@ func panelText(c *ui.Context, key string, args map[string]any) string {
 func renderDrillBackBar(c *ui.Context, title string, onBack func(), trailing func(), reduced bool) {
 	tok := theme.TokensOf(c)
 	backLabel := panelText(c, "threadPanelBack", nil)
+	backIcon := icons.ArrowLeft()
+	if c.Direction() == ui.RightToLeft {
+		backIcon = icons.ArrowRight()
+	}
 	ui.Row(c).FillWidth().Height(36).Shrink(0).
 		Padding(0, theme.SpaceTight).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		BorderWidth(0, 0, 1, 0).BorderColor(seamColor(tok)).Children(func() {
 		c.Key("drill-back")
-		button.IconButton(c, backLabel, icons.ArrowLeft(), button.Style{
+		button.IconButton(c, backLabel, backIcon, button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Compact,
 			ReduceMotion: reduced,
@@ -44,6 +57,13 @@ func renderDrillBackBar(c *ui.Context, title string, onBack func(), trailing fun
 			trailing()
 		}
 	})
+}
+
+func applyLeadingPaneDivider(c *ui.Context, tok theme.Tokens, el ui.Element) ui.Element {
+	if c.Direction() == ui.RightToLeft {
+		return el.BorderWidth(0, 0, 0, theme.BorderWidthBase).BorderColor(seamColor(tok))
+	}
+	return el.BorderWidth(0, theme.BorderWidthBase, 0, 0).BorderColor(seamColor(tok))
 }
 
 func renderEmptyPanelState(c *ui.Context, icon *ui.SVG, title, detail string) {

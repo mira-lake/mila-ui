@@ -10,10 +10,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// PathValueOptions controls the density of a read-only path display.
-// Compact matches compact Descriptions typography.
+// PathValueOptions controls the density and font family of a read-only path
+// display. Compact matches compact Descriptions typography; Mono switches to
+// the active theme's monospace font stack.
 type PathValueOptions struct {
 	Compact bool
+	Mono    bool
 }
 
 type pathFit struct {
@@ -37,6 +39,9 @@ func PathValue(c *ui.Context, value string, o PathValueOptions) ui.Element {
 	box := ui.Box(c).FillWidth().MinWidth(0).Height(size * 1.5).Clip().Role(ui.RoleText).Label(value).Tooltip(value)
 	fit := ui.Local(box, "path-fit", func() pathFit { return pathFit{width: -1} })
 	font, color := tok.Typography.UIFont, tok.Text.Primary
+	if o.Mono {
+		font = tok.Typography.MonoFont
+	}
 	locale, rtl := c.Locale(), c.Direction() == ui.RightToLeft
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
 		span := ui.Span{Font: font, Size: size, Color: color}

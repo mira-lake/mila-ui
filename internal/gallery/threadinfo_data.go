@@ -1,6 +1,12 @@
 package gallery
 
-import "github.com/mira-lake/mila-ui/ui/status"
+import (
+	"fmt"
+	"time"
+
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+)
 
 type threadInfoCommit struct {
 	SHA, Title string
@@ -31,6 +37,7 @@ var threadInfoCommittedFiles = []threadInfoFile{
 	{"internal/review/legacy.go", 0, 18},
 	{"docs/review.md", 58, 12},
 }
+
 var threadInfoWorkingFiles = []threadInfoFile{
 	{"internal/review/view.go", 18, 4},
 	{"internal/review/tests/keyboard_test.go", 21, 0},
@@ -42,7 +49,7 @@ func threadInfoFileTotals(files []threadInfoFile) (added, deleted uint64) {
 		added += file.Added
 		deleted += file.Deleted
 	}
-	return
+	return added, deleted
 }
 
 type threadInfoCollaborator struct {
@@ -57,4 +64,182 @@ var threadInfoCollaborators = []threadInfoCollaborator{
 	{"regression", "keyboard", "TreeRegression", status.SessionRunning},
 	{"architecture", "", "TreeArchitecture", status.SessionWaiting},
 	{"terminology", "", "TreeTerminology", status.SessionIdle},
+}
+
+type threadInfoArtifactRevision struct {
+	ID, Path string
+	Minutes  int
+}
+
+type threadInfoArtifact struct {
+	ID, Title, Kind, Source string
+	Revisions               []threadInfoArtifactRevision
+}
+
+var threadInfoArtifacts = []threadInfoArtifact{
+	{ID: "specification", Title: "ArtifactSpecification", Kind: "document", Source: "revision", Revisions: []threadInfoArtifactRevision{
+		{ID: "1", Path: "/workspace/atlas/deliverables/review-spec-v1.md", Minutes: 52},
+		{ID: "2", Path: "/workspace/atlas/deliverables/review-spec-v2.md", Minutes: 12},
+	}},
+	{ID: "keyboard-report", Title: "ArtifactKeyboard", Kind: "document", Source: "keyboard", Revisions: []threadInfoArtifactRevision{
+		{ID: "1", Path: "/workspace/atlas/deliverables/keyboard-checklist.md", Minutes: 18},
+	}},
+	{ID: "screenshots", Title: "ArtifactScreenshots", Kind: "image", Source: "visual", Revisions: []threadInfoArtifactRevision{
+		{ID: "1", Path: "/workspace/atlas/deliverables/review-screenshots.zip", Minutes: 24},
+	}},
+	{ID: "preview", Title: "ArtifactPreview", Kind: "page", Revisions: []threadInfoArtifactRevision{
+		{ID: "1", Path: "/workspace/atlas/deliverables/review-markers.html", Minutes: 8},
+	}},
+	{ID: "verification", Title: "ArtifactVerification", Kind: "data", Source: "regression", Revisions: []threadInfoArtifactRevision{
+		{ID: "1", Path: "/workspace/atlas/deliverables/review-verification.json", Minutes: 3},
+	}},
+}
+
+// Both supplied refs resolve to the same revision; the panel does no Git I/O.
+var threadInfoComparison = struct {
+	Revision string
+	Behind   int
+}{Revision: "a71c9e2", Behind: 2}
+
+func threadInfoSampleNow() time.Time {
+	return time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+}
+
+func threadInfoComparisonLabel(language, ref string) string {
+	return fmt.Sprintf(threadInfoText(language, "AheadBehind"), len(threadInfoCommits), threadInfoComparison.Behind, ref+" · "+threadInfoComparison.Revision)
+}
+
+func threadInfoCollaboratorByID(id string) threadInfoCollaborator {
+	for _, item := range threadInfoCollaborators {
+		if item.ID == id {
+			return item
+		}
+	}
+	return threadInfoCollaborator{}
+}
+
+func threadInfoChildren(id string) []string {
+	var children []string
+	for _, item := range threadInfoCollaborators {
+		if item.Parent == id {
+			children = append(children, item.ID)
+		}
+	}
+	return children
+}
+
+func threadInfoDescendants(id string) int {
+	total := 0
+	for _, child := range threadInfoChildren(id) {
+		total += 1 + threadInfoDescendants(child)
+	}
+	return total
+}
+
+func threadInfoArtifactKind(kind string) threadpanel.ArtifactKind {
+	switch kind {
+	case "image":
+		return threadpanel.ArtifactKindImage
+	case "page":
+		return threadpanel.ArtifactKindPage
+	case "data":
+		return threadpanel.ArtifactKindData
+	default:
+		return threadpanel.ArtifactKindDoc
+	}
+}
+
+func threadInfoOverviewData(locale string, now time.Time, extras bool) threadpanel.OverviewData {
+	t := func(key string) string { return threadInfoText(locale, key) }
+
+	collabs := make([]threadpanel.OverviewCollaborator, 0, len(threadInfoCollaborators))
+	for _, item := range threadInfoCollaborators {
+		collabs = append(collabs, threadpanel.OverviewCollaborator{
+			ID:          item.ID,
+			ParentID:    item.Parent,
+			Title:       t(item.Title),
+			Tone:        item.Tone,
+			DefaultOpen: item.ID == "revision",
+		})
+	}
+
+	commits := make([]threadpanel.GitCommit, 0, len(threadInfoCommits))
+	for _, cm := range threadInfoCommits {
+		commits = append(commits, threadpanel.GitCommit{
+			SHA:       cm.SHA,
+			Subject:   t(cm.Title),
+			Author:    "Dev-01",
+			Timestamp: now.Add(-time.Duration(cm.Minutes) * time.Minute),
+		})
+	}
+
+	committedFiles := make([]threadpanel.GitCommitFile, 0, len(threadInfoCommittedFiles))
+	for _, f := range threadInfoCommittedFiles {
+		committedFiles = append(committedFiles, threadpanel.GitCommitFile{
+			Path: f.Path, Added: f.Added, Deleted: f.Deleted,
+		})
+	}
+
+	artifacts := make([]threadpanel.Artifact, 0, len(threadInfoArtifacts))
+	for _, a := range threadInfoArtifacts {
+		revs := make([]threadpanel.ArtifactRevision, 0, len(a.Revisions))
+		for _, r := range a.Revisions {
+			revs = append(revs, threadpanel.ArtifactRevision{
+				ID:        r.ID,
+				Path:      r.Path,
+				UpdatedAt: now.Add(-time.Duration(r.Minutes) * time.Minute),
+			})
+		}
+		artifacts = append(artifacts, threadpanel.Artifact{
+			ID:          a.ID,
+			Title:       t(a.Title),
+			Kind:        threadInfoArtifactKind(a.Kind),
+			SourceAgent: a.Source,
+			Revisions:   revs,
+		})
+	}
+
+	data := threadpanel.OverviewData{
+		ParentOptions: []threadpanel.OverviewSelectOption{
+			{ID: "none", Label: t("NoParent")},
+			{ID: "review", Label: t("ParentTitle")},
+		},
+		NotifyOptions: []threadpanel.OverviewSelectOption{
+			{ID: "changes", Label: t("OnChanges")},
+			{ID: "off", Label: t("Off")},
+		},
+		Project:        "atlas-workspace",
+		Environment:    "Worktree",
+		Machine:        "Dev-01",
+		Directory:      "/workspace/atlas/worktrees/review-markers",
+		RootPath:       "/workspace/atlas",
+		Branch:         "feature/review-markers",
+		BaseOptions:    []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}},
+		BaseRevision:   threadInfoComparison.Revision,
+		Ahead:          len(commits),
+		Behind:         threadInfoComparison.Behind,
+		Collaborators:  collabs,
+		Commits:        commits,
+		CommittedFiles: committedFiles,
+		Artifacts:      artifacts,
+		Now:            now,
+	}
+
+	if extras {
+		data.PullRequest = t("PRValue")
+		data.Automations = []threadpanel.OverviewAutomation{
+			{ID: "nightly-review", Title: t("AutomationTitle"), Schedule: t("AutomationNext")},
+		}
+		data.Forks = []threadpanel.OverviewFork{
+			{ID: "comparison", Title: t("ForkTitle"), UpdatedAt: now.Add(-4 * time.Minute)},
+		}
+		uncommitted := make([]threadpanel.GitCommitFile, 0, len(threadInfoWorkingFiles))
+		for _, f := range threadInfoWorkingFiles {
+			uncommitted = append(uncommitted, threadpanel.GitCommitFile{
+				Path: f.Path, Added: f.Added, Deleted: f.Deleted,
+			})
+		}
+		data.UncommittedFiles = uncommitted
+	}
+	return data
 }

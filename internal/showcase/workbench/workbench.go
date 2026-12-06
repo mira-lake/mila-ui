@@ -32,13 +32,6 @@ const (
 	shellFilesTreeWidth   float32 = 220
 )
 
-type c1Panel uint8
-
-const (
-	c1PanelThreadInfo c1Panel = iota
-	c1PanelFiles
-)
-
 // ChromeStyle selects which platform window chrome the workbench renders.
 type ChromeStyle uint8
 
@@ -77,7 +70,6 @@ type Host struct {
 	OnMinimize       func()
 	OnToggleMaximize func()
 	IsMaximized      func() bool
-	RenderThreadInfo func(c *ui.Context)
 }
 
 // State owns retained layout, rail, and sidebar navigation state for one
@@ -104,6 +96,7 @@ type State struct {
 	showArchived bool
 	archivedView sidebar.ArchivedSessionsState
 	c1Panel      c1Panel
+	c1           c1PanelsState
 }
 
 // New creates a fullscreen workbench state with the standard desktop shell
@@ -314,7 +307,7 @@ func (s *State) View(c *ui.Context, host Host) {
 				})
 			},
 			Tool: func() {
-				s.renderC1Pane(c, locale, w, canvasBg, reduced, host)
+				s.renderC1Pane(c, locale, w, canvasBg, reduced)
 			},
 		}).Grow(1).MinHeight(0)
 		s.renderCommandPalette(c, locale)
@@ -387,9 +380,10 @@ func wbSeamColor(tok theme.Tokens) ui.Color {
 	return tok.Border.Hairline
 }
 
-func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canvasBg ui.Color, reduced bool, host Host) {
+func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canvasBg ui.Color, reduced bool) {
 	tok := theme.TokensOf(c)
 	seam := wbSeamColor(tok)
+	effectiveW := s.c1EffectiveWidth(totalW)
 
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
 		Label(wbText(locale, "右侧面板", "Tool Panel")).Children(func() {
@@ -397,7 +391,10 @@ func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canva
 		ui.Row(c).FillWidth().Height(shellHeaderHeight).Shrink(0).
 			Padding(0, theme.SpaceTight).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 			BorderWidth(0, 0, 1, 0).BorderColor(seam).Children(func() {
-			s.renderC1SwitchButton(c, "wb-c1-thread", c1PanelThreadInfo, wbText(locale, "会话信息", "Session info"), icons.Info(), reduced)
+			s.renderC1SwitchButton(c, "wb-c1-thread", c1PanelThreadInfo, wbText(locale, "会话信息", "Overview"), icons.Info(), reduced)
+			s.renderC1SwitchButton(c, "wb-c1-git", c1PanelGit, "Git", icons.GitBranch(), reduced)
+			s.renderC1SwitchButton(c, "wb-c1-changes", c1PanelChanges, wbText(locale, "变更", "Changes"), icons.FileDiff(), reduced)
+			s.renderC1SwitchButton(c, "wb-c1-artifacts", c1PanelArtifacts, wbText(locale, "产物", "Artifacts"), icons.Layers(), reduced)
 			s.renderC1SwitchButton(c, "wb-c1-files", c1PanelFiles, wbText(locale, "文件", "Files"), icons.FolderOpen(), reduced)
 
 			ui.Box(c).Grow(1).MinWidth(0)
@@ -416,19 +413,11 @@ func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canva
 
 		// Body below the 36-DIP header.
 		ui.Column(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-			switch s.c1Panel {
-			case c1PanelFiles:
-				s.renderC1FilesShell(c, locale, totalW, tok, seam)
-			default:
-				if host.RenderThreadInfo != nil {
-					host.RenderThreadInfo(c)
-				} else {
-					ui.Box(c).Fill().Center().Children(func() {
-						ui.Text(c, wbText(locale, "会话信息", "Session info")).
-							FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-					})
-				}
+			if s.c1Panel == c1PanelFiles {
+				s.renderC1FilesShell(c, locale, effectiveW, tok, seam)
+				return
 			}
+			s.renderC1Body(c, locale, effectiveW, reduced)
 		})
 	})
 }
@@ -459,14 +448,7 @@ func (s *State) renderC1SwitchButton(c *ui.Context, key string, target c1Panel, 
 	})
 }
 
-func (s *State) renderC1FilesShell(c *ui.Context, locale string, totalW float32, tok theme.Tokens, seam ui.Color) {
-	navUsed := float32(0)
-	if !s.navClosed {
-		navUsed = s.navWidth
-	}
-	avail := max(shellToolMinWidth, totalW-shellRailWidth-navUsed-shellConversationMin)
-	effectiveW := min(s.toolWidth, avail)
-
+func (s *State) renderC1FilesShell(c *ui.Context, locale string, effectiveW float32, tok theme.Tokens, seam ui.Color) {
 	if effectiveW >= shellFilesTwoColMin {
 		ui.Row(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
 			// Left: file reader/editor placeholder area.

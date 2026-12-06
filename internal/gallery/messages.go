@@ -103,7 +103,7 @@ var navigationMessageKeys = map[string]string{
 	"文件树":          "navigation_file_tree",
 	"默认工作台布局":      "navWorkbenchLayout",
 	"会话动作菜单":       "navSessionActionMenu",
-	"会话信息面板":       "navSessionInfoPanel",
+	"会话面板":         "navSessionInfoPanel",
 	"完整页面":         "navPages",
 	"待整理":          "navPending",
 	"按钮":           "navButtons",

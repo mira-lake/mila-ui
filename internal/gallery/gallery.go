@@ -32,7 +32,9 @@ type State struct {
 	CommandPalettes      commandPaletteFamily
 	ThreadInfoNavigate   func(string)
 	ThreadInfos          [2]threadInfoModel
-	WorkbenchThreadInfo  threadInfoModel
+	ThreadInfoGits       [2]threadInfoGitModel
+	ThreadInfoChanges    [2]threadInfoChangesModel
+	ThreadInfoArtifacts  [2]threadInfoArtifactsModel
 	Recorders            recorderFamily
 	Drawers              drawerFamily
 	Dialogs              dialogFamily

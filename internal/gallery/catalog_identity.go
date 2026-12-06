@@ -90,7 +90,7 @@ var navigationEnglishNames = map[string]string{
 	"订阅水池":         "Quota Pools",
 	"默认工作台布局":      "Workbench Layout",
 	"会话动作菜单":       "Session Action Menu",
-	"会话信息面板":       "Session Info Panel",
+	"会话面板":         "Session Panels",
 	"待整理":          "Unsorted",
 	"按钮":           "Button",
 	"输入框":          "Input",

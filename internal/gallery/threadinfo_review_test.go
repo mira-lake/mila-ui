@@ -6,38 +6,41 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
 func TestThreadInfoReviewRefreshesFilesAndRetainsFolderState(t *testing.T) {
-	d := threadInfoModel{}
-	d.init()
-	files := []threadInfoFile{{"src/a.go", 1, 2}, {"src/nested/b.go", 3, 4}}
+	var state threadpanel.OverviewState
+	files := []threadpanel.GitCommitFile{{Path: "src/a.go", Added: 1, Deleted: 2}, {Path: "src/nested/b.go", Added: 3, Deleted: 4}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Children(func() {
-			renderThreadInfoFileSection(c, &d, "files", "Files changed", "Changes", files)
+			threadpanel.Overview(c, &state, threadpanel.OverviewData{
+				RootPath:       "/workspace/atlas",
+				CommittedFiles: files,
+			}, threadpanel.OverviewOptions{ReduceMotion: true})
 		})
-	}, 420, 500)
+	}, 420, 600)
 	tt.SetLocale("en")
 	mustClick(t, tt, "nested")
 	tt.Key(0, ui.KeyLeft)
 	mustClick(t, tt, "a.go")
 	files[0].Added = 9 // Mutate the supplied backing array as well as replacing it.
-	files = append(files, threadInfoFile{"src/new.go", 5, 0})
+	files = append(files, threadpanel.GitCommitFile{Path: "src/new.go", Added: 5, Deleted: 0})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "a.go · +9 −2"); !ok || !tt.HasText("new.go") {
 		t.Fatal("file rows kept their initial snapshot while the header updated")
 	}
-	if tt.HasText("b.go") || d.Selected["files"] != "src/a.go" {
+	if tt.HasText("b.go") || state.Selected["files"] != "src/a.go" {
 		t.Fatal("refresh discarded folder disclosure or original-path selection")
 	}
-	stats, ok := tt.AccessByRole(ui.RoleGroup, "Changes")
+	stats, ok := tt.AccessByRole(ui.RoleGroup, "Committed file statistics")
 	if !ok || stats.Value != "+17 −6" {
 		t.Fatalf("header did not reflect the same snapshot: %+v", stats)
 	}
 	files = files[1:]
 	tt.Frame()
-	if d.Selected["files"] != "" || tt.HasText("a.go") {
+	if state.Selected["files"] != "" || tt.HasText("a.go") {
 		t.Fatal("removing the selected file left a stale selection or row")
 	}
 }
@@ -63,25 +66,32 @@ func TestThreadInfoReviewSearchOpensCollapsedSection(t *testing.T) {
 }
 
 func TestThreadInfoReviewPathCopyKeepsNativeReverseTab(t *testing.T) {
+	var state threadpanel.OverviewState
 	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Children(func() {
 			ui.Button(c, "Before")
-			threadInfoPath(c, "/workspace/project", "Copy path")
+			ui.Column(c).FillWidth().Height(60).Children(func() {
+				threadpanel.Overview(c, &state, threadpanel.OverviewData{
+					Directory: "/workspace/project",
+				}, threadpanel.OverviewOptions{ReduceMotion: true})
+			})
 			ui.Button(c, "After")
 		})
-	}, 320, 200)
-	threadInfoClick(t, tt, "Copy path")
+	}, 320, 260)
+	tt.SetLocale("en")
+	threadInfoClick(t, tt, "Copy directory")
 	tt.Key(ui.Shift, ui.KeyTab)
 	if !tt.Focused("Before") {
 		t.Fatal("reverse Tab was redirected to a noninteractive path container")
 	}
-	tt.Move(310, 190)
+	tt.Move(310, 250)
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Copy path") {
+	if !tt.Focused("Copy directory") {
 		t.Fatal("the resting path action disappeared from native Tab order")
 	}
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("After") {
+	if !tt.Focused("Collaboration") {
 		t.Fatal("Tab did not leave the path action normally")
 	}
 }
@@ -126,7 +136,7 @@ func TestThreadInfoReviewStatisticsEscapeDoesNotFoldSection(t *testing.T) {
 func TestThreadInfoReviewVersionEnterTargetsFocusedArtifact(t *testing.T) {
 	d := threadInfoModel{}
 	tt := threadInfoTester(&d, 420, true, "en")
-	d.Artifacts.Selected = "keyboard-report"
+	d.ArtifactSelected = "keyboard-report"
 	tt.Frame()
 	mustClick(t, tt, "Artifact details: Review specification")
 	tt.Key(0, ui.KeyEscape)
@@ -135,8 +145,8 @@ func TestThreadInfoReviewVersionEnterTargetsFocusedArtifact(t *testing.T) {
 		t.Fatalf("closing details did not restore the version control: %+v", anchor)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if !d.Artifacts.States["specification"].Open || d.Artifacts.States["keyboard-report"].Open {
-		t.Fatalf("Enter activated the selected row instead of the focused version action: specification=%v keyboard=%v", d.Artifacts.States["specification"].Open, d.Artifacts.States["keyboard-report"].Open)
+	if !d.ArtifactDetailsOpen("specification") || d.ArtifactDetailsOpen("keyboard-report") {
+		t.Fatalf("Enter activated the selected row instead of the focused version action: specification=%v keyboard=%v", d.ArtifactDetailsOpen("specification"), d.ArtifactDetailsOpen("keyboard-report"))
 	}
 }
 
