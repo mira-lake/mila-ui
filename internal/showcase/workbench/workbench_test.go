@@ -2,6 +2,7 @@ package workbench_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -693,7 +694,7 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 		t.Fatalf("click GitPanel changes bridge: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("已审阅 0/4") || !tt.HasText("view.go") {
+	if !tt.HasText("0/4") || !tt.HasText("view.go") {
 		t.Fatal("GitPanel changes bridge did not switch to ChangesPanel")
 	}
 
@@ -735,8 +736,8 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "折叠或展开文件列表"); !ok {
 		t.Fatal("wide ChangesPanel did not enter side-by-side mode with collapsible file tree toggle")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleCheckBox, "已审阅"); !ok {
-		t.Fatal("wide ChangesPanel did not render live diff header with Viewed checkbox")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "标记为已审阅: internal/review/view.go"); !ok {
+		t.Fatal("wide ChangesPanel did not render sticky file header with Viewed button")
 	}
 
 	// Collapse and reopen C1 cleanly via B1 recovery button.
@@ -771,7 +772,10 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	}
 
 	// Click a file inside the selected commit's details -> switches to Commit scope (AllowStaging=false).
-	if err := tt.Click("internal/review/view.go"); err != nil {
+	if !tt.HasText("internal/review") {
+		t.Fatal("commit detail missing relative directory context")
+	}
+	if err := tt.Click("view.go"); err != nil {
 		t.Fatalf("click commit detail file: %v", err)
 	}
 	tt.Frame()
@@ -781,4 +785,358 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	if tt.HasText("已暂存") {
 		t.Fatal("Commit scope must not show Staged/Unstaged working-tree groups")
 	}
+}
+
+func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
+	t.Run("hover-expand-tabs-and-git-stage-progression", func(t *testing.T) {
+		wb := workbench.New()
+		defer wb.Close()
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+
+		const viewW = 1600
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			wb.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+		}, viewW, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.Frame()
+
+		// Hovering an unselected C1 tab (ExpandingIconButton) widens it while keeping collapse button inside bounds.
+		changesRest, ok := tt.AccessByRole(ui.RoleButton, "变更")
+		if !ok {
+			t.Fatal("missing unselected 变更 tab")
+		}
+		tt.Move(changesRest.Bounds.X+changesRest.Bounds.W/2, changesRest.Bounds.Y+changesRest.Bounds.H/2)
+		tt.Advance(500 * time.Millisecond)
+		tt.Frame()
+		changesHover, ok := tt.AccessByRole(ui.RoleButton, "变更")
+		if !ok {
+			t.Fatal("missing hovered 变更 tab")
+		}
+		if changesHover.Bounds.W <= changesRest.Bounds.W {
+			t.Fatalf("ExpandingIconButton did not widen on hover: rest=%.1f hover=%.1f", changesRest.Bounds.W, changesHover.Bounds.W)
+		}
+		collapseBtn, ok := tt.AccessByRole(ui.RoleButton, "收起右侧面板")
+		if !ok {
+			t.Fatal("missing trailing C1 collapse button")
+		}
+		if collapseBtn.Bounds.X+collapseBtn.Bounds.W > float32(viewW)+0.5 {
+			t.Fatalf("hovered C1 tab pushed collapse button off-screen: right=%.1f > %d",
+				collapseBtn.Bounds.X+collapseBtn.Bounds.W, viewW)
+		}
+
+		// Drag C1 wide to verify Git stage progression + OnOpenCommitDiff side-by-side.
+		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		if !ok {
+			t.Fatal("missing Tool divider")
+		}
+		rx, ry := toolDiv.Bounds.X+toolDiv.Bounds.W/2, toolDiv.Bounds.Y+toolDiv.Bounds.H/2
+		tt.Press(rx, ry)
+		tt.Move(rx-460, ry)
+		tt.Release(rx-460, ry)
+		tt.Frame()
+
+		if err := tt.Click("Git"); err != nil {
+			t.Fatalf("switch to Git: %v", err)
+		}
+		tt.Frame()
+
+		// Stage 1: AI Generate -> commit staged file (view.go) -> 3 remaining.
+		if err := tt.Click("AI 生成"); err != nil {
+			t.Fatalf("click AI 生成 (1): %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("保存并提交"); err != nil {
+			t.Fatalf("commit staged file: %v", err)
+		}
+		tt.Frame()
+		if !tt.HasText("变更文件（3）") {
+			t.Fatal("expected 3 remaining uncommitted files after committing staged view.go")
+		}
+
+		// Commit remaining 3 files -> transitions to Ahead (push) stage.
+		if err := tt.Click("AI 生成"); err != nil {
+			t.Fatalf("click AI 生成 (2): %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("保存并提交"); err != nil {
+			t.Fatalf("commit remaining files: %v", err)
+		}
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "推送到远端 (9)"); !ok {
+			t.Fatal("expected Push stage primary action 推送到远端 (9)")
+		}
+		if tt.HasText("AI 生成") {
+			t.Fatal("commit box should hide once all uncommitted files are committed")
+		}
+
+		// Stage 2: Push -> transitions to Behind (pull) stage.
+		if err := tt.Click("推送到远端 (9)"); err != nil {
+			t.Fatalf("click push: %v", err)
+		}
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "拉取并同步 (2)"); !ok {
+			t.Fatal("expected Pull stage primary action 拉取并同步 (2)")
+		}
+
+		// Stage 3: Pull -> transitions to Even (synced) stage with no primary CTA.
+		if err := tt.Click("拉取并同步 (2)"); err != nil {
+			t.Fatalf("click pull: %v", err)
+		}
+		tt.Frame()
+		if !tt.HasText("与 main 齐平") {
+			t.Fatal("expected even sync text 与 main 齐平 after pull")
+		}
+
+		// OnOpenCommitDiff jumps directly to ChangesPanel in Commit scope.
+		if err := tt.Click("在变更面板查看完整 Diff"); err != nil {
+			t.Fatalf("click OnOpenCommitDiff: %v", err)
+		}
+		tt.Frame()
+		if !tt.HasText("选中提交") {
+			t.Fatal("OnOpenCommitDiff did not switch ChangesPanel to Commit scope")
+		}
+	})
+
+	t.Run("changes-single-file-discard-alert-dialog", func(t *testing.T) {
+		wb := workbench.New()
+		defer wb.Close()
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			wb.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.Frame()
+
+		if err := tt.Click("变更"); err != nil {
+			t.Fatalf("switch to 变更: %v", err)
+		}
+		tt.Frame()
+		if !tt.HasText("0/4") {
+			t.Fatal("expected 4 initial changed files")
+		}
+
+		// Open file menu -> Revert -> Cancel retains file.
+		if err := tt.Click("文件操作: internal/review/view.go"); err != nil {
+			t.Fatalf("open file menu: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("还原文件"); err != nil {
+			t.Fatalf("click 还原文件: %v", err)
+		}
+		tt.Frame()
+		if !tt.HasText("放弃文件改动？") {
+			t.Fatal("expected AlertDialog 放弃文件改动？ to open")
+		}
+		if err := tt.Click("取消"); err != nil {
+			t.Fatalf("cancel discard dialog: %v", err)
+		}
+		tt.Frame()
+		if tt.HasText("放弃文件改动？") || !tt.HasText("0/4") {
+			t.Fatal("canceling discard dialog should dismiss it without removing the file")
+		}
+
+		// Reopen file menu -> Revert -> Confirm removes file.
+		if err := tt.Click("文件操作: internal/review/view.go"); err != nil {
+			t.Fatalf("reopen file menu: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("还原文件"); err != nil {
+			t.Fatalf("reclick 还原文件: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("放弃改动"); err != nil {
+			t.Fatalf("confirm discard dialog: %v", err)
+		}
+		tt.Frame()
+		if tt.HasText("放弃文件改动？") || !tt.HasText("0/3") {
+			t.Fatal("confirming discard dialog should dismiss it and leave 3 files")
+		}
+	})
+
+	t.Run("committed-file-preserves-actual-text-in-commit-scope", func(t *testing.T) {
+		wb := workbench.New()
+		defer wb.Close()
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			wb.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.Frame()
+
+		// Drag C1 wide, switch to Git, commit the initially staged internal/review/view.go
+		// whose distinctive body uses store.SetRevision(path, rev).
+		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		if !ok {
+			t.Fatal("missing Tool divider")
+		}
+		rx, ry := toolDiv.Bounds.X+toolDiv.Bounds.W/2, toolDiv.Bounds.Y+toolDiv.Bounds.H/2
+		tt.Press(rx, ry)
+		tt.Move(rx-460, ry)
+		tt.Release(rx-460, ry)
+		tt.Frame()
+
+		if err := tt.Click("Git"); err != nil {
+			t.Fatalf("switch to Git: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("AI 生成"); err != nil {
+			t.Fatalf("click AI 生成: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("保存并提交"); err != nil {
+			t.Fatalf("commit staged view.go: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("在变更面板查看完整 Diff"); err != nil {
+			t.Fatalf("open committed diff in Changes: %v", err)
+		}
+		tt.Frame()
+
+		hasLine := func(substr string) bool {
+			for _, n := range tt.AccessAll() {
+				if strings.Contains(n.Name, substr) || strings.Contains(n.Value, substr) {
+					return true
+				}
+			}
+			return false
+		}
+		if !hasLine("store.SetRevision(path, rev)") {
+			t.Fatal("commit-scope ChangesPanel did not render actual committed OldText/NewText for view.go")
+		}
+		if hasLine("historical commit diff") {
+			t.Fatal("commit-scope ChangesPanel wrongly fell back to placeholder preview text")
+		}
+
+		// Seeded historical commit lacking OldText/NewText still uses fallback preview text.
+		if err := tt.Click("Git"); err != nil {
+			t.Fatalf("switch back to Git: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("为已读标记增加键盘操作"); err != nil {
+			t.Fatalf("select historical commit: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click("在变更面板查看完整 Diff"); err != nil {
+			t.Fatalf("open historical commit diff: %v", err)
+		}
+		tt.Frame()
+		if !hasLine("Snapshot at commit c31d7f2") {
+			t.Fatal("historical commit without stored text did not render fallback preview text")
+		}
+	})
+
+	t.Run("min-width-280-c1-tabs-clipping-and-keyboard-focus", func(t *testing.T) {
+		wb := workbench.New()
+		defer wb.Close()
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+
+		const viewW = 1400
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			wb.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+		}, viewW, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.Frame()
+
+		// Drag Tool divider far right to clamp C1 to its 280 DIP minimum width.
+		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		if !ok {
+			t.Fatal("missing Tool divider")
+		}
+		rx, ry := toolDiv.Bounds.X+toolDiv.Bounds.W/2, toolDiv.Bounds.Y+toolDiv.Bounds.H/2
+		tt.Press(rx, ry)
+		tt.Move(rx+400, ry)
+		tt.Release(rx+400, ry)
+		tt.Frame()
+
+		toolDivAfter, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		if !ok {
+			t.Fatal("missing Tool divider after shrink")
+		}
+		c1Left := toolDivAfter.Bounds.X
+		c1Width := float32(viewW) - c1Left
+		if c1Width > 296 || c1Width < 270 {
+			t.Fatalf("expected C1 clamped near 280 DIP minimum width, got %.1f", c1Width)
+		}
+
+		tabs := []string{"会话信息", "Git", "变更", "产物", "文件"}
+		checkHeaderGeometry := func(ctx string) {
+			t.Helper()
+			collapseBtn, ok := tt.AccessByRole(ui.RoleButton, "收起右侧面板")
+			if !ok {
+				t.Fatalf("%s: missing collapse button", ctx)
+			}
+			if collapseBtn.Bounds.W < 20 || collapseBtn.Bounds.X < c1Left || collapseBtn.Bounds.X+collapseBtn.Bounds.W > float32(viewW)+0.5 {
+				t.Fatalf("%s: collapse button out of bounds: %+v (c1Left=%.1f viewW=%d)", ctx, collapseBtn.Bounds, c1Left, viewW)
+			}
+			for _, name := range tabs {
+				btn, ok := tt.AccessByRole(ui.RoleButton, name)
+				if !ok {
+					t.Fatalf("%s: missing tab %q", ctx, name)
+				}
+				if btn.Bounds.X < c1Left-0.5 {
+					t.Fatalf("%s: tab %q left edge %.1f < c1Left %.1f", ctx, name, btn.Bounds.X, c1Left)
+				}
+				if btn.Bounds.X+btn.Bounds.W > collapseBtn.Bounds.X+0.5 {
+					t.Fatalf("%s: tab %q right edge %.1f overlaps collapse %.1f",
+						ctx, name, btn.Bounds.X+btn.Bounds.W, collapseBtn.Bounds.X)
+				}
+			}
+		}
+
+		checkHeaderGeometry("at-rest")
+
+		// Measure resting widths of unselected tabs before keyboard traversal.
+		restWidths := make(map[string]float32, len(tabs))
+		for _, name := range tabs {
+			btn, _ := tt.AccessByRole(ui.RoleButton, name)
+			restWidths[name] = btn.Bounds.W
+		}
+
+		// Focus first tab and Tab across each C1 switch verifying expansion & bounds stay clean.
+		firstBtn, _ := tt.AccessByRole(ui.RoleButton, "会话信息")
+		tt.ClickAt(firstBtn.Bounds.X+firstBtn.Bounds.W/2, firstBtn.Bounds.Y+firstBtn.Bounds.H/2)
+		tt.Frame()
+		for _, name := range tabs[1:] {
+			tt.Key(0, ui.KeyTab)
+			tt.Advance(400 * time.Millisecond)
+			tt.Frame()
+			btn, ok := tt.AccessByRole(ui.RoleButton, name)
+			if !ok || !btn.Focused {
+				t.Fatalf("expected Tab to focus C1 tab %q, got ok=%v focused=%v", name, ok, btn.Focused)
+			}
+			if btn.Bounds.W <= restWidths[name] {
+				t.Fatalf("focused unselected tab %q did not expand at 280 DIP: rest=%.1f focused=%.1f",
+					name, restWidths[name], btn.Bounds.W)
+			}
+			checkHeaderGeometry("focus-" + name)
+		}
+
+		// Activate currently focused tab ("文件") with Enter and verify panel switches.
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if !tt.HasText("文件（空壳）") {
+			t.Fatal("activating focused 文件 tab via Enter did not switch C1 panel")
+		}
+
+		// Tab once more lands on trailing collapse button and collapses C1 cleanly.
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if err := tt.Click("收起右侧面板"); err != nil {
+			t.Fatalf("click collapse button at 280 DIP: %v", err)
+		}
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "展开右侧面板"); !ok {
+			t.Fatal("collapse button failed to collapse C1 at 280 DIP")
+		}
+	})
 }

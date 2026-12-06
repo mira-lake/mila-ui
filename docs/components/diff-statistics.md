@@ -36,7 +36,8 @@ overview avoids an overflow-prone integer sum. Missing data is never zero.
 
 `StatsNumbers` shows exact signed figures and wraps between them if needed.
 Only nonzero additions/deletions use success/danger colors; zero stays readable
-in the current theme's muted text color.
+in the current theme's muted text color. Set `OmitZero: true` to hide the `+0`
+or `−0` half when only one side is nonzero.
 `CountWidth` optionally reserves a minimum width for each numeric column, with
 trailing-aligned tabular figures. Use the same width for a summary and its rows,
 and account for the compact button's padding when aligning their outer edges.

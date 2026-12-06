@@ -31,6 +31,7 @@ Standalone inline change-statistics readouts (`StatsNumbers`, `StatsBar` five-ce
 - `diffviewer.StatsBar` and `diffviewer.StatsCompact` render as native buttons whose popover opens on pointer click, `Enter`, or `Space` and closes on `Escape`; detail text is selectable and copy writes exact ungrouped counts with a `≥` prefix for `diffviewer.StatsPartial`.
 - `diffviewer.StatsUnknown`, `diffviewer.StatsPending`, `diffviewer.StatsBinary`, and `diffviewer.StatsUncountable` ignore `Added` and `Deleted` counts rather than rendering `+0 -0`.
 - `diffviewer.StatsPartial` marks counts as lower bounds (`≥`), never estimates of the full comparison.
+- `DiffStatsOptions.OmitZero` suppresses the `+0` or `-0` token in `StatsNumbers` / `StatsCompact` when only one direction is nonzero.
 
 ## Related & Next Hop
 

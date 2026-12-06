@@ -54,7 +54,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	leading := o.Timeline || canExpand
 	if !leading {
 		for i := range items {
-			if items[i].Icon != nil {
+			if items[i].Icon != nil || items[i].Leading != nil {
 				leading = true
 				break
 			}

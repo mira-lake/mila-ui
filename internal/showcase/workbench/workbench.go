@@ -387,17 +387,17 @@ func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canva
 
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
 		Label(wbText(locale, "右侧面板", "Tool Panel")).Children(func() {
-		// 36-DIP C1 header: active panel shows icon + label, inactive shows icon only.
+		// 36-DIP C1 header: active tab shows icon + label; unselected tabs reveal their label on hover/focus.
 		ui.Row(c).FillWidth().Height(shellHeaderHeight).Shrink(0).
 			Padding(0, theme.SpaceTight).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 			BorderWidth(0, 0, 1, 0).BorderColor(seam).Children(func() {
-			s.renderC1SwitchButton(c, "wb-c1-thread", c1PanelThreadInfo, wbText(locale, "会话信息", "Overview"), icons.Info(), reduced)
-			s.renderC1SwitchButton(c, "wb-c1-git", c1PanelGit, "Git", icons.GitBranch(), reduced)
-			s.renderC1SwitchButton(c, "wb-c1-changes", c1PanelChanges, wbText(locale, "变更", "Changes"), icons.FileDiff(), reduced)
-			s.renderC1SwitchButton(c, "wb-c1-artifacts", c1PanelArtifacts, wbText(locale, "产物", "Artifacts"), icons.Layers(), reduced)
-			s.renderC1SwitchButton(c, "wb-c1-files", c1PanelFiles, wbText(locale, "文件", "Files"), icons.FolderOpen(), reduced)
-
-			ui.Box(c).Grow(1).MinWidth(0)
+			ui.Row(c.Key("wb-c1-tabs")).Grow(1).MinWidth(0).ClipX().AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+				s.renderC1SwitchButton(c, "wb-c1-thread", c1PanelThreadInfo, wbText(locale, "会话信息", "Overview"), icons.Info(), reduced)
+				s.renderC1SwitchButton(c, "wb-c1-git", c1PanelGit, "Git", icons.GitBranch(), reduced)
+				s.renderC1SwitchButton(c, "wb-c1-changes", c1PanelChanges, wbText(locale, "变更", "Changes"), icons.FileDiff(), reduced)
+				s.renderC1SwitchButton(c, "wb-c1-artifacts", c1PanelArtifacts, wbText(locale, "产物", "Artifacts"), icons.Layers(), reduced)
+				s.renderC1SwitchButton(c, "wb-c1-files", c1PanelFiles, wbText(locale, "文件", "Files"), icons.FolderOpen(), reduced)
+			})
 
 			collapseLabel := wbText(locale, "收起右侧面板", "Collapse tool panel")
 			c.Key("wb-c1-collapse")
@@ -439,11 +439,11 @@ func (s *State) renderC1SwitchButton(c *ui.Context, key string, target c1Panel, 
 		})
 		return
 	}
-	button.IconButton(c, label, icon, button.Style{
+	button.ExpandingIconButton(c, label, icon, button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Compact,
 		ReduceMotion: reduced,
-	}).Tooltip(label).OnClick(func() {
+	}).AlignSelf(ui.Center).Shrink(0).OnClick(func() {
 		s.c1Panel = target
 	})
 }

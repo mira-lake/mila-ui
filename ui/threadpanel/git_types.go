@@ -4,7 +4,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
 // GitSyncState describes the caller-reported synchronization state between the
@@ -41,7 +43,22 @@ type GitBranchOption struct {
 	Disabled bool
 }
 
+// GitFileSelection describes one uncommitted file shown inside the optional
+// "Pick files to commit" disclosure within the GitPanel commit zone.
+type GitFileSelection struct {
+	// Path is the workspace-relative path of the changed file.
+	Path string
+	// Staged reports whether this file is currently included in the next commit.
+	Staged bool
+	// Added is the caller-observed added line count.
+	Added uint64
+	// Deleted is the caller-observed deleted line count.
+	Deleted uint64
+}
+
 // GitCommitFile describes one file modified by a commit and its line totals.
+// When OldText or NewText is non-empty, commit detail offers an inline diff
+// quick-preview toggle for that file.
 type GitCommitFile struct {
 	// Path is the caller-supplied repository-relative file path.
 	Path string
@@ -49,6 +66,12 @@ type GitCommitFile struct {
 	Added uint64
 	// Deleted is the number of deleted lines observed for Path.
 	Deleted uint64
+	// OldText is optional baseline text for inline quick-preview in commit detail.
+	OldText string
+	// NewText is optional updated text for inline quick-preview in commit detail.
+	NewText string
+	// Language is an optional syntax language name; when empty, syntax is inferred from Path.
+	Language string
 }
 
 // GitCommit holds the read-only metadata and changed files for one commit.
@@ -68,35 +91,48 @@ type GitCommit struct {
 	Files []GitCommitFile
 }
 
-// GitPrimaryAction configures the single contextual primary button in the
-// GitPanel action zone.
+// GitPrimaryAction configures a contextual action button in the GitPanel
+// action zone (used for both PrimaryAction and optional SecondaryAction).
 type GitPrimaryAction struct {
-	// ID identifies the action emitted to GitOptions.OnPrimaryAction and is
-	// deduplicated against GitData.MenuActions.
+	// ID identifies the action emitted to GitOptions.OnPrimaryAction (or
+	// OnSecondaryAction) and, for PrimaryAction, is deduplicated against
+	// GitData.MenuActions.
 	ID string
-	// Label is the visible primary button text. When empty, no primary button
-	// is rendered.
+	// Label is the visible button text. When empty, no button is rendered.
 	Label string
 	// Disabled disables activation while preserving the button face.
 	Disabled bool
 	// DisabledReason is an optional inline caption displayed beneath the action
 	// row when Disabled is true and Running is false.
 	DisabledReason string
-	// Running puts the primary button in a non-interactive busy state with a
-	// traveling outline and displays elapsed time when RunningSince and
-	// GitData.Now are both non-zero.
+	// Running puts the button in a non-interactive busy state with a traveling
+	// outline and displays elapsed time when RunningSince and GitData.Now are
+	// both non-zero.
 	Running bool
 	// RunningSince records when the current running action began.
 	RunningSince time.Time
 }
 
-// GitMenuAction describes one secondary action shown in the overflow menu.
+// GitMenuAction describes one secondary action shown in the ActionMenu overflow.
 type GitMenuAction struct {
 	// ID identifies the action emitted to GitOptions.OnMenuAction. Any action
 	// whose non-empty ID matches GitData.PrimaryAction.ID is omitted.
 	ID string
 	// Label is the visible menu item text. Empty labels are skipped.
 	Label string
+	// Command is an optional subtle monospace command subtitle shown in ActionMenu
+	// (for example "git push" or "git checkout -- .").
+	Command string
+	// Reason is an optional inline explanation displayed when Disabled is true.
+	Reason string
+	// HoldDuration opts this action into continuous hold-to-confirm inside
+	// ActionMenu when positive (for example 600 * time.Millisecond for discard).
+	HoldDuration time.Duration
+	// Section groups related actions inside ActionMenu (0..3; destructive
+	// actions typically use section 2 behind a divider).
+	Section int
+	// Icon is an optional leading SVG glyph displayed beside Label.
+	Icon *ui.SVG
 	// Danger styles the menu item with destructive text emphasis.
 	Danger bool
 	// Disabled keeps the menu item readable while blocking activation.
@@ -125,8 +161,8 @@ type GitData struct {
 	Ahead int
 	// Behind is the commit count behind BaseBranch.
 	Behind int
-	// SyncWarning is an optional quiet warning note rendered beneath the
-	// last-known sync summary.
+	// SyncWarning is an optional warning or conflict callout rendered beneath
+	// the last-known sync summary.
 	SyncWarning string
 	// ChangedCount is the number of uncommitted changed files. When positive
 	// and GitOptions.OnOpenChanges is non-nil, the changes bridge row is shown.
@@ -137,8 +173,18 @@ type GitData struct {
 	DeletedLines uint64
 	// ShowCommitBox displays the commit message editor above the action row.
 	ShowCommitBox bool
+	// CommitFiles optionally lists uncommitted files for the default-collapsed
+	// "Pick files to commit" disclosure inside the commit box.
+	CommitFiles []GitFileSelection
+	// ExternalPartialStaging indicates partial staging detected outside the UI,
+	// expanding the file picker automatically with a calm explanatory note.
+	ExternalPartialStaging bool
+	// GeneratingCommitMessage puts the optional AI-generate button in a busy state.
+	GeneratingCommitMessage bool
 	// PrimaryAction describes the single contextual primary button.
 	PrimaryAction GitPrimaryAction
+	// SecondaryAction optionally renders a neutral secondary CTA beside PrimaryAction.
+	SecondaryAction *GitPrimaryAction
 	// MenuActions supplies overflow actions; entries sharing PrimaryAction.ID
 	// are automatically omitted.
 	MenuActions []GitMenuAction
@@ -161,6 +207,9 @@ type GitState struct {
 	// CommitsExpanded tracks whether a commit list exceeding six items is
 	// expanded beyond its five-item preview window.
 	CommitsExpanded bool
+	// PickFilesOpen controls disclosure of the "Pick files to commit" list
+	// inside the commit zone (default false unless opened or ExternalPartialStaging is true).
+	PickFilesOpen bool
 	// List retains native selection and focus state for the commit timeline rail.
 	List list.State
 	// Scroll retains the vertical scroll offset of the summary and commit pane.
@@ -170,8 +219,21 @@ type GitState struct {
 	// DetailOpen tracks narrow-mode drill-down into the selected commit detail.
 	DetailOpen bool
 
-	baseSelected string
-	menuOpen     bool
+	baseSelected  string
+	actionMenu    menu.ActionMenuState
+	previewSHA    string
+	previewFile   string
+	previewKey    gitPreviewKey
+	previewSynced bool
+	previewDiff   editor.DiffState
+}
+
+type gitPreviewKey struct {
+	sha      string
+	path     string
+	oldText  string
+	newText  string
+	language string
 }
 
 // GitOptions configures layout mode, accessibility metadata, motion preference,
@@ -191,13 +253,22 @@ type GitOptions struct {
 	// OnPrimaryAction fires when the primary button is clicked, supplying
 	// PrimaryAction.ID and the current GitState.CommitMessage.
 	OnPrimaryAction func(actionID, message string)
-	// OnMenuAction fires when an enabled overflow menu action is chosen.
+	// OnSecondaryAction fires when the optional SecondaryAction button is clicked.
+	OnSecondaryAction func(actionID string)
+	// OnGenerateCommitMessage renders a compact "AI Generate" button above the
+	// commit textarea when non-nil and ShowCommitBox is true.
+	OnGenerateCommitMessage func()
+	// OnToggleCommitFile fires when a checkbox in "Pick files to commit" toggles.
+	OnToggleCommitFile func(path string, included bool)
+	// OnMenuAction fires when an enabled ActionMenu overflow action completes.
 	OnMenuAction func(actionID string)
 	// OnOpenChanges fires when the user activates the changed-files bridge row.
 	OnOpenChanges func()
 	// OnSelectCommit fires when commit selection changes to sha.
 	OnSelectCommit func(sha string)
-	// OnOpenCommitFile fires when the user activates a file path inside the
-	// commit detail view.
+	// OnOpenCommitFile fires when the user activates a file row inside commit detail.
 	OnOpenCommitFile func(sha, path string)
+	// OnOpenCommitDiff renders an "Open full diff in Changes" button in commit
+	// detail when non-nil and emits the inspected commit's SHA.
+	OnOpenCommitDiff func(sha string)
 }

@@ -54,6 +54,15 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 		if r.W <= 0 || r.H <= 0 || len(hunks) == 0 {
 			return
 		}
+		vis := p.Visible()
+		if vis.W <= 0 || vis.H <= 0 {
+			return
+		}
+		localTop := max(float32(0), vis.Y-r.Y)
+		localBottom := min(r.H, vis.Y+vis.H-r.Y)
+		if localBottom <= localTop {
+			return
+		}
 		charW, oneLineH := codechrome.MeasureCharSize(p, font)
 		maxLines := max(s.Old.LineCount(), s.New.LineCount())
 		gutterW := float32(6)
@@ -74,12 +83,13 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 		}
 		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
 		if needEmptyOldFiller && !s.NoBackground && !unified && s.Old.Len() == 0 && s.New.Len() > 0 {
-			paintEmptyOldSideFiller(p, r, s, hunks, gutterW, oldW, lh, scrollY, bg, fg)
+			paintEmptyOldSideFiller(p, r, localTop, localBottom, s, hunks, gutterW, oldW, lh, scrollY, bg, fg)
 		}
 		if !needGutter || s.NoBackground || s.NoLineNumbers || !(gutterW > 0) {
 			return
 		}
-		visBottom := scrollY + float64(r.H)
+		visTop := scrollY + float64(localTop)
+		visBottom := scrollY + float64(localBottom)
 		sel, hasSel := s.SelectedLines()
 		isSelected := func(side editor.DiffSide, line int) bool {
 			return hasSel && sel.Side == side && line >= sel.Start && line <= sel.End
@@ -114,9 +124,9 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			}
 			wrapW := diffSideWrapWidth(paneW, gutterW, charW, s, face)
 			// Binary-search the first potentially visible line inside large hunks,
-			// keeping one predecessor in case its wrapped rows cross scrollY.
+			// keeping one predecessor in case its wrapped rows cross visTop.
 			firstLine := start + sort.Search(end-start, func(i int) bool {
-				return s.LineTop(side, start+i) >= scrollY
+				return s.LineTop(side, start+i) >= visTop
 			})
 			if firstLine > start {
 				firstLine--
@@ -135,7 +145,7 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 					if line+1 < end {
 						nextTop = s.LineTop(side, line+1)
 					}
-					if nextTop <= scrollY {
+					if nextTop <= visTop {
 						continue
 					}
 					avail := nextTop - top - annHeights[diffAnnotationKey{side: side, line: line}]
@@ -144,11 +154,11 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 						bottom = min(top+avail, top+float64(rows)*float64(lh))
 					}
 				}
-				if bottom <= scrollY {
+				if bottom <= visTop {
 					continue
 				}
-				cy0 := max(float32(0), float32(top-scrollY))
-				cy1 := min(r.H, float32(bottom-scrollY))
+				cy0 := max(localTop, float32(top-scrollY))
+				cy1 := min(localBottom, float32(bottom-scrollY))
 				if cy1 <= cy0 {
 					continue
 				}
@@ -159,7 +169,7 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 		// Jump near the first potentially visible hunk via binary search.
 		first := sort.Search(len(hunks), func(i int) bool {
 			_, bottom, ok := diffHunkVerticalBand(s, hunks[i])
-			return ok && bottom > scrollY
+			return ok && bottom > visTop
 		})
 		if first > 0 {
 			first--
@@ -173,7 +183,7 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			if bandTop >= visBottom {
 				break
 			}
-			if bandBottom <= scrollY {
+			if bandBottom <= visTop {
 				continue
 			}
 			if h.OldEnd > h.OldStart {
@@ -245,7 +255,7 @@ func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font ui.Font, 
 // layout places the filler block below line 0 instead of aligning it with the
 // added hunk on the right pane. Clearing stops at the end of the native filler
 // block so any old-side line-0 annotations rendered beneath it remain intact.
-func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, s *editor.DiffState, hunks []editor.DiffHunk, gutterW, oldW, lh float32, scrollY float64, bg, fg ui.Color) {
+func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, localTop, localBottom float32, s *editor.DiffState, hunks []editor.DiffHunk, gutterW, oldW, lh float32, scrollY float64, bg, fg ui.Color) {
 	if s.NoBackground {
 		return
 	}
@@ -274,13 +284,13 @@ func paintEmptyOldSideFiller(p *ui.Painter, r ui.Rect, s *editor.DiffState, hunk
 	// never covered.
 	fillerH := bandBottom - bandTop
 	clearEnd := min(oldBottom, bandTop+float64(lh)+fillerH)
-	clearY0 := max(float32(0), float32(bandTop-scrollY))
-	clearY1 := min(r.H, float32(clearEnd-scrollY))
+	clearY0 := max(localTop, float32(bandTop-scrollY))
+	clearY1 := min(localBottom, float32(clearEnd-scrollY))
 	if bg.A > 0 && clearY1 > clearY0 {
 		p.Fill(ui.Rect{X: textX, Y: r.Y + clearY0, W: textW, H: clearY1 - clearY0}, bg, 0)
 	}
-	fillY0 := max(float32(0), float32(bandTop-scrollY))
-	fillY1 := min(r.H, float32(bandBottom-scrollY))
+	fillY0 := max(localTop, float32(bandTop-scrollY))
+	fillY1 := min(localBottom, float32(bandBottom-scrollY))
 	if fillY1 <= fillY0 {
 		return
 	}

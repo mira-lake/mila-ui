@@ -8,6 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -15,20 +18,43 @@ import (
 type threadInfoGitModel struct {
 	State      threadpanel.GitState
 	BaseBranch string
+	Scenario   string
+	Files      []threadpanel.GitFileSelection
 	Wide       bool
 	Feedback   string
 	Now        time.Time
+	inited     bool
 }
 
 func (m *threadInfoGitModel) init() {
 	if m.BaseBranch == "" {
 		m.BaseBranch = "main"
 	}
+	if m.Scenario == "" {
+		m.Scenario = "uncommitted"
+	}
 	if m.Now.IsZero() {
 		m.Now = threadInfoSampleNow()
 	}
+	if !m.inited {
+		m.inited = true
+		m.Files = []threadpanel.GitFileSelection{
+			{Path: "internal/review/view.go", Staged: true, Added: 14, Deleted: 4},
+			{Path: "internal/review/scope.go", Staged: false, Added: 11, Deleted: 0},
+			{Path: "internal/review/state/store.go", Staged: false, Added: 9, Deleted: 2},
+			{Path: "docs/review.md", Staged: false, Added: 8, Deleted: 3},
+		}
+	}
 	if m.State.SelectedSHA == "" && len(threadInfoCommits) > 0 {
 		m.State.SelectedSHA = threadInfoCommits[0].SHA
+	}
+}
+
+func (m *threadInfoGitModel) toggleCommitFile(filePath string, included bool) {
+	for i := range m.Files {
+		if m.Files[i].Path == filePath {
+			m.Files[i].Staged = included
+		}
 	}
 }
 
@@ -41,12 +67,26 @@ func (m *threadInfoGitModel) data(locale string) threadpanel.GitData {
 		var files []threadpanel.GitCommitFile
 		if i < len(threadInfoCommittedFiles) {
 			f := threadInfoCommittedFiles[i]
-			files = append(files, threadpanel.GitCommitFile{Path: f.Path, Added: f.Added, Deleted: f.Deleted})
+			cf := threadpanel.GitCommitFile{Path: f.Path, Added: f.Added, Deleted: f.Deleted}
+			if i == 0 {
+				cf.Language = "go"
+				cf.OldText = "package review\n\nfunc MarkViewed(path string) bool {\n\tif path == \"\" {\n\t\treturn false\n\t}\n\treturn store.Set(path, true)\n}\n"
+				cf.NewText = "package review\n\n// MarkViewed binds viewed status to the file's content revision.\nfunc MarkViewed(path, rev string) bool {\n\tif path == \"\" || rev == \"\" {\n\t\treturn false\n\t}\n\treturn store.SetRevision(path, rev)\n}\n"
+			}
+			files = append(files, cf)
 		}
 		if i == 0 {
 			files = append(files,
-				threadpanel.GitCommitFile{Path: "internal/review/state/store.go", Added: 46, Deleted: 8},
-				threadpanel.GitCommitFile{Path: "docs/review.md", Added: 58, Deleted: 12},
+				threadpanel.GitCommitFile{
+					Path: "internal/review/state/store.go", Added: 46, Deleted: 8, Language: "go",
+					OldText: "package state\n\ntype Store struct {\n\tviewed map[string]bool\n}\n",
+					NewText: "package state\n\ntype Store struct {\n\tviewed map[string]string\n}\n",
+				},
+				threadpanel.GitCommitFile{
+					Path: "docs/review.md", Added: 58, Deleted: 12, Language: "markdown",
+					OldText: "# Review Workflow\n\nViewed markers stay checked across edits.\n",
+					NewText: "# Review Workflow\n\nViewed markers bind to each file's revision token.\n",
+				},
 			)
 		}
 		commits = append(commits, threadpanel.GitCommit{
@@ -58,45 +98,119 @@ func (m *threadInfoGitModel) data(locale string) threadpanel.GitData {
 		})
 	}
 
-	msgEmpty := strings.TrimSpace(m.State.CommitMessage) == ""
-	primary := threadpanel.GitPrimaryAction{
-		ID:       "commit",
-		Label:    t("GitActionCommit"),
-		Disabled: msgEmpty,
-	}
-	if msgEmpty {
-		primary.DisabledReason = t("GitDisabledHint")
+	var addedTotal, deletedTotal uint64
+	for _, f := range m.Files {
+		addedTotal += f.Added
+		deletedTotal += f.Deleted
 	}
 
-	return threadpanel.GitData{
+	data := threadpanel.GitData{
 		Branch:     "feature/review-markers",
 		BaseBranch: m.BaseBranch,
 		BaseOptions: []threadpanel.GitBranchOption{
 			{ID: "main", Label: "main", Meta: threadInfoComparison.Revision},
 			{ID: "origin/main", Label: "origin/main", Meta: threadInfoComparison.Revision},
 		},
-		SyncState:     threadpanel.GitSyncAheadBehind,
-		Ahead:         len(commits),
-		Behind:        threadInfoComparison.Behind,
-		ChangedCount:  len(threadInfoWorkingFiles) + 1,
-		AddedLines:    42,
-		DeletedLines:  9,
-		ShowCommitBox: true,
-		PrimaryAction: primary,
-		MenuActions: []threadpanel.GitMenuAction{
-			{ID: "push", Label: t("GitActionPush")},
-			{ID: "fetch", Label: t("GitActionFetch")},
-			{ID: "pull", Label: t("GitActionPull")},
-			{ID: "stash", Label: t("GitActionStash")},
-			{ID: "discard", Label: t("GitActionDiscard"), Danger: true},
-		},
 		Commits: commits,
 		Now:     m.Now,
 	}
+
+	pushAction := threadpanel.GitMenuAction{ID: "push", Label: t("GitActionPush"), Command: "git push", Icon: icons.Upload()}
+	fetchAction := threadpanel.GitMenuAction{ID: "fetch", Label: t("GitActionFetch"), Command: "git fetch", Icon: icons.RefreshCw()}
+	pullAction := threadpanel.GitMenuAction{ID: "pull", Label: t("GitActionPull"), Command: "git pull", Icon: icons.Download()}
+	stashAction := threadpanel.GitMenuAction{ID: "stash", Label: t("GitActionStash"), Command: "git stash", Icon: icons.Archive(), Section: 1}
+	discardAction := threadpanel.GitMenuAction{
+		ID:           "discard",
+		Label:        t("GitActionDiscard"),
+		Command:      "git checkout -- .",
+		Icon:         icons.Trash2(),
+		Danger:       true,
+		Section:      2,
+		HoldDuration: 600 * time.Millisecond,
+	}
+
+	switch m.Scenario {
+	case "ahead":
+		data.SyncState = threadpanel.GitSyncAheadBehind
+		data.Ahead = len(commits)
+		data.Behind = 0
+		data.PrimaryAction = threadpanel.GitPrimaryAction{ID: "push", Label: t("GitActionPush")}
+		data.SecondaryAction = &threadpanel.GitPrimaryAction{ID: "create-pr", Label: t("GitActionCreatePR")}
+		pullAction.Disabled = true
+		pullAction.Reason = t("GitReasonNoRemoteUpdates")
+		stashAction.Disabled = true
+		stashAction.Reason = t("GitReasonCleanTree")
+		discardAction.Disabled = true
+		discardAction.Reason = t("GitReasonCleanTree")
+	case "behind":
+		data.SyncState = threadpanel.GitSyncAheadBehind
+		data.Ahead = 0
+		data.Behind = 3
+		data.PrimaryAction = threadpanel.GitPrimaryAction{ID: "pull", Label: t("GitActionPull")}
+		pushAction.Disabled = true
+		pushAction.Reason = t("GitReasonNoLocalCommits")
+		stashAction.Disabled = true
+		stashAction.Reason = t("GitReasonCleanTree")
+		discardAction.Disabled = true
+		discardAction.Reason = t("GitReasonCleanTree")
+	case "conflict":
+		data.SyncState = threadpanel.GitSyncConflict
+		data.Ahead = len(commits)
+		data.Behind = 2
+		data.SyncWarning = t("GitConflictWarning")
+		data.PrimaryAction = threadpanel.GitPrimaryAction{
+			ID:             "continue-rebase",
+			Label:          t("GitActionContinueRebase"),
+			Disabled:       true,
+			DisabledReason: t("GitConflictReason"),
+		}
+		data.SecondaryAction = &threadpanel.GitPrimaryAction{ID: "resolve-ai", Label: t("GitActionAskAIResolve")}
+		pushAction.Disabled = true
+		pushAction.Reason = t("GitReasonResolveConflict")
+		pullAction.Disabled = true
+		pullAction.Reason = t("GitReasonResolveConflict")
+		stashAction.Disabled = true
+		stashAction.Reason = t("GitReasonResolveConflict")
+	case "synced":
+		data.SyncState = threadpanel.GitSyncEven
+		data.Ahead = 0
+		data.Behind = 0
+		data.Commits = nil
+		pushAction.Disabled = true
+		pushAction.Reason = t("GitReasonNoLocalCommits")
+		pullAction.Disabled = true
+		pullAction.Reason = t("GitReasonNoRemoteUpdates")
+		stashAction.Disabled = true
+		stashAction.Reason = t("GitReasonCleanTree")
+		discardAction.Disabled = true
+		discardAction.Reason = t("GitReasonCleanTree")
+	default: // "uncommitted"
+		msgEmpty := strings.TrimSpace(m.State.CommitMessage) == ""
+		primary := threadpanel.GitPrimaryAction{
+			ID:       "commit",
+			Label:    t("GitActionCommit"),
+			Disabled: msgEmpty,
+		}
+		if msgEmpty {
+			primary.DisabledReason = t("GitDisabledHint")
+		}
+		data.SyncState = threadpanel.GitSyncAheadBehind
+		data.Ahead = len(commits)
+		data.Behind = threadInfoComparison.Behind
+		data.ChangedCount = len(m.Files)
+		data.AddedLines = addedTotal
+		data.DeletedLines = deletedTotal
+		data.ShowCommitBox = true
+		data.CommitFiles = m.Files
+		data.PrimaryAction = primary
+	}
+	data.MenuActions = []threadpanel.GitMenuAction{pushAction, fetchAction, pullAction, stashAction, discardAction}
+	return data
 }
 
 func renderThreadInfoGitPanel(c *ui.Context, m *threadInfoGitModel, width, height float32) ui.Element {
-	data := m.data(c.Locale())
+	locale := c.Locale()
+	data := m.data(locale)
 	return ui.Column(c).Width(width).Height(height).MinWidth(0).
 		Background(theme.TokensOf(c).Surface.Canvas).
 		Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.TokensOf(c).Radius.Card).Clip().
@@ -108,8 +222,26 @@ func renderThreadInfoGitPanel(c *ui.Context, m *threadInfoGitModel, width, heigh
 					m.Feedback = "base -> " + ref
 				},
 				OnPrimaryAction: func(id, message string) {
-					m.Feedback = id + ": " + strings.TrimSpace(message)
-					m.State.CommitMessage = ""
+					trimmed := strings.TrimSpace(message)
+					if trimmed != "" {
+						m.Feedback = id + ": " + trimmed
+					} else {
+						m.Feedback = id
+					}
+					if id == "commit" {
+						m.State.CommitMessage = ""
+					}
+				},
+				OnSecondaryAction: func(id string) {
+					m.Feedback = id
+				},
+				OnGenerateCommitMessage: func() {
+					m.State.CommitMessage = threadInfoText(locale, "GitGeneratedMessage")
+					m.Feedback = "generate-message"
+				},
+				OnToggleCommitFile: func(filePath string, included bool) {
+					m.toggleCommitFile(filePath, included)
+					m.Feedback = fmt.Sprintf("toggle %s=%v", filePath, included)
 				},
 				OnMenuAction: func(id string) {
 					m.Feedback = id
@@ -124,18 +256,30 @@ func renderThreadInfoGitPanel(c *ui.Context, m *threadInfoGitModel, width, heigh
 					}
 					m.Feedback = short + " · " + p
 				},
+				OnOpenCommitDiff: func(sha string) {
+					short := sha
+					if len(short) > 7 {
+						short = short[:7]
+					}
+					m.Feedback = "open-diff · " + short
+				},
 			})
 		})
 }
 
 type threadInfoChangesModel struct {
-	State     threadpanel.ChangesState
-	Scope     threadpanel.ChangeScope
-	Files     []threadpanel.ChangeFile
-	RevisionN int
-	Wide      bool
-	Feedback  string
-	inited    bool
+	State               threadpanel.ChangesState
+	Scope               threadpanel.ChangeScope
+	Files               []threadpanel.ChangeFile
+	Notes               []threadpanel.ChangeReviewNote
+	NoteSeq             int
+	RevisionN           int
+	PendingDiscardPath  string
+	DiscardDialogOpen   bool
+	DiscardDialogScroll ui.ScrollState
+	Wide                bool
+	Feedback            string
+	inited              bool
 }
 
 func (m *threadInfoChangesModel) init() {
@@ -152,6 +296,11 @@ func (m *threadInfoChangesModel) init() {
 			NewText: "package review\n\n// MarkViewed binds viewed status to the file's content revision.\nfunc MarkViewed(path, rev string) bool {\n\tif path == \"\" || rev == \"\" {\n\t\treturn false\n\t}\n\treturn store.SetRevision(path, rev)\n}\n",
 		},
 		{
+			Path: "internal/review/scope.go", Kind: threadpanel.ChangeFileAdded, Revision: "rev-1", Staged: false, Added: 11, Deleted: 0, Language: "go",
+			OldText: "",
+			NewText: "package review\n\n// ScopeSummary returns a concise comparison header for the active range.\nfunc ScopeSummary(base, head string) string {\n\tif base == \"\" || head == \"\" {\n\t\treturn base + head\n\t}\n\treturn base + \" → \" + head\n}\n",
+		},
+		{
 			Path: "internal/review/state/store.go", Revision: "rev-1", Staged: false, Added: 9, Deleted: 2, Language: "go",
 			OldText: "package state\n\ntype Store struct {\n\tviewed map[string]bool\n}\n\nfunc (s *Store) IsViewed(path string) bool {\n\treturn s.viewed[path]\n}\n",
 			NewText: "package state\n\ntype Store struct {\n\tviewed map[string]string\n}\n\n// IsViewed returns true only while the recorded revision still matches.\nfunc (s *Store) IsViewed(path, rev string) bool {\n\tif rev == \"\" {\n\t\treturn false\n\t}\n\treturn s.viewed[path] == rev\n}\n",
@@ -159,12 +308,17 @@ func (m *threadInfoChangesModel) init() {
 		{
 			Path: "internal/review/tests/keyboard_test.go", Revision: "rev-1", Staged: false, IsTest: true, Added: 16, Deleted: 0, Language: "go",
 			OldText: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {}\n",
-			NewText: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {\n\t// Verify Viewed checkbox toggle preserves active tree row focus.\n\tstate := newFixture()\n\tstate.ToggleViewed(\"internal/review/view.go\", \"rev-1\")\n\tif !state.TreeFocused() {\n\t\tt.Fatal(\"tree lost focus after toggle\")\n\t}\n}\n",
+			NewText: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {\n\t// Verify Viewed toggle preserves focus order.\n\tstate := newFixture()\n\tstate.ToggleViewed(\"internal/review/view.go\", \"rev-1\")\n\tif !state.TreeFocused() {\n\t\tt.Fatal(\"tree lost focus after toggle\")\n\t}\n}\n",
 		},
 		{
 			Path: "docs/review.md", Revision: "rev-1", Staged: false, Added: 6, Deleted: 3, Language: "markdown",
 			OldText: "# Review Workflow\n\nViewed markers stay checked across edits.\n",
 			NewText: "# Review Workflow\n\nViewed markers bind to each file's revision token.\nWhen the working tree updates a file, its marker resets automatically.\n",
+		},
+		{
+			Path: "go.sum", Revision: "rev-1", Staged: false, IsGenerated: true, Added: 2, Deleted: 1,
+			OldText: "example.com/mod v1.0.0 h1:oldhash=\n",
+			NewText: "example.com/mod v1.1.0 h1:newhash=\nexample.com/mod v1.1.0/go.mod h1:modhash=\n",
 		},
 	}
 	m.State.SelectedPath = m.Files[0].Path
@@ -188,18 +342,61 @@ func (m *threadInfoChangesModel) setStaged(filePath string, staged bool) {
 	}
 }
 
+func (m *threadInfoChangesModel) addNote(note threadpanel.ChangeReviewNote) {
+	m.NoteSeq++
+	if note.ID == "" {
+		note.ID = fmt.Sprintf("note-%d", m.NoteSeq)
+	}
+	m.Notes = append(m.Notes, note)
+	m.Feedback = fmt.Sprintf("added note %s (%s:%d)", note.ID, note.Path, note.Line)
+}
+
+func (m *threadInfoChangesModel) deleteNote(id string) {
+	kept := m.Notes[:0]
+	for _, n := range m.Notes {
+		if n.ID != id {
+			kept = append(kept, n)
+		}
+	}
+	m.Notes = kept
+	m.Feedback = "deleted note " + id
+}
+
+func (m *threadInfoChangesModel) discardFile(target string) {
+	kept := make([]threadpanel.ChangeFile, 0, len(m.Files))
+	for _, f := range m.Files {
+		if f.Path != target {
+			kept = append(kept, f)
+		}
+	}
+	m.Files = kept
+	if m.State.SelectedPath == target {
+		if len(kept) > 0 {
+			m.State.SelectedPath = kept[0].Path
+		} else {
+			m.State.SelectedPath = ""
+		}
+	}
+	m.DiscardDialogOpen = false
+	m.PendingDiscardPath = ""
+	if target != "" {
+		m.Feedback = "discarded " + target
+	}
+}
+
 func (m *threadInfoChangesModel) data(locale string) threadpanel.ChangesData {
 	m.init()
-	t := func(key string) string { return threadInfoText(locale, key) }
+	headLabel := ""
+	if m.Scope != threadpanel.ChangeScopeCommit {
+		headLabel = threadInfoText(locale, "ChangesHeadWorktree")
+	}
 	return threadpanel.ChangesData{
 		Scope:        m.Scope,
 		BaseLabel:    "main",
+		HeadLabel:    headLabel,
 		Files:        m.Files,
 		AllowStaging: m.Scope == threadpanel.ChangeScopeUncommitted,
-		Notes: []threadpanel.ChangeReviewNote{
-			{ID: "n1", Path: "internal/review/view.go", Line: 4, Body: t("ChangesNote1")},
-			{ID: "n2", Path: "internal/review/tests/keyboard_test.go", Line: 7, Body: t("ChangesNote2")},
-		},
+		Notes:        m.Notes,
 	}
 }
 
@@ -224,18 +421,55 @@ func renderThreadInfoChangesPanel(c *ui.Context, m *threadInfoChangesModel, widt
 					m.Feedback = "unstage " + p
 				},
 				OnRevertFile: func(p string) {
-					m.Feedback = "revert " + p
+					m.PendingDiscardPath = p
+					m.DiscardDialogOpen = true
 				},
 				OnViewedChange: func(p, rev string, viewed bool) {
 					m.Feedback = fmt.Sprintf("viewed=%v (%s@%s)", viewed, p, rev)
 				},
+				OnAttachToChat: func(ref threadpanel.ChangeSelectionRef) {
+					if ref.StartLine > 0 {
+						m.Feedback = fmt.Sprintf("attach %s:L%d-L%d", ref.Path, ref.StartLine, ref.EndLine)
+					} else {
+						m.Feedback = "attach " + ref.Path
+					}
+				},
+				OnAddNote: m.addNote,
+				OnSendNoteNow: func(note threadpanel.ChangeReviewNote) {
+					m.Feedback = fmt.Sprintf("sent note (%s:%d): %s", note.Path, note.Line, note.Body)
+				},
+				OnDeleteNote: m.deleteNote,
 				OnSendNotes: func(notes []threadpanel.ChangeReviewNote) {
 					m.Feedback = fmt.Sprintf("sent %d notes", len(notes))
+					m.Notes = nil
 				},
 				OnOpenInWorkspace: func(p string) {
 					m.Feedback = "open " + p
 				},
 			})
+			c.Key("changes-discard-dialog")
+			surface.AlertDialog(c, &m.DiscardDialogOpen, surface.DialogOptions{
+				Title:       threadInfoText(c.Locale(), "ChangesDiscardTitle"),
+				Description: fmt.Sprintf(threadInfoText(c.Locale(), "ChangesDiscardDesc"), m.PendingDiscardPath),
+				Icon:        icons.TriangleAlert(),
+				Width:       420,
+			}, nil, func() {
+				button.ActionGroup(c).Children(func() {
+					c.Key("cancel")
+					button.Button(c, threadInfoText(c.Locale(), "ChangesDiscardCancel"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).AutoFocus().OnClick(func() {
+						m.DiscardDialogOpen = false
+						m.PendingDiscardPath = ""
+					})
+					c.Key("confirm")
+					button.Button(c, threadInfoText(c.Locale(), "ChangesDiscardConfirm"), button.Options{
+						Style: button.Style{Variant: button.Danger, Size: button.Small},
+					}).OnClick(func() {
+						m.discardFile(m.PendingDiscardPath)
+					})
+				})
+			}, &m.DiscardDialogScroll)
 		})
 }
 
@@ -395,8 +629,21 @@ func (s *State) threadInfoGitDetail() documentDetail {
 			renderThreadInfoGitPanel(c, m, w, 620)
 		},
 		Settings: func(c *ui.Context) {
+			m.init()
+			locale := c.Locale()
 			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				checkbox.Checkbox(c, &m.Wide, checkbox.Options{Label: threadInfoText(c.Locale(), "WidePanel")})
+				checkbox.Checkbox(c, &m.Wide, checkbox.Options{Label: threadInfoText(locale, "WidePanel")})
+				c.Key("git-scenario")
+				segmented.Segmented(c, &m.Scenario, []segmented.SegmentOption{
+					{ID: "uncommitted", Label: threadInfoText(locale, "GitScenarioUncommitted")},
+					{ID: "ahead", Label: threadInfoText(locale, "GitScenarioAhead")},
+					{ID: "behind", Label: threadInfoText(locale, "GitScenarioBehind")},
+					{ID: "conflict", Label: threadInfoText(locale, "GitScenarioConflict")},
+					{ID: "synced", Label: threadInfoText(locale, "GitScenarioSynced")},
+				}, segmented.Options{
+					Label: threadInfoText(locale, "GitScenario"),
+					Size:  button.Small,
+				})
 			})
 		},
 	}
@@ -410,10 +657,14 @@ func (s *State) threadInfoGitDetail() documentDetail {
 		Stages: []documentStage{stage},
 		Code: `c.Key("thread-git")
 threadpanel.GitPanel(c, &state.Git, data, threadpanel.GitOptions{
-    OnSelectBase:    selectBase,
-    OnPrimaryAction: runGitAction,
-    OnMenuAction:    runMenuAction,
-    OnOpenChanges:   openChangesPanel,
+    OnSelectBase:            selectBase,
+    OnPrimaryAction:         runGitAction,
+    OnSecondaryAction:       runSecondaryAction,
+    OnGenerateCommitMessage: generateMessage,
+    OnToggleCommitFile:      toggleCommitFile,
+    OnMenuAction:            runMenuAction,
+    OnOpenChanges:           openChangesPanel,
+    OnOpenCommitDiff:        openCommitDiff,
 })`,
 	}
 }

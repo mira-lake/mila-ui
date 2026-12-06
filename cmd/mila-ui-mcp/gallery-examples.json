@@ -1486,7 +1486,7 @@
     "c.Key(\"thread-overview\")\nthreadpanel.Overview(c, &state.Overview, data, threadpanel.OverviewOptions{\n    FitViewport:   true,\n    OnOpenSession: openSession,\n    OnOpenGit:     openGitPanel,\n    OnOpenChanges: openChangesPanel,\n    OnOpenArtifacts: openArtifactsPanel,\n})"
   ],
   "ThreadInfo-02": [
-    "c.Key(\"thread-git\")\nthreadpanel.GitPanel(c, &state.Git, data, threadpanel.GitOptions{\n    OnSelectBase:    selectBase,\n    OnPrimaryAction: runGitAction,\n    OnMenuAction:    runMenuAction,\n    OnOpenChanges:   openChangesPanel,\n})"
+    "c.Key(\"thread-git\")\nthreadpanel.GitPanel(c, &state.Git, data, threadpanel.GitOptions{\n    OnSelectBase:            selectBase,\n    OnPrimaryAction:         runGitAction,\n    OnSecondaryAction:       runSecondaryAction,\n    OnGenerateCommitMessage: generateMessage,\n    OnToggleCommitFile:      toggleCommitFile,\n    OnMenuAction:            runMenuAction,\n    OnOpenChanges:           openChangesPanel,\n    OnOpenCommitDiff:        openCommitDiff,\n})"
   ],
   "ThreadInfo-03": [
     "c.Key(\"thread-changes\")\nthreadpanel.ChangesPanel(c, &state.Changes, data, threadpanel.ChangesOptions{\n    Width:          panelWidth,\n    OnScopeChange:  setScope,\n    OnStageFile:    stageFile,\n    OnUnstageFile:  unstageFile,\n    OnViewedChange: markViewed,\n    OnSendNotes:    sendNotesToChat,\n})"

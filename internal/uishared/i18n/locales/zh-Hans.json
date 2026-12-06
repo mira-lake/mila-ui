@@ -2814,6 +2814,23 @@
   "threadPanelGitDate": "时间",
   "threadPanelGitSHA": "SHA",
   "threadPanelGitFiles": "涉及文件",
+  "threadPanelCancel": "取消",
+  "threadPanelGitAIGenerate": "AI 生成",
+  "threadPanelGitPickFiles": "选择要提交的文件（{selected}/{total}）",
+  "@threadPanelGitPickFiles": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelGitPartialStagingNote": "检测到外部已暂存部分文件",
+  "threadPanelGitOpenCommitDiff": "在变更面板查看完整 Diff",
+  "threadPanelGitPreviewDiff": "快速预览 Diff",
+  "threadPanelGitHidePreview": "收起 Diff 预览",
   "threadPanelChangesTitle": "变更",
   "threadPanelChangesScope": "变更范围",
   "threadPanelChangesScopeUncommitted": "未提交改动",
@@ -2868,6 +2885,54 @@
   },
   "threadPanelChangesEmpty": "当前范围内暂无文件变更",
   "threadPanelChangesSelectFile": "选择一个变更文件查看 Diff",
+  "threadPanelChangesJumpToFile": "快速跳转文件",
+  "threadPanelChangesJumpPlaceholder": "搜索并跳转到文件…",
+  "threadPanelChangesOptions": "面板选项",
+  "threadPanelChangesGroupLayout": "Diff 视图",
+  "threadPanelChangesGroupFiles": "文件",
+  "threadPanelChangesGroupIndex": "目录索引",
+  "threadPanelChangesUnified": "统一视图",
+  "threadPanelChangesSplit": "并排视图",
+  "threadPanelChangesWrapLines": "自动换行",
+  "threadPanelChangesSeparateNoise": "折叠自动生成与锁文件",
+  "threadPanelChangesExpandAll": "展开全部",
+  "threadPanelChangesCollapseAll": "折叠全部",
+  "threadPanelChangesFlatList": "平铺列表视图",
+  "threadPanelChangesExpandPanel": "展开面板",
+  "threadPanelChangesCollapsePanel": "恢复面板宽度",
+  "threadPanelChangesMarkViewed": "标记为已审阅",
+  "threadPanelChangesMarkUnviewed": "取消已审阅",
+  "threadPanelChangesFileMenu": "文件操作",
+  "threadPanelChangesAttachToChat": "引用到对话",
+  "threadPanelChangesShowWholeFile": "显示完整文件",
+  "threadPanelChangesOpenExternal": "在文件管理器中打开",
+  "threadPanelChangesNoiseGroup": "自动生成与锁文件（{count}）",
+  "@threadPanelChangesNoiseGroup": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesBinaryNotice": "二进制文件，暂不支持文本 Diff 预览",
+  "threadPanelChangesEmptyDiff": "无文本内容变化",
+  "threadPanelChangesOldSideTag": "旧",
+  "threadPanelChangesAddNote": "添加批注",
+  "threadPanelChangesClearSelection": "清除行选择",
+  "threadPanelChangesNotePlaceholder": "输入审阅批注…",
+  "threadPanelChangesCancel": "取消",
+  "threadPanelChangesAddToQueue": "加入批注",
+  "threadPanelChangesSendNow": "立即发送",
+  "threadPanelChangesDeleteNote": "删除批注",
+  "threadPanelChangesSendNotesCount": "发回对话（{count}）",
+  "@threadPanelChangesSendNotesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesIndexLabel": "变更文件列表",
   "threadPanelArtifactsTitle": "产物",
   "threadPanelArtifactsSearch": "筛选产物…",
   "threadPanelArtifactsFilterAll": "全部",

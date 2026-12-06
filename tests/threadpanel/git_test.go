@@ -2,10 +2,12 @@ package threadpanel_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -165,10 +167,13 @@ func TestGitPanelNarrowAndWideAppearances(t *testing.T) {
 		tt := newGitPanelTester(theme.AppearanceLight, "zh-Hans", 720, 640, func(c *ui.Context) {
 			threadpanel.GitPanel(c, &state, data, threadpanel.GitOptions{Width: 720, ReduceMotion: true})
 		})
-		for _, want := range []string{"分支", "比较基准", "同步状态", "提交记录", "选择一条提交查看详情与改动文件"} {
+		for _, want := range []string{"分支", "比较基准", "领先 2、落后 1（相对 main）", "提交记录", "选择一条提交查看详情与改动文件"} {
 			if _, ok := tt.Access(want); !ok {
 				t.Fatalf("missing zh-Hans label %q", want)
 			}
+		}
+		if syncNode, ok := tt.Access("领先 2、落后 1（相对 main）"); !ok || syncNode.Description != "同步状态" {
+			t.Fatalf("sync summary description = %q, want %q", syncNode.Description, "同步状态")
 		}
 	})
 }
@@ -382,7 +387,10 @@ func TestGitPanelCommitSelectionNarrowDrillDownAndWideFileClick(t *testing.T) {
 		if _, ok := tt.Access("Dev A"); !ok {
 			t.Fatal("missing commit author in detail view")
 		}
-		if err := tt.Click("ui/threadpanel/git.go"); err != nil {
+		if !tt.HasText("ui/threadpanel") {
+			t.Fatal("missing relative directory context in narrow commit detail")
+		}
+		if err := tt.Click("git.go"); err != nil {
 			t.Fatalf("click commit file in narrow detail: %v", err)
 		}
 		wantFile := data.Commits[0].SHA + ":ui/threadpanel/git.go"
@@ -443,7 +451,7 @@ func TestGitPanelCommitSelectionNarrowDrillDownAndWideFileClick(t *testing.T) {
 		if _, ok := tt.Access("Dev A"); !ok {
 			t.Fatal("wide detail pane missing author")
 		}
-		if err := tt.Click("ui/threadpanel/git_types.go"); err != nil {
+		if err := tt.Click("git_types.go"); err != nil {
 			t.Fatalf("click commit file in wide detail: %v", err)
 		}
 		want := data.Commits[0].SHA + ":ui/threadpanel/git_types.go"
@@ -460,7 +468,10 @@ func TestGitPanelCommitSelectionNarrowDrillDownAndWideFileClick(t *testing.T) {
 		}
 
 		// Hover-reveal copy path button in commit detail file row.
-		fileRow, ok := tt.AccessByRole(ui.RoleButton, "tests/threadpanel/git_test.go")
+		if !tt.HasText("tests/threadpanel") {
+			t.Fatal("missing directory context for second commit file row")
+		}
+		fileRow, ok := tt.AccessByRole(ui.RoleButton, "git_test.go")
 		if !ok {
 			t.Fatal("missing second commit file row")
 		}
@@ -596,4 +607,291 @@ func TestGitPanelEmptyAndWarningStates(t *testing.T) {
 			threadpanel.GitPanel(c, nil, threadpanel.GitData{}, threadpanel.GitOptions{Width: 340})
 		}, 340, 480)
 	})
+}
+
+func TestGitPanelStageAwareAIGenerateAndSecondaryAction(t *testing.T) {
+	var state threadpanel.GitState
+	data := sampleGitData()
+	genCalls := 0
+	var secondaryCalls []string
+
+	tt := newGitPanelTester(theme.AppearanceLight, "en", 380, 620, func(c *ui.Context) {
+		threadpanel.GitPanel(c, &state, data, threadpanel.GitOptions{
+			Width:        380,
+			ReduceMotion: true,
+			OnGenerateCommitMessage: func() {
+				genCalls++
+				state.CommitMessage = "Refine Git panel action zone"
+			},
+			OnSecondaryAction: func(actionID string) {
+				secondaryCalls = append(secondaryCalls, actionID)
+			},
+		})
+	})
+
+	if err := tt.Click("AI Generate"); err != nil {
+		t.Fatalf("click AI Generate: %v", err)
+	}
+	if genCalls != 1 || state.CommitMessage != "Refine Git panel action zone" {
+		t.Fatalf("after AI Generate: calls=%d msg=%q", genCalls, state.CommitMessage)
+	}
+
+	// Busy state suppresses additional AI generate calls.
+	data.GeneratingCommitMessage = true
+	tt.Frame()
+	_ = tt.Click("AI Generate")
+	if genCalls != 1 {
+		t.Fatalf("busy AI Generate fired again: calls=%d", genCalls)
+	}
+
+	// Clean & ahead stage hides commit box + AI Generate and renders SecondaryAction beside PrimaryAction.
+	data.GeneratingCommitMessage = false
+	data.ShowCommitBox = false
+	data.ChangedCount = 0
+	data.PrimaryAction = threadpanel.GitPrimaryAction{ID: "push", Label: "Push branch"}
+	data.SecondaryAction = &threadpanel.GitPrimaryAction{ID: "create-pr", Label: "Create PR"}
+	tt.Frame()
+
+	if _, ok := tt.Access("AI Generate"); ok {
+		t.Fatal("AI Generate must hide when ShowCommitBox is false")
+	}
+	if err := tt.Click("Create PR"); err != nil {
+		t.Fatalf("click secondary action Create PR: %v", err)
+	}
+	if len(secondaryCalls) != 1 || secondaryCalls[0] != "create-pr" {
+		t.Fatalf("secondaryCalls = %v, want [create-pr]", secondaryCalls)
+	}
+
+	// Disabled secondary action does not fire.
+	data.SecondaryAction.Disabled = true
+	tt.Frame()
+	_ = tt.Click("Create PR")
+	if len(secondaryCalls) != 1 {
+		t.Fatalf("disabled secondary action fired: %v", secondaryCalls)
+	}
+}
+
+func TestGitPanelPickFilesDisclosureAndPartialStaging(t *testing.T) {
+	t.Run("collapsed-by-default-and-toggles", func(t *testing.T) {
+		var state threadpanel.GitState
+		data := sampleGitData()
+		data.CommitFiles = []threadpanel.GitFileSelection{
+			{Path: "internal/review/view.go", Staged: true, Added: 14, Deleted: 4},
+			{Path: "internal/review/scope.go", Staged: false, Added: 11, Deleted: 0},
+		}
+		var toggled []string
+		tt := newGitPanelTester(theme.AppearanceDark, "en", 380, 680, func(c *ui.Context) {
+			threadpanel.GitPanel(c, &state, data, threadpanel.GitOptions{
+				Width:        380,
+				ReduceMotion: true,
+				OnToggleCommitFile: func(path string, included bool) {
+					toggled = append(toggled, fmt.Sprintf("%s=%v", path, included))
+					for i := range data.CommitFiles {
+						if data.CommitFiles[i].Path == path {
+							data.CommitFiles[i].Staged = included
+						}
+					}
+				},
+			})
+		})
+
+		if tt.HasText("scope.go") {
+			t.Fatal("Pick files to commit should be collapsed by default")
+		}
+		if err := tt.Click("Pick files to commit (1/2)"); err != nil {
+			t.Fatalf("expand file picker: %v", err)
+		}
+		tt.Advance(time.Second)
+		tt.Frame()
+		if !state.PickFilesOpen {
+			t.Fatal("PickFilesOpen should be true after clicking header")
+		}
+		if !tt.HasText("view.go") || !tt.HasText("scope.go") {
+			t.Fatal("expanded picker missing commit file basenames")
+		}
+		cb, ok := tt.AccessByRole(ui.RoleCheckBox, "internal/review/scope.go")
+		if !ok {
+			t.Fatal("missing checkbox for internal/review/scope.go")
+		}
+		tt.ClickAt(cb.Bounds.X+cb.Bounds.W/2, cb.Bounds.Y+cb.Bounds.H/2)
+		if len(toggled) != 1 || toggled[0] != "internal/review/scope.go=true" {
+			t.Fatalf("toggled = %v, want [internal/review/scope.go=true]", toggled)
+		}
+		if !tt.HasText("Pick files to commit (2/2)") {
+			t.Fatal("picker count did not update to (2/2)")
+		}
+		// Keyboard Space on the focused checkbox also triggers OnToggleCommitFile.
+		tt.Key(0, ui.KeySpace)
+		if len(toggled) != 2 || toggled[1] != "internal/review/scope.go=false" {
+			t.Fatalf("after Space toggle: toggled = %v, want [..., internal/review/scope.go=false]", toggled)
+		}
+	})
+
+	t.Run("external-partial-staging-auto-expands-with-note", func(t *testing.T) {
+		var state threadpanel.GitState
+		data := sampleGitData()
+		data.ExternalPartialStaging = true
+		data.CommitFiles = []threadpanel.GitFileSelection{
+			{Path: "internal/review/view.go", Staged: true, Added: 14, Deleted: 4},
+			{Path: "internal/review/scope.go", Staged: false, Added: 11, Deleted: 0},
+		}
+		tt := newGitPanelTester(theme.AppearanceLight, "en", 380, 680, func(c *ui.Context) {
+			threadpanel.GitPanel(c, &state, data, threadpanel.GitOptions{Width: 380, ReduceMotion: true})
+		})
+		if !tt.HasText("Partial staging detected from terminal") {
+			t.Fatal("missing external partial staging note")
+		}
+		if !tt.HasText("view.go") || !tt.HasText("scope.go") {
+			t.Fatal("ExternalPartialStaging should expand commit file picker automatically")
+		}
+	})
+}
+
+func TestGitPanelActionMenuCommandReasonAndHoldConfirm(t *testing.T) {
+	var state threadpanel.GitState
+	data := sampleGitData()
+	data.MenuActions = []threadpanel.GitMenuAction{
+		{ID: "fetch", Label: "Fetch remote", Command: "git fetch", Icon: icons.RefreshCw(), Section: 0},
+		{ID: "push", Label: "Push branch", Command: "git push", Disabled: true, Reason: "No local commits", Section: 1},
+		{ID: "discard", Label: "Discard all changes", Command: "git checkout -- .", Icon: icons.Trash2(), Danger: true, Section: 2, HoldDuration: 600 * time.Millisecond},
+	}
+	var calls []string
+	tt := newGitPanelTester(theme.AppearanceDark, "en", 420, 640, func(c *ui.Context) {
+		threadpanel.GitPanel(c, &state, data, threadpanel.GitOptions{
+			Width:        420,
+			ReduceMotion: true,
+			OnMenuAction: func(id string) { calls = append(calls, id) },
+		})
+	})
+
+	if err := tt.Click("More Git actions"); err != nil {
+		t.Fatalf("open ActionMenu: %v", err)
+	}
+	for _, want := range []string{"git fetch", "git checkout -- .", "No local commits"} {
+		if !tt.HasText(want) {
+			t.Fatalf("ActionMenu missing %q", want)
+		}
+	}
+
+	discardItem, ok := tt.AccessByRole(ui.RoleMenuItem, "Discard all changes")
+	if !ok {
+		t.Fatal("missing Discard all changes menu item")
+	}
+	dx, dy := discardItem.Bounds.X+discardItem.Bounds.W/2, discardItem.Bounds.Y+discardItem.Bounds.H/2
+
+	// Short press (200ms < 600ms) must NOT trigger destructive discard.
+	tt.Move(dx, dy)
+	tt.Press(dx, dy)
+	tt.Advance(200 * time.Millisecond)
+	tt.Release(dx, dy)
+	tt.Frame()
+	if len(calls) != 0 {
+		t.Fatalf("short press fired hold action prematurely: %v", calls)
+	}
+
+	// Continuous hold >= 600ms fires discard once.
+	if item, stillOpen := tt.AccessByRole(ui.RoleMenuItem, "Discard all changes"); stillOpen {
+		dx, dy = item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2
+	} else {
+		if err := tt.Click("More Git actions"); err != nil {
+			t.Fatalf("reopen ActionMenu: %v", err)
+		}
+		item, ok = tt.AccessByRole(ui.RoleMenuItem, "Discard all changes")
+		if !ok {
+			t.Fatal("missing Discard all changes after reopen")
+		}
+		dx, dy = item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2
+	}
+	tt.Move(dx, dy)
+	tt.Press(dx, dy)
+	for range 8 {
+		tt.Advance(100 * time.Millisecond)
+	}
+	tt.Release(dx, dy)
+	tt.Frame()
+	if len(calls) != 1 || calls[0] != "discard" {
+		t.Fatalf("after 600ms hold: calls = %v, want [discard]", calls)
+	}
+}
+
+func TestGitPanelCommitDetailOpenDiffAndInlineQuickPreview(t *testing.T) {
+	var state threadpanel.GitState
+	data := sampleGitData()
+	data.Commits[0].Files[0].Language = "go"
+	data.Commits[0].Files[0].OldText = "package threadpanel\n\nfunc oldSummary() string { return \"old\" }\n"
+	data.Commits[0].Files[0].NewText = "package threadpanel\n\nfunc newSummary() string { return \"updated\" }\n"
+	state.SelectedSHA = data.Commits[0].SHA
+
+	var openDiffSHAs []string
+	tt := newGitPanelTester(theme.AppearanceBlack, "en", 760, 680, func(c *ui.Context) {
+		threadpanel.GitPanel(c, &state, data, threadpanel.GitOptions{
+			Width:            760,
+			ReduceMotion:     true,
+			OnOpenCommitDiff: func(sha string) { openDiffSHAs = append(openDiffSHAs, sha) },
+			OnOpenCommitFile: func(string, string) {},
+		})
+	})
+
+	if err := tt.Click("Open full diff in Changes"); err != nil {
+		t.Fatalf("click Open full diff in Changes: %v", err)
+	}
+	if len(openDiffSHAs) != 1 || openDiffSHAs[0] != data.Commits[0].SHA {
+		t.Fatalf("openDiffSHAs = %v, want [%s]", openDiffSHAs, data.Commits[0].SHA)
+	}
+
+	// Verify basename title, muted dir context, and painted FileTypePalette leading glyph.
+	fileBtn, ok := tt.AccessByRole(ui.RoleButton, "git.go")
+	if !ok {
+		t.Fatal("missing basename file row button git.go")
+	}
+	if !tt.HasText("ui/threadpanel") {
+		t.Fatal("missing relative directory context ui/threadpanel")
+	}
+	img := tt.Image()
+	paintedLeading := false
+	scanLeft := max(0, int(fileBtn.Bounds.X)-24)
+	scanRight := max(scanLeft+1, int(fileBtn.Bounds.X)-2)
+	scanTop := max(0, int(fileBtn.Bounds.Y))
+	scanBot := min(img.Bounds().Max.Y, int(fileBtn.Bounds.Y+fileBtn.Bounds.H))
+	for y := scanTop; y < scanBot && !paintedLeading; y++ {
+		for x := scanLeft; x < scanRight; x++ {
+			px := img.RGBAAt(x, y)
+			if px.R > 25 || px.G > 25 || px.B > 25 {
+				paintedLeading = true
+				break
+			}
+		}
+	}
+	if !paintedLeading {
+		t.Fatal("expected painted FileTypePalette leading icon to the left of git.go in OLED mode")
+	}
+
+	// Hover file row to reveal inline quick-preview toggle, open it, then close it.
+	hasAccessSubstr := func(substr string) bool {
+		for _, n := range tt.AccessAll() {
+			if strings.Contains(n.Name, substr) || strings.Contains(n.Value, substr) {
+				return true
+			}
+		}
+		return false
+	}
+	tt.Move(fileBtn.Bounds.X+fileBtn.Bounds.W/2, fileBtn.Bounds.Y+fileBtn.Bounds.H/2)
+	if err := tt.Click("Quick preview diff: ui/threadpanel/git.go"); err != nil {
+		t.Fatalf("open inline diff preview: %v", err)
+	}
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Hide diff preview: ui/threadpanel/git.go"); !ok {
+		t.Fatal("inline diff quick preview did not toggle to open state")
+	}
+	if !hasAccessSubstr("newSummary") {
+		t.Fatal("inline quick preview did not render updated diff line")
+	}
+	if err := tt.Click("Hide diff preview: ui/threadpanel/git.go"); err != nil {
+		t.Fatalf("close inline diff preview: %v", err)
+	}
+	tt.Frame()
+	if hasAccessSubstr("newSummary") {
+		t.Fatal("inline quick preview remained mounted after closing")
+	}
 }

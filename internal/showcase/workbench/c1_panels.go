@@ -1,11 +1,16 @@
 package workbench
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -20,18 +25,28 @@ const (
 )
 
 type c1PanelsState struct {
-	initialized       bool
-	now               time.Time
-	baseBranch        string
-	selectedCommitSHA string
-	gitBehind         int
-	gitSyncNote       string
-	changesScope      threadpanel.ChangeScope
-	changeFiles       []threadpanel.ChangeFile
-	overview          threadpanel.OverviewState
-	git               threadpanel.GitState
-	changes           threadpanel.ChangesState
-	artifacts         threadpanel.ArtifactsState
+	initialized         bool
+	now                 time.Time
+	baseBranch          string
+	selectedCommitSHA   string
+	gitCommits          []threadpanel.GitCommit
+	gitCommitLocale     string
+	gitCommitSeq        int
+	gitAhead            int
+	gitBehind           int
+	gitSyncNote         string
+	changesScope        threadpanel.ChangeScope
+	changeFiles         []threadpanel.ChangeFile
+	changeNotes         []threadpanel.ChangeReviewNote
+	changeNoteSeq       int
+	changesFeedback     string
+	pendingDiscardPath  string
+	discardDialogOpen   bool
+	discardDialogScroll ui.ScrollState
+	overview            threadpanel.OverviewState
+	git                 threadpanel.GitState
+	changes             threadpanel.ChangesState
+	artifacts           threadpanel.ArtifactsState
 }
 
 func (p *c1PanelsState) init() {
@@ -41,6 +56,7 @@ func (p *c1PanelsState) init() {
 	p.initialized = true
 	p.now = time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
 	p.baseBranch = "main"
+	p.gitAhead = 7
 	p.gitBehind = 2
 	p.changesScope = threadpanel.ChangeScopeUncommitted
 	p.changeFiles = []threadpanel.ChangeFile{
@@ -79,7 +95,70 @@ func (p *c1PanelsState) setFileStaged(path string, staged bool) {
 	}
 }
 
-func (p *c1PanelsState) commits(locale string) []threadpanel.GitCommit {
+func (p *c1PanelsState) discardFile(path string) {
+	kept := p.changeFiles[:0]
+	for _, f := range p.changeFiles {
+		if f.Path != path {
+			kept = append(kept, f)
+		}
+	}
+	p.changeFiles = kept
+	if p.changes.SelectedPath == path {
+		p.changes.SelectedPath = ""
+	}
+}
+
+func (p *c1PanelsState) commitChanges(locale, message string) {
+	subject := strings.TrimSpace(message)
+	if subject == "" || len(p.changeFiles) == 0 {
+		return
+	}
+	p.ensureCommits(locale)
+	hasStaged := false
+	for _, f := range p.changeFiles {
+		if f.Staged {
+			hasStaged = true
+			break
+		}
+	}
+	var committed []threadpanel.GitCommitFile
+	var remaining []threadpanel.ChangeFile
+	for _, f := range p.changeFiles {
+		if !hasStaged || f.Staged {
+			committed = append(committed, threadpanel.GitCommitFile{
+				Path:     f.Path,
+				Added:    f.Added,
+				Deleted:  f.Deleted,
+				OldText:  f.OldText,
+				NewText:  f.NewText,
+				Language: f.Language,
+			})
+		} else {
+			remaining = append(remaining, f)
+		}
+	}
+	p.gitCommitSeq++
+	sha := fmt.Sprintf("e9%038x", p.gitCommitSeq)
+	entry := threadpanel.GitCommit{
+		SHA:       sha,
+		ShortSHA:  sha[:7],
+		Subject:   subject,
+		Author:    "Dev-01",
+		Timestamp: p.now,
+		Files:     committed,
+	}
+	p.gitCommits = append([]threadpanel.GitCommit{entry}, p.gitCommits...)
+	p.changeFiles = remaining
+	p.gitAhead++
+	p.git.CommitMessage = ""
+	p.git.SelectedSHA = sha
+	p.selectedCommitSHA = sha
+	if len(p.changeFiles) == 0 {
+		p.changes.SelectedPath = ""
+	}
+}
+
+func (p *c1PanelsState) seedCommits(locale string) []threadpanel.GitCommit {
 	return []threadpanel.GitCommit{
 		{
 			SHA:       "b74e91a463197e9cc8f422b32ac083beb62cc841",
@@ -87,7 +166,14 @@ func (p *c1PanelsState) commits(locale string) []threadpanel.GitCommit {
 			Author:    "Dev-01",
 			Timestamp: p.now.Add(-3 * time.Minute),
 			Files: []threadpanel.GitCommitFile{
-				{Path: "internal/review/view.go", Added: 88, Deleted: 20},
+				{
+					Path:     "internal/review/view.go",
+					Added:    88,
+					Deleted:  20,
+					Language: "go",
+					OldText:  "package review\n\nfunc PreserveLayout(open bool) bool {\n\treturn open\n}\n",
+					NewText:  "package review\n\n// PreserveLayout keeps review state intact across width switches.\nfunc PreserveLayout(open bool, width float32) bool {\n\treturn open && width > 0\n}\n",
+				},
 				{Path: "internal/review/state/store.go", Added: 46, Deleted: 8},
 				{Path: "docs/review.md", Added: 58, Deleted: 12},
 			},
@@ -135,6 +221,32 @@ func (p *c1PanelsState) commits(locale string) []threadpanel.GitCommit {
 			Files:     []threadpanel.GitCommitFile{{Path: "internal/review/legacy.go", Added: 0, Deleted: 18}},
 		},
 	}
+}
+
+func (p *c1PanelsState) ensureCommits(locale string) []threadpanel.GitCommit {
+	if len(p.gitCommits) == 0 {
+		p.gitCommits = p.seedCommits(locale)
+		p.gitCommitLocale = locale
+		return p.gitCommits
+	}
+	if p.gitCommitLocale != locale {
+		seeded := p.seedCommits(locale)
+		bySHA := make(map[string]string, len(seeded))
+		for _, cm := range seeded {
+			bySHA[cm.SHA] = cm.Subject
+		}
+		for i := range p.gitCommits {
+			if subj, ok := bySHA[p.gitCommits[i].SHA]; ok {
+				p.gitCommits[i].Subject = subj
+			}
+		}
+		p.gitCommitLocale = locale
+	}
+	return p.gitCommits
+}
+
+func (p *c1PanelsState) commits(locale string) []threadpanel.GitCommit {
+	return p.ensureCommits(locale)
 }
 
 func (p *c1PanelsState) artifactsData(locale string) threadpanel.ArtifactsData {
@@ -278,25 +390,59 @@ func (p *c1PanelsState) overviewData(locale string) threadpanel.OverviewData {
 }
 
 func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
-	commits := p.commits(locale)
+	commits := p.ensureCommits(locale)
 	var added, deleted uint64
+	commitFiles := make([]threadpanel.GitFileSelection, 0, len(p.changeFiles))
 	for _, f := range p.changeFiles {
 		added += f.Added
 		deleted += f.Deleted
+		commitFiles = append(commitFiles, threadpanel.GitFileSelection{
+			Path:    f.Path,
+			Staged:  f.Staged,
+			Added:   f.Added,
+			Deleted: f.Deleted,
+		})
 	}
-	msgEmpty := strings.TrimSpace(p.git.CommitMessage) == ""
-	primary := threadpanel.GitPrimaryAction{
-		ID:       "commit",
-		Label:    wbText(locale, "提交", "Commit"),
-		Disabled: msgEmpty,
+
+	var showCommitBox bool
+	var primary threadpanel.GitPrimaryAction
+	switch {
+	case len(p.changeFiles) > 0:
+		showCommitBox = true
+		msgEmpty := strings.TrimSpace(p.git.CommitMessage) == ""
+		primary = threadpanel.GitPrimaryAction{
+			ID:       "commit",
+			Label:    wbText(locale, "保存并提交", "Commit changes"),
+			Disabled: msgEmpty,
+		}
+		if msgEmpty {
+			primary.DisabledReason = wbText(locale, "请先输入提交说明", "Enter a commit message first")
+		}
+	case p.gitAhead > 0:
+		primary = threadpanel.GitPrimaryAction{
+			ID:    "push",
+			Label: wbText(locale, fmt.Sprintf("推送到远端 (%d)", p.gitAhead), fmt.Sprintf("Push to remote (%d)", p.gitAhead)),
+		}
+	case p.gitBehind > 0:
+		primary = threadpanel.GitPrimaryAction{
+			ID:    "pull",
+			Label: wbText(locale, fmt.Sprintf("拉取并同步 (%d)", p.gitBehind), fmt.Sprintf("Pull updates (%d)", p.gitBehind)),
+		}
 	}
-	if msgEmpty {
-		primary.DisabledReason = wbText(locale, "请先输入提交说明", "Enter a commit message first")
-	}
+
 	syncState := threadpanel.GitSyncAheadBehind
-	if len(commits) == 0 && p.gitBehind == 0 {
+	if p.gitAhead == 0 && p.gitBehind == 0 {
 		syncState = threadpanel.GitSyncEven
 	}
+	noChangesReason := ""
+	if len(p.changeFiles) == 0 {
+		noChangesReason = wbText(locale, "当前没有未提交改动", "No uncommitted changes")
+	}
+	noAheadReason := ""
+	if p.gitAhead == 0 {
+		noAheadReason = wbText(locale, "没有待推送的提交", "No commits to push")
+	}
+
 	return threadpanel.GitData{
 		Branch:     "feature/review-markers",
 		BaseBranch: p.baseBranch,
@@ -306,19 +452,20 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 		},
 		SyncState:     syncState,
 		SyncWarning:   p.gitSyncNote,
-		Ahead:         len(commits),
+		Ahead:         p.gitAhead,
 		Behind:        p.gitBehind,
 		ChangedCount:  len(p.changeFiles),
 		AddedLines:    added,
 		DeletedLines:  deleted,
-		ShowCommitBox: true,
+		ShowCommitBox: showCommitBox,
+		CommitFiles:   commitFiles,
 		PrimaryAction: primary,
 		MenuActions: []threadpanel.GitMenuAction{
-			{ID: "push", Label: wbText(locale, "推送分支", "Push branch")},
-			{ID: "fetch", Label: wbText(locale, "获取远端", "Fetch")},
-			{ID: "pull", Label: wbText(locale, "拉取更新", "Pull")},
-			{ID: "stash", Label: wbText(locale, "贮藏变更", "Stash changes"), Disabled: len(p.changeFiles) == 0},
-			{ID: "discard", Label: wbText(locale, "还原全部变更", "Discard all"), Danger: true, Disabled: len(p.changeFiles) == 0},
+			{ID: "push", Label: wbText(locale, "推送分支", "Push branch"), Command: "git push", Icon: icons.Upload(), Disabled: p.gitAhead == 0, Reason: noAheadReason},
+			{ID: "fetch", Label: wbText(locale, "获取远端", "Fetch"), Command: "git fetch", Icon: icons.RefreshCw()},
+			{ID: "pull", Label: wbText(locale, "拉取更新", "Pull"), Command: "git pull", Icon: icons.Download()},
+			{ID: "stash", Label: wbText(locale, "贮藏变更", "Stash changes"), Command: "git stash", Icon: icons.Archive(), Section: 1, Disabled: len(p.changeFiles) == 0, Reason: noChangesReason},
+			{ID: "discard", Label: wbText(locale, "放弃全部未提交改动", "Discard all changes"), Command: "git checkout -- .", Icon: icons.Trash2(), Section: 2, Danger: true, HoldDuration: 600 * time.Millisecond, Disabled: len(p.changeFiles) == 0, Reason: noChangesReason},
 		},
 		Commits: commits,
 		Now:     p.now,
@@ -346,7 +493,10 @@ func (p *c1PanelsState) commitChangeFiles(locale, sha string) []threadpanel.Chan
 	}
 	out := make([]threadpanel.ChangeFile, 0, len(target.Files))
 	for _, f := range target.Files {
-		oldText, newText := commitFilePreviewText(rev, f.Path)
+		oldText, newText := f.OldText, f.NewText
+		if oldText == "" && newText == "" {
+			oldText, newText = commitFilePreviewText(rev, f.Path)
+		}
 		out = append(out, threadpanel.ChangeFile{
 			Path:     f.Path,
 			Revision: "commit-" + rev,
@@ -356,6 +506,7 @@ func (p *c1PanelsState) commitChangeFiles(locale, sha string) []threadpanel.Chan
 			Deleted:  f.Deleted,
 			OldText:  oldText,
 			NewText:  newText,
+			Language: f.Language,
 		})
 	}
 	return out
@@ -390,22 +541,10 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 	return threadpanel.ChangesData{
 		Scope:        p.changesScope,
 		BaseLabel:    p.baseBranch,
+		HeadLabel:    wbText(locale, "Worktree", "worktree"),
 		Files:        p.changeFiles,
 		AllowStaging: p.changesScope == threadpanel.ChangeScopeUncommitted,
-		Notes: []threadpanel.ChangeReviewNote{
-			{
-				ID:   "n1",
-				Path: "internal/review/view.go",
-				Line: 4,
-				Body: wbText(locale, "核对 Worktree 内容变化后，版本键会自动重置已审阅标记。", "Verify revision key resets viewed markers when worktree content changes."),
-			},
-			{
-				ID:   "n2",
-				Path: "internal/review/tests/keyboard_test.go",
-				Line: 7,
-				Body: wbText(locale, "勾选已审阅后保持文件树键盘焦点不丢失。", "Keep keyboard focus inside the file tree after toggling Viewed."),
-			},
-		},
+		Notes:        p.changeNotes,
 	}
 }
 
@@ -430,8 +569,25 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 				s.c1.baseBranch = ref
 				s.c1.overview.Base = ref
 			},
-			OnPrimaryAction: func(_, _ string) {
-				s.c1.git.CommitMessage = ""
+			OnPrimaryAction: func(actionID, message string) {
+				switch actionID {
+				case "commit":
+					s.c1.commitChanges(locale, message)
+				case "push":
+					s.c1.gitAhead = 0
+					s.c1.gitSyncNote = ""
+				case "pull":
+					s.c1.gitBehind = 0
+					s.c1.gitSyncNote = ""
+				}
+			},
+			OnGenerateCommitMessage: func() {
+				s.c1.git.CommitMessage = wbText(locale,
+					"完善按版本绑定的审阅标记与面板状态",
+					"Refine revision-bound review markers and panel state")
+			},
+			OnToggleCommitFile: func(path string, included bool) {
+				s.c1.setFileStaged(path, included)
 			},
 			OnMenuAction: func(actionID string) {
 				switch actionID {
@@ -439,7 +595,8 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 					s.c1.gitBehind = 0
 					s.c1.gitSyncNote = ""
 				case "push":
-					s.c1.gitSyncNote = wbText(locale, "已同步远端分支", "Synced with remote branch")
+					s.c1.gitAhead = 0
+					s.c1.gitSyncNote = ""
 				case "stash", "discard":
 					s.c1.changeFiles = nil
 					s.c1.changes.SelectedPath = ""
@@ -456,24 +613,122 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 				s.c1.selectedCommitSHA = sha
 				s.c1.changesScope = threadpanel.ChangeScopeCommit
 				s.c1.changes.SelectedPath = path
-				s.c1.changes.DetailOpen = true
+				s.c1.changes.SetExpanded(path, true)
+				s.c1Panel = c1PanelChanges
+			},
+			OnOpenCommitDiff: func(sha string) {
+				s.c1.selectedCommitSHA = sha
+				s.c1.changesScope = threadpanel.ChangeScopeCommit
 				s.c1Panel = c1PanelChanges
 			},
 		})
 	case c1PanelChanges:
-		c.Key("wb-c1-changes-panel")
-		threadpanel.ChangesPanel(c, &s.c1.changes, s.c1.changesData(locale), threadpanel.ChangesOptions{
-			Width:        effectiveW,
-			ReduceMotion: reduced,
-			OnScopeChange: func(scope threadpanel.ChangeScope) {
-				s.c1.changesScope = scope
-			},
-			OnStageFile: func(path string) {
-				s.c1.setFileStaged(path, true)
-			},
-			OnUnstageFile: func(path string) {
-				s.c1.setFileStaged(path, false)
-			},
+		tok := theme.TokensOf(c)
+		ui.Column(c.Key("wb-c1-changes-wrap")).Fill().MinWidth(0).MinHeight(0).Children(func() {
+			c.Key("wb-c1-changes-panel")
+			threadpanel.ChangesPanel(c, &s.c1.changes, s.c1.changesData(locale), threadpanel.ChangesOptions{
+				Width:        effectiveW,
+				ReduceMotion: reduced,
+				OnScopeChange: func(scope threadpanel.ChangeScope) {
+					s.c1.changesScope = scope
+				},
+				OnStageFile: func(path string) {
+					s.c1.setFileStaged(path, true)
+				},
+				OnUnstageFile: func(path string) {
+					s.c1.setFileStaged(path, false)
+				},
+				OnRevertFile: func(path string) {
+					s.c1.pendingDiscardPath = path
+					s.c1.discardDialogOpen = true
+				},
+				OnAttachToChat: func(ref threadpanel.ChangeSelectionRef) {
+					if ref.StartLine > 0 {
+						s.c1.changesFeedback = wbText(locale,
+							fmt.Sprintf("已引用 %s:L%d–L%d", ref.Path, ref.StartLine, ref.EndLine),
+							fmt.Sprintf("Attached %s:L%d–L%d", ref.Path, ref.StartLine, ref.EndLine))
+					} else {
+						s.c1.changesFeedback = wbText(locale,
+							fmt.Sprintf("已引用 %s", ref.Path),
+							fmt.Sprintf("Attached %s", ref.Path))
+					}
+				},
+				OnAddNote: func(note threadpanel.ChangeReviewNote) {
+					s.c1.changeNoteSeq++
+					if note.ID == "" {
+						note.ID = fmt.Sprintf("wb-note-%d", s.c1.changeNoteSeq)
+					}
+					s.c1.changeNotes = append(s.c1.changeNotes, note)
+				},
+				OnSendNoteNow: func(note threadpanel.ChangeReviewNote) {
+					s.c1.changesFeedback = wbText(locale,
+						fmt.Sprintf("已发送批注 %s:%d", note.Path, note.Line),
+						fmt.Sprintf("Sent note %s:%d", note.Path, note.Line))
+				},
+				OnDeleteNote: func(id string) {
+					kept := s.c1.changeNotes[:0]
+					for _, n := range s.c1.changeNotes {
+						if n.ID != id {
+							kept = append(kept, n)
+						}
+					}
+					s.c1.changeNotes = kept
+				},
+				OnSendNotes: func(notes []threadpanel.ChangeReviewNote) {
+					s.c1.changesFeedback = wbText(locale,
+						fmt.Sprintf("已发回 %d 条批注", len(notes)),
+						fmt.Sprintf("Sent %d review notes", len(notes)))
+					s.c1.changeNotes = nil
+				},
+			}).Grow(1).MinHeight(0)
+			if s.c1.changesFeedback != "" {
+				ui.Row(c.Key("wb-c1-changes-feedback")).FillWidth().Height(26).Shrink(0).MinWidth(0).
+					Padding(0, theme.SpaceTight).Gap(theme.SpaceMicro).AlignItems(ui.Center).
+					Background(tok.Surface.Subtle).
+					BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(wbSeamColor(tok)).Children(func() {
+					ui.Text(c, s.c1.changesFeedback).FontSize(tok.Typography.Caption).
+						TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Role(ui.RoleStatus)
+					button.IconButton(c.Key("dismiss"), wbText(locale, "关闭提示", "Dismiss"), icons.X(), button.Style{
+						Variant:      button.Quiet,
+						Size:         button.Mini,
+						ReduceMotion: reduced,
+					}).OnClick(func() {
+						s.c1.changesFeedback = ""
+					})
+				})
+			}
+			surface.AlertDialog(c.Key("wb-c1-discard-dialog"), &s.c1.discardDialogOpen, surface.DialogOptions{
+				Title: wbText(locale, "放弃文件改动？", "Discard file changes?"),
+				Description: wbText(locale,
+					fmt.Sprintf("将还原 %s 中的未提交修改，此操作无法撤销。", s.c1.pendingDiscardPath),
+					fmt.Sprintf("Uncommitted changes in %s will be discarded. This cannot be undone.", s.c1.pendingDiscardPath)),
+				Icon: icons.Trash2(),
+			}, nil, func() {
+				button.Button(c.Key("cancel-discard"), wbText(locale, "取消", "Cancel"), button.Options{
+					Style: button.Style{
+						Variant:      button.Neutral,
+						Size:         button.Small,
+						ReduceMotion: reduced,
+					},
+				}).AutoFocus().OnClick(func() {
+					s.c1.discardDialogOpen = false
+					s.c1.pendingDiscardPath = ""
+				})
+				button.Button(c.Key("confirm-discard"), wbText(locale, "放弃改动", "Discard changes"), button.Options{
+					Style: button.Style{
+						Variant:      button.Danger,
+						Size:         button.Small,
+						ReduceMotion: reduced,
+					},
+				}).OnClick(func() {
+					target := s.c1.pendingDiscardPath
+					s.c1.discardDialogOpen = false
+					s.c1.pendingDiscardPath = ""
+					if target != "" {
+						s.c1.discardFile(target)
+					}
+				})
+			}, &s.c1.discardDialogScroll)
 		})
 	case c1PanelArtifacts:
 		// Resolve collaborator IDs into localized display labels for ArtifactsPanel provenance.

@@ -53,7 +53,9 @@ The comparison titles form a single caption; they do not pretend the draggable
 split is fixed at 50%.
 
 `Height` bounds the viewport (default 340). Native `FitContent` instead measures
-the full supplied text. Native rendering virtualizes visible rows; initial diff
+the full supplied text while clipping custom gutter overlay draws to the visible viewport bounds.
+Set `Options.Frameless` to suppress the outer card border and corner radius when embedding diffs inside a continuous multi-file stream or inline preview.
+Set `Options.ShowScopeContext` to include the nearest enclosing function or type heading in collapsed-context separators. Native rendering virtualizes visible rows; initial diff
 computation and full-text copy still scale with the supplied text. Statistics are
 cached by both buffer identities, buffer versions, and `Editable`; while
 `Comparing()` is true, a visible status bar shows a pending state and toolbar

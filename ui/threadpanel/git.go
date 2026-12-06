@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
@@ -22,17 +24,17 @@ import (
 )
 
 const (
-	gitMasterPaneWidth           float32 = 280
-	gitSelectMinimalLeadingInset float32 = -8
-	gitRelativeTimeInset         float32 = 5
-	gitEmptyStateMinHeight       float32 = 120
-	gitCommitPreviewThreshold            = 6
-	gitCommitPreviewLimit                = 5
-	gitMinLabelWidth             float32 = 64
-	gitCommitMinLines                    = 2
-	gitCommitMaxLines                    = 4
-	gitDiffStatsGap              float32 = 4
-	gitShortSHALength                    = 7
+	gitMasterPaneWidth        float32 = 280
+	gitRelativeTimeInset      float32 = 5
+	gitEmptyStateMinHeight    float32 = 120
+	gitCommitPreviewThreshold         = 6
+	gitCommitPreviewLimit             = 5
+	gitMinLabelWidth          float32 = 64
+	gitCommitMinLines                 = 2
+	gitCommitMaxLines                 = 4
+	gitDiffStatsGap           float32 = 4
+	gitShortSHALength                 = 7
+	gitPreviewDiffHeight      float32 = 220
 )
 
 // GitPanel renders a reusable desktop Git inspector panel composed from Mila UI
@@ -74,7 +76,7 @@ func GitPanel(c *ui.Context, state *GitState, data GitData, o GitOptions) ui.Ele
 			})
 			ui.Column(c.Key("git-detail")).Grow(1).MinWidth(0).FillHeight().MinHeight(0).Children(func() {
 				if hasSelected {
-					renderGitCommitDetailScroll(c, &state.DetailScroll, selected, data.Now, o, reduced, true)
+					renderGitCommitDetailScroll(c, state, selected, data.Now, o, reduced, true)
 				} else {
 					renderEmptyPanelState(
 						c,
@@ -90,7 +92,8 @@ func GitPanel(c *ui.Context, state *GitState, data GitData, o GitOptions) ui.Ele
 	return ui.Column(c).Fill().MinWidth(0).MinHeight(0).
 		Role(ui.RoleGroup).Label(label).Children(func() {
 		if state.DetailOpen && hasSelected {
-			state.menuOpen = false
+			state.actionMenu.Open = false
+			state.actionMenu.ContextOpen = false
 			renderDrillBackBar(
 				c,
 				panelText(c, "threadPanelGitCommitDetail", nil),
@@ -98,7 +101,7 @@ func GitPanel(c *ui.Context, state *GitState, data GitData, o GitOptions) ui.Ele
 				nil,
 				reduced,
 			)
-			renderGitCommitDetailScroll(c, &state.DetailScroll, selected, data.Now, o, reduced, false)
+			renderGitCommitDetailScroll(c, state, selected, data.Now, o, reduced, false)
 			return
 		}
 		renderGitMasterScroll(c, state, data, o, wide, reduced)
@@ -107,20 +110,22 @@ func GitPanel(c *ui.Context, state *GitState, data GitData, o GitOptions) ui.Ele
 
 func renderGitMasterScroll(c *ui.Context, state *GitState, data GitData, o GitOptions, wide, reduced bool) {
 	menuActions := filterGitMenuActions(data.MenuActions, data.PrimaryAction.ID)
-	showActions := data.ShowCommitBox || data.PrimaryAction.Label != "" || len(menuActions) > 0
+	hasSecondary := data.SecondaryAction != nil && data.SecondaryAction.Label != ""
+	showActions := data.ShowCommitBox || data.PrimaryAction.Label != "" || hasSecondary || len(menuActions) > 0
 	if !showActions || len(menuActions) == 0 {
-		state.menuOpen = false
+		state.actionMenu.Open = false
+		state.actionMenu.ContextOpen = false
 	}
 	showChanges := data.ChangedCount > 0 && o.OnOpenChanges != nil
 
 	ui.Scroll(c.Key("master-scroll")).TrackScroll(&state.Scroll).Fill().MinWidth(0).MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, theme.SpaceControl).Children(func() {
 			renderGitSummary(c, state, data, o, reduced)
-			if showActions {
-				renderGitActions(c, state, data, menuActions, o, reduced)
-			}
 			if showChanges {
 				renderGitChangesBridge(c, data, o)
+			}
+			if showActions {
+				renderGitActions(c, state, data, menuActions, o, reduced)
 			}
 			renderGitCommits(c, state, data, o, wide, reduced)
 		})
@@ -133,13 +138,6 @@ func renderGitSummary(c *ui.Context, state *GitState, data GitData, o GitOptions
 	monoFont := tok.Typography.MonoFont
 	labelSize := tok.Typography.Label
 	captionSize := tok.Typography.Caption
-	primaryInk := tok.Text.Primary
-	mutedInk := tok.Text.Muted
-	warnInk := tok.Status.Warning.Text
-	if data.SyncState == GitSyncConflict {
-		warnInk = tok.Status.Danger.Text
-	}
-
 	branchLabel := panelText(c, "threadPanelGitBranch", nil)
 	baseLabel := panelText(c, "threadPanelGitBase", nil)
 	syncLabel := panelText(c, "threadPanelGitSync", nil)
@@ -165,116 +163,114 @@ func renderGitSummary(c *ui.Context, state *GitState, data GitData, o GitOptions
 		}
 	}
 	showBase := len(choices) > 0
-	labels := []string{branchLabel, syncLabel}
-	if showBase {
-		labels = append(labels, baseLabel)
-	}
-	labelWidth := measureDescriptionLabelWidth(c, tok, labels)
-
-	items := make([]descriptions.DescriptionItem, 0, 3)
-	items = append(items, descriptions.DescriptionItem{
-		ID:         "branch",
-		Label:      branchLabel,
-		SingleLine: true,
-		Content: func() {
-			if data.Branch == "" {
-				ui.Text(c, "—").FontSize(labelSize).LineHeight(theme.LineHeightCompact).TextColor(mutedInk)
-				return
-			}
-			row := ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center)
-			if data.DetachedHeadDetail != "" {
-				row.Tooltip(data.DetachedHeadDetail)
-			}
-			row.Children(func() {
-				pathEl := descriptions.PathValue(c.Key("branch-value"), data.Branch, descriptions.PathValueOptions{Compact: true, Mono: true}).Grow(1).MinWidth(0)
-				if data.DetachedHeadDetail != "" {
-					pathEl.Tooltip(data.DetachedHeadDetail).Description(data.DetachedHeadDetail)
-				}
-				copyBtn := gitCopyButton(c.Key("copy-branch"), branchLabel, data.Branch, reduced)
-				if data.DetachedHeadDetail != "" {
-					copyBtn.Tooltip(data.DetachedHeadDetail)
-				}
-			})
-		},
-	})
-
-	if showBase {
-		state.baseSelected = data.BaseBranch
-		currentBase := data.BaseBranch
-		onSelectBase := o.OnSelectBase
-		items = append(items, descriptions.DescriptionItem{
-			ID:         "base",
-			Label:      baseLabel,
-			SingleLine: true,
-			Content: func() {
-				picker.Select(c.Key("base-select"), &state.baseSelected, choices, picker.SelectOptions{
-					Variant: picker.SelectMinimal,
-					Label:   baseLabel,
-					Query:   &state.BaseQuery,
-					OnChange: func() {
-						next := state.baseSelected
-						state.baseSelected = currentBase
-						if onSelectBase != nil && next != "" && next != currentBase {
-							onSelectBase(next)
-						}
-					},
-				}).Font(monoFont).MarginStart(gitSelectMinimalLeadingInset)
-			},
-		})
-	}
 
 	syncText := gitSyncSummary(c, data)
-	syncInk := primaryInk
-	if data.SyncWarning == "" && (data.SyncState == GitSyncWarning || data.SyncState == GitSyncConflict) {
-		syncInk = warnInk
+	syncInk := tok.Text.Secondary
+	switch data.SyncState {
+	case GitSyncConflict:
+		syncInk = tok.Status.Danger.Text
+	case GitSyncWarning:
+		syncInk = tok.Status.Warning.Text
 	}
-	syncWarning := data.SyncWarning
-	isConflict := data.SyncState == GitSyncConflict
-	items = append(items, descriptions.DescriptionItem{
-		ID:         "sync",
-		Label:      syncLabel,
-		SingleLine: syncWarning == "",
-		Content: func() {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
-				ui.Text(c, syncText).FontSize(labelSize).LineHeight(theme.LineHeightCompact).
-					FontFeatures("tnum").TextColor(syncInk).MinWidth(0).Selectable()
-				if syncWarning != "" {
-					warnIcon := icons.TriangleAlert()
-					if isConflict {
-						warnIcon = icons.CircleAlert()
+
+	ui.Column(c.Key("summary")).FillWidth().MinWidth(0).
+		Padding(theme.SpaceTight, theme.SpaceControl).
+		Gap(theme.SpaceHairline).
+		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam).
+		Children(func() {
+			// Line 1: branch icon, mono branch name + copy button, optional inline → base picker.
+			ui.Row(c.Key("branch-line")).FillWidth().MinWidth(0).
+				AlignItems(ui.Center).Gap(theme.SpaceMicro).Wrap().Children(func() {
+				ui.Row(c.Key("branch-group")).Grow(1).MinWidth(0).
+					AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+					ui.Icon(c, icons.GitBranch()).Size(theme.IconSmall, theme.IconSmall).
+						TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+					if data.Branch == "" {
+						ui.Text(c, "—").FontSize(labelSize).LineHeight(theme.LineHeightCompact).
+							TextColor(tok.Text.Muted)
+					} else {
+						tip := data.Branch
+						if data.DetachedHeadDetail != "" {
+							tip = data.DetachedHeadDetail
+						}
+						branchEl := ui.Text(c.Key("branch-value"), data.Branch).
+							Font(monoFont).FontSize(labelSize).FontWeight(500).
+							LineHeight(theme.LineHeightCompact).TextColor(tok.Text.Primary).
+							SingleLine().Ellipsis("…").Tooltip(tip).Selectable().
+							MinWidth(0).Shrink(1)
+						if data.DetachedHeadDetail != "" {
+							branchEl.Description(data.DetachedHeadDetail)
+						}
+						copyBtn := gitCopyButton(c.Key("copy-branch"), branchLabel, data.Branch, reduced)
+						if data.DetachedHeadDetail != "" {
+							copyBtn.Tooltip(data.DetachedHeadDetail)
+						}
 					}
-					ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Start).Children(func() {
-						ui.Box(c).Size(theme.IconMicro, captionSize*theme.LineHeightCaption).Shrink(0).Center().
-							AccessHidden(true).Children(func() {
-							ui.Icon(c, warnIcon).Size(theme.IconMicro, theme.IconMicro).TextColor(warnInk).AccessHidden(true)
-						})
-						ui.Text(c, syncWarning).FontSize(captionSize).LineHeight(theme.LineHeightCaption).
-							TextColor(warnInk).MinWidth(0).Grow(1).Selectable()
+				})
+
+				if showBase {
+					state.baseSelected = data.BaseBranch
+					currentBase := data.BaseBranch
+					onSelectBase := o.OnSelectBase
+					ui.Row(c.Key("base-group")).Shrink(0).MinWidth(0).
+						AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
+						ui.Text(c, "→").FontSize(captionSize).TextColor(tok.Text.Muted).
+							Shrink(0).AccessHidden(true)
+						picker.Select(c.Key("base-select"), &state.baseSelected, choices, picker.SelectOptions{
+							Variant: picker.SelectMinimal,
+							Label:   baseLabel,
+							Query:   &state.BaseQuery,
+							OnChange: func() {
+								next := state.baseSelected
+								state.baseSelected = currentBase
+								if onSelectBase != nil && next != "" && next != currentBase {
+									onSelectBase(next)
+								}
+							},
+						}).Font(monoFont)
 					})
 				}
 			})
-		},
-	})
 
-	c.Key("summary")
-	descriptions.Descriptions(c, descriptions.Options{
-		Label:      panelText(c, "threadPanelGitTitle", nil),
-		Compact:    true,
-		LabelWidth: labelWidth,
-		Items:      items,
-	}).Padding(theme.SpaceTight, theme.SpaceControl, theme.SpaceTight).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam)
+			// Line 2: plain-language sync summary.
+			ui.Text(c.Key("sync-summary"), syncText).
+				FontSize(captionSize).LineHeight(theme.LineHeightCaption).
+				FontFeatures("tnum").TextColor(syncInk).Description(syncLabel).
+				MinWidth(0).Selectable()
+
+			// Optional compact warning or conflict callout row.
+			if data.SyncWarning != "" {
+				tone := tok.Status.Warning
+				warnIcon := icons.TriangleAlert()
+				if data.SyncState == GitSyncConflict {
+					tone = tok.Status.Danger
+					warnIcon = icons.CircleAlert()
+				}
+				ui.Row(c.Key("sync-warning")).FillWidth().MinWidth(0).
+					Margin(theme.SpaceHairline, 0, 0, 0).
+					Padding(theme.SpaceMicro, theme.SpaceTight).
+					Gap(theme.SpaceMicro).AlignItems(ui.Start).
+					Radius(tok.Radius.Control).
+					Background(tone.Surface).
+					Border(theme.BorderWidthBase, tone.Border).Children(func() {
+					ui.Box(c).Size(theme.IconMicro, captionSize*theme.LineHeightCaption).
+						Shrink(0).Center().AccessHidden(true).Children(func() {
+						ui.Icon(c, warnIcon).Size(theme.IconMicro, theme.IconMicro).
+							TextColor(tone.Text).AccessHidden(true)
+					})
+					ui.Text(c, data.SyncWarning).FontSize(captionSize).
+						LineHeight(theme.LineHeightCaption).TextColor(tone.Text).
+						MinWidth(0).Grow(1).Selectable()
+				})
+			}
+		})
 }
 
 func renderGitActions(c *ui.Context, state *GitState, data GitData, menuActions []GitMenuAction, o GitOptions, reduced bool) {
 	tok := theme.TokensOf(c)
 	seam := seamColor(tok)
 	captionSize := tok.Typography.Caption
-	bodySize := tok.Typography.Body
-	primaryInk := tok.Text.Primary
 	mutedInk := tok.Text.Muted
-	dangerInk := tok.Action.DangerText
-	disabledInk := tok.Disabled.Text
 
 	act := data.PrimaryAction
 	elapsed := ""
@@ -282,24 +278,49 @@ func renderGitActions(c *ui.Context, state *GitState, data GitData, menuActions 
 		elapsed = gitRunningElapsed(act.RunningSince, data.Now)
 	}
 	showReason := act.Label != "" && act.Disabled && !act.Running && act.DisabledReason != ""
+	hasSecondary := data.SecondaryAction != nil && data.SecondaryAction.Label != ""
 
 	ui.Column(c.Key("actions")).FillWidth().MinWidth(0).
-		Padding(theme.SpaceControl, theme.SpaceControl).
+		Padding(theme.SpaceTight, theme.SpaceControl, theme.SpaceControl).
 		Gap(theme.SpaceTight).
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam).
 		Children(func() {
 			if data.ShowCommitBox {
+				commitLabel := panelText(c, "threadPanelGitCommitLabel", nil)
+				if o.OnGenerateCommitMessage != nil {
+					onGen := o.OnGenerateCommitMessage
+					ui.Row(c.Key("commit-head")).FillWidth().MinWidth(0).
+						AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+						ui.Text(c, commitLabel).FontSize(captionSize).FontWeight(500).
+							TextColor(mutedInk).SingleLine().MinWidth(0).Grow(1)
+						button.LoadingButton(c.Key("ai-generate"), panelText(c, "threadPanelGitAIGenerate", nil), button.Options{
+							Icon: icons.Sparkles(),
+							Style: button.Style{
+								Variant:      button.Quiet,
+								Size:         button.Mini,
+								Busy:         data.GeneratingCommitMessage,
+								Disabled:     act.Running || data.GeneratingCommitMessage,
+								ReduceMotion: reduced,
+							},
+						}).OnClick(onGen)
+					})
+				}
 				textarea.TextArea(c.Key("commit-message"), &state.CommitMessage, textarea.Options{
-					Label:       panelText(c, "threadPanelGitCommitLabel", nil),
+					Label:       commitLabel,
 					Placeholder: panelText(c, "threadPanelGitCommitPlaceholder", nil),
 					MinLines:    gitCommitMinLines,
 					MaxLines:    gitCommitMaxLines,
 					Disabled:    act.Running,
 				})
+				if len(data.CommitFiles) > 0 {
+					renderGitPickFiles(c, state, data, o)
+				}
 			}
-			if act.Label != "" || len(menuActions) > 0 {
+
+			if act.Label != "" || hasSecondary || len(menuActions) > 0 {
 				var primaryBtn ui.Element
-				ui.Row(c.Key("action-row")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+				ui.Row(c.Key("action-row")).FillWidth().MinWidth(0).
+					AlignItems(ui.Center).Gap(theme.SpaceInline).Wrap().Children(func() {
 					if act.Label != "" {
 						actionID := act.ID
 						onPrimary := o.OnPrimaryAction
@@ -326,48 +347,28 @@ func renderGitActions(c *ui.Context, state *GitState, data GitData, menuActions 
 								TextColor(mutedInk).Shrink(0).SingleLine()
 						}
 					}
-					if len(menuActions) > 0 {
-						if c.WindowHidden() {
-							state.menuOpen = false
-						}
-						moreLabel := panelText(c, "threadPanelGitMoreActions", nil)
-						parts := button.MenuButton(c.Key("more-actions"), &state.menuOpen, moreLabel, button.Options{
+					if hasSecondary {
+						sec := *data.SecondaryAction
+						secID := sec.ID
+						onSecondary := o.OnSecondaryAction
+						secBtn := button.Button(c.Key("secondary-action"), sec.Label, button.Options{
 							Style: button.Style{
 								Variant:      button.Neutral,
 								Size:         button.Small,
-								IconOnly:     true,
+								Disabled:     sec.Disabled,
+								Busy:         sec.Running,
 								ReduceMotion: reduced,
 							},
-							Icon: icons.Ellipsis(),
-						})
-						onMenu := o.OnMenuAction
-						parts.Popup(func(panel ui.Element) {
-							panel.AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-							menu.StyleMenuPanel(c, panel)
-							for i, itemAction := range menuActions {
-								itemID := itemAction.ID
-								key := itemID
-								if key == "" {
-									key = fmt.Sprintf("menu-item-%d", i)
-								}
-								c.Key(key)
-								item := menu.StyleMenuItem(c, parts.Item()).
-									Label(itemAction.Label).Disabled(itemAction.Disabled).FontSize(bodySize)
-								ink := primaryInk
-								if itemAction.Danger {
-									ink = dangerInk
-								}
-								if itemAction.Disabled {
-									ink = disabledInk
-								}
-								item.TextColor(ink).Children(func() {
-									ui.Text(c, itemAction.Label).SingleLine().Ellipsis("…").MinWidth(0)
-								})
-								if !itemAction.Disabled && onMenu != nil {
-									item.OnClick(func() { onMenu(itemID) })
-								}
-							}
-						})
+							Progress: sec.Running,
+						}).Shrink(0).MinWidth(0)
+						if !sec.Disabled && !sec.Running && onSecondary != nil {
+							secBtn.OnClick(func() {
+								onSecondary(secID)
+							})
+						}
+					}
+					if len(menuActions) > 0 {
+						renderGitOverflowActionMenu(c, state, data, menuActions, o.OnMenuAction)
 					}
 				})
 				if showReason {
@@ -379,6 +380,128 @@ func renderGitActions(c *ui.Context, state *GitState, data GitData, menuActions 
 				}
 			}
 		})
+}
+
+func renderGitPickFiles(c *ui.Context, state *GitState, data GitData, o GitOptions) {
+	tok := theme.TokensOf(c)
+	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
+
+	selectedCount := 0
+	for _, f := range data.CommitFiles {
+		if f.Staged {
+			selectedCount++
+		}
+	}
+	title := panelText(c, "threadPanelGitPickFiles", map[string]any{
+		"selected": selectedCount,
+		"total":    len(data.CommitFiles),
+	})
+
+	forcedOpen := true
+	openPtr := &state.PickFilesOpen
+	if data.ExternalPartialStaging {
+		openPtr = &forcedOpen
+	}
+
+	ui.Column(c.Key("pick-files-wrap")).MinWidth(0).Margin(0, -theme.SpaceTight).Children(func() {
+		card.ExpandableCard(c.Key("pick-files"), openPtr, card.ExpandableCardOptions{
+			Title:             title,
+			Flat:              true,
+			LeadingDisclosure: true,
+		}, func() {
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
+				if data.ExternalPartialStaging {
+					ui.Text(c.Key("partial-note"), panelText(c, "threadPanelGitPartialStagingNote", nil)).
+						FontSize(tok.Typography.Micro).LineHeight(theme.LineHeightCaption).
+						TextColor(tok.Status.Warning.Text).MinWidth(0).
+						Padding(0, 0, theme.SpaceHairline, 0)
+				}
+				onToggle := o.OnToggleCommitFile
+				for i, f := range data.CommitFiles {
+					file := f
+					checked := file.Staged
+					name, dir := pathcore.SplitDisplayPath(file.Path)
+					if name == "" {
+						name = file.Path
+					}
+					ui.Row(c.Key(fmt.Sprintf("pick-%d-%s", i, file.Path))).FillWidth().MinWidth(0).
+						Height(24).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+						checkbox.Checkbox(c.Key("include"), &checked, checkbox.Options{
+							Label:     file.Path,
+							HideLabel: true,
+							Disabled:  onToggle == nil,
+						}).Shrink(0).OnChange(func() {
+							if onToggle != nil {
+								onToggle(file.Path, checked)
+							}
+						})
+						palette.DrawFile(c, file.Path, theme.IconSmall, theme.Tint{})
+						ui.Text(c, name).FontSize(tok.Typography.Caption).FontWeight(500).
+							TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").
+							Tooltip(file.Path).MinWidth(0).Shrink(0)
+						if dir != "" {
+							ui.Text(c, dir).FontSize(tok.Typography.Caption).
+								TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").
+								Tooltip(file.Path).MinWidth(0).Grow(1).Shrink(1)
+						} else {
+							ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+						}
+						diffviewer.DiffStats(c.Key("stats"), diffviewer.DiffStatsOptions{
+							Added:    file.Added,
+							Deleted:  file.Deleted,
+							Status:   diffviewer.StatsComplete,
+							Variant:  diffviewer.StatsNumbers,
+							Label:    file.Path,
+							OmitZero: true,
+						}).Shrink(0)
+					})
+				}
+			})
+		}).BorderWidth(0)
+	})
+}
+
+func renderGitOverflowActionMenu(c *ui.Context, state *GitState, data GitData, menuActions []GitMenuAction, onMenu func(string)) {
+	objID := data.Branch
+	if objID == "" {
+		objID = "git-panel"
+	}
+	items := make([]menu.ActionItem, 0, len(menuActions))
+	for i, itemAction := range menuActions {
+		id := itemAction.ID
+		if id == "" {
+			id = fmt.Sprintf("menu-item-%d", i)
+		}
+		sec := itemAction.Section
+		if sec < 0 || sec > 3 {
+			sec = 0
+		}
+		var invoke func(string)
+		if onMenu != nil && !itemAction.Disabled {
+			actionID := itemAction.ID
+			invoke = func(string) {
+				onMenu(actionID)
+			}
+		}
+		items = append(items, menu.ActionItem{
+			ID:           id,
+			Label:        itemAction.Label,
+			Command:      itemAction.Command,
+			Reason:       itemAction.Reason,
+			HoldDuration: itemAction.HoldDuration,
+			Section:      sec,
+			Danger:       itemAction.Danger,
+			Disabled:     itemAction.Disabled,
+			LeadingIcon:  itemAction.Icon,
+			Invoke:       invoke,
+		})
+	}
+	menu.ActionMenu(c.Key("more-actions"), &state.actionMenu, menu.ActionMenuOptions{
+		ObjectID:     objID,
+		TriggerLabel: panelText(c, "threadPanelGitMoreActions", nil),
+		CancelLabel:  panelText(c, "threadPanelCancel", nil),
+		Actions:      items,
+	}, ui.Element{})
 }
 
 func renderGitChangesBridge(c *ui.Context, data GitData, o GitOptions) {
@@ -402,11 +525,12 @@ func renderGitChangesBridge(c *ui.Context, data GitData, o GitOptions) {
 					Trailing: func(c *ui.Context) {
 						ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 							diffviewer.DiffStats(c.Key("changes-stats"), diffviewer.DiffStatsOptions{
-								Added:   data.AddedLines,
-								Deleted: data.DeletedLines,
-								Status:  diffviewer.StatsComplete,
-								Variant: diffviewer.StatsNumbers,
-								Label:   changesLabel,
+								Added:    data.AddedLines,
+								Deleted:  data.DeletedLines,
+								Status:   diffviewer.StatsComplete,
+								Variant:  diffviewer.StatsNumbers,
+								Label:    changesLabel,
+								OmitZero: true,
 							})
 							chevron := icons.ChevronRight()
 							if c.Direction() == ui.RightToLeft {
@@ -561,211 +685,6 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 				OnExpandedChange: func(expanded bool) {
 					state.CommitsExpanded = expanded
 				},
-			})
-		})
-	})
-}
-
-func renderGitCommitDetailScroll(c *ui.Context, scroll *ui.ScrollState, commit GitCommit, now time.Time, o GitOptions, reduced, showEyebrow bool) {
-	tok := theme.TokensOf(c)
-	seam := seamColor(tok)
-	monoFont := tok.Typography.MonoFont
-	captionSize := tok.Typography.Caption
-	labelSize := tok.Typography.Label
-	subheadingSize := tok.Typography.Subheading
-	primaryInk := tok.Text.Primary
-	mutedInk := tok.Text.Muted
-
-	detailLabel := panelText(c, "threadPanelGitCommitDetail", nil)
-	authorLabel := panelText(c, "threadPanelGitAuthor", nil)
-	dateLabel := panelText(c, "threadPanelGitDate", nil)
-	shaLabel := panelText(c, "threadPanelGitSHA", nil)
-	filesLabel := panelText(c, "threadPanelGitFiles", nil)
-	copySHALabel := panelText(c, "threadPanelCopySHA", nil)
-	copyPathLabel := panelText(c, "threadPanelCopyPath", nil)
-
-	subject := commitSubject(commit)
-	author := commit.Author
-	if author == "" {
-		author = "—"
-	}
-	copySHA := commit.SHA
-	if copySHA == "" {
-		copySHA = commit.ShortSHA
-	}
-	displaySHA := copySHA
-	if displaySHA == "" {
-		displaySHA = "—"
-	}
-
-	labelWidth := measureDescriptionLabelWidth(c, tok, []string{authorLabel, dateLabel, shaLabel})
-
-	metaItems := []descriptions.DescriptionItem{
-		{
-			ID:         "author",
-			Label:      authorLabel,
-			Value:      author,
-			SingleLine: true,
-		},
-		{
-			ID:         "date",
-			Label:      dateLabel,
-			SingleLine: true,
-			Content: func() {
-				if commit.Timestamp.IsZero() {
-					ui.Text(c, "—").FontSize(labelSize).LineHeight(theme.LineHeightCompact).TextColor(mutedInk)
-					return
-				}
-				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Wrap().Children(func() {
-					ui.Text(c, commit.Timestamp.Format("2006-01-02 15:04")).
-						FontSize(labelSize).LineHeight(theme.LineHeightCompact).
-						FontFeatures("tnum").TextColor(primaryInk).Selectable()
-					if !now.IsZero() {
-						timer.RelativeTime(c.Key("detail-time"), timer.RelativeTimeOptions{
-							Time:  commit.Timestamp,
-							Now:   now,
-							Label: dateLabel,
-						})
-					}
-				})
-			},
-		},
-		{
-			ID:         "sha",
-			Label:      shaLabel,
-			SingleLine: true,
-			Content: func() {
-				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-					shaText := ui.Text(c, displaySHA).Font(monoFont).FontSize(labelSize).
-						LineHeight(theme.LineHeightCompact).FontFeatures("tnum").
-						TextColor(primaryInk).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Selectable()
-					if copySHA != "" {
-						shaText.Tooltip(copySHA)
-						gitCopyButton(c.Key("detail-copy-sha"), copySHALabel, copySHA, reduced)
-					} else {
-						shaText.TextColor(mutedInk)
-					}
-				})
-			},
-		},
-	}
-
-	var totalAdded, totalDeleted uint64
-	var fileCountWidth float32
-	hasFileCopy := false
-	for _, f := range commit.Files {
-		totalAdded = saturatingAddUint64(totalAdded, f.Added)
-		totalDeleted = saturatingAddUint64(totalDeleted, f.Deleted)
-		fileCountWidth = max(fileCountWidth, measureSingleCountWidth(c, tok, f.Added, f.Deleted))
-		if f.Path != "" {
-			hasFileCopy = true
-		}
-	}
-	fileTrailingWidth := float32(0)
-	if len(commit.Files) > 0 {
-		fileCountWidth = max(fileCountWidth, measureSingleCountWidth(c, tok, totalAdded, totalDeleted))
-		fileTrailingWidth = 2*fileCountWidth + gitDiffStatsGap + 2
-	}
-	fileActionsWidth := float32(0)
-	headerStatsPadEnd := float32(0)
-	if hasFileCopy {
-		fileActionsWidth = theme.ControlHeightCompact
-		headerStatsPadEnd = theme.ControlHeightCompact + theme.SpaceInline
-	}
-
-	ui.Scroll(c.Key("detail-scroll")).TrackScroll(scroll).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, theme.SpaceGroup).Children(func() {
-			ui.Column(c.Key("detail-header")).FillWidth().MinWidth(0).
-				Padding(theme.SpaceControl, theme.SpaceGroup, theme.SpaceTight).
-				Gap(theme.SpaceMicro).Children(func() {
-				if showEyebrow {
-					ui.Text(c, detailLabel).FontSize(captionSize).FontWeight(600).
-						TextColor(mutedInk).SingleLine()
-				}
-				ui.Text(c, subject).FontSize(subheadingSize).FontWeight(600).
-					LineHeight(theme.LineHeightHeading).TextColor(primaryInk).MinWidth(0).Selectable()
-			})
-
-			descriptions.Descriptions(c.Key("detail-meta"), descriptions.Options{
-				Label:      detailLabel,
-				Compact:    true,
-				LabelWidth: labelWidth,
-				Items:      metaItems,
-			}).Padding(0, theme.SpaceGroup, theme.SpaceControl).
-				BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam)
-
-			ui.Column(c.Key("detail-files")).FillWidth().MinWidth(0).
-				Padding(theme.SpaceControl, theme.SpaceGroup, 0).
-				Gap(theme.SpaceMicro).Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-					ui.Text(c, filesLabel).FontSize(captionSize).FontWeight(600).
-						TextColor(mutedInk).MinWidth(0).SingleLine()
-					if len(commit.Files) > 0 {
-						ui.Text(c, strconv.Itoa(len(commit.Files))).FontSize(captionSize).
-							FontFeatures("tnum").TextColor(mutedInk).Shrink(0).SingleLine()
-					}
-					ui.Spacer(c)
-					if len(commit.Files) > 0 {
-						stats := diffviewer.DiffStats(c.Key("detail-total-stats"), diffviewer.DiffStatsOptions{
-							Added:      totalAdded,
-							Deleted:    totalDeleted,
-							Status:     diffviewer.StatsComplete,
-							Variant:    diffviewer.StatsNumbers,
-							Label:      filesLabel,
-							CountWidth: fileCountWidth,
-						})
-						if headerStatsPadEnd > 0 {
-							stats.PaddingEnd(headerStatsPadEnd)
-						}
-					}
-				})
-
-				if len(commit.Files) == 0 {
-					ui.Text(c, "—").FontSize(captionSize).TextColor(mutedInk).Padding(theme.SpaceMicro, 0)
-					return
-				}
-
-				commitSHA := commit.SHA
-				onOpenFile := o.OnOpenCommitFile
-				ui.Column(c).MinWidth(0).Margin(0, -theme.SpaceInline).Children(func() {
-					for i, f := range commit.Files {
-						filePath := f.Path
-						added, deleted := f.Added, f.Deleted
-						var activate func()
-						if onOpenFile != nil {
-							activate = func() {
-								onOpenFile(commitSHA, filePath)
-							}
-						}
-						var actionsFn func(*ui.Context)
-						if filePath != "" {
-							actionsFn = func(c *ui.Context) {
-								gitCopyButton(c.Key("copy-path"), copyPathLabel, filePath, reduced)
-							}
-						}
-						list.Row(c.Key(fmt.Sprintf("file-%d-%s", i, filePath)), list.Item{
-							ID:    filePath,
-							Title: filePath,
-							Icon:  icons.FileText(),
-							Trailing: func(c *ui.Context) {
-								diffviewer.DiffStats(c.Key("file-stats"), diffviewer.DiffStatsOptions{
-									Added:      added,
-									Deleted:    deleted,
-									Status:     diffviewer.StatsComplete,
-									Variant:    diffviewer.StatsNumbers,
-									Label:      filePath,
-									CountWidth: fileCountWidth,
-								})
-							},
-							Actions: actionsFn,
-						}, list.RowOptions{
-							TrailingWidth: fileTrailingWidth,
-							ActionsWidth:  fileActionsWidth,
-							RevealActions: true,
-							OnActivate:    activate,
-						})
-					}
-				})
 			})
 		})
 	})
@@ -931,5 +850,11 @@ func measureSingleCountWidth(c *ui.Context, tok theme.Tokens, added, deleted uin
 
 func measureDiffStatsWidth(c *ui.Context, tok theme.Tokens, added, deleted uint64, countWidth float32) float32 {
 	addW, delW := measureDiffCounts(c, tok, added, deleted)
+	if added > 0 && deleted == 0 && countWidth == 0 {
+		return addW + 2
+	}
+	if deleted > 0 && added == 0 && countWidth == 0 {
+		return delW + 2
+	}
 	return max(addW, countWidth) + gitDiffStatsGap + max(delW, countWidth) + 2
 }

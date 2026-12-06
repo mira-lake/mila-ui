@@ -33,6 +33,7 @@ Split and unified native diff viewer around a caller-retained `*editor.DiffState
 - `Options.CopyNew` exports the current `New` buffer with normalized LF line endings, not raw disk bytes or a unified patch; `Options.Actions` builds host toolbar controls synchronously in the header.
 - When `Options.Theme` is nil, `DiffViewer` resolves appearance via `Options.Style`, `Options.ColorMode`, and `theme.DiffTokensFor` (honoring `HighContrastDiff` when active); supply an explicit `*editor.Theme` to override both syntax and diff inks.
 - Calling `LineTop` or `SetScrollY` outside a build right after replacing `s.Old` or `s.New` can use the native default font until the next build applies `theme.TokensOf(c).Typography.MonoFont`.
+- `Options.Frameless` omits the outer frame border and radius for seamless embedding in multi-file streams or inline previews; `Options.ShowScopeContext` appends the enclosing symbol heading to collapsed-context dividers; `DiffStatsOptions.OmitZero` drops zero halves when only one side is nonzero ([diff-stats.md](diff-stats.md)).
 - In `diffviewer.TurnChanges`, setting `TurnChangesOptions.VisibleLimit > 0` shows a show-more toggle only when `state` is non-nil; custom `TurnChangesOptions.RenderPreview` closures must stay read-only.
 
 ## Layout & Sizing

@@ -31,6 +31,7 @@ Compact selectable information list and timeline rail built on native `ui.List` 
 - `Options.OnSelect` tracks inspection (arrow navigation or row click), whereas `Options.OnActivate` fires distinctly on title click, Enter, or double-click; nil `OnActivate` renders titles as plain text.
 - `Item.Disabled` disables title/action controls and row activation while keeping the row inspectable; an absent `Options.SelectedID` renders no selection without mutating caller state.
 - When adding custom buttons inside `Item.Actions`, bind Enter (`OnShortcut`) alongside `OnClick` because the native list owns an ancestor Enter binding.
+- `Item.Leading` accepts an optional synchronous `func(*ui.Context)` builder for the leading 14 DIP slot (precedence: `Timeline` rail > `Item.Leading` > `Item.Icon` > `RowOptions.ReserveLeading`).
 - `Options.RevealActions` hides action controls until hover or row/child focus while reserving `Options.ActionsWidth` so rows never reflow; `Options.Flush` disables `Options.Bordered`.
 
 ## Layout & Sizing

@@ -2672,6 +2672,23 @@
   "threadPanelGitDate": "Date",
   "threadPanelGitSHA": "SHA",
   "threadPanelGitFiles": "Files changed",
+  "threadPanelCancel": "Cancel",
+  "threadPanelGitAIGenerate": "AI Generate",
+  "threadPanelGitPickFiles": "Pick files to commit ({selected}/{total})",
+  "@threadPanelGitPickFiles": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelGitPartialStagingNote": "Partial staging detected from terminal",
+  "threadPanelGitOpenCommitDiff": "Open full diff in Changes",
+  "threadPanelGitPreviewDiff": "Quick preview diff",
+  "threadPanelGitHidePreview": "Hide diff preview",
   "threadPanelChangesTitle": "Changes",
   "threadPanelChangesScope": "Diff scope",
   "threadPanelChangesScopeUncommitted": "Uncommitted",
@@ -2726,6 +2743,54 @@
   },
   "threadPanelChangesEmpty": "No file changes in this scope",
   "threadPanelChangesSelectFile": "Select a changed file to review its diff",
+  "threadPanelChangesJumpToFile": "Jump to file",
+  "threadPanelChangesJumpPlaceholder": "Jump to file…",
+  "threadPanelChangesOptions": "Panel options",
+  "threadPanelChangesGroupLayout": "Diff view",
+  "threadPanelChangesGroupFiles": "Files",
+  "threadPanelChangesGroupIndex": "Index",
+  "threadPanelChangesUnified": "Unified",
+  "threadPanelChangesSplit": "Split",
+  "threadPanelChangesWrapLines": "Wrap lines",
+  "threadPanelChangesSeparateNoise": "Separate generated & lock files",
+  "threadPanelChangesExpandAll": "Expand all",
+  "threadPanelChangesCollapseAll": "Collapse all",
+  "threadPanelChangesFlatList": "Flat list view",
+  "threadPanelChangesExpandPanel": "Expand panel",
+  "threadPanelChangesCollapsePanel": "Restore panel size",
+  "threadPanelChangesMarkViewed": "Mark as viewed",
+  "threadPanelChangesMarkUnviewed": "Mark as not viewed",
+  "threadPanelChangesFileMenu": "File actions",
+  "threadPanelChangesAttachToChat": "Attach to chat",
+  "threadPanelChangesShowWholeFile": "Show whole file",
+  "threadPanelChangesOpenExternal": "Reveal in file manager",
+  "threadPanelChangesNoiseGroup": "Generated & lock files ({count})",
+  "@threadPanelChangesNoiseGroup": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesBinaryNotice": "Binary file — diff preview unavailable",
+  "threadPanelChangesEmptyDiff": "No textual changes",
+  "threadPanelChangesOldSideTag": "old",
+  "threadPanelChangesAddNote": "Add note",
+  "threadPanelChangesClearSelection": "Clear line selection",
+  "threadPanelChangesNotePlaceholder": "Write a review note…",
+  "threadPanelChangesCancel": "Cancel",
+  "threadPanelChangesAddToQueue": "Add to queue",
+  "threadPanelChangesSendNow": "Send now",
+  "threadPanelChangesDeleteNote": "Delete note",
+  "threadPanelChangesSendNotesCount": "Send to chat ({count})",
+  "@threadPanelChangesSendNotesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPanelChangesIndexLabel": "Changed files",
   "threadPanelArtifactsTitle": "Artifacts",
   "threadPanelArtifactsSearch": "Filter artifacts…",
   "threadPanelArtifactsFilterAll": "All",

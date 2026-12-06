@@ -18,6 +18,12 @@ type Options struct {
 	// IconAngle is a target rotation in degrees, animated through native MyGo.
 	// The caller owns the target. Reduced motion applies it immediately.
 	IconAngle float32
+	// Content replaces the default icon and label children inside the styled
+	// button when non-nil while preserving Label(label), focus ring,
+	// hover/press surface, OLED borders, and motion. Callers must still supply
+	// a meaningful label for accessibility. Callbacks run synchronously and
+	// must not retain Context or elements.
+	Content func()
 }
 
 // Button builds a native action with shared appearance and explicit content.
@@ -66,17 +72,21 @@ func RenderContent(c *ui.Context, b ui.Element, label string, o Options) {
 }
 
 func renderContentWithRadii(c *ui.Context, b ui.Element, label string, o Options, progressRadii *[4]float32) {
-	b.Children(func() {
-		if o.Icon != nil || o.Style.IconOnly {
-			buttonIcon(c, o)
-		}
-		if !o.Style.IconOnly {
-			ui.Text(c, label).SingleLine().MinWidth(0).Shrink(1)
-			if o.EndIcon != nil {
-				ui.Icon(c, o.EndIcon).Size(o.Style.Size.IconSize(), o.Style.Size.IconSize()).Shrink(0).AccessHidden(true)
+	if o.Content != nil {
+		b.Children(o.Content)
+	} else {
+		b.Children(func() {
+			if o.Icon != nil || o.Style.IconOnly {
+				buttonIcon(c, o)
 			}
-		}
-	})
+			if !o.Style.IconOnly {
+				ui.Text(c, label).SingleLine().MinWidth(0).Shrink(1)
+				if o.EndIcon != nil {
+					ui.Icon(c, o.EndIcon).Size(o.Style.Size.IconSize(), o.Style.Size.IconSize()).Shrink(0).AccessHidden(true)
+				}
+			}
+		})
+	}
 	if o.Progress && o.Style.Busy {
 		if progressRadii != nil {
 			buttonProgressRadii(c, b, o.Style, *progressRadii)

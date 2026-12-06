@@ -75,7 +75,9 @@ shown in `Button-13`.
 
 Omit icons for text-only actions. `Icon` is leading and `EndIcon` trailing in the
 native layout direction. Both are decorative; the button owns the meaningful
-name. `IconButton` fixes a square target and supplies its label and tooltip.
+name. Supply `Options.Content` (`func()`) to replace the default icon/label face
+with custom synchronous children while keeping native button chrome, activation,
+and the accessible `label`. `IconButton` fixes a square target and supplies its label and tooltip.
 Custom SVGs work too; shared assets are returned read-only by the `icons` package.
 
 `Neutral` is ordinary bordered, `Primary` identifies the main action, `Quiet`

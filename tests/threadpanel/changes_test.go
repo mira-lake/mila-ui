@@ -16,6 +16,7 @@ func sampleChangesData() threadpanel.ChangesData {
 	return threadpanel.ChangesData{
 		Scope:        threadpanel.ChangeScopeUncommitted,
 		BaseLabel:    "main",
+		HeadLabel:    "worktree",
 		AllowStaging: true,
 		Files: []threadpanel.ChangeFile{
 			{
@@ -61,25 +62,30 @@ func sampleChangesData() threadpanel.ChangesData {
 				Language: "go",
 			},
 		},
-		Notes: []threadpanel.ChangeReviewNote{
-			{
-				ID:   "n1",
-				Path: "internal/core/engine.go",
-				Line: 4,
-				Body: "Return named constant instead of magic number.",
-			},
-			{
-				ID:   "n2",
-				Path: "ui/app/panel.go",
-				Line: 3,
-				Body: "Localize the panel title text.",
-			},
-			{
-				ID:   "n3",
-				Path: "internal/core/engine.go",
-				Line: 3,
-				Body: "Document zero-value behavior.",
-			},
+	}
+}
+
+func sampleNotes() []threadpanel.ChangeReviewNote {
+	return []threadpanel.ChangeReviewNote{
+		{
+			ID:   "n1",
+			Path: "internal/core/engine.go",
+			Line: 4,
+			Body: "Return named constant instead of magic number.",
+		},
+		{
+			ID:      "n2",
+			Path:    "ui/app/panel.go",
+			Line:    2,
+			EndLine: 3,
+			Body:    "Localize the panel title text.",
+		},
+		{
+			ID:      "n3",
+			Path:    "internal/core/engine.go",
+			Line:    4,
+			OldSide: true,
+			Body:    "Document removed legacy behavior.",
 		},
 	}
 }
@@ -105,29 +111,6 @@ func newChangesTester(
 	return tt
 }
 
-func hoverAndClickLabel(t *testing.T, tt *ui.Tester, label string) {
-	t.Helper()
-	r, ok := tt.Find(label)
-	if !ok {
-		t.Fatalf("missing control %q", label)
-	}
-	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	tt.Move(cx, cy)
-	tt.Frame()
-	if err := tt.Click(label); err != nil {
-		t.Fatalf("click %q after hover: %v", label, err)
-	}
-	tt.Frame()
-}
-
-func clickLabel(t *testing.T, tt *ui.Tester, label string) {
-	t.Helper()
-	if err := tt.Click(label); err != nil {
-		t.Fatalf("click %q: %v", label, err)
-	}
-	tt.Frame()
-}
-
 func clickCenter(t *testing.T, tt *ui.Tester, role ui.Role, label string) {
 	t.Helper()
 	node, ok := tt.AccessByRole(role, label)
@@ -146,145 +129,282 @@ func formatAccess(tt *ui.Tester) []string {
 	return out
 }
 
-func TestChangesPanelNarrowDrillDownAndWideSplit(t *testing.T) {
+func clickNamed(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("click %q: %v; access=%+v", label, err, formatAccess(tt))
+	}
+	tt.Frame()
+}
+
+func openOptionsMenu(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	clickNamed(t, tt, "Panel options")
+}
+
+func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	data := sampleChangesData()
 	state := &threadpanel.ChangesState{}
 	var selectedPaths []string
+	var changedScope threadpanel.ChangeScope
+	expandToggles := 0
 	opts := threadpanel.ChangesOptions{
-		Width: 340,
+		Width: 360,
 		OnSelectFile: func(path string) {
 			selectedPaths = append(selectedPaths, path)
 		},
+		OnScopeChange: func(sc threadpanel.ChangeScope) {
+			changedScope = sc
+		},
 	}
 
-	tt := newChangesTester(state, &data, &opts, 340, 720, theme.AppearanceDark, "en")
+	tt := newChangesTester(state, &data, &opts, 360, 760, theme.AppearanceDark, "en")
 
-	// Lazy section flags start open.
+	// Lazy defaults initialized.
+	if state.SeparateNoiseFiles == nil || !*state.SeparateNoiseFiles {
+		t.Fatal("expected SeparateNoiseFiles lazily initialized to true")
+	}
 	if state.StagedOpen == nil || !*state.StagedOpen || state.UnstagedOpen == nil || !*state.UnstagedOpen {
-		t.Fatalf("expected lazy StagedOpen/UnstagedOpen initialized to true, got staged=%v unstaged=%v", state.StagedOpen, state.UnstagedOpen)
+		t.Fatal("expected StagedOpen/UnstagedOpen lazily initialized to true")
 	}
-	// Narrow starts list-first without Back button.
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Back"); ok {
-		t.Fatal("expected narrow initial view to be list-first without Back bar")
+	// Optional expand button omitted when OnToggleExpand is nil.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Expand panel"); ok {
+		t.Fatal("expand panel button must be hidden when OnToggleExpand is nil")
 	}
-	// Compact flattening collapses single-child intermediate folders.
-	if !tt.HasText("internal / core") || !tt.HasText("ui / app") {
-		t.Fatalf("expected compact folder labels, got texts: %v", tt.Texts())
+	// Scope trigger renders BaseLabel -> HeadLabel.
+	if _, ok := tt.Find("main → worktree"); !ok {
+		t.Fatalf("expected 'main → worktree' scope button, got access: %v", formatAccess(tt))
 	}
-	// Click a file row to drill into single-file Unified diff.
+	if !tt.HasText("0/4") {
+		t.Fatalf("expected compact '0/4' reviewed counter, got texts: %v", tt.Texts())
+	}
+	// OmitZero hides −0 on added-only file engine_test.go (12 added, 0 deleted).
+	if !tt.HasText("+12") || tt.HasText("−0") {
+		t.Fatalf("expected OmitZero stats without '−0', got texts: %v", tt.Texts())
+	}
+
+	// Narrow (360) and medium (540): continuous stream immediately visible, NO Back drill-down bar, no docked index.
+	for _, w := range []int{360, 540} {
+		opts.Width = float32(w)
+		tt.SetSize(w, 760)
+		tt.Frame()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Back"); ok {
+			t.Fatalf("at %d DIP must not render drill-down Back bar", w)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go"); !ok {
+			t.Fatalf("at %d DIP expected engine.go sticky file header visible", w)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "ui/app/panel.go"); !ok {
+			t.Fatalf("at %d DIP expected panel.go sticky file header visible", w)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
+			t.Fatalf("at %d DIP docked index should not be mounted by default", w)
+		}
+		if state.DiffState.Layout != editor.DiffUnified {
+			t.Fatalf("at %d DIP expected DiffUnified, got %v", w, state.DiffState.Layout)
+		}
+	}
+
+	// At 360 DIP, Split menu item is disabled (streamWidth < 520).
+	opts.Width = 360
+	tt.SetSize(360, 760)
+	tt.Frame()
+	openOptionsMenu(t, tt)
+	if splitItem, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Split"); !ok || !splitItem.Disabled {
+		// Fall back to RoleMenuItem if menu exposes plain item role.
+		if splitAlt, okAlt := tt.AccessByRole(ui.RoleMenuItem, "Split"); !okAlt || !splitAlt.Disabled {
+			t.Fatalf("expected Split disabled at 360 DIP; access=%v", formatAccess(tt))
+		}
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+
+	// Open overlay index drawer via [☰] at 540 DIP, then dismiss with Escape.
+	opts.Width = 540
+	tt.SetSize(540, 760)
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
+	if !state.IndexDrawerOpen {
+		t.Fatal("expected IndexDrawerOpen=true below 620 DIP")
+	}
+	drawer, ok := tt.AccessByRole(ui.RoleGroup, "Changed files")
+	if !ok || drawer.Bounds.X < 250 {
+		t.Fatalf("expected right-anchored overlay drawer, got ok=%v bounds=%+v", ok, drawer.Bounds)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if state.IndexDrawerOpen {
+		t.Fatal("expected Escape to dismiss narrow index drawer")
+	}
+
+	// Reopen drawer and dismiss via backdrop click.
+	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
+	if !state.IndexDrawerOpen {
+		t.Fatal("expected drawer reopened")
+	}
+	tt.ClickAt(20, 200)
+	tt.Frame()
+	if state.IndexDrawerOpen {
+		t.Fatal("expected backdrop click to dismiss narrow index drawer")
+	}
+
+	// Reopen drawer, click a collapsed file in tree -> expands, jumps, closes drawer.
+	state.SetExpanded("ui/app/panel.go", false)
+	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
 	row, ok := tt.AccessByRole(ui.RoleTreeItem, "panel.go · +24 −9")
 	if !ok {
-		t.Fatalf("missing panel.go tree item")
+		t.Fatalf("missing panel.go tree item in overlay drawer; access=%v", formatAccess(tt))
 	}
 	tt.ClickAt(row.Bounds.X+12, row.Bounds.Y+row.Bounds.H/2)
 	tt.Frame()
-
-	if !state.DetailOpen || state.SelectedPath != "ui/app/panel.go" {
-		t.Fatalf("expected drill-down into ui/app/panel.go, got detailOpen=%v selected=%q", state.DetailOpen, state.SelectedPath)
+	if state.IndexDrawerOpen {
+		t.Fatal("selecting a file in overlay drawer should close drawer")
 	}
-	if state.DiffState.Layout != editor.DiffUnified {
-		t.Fatalf("expected narrow diff layout DiffUnified, got %v", state.DiffState.Layout)
+	if state.SelectedPath != "ui/app/panel.go" || !state.IsExpanded("ui/app/panel.go") {
+		t.Fatalf("expected panel.go selected and expanded, got selected=%q expanded=%v", state.SelectedPath, state.IsExpanded("ui/app/panel.go"))
 	}
 	if len(selectedPaths) != 1 || selectedPaths[0] != "ui/app/panel.go" {
 		t.Fatalf("OnSelectFile = %v, want [ui/app/panel.go]", selectedPaths)
 	}
 
-	// Click Back returns to list view.
-	clickCenter(t, tt, ui.RoleButton, "Back")
-	if state.DetailOpen {
-		t.Fatal("expected Back button to close narrow detail view")
+	// Wide (780 DIP): right-side 220 DIP index docked open by default (streamWidth=560 -> Unified auto).
+	opts.Width = 780
+	opts.OnToggleExpand = func() {
+		expandToggles++
+		opts.Expanded = !opts.Expanded
 	}
-	if !tt.HasText("engine.go") || !tt.HasText("panel.go") {
-		t.Fatalf("expected file list restored after Back, got texts: %v", tt.Texts())
-	}
-
-	// Re-clicking the previously inspected file drills in again.
-	row, ok = tt.AccessByRole(ui.RoleTreeItem, "panel.go · +24 −9")
+	tt.SetSize(780, 760)
+	tt.Frame()
+	tt.Frame()
+	streamHdr, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go")
 	if !ok {
-		t.Fatal("missing panel.go tree item after Back")
+		t.Fatal("missing engine.go sticky header at 780 DIP")
 	}
-	tt.ClickAt(row.Bounds.X+12, row.Bounds.Y+row.Bounds.H/2)
-	tt.Frame()
-	if !state.DetailOpen {
-		t.Fatal("expected re-clicking previously inspected file to reopen detail view")
+	treeRow, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4")
+	if !ok {
+		t.Fatal("expected docked right-side file index auto-open at 780 DIP")
 	}
-
-	// Medium-wide (600 DIP, 520..759): side-by-side tree + auto Unified diff.
-	opts.Width = 600
-	tt.SetSize(600, 720)
-	tt.Frame()
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Back"); ok {
-		t.Fatal("wide layout should not render narrow drill-down Back bar")
+	if treeRow.Bounds.X <= streamHdr.Bounds.X+streamHdr.Bounds.W {
+		t.Fatalf("expected docked index strictly to the right of stream: stream=%+v index=%+v", streamHdr.Bounds, treeRow.Bounds)
 	}
 	if state.DiffState.Layout != editor.DiffUnified {
-		t.Fatalf("at 600 DIP expected auto DiffUnified, got %v", state.DiffState.Layout)
-	}
-	if !tt.HasText("engine.go") || !tt.HasText("ui/app/panel.go") {
-		t.Fatal("at 600 DIP expected both file sidebar and diff header visible")
+		t.Fatalf("at 780 DIP (stream=560) expected auto DiffUnified, got %v", state.DiffState.Layout)
 	}
 
-	// Override to Split at 600 DIP.
-	state.SplitModeOverride = 2
+	// Override to Split at 780 DIP (streamWidth=560 >= 520).
+	openOptionsMenu(t, tt)
+	if err := tt.Click("Split"); err != nil {
+		t.Fatalf("click Split option: %v", err)
+	}
+	tt.Frame()
+	if state.DiffState.Layout != editor.DiffSplit || state.SplitModeOverride != 2 {
+		t.Fatalf("expected Split override active, got layout=%v override=%d", state.DiffState.Layout, state.SplitModeOverride)
+	}
+	state.SplitModeOverride = 0
+
+	// Wide (1000 DIP): streamWidth=780 >= 760 -> auto DiffSplit.
+	opts.Width = 1000
+	tt.SetSize(1000, 760)
+	tt.Frame()
 	tt.Frame()
 	if state.DiffState.Layout != editor.DiffSplit {
-		t.Fatalf("with SplitModeOverride=2 expected DiffSplit, got %v", state.DiffState.Layout)
-	}
-	state.SplitModeOverride = 0
-
-	// Wide (760 DIP & 1000 DIP): side-by-side tree + auto Split diff.
-	for _, w := range []int{760, 1000} {
-		opts.Width = float32(w)
-		tt.SetSize(w, 720)
-		tt.Frame()
-		tt.Frame()
-		if state.DiffState.Layout != editor.DiffSplit {
-			t.Fatalf("at %d DIP expected auto DiffSplit, got %v", w, state.DiffState.Layout)
-		}
-		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); !ok {
-			t.Fatalf("at %d DIP expected tree sidebar visible", w)
-		}
+		t.Fatalf("at 1000 DIP (stream=780) expected auto DiffSplit, got %v", state.DiffState.Layout)
 	}
 
-	// Override to Unified at 1000 DIP.
-	state.SplitModeOverride = 1
-	tt.Frame()
-	if state.DiffState.Layout != editor.DiffUnified {
-		t.Fatalf("with SplitModeOverride=1 expected DiffUnified, got %v", state.DiffState.Layout)
-	}
-	state.SplitModeOverride = 0
-
-	// Collapse and expand left tree sidebar.
+	// Close and reopen docked right-side index via [☰].
 	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	if !state.TreeCollapsed {
-		t.Fatal("expected Toggle file list button to collapse sidebar")
+	if !state.IndexDockedClosed {
+		t.Fatal("expected IndexDockedClosed=true after toggling at 1000 DIP")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
-		t.Fatal("collapsed sidebar should hide file tree rows")
+		t.Fatal("docked index should be hidden when IndexDockedClosed=true")
 	}
 	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	if state.TreeCollapsed {
-		t.Fatal("expected second Toggle file list click to restore sidebar")
-	}
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); !ok {
-		t.Fatal("restored sidebar should display file tree rows")
+	if state.IndexDockedClosed {
+		t.Fatal("expected IndexDockedClosed=false after second toggle")
 	}
 
-	// Unselected state in wide mode shows select-file prompt.
-	state.SelectedPath = ""
+	// Optional expand panel toggle button works and flips label.
+	clickCenter(t, tt, ui.RoleButton, "Expand panel")
+	if expandToggles != 1 {
+		t.Fatalf("expandToggles = %d, want 1", expandToggles)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Restore panel size"); !ok {
+		t.Fatal("expected Restore panel size button when Expanded=true")
+	}
+
+	// Scope dropdown invokes OnScopeChange.
+	clickNamed(t, tt, "main → worktree")
+	if err := tt.Click("Branch vs base"); err != nil {
+		t.Fatalf("select Branch vs base: %v", err)
+	}
 	tt.Frame()
-	if !tt.HasText("Select a changed file to review its diff") {
-		t.Fatal("expected select-file prompt when SelectedPath is empty in wide mode")
+	if changedScope != threadpanel.ChangeScopeBranch {
+		t.Fatalf("OnScopeChange = %q, want %q", changedScope, threadpanel.ChangeScopeBranch)
 	}
 }
 
-func TestChangesPanelRevisionBoundViewedState(t *testing.T) {
-	// Unit-level revision contract checks including empty revision sentinel and nil receiver.
-	var nilState *threadpanel.ChangesState
-	if nilState.IsViewed("a.go", "r1") || nilState.ReviewedCount(nil) != 0 {
-		t.Fatal("nil ChangesState should report unviewed and zero count")
+func TestChangesPanelQuickJumpPopover(t *testing.T) {
+	data := sampleChangesData()
+	data.Files = append(data.Files, threadpanel.ChangeFile{
+		Path:     "go.sum",
+		Revision: "rev-sum-1",
+		Added:    3,
+		Deleted:  1,
+		OldText:  "mod v1\n",
+		NewText:  "mod v2\n",
+	})
+	state := &threadpanel.ChangesState{}
+	state.SetExpanded("ui/app/panel.go", false)
+	var selected []string
+	opts := threadpanel.ChangesOptions{
+		Width:        820,
+		OnSelectFile: func(p string) { selected = append(selected, p) },
 	}
-	nilState.SetViewed("a.go", "r1", true) // must not panic
+	tt := newChangesTester(state, &data, &opts, 820, 700, theme.AppearanceDark, "en")
+
+	// Open jump popover via [🔍].
+	clickCenter(t, tt, ui.RoleButton, "Jump to file")
+	if !tt.Focused("Jump to file") {
+		t.Fatal("expected quick-jump search input auto-focused on open")
+	}
+	tt.Type("panel.go")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+
+	if state.SelectedPath != "ui/app/panel.go" || !state.IsExpanded("ui/app/panel.go") {
+		t.Fatalf("expected Enter in jump popover to select and expand panel.go, got selected=%q expanded=%v", state.SelectedPath, state.IsExpanded("ui/app/panel.go"))
+	}
+	if len(selected) == 0 || selected[len(selected)-1] != "ui/app/panel.go" {
+		t.Fatalf("expected OnSelectFile for panel.go, got %v", selected)
+	}
+
+	// Jumping to a noise file auto-opens NoiseGroupOpen and expands the file.
+	if state.NoiseGroupOpen {
+		t.Fatal("expected NoiseGroupOpen=false initially")
+	}
+	clickCenter(t, tt, ui.RoleButton, "Jump to file")
+	tt.Type("go.sum")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !state.NoiseGroupOpen || state.SelectedPath != "go.sum" || !state.IsExpanded("go.sum") {
+		t.Fatalf("expected jump to go.sum to open noise group and expand file, got noiseOpen=%v selected=%q expanded=%v", state.NoiseGroupOpen, state.SelectedPath, state.IsExpanded("go.sum"))
+	}
+}
+
+func TestChangesPanelOrthogonalViewedAndRevisionLifecycle(t *testing.T) {
+	// Nil-receiver safety and empty-revision sentinel checks.
+	var nilState *threadpanel.ChangesState
+	if nilState.IsViewed("a.go", "r1") || nilState.ReviewedCount(nil) != 0 || nilState.IsExpanded("a.go") {
+		t.Fatal("nil ChangesState should return false/0")
+	}
+	nilState.SetViewed("a.go", "r1", true)
+	nilState.SetExpanded("a.go", true)
+	nilState.ExpandAll(nil)
+	nilState.CollapseAll(nil)
 
 	unit := &threadpanel.ChangesState{
 		ViewedRevisions: map[string]string{"manual.go": ""},
@@ -293,308 +413,648 @@ func TestChangesPanelRevisionBoundViewedState(t *testing.T) {
 		t.Fatal("empty map value must not match empty revision without '*' sentinel")
 	}
 	unit.SetViewed("norev.go", "", true)
-	if unit.ViewedRevisions["norev.go"] != "*" || !unit.IsViewed("norev.go", "") {
-		t.Fatalf("expected '*' sentinel for empty revision, got %q", unit.ViewedRevisions["norev.go"])
-	}
-	if unit.IsViewed("norev.go", "sha-1") {
-		t.Fatal("'*' sentinel must not match a non-empty revision")
-	}
-	unit.SetViewed("norev.go", "sha-1", true)
-	if unit.IsViewed("norev.go", "") || !unit.IsViewed("norev.go", "sha-1") || unit.IsViewed("norev.go", "sha-2") {
-		t.Fatal("non-empty revision binding mismatch")
+	if unit.ViewedRevisions["norev.go"] != "*" || !unit.IsViewed("norev.go", "") || unit.IsViewed("norev.go", "sha-1") {
+		t.Fatalf("unexpected sentinel behavior: %q", unit.ViewedRevisions["norev.go"])
 	}
 
-	// Live UI checks across row checkbox, header checkbox, and revision bump.
 	data := sampleChangesData()
-	state := &threadpanel.ChangesState{SelectedPath: "internal/core/engine.go"}
+	state := &threadpanel.ChangesState{}
 	type viewedEvent struct {
 		path, rev string
 		viewed    bool
 	}
 	var events []viewedEvent
 	opts := threadpanel.ChangesOptions{
-		Width: 960,
+		Width: 900,
 		OnViewedChange: func(path, rev string, viewed bool) {
 			events = append(events, viewedEvent{path, rev, viewed})
 		},
 	}
-	tt := newChangesTester(state, &data, &opts, 960, 720, theme.AppearanceLight, "en")
-	if !tt.HasText("Reviewed 0/4") {
-		t.Fatalf("expected initial 'Reviewed 0/4', got texts: %v", tt.Texts())
+	tt := newChangesTester(state, &data, &opts, 900, 720, theme.AppearanceLight, "en")
+
+	// Collapsing via sticky header toggle does NOT mark file Viewed.
+	hdr, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go")
+	if !ok || !hdr.Expanded {
+		t.Fatalf("expected engine.go expanded by default, got ok=%v expanded=%v", ok, hdr.Expanded)
+	}
+	clickCenter(t, tt, ui.RoleButton, "internal/core/engine.go")
+	if state.IsExpanded("internal/core/engine.go") {
+		t.Fatal("expected header toggle to collapse engine.go")
+	}
+	if state.IsViewed("internal/core/engine.go", "rev-engine-1") || state.ReviewedCount(data.Files) != 0 {
+		t.Fatal("collapsing header must NEVER change Viewed state")
 	}
 
-	// Toggle Viewed via sticky diff header checkbox.
-	clickCenter(t, tt, ui.RoleCheckBox, "Viewed")
+	// Re-expand header, then click ✓ Viewed -> marks Viewed AND auto-collapses.
+	clickCenter(t, tt, ui.RoleButton, "internal/core/engine.go")
+	if !state.IsExpanded("internal/core/engine.go") {
+		t.Fatal("expected header toggle to re-expand engine.go")
+	}
+	clickCenter(t, tt, ui.RoleButton, "Mark as viewed: internal/core/engine.go")
 	if !state.IsViewed("internal/core/engine.go", "rev-engine-1") {
-		t.Fatal("expected engine.go marked viewed for rev-engine-1")
+		t.Fatal("expected engine.go marked viewed")
 	}
-	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("Reviewed 1/4") {
-		t.Fatalf("expected 'Reviewed 1/4', got count=%d texts=%v", state.ReviewedCount(data.Files), tt.Texts())
+	if state.IsExpanded("internal/core/engine.go") {
+		t.Fatal("marking a file viewed must auto-collapse it")
 	}
-
-	// Toggle Viewed for a second file via its tree row checkbox.
-	clickLabel(t, tt, "Viewed: ui/app/panel.go")
-	if !state.IsViewed("ui/app/panel.go", "rev-panel-1") || !tt.HasText("Reviewed 2/4") {
-		t.Fatalf("expected 'Reviewed 2/4' after checking panel.go row, got count=%d", state.ReviewedCount(data.Files))
+	if !tt.HasText("1/4") {
+		t.Fatalf("expected '1/4' counter, got %v", tt.Texts())
 	}
 
-	// Toggle panel.go off via keyboard Space while focused.
-	tt.Key(0, ui.KeySpace)
-	tt.Frame()
-	if state.IsViewed("ui/app/panel.go", "rev-panel-1") || !tt.HasText("Reviewed 1/4") {
-		t.Fatalf("expected Space key to uncheck panel.go, got count=%d", state.ReviewedCount(data.Files))
+	// Manually re-expanding a viewed file keeps Viewed=true.
+	clickCenter(t, tt, ui.RoleButton, "internal/core/engine.go")
+	if !state.IsExpanded("internal/core/engine.go") || !state.IsViewed("internal/core/engine.go", "rev-engine-1") {
+		t.Fatal("manually expanding a viewed file must keep Viewed=true")
 	}
 
-	// Re-check panel.go, then change engine.go's Revision in the snapshot.
-	clickLabel(t, tt, "Viewed: ui/app/panel.go")
-	if !tt.HasText("Reviewed 2/4") {
-		t.Fatal("expected 'Reviewed 2/4' before revision bump")
+	// Unmark Viewed -> clears Viewed and keeps expanded; re-mark -> auto-collapses.
+	clickCenter(t, tt, ui.RoleButton, "Mark as not viewed: internal/core/engine.go")
+	if state.IsViewed("internal/core/engine.go", "rev-engine-1") || !state.IsExpanded("internal/core/engine.go") {
+		t.Fatal("unmarking viewed should clear Viewed and expand")
 	}
+	clickCenter(t, tt, ui.RoleButton, "Mark as viewed: internal/core/engine.go")
+	if state.IsExpanded("internal/core/engine.go") {
+		t.Fatal("re-marking viewed should auto-collapse")
+	}
+
+	// Revision bump resets Viewed AND auto-re-expands the file!
 	data.Files[0].Revision = "rev-engine-2"
 	tt.Frame()
-
 	if state.IsViewed("internal/core/engine.go", "rev-engine-2") {
-		t.Fatal("changing file.Revision must immediately invalidate Viewed")
+		t.Fatal("revision bump must invalidate Viewed")
 	}
-	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("Reviewed 1/4") {
-		t.Fatalf("expected 'Reviewed 1/4' after revision bump, got count=%d", state.ReviewedCount(data.Files))
+	if !state.IsExpanded("internal/core/engine.go") {
+		t.Fatal("revision bump on viewed auto-collapsed file must re-expand it")
 	}
-	headerBox, ok := tt.AccessByRole(ui.RoleCheckBox, "Viewed")
-	if !ok || headerBox.Checked {
-		t.Fatalf("expected header Viewed checkbox unchecked after revision change, got %+v (ok=%v)", headerBox, ok)
+	if !tt.HasText("0/4") {
+		t.Fatalf("expected '0/4' after revision bump, got %v", tt.Texts())
 	}
-	if len(events) != 4 || events[0] != (viewedEvent{"internal/core/engine.go", "rev-engine-1", true}) {
+	if len(events) != 3 || events[0] != (viewedEvent{"internal/core/engine.go", "rev-engine-1", true}) {
 		t.Fatalf("unexpected OnViewedChange events: %+v", events)
 	}
 }
 
-func TestChangesPanelFiltersAndViewModes(t *testing.T) {
-	data := sampleChangesData()
-	state := &threadpanel.ChangesState{SelectedPath: "internal/core/engine.go"}
-	opts := threadpanel.ChangesOptions{Width: 960}
-	tt := newChangesTester(state, &data, &opts, 960, 720, theme.AppearanceDark, "en")
+func TestChangesPanelNoiseGroupLargeAndBinaryFiles(t *testing.T) {
+	var bigLines []string
+	for i := range 520 {
+		bigLines = append(bigLines, fmt.Sprintf("line_%03d := %d", i, i))
+	}
+	bigOld := strings.Join(bigLines, "\n") + "\n"
+	bigLines[10] = "line_010 := 999"
+	bigNew := strings.Join(bigLines, "\n") + "\n"
 
-	// Toggle Hide tests on.
-	clickCenter(t, tt, ui.RoleButton, "Hide tests")
-	if !state.HideTests {
-		t.Fatal("expected HideTests=true")
+	var files []threadpanel.ChangeFile
+	for i := range 11 {
+		files = append(files, threadpanel.ChangeFile{
+			Path:     fmt.Sprintf("pkg/file_%02d.go", i),
+			Revision: "r1",
+			Added:    1,
+			Deleted:  1,
+			OldText:  "package pkg\nvar x = 1\n",
+			NewText:  "package pkg\nvar x = 2\n",
+			Language: "go",
+		})
 	}
-	if tt.HasText("engine_test.go") || tt.HasText("panel_test.go") {
-		t.Fatal("expected test files hidden when HideTests=true")
-	}
-	if !tt.HasText("engine.go") || !tt.HasText("panel.go") {
-		t.Fatal("expected non-test files to remain visible when HideTests=true")
-	}
+	files = append(files,
+		threadpanel.ChangeFile{
+			Path:     "pkg/huge.go",
+			Revision: "r1",
+			Added:    1,
+			Deleted:  1,
+			OldText:  bigOld,
+			NewText:  bigNew,
+			Language: "go",
+		},
+		threadpanel.ChangeFile{
+			Path:     "assets/logo.png",
+			Kind:     threadpanel.ChangeFileBinary,
+			Revision: "r1",
+		},
+		threadpanel.ChangeFile{
+			Path:     "pkg/empty_change.go",
+			Revision: "r1",
+		},
+		threadpanel.ChangeFile{
+			Path:     "go.sum",
+			Revision: "r1",
+			Added:    2,
+			Deleted:  0,
+			OldText:  "a\n",
+			NewText:  "a\nb\nc\n",
+		},
+		threadpanel.ChangeFile{
+			Path:     "api/service.pb.go",
+			Revision: "r1",
+			Added:    10,
+			Deleted:  2,
+			OldText:  "old\n",
+			NewText:  "new\n",
+		},
+		threadpanel.ChangeFile{
+			Path:        "custom/schema.json",
+			IsGenerated: true,
+			Revision:    "r1",
+			Added:       4,
+			Deleted:     0,
+			OldText:     "{}\n",
+			NewText:     "{\"a\":1}\n",
+		},
+	)
 
-	// FilterQuery filters both Staged and Changes groups case-insensitively.
-	state.FilterQuery = "PANEL"
+	data := threadpanel.ChangesData{
+		Scope: threadpanel.ChangeScopeUncommitted,
+		Files: files,
+	}
+	state := &threadpanel.ChangesState{}
+	var opened []string
+	opts := threadpanel.ChangesOptions{
+		Width:             860,
+		OnOpenInWorkspace: func(p string) { opened = append(opened, p) },
+	}
+	tt := newChangesTester(state, &data, &opts, 860, 1200, theme.AppearanceDark, "en")
+
+	// First 10 normal files start expanded; 11th starts collapsed.
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "pkg/file_00.go"); !ok || !btn.Expanded {
+		t.Fatalf("expected pkg/file_00.go expanded by default: ok=%v expanded=%v", ok, btn.Expanded)
+	}
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "pkg/file_10.go"); !ok || btn.Expanded {
+		t.Fatalf("expected 11th normal file pkg/file_10.go collapsed by default: ok=%v expanded=%v", ok, btn.Expanded)
+	}
+	// Large file (> 500 lines) defaults to collapsed; expanding renders cleanly without panic.
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "pkg/huge.go"); !ok || btn.Expanded {
+		t.Fatalf("expected large file pkg/huge.go collapsed by default: ok=%v expanded=%v", ok, btn.Expanded)
+	}
+	state.SetExpanded("pkg/huge.go", true)
+	state.SetExpanded("assets/logo.png", true)
+	state.SetExpanded("pkg/empty_change.go", true)
 	tt.Frame()
-	if !tt.HasText("panel.go") {
-		t.Fatal("expected panel.go matching case-insensitive query")
+	_ = tt.Image()
+	if !tt.HasText("Binary file — diff preview unavailable") {
+		t.Fatal("expected binary file notice row when assets/logo.png is expanded")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
-		t.Fatal("expected engine.go filtered out by query")
+	if !tt.HasText("No textual changes") {
+		t.Fatal("expected empty textual diff notice row for pkg/empty_change.go")
 	}
 
-	// Non-matching query displays empty message while retaining search and toggle controls.
-	state.FilterQuery = "nonexistent-file-xyz"
+	// Collapse normal files and huge.go so the bottom noise group header sits inside the visible viewport.
+	state.CollapseAll(files)
 	tt.Frame()
-	if !tt.HasText("No file changes in this scope") {
-		t.Fatal("expected empty filter state text")
+	if !tt.HasText("Generated & lock files (3)") {
+		t.Fatalf("expected collapsed noise group header for 3 files, got texts: %v", tt.Texts())
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Hide tests"); !ok {
-		t.Fatal("expected Hide tests toggle to stay reachable during empty filter state")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "go.sum"); ok {
+		t.Fatal("go.sum header must stay hidden while noise group is collapsed")
+	}
+	clickCenter(t, tt, ui.RoleButton, "Generated & lock files (3)")
+	if !state.NoiseGroupOpen {
+		t.Fatal("expected NoiseGroupOpen=true after expanding noise group")
+	}
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "go.sum"); !ok || btn.Expanded {
+		t.Fatalf("expected go.sum header visible and collapsed by default inside noise group: ok=%v expanded=%v", ok, btn.Expanded)
 	}
 
-	// Clear query and switch HideTests off; toggle into flat List view.
-	state.FilterQuery = ""
-	clickCenter(t, tt, ui.RoleButton, "Hide tests")
-	clickCenter(t, tt, ui.RoleButton, "List view")
-	if !state.ListMode {
-		t.Fatal("expected ListMode=true after clicking List view")
+	// Disable SeparateNoiseFiles via [···] options menu -> noise group header disappears and go.sum sits directly in stream.
+	openOptionsMenu(t, tt)
+	if err := tt.Click("Separate generated & lock files"); err != nil {
+		t.Fatalf("toggle SeparateNoiseFiles: %v", err)
 	}
-	if !tt.HasText("engine_test.go") || !tt.HasText("panel_test.go") || !tt.HasText("ui/app") {
-		t.Fatalf("expected flat list rows with relative dir context, got texts: %v", tt.Texts())
+	tt.Frame()
+	if *state.SeparateNoiseFiles {
+		t.Fatal("expected SeparateNoiseFiles=false after toggling off")
 	}
-	// Toggle back to Tree view.
-	clickCenter(t, tt, ui.RoleButton, "Tree view")
-	if state.ListMode {
-		t.Fatal("expected ListMode=false after clicking Tree view")
+	if tt.HasText("Generated & lock files (3)") {
+		t.Fatal("noise group header should disappear when SeparateNoiseFiles is false")
 	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "go.sum"); !ok {
+		t.Fatal("expected go.sum visible in main stream when SeparateNoiseFiles is false")
+	}
+	_ = opened
 }
 
-func TestChangesPanelActionsWhitespaceAndReviewNotes(t *testing.T) {
+func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
+	// Include a multi-hunk whitespace-only file and a normal file with > 10 unchanged lines for ShowWholeFile.
+	var longOld, longNew []string
+	longOld = append(longOld, "package ws", "func f() {", "\treturn")
+	longNew = append(longNew, "package ws", "func f() {", "    return  ")
+	for i := range 16 {
+		line := fmt.Sprintf("\t_ = %d", i)
+		longOld = append(longOld, line)
+		longNew = append(longNew, line)
+	}
+	longOld = append(longOld, "}")
+	longNew = append(longNew, "}")
+
 	data := sampleChangesData()
 	data.Files = append(data.Files, threadpanel.ChangeFile{
 		Path:     "ws.go",
 		Revision: "rev-ws-1",
-		Staged:   false,
 		Added:    1,
 		Deleted:  1,
-		OldText:  "package ws\n\nfunc f() {\n\treturn\n}\n",
-		NewText:  "package ws\n\nfunc f() {\n    return  \n}\n",
+		OldText:  strings.Join(longOld, "\n") + "\n",
+		NewText:  strings.Join(longNew, "\n") + "\n",
 		Language: "go",
 	})
-	state := &threadpanel.ChangesState{SelectedPath: "internal/core/engine.go"}
-	var staged, unstaged, reverted, opened, selected []string
-	var sentNotes []threadpanel.ChangeReviewNote
-	var changedScope threadpanel.ChangeScope
+	state := &threadpanel.ChangesState{}
+	var staged, unstaged, reverted, opened, external []string
+	var attached []threadpanel.ChangeSelectionRef
 	opts := threadpanel.ChangesOptions{
-		Width:             980,
-		OnScopeChange:     func(s threadpanel.ChangeScope) { changedScope = s },
-		OnSelectFile:      func(p string) { selected = append(selected, p) },
+		Width:             960,
 		OnStageFile:       func(p string) { staged = append(staged, p) },
 		OnUnstageFile:     func(p string) { unstaged = append(unstaged, p) },
 		OnRevertFile:      func(p string) { reverted = append(reverted, p) },
 		OnOpenInWorkspace: func(p string) { opened = append(opened, p) },
-		OnSendNotes:       func(notes []threadpanel.ChangeReviewNote) { sentNotes = notes },
+		OnOpenExternal:    func(p string) { external = append(external, p) },
+		OnAttachToChat:    func(ref threadpanel.ChangeSelectionRef) { attached = append(attached, ref) },
 	}
-	tt := newChangesTester(state, &data, &opts, 980, 760, theme.AppearanceDark, "en")
+	tt := newChangesTester(state, &data, &opts, 960, 1100, theme.AppearanceDark, "en")
 
-	// Hover-revealed Stage, Unstage, and Revert callbacks in wide tree sidebar (240 DIP overlaid slot).
-	hoverAndClickLabel(t, tt, "Unstage file: internal/core/engine.go")
-	hoverAndClickLabel(t, tt, "Stage file: ui/app/panel.go")
-	hoverAndClickLabel(t, tt, "Revert file: ui/app/panel.go")
-
-	if len(unstaged) != 1 || unstaged[0] != "internal/core/engine.go" {
-		t.Fatalf("OnUnstageFile = %v, want [internal/core/engine.go]", unstaged)
-	}
-	if len(staged) != 1 || staged[0] != "ui/app/panel.go" {
-		t.Fatalf("OnStageFile = %v, want [ui/app/panel.go]", staged)
-	}
-	if len(reverted) != 1 || reverted[0] != "ui/app/panel.go" {
-		t.Fatalf("OnRevertFile = %v, want [ui/app/panel.go]", reverted)
+	// Before IgnoreWhitespace, ws.go folds trailing unmodified lines ("14 unmodified lines" or similar).
+	if !tt.HasText("unmodified lines") {
+		t.Fatalf("expected folded unmodified-lines separator in ws.go before IgnoreWhitespace/ShowWholeFile, got %v", tt.Texts())
 	}
 
-	// Open in main tab & Copy path.
-	clickCenter(t, tt, ui.RoleButton, "Open in main tab")
+	// Panel options switches: IgnoreWhitespace, WrapLines, HideTests, Flat list view.
+	openOptionsMenu(t, tt)
+	for _, item := range []string{"Ignore whitespace", "Wrap lines", "Hide tests", "Flat list view"} {
+		if err := tt.Click(item); err != nil {
+			t.Fatalf("toggle option %q: %v", item, err)
+		}
+		tt.Frame()
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+
+	if !state.IgnoreWhitespace || !state.WrapLines || !state.HideTests || !state.ListMode {
+		t.Fatalf("options mismatch: ws=%v wrap=%v hideTests=%v list=%v", state.IgnoreWhitespace, state.WrapLines, state.HideTests, state.ListMode)
+	}
+	if tt.HasText("engine_test.go") || tt.HasText("panel_test.go") {
+		t.Fatal("expected test files hidden when HideTests=true")
+	}
+	// With IgnoreWhitespace enabled via textdiffcore.AlignIgnoreWhitespace, ws.go has zero diff hunks so no collapsed gap separator appears.
+	if tt.HasText("unmodified lines") {
+		t.Fatalf("expected IgnoreWhitespace to eliminate ws.go diff hunks and separator, got %v", tt.Texts())
+	}
+
+	// Disable IgnoreWhitespace, then enable ShowWholeFile on ws.go -> separator disappears because ContextLines covers full buffer.
+	state.IgnoreWhitespace = false
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	if !tt.HasText("unmodified lines") {
+		t.Fatal("expected ws.go separator restored after disabling IgnoreWhitespace")
+	}
+	clickNamed(t, tt, "File actions: ws.go")
+	if err := tt.Click("Show whole file"); err != nil {
+		t.Fatalf("click Show whole file: %v", err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !state.ShowFullFile["ws.go"] {
+		t.Fatal("expected ShowFullFile[ws.go]=true")
+	}
+	if tt.HasText("unmodified lines") {
+		t.Fatal("expected Show whole file to unfold all context lines")
+	}
+
+	// ExpandAll / CollapseAll from [···] menu.
+	openOptionsMenu(t, tt)
+	if err := tt.Click("Collapse all"); err != nil {
+		t.Fatalf("click Collapse all: %v", err)
+	}
+	tt.Frame()
+	if state.IsExpanded("internal/core/engine.go") || state.IsExpanded("ui/app/panel.go") {
+		t.Fatal("expected Collapse all to fold all visible files")
+	}
+	openOptionsMenu(t, tt)
+	if err := tt.Click("Expand all"); err != nil {
+		t.Fatalf("click Expand all: %v", err)
+	}
+	tt.Frame()
+	if !state.IsExpanded("internal/core/engine.go") || !state.IsExpanded("ui/app/panel.go") {
+		t.Fatal("expected Expand all to unfold all visible files")
+	}
+
+	// Header ↗ Open file button.
+	clickCenter(t, tt, ui.RoleButton, "Open in main tab: internal/core/engine.go")
 	if len(opened) != 1 || opened[0] != "internal/core/engine.go" {
-		t.Fatalf("OnOpenInWorkspace = %v, want [internal/core/engine.go]", opened)
+		t.Fatalf("OnOpenInWorkspace = %v", opened)
 	}
-	clickCenter(t, tt, ui.RoleButton, "Copy path")
+
+	// Per-file ··· menu actions: Attach to chat (file-level), Copy path, Reveal in file manager, Unstage, Stage, Revert.
+	runFileAction := func(path, action string) {
+		t.Helper()
+		clickNamed(t, tt, "File actions: "+path)
+		if err := tt.Click(action); err != nil {
+			t.Fatalf("click %q in menu for %s: %v", action, path, err)
+		}
+		tt.Frame()
+	}
+	runFileAction("internal/core/engine.go", "Attach to chat")
+	if len(attached) != 1 || attached[0].Path != "internal/core/engine.go" || attached[0].StartLine != 0 || attached[0].EndLine != 0 {
+		t.Fatalf("file-level attach = %+v", attached)
+	}
+	runFileAction("internal/core/engine.go", "Copy path")
 	if tt.Clipboard() != "internal/core/engine.go" {
-		t.Fatalf("Copy path clipboard = %q, want internal/core/engine.go", tt.Clipboard())
+		t.Fatalf("clipboard = %q, want internal/core/engine.go", tt.Clipboard())
+	}
+	runFileAction("internal/core/engine.go", "Reveal in file manager")
+	if len(external) != 1 || external[0] != "internal/core/engine.go" {
+		t.Fatalf("OnOpenExternal = %v", external)
+	}
+	runFileAction("internal/core/engine.go", "Unstage file")
+	if len(unstaged) != 1 || unstaged[0] != "internal/core/engine.go" {
+		t.Fatalf("OnUnstageFile = %v", unstaged)
+	}
+	runFileAction("ui/app/panel.go", "Stage file")
+	if len(staged) != 1 || staged[0] != "ui/app/panel.go" {
+		t.Fatalf("OnStageFile = %v", staged)
+	}
+	runFileAction("ui/app/panel.go", "Revert file")
+	if len(reverted) != 1 || reverted[0] != "ui/app/panel.go" {
+		t.Fatalf("OnRevertFile = %v", reverted)
 	}
 
-	// Scope picker callback (non-searchable picker.Select exposes a popup button trigger).
-	clickLabel(t, tt, "Uncommitted")
-	if err := tt.Click("Branch vs base"); err != nil {
-		t.Fatalf("select Branch vs base: %v", err)
-	}
+	// Disabling AllowStaging hides Stage/Unstage actions and Staged group.
+	data.AllowStaging = false
 	tt.Frame()
-	if changedScope != threadpanel.ChangeScopeBranch {
-		t.Fatalf("OnScopeChange = %q, want %q", changedScope, threadpanel.ChangeScopeBranch)
+	clickNamed(t, tt, "File actions: ui/app/panel.go")
+	if tt.HasText("Stage file") || tt.HasText("Unstage file") {
+		t.Fatal("Stage/Unstage actions must be omitted when AllowStaging=false")
 	}
-
-	// Ignore whitespace suppresses whitespace-only diff hunks.
-	state.SelectedPath = "ws.go"
+	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	tt.Advance(50 * time.Millisecond)
-	if len(state.DiffState.Hunks()) == 0 {
-		t.Fatal("expected whitespace diff hunk before enabling IgnoreWhitespace")
+
+	// Toggle back from flat List mode to Tree mode via index header icon button.
+	clickCenter(t, tt, ui.RoleButton, "Tree view")
+	if state.ListMode {
+		t.Fatal("expected ListMode=false after clicking index header Tree view toggle")
 	}
-	clickCenter(t, tt, ui.RoleButton, "Ignore whitespace")
-	tt.Advance(50 * time.Millisecond)
-	if !state.IgnoreWhitespace {
-		t.Fatal("expected IgnoreWhitespace=true")
+}
+
+func TestChangesPanelDualTrackAnnotations(t *testing.T) {
+	data := threadpanel.ChangesData{
+		Scope: threadpanel.ChangeScopeUncommitted,
+		Files: []threadpanel.ChangeFile{
+			{
+				Path:     "internal/core/engine.go",
+				Revision: "r1",
+				Added:    1,
+				Deleted:  1,
+				OldText:  "package core\n\nfunc Run() int {\n\treturn 1\n}\n",
+				NewText:  "package core\n\nfunc Run() int {\n\treturn 2\n}\n",
+				Language: "go",
+			},
+			{
+				Path:     "ui/app/panel.go",
+				Revision: "r1",
+				Added:    1,
+				Deleted:  1,
+				OldText:  "package app\n\nvar title = \"old\"\n",
+				NewText:  "package app\n\nvar title = \"new\"\n",
+				Language: "go",
+			},
+		},
 	}
-	if hunks := state.DiffState.Hunks(); len(hunks) != 0 {
-		t.Fatalf("expected zero hunks with IgnoreWhitespace enabled, got %+v", hunks)
+	state := &threadpanel.ChangesState{SplitModeOverride: 1} // Unified layout
+	var attached []threadpanel.ChangeSelectionRef
+	var addedNotes, sentNow, sentBatch []threadpanel.ChangeReviewNote
+	var deletedIDs []string
+	var selected []string
+	noteSeq := 0
+	opts := threadpanel.ChangesOptions{
+		Width:        600,
+		OnSelectFile: func(p string) { selected = append(selected, p) },
+		OnAttachToChat: func(ref threadpanel.ChangeSelectionRef) {
+			attached = append(attached, ref)
+		},
+		OnAddNote: func(note threadpanel.ChangeReviewNote) {
+			noteSeq++
+			note.ID = fmt.Sprintf("added-%d", noteSeq)
+			addedNotes = append(addedNotes, note)
+			data.Notes = append(data.Notes, note)
+		},
+		OnSendNoteNow: func(note threadpanel.ChangeReviewNote) {
+			sentNow = append(sentNow, note)
+		},
+		OnDeleteNote: func(id string) {
+			deletedIDs = append(deletedIDs, id)
+			kept := data.Notes[:0]
+			for _, n := range data.Notes {
+				if n.ID != id {
+					kept = append(kept, n)
+				}
+			}
+			data.Notes = kept
+		},
+		OnSendNotes: func(notes []threadpanel.ChangeReviewNote) {
+			sentBatch = notes
+		},
 	}
-	clickCenter(t, tt, ui.RoleButton, "Ignore whitespace")
-	tt.Advance(50 * time.Millisecond)
-	if len(state.DiffState.Hunks()) == 0 {
-		t.Fatal("expected whitespace diff hunk restored after disabling IgnoreWhitespace")
+	tt := newChangesTester(state, &data, &opts, 600, 760, theme.AppearanceDark, "en")
+
+	// Zero-footprint: 0 notes => NO bottom tray rendered.
+	if tt.HasText("Review notes") || tt.HasText("Send to chat") {
+		t.Fatalf("expected zero-footprint (no bottom tray) when Notes is empty, got %v", tt.Texts())
 	}
 
-	// Comments i/N prev/next nav updates ActiveNoteIndex, switches SelectedPath, and wraps.
-	if !tt.HasText("Comments 1/3") {
-		t.Fatalf("expected 'Comments 1/3', got texts: %v", tt.Texts())
+	hdr, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go")
+	if !ok {
+		t.Fatal("missing engine.go sticky header")
 	}
+	diffTop := hdr.Bounds.Y + hdr.Bounds.H + 4
+
+	findLineCenterY := func(text string) (float32, float32) {
+		t.Helper()
+		for _, a := range tt.AccessAll() {
+			if a.Name == text && a.Bounds.H > 0 {
+				return a.Bounds.X, a.Bounds.Y + a.Bounds.H/2
+			}
+		}
+		t.Fatalf("missing diff line %q; access=%v", text, formatAccess(tt))
+		return 0, 0
+	}
+	selectDeletedOldL4 := func() {
+		t.Helper()
+		textX, y := findLineCenterY("\treturn 1")
+		// Click the line-number gutter directly (to the right of the hover '+' area if needed).
+		gutterX := max(float32(4), textX-12)
+		tt.Move(textX+40, y)
+		tt.Frame()
+		tt.ClickAt(gutterX, y)
+		tt.Frame()
+		if !tt.HasText("old L4") {
+			t.Fatalf("expected unified deleted line selection 'old L4' at (%.1f, %.1f); texts=%v", gutterX, y, tt.Texts())
+		}
+	}
+
+	// Select deleted line (old line 4: "\treturn 1") in Unified diff.
+	selectDeletedOldL4()
+
+	// Track A: 1-click Attach to chat from line-selection bar extracts snippet and clears selection.
+	clickCenter(t, tt, ui.RoleButton, "Attach to chat")
+	if len(attached) != 1 || attached[0].Path != "internal/core/engine.go" || attached[0].Side != editor.DiffOld || attached[0].StartLine != 4 || attached[0].EndLine != 4 || !strings.Contains(attached[0].Snippet, "return 1") {
+		t.Fatalf("unexpected line-selection attach ref: %+v", attached)
+	}
+	if tt.HasText("old L4") {
+		t.Fatal("selection bar should clear after Attach to chat")
+	}
+
+	// Select deleted line again and click "Add note" -> opens inline draft card for DiffOld!
+	selectDeletedOldL4()
+	clickCenter(t, tt, ui.RoleButton, "Add note")
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); !ok {
+		t.Fatalf("expected inline draft textarea mounted; access=%v", formatAccess(tt))
+	}
+
+	// IME guard: while composing, Escape and Ctrl+Enter must NOT cancel or submit the draft.
+	tt.Compose("zhong", len("zhong"))
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); !ok {
+		t.Fatal("Escape during active IME composition must not cancel inline draft")
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Frame()
+	if len(addedNotes) != 0 {
+		t.Fatal("Ctrl+Enter during active IME composition must not submit inline draft")
+	}
+	// Clear composition, then Escape cancels cleanly.
+	tt.Compose("", 0)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); ok {
+		t.Fatal("unmodified Escape outside IME composition should cancel inline draft")
+	}
+
+	// Re-open inline draft via line selection and submit with Ctrl+Enter (Add to queue).
+	selectDeletedOldL4()
+	clickCenter(t, tt, ui.RoleButton, "Add note")
+	tt.Type("Keep fallback behavior")
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Frame()
+	if len(addedNotes) != 1 || !addedNotes[0].OldSide || addedNotes[0].Line != 4 || addedNotes[0].Body != "Keep fallback behavior" {
+		t.Fatalf("Ctrl+Enter submitted note = %+v", addedNotes)
+	}
+	// Saved inline note card appears and bottom tray is now visible.
+	if !tt.HasText("Keep fallback behavior") || !tt.HasText("Review notes (1)") || !tt.HasText("Send to chat (1)") {
+		t.Fatalf("expected saved note inline and in bottom tray, got texts: %v", tt.Texts())
+	}
+
+	// Track B: Gutter '+' button opens inline draft card; test "Send now".
+	_, newLineY := findLineCenterY("\treturn 2")
+	tt.Move(14, newLineY)
+	tt.Frame()
+	openedViaGutter := false
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Line ") {
+			tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+			tt.Frame()
+			openedViaGutter = true
+			break
+		}
+	}
+	if !openedViaGutter {
+		t.Fatalf("expected hovering gutter to reveal '+' button; access=%v", formatAccess(tt))
+	}
+	tt.Type("Send immediately")
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleButton, "Send now")
+	if len(sentNow) != 1 || sentNow[0].Body != "Send immediately" {
+		t.Fatalf("OnSendNoteNow = %+v", sentNow)
+	}
+
+	// Bottom tray: seed 3 notes across two files, collapse panel.go, test prev/next wrap & auto-expand, copy, delete, send clone.
+	data.Notes = sampleNotes()
+	state.SetExpanded("ui/app/panel.go", false)
+	tt.Frame()
 	clickCenter(t, tt, ui.RoleButton, "Review notes (3) ↓")
-	if state.ActiveNoteIndex != 1 || state.SelectedPath != "ui/app/panel.go" || !tt.HasText("Comments 2/3") {
-		t.Fatalf("after next note: idx=%d selected=%q has2of3=%v", state.ActiveNoteIndex, state.SelectedPath, tt.HasText("Comments 2/3"))
+	if state.ActiveNoteIndex != 1 || state.SelectedPath != "ui/app/panel.go" || !state.IsExpanded("ui/app/panel.go") {
+		t.Fatalf("next note jump failed: idx=%d selected=%q expanded=%v", state.ActiveNoteIndex, state.SelectedPath, state.IsExpanded("ui/app/panel.go"))
 	}
 	clickCenter(t, tt, ui.RoleButton, "Review notes (3) ↑")
-	if state.ActiveNoteIndex != 0 || state.SelectedPath != "internal/core/engine.go" || !tt.HasText("Comments 1/3") {
-		t.Fatalf("after prev note: idx=%d selected=%q", state.ActiveNoteIndex, state.SelectedPath)
-	}
 	clickCenter(t, tt, ui.RoleButton, "Review notes (3) ↑")
-	if state.ActiveNoteIndex != 2 || !tt.HasText("Comments 3/3") {
-		t.Fatalf("expected wrap to last note (index 2), got idx=%d", state.ActiveNoteIndex)
+	if state.ActiveNoteIndex != 2 {
+		t.Fatalf("expected wrap to index 2, got %d", state.ActiveNoteIndex)
 	}
 	if len(selected) == 0 {
-		t.Fatal("expected comment navigation to notify OnSelectFile")
+		t.Fatal("expected tray navigation to fire OnSelectFile")
 	}
 
-	// Review notes shelf: expand, copy all notes, send to chat.
-	if state.NotesOpen {
-		t.Fatal("expected review notes shelf collapsed initially")
-	}
-	if err := tt.Click("Review notes (3)"); err != nil {
-		t.Fatalf("expand review notes shelf: %v", err)
-	}
-	tt.Advance(time.Second)
-	if !state.NotesOpen || !tt.HasText("Localize the panel title text.") {
-		t.Fatal("expected review notes body visible when expanded")
-	}
-	// Clicking a note location link in the expanded shelf selects its file and updates ActiveNoteIndex.
-	clickLabel(t, tt, "ui/app/panel.go:3")
-	if state.ActiveNoteIndex != 1 || state.SelectedPath != "ui/app/panel.go" {
-		t.Fatalf("note jump failed: idx=%d selected=%q", state.ActiveNoteIndex, state.SelectedPath)
+	// Expand tray, verify range formatting ("ui/app/panel.go:2-3"), copy all, send cloned slice, delete note.
+	clickCenter(t, tt, ui.RoleButton, "Review notes (3)")
+	if !state.NotesOpen || !tt.HasText("ui/app/panel.go:2-3") {
+		t.Fatalf("expected expanded notes tray with range link, got texts: %v", tt.Texts())
 	}
 	clickCenter(t, tt, ui.RoleButton, "Copy all notes")
-	if clip := tt.Clipboard(); !strings.Contains(clip, "internal/core/engine.go:4: Return named constant") || !strings.Contains(clip, "ui/app/panel.go:3: Localize") {
+	if clip := tt.Clipboard(); !strings.Contains(clip, "internal/core/engine.go:4:") || !strings.Contains(clip, "ui/app/panel.go:2-3:") {
 		t.Fatalf("unexpected copied notes clipboard: %q", clip)
 	}
-	clickCenter(t, tt, ui.RoleButton, "Send to chat")
-	if len(sentNotes) != 3 || sentNotes[1].ID != "n2" {
-		t.Fatalf("OnSendNotes = %+v, want 3 notes", sentNotes)
+	clickCenter(t, tt, ui.RoleButton, "Send to chat (3)")
+	if len(sentBatch) != 3 || sentBatch[1].ID != "n2" {
+		t.Fatalf("OnSendNotes = %+v, want 3 notes", sentBatch)
 	}
-	// Mutating received slice must not mutate caller data.Notes.
-	sentNotes[0].Body = "mutated"
+	sentBatch[0].Body = "mutated"
 	if data.Notes[0].Body == "mutated" {
 		t.Fatal("OnSendNotes must pass a cloned slice")
 	}
-
-	// Flat list mode row action callback + AllowStaging=false hides stage/unstage.
-	state.ListMode = true
-	tt.Frame()
-	if _, ok := tt.Find("Stage file: ui/app/panel.go"); !ok {
-		t.Fatal("expected Stage button in flat list mode when AllowStaging=true")
-	}
-	hoverAndClickLabel(t, tt, "Stage file: ui/app/panel.go")
-	if len(staged) != 2 {
-		t.Fatalf("expected flat list Stage click to call OnStageFile, got %v", staged)
-	}
-	data.AllowStaging = false
-	tt.Frame()
-	if _, ok := tt.Find("Stage file: ui/app/panel.go"); ok {
-		t.Fatal("expected Stage button omitted when AllowStaging=false")
-	}
-	if _, ok := tt.Find("Unstage file: internal/core/engine.go"); ok {
-		t.Fatal("expected Unstage button omitted when AllowStaging=false")
+	clickCenter(t, tt, ui.RoleButton, "Delete note")
+	if len(deletedIDs) != 1 || len(data.Notes) != 2 {
+		t.Fatalf("delete note failed: deleted=%v remaining=%d", deletedIDs, len(data.Notes))
 	}
 
-	// Narrow mode (340 DIP) inline row action + drill-down Open in main tab.
-	data.AllowStaging = true
-	state.ListMode = false
-	state.DetailOpen = false
-	state.NotesOpen = false
-	opts.Width = 340
-	tt.SetSize(340, 760)
+	// Clear notes & disable note callbacks -> tray vanishes (0 px) and no gutter '+' button mounts.
+	data.Notes = nil
+	opts.OnAddNote = nil
+	opts.OnSendNoteNow = nil
 	tt.Frame()
-	tt.Frame()
-	hoverAndClickLabel(t, tt, "Revert file: ui/app/panel.go")
-	if len(reverted) != 2 {
-		t.Fatalf("expected narrow inline Revert click to call OnRevertFile, got %v", reverted)
+	if tt.HasText("Review notes") {
+		t.Fatal("bottom tray must disappear when Notes becomes empty")
 	}
-	state.SelectedPath = "ui/app/panel.go"
-	state.DetailOpen = true
+	tt.Move(14, diffTop+12)
 	tt.Frame()
-	clickCenter(t, tt, ui.RoleButton, "Open in main tab")
-	if len(opened) != 2 || opened[1] != "ui/app/panel.go" {
-		t.Fatalf("narrow OnOpenInWorkspace = %v, want second entry ui/app/panel.go", opened)
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Line ") {
+			t.Fatalf("gutter '+' button must not appear when OnAddNote and OnSendNoteNow are nil: %+v", a)
+		}
+	}
+}
+
+func TestChangesPanelStagedUnstagedIndependentViewed(t *testing.T) {
+	data := threadpanel.ChangesData{
+		Scope:        threadpanel.ChangeScopeUncommitted,
+		AllowStaging: true,
+		Files: []threadpanel.ChangeFile{
+			{Path: "pkg/shared.go", Revision: "rev-staged", Staged: true, Added: 4, Deleted: 1, OldText: "a\n", NewText: "b\n"},
+			{Path: "pkg/shared.go", Revision: "rev-unstaged", Staged: false, Added: 2, Deleted: 0, OldText: "b\n", NewText: "c\n"},
+		},
+	}
+	state := &threadpanel.ChangesState{}
+	opts := threadpanel.ChangesOptions{Width: 780}
+	tt := newChangesTester(state, &data, &opts, 780, 640, theme.AppearanceDark, "en")
+
+	var btns []ui.AccessInfo
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleButton && n.Name == "Mark as viewed: pkg/shared.go" {
+			btns = append(btns, n)
+		}
+	}
+	if len(btns) != 2 {
+		t.Fatalf("expected 2 independent Viewed buttons for staged/unstaged pkg/shared.go, got %d", len(btns))
+	}
+	tt.ClickAt(btns[0].Bounds.X+btns[0].Bounds.W/2, btns[0].Bounds.Y+btns[0].Bounds.H/2)
+	tt.Frame()
+	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("1/2") {
+		t.Fatalf("marking staged entry viewed gave count=%d, want 1", state.ReviewedCount(data.Files))
+	}
+	clickCenter(t, tt, ui.RoleButton, "Mark as viewed: pkg/shared.go")
+	if state.ReviewedCount(data.Files) != 2 || !tt.HasText("2/2") {
+		t.Fatalf("marking unstaged entry viewed gave count=%d, want 2", state.ReviewedCount(data.Files))
+	}
+	clickCenter(t, tt, ui.RoleButton, "Mark as not viewed: pkg/shared.go")
+	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("1/2") {
+		t.Fatalf("unmarking one entry cleared the other: count=%d", state.ReviewedCount(data.Files))
 	}
 }
 
@@ -609,11 +1069,12 @@ func TestChangesPanelModesLocalesAndEmptyScope(t *testing.T) {
 	}
 	for _, m := range modes {
 		for _, locale := range []string{"en", "zh-Hans"} {
-			for _, width := range []int{340, 760, 1000} {
+			for _, width := range []int{340, 540, 780, 1000} {
 				t.Run(fmt.Sprintf("%s-%s-%d", m.name, locale, width), func(t *testing.T) {
-					// Populated snapshot including duplicate and empty paths (must not panic).
 					data := sampleChangesData()
 					data.Scope = threadpanel.ChangeScopeBranch
+					data.HeadLabel = ""
+					data.Notes = sampleNotes()
 					data.Files = append(data.Files,
 						threadpanel.ChangeFile{Path: "", Revision: "empty"},
 						data.Files[0], // duplicate path in same group
@@ -626,7 +1087,7 @@ func TestChangesPanelModesLocalesAndEmptyScope(t *testing.T) {
 					tt := newChangesTester(state, &data, &opts, width, 720, m.mode, locale)
 					_ = tt.Image()
 
-					// Empty scope snapshot renders cleanly without panic.
+					// Empty scope renders cleanly without panic.
 					empty := threadpanel.ChangesData{Scope: threadpanel.ChangeScopeTurn}
 					emptyState := &threadpanel.ChangesState{}
 					ttEmpty := newChangesTester(emptyState, &empty, &opts, width, 720, m.mode, locale)
@@ -657,77 +1118,599 @@ func TestChangesPanelPanicsOnNilState(t *testing.T) {
 	}, 600, 400)
 }
 
-func TestChangesPanelStagedUnstagedIndependentViewedAndStagingHighlight(t *testing.T) {
+func makeNumberedLines(prefix string, count, changedIdx int) (oldText, newText string) {
+	var oldB, newB strings.Builder
+	for i := 1; i <= count; i++ {
+		if i == changedIdx {
+			fmt.Fprintf(&oldB, "%s old line %03d\n", prefix, i)
+			fmt.Fprintf(&newB, "%s new line %03d\n", prefix, i)
+			continue
+		}
+		fmt.Fprintf(&oldB, "%s shared line %03d\n", prefix, i)
+		fmt.Fprintf(&newB, "%s shared line %03d\n", prefix, i)
+	}
+	return oldB.String(), newB.String()
+}
+
+func hasAccessContaining(tt *ui.Tester, substr string) bool {
+	for _, n := range tt.AccessAll() {
+		if n.Role != ui.RoleTextField && strings.Contains(n.Name, substr) {
+			return true
+		}
+	}
+	return false
+}
+
+func countTextsEqual(tt *ui.Tester, target string) int {
+	n := 0
+	for _, s := range tt.Texts() {
+		if s == target {
+			n++
+		}
+	}
+	return n
+}
+
+func TestChangesPanelTwentySixExpandedFilesNoThrash(t *testing.T) {
+	largeOld, largeNew := makeNumberedLines("big", 520, 2)
+	files := make([]threadpanel.ChangeFile, 0, 26)
+	files = append(files, threadpanel.ChangeFile{
+		Path:     "pkg/f00_large.go",
+		Revision: "rev-00",
+		Added:    1,
+		Deleted:  1,
+		OldText:  largeOld,
+		NewText:  largeNew,
+	})
+	for i := 1; i < 26; i++ {
+		files = append(files, threadpanel.ChangeFile{
+			Path:     fmt.Sprintf("pkg/f%02d.go", i),
+			Revision: fmt.Sprintf("rev-%02d", i),
+			Added:    1,
+			Deleted:  1,
+			OldText:  fmt.Sprintf("package p\nconst v%02d = 1\n", i),
+			NewText:  fmt.Sprintf("package p\nconst v%02d = 2\n", i),
+		})
+	}
+	data := threadpanel.ChangesData{
+		Scope: threadpanel.ChangeScopeUncommitted,
+		Files: files,
+		Notes: []threadpanel.ChangeReviewNote{
+			{ID: "jump-250", Path: "pkg/f00_large.go", Line: 250, Body: "anchor note"},
+		},
+	}
+	state := &threadpanel.ChangesState{NotesOpen: true}
+	state.ExpandAll(files)
+	state.ShowFullFile = map[string]bool{"pkg/f00_large.go": true}
+	opts := threadpanel.ChangesOptions{
+		Width:          760,
+		OnAttachToChat: func(threadpanel.ChangeSelectionRef) {},
+	}
+	tt := newChangesTester(state, &data, &opts, 760, 720, theme.AppearanceDark, "en")
+
+	// Locate line 2 inside large file f00 and click its gutter to set SelectedLines.
+	var line2 ui.AccessInfo
+	foundLine2 := false
+	for _, n := range tt.AccessAll() {
+		if strings.Contains(n.Name, "big new line 002") {
+			line2 = n
+			foundLine2 = true
+			break
+		}
+	}
+	if !foundLine2 {
+		t.Fatalf("expected big new line 002 in expanded f00_large.go")
+	}
+	gx := max(float32(4), line2.Bounds.X-12)
+	gy := line2.Bounds.Y + line2.Bounds.H/2
+	tt.ClickAt(gx, gy)
+	tt.Frame()
+	if !tt.HasText("L2") {
+		t.Fatalf("expected selection bar 'L2' on f00_large.go; texts=%v", tt.Texts())
+	}
+
+	// Jump to line 250 so f00_large.go scrolls internally deep into its 480-DIP viewport.
+	clickCenter(t, tt, ui.RoleButton, "pkg/f00_large.go:250")
+	tt.Frame()
+	tt.Frame()
+	if !hasAccessContaining(tt, "big shared line 250") || hasAccessContaining(tt, "big shared line 001") {
+		t.Fatalf("expected f00_large.go internal scroll on line 250 (has250=%v has001=%v)",
+			hasAccessContaining(tt, "big shared line 250"), hasAccessContaining(tt, "big shared line 001"))
+	}
+
+	// Render multiple subsequent frames with all 26 expanded files mounted:
+	// neither SelectedLines nor internal ScrollY (nor DiffState buffers) may reset via eviction!
+	for range 5 {
+		tt.Frame()
+	}
+	if !tt.HasText("L2") {
+		t.Fatal("26 expanded files evicted f00_large.go and reset SelectedLines")
+	}
+	if !hasAccessContaining(tt, "big shared line 250") || hasAccessContaining(tt, "big shared line 001") {
+		t.Fatalf("26 expanded files evicted f00_large.go and reset ScrollY (has250=%v has001=%v)",
+			hasAccessContaining(tt, "big shared line 250"), hasAccessContaining(tt, "big shared line 001"))
+	}
+
+	// Collapse 12 files (exceeding collapsed warm pool cap 8), then remove 20 files to verify safe pruning.
+	for i := 1; i <= 12; i++ {
+		state.SetExpanded(fmt.Sprintf("pkg/f%02d.go", i), false)
+	}
+	tt.Frame()
+	if !tt.HasText("L2") {
+		t.Fatal("collapsing sibling files must not disturb pinned expanded entry f00_large.go")
+	}
+	data.Files = data.Files[:6]
+	tt.Frame()
+	if !tt.HasText("0/6") {
+		t.Fatalf("expected 0/6 after pruning snapshot, got %v", tt.Texts())
+	}
+}
+
+func TestChangesPanelInlineNotesSkipFileLevelAndEmptyBuffer(t *testing.T) {
+	data := threadpanel.ChangesData{
+		Scope: threadpanel.ChangeScopeUncommitted,
+		Files: []threadpanel.ChangeFile{
+			{
+				Path:     "pkg/a.go",
+				Revision: "rev-1",
+				Added:    1,
+				Deleted:  1,
+				OldText:  "package a\nvar x = 1\nvar y = 2\n",
+				NewText:  "package a\nvar x = 10\nvar y = 2\n",
+			},
+			{
+				Path:     "pkg/added.go",
+				Kind:     threadpanel.ChangeFileAdded,
+				Revision: "rev-1",
+				Added:    1,
+				OldText:  "",
+				NewText:  "package added\n",
+			},
+		},
+		Notes: []threadpanel.ChangeReviewNote{
+			{ID: "n-file", Path: "pkg/a.go", Line: 0, Body: "FILE_LEVEL_NOTE"},
+			{ID: "n-neg", Path: "pkg/a.go", Line: -5, Body: "NEGATIVE_LINE_NOTE"},
+			{ID: "n-empty", Path: "pkg/added.go", Line: 1, OldSide: true, Body: "EMPTY_BUFFER_NOTE"},
+			{ID: "n-eof", Path: "pkg/a.go", Line: 99, Body: "PAST_EOF_NOTE"},
+		},
+	}
+	state := &threadpanel.ChangesState{NotesOpen: false}
+	var sent []threadpanel.ChangeReviewNote
+	opts := threadpanel.ChangesOptions{
+		Width:       760,
+		OnSendNotes: func(notes []threadpanel.ChangeReviewNote) { sent = notes },
+	}
+	tt := newChangesTester(state, &data, &opts, 760, 720, theme.AppearanceLight, "en")
+	tt.Frame()
+	tt.Frame()
+
+	if tt.HasText("FILE_LEVEL_NOTE") {
+		t.Fatal("Line==0 file-level note must NOT mount inline inside DiffViewer")
+	}
+	if tt.HasText("NEGATIVE_LINE_NOTE") {
+		t.Fatal("negative Line note must NOT mount inline inside DiffViewer")
+	}
+	if tt.HasText("EMPTY_BUFFER_NOTE") {
+		t.Fatal("note targeting empty Old buffer must NOT mount inline inside DiffViewer")
+	}
+	if !tt.HasText("PAST_EOF_NOTE") {
+		t.Fatal("positive past-EOF note should clamp to last line and render inline")
+	}
+	if !tt.HasText("Review notes (4)") {
+		t.Fatalf("bottom tray should count all 4 notes including file-level; texts=%v", tt.Texts())
+	}
+
+	// Expanding the bottom tray shows the file-level note, and Send all preserves all 4 notes.
+	clickCenter(t, tt, ui.RoleButton, "Review notes (4)")
+	if !tt.HasText("FILE_LEVEL_NOTE") {
+		t.Fatal("bottom review-notes tray should display file-level note")
+	}
+	clickCenter(t, tt, ui.RoleButton, "Send to chat (4)")
+	if len(sent) != 4 {
+		t.Fatalf("sent notes count = %d, want 4", len(sent))
+	}
+}
+
+func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
+	openDraftWithText := func(t *testing.T, tt *ui.Tester, lineSubstr, draftBody string) {
+		t.Helper()
+		var line ui.AccessInfo
+		found := false
+		for _, n := range tt.AccessAll() {
+			if strings.Contains(n.Name, lineSubstr) {
+				line = n
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("missing diff line %q", lineSubstr)
+		}
+		tt.ClickAt(max(float32(4), line.Bounds.X-12), line.Bounds.Y+line.Bounds.H/2)
+		tt.Frame()
+		clickCenter(t, tt, ui.RoleButton, "Add note")
+		tt.Type(draftBody)
+		tt.Frame()
+		if !tt.HasText("Add to queue") {
+			t.Fatal("expected inline draft card to be open")
+		}
+	}
+
+	t.Run("revision-bump-clears-draft", func(t *testing.T) {
+		data := threadpanel.ChangesData{
+			Scope: threadpanel.ChangeScopeUncommitted,
+			Files: []threadpanel.ChangeFile{{
+				Path: "pkg/a.go", Revision: "rev-1", Added: 1, Deleted: 1,
+				OldText: "package a\nvar v = 1\n", NewText: "package a\nvar v = 2\n",
+			}},
+		}
+		state := &threadpanel.ChangesState{}
+		var added []threadpanel.ChangeReviewNote
+		opts := threadpanel.ChangesOptions{
+			Width:     760,
+			OnAddNote: func(n threadpanel.ChangeReviewNote) { added = append(added, n) },
+		}
+		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+		openDraftWithText(t, tt, "var v = 2", "stale draft")
+
+		data.Files[0].Revision = "rev-2"
+		tt.Frame()
+		if tt.HasText("Add to queue") || tt.HasText("stale draft") {
+			t.Fatal("revision bump must clear inline draft immediately")
+		}
+		if len(added) != 0 {
+			t.Fatalf("unexpected submitted notes: %+v", added)
+		}
+	})
+
+	t.Run("scope-switch-clears-draft", func(t *testing.T) {
+		data := threadpanel.ChangesData{
+			Scope: threadpanel.ChangeScopeUncommitted,
+			Files: []threadpanel.ChangeFile{{
+				Path: "pkg/a.go", Revision: "rev-1", Added: 1, Deleted: 1,
+				OldText: "package a\nvar v = 1\n", NewText: "package a\nvar v = 2\n",
+			}},
+		}
+		state := &threadpanel.ChangesState{}
+		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
+		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+		openDraftWithText(t, tt, "var v = 2", "scope draft")
+
+		data.Scope = threadpanel.ChangeScopeBranch
+		tt.Frame()
+		if tt.HasText("Add to queue") {
+			t.Fatal("scope switch must clear inline draft")
+		}
+		// Returning to the prior scope must NOT resurrect the cleared draft.
+		data.Scope = threadpanel.ChangeScopeUncommitted
+		tt.Frame()
+		if tt.HasText("Add to queue") || tt.HasText("scope draft") {
+			t.Fatal("returning to prior scope resurrected cleared draft")
+		}
+	})
+
+	t.Run("delete-recreate-clears-draft", func(t *testing.T) {
+		orig := threadpanel.ChangeFile{
+			Path: "pkg/a.go", Revision: "rev-1", Added: 1, Deleted: 1,
+			OldText: "package a\nvar v = 1\n", NewText: "package a\nvar v = 2\n",
+		}
+		data := threadpanel.ChangesData{
+			Scope: threadpanel.ChangeScopeUncommitted,
+			Files: []threadpanel.ChangeFile{orig},
+		}
+		state := &threadpanel.ChangesState{}
+		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
+		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+		openDraftWithText(t, tt, "var v = 2", "deleted draft")
+
+		data.Files = nil
+		tt.Frame()
+		data.Files = []threadpanel.ChangeFile{orig}
+		tt.Frame()
+		if tt.HasText("Add to queue") || tt.HasText("deleted draft") {
+			t.Fatal("file delete followed by recreate resurrected stale draft")
+		}
+	})
+
+	t.Run("empty-revision-text-change-clears-draft", func(t *testing.T) {
+		data := threadpanel.ChangesData{
+			Scope: threadpanel.ChangeScopeUncommitted,
+			Files: []threadpanel.ChangeFile{{
+				Path: "pkg/a.go", Revision: "", Added: 1, Deleted: 1,
+				OldText: "package a\nvar v = 1\n", NewText: "package a\nvar v = 2\n",
+			}},
+		}
+		state := &threadpanel.ChangesState{}
+		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
+		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+		openDraftWithText(t, tt, "var v = 2", "empty rev draft")
+
+		data.Files[0].NewText = "package a\nvar v = 999\n"
+		tt.Frame()
+		if tt.HasText("Add to queue") || tt.HasText("empty rev draft") {
+			t.Fatal("content change under empty revision must clear inline draft")
+		}
+	})
+}
+
+func TestChangesPanelNoteStagedIdentityAndPendingScroll(t *testing.T) {
+	stagedOld, stagedNew := makeNumberedLines("stageA", 520, 2)
+	unstagedOld, unstagedNew := makeNumberedLines("stageB", 520, 2)
 	data := threadpanel.ChangesData{
 		Scope:        threadpanel.ChangeScopeUncommitted,
 		AllowStaging: true,
 		Files: []threadpanel.ChangeFile{
-			{Path: "pkg/shared.go", Revision: "rev-staged", Staged: true, Added: 4, Deleted: 1, OldText: "a\n", NewText: "b\n"},
-			{Path: "pkg/shared.go", Revision: "rev-unstaged", Staged: false, Added: 2, Deleted: 0, OldText: "b\n", NewText: "c\n"},
-			{Path: "pkg/only_unstaged.go", Revision: "", Staged: false, Added: 3, Deleted: 0, OldText: "x\n", NewText: "y\n"},
+			{Path: "pkg/shared.go", Revision: "rev-s", Staged: true, Added: 1, Deleted: 1, OldText: stagedOld, NewText: stagedNew},
+			{Path: "pkg/shared.go", Revision: "rev-u", Staged: false, Added: 1, Deleted: 1, OldText: unstagedOld, NewText: unstagedNew},
 		},
 	}
 	state := &threadpanel.ChangesState{
-		SelectedPath: "pkg/only_unstaged.go",
-		ListMode:     true,
+		ShowFullFile: map[string]bool{"pkg/shared.go": true},
 	}
+	state.ExpandAll(data.Files)
+	var added []threadpanel.ChangeReviewNote
 	opts := threadpanel.ChangesOptions{
-		Width: 760,
-		OnStageFile: func(p string) {
-			for i := range data.Files {
-				if data.Files[i].Path == p && !data.Files[i].Staged {
-					data.Files[i].Staged = true
-				}
-			}
+		Width: 780,
+		OnAddNote: func(n threadpanel.ChangeReviewNote) {
+			n.ID = fmt.Sprintf("note-%d", len(added)+1)
+			added = append(added, n)
+			data.Notes = append(data.Notes, n)
 		},
 	}
-	tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+	tt := newChangesTester(state, &data, &opts, 780, 1400, theme.AppearanceDark, "en")
 
-	// Mark both staged and unstaged entries of pkg/shared.go viewed independently.
-	boxes := tt.AccessAll()
-	var sharedChecks []ui.AccessInfo
-	for _, n := range boxes {
-		if n.Role == ui.RoleCheckBox && n.Name == "Viewed: pkg/shared.go" {
-			sharedChecks = append(sharedChecks, n)
+	// Select line 2 on the UNSTAGED copy and submit a note.
+	var uLine ui.AccessInfo
+	found := false
+	for _, n := range tt.AccessAll() {
+		if strings.Contains(n.Name, "stageB new line 002") {
+			uLine = n
+			found = true
+			break
 		}
 	}
-	if len(sharedChecks) != 2 {
-		t.Fatalf("expected 2 independent Viewed checkboxes for pkg/shared.go, got %d", len(sharedChecks))
+	if !found {
+		t.Fatal("missing stageB new line 002")
 	}
-	tt.ClickAt(sharedChecks[0].Bounds.X+sharedChecks[0].Bounds.W/2, sharedChecks[0].Bounds.Y+sharedChecks[0].Bounds.H/2)
-	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("Reviewed 1/3") {
-		t.Fatalf("marking staged pkg/shared.go viewed gave ReviewedCount=%d, want 1", state.ReviewedCount(data.Files))
-	}
-	tt.ClickAt(sharedChecks[1].Bounds.X+sharedChecks[1].Bounds.W/2, sharedChecks[1].Bounds.Y+sharedChecks[1].Bounds.H/2)
-	if state.ReviewedCount(data.Files) != 2 || !tt.HasText("Reviewed 2/3") {
-		t.Fatalf("marking unstaged pkg/shared.go viewed gave ReviewedCount=%d, want 2", state.ReviewedCount(data.Files))
-	}
-	// Unchecking one leaves the other viewed.
-	tt.ClickAt(sharedChecks[0].Bounds.X+sharedChecks[0].Bounds.W/2, sharedChecks[0].Bounds.Y+sharedChecks[0].Bounds.H/2)
-	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("Reviewed 1/3") {
-		t.Fatalf("unchecking staged entry cleared unstaged entry: ReviewedCount=%d", state.ReviewedCount(data.Files))
-	}
-
-	// Staging the selected unstaged file moves it into Staged and keeps it highlighted.
-	data.Files[2].Staged = true
+	tt.ClickAt(max(float32(4), uLine.Bounds.X-12), uLine.Bounds.Y+uLine.Bounds.H/2)
 	tt.Frame()
-	if row, ok := tt.AccessByRole(ui.RoleListItem, "only_unstaged.go"); !ok || !row.Selected {
-		t.Fatalf("staged file lost highlight after moving groups: ok=%v row=%+v", ok, row)
+	clickCenter(t, tt, ui.RoleButton, "Add note")
+	tt.Type("UNSTAGED_ONLY_COMMENT")
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleButton, "Add to queue")
+	tt.Frame()
+
+	if len(added) != 1 || added[0].Staged == nil || *added[0].Staged != false {
+		t.Fatalf("expected emitted note with Staged=false pointer, got %+v", added)
+	}
+	if count := countTextsEqual(tt, "UNSTAGED_ONLY_COMMENT"); count != 1 {
+		t.Fatalf("expected UNSTAGED_ONLY_COMMENT mounted inline once (unstaged only), got %d", count)
 	}
 
-	// Narrow flat list: ArrowDown moves selection without opening detail; Enter opens detail.
-	narrowState := &threadpanel.ChangesState{ListMode: true}
-	narrowOpts := threadpanel.ChangesOptions{Width: 340}
-	narrowTT := newChangesTester(narrowState, &data, &narrowOpts, 340, 640, theme.AppearanceDark, "en")
-	if row, ok := narrowTT.AccessByRole(ui.RoleListItem, "shared.go"); ok {
-		narrowTT.ClickAt(row.Bounds.X+4, row.Bounds.Y+row.Bounds.H/2)
+	// Add a deep note on unstaged line 250 and jump to it from the notes tray.
+	unstagedFlag := false
+	data.Notes = append(data.Notes, threadpanel.ChangeReviewNote{
+		ID:     "note-deep",
+		Path:   "pkg/shared.go",
+		Line:   250,
+		Staged: &unstagedFlag,
+		Body:   "DEEP_UNSTAGED_NOTE",
+	})
+	state.NotesOpen = true
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleButton, "pkg/shared.go:250")
+	tt.Frame()
+	tt.Frame()
+
+	// Staged copy (stageA) must stay at line 001 (did NOT consume pendingScrollLine),
+	// while unstaged copy (stageB) scrolled down past line 001 onto line 250.
+	if !hasAccessContaining(tt, "stageA shared line 001") || hasAccessContaining(tt, "stageA shared line 250") {
+		t.Fatalf("staged copy wrongly consumed pending scroll (has001=%v has250=%v)",
+			hasAccessContaining(tt, "stageA shared line 001"), hasAccessContaining(tt, "stageA shared line 250"))
 	}
-	narrowTT.Key(0, ui.KeyDown)
-	if narrowState.DetailOpen {
-		t.Fatal("narrow ArrowDown must move selection without opening detail")
+	if !hasAccessContaining(tt, "stageB shared line 250") || hasAccessContaining(tt, "stageB shared line 001") {
+		t.Fatalf("unstaged copy did not scroll to line 250 (has250=%v has001=%v)",
+			hasAccessContaining(tt, "stageB shared line 250"), hasAccessContaining(tt, "stageB shared line 001"))
 	}
-	narrowTT.Key(0, ui.KeyEnter)
-	if !narrowState.DetailOpen {
-		t.Fatal("narrow Enter must open selected file detail")
+}
+
+func TestChangesPanelDeduplicatesSameStageDuplicatePaths(t *testing.T) {
+	files := []threadpanel.ChangeFile{
+		{Path: "", Revision: "empty", OldText: "x\n", NewText: "y\n"},
+		{Path: "pkg/shared.go", Revision: "rev-s1", Staged: true, Added: 1, OldText: "a\n", NewText: "KEPT_STAGED\n"},
+		{Path: "pkg/shared.go", Revision: "rev-s2", Staged: true, Added: 1, OldText: "a\n", NewText: "DROPPED_STAGED_DUP\n"},
+		{Path: "pkg/shared.go", Revision: "rev-u1", Staged: false, Added: 1, OldText: "b\n", NewText: "KEPT_UNSTAGED\n"},
+		{Path: "pkg/shared.go", Revision: "rev-u2", Staged: false, Added: 1, OldText: "b\n", NewText: "DROPPED_UNSTAGED_DUP\n"},
+	}
+
+	data := threadpanel.ChangesData{
+		Scope:        threadpanel.ChangeScopeUncommitted,
+		AllowStaging: true,
+		Files:        files,
+	}
+	state := &threadpanel.ChangesState{}
+	opts := threadpanel.ChangesOptions{Width: 780}
+	tt := newChangesTester(state, &data, &opts, 780, 720, theme.AppearanceDark, "en")
+
+	if !tt.HasText("0/2") {
+		t.Fatalf("expected 0/2 after deduplicating same-stage duplicates and empty path; texts=%v", tt.Texts())
+	}
+	if !hasAccessContaining(tt, "KEPT_STAGED") || !hasAccessContaining(tt, "KEPT_UNSTAGED") {
+		t.Fatal("first occurrence of staged and unstaged entries should both render")
+	}
+	if hasAccessContaining(tt, "DROPPED_STAGED_DUP") || hasAccessContaining(tt, "DROPPED_UNSTAGED_DUP") {
+		t.Fatal("later same-stage duplicates must be ignored")
+	}
+
+	// With AllowStaging=false, all entries sharing the same Path collapse to the first occurrence.
+	data.AllowStaging = false
+	tt.Frame()
+	if !tt.HasText("0/1") {
+		t.Fatalf("expected 0/1 when AllowStaging=false; texts=%v", tt.Texts())
+	}
+	if hasAccessContaining(tt, "KEPT_UNSTAGED") {
+		t.Fatal("duplicate Path across stages must collapse when AllowStaging=false")
+	}
+}
+
+func TestChangesPanelNarrowDrawerFocusIsolationAndRestore(t *testing.T) {
+	data := sampleChangesData()
+	state := &threadpanel.ChangesState{}
+	opts := threadpanel.ChangesOptions{Width: 480}
+	tt := newChangesTester(state, &data, &opts, 480, 640, theme.AppearanceDark, "en")
+
+	// Open narrow right-side overlay drawer.
+	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
+	if !state.IndexDrawerOpen {
+		t.Fatal("expected narrow index drawer to open")
+	}
+	filterNode, ok := tt.AccessByRole(ui.RoleTextField, "Filter files…")
+	if !ok || !filterNode.Focused {
+		t.Fatalf("expected drawer filter input to receive one-shot focus, got ok=%v focused=%v", ok, filterNode.Focused)
+	}
+
+	// Underlying stream controls must be isolated (AccessHidden + Disabled) while drawer is open.
+	if _, leaked := tt.AccessByRole(ui.RoleButton, "Mark as viewed: internal/core/engine.go"); leaked {
+		t.Fatal("background stream control leaked into accessibility tree while drawer is open")
+	}
+
+	// Tab / Shift+Tab must never move focus into any background stream header/button.
+	for _, mods := range []ui.Modifiers{0, 0, 0, ui.Shift, ui.Shift, ui.Shift} {
+		tt.Key(mods, ui.KeyTab)
+		for _, n := range tt.AccessAll() {
+			if n.Focused && strings.Contains(n.Name, "Mark as viewed:") {
+				t.Fatalf("Tab leaked focus into background stream button %q", n.Name)
+			}
+		}
+	}
+
+	// Refocus filter input (empty) and press Escape: closes drawer and restores focus to toggle button.
+	clickCenter(t, tt, ui.RoleTextField, "Filter files…")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if state.IndexDrawerOpen {
+		t.Fatal("Escape did not close narrow index drawer")
+	}
+	toggleBtn, ok := tt.AccessByRole(ui.RoleButton, "Toggle file list")
+	if !ok || !toggleBtn.Focused {
+		t.Fatalf("expected focus restored to Toggle file list after Escape, got ok=%v focused=%v", ok, toggleBtn.Focused)
+	}
+}
+
+func TestChangesPanelQuickJumpCleanupLifecycle(t *testing.T) {
+	data := sampleChangesData()
+	origFiles := data.Files
+	state := &threadpanel.ChangesState{}
+	opts := threadpanel.ChangesOptions{Width: 480}
+	mounted := true
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Column(c).Fill().Children(func() {
+			if mounted {
+				threadpanel.ChangesPanel(c.Key("panel"), state, data, opts)
+			}
+		})
+	}, 480, 640)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	openAndCheck := func(step string) {
+		t.Helper()
+		clickCenter(t, tt, ui.RoleButton, "Jump to file")
+		search, ok := tt.AccessByRole(ui.RoleTextField, "Jump to file")
+		if !ok || !search.Focused {
+			t.Fatalf("%s: expected quick-jump input open & focused, got ok=%v focused=%v", step, ok, search.Focused)
+		}
+	}
+
+	// 1. Open -> empty files clears jumpOpen; restoring files keeps it closed until reopened.
+	openAndCheck("before-empty")
+	data.Files = nil
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
+		t.Fatal("quick-jump must close when data.Files becomes empty")
+	}
+	data.Files = origFiles
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
+		t.Fatal("quick-jump must stay closed after data.Files repopulates")
+	}
+
+	// 2. Reopen autofocuses again -> scope change closes quick-jump.
+	openAndCheck("before-scope")
+	data.Scope = threadpanel.ChangeScopeBranch
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
+		t.Fatal("quick-jump must close on scope change")
+	}
+
+	// 3. Open -> window hidden closes quick-jump.
+	openAndCheck("before-hide")
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	tt.SetWindowHidden(false)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
+		t.Fatal("quick-jump must close when window hides")
+	}
+
+	// 4. Open drawer & quick-jump -> unmount -> remount resets both cleanly.
+	state.IndexDrawerOpen = true
+	tt.Frame()
+	openAndCheck("before-unmount")
+	mounted = false
+	tt.Frame()
+	mounted = true
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
+		t.Fatal("quick-jump must reset on panel unmount")
+	}
+	if state.IndexDrawerOpen {
+		t.Fatal("IndexDrawerOpen must reset on panel unmount")
+	}
+}
+
+func TestChangesPanelQuickJumpShortcuts(t *testing.T) {
+	data := sampleChangesData()
+	state := &threadpanel.ChangesState{}
+	opts := threadpanel.ChangesOptions{Width: 760}
+	tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+
+	for _, tc := range []struct {
+		name string
+		mod  ui.Modifiers
+	}{
+		{"cmd-p", ui.Cmd},
+		{"ctrl-p", ui.Ctrl},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Ensure focus resides inside ChangesPanel (on filter input in docked index).
+			clickCenter(t, tt, ui.RoleTextField, "Filter files…")
+			// Plain typing and IME composition must NOT open quick-jump.
+			tt.Compose("p", 1)
+			tt.Compose("", 0)
+			if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
+				t.Fatal("IME composition opened quick-jump unexpectedly")
+			}
+
+			tt.Key(tc.mod, ui.KeyP)
+			tt.Frame()
+			search, ok := tt.AccessByRole(ui.RoleTextField, "Jump to file")
+			if !ok || !search.Focused {
+				t.Fatalf("%s did not open and focus quick-jump input (ok=%v focused=%v)", tc.name, ok, search.Focused)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+		})
+	}
+
+	// Empty snapshot ignores shortcut.
+	data.Files = nil
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyP)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
+		t.Fatal("shortcut must not open quick-jump when there are no files")
 	}
 }

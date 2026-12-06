@@ -116,6 +116,8 @@ Standalone `Row` callers can supply `ActionsRevealed` for their native
 keyboard row.
 
 Rows are 28 DIP with 6 DIP padding/gaps and a 14 DIP icon/marker gutter.
+Supply `Item.Leading` (`func(*ui.Context)`) to render a custom leading graphic
+(such as a colored file-type icon); precedence is `Timeline` rail > `Item.Leading` > `Item.Icon` > `RowOptions.ReserveLeading`.
 Set `Options.Bordered` to frame a standalone list in a quiet container with a 5-DIP corner radius (`theme.TokensOf(c).Radius.Card`)
 (subtle tonal tray in light/dark appearances, true `#000000` canvas with a
 perimeter hairline in pure black OLED). Set `Options.Flush` (or

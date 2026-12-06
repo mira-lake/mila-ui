@@ -57,6 +57,10 @@ type DiffStatsOptions struct {
 	// CountWidth reserves a minimum width for each numeric column, right aligned.
 	// Use one measured width across a summary and its rows; zero fits each value.
 	CountWidth float32
+	// OmitZero visually omits +0 when Added == 0 && Deleted > 0 and −0 when
+	// Deleted == 0 && Added > 0 while keeping accessible labels and values exact.
+	// When both counts are zero, standard zero handling renders both.
+	OmitZero bool
 }
 
 func compactCount(n uint64) string {
@@ -271,11 +275,19 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			if o.Deleted > 0 {
 				deleteInk = statsTriggerInk(tok, diff.DeletedText, available != nil)
 			}
-			addLabel := ui.Text(c, "+"+addText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
-			deleteLabel := ui.Text(c, "−"+deleteText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
-			if o.CountWidth > 0 && o.CountWidth <= math.MaxFloat32 {
-				addLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
-				deleteLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
+			showAdded := !o.OmitZero || o.Added > 0 || o.Deleted == 0
+			showDeleted := !o.OmitZero || o.Deleted > 0 || o.Added == 0
+			if showAdded {
+				addLabel := ui.Text(c, "+"+addText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
+				if o.CountWidth > 0 && o.CountWidth <= math.MaxFloat32 {
+					addLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
+				}
+			}
+			if showDeleted {
+				deleteLabel := ui.Text(c, "−"+deleteText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
+				if o.CountWidth > 0 && o.CountWidth <= math.MaxFloat32 {
+					deleteLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
+				}
 			}
 		}
 	})

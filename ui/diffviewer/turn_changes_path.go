@@ -2,9 +2,9 @@ package diffviewer
 
 import (
 	"math"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -26,18 +26,7 @@ func currentTurnChangesFontKey(c *ui.Context) turnChangesFontKey {
 // splitChangePath splits a repository-relative or platform path into its base
 // filename and normalized slash-separated parent directory.
 func splitChangePath(raw string) (name, dir string) {
-	cleaned := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
-	cleaned = strings.TrimSuffix(cleaned, "/")
-	if cleaned == "" {
-		return "", ""
-	}
-	idx := strings.LastIndexByte(cleaned, '/')
-	if idx < 0 {
-		return cleaned, ""
-	}
-	name = cleaned[idx+1:]
-	dir = strings.TrimSuffix(cleaned[:idx], "/")
-	return name, dir
+	return pathcore.SplitDisplayPath(raw)
 }
 
 // measureCaptionText returns the rounded width in DIPs for a single-line caption.
@@ -82,26 +71,11 @@ func compactDirectoryPath(c *ui.Context, dir string, fullWidth, maxWidth float32
 	if fullWidth <= maxWidth {
 		return dir, false
 	}
-	lastSlash := strings.LastIndexByte(dir, '/')
-	if lastSlash < 0 {
-		// Single-segment directory cannot drop parent segments; text ellipsis
-		// will truncate it visually, so report truncated for tooltip fallback.
-		return dir, true
-	}
-	best := "…/" + dir[lastSlash+1:]
-	pos := lastSlash
-	for pos > 0 {
-		prev := strings.LastIndexByte(dir[:pos], '/')
-		if prev < 0 {
-			break
+	measure := func(s string) float32 {
+		if s == dir {
+			return fullWidth
 		}
-		candidate := "…/" + dir[prev+1:]
-		if measureCaptionText(c, candidate, 400, "") <= maxWidth {
-			best = candidate
-			pos = prev
-		} else {
-			break
-		}
+		return measureCaptionText(c, s, 400, "")
 	}
-	return best, true
+	return pathcore.CompactDirectory(dir, maxWidth, measure), true
 }

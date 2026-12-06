@@ -14,14 +14,20 @@ const (
 // Item describes one information object. ID must be nonempty and unique within
 // its list; it must not change when Title, order or other facts change.
 // Disabled blocks activation and actions; native selection remains available
-// for inspection. Trailing and Actions run synchronously in reserved width
-// slots; callbacks must not retain Context or elements. Time is caller-formatted
-// text, never a clock or an inferred timestamp.
+// for inspection. Leading, Trailing and Actions run synchronously in reserved
+// width slots; callbacks must not retain Context or elements. Leading takes
+// precedence over Icon, while RowOptions.Timeline takes precedence over both.
+// Time is caller-formatted text, never a clock or an inferred timestamp.
 type Item struct {
 	ID, Title, Context, Time string
 	Icon                     *ui.SVG
-	Disabled                 bool
-	Trailing, Actions        func(*ui.Context)
+	// Leading renders custom content centered inside the 14×14 leading slot
+	// when non-nil, taking precedence over Icon. RowOptions.Timeline still
+	// occupies the leading gutter when true. Callbacks run synchronously and
+	// must not retain Context or elements.
+	Leading           func(*ui.Context)
+	Disabled          bool
+	Trailing, Actions func(*ui.Context)
 }
 
 // RowOptions configures a row's current-build composition. OnActivate handles
@@ -126,6 +132,10 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 					painter.Fill(ui.Rect{X: x - .5, Y: y + 5, W: 1, H: r.H/2 - 5}, hairline, 0)
 				}
 				painter.Stroke(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75, 1.25)
+			})
+		} else if item.Leading != nil {
+			ui.Row(c).Size(leadingWidth, leadingWidth).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Disabled(childDisabled).Children(func() {
+				item.Leading(c)
 			})
 		} else if item.Icon != nil {
 			ui.Icon(c, item.Icon).Size(leadingWidth, leadingWidth).Shrink(0).TextColor(iconColor).Disabled(childDisabled).AccessHidden(true)

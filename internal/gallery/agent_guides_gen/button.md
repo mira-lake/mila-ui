@@ -33,6 +33,7 @@ Native action buttons, icon and toggle actions, split and menu triggers, hold-to
 
 ## Key Contracts & Pitfalls
 
+- `button.Options.Content` accepts a synchronous `func()` child builder that replaces the default icon/text body inside `button.Button` while preserving native button chrome, activation, and accessible `label`.
 - Always provide an accessible `label` for `button.IconButton` and `button.ExpandingIconButton`; icons inside buttons are decorative.
 - `button.UndoButton` cancels a pending window on second activation, focused `Escape`, disabling, hiding, or unmount; `UndoButtonState.Reset()` returns to `button.UndoIdle` without reversing already submitted host I/O.
 - `button.HoldButton`, `button.SlideConfirm`, and `button.UndoButton` deliver their confirmation (`*confirmed = true`, `OnConfirm`, `OnCommit`) in the action phase after the completed tree permits activation; reset `*confirmed` from host code when re-arming (a synchronous reset in `SlideConfirmOptions.OnConfirm` returns immediately to rest).
