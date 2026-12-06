@@ -36,6 +36,42 @@
   "@actionSample": {
     "description": "Copy and expanding button examples; retain public API identifiers."
   },
+  "@backdropEdgeFade": {
+    "description": "Checkbox label toggling soft perimeter edge falloff."
+  },
+  "@backdropGapLabel": {
+    "description": "Segmented control label for hexagon grid gap."
+  },
+  "@backdropGapStandard": {
+    "description": "Standard hexagon gap preset (3 DIP)."
+  },
+  "@backdropGapTight": {
+    "description": "Tight hexagon gap preset (2 DIP)."
+  },
+  "@backdropGapWide": {
+    "description": "Wide hexagon gap preset (6 DIP)."
+  },
+  "@backdropReduceMotion": {
+    "description": "Checkbox label toggling reduced motion on Backdrop-01."
+  },
+  "@backdropSizeCompact": {
+    "description": "Compact hexagon cell size preset (48 DIP)."
+  },
+  "@backdropSizeLabel": {
+    "description": "Segmented control label for hexagon cell size."
+  },
+  "@backdropSizeSpacious": {
+    "description": "Spacious hexagon cell size preset (96 DIP)."
+  },
+  "@backdropSizeStandard": {
+    "description": "Standard hexagon cell size preset (72 DIP)."
+  },
+  "@backdropStageHint": {
+    "description": "Centered hint text inside the Backdrop-01 interactive stage."
+  },
+  "@backdropUsage": {
+    "description": "Stage title for Backdrop-01."
+  },
   "@breadcrumbComponents": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   },
@@ -275,6 +311,12 @@
   },
   "@catalog_appearance_cards_short": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "@catalog_backdrop_hexagon_name": {
+    "description": "Catalog display name for Backdrop-01."
+  },
+  "@catalog_backdrop_hexagon_purpose": {
+    "description": "Catalog summary description for Backdrop-01."
   },
   "@catalog_breadcrumb_basic_name": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
@@ -2368,6 +2410,9 @@
   "@navInputs": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
+  "@navInteractiveBackdrop": {
+    "description": "Navigation module label for interactive backdrop controls."
+  },
   "@navKeybindingsSettings": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
@@ -3866,6 +3911,18 @@
   "areaTitle4": "百分比堆叠",
   "areaUsage": "面积预览",
   "areaZero": "全部为零",
+  "backdropEdgeFade": "四周渐隐",
+  "backdropGapLabel": "网格间距",
+  "backdropGapStandard": "标准",
+  "backdropGapTight": "细",
+  "backdropGapWide": "宽",
+  "backdropReduceMotion": "减少动效",
+  "backdropSizeCompact": "紧凑",
+  "backdropSizeLabel": "六边形尺寸",
+  "backdropSizeSpacious": "舒展",
+  "backdropSizeStandard": "标准",
+  "backdropStageHint": "在画布内滑动指针体验蜂窝微光余晖",
+  "backdropUsage": "蜂窝交互底纹",
   "badgeBellLargeCap": "系统日志（Max 999）",
   "badgeClearDot": "标记已读",
   "badgeColorAlert": "紧急告警",
@@ -4740,6 +4797,8 @@
   "catalog_area_overlay_purpose": "用透明面积比较多条独立序列。",
   "catalog_area_stacked_name": "总量堆叠",
   "catalog_area_stacked_purpose": "同时观察总量和每个部分的变化。",
+  "catalog_backdrop_hexagon_name": "蜂窝交互底纹",
+  "catalog_backdrop_hexagon_purpose": "面向空态与欢迎页的克制蜂窝六边形交互底纹，平时静止零帧耗，悬停单格点亮并在约 1 秒内柔退。",
   "catalog_badge_basic_name": "基础与封顶数值徽标",
   "catalog_badge_basic_purpose": "角标与行内徽标，支持 99+ 封顶。",
   "catalog_badge_color_name": "语义色与自定义颜色徽标",
@@ -8309,6 +8368,7 @@
   "navImageViewer": "图片查看器",
   "navInlineEdit": "AI 行内编辑",
   "navInputs": "输入框",
+  "navInteractiveBackdrop": "交互底纹",
   "navKeybindingsSettings": "快捷键设置",
   "navLayout": "布局与容器",
   "navLineChart": "折线图",

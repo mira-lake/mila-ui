@@ -37,6 +37,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Destructive or irreversible confirm | `surface.AlertDialog` | Backdrop stays open; cancel `AutoFocus` |
 | Window-edge inspector or multi-step sheet | `surface.Drawer` | Left/right edge (`DrawerLeft` / `DrawerRight`) |
 | Collapsible push or persistent edge overlay panel | `motion.PanelReveal` (`PanelReveal-01`) | Four physical edges, retained state, shared with `split.ShellLayout` |
+| Interactive hexagonal honeycomb surface backdrop | `backdrop.Hexagon` (`Backdrop-01`) | Zero idle frames, single-cell hover glow with 1s fade, optional perimeter falloff |
 
 ### Inputs & Choices ([patterns-forms.md](references/patterns-forms.md))
 

@@ -208,6 +208,7 @@ func parseYAMLScalar(raw string) (string, error) {
 // canonical component guide slug to its claimed public ui/... packages.
 var CanonicalGuidePackages = map[string][]string{
 	"action-cluster":       {"ui/actioncluster"},
+	"backdrop":             {"ui/backdrop"},
 	"annotation":           {"ui/annotation"},
 	"area-chart":           {"ui/chart"},
 	"badge":                {"ui/badge"},

@@ -81,8 +81,8 @@ func TestMinimalShellRegisteredAgentGuides(t *testing.T) {
 
 func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 	catalog := Catalog()
-	if len(catalog) != 536 {
-		t.Fatalf("Catalog() len = %d, want 536", len(catalog))
+	if len(catalog) != 537 {
+		t.Fatalf("Catalog() len = %d, want 537", len(catalog))
 	}
 
 	wantZeroCode := map[string]bool{
@@ -134,12 +134,12 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 		}
 	}
 
-	// 106 direct-form slugs + 1 package-only slug ("surface") = 107 canonical slugs.
-	if len(agentGuideFallbackPackages) != 107 {
-		t.Fatalf("canonical slug table size = %d, want 107", len(agentGuideFallbackPackages))
+	// 107 direct-form slugs + 1 package-only slug ("surface") = 108 canonical slugs.
+	if len(agentGuideFallbackPackages) != 108 {
+		t.Fatalf("canonical slug table size = %d, want 108", len(agentGuideFallbackPackages))
 	}
-	if len(usedGuides) != 106 || usedGuides["surface"] {
-		t.Fatalf("used direct-form slugs = %d (surface=%v), want 106", len(usedGuides), usedGuides["surface"])
+	if len(usedGuides) != 107 || usedGuides["surface"] {
+		t.Fatalf("used direct-form slugs = %d (surface=%v), want 107", len(usedGuides), usedGuides["surface"])
 	}
 }
 

@@ -69,6 +69,7 @@ var catalogModules = []catalogModule{
 	{"视觉与动效", "文本动效", "text-motion", strings.Fields("TextMotion-01")},
 	{"视觉与动效", "双态变形图标", "morph-icon", strings.Fields("MorphIcon-01")},
 	{"视觉与动效", "视图对比", "compare", strings.Fields("Compare-01 Compare-02 Compare-03")},
+	{"视觉与动效", "交互底纹", "backdrop", strings.Fields("Backdrop-01")},
 
 	// 基础界面 · 操作与导航
 	{"操作与导航", "按钮", "button", strings.Fields("Button-01 Button-02 Button-03 Button-04 Button-05 Button-06 Button-07 Button-08 Button-09 Button-10 Button-11 Button-12 Button-13 Button-14 Button-15 Button-16 Button-17 Button-18 Button-19")},

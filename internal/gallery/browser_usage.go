@@ -11,6 +11,7 @@ var browserUsage = sync.OnceValue(func() map[string]string {
 		"spinner":       `spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: c.Theme().Text})`,
 		"progress-ring": `progressring.Ring(c, progressring.Options{Total: 5, Completed: 3, InProgress: 1, Center: "3"})`,
 		"divider":       dividerUsage(0, &dividerDemo{}, "en"),
+		"backdrop":      (&backdropDemo{EdgeFade: true}).source(),
 
 		"message-navigation":  messageNavUsage,
 		"search-results":      searchResultsUsage,

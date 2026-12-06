@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 536 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 537 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -12,6 +12,7 @@ The inventory lists all 536 active forms in display order across three sidebar p
 - **文本动效**: `TextMotion-01`.
 - **双态变形图标**: `MorphIcon-01`.
 - **视图对比**: `Compare-01`, `Compare-02`, `Compare-03`.
+- **交互底纹**: `Backdrop-01`.
 
 ### 操作与导航
 

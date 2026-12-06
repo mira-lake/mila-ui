@@ -144,6 +144,7 @@ type State struct {
 	PanelReveals             panelRevealFamily
 	TextMotions              textMotionFamily
 	MorphIcons               morphIconFamily
+	Backdrops                backdropFamily
 	ActionClusters           actionClusterFamily
 	FloatingPanels           floatingPanelFamily
 	ToggleGroup              toggleGroupFamily
@@ -215,6 +216,7 @@ func New() *State {
 		PanelReveals:    newPanelRevealFamily(),
 		TextMotions:     newTextMotionFamily(),
 		MorphIcons:      newMorphIconFamily(),
+		Backdrops:       newBackdropFamily(),
 		ActionClusters:  newActionClusterFamily(),
 		FloatingPanels:  newFloatingPanelFamily(),
 		ToggleGroup:     newToggleGroupFamily(),

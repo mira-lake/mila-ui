@@ -60,6 +60,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("PanelReveal-01", "Panel Reveal", panelRevealCatalogEntry()),
 	catalogIdentity("TextMotion-01", "Text Motion", textMotionCatalogEntry()),
 	catalogIdentity("MorphIcon-01", "Morphing Icons", morphIconCatalogEntry()),
+	catalogIdentity("Backdrop-01", "Hexagon Backdrop", backdropCatalogEntry()),
 	catalogIdentity("ActionCluster-01", "Liquid Fan Cluster", actionClusterCatalogEntry(0)),
 	catalogIdentity("ActionCluster-02", "Bottom-Right Corner Cluster", actionClusterCatalogEntry(1)),
 	catalogIdentity("ActionCluster-03", "Corner Stack & Guard Cluster", actionClusterCatalogEntry(2)),
