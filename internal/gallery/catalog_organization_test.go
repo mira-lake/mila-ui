@@ -74,8 +74,8 @@ func catalogCodeSequenceProblems(entries []CatalogEntry) []string {
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()
-	if got := len(entries); got != 540 {
-		t.Fatalf("active forms = %d, want 540", got)
+	if got := len(entries); got != 542 {
+		t.Fatalf("active forms = %d, want 542", got)
 	}
 	sortNavigationEntries(entries)
 	for _, problem := range catalogCodeSequenceProblems(entries) {

@@ -103,6 +103,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"图片查看器":        icons.Image,
 	"布局与容器":        icons.LayoutTemplate,
 	"Markdown 阅读器": icons.BookOpen,
+	"Markdown 编辑器": icons.FilePenLine,
 	"文章目录":         icons.BookOpen,
 	"轮次与章节":        icons.BookOpen,
 	"代码展示":         icons.FileCode,

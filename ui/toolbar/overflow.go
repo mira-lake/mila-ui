@@ -324,17 +324,31 @@ func (m *overflowMenu) groups(c *ui.Context, parts ui.MenuParts, groups []menu.M
 }
 
 // childMenuDimensions measures the panel and its aligned command prefixes.
+// Horizontal insets match ui/menu's popup panel (border + padding + scrollbar
+// allowance = 24 DIP), row padding (20 DIP), and item gaps (10 DIP, 12 DIP for
+// command prefixes) so inline menu.BuildPopup and cascaded submenus never clip
+// labels beside shortcuts or trailing selection/check indicators.
 func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options, fontSize float32) (width, prefixW float32) {
+	const (
+		menuItemGap      float32 = 10
+		menuCommandGap   float32 = 12
+		menuRowPaddingX  float32 = 20
+		menuPanelSlackX  float32 = 24
+		menuTrailingMark float32 = 16
+		menuSwitchTrackW float32 = 30
+		menuVisibilityW  float32 = 18
+		menuMaxAutoWidth float32 = 340
+	)
 	t := c.Theme()
 	tok := theme.TokensOf(c)
-	measure := func(text, font string, size float32) float32 {
-		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: font, Size: size})
+	measure := func(text, font string, size float32, weight int) float32 {
+		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: font, Size: size, Weight: weight})
 		return float32(math.Ceil(float64(w)))
 	}
 	for _, g := range groups {
 		for _, e := range g.Items {
 			if e.Prefix != "" {
-				prefixW = max(prefixW, measure(e.Prefix, tok.Typography.MonoFont, tok.Typography.Caption))
+				prefixW = max(prefixW, measure(e.Prefix, tok.Typography.MonoFont, tok.Typography.Caption, 0))
 			}
 		}
 	}
@@ -343,38 +357,55 @@ func childMenuDimensions(c *ui.Context, groups []menu.MenuGroup, o Options, font
 	}
 	width = 160
 	for _, g := range groups {
-		if g.Label != "" {
-			width = max(width, 28+measure(g.Label, t.Font, tok.Typography.Caption))
+		if g.Label != "" || g.ActionLabel != "" {
+			hw := menuRowPaddingX + 14
+			if g.Label != "" {
+				hw += measure(g.Label, t.Font, tok.Typography.Caption, 0)
+			}
+			if g.ActionLabel != "" {
+				hw += measure(g.ActionLabel, t.Font, tok.Typography.Caption, 500) + 20
+			}
+			width = max(width, hw)
 		}
 		for _, e := range g.Items {
-			textW := measure(e.Label, t.Font, fontSize) + 4
+			textW := measure(e.Label, t.Font, fontSize, 600) + 4
 			if e.Prefix != "" {
-				textW += prefixW + theme.SpaceInline
+				textW += prefixW + menuCommandGap
 			}
 			if e.InlineDescription && e.Description != "" {
-				textW += measure("  "+e.Description, t.Font, fontSize)
+				textW += measure("  "+e.Description, t.Font, fontSize, 400)
 			} else if e.Description != "" {
-				textW = max(textW, min(210, measure(e.Description, t.Font, tok.Typography.Caption)))
+				textW = max(textW, min(210, measure(e.Description, t.Font, tok.Typography.Caption, 400)))
 			}
 			leading := theme.IconDefault
 			if e.Avatar != nil {
 				leading = 28
 			}
-			rowW := 28 + leading + theme.SpaceInline + textW
-			if e.Shortcut != nil && e.Shortcut.Hint != "" {
-				rowW += theme.SpaceInline + measure(e.Shortcut.Hint, t.Font, tok.Typography.Caption)
-			}
-			if len(e.Children) > 0 || e.TrailingIcon != nil {
-				rowW += theme.SpaceInline + theme.IconSmall
+			rowW := menuRowPaddingX + menuPanelSlackX + leading + menuItemGap + textW
+			if e.Icon == nil && e.Avatar == nil && e.IconBadge != nil {
+				rowW += menuItemGap + measureSmallBadgeWidth(c, *e.IconBadge)
 			}
 			if e.Badge != nil {
-				rowW += theme.SpaceInline + measureSmallBadgeWidth(c, *e.Badge)
+				rowW += menuItemGap + measureSmallBadgeWidth(c, *e.Badge)
 			}
-			if e.Icon == nil && e.Avatar == nil && e.IconBadge != nil {
-				rowW += theme.SpaceInline + measureSmallBadgeWidth(c, *e.IconBadge)
+			if e.Value != "" {
+				rowW += menuItemGap + measure(e.Value, t.Font, tok.Typography.Caption, 0)
+			}
+			if e.Shortcut != nil && e.Shortcut.Hint != "" {
+				rowW += menuItemGap + measure(e.Shortcut.Hint, t.Font, tok.Typography.Caption, 0)
+			}
+			if e.Checked != nil && e.Control == menu.MenuControlSwitch {
+				rowW += menuItemGap + menuSwitchTrackW
+			} else if e.Checked != nil && e.Control == menu.MenuControlVisibility {
+				rowW += menuItemGap + menuVisibilityW
+			} else if (e.Selected != nil && e.Checked == nil) || (e.Checked != nil && e.Avatar != nil) {
+				rowW += menuItemGap + menuTrailingMark
+			}
+			if len(e.Children) > 0 || e.TrailingIcon != nil {
+				rowW += menuItemGap + theme.IconSmall
 			}
 			width = max(width, rowW)
 		}
 	}
-	return min(width, 300), prefixW
+	return min(width, menuMaxAutoWidth), prefixW
 }

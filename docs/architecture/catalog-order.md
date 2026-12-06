@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 540 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 542 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -122,6 +122,7 @@ The inventory lists all 540 active forms in display order across three sidebar p
 - **路径选择器**: `PathPicker-01`, `PathPicker-02`.
 - **文章目录**: `TableOfContents-01`.
 - **Markdown 阅读器**: `MarkdownReader-01`, `MarkdownReader-02`, `MarkdownReader-03`, `MarkdownReader-04`, `MarkdownReader-05`, `MarkdownReader-06`, `MarkdownReader-07`, `MarkdownReader-08`, `MarkdownReader-09`, `MarkdownReader-10`, `MarkdownReader-11`, `MarkdownReader-12`, `MarkdownReader-13`, `MarkdownReader-14`.
+- **Markdown 编辑器**: `MarkdownEditor-01`, `MarkdownEditor-02`.
 - **代码展示**: `CodeBlock-01`, `CodeBlock-02`, `CodeBlock-03`, `CodeBlock-04`, `CodeBlock-05`, `CodeBlock-06`, `CodeBlock-07`, `CodeBlock-08`, `CodeBlock-09`, `CodeBlock-10`, `CodeBlock-11`.
 - **代码编辑器**: `CodeEditor-01`, `CodeEditor-02`, `CodeEditor-03`, `CodeEditor-04`, `CodeEditor-05`, `CodeEditor-06`, `CodeEditor-07`, `CodeEditor-08`, `CodeEditor-09`, `CodeEditor-10`, `CodeEditor-11`, `CodeEditor-12`, `CodeEditor-13`.
 - **差异对比**: `DiffViewer-01`, `DiffViewer-02`, `DiffViewer-03`, `DiffViewer-04`, `DiffViewer-05`, `DiffViewer-06`, `DiffViewer-07`, `DiffViewer-08`, `DiffViewer-09`, `DiffViewer-10`, `DiffViewer-11`, `DiffViewer-12`, `DiffViewer-13`, `DiffViewer-14`, `DiffViewer-15`, `DiffViewer-16`.

@@ -517,6 +517,10 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State, c *ui.Context) { renderMorphIconPreview(c, &s.MorphIcons.Previews[0]) }
 	case backdropID:
 		return func(s *State, c *ui.Context) { renderBackdropPreview(c, &s.Backdrops.Previews[0]) }
+	case markdownEditorIDs[0]:
+		return func(s *State, c *ui.Context) { s.renderMarkdownEditorStage(c, s.MarkdownEditors.form(0, true), true) }
+	case markdownEditorIDs[1]:
+		return func(s *State, c *ui.Context) { s.renderMarkdownEditorStage(c, s.MarkdownEditors.form(1, true), true) }
 	case actionClusterIDs[0]:
 		return func(s *State, c *ui.Context) { renderActionClusterPreview(c, 0) }
 	case actionClusterIDs[1]:

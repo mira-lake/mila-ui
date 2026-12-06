@@ -8084,5 +8084,41 @@
   "workingUpdateReadings": "Update readings",
   "workingUsage": "Working status",
   "workingWaitForReply": "Waiting for reply",
-  "workingWaiting": "Waiting for reply"
+  "workingWaiting": "Waiting for reply",
+  "navMarkdownEditor": "Markdown Editor",
+  "catalog_markdown_editor_rich_name": "Rich Markdown Editor",
+  "catalog_markdown_editor_rich_purpose": "Hybrid rich-text and raw-source Markdown editor with adaptive formatting toolbar, anchored link popover, slash commands, YAML frontmatter and code-fence preservation, and lossy-block guardrails.",
+  "catalog_markdown_editor_frameless_name": "Frameless Embedded Editor",
+  "catalog_markdown_editor_frameless_purpose": "Borderless Markdown editor surface with trailing host action slot for embedding directly inside inspector panels and drawers.",
+  "mdEditorUsageRich": "Rich and source Markdown editor",
+  "mdEditorUsageFrameless": "Frameless embedded editor",
+  "mdEditorRichLabel": "Rich Markdown editor",
+  "mdEditorFramelessLabel": "Embedded Markdown editor",
+  "mdEditorInspectorTitle": "Inspector notes",
+  "mdEditorPlaceholder": "Start writing or type / to insert a block...",
+  "mdEditorPopoutAction": "Open in window",
+  "mdEditorSampleLabel": "Sample document",
+  "mdEditorSampleNotes": "Daily notes",
+  "mdEditorSampleDoc": "Engineering doc",
+  "mdEditorSampleTable": "Table guardrail",
+  "mdEditorReadOnly": "Read-only",
+  "mdEditorHideToolbar": "Hide toolbar",
+  "mdEditorHideStatus": "Hide status bar",
+  "mdEditorFullWidth": "Full width",
+  "mdEditorSavedReceipt": "Saved · #{count}",
+  "@mdEditorSavedReceipt": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mdEditorPopoutReceipt": "Opened · #{count}",
+  "@mdEditorPopoutReceipt": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

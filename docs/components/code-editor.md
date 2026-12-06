@@ -40,7 +40,9 @@ retain the original owner; permanent removal releases it.
 The return value is the actual native editor element, so `Bind`, `Focus` and
 `AutoFocus` address the editing surface. The surrounding frame fills its parent;
 `Height` sizes the bounded body viewport (default 320 DIPs). `HideHeader` and
-`HideStatus` omit the corresponding chrome. `Label` names the native input;
+`HideStatus` omit the corresponding chrome, and `Frameless` omits the outer
+border and corner radius for edge-to-edge embedding inside an existing host
+frame. `Label` names the native input;
 without it an existing state label is preserved, then Title or the library's
 content label is used. `Actions` builds host controls in the trailing header.
 

@@ -504,3 +504,51 @@ func TestEditorScopedFontLeavesCallerFontIntact(t *testing.T) {
 		t.Fatalf("explicit font after buffer replacement = %+v", during)
 	}
 }
+
+func TestCodeEditorFramelessOmitsOuterBorder(t *testing.T) {
+	const hostW, hostH = 420, 260
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		var framedState, framelessState editor.State
+		framedState.Buffer = editor.NewBuffer("package main\n")
+		framelessState.Buffer = editor.NewBuffer("package main\n")
+
+		ttFramed := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			codeeditor.CodeEditor(c.Key("framed"), &framedState, codeeditor.Options{
+				Label:      "framed-ed",
+				Height:     200,
+				HideHeader: true,
+				HideStatus: true,
+			})
+		}, hostW, hostH)
+		ttFrameless := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			codeeditor.CodeEditor(c.Key("frameless"), &framelessState, codeeditor.Options{
+				Label:      "frameless-ed",
+				Height:     200,
+				HideHeader: true,
+				HideStatus: true,
+				Frameless:  true,
+			})
+		}, hostW, hostH)
+
+		framed, ok := ttFramed.AccessByRole(ui.RoleTextField, "framed-ed")
+		if !ok {
+			t.Fatalf("mode %v: missing framed editor", mode)
+		}
+		frameless, ok := ttFrameless.AccessByRole(ui.RoleTextField, "frameless-ed")
+		if !ok {
+			t.Fatalf("mode %v: missing frameless editor", mode)
+		}
+		if frameless.Bounds.X != 0 || frameless.Bounds.Y != 0 {
+			t.Fatalf("mode %v: frameless editor inset at (%.1f, %.1f), want (0, 0)", mode, frameless.Bounds.X, frameless.Bounds.Y)
+		}
+		if frameless.Bounds.W != hostW {
+			t.Fatalf("mode %v: frameless editor width = %.1f, want %d", mode, frameless.Bounds.W, hostW)
+		}
+		if !(framed.Bounds.X >= 1 && framed.Bounds.Y >= 1 && framed.Bounds.W <= hostW-2) {
+			t.Fatalf("mode %v: framed editor bounds = %+v, expected 1 DIP border inset", mode, framed.Bounds)
+		}
+	}
+}

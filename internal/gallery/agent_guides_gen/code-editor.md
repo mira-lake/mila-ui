@@ -38,7 +38,7 @@ Native editable code editor surface with find/replace, go-to-line, multi-cursor,
 
 ## Layout & Sizing
 
-- `codeeditor.CodeEditor` fills its parent width (`FillWidth`); set `Options.Height` (defaults to 320 DIP) to size the editor body, or omit header/status with `Options.HideHeader` and `Options.HideStatus`.
+- `codeeditor.CodeEditor` fills its parent width (`FillWidth`); set `Options.Height` (defaults to 320 DIP) to size the editor body, omit header/status with `Options.HideHeader` and `Options.HideStatus`, or set `Options.Frameless: true` to drop the outer border and corner radius when embedding inside a parent frame.
 
 ## Related & Next Hop
 

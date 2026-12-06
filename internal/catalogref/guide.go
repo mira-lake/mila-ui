@@ -258,6 +258,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"list":                 {"ui/list"},
 	"machine-view":         {"ui/machineview"},
 	"markdown":             {"ui/markdown"},
+	"markdown-editor":      {"ui/markdowneditor"},
 	"menu":                 {"ui/menu"},
 	"menubar":              {"ui/menubar"},
 	"message-nav":          {"ui/messagenav"},

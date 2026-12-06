@@ -10634,5 +10634,41 @@
   "workingUpdateReadings": "更新示例读数",
   "workingUsage": "经典工作状态",
   "workingWaitForReply": "等待用户回复",
-  "workingWaiting": "等待回复"
+  "workingWaiting": "等待回复",
+  "navMarkdownEditor": "Markdown 编辑器",
+  "catalog_markdown_editor_rich_name": "富文本 Markdown 编辑器",
+  "catalog_markdown_editor_rich_purpose": "支持富文本与源码双模切换的 Markdown 编辑器，内置自适应格式工具栏、锚定链接气泡、斜杠命令菜单、YAML 头与代码块语言保留以及表格护栏提示。",
+  "catalog_markdown_editor_frameless_name": "无框嵌入式编辑器",
+  "catalog_markdown_editor_frameless_purpose": "去除外框并支持尾部扩展操作槽的 Markdown 编辑器，适合直接嵌入侧栏检查器与抽屉。",
+  "mdEditorUsageRich": "富文本与源码双模编辑",
+  "mdEditorUsageFrameless": "无框嵌入式编辑器",
+  "mdEditorRichLabel": "富文本 Markdown 编辑器",
+  "mdEditorFramelessLabel": "嵌入式 Markdown 编辑器",
+  "mdEditorInspectorTitle": "检查器笔记",
+  "mdEditorPlaceholder": "开始输入，或键入 / 插入块级元素…",
+  "mdEditorPopoutAction": "在新窗口打开",
+  "mdEditorSampleLabel": "示例文档",
+  "mdEditorSampleNotes": "日常笔记",
+  "mdEditorSampleDoc": "工程文档（含 YAML 与代码块）",
+  "mdEditorSampleTable": "含表格护栏示例",
+  "mdEditorReadOnly": "只读",
+  "mdEditorHideToolbar": "隐藏工具栏",
+  "mdEditorHideStatus": "隐藏状态栏",
+  "mdEditorFullWidth": "全宽画布",
+  "mdEditorSavedReceipt": "已保存 · 第 {count} 次",
+  "@mdEditorSavedReceipt": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mdEditorPopoutReceipt": "已触发弹出 · 第 {count} 次",
+  "@mdEditorPopoutReceipt": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

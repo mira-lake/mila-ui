@@ -429,6 +429,8 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("MarkdownStream-02", "Incomplete Markdown Syntax", markdownReaderCatalogEntry(13)),
 	catalogIdentity("MarkdownStream-03", "Selection During Markdown Stream", markdownReaderCatalogEntry(14)),
 	catalogIdentity("MarkdownStream-04", "Markdown Messages and Following", markdownReaderCatalogEntry(15)),
+	catalogIdentity("MarkdownEditor-01", "Rich Markdown Editor", markdownEditorCatalogEntry(0)),
+	catalogIdentity("MarkdownEditor-02", "Frameless Embedded Editor", markdownEditorCatalogEntry(1)),
 	catalogIdentity("Gauge-01", "Full Ring Gauge", gaugeCatalogEntry(0)),
 	catalogIdentity("Gauge-02", "Threshold Gauge", gaugeCatalogEntry(1)),
 	catalogIdentity("Gauge-03", "Custom Range Gauge", gaugeCatalogEntry(2)),

@@ -61,13 +61,16 @@ const (
 // when external observation or programmatic dismissal is unnecessary.
 type State struct {
 	MoreOpen bool
+	closeGen uint64
 }
 
-// Close dismisses an open overflow menu. Hosts retaining State across mounts
-// can call Close before unmounting to return with the menu closed.
+// Close dismisses open overflow and inline dropdown menus. Hosts retaining
+// State across mounts can call Close before unmounting or replacing bound
+// content to dismiss active menus even while the toolbar stays mounted.
 func (s *State) Close() {
 	if s != nil {
 		s.MoreOpen = false
+		s.closeGen++
 	}
 }
 
@@ -137,6 +140,7 @@ type toolbarGuard struct {
 	lastWinW      float32
 	laidOut       bool
 	host          *State
+	closeGen      uint64
 	localMoreOpen bool
 	wasMoreOpen   bool
 	inlineKey     toolbarItemKey
@@ -197,12 +201,21 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	guard := ui.Local(root, "mila-toolbar-guard", func() toolbarGuard { return toolbarGuard{firstSlots: make(map[string]int)} })
 	if guard.host != state {
 		guard.host = state
+		guard.closeGen = 0
+		if state != nil {
+			guard.closeGen = state.closeGen
+		}
 		guard.inlineKey = toolbarItemKey{}
 		guard.wasMoreOpen = false
 		guard.localMoreOpen = false
 		guard.focusIndex = 0
 		guard.focusKey = toolbarItemKey{}
 		guard.moreFocused = false
+	} else if state != nil && guard.closeGen != state.closeGen {
+		guard.closeGen = state.closeGen
+		guard.inlineKey = toolbarItemKey{}
+		guard.wasMoreOpen = false
+		guard.localMoreOpen = false
 	}
 	moreOpenPtr := &guard.localMoreOpen
 	if state != nil {

@@ -18,18 +18,20 @@ import (
 // editor.State. The host owns the buffer, language, editing options and service
 // callbacks. Save is an intent, not a persistence receipt. Modified overrides
 // Buffer.Modified when a versioned host owns a different saved baseline. A
-// non-nil Modified is used without querying Buffer.Modified.
+// non-nil Modified is used without querying Buffer.Modified. Frameless omits
+// the outer border and corner radius for edge-to-edge embedding inside a host
+// panel.
 type Options struct {
-	Title, Label                           string
-	Height                                 float32
-	Style                                  codeblock.CodeStyle
-	ColorMode                              codeblock.CodeColorMode
-	Theme                                  *editor.Theme
-	Controls, Copy, HideHeader, HideStatus bool
-	Modified                               *bool
-	Save                                   func()
-	SaveDisabled                           bool
-	Actions                                func(*ui.Context)
+	Title, Label                                      string
+	Height                                            float32
+	Style                                             codeblock.CodeStyle
+	ColorMode                                         codeblock.CodeColorMode
+	Theme                                             *editor.Theme
+	Controls, Copy, HideHeader, HideStatus, Frameless bool
+	Modified                                          *bool
+	Save                                              func()
+	SaveDisabled                                      bool
+	Actions                                           func(*ui.Context)
 }
 
 type codeEditorLocal struct {
@@ -108,7 +110,10 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	}
 	canSave := o.Save != nil && !o.SaveDisabled && !s.ReadOnly && modified
 	root.Children(func() {
-		frame := theme.WithAppearance(c.Key("frame"), &app, nil).FillWidth().MinWidth(0).Border(1, face.Border).Radius(theme.TokensOf(c).Radius.Card).Clip()
+		frame := theme.WithAppearance(c.Key("frame"), &app, nil).FillWidth().MinWidth(0).Clip()
+		if !o.Frameless {
+			frame.Border(1, face.Border).Radius(theme.TokensOf(c).Radius.Card)
+		}
 		if o.Save != nil {
 			save := func() {
 				if canSave {

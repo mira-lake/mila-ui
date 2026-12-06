@@ -2899,5 +2899,69 @@
         "type": "String"
       }
     }
+  },
+  "markdownEditorLabel": "Markdown editor",
+  "markdownEditorSourceLabel": "Markdown source editor",
+  "markdownEditorToolbarLabel": "Markdown formatting",
+  "markdownEditorGroupHistory": "History",
+  "markdownEditorGroupHeading": "Heading",
+  "markdownEditorGroupInline": "Inline",
+  "markdownEditorGroupBlocks": "Blocks",
+  "markdownEditorUndo": "Undo",
+  "markdownEditorRedo": "Redo",
+  "markdownEditorHeading": "Text style",
+  "markdownEditorBody": "Body",
+  "markdownEditorHeading1": "Heading 1",
+  "markdownEditorHeading2": "Heading 2",
+  "markdownEditorHeading3": "Heading 3",
+  "markdownEditorHeading1Short": "H1",
+  "markdownEditorHeading2Short": "H2",
+  "markdownEditorHeading3Short": "H3",
+  "markdownEditorBold": "Bold",
+  "markdownEditorItalic": "Italic",
+  "markdownEditorStrikethrough": "Strikethrough",
+  "markdownEditorInlineCode": "Inline code",
+  "markdownEditorLink": "Link",
+  "markdownEditorBulletList": "Bullet list",
+  "markdownEditorOrderedList": "Numbered list",
+  "markdownEditorTaskList": "Task list",
+  "markdownEditorQuote": "Quote",
+  "markdownEditorCodeBlock": "Code block",
+  "markdownEditorSave": "Save",
+  "markdownEditorModeLabel": "Editor mode",
+  "markdownEditorModeRich": "Rich",
+  "markdownEditorModeSource": "Source",
+  "markdownEditorFrontmatterPill": "YAML frontmatter · {count} lines",
+  "@markdownEditorFrontmatterPill": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "markdownEditorFrontmatterTip": "Switch to Source mode to edit raw YAML frontmatter",
+  "markdownEditorLossyNotice": "Contains tables or special blocks. Switch to Source for exact round-trip editing.",
+  "markdownEditorSwitchToSource": "Switch to Source",
+  "markdownEditorDismissNotice": "Dismiss notice",
+  "markdownEditorLinkTitle": "Insert link",
+  "markdownEditorLinkEditTitle": "Edit link",
+  "markdownEditorLinkURLLabel": "Link URL",
+  "markdownEditorLinkApply": "Apply",
+  "markdownEditorLinkRemove": "Remove link",
+  "markdownEditorLinkCancel": "Cancel",
+  "markdownEditorSlashLabel": "Insert block",
+  "markdownEditorSlashEmpty": "No matching commands",
+  "markdownEditorUnsaved": "Unsaved",
+  "markdownEditorReadOnly": "Read-only",
+  "markdownEditorCounts": "{words} words · {chars} chars",
+  "@markdownEditorCounts": {
+    "placeholders": {
+      "chars": {
+        "type": "int"
+      },
+      "words": {
+        "type": "int"
+      }
+    }
   }
 }

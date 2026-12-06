@@ -135,6 +135,7 @@ var navigationEnglishNames = map[string]string{
 	"路径选择器":        "Path Picker",
 	"文章目录":         "Table of Contents",
 	"Markdown 阅读器": "Markdown Reader",
+	"Markdown 编辑器": "Markdown Editor",
 	"代码展示":         "Code Display",
 	"差异对比":         "Diff Viewer",
 	"正文差异":         "Text Diff",

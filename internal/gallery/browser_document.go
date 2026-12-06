@@ -720,7 +720,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 
 func estimatedModuleSectionHeight(entry CatalogEntry) float32 {
 	switch entry.Topic {
-	case "code-editor", "diff-viewer", "markdown-reader":
+	case "code-editor", "diff-viewer", "markdown-reader", "markdown-editor":
 		return 440
 	}
 	return max(180, catalogPreviewHeight(entry)+100)
@@ -728,7 +728,7 @@ func estimatedModuleSectionHeight(entry CatalogEntry) float32 {
 
 func moduleRetainsNativeState(entry CatalogEntry) bool {
 	switch entry.Topic {
-	case "code-editor", "diff-viewer", "markdown-reader",
+	case "code-editor", "diff-viewer", "markdown-reader", "markdown-editor",
 		"inline-edit", "code-block", "file-tree",
 		"input", "textarea", "picker", "tabs":
 		return true

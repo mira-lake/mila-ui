@@ -164,6 +164,7 @@ type State struct {
 	InlineEdits              inlineEditFamily
 	Annotations              annotationFamily
 	MarkdownReaders          markdownReaderFamily
+	MarkdownEditors          markdownEditorFamily
 	Heatmaps                 heatmapFamily
 	Terrains                 terrainFamily
 	Badges                   badgeFamily

@@ -1,6 +1,6 @@
 # Code, Diffs & AI Workbench Patterns
 
-Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `ui/inlineedit`, `ui/markdown`, `ui/composer` ([composer](components/composer.md)), `ui/card`, `ui/working`, `ui/meter`, `ui/quotapool`, and `ui/split`.
+Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `ui/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `ui/composer` ([composer](components/composer.md)), `ui/card`, `ui/working`, `ui/meter`, `ui/quotapool`, and `ui/split`.
 
 ## 1. Code, Diff & Document Primitives
 
@@ -13,6 +13,7 @@ Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/t
 | Versioned review notes | `annotation.Reader` / `Review` (`TextAnnotation-01`..`06`) | `OnLocate` opens source review; host owns submission |
 | Selection-anchored AI edit | `inlineedit.View` (`AIInlineEdit-01`..`06`) | `Ctrl/Super+K`; writes only via host `OnAccept` |
 | Streaming / long Markdown | `markdown.MarkdownReader` (`MarkdownReader-01`..`14`, `MarkdownStream-01`..`04`) | `Streaming: true` while chunks arrive; `Paused: true` off-screen |
+| Hybrid Markdown editor | `markdowneditor.MarkdownEditor` (`MarkdownEditor-01`..`02`) | Retain `markdowneditor.State`; byte-exact until edited; call `State.Close()` |
 
 Import native editor types from `github.com/egoist/mygo/ui/editor`. A tab
 can own independent scratch and comparison buffers alongside a file document:

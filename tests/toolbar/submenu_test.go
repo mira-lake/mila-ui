@@ -423,3 +423,128 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 		t.Fatalf("promoted leaf bypassed SubmenuSource host guard when ancestor disabled: coreChecked=%v actions=%v", coreChecked, actions)
 	}
 }
+
+func TestInlineSubmenuWidthFitsIconLabelShortcutAndSelected(t *testing.T) {
+	selOff, selOn := false, true
+	entries := []menu.Entry{
+		{ID: "body", Label: "正文", Icon: icons.Pilcrow(), Selected: &selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+0", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key0}},
+		{ID: "h1", Label: "一级标题", Icon: icons.Heading1(), Selected: &selOn, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+1", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key1}},
+		{ID: "h2", Label: "Heading 2", Icon: icons.Heading2(), Selected: &selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+2", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key2}},
+		{ID: "h3", Label: "三级标题", Icon: icons.Heading3(), Selected: &selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+3", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key3}},
+	}
+	groups := []toolbar.Group{{Items: []toolbar.Item{{
+		ID: "heading", Label: "H1", Icon: icons.Heading1(),
+		Children: []menu.MenuGroup{{ID: "levels", Items: entries}},
+	}}}}
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	body := app.Tokens().Typography.Body
+	caption := app.Tokens().Typography.Caption
+	measuredLabel := make(map[string]float32, len(entries))
+	measuredHint := make(map[string]float32, len(entries))
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		for _, e := range entries {
+			lw, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: body, Weight: 600})
+			sw, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: caption})
+			measuredLabel[e.ID] = float32(math.Ceil(float64(lw)))
+			measuredHint[e.ID] = float32(math.Ceil(float64(sw)))
+		}
+		toolbar.Toolbar(c, nil, groups, toolbar.Options{Width: 480, ReduceMotion: true, OnAction: func(string) {}})
+	}, 800, 320)
+	mustClick(t, tt, "H1")
+	const (
+		rowPadX      float32 = 20
+		itemGap      float32 = 10
+		leadingIcon  float32 = theme.IconDefault
+		trailingMark float32 = 16
+	)
+	for _, e := range entries {
+		row := mustAccess(t, tt, ui.RoleMenuItemRadio, e.Label).Bounds
+		need := rowPadX + leadingIcon + itemGap + measuredLabel[e.ID] + itemGap + measuredHint[e.ID] + itemGap + trailingMark
+		if row.W+0.5 < need {
+			t.Errorf("entry %q (%s): row width %.1f < required %.1f (label=%.1f hint=%.1f)", e.ID, e.Label, row.W, need, measuredLabel[e.ID], measuredHint[e.ID])
+		}
+	}
+}
+
+func TestToolbarStateCloseDismissesMountedInlineMenu(t *testing.T) {
+	var state toolbar.State
+	var called string
+	groups := []toolbar.Group{{Items: []toolbar.Item{{
+		ID: "heading", Label: "Heading", Icon: icons.Heading1(),
+		Children: []menu.MenuGroup{{Items: []menu.Entry{
+			{ID: "h1", Label: "Heading 1"},
+			{ID: "h2", Label: "Heading 2"},
+		}}},
+	}}}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		toolbar.Toolbar(c, &state, groups, toolbar.Options{
+			Width:        420,
+			ReduceMotion: true,
+			OnAction:     func(id string) { called = id },
+		})
+	}, 640, 260)
+
+	mustClick(t, tt, "Heading")
+	mustAccess(t, tt, ui.RoleMenu, "Heading")
+
+	state.Close()
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleMenu, "Heading"); open {
+		t.Fatal("toolbar.State.Close() left mounted inline dropdown menu open")
+	}
+	if trig := mustAccess(t, tt, ui.RoleMenuButton, "Heading"); trig.Disabled {
+		t.Fatal("toolbar trigger unexpectedly disabled after State.Close()")
+	}
+
+	// Reopening and invoking an item works cleanly after State.Close().
+	mustClick(t, tt, "Heading")
+	mustClick(t, tt, "Heading 2")
+	if called != "h2" {
+		t.Fatalf("after reopen called = %q, want %q", called, "h2")
+	}
+}
+
+func TestInlineSubmenuIconWithCheckedWidth(t *testing.T) {
+	checked := true
+	measure := func(entry menu.Entry) float32 {
+		groups := []toolbar.Group{{Items: []toolbar.Item{{
+			ID: "view", Label: "View",
+			Children: []menu.MenuGroup{{Items: []menu.Entry{entry}}},
+		}}}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			toolbar.Toolbar(c, nil, groups, toolbar.Options{
+				Width:        480,
+				ReduceMotion: true,
+				OnAction:     func(string) {},
+			})
+		}, 720, 260)
+		mustClick(t, tt, "View")
+		return mustAccess(t, tt, ui.RoleMenu, "View").Bounds.W
+	}
+
+	shortcut := &menu.MenuShortcut{Hint: "Ctrl+G", Modifiers: ui.Ctrl, Key: ui.KeyG}
+	iconOnly := measure(menu.Entry{ID: "grid", Label: "Grid view", Icon: icons.LayoutGrid(), Shortcut: shortcut})
+	iconChecked := measure(menu.Entry{ID: "grid", Label: "Grid view", Icon: icons.LayoutGrid(), Checked: &checked, Shortcut: shortcut})
+	if iconOnly <= 180 || iconOnly >= 340 {
+		// Use a slightly longer label only if clamped to min/max width.
+		iconOnly = measure(menu.Entry{ID: "grid", Label: "Show grid lines", Icon: icons.LayoutGrid(), Shortcut: shortcut})
+		iconChecked = measure(menu.Entry{ID: "grid", Label: "Show grid lines", Icon: icons.LayoutGrid(), Checked: &checked, Shortcut: shortcut})
+	}
+	if iconOnly >= 340 {
+		t.Fatalf("icon-only test row unexpectedly clamped to max auto width: %.1f", iconOnly)
+	}
+	if iconChecked != iconOnly {
+		t.Fatalf("Icon+Checked menu width %.1f != Icon-only width %.1f (extra trailing mark reserved)", iconChecked, iconOnly)
+	}
+
+	avatar := &badge.PresenceAvatarOptions{Monogram: "AV", Presence: badge.PresenceOnline}
+	avatarOnly := measure(menu.Entry{ID: "acct", Label: "Owner", Avatar: avatar, Shortcut: shortcut})
+	avatarChecked := measure(menu.Entry{ID: "acct", Label: "Owner", Avatar: avatar, Checked: &checked, Shortcut: shortcut})
+	if avatarOnly >= 340 {
+		t.Fatalf("avatar-only test row unexpectedly clamped to max auto width: %.1f", avatarOnly)
+	}
+	if avatarChecked <= avatarOnly {
+		t.Fatalf("Avatar+Checked menu width %.1f should exceed Avatar-only width %.1f for trailing check mark", avatarChecked, avatarOnly)
+	}
+}

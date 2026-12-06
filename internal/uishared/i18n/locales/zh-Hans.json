@@ -3041,5 +3041,69 @@
         "type": "String"
       }
     }
+  },
+  "markdownEditorLabel": "Markdown 编辑器",
+  "markdownEditorSourceLabel": "Markdown 源码编辑器",
+  "markdownEditorToolbarLabel": "Markdown 格式工具栏",
+  "markdownEditorGroupHistory": "历史",
+  "markdownEditorGroupHeading": "标题",
+  "markdownEditorGroupInline": "行内格式",
+  "markdownEditorGroupBlocks": "块级元素",
+  "markdownEditorUndo": "撤销",
+  "markdownEditorRedo": "重做",
+  "markdownEditorHeading": "文本样式",
+  "markdownEditorBody": "正文",
+  "markdownEditorHeading1": "一级标题",
+  "markdownEditorHeading2": "二级标题",
+  "markdownEditorHeading3": "三级标题",
+  "markdownEditorHeading1Short": "H1",
+  "markdownEditorHeading2Short": "H2",
+  "markdownEditorHeading3Short": "H3",
+  "markdownEditorBold": "粗体",
+  "markdownEditorItalic": "斜体",
+  "markdownEditorStrikethrough": "删除线",
+  "markdownEditorInlineCode": "行内代码",
+  "markdownEditorLink": "链接",
+  "markdownEditorBulletList": "无序列表",
+  "markdownEditorOrderedList": "有序列表",
+  "markdownEditorTaskList": "任务列表",
+  "markdownEditorQuote": "引用",
+  "markdownEditorCodeBlock": "代码块",
+  "markdownEditorSave": "保存",
+  "markdownEditorModeLabel": "编辑模式",
+  "markdownEditorModeRich": "富文本",
+  "markdownEditorModeSource": "源码",
+  "markdownEditorFrontmatterPill": "YAML 头 · {count} 行",
+  "@markdownEditorFrontmatterPill": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "markdownEditorFrontmatterTip": "切换到源码模式以编辑原始 YAML 头",
+  "markdownEditorLossyNotice": "包含表格或特殊块，建议切至源码模式以保留完整格式。",
+  "markdownEditorSwitchToSource": "切源码",
+  "markdownEditorDismissNotice": "关闭提示",
+  "markdownEditorLinkTitle": "插入链接",
+  "markdownEditorLinkEditTitle": "编辑链接",
+  "markdownEditorLinkURLLabel": "链接地址",
+  "markdownEditorLinkApply": "应用",
+  "markdownEditorLinkRemove": "移除链接",
+  "markdownEditorLinkCancel": "取消",
+  "markdownEditorSlashLabel": "插入块",
+  "markdownEditorSlashEmpty": "无匹配命令",
+  "markdownEditorUnsaved": "未保存",
+  "markdownEditorReadOnly": "只读",
+  "markdownEditorCounts": "{words} 词 · {chars} 字符",
+  "@markdownEditorCounts": {
+    "placeholders": {
+      "chars": {
+        "type": "int"
+      },
+      "words": {
+        "type": "int"
+      }
+    }
   }
 }

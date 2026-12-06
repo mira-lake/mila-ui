@@ -66,6 +66,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uikernel/colorcore":    0,
 	"internal/uikernel/composercore": 0,
 	"internal/uikernel/helptipcore":  0,
+	"internal/uikernel/mdroundtrip":  0,
 	"internal/uikernel/pathcore":     0,
 	"internal/uikernel/textdiffcore": 0,
 	"internal/uikernel/gaugecore":    0, "internal/uikernel/terraincore": 0, "internal/uikernel/workingcore": 0,
@@ -93,7 +94,7 @@ var responsibilityLayer = map[string]int{
 	"ui/annotation": 3,
 	"ui/appearance": 3,
 	"ui/inlineedit": 3, "ui/keybindings": 3, "ui/textdiff": 3, "ui/diffviewer": 3, "ui/filetree": 3, "ui/gauge": 3, "ui/heatmap": 3,
-	"ui/markdown": 3, "ui/machineview": 3, "ui/meter": 3, "ui/pathpicker": 3, "ui/quotapool": 3, "ui/sidebar": 3, "ui/split": 3,
+	"ui/markdown": 3, "ui/markdowneditor": 3, "ui/machineview": 3, "ui/meter": 3, "ui/pathpicker": 3, "ui/quotapool": 3, "ui/sidebar": 3, "ui/split": 3,
 	"ui/table": 3, "ui/terrain": 3, "ui/threadpanel": 3, "ui/timer": 3, "ui/treetable": 3, "ui/working": 3,
 }
 
@@ -126,6 +127,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/inlineedit":                   {"ui/textdiff": true},
 	"ui/diffviewer":                   {"ui/codeblock": true},
 	"ui/markdown":                     {"ui/codeblock": true},
+	"ui/markdowneditor":               {"ui/codeeditor": true, "ui/codeblock": true},
 	"ui/sidebar":                      {"ui/treetable": true},
 	"ui/threadpanel":                  {"ui/codeblock": true, "ui/diffviewer": true, "ui/filetree": true, "ui/markdown": true, "ui/sidebar": true, "ui/timer": true},
 	"ui/treetable":                    {"ui/table": true},

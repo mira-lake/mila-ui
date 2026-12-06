@@ -796,6 +796,12 @@
   "MachineView-01": [
     "// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\nmachineview.View(c.Key(\"fleet\"), &fleetState, machineview.Options{\n    Title:      \"Compute Fleet\",\n    Subtitle:   \"Last 90 days\",\n    Machines:   machines,\n    StartLabel: \"90d ago\",\n    EndLabel:   \"Today\",\n    \n})"
   ],
+  "MarkdownEditor-01": [
+    "// Retain markdowneditor.State on your window model; initialize with SetMarkdown(raw)\n// outside rendering and call Close() when retiring the document.\nc.Key(\"doc-editor\")\nmarkdowneditor.MarkdownEditor(c, &model.Editor, markdowneditor.Options{\n    Label:       \"Markdown editor\",\n    Placeholder: \"Type / to insert a block...\",\n    Height:      460,\n    OnSave: func(md string) {\n        saveDocument(md)\n        model.Editor.MarkSaved()\n    },\n})"
+  ],
+  "MarkdownEditor-02": [
+    "// Retain markdowneditor.State on your window model and call Close() on retirement.\nc.Key(\"notes-inspector\")\nmarkdowneditor.MarkdownEditor(c, &model.Editor, markdowneditor.Options{\n    Label:      \"Inspector notes\",\n    Height:     340,\n    Frameless:  true,\n    HideStatus: true,\n    Actions: func(c *ui.Context) {\n        c.Key(\"popout\")\n        button.IconButton(c, \"Open in window\", icons.ArrowUpRight(), button.Style{\n            Variant: button.Quiet,\n            Size:    button.Compact,\n        }).OnClick(openFullEditor)\n    },\n})"
+  ],
   "MarkdownReader-01": [
     "// Outside View: one retained state per original object/window/mounted view.\nreader := markdown.State{}\nreader.Native.WrapCode = false\n// Native callbacks remain host-owned. Nil LoadImage performs no media fetch.\nreader.Native.OnLink = openOriginalDocumentLink\n// In View; original source is never formatted or rewritten:\nview := markdown.MarkdownReader(c.Key(\"original-document\"), &reader, source, markdown.MarkdownReaderOptions{\n    Title:\"README.md\", Height:0, Controls:true, CopySource:true, CopyCode:false,\n    BodySize:16, Style:codeblock.CodeStyleMila, ColorMode:codeblock.CodeColorAuto,\n    Streaming:false, Paused:!active,\n})\n_ = view // Current-build native element, not persistent app state."
   ],
