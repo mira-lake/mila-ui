@@ -49,6 +49,7 @@ var legacyTokenDebt = map[string]tokenDebt{}
 // ui/theme and ui/icons/brands, keyed by slash-separated path relative to ui/.
 // Sibling UI chrome files in the same packages remain strictly enforced at {0, 0}.
 var exemptPaletteDataFiles = map[string]string{
+	"appearance/accent_data.go":    "curated brand accent color seeds for appearance accent swatches",
 	"codeblock/syntax_themes.go":   "independent multi-style IDE syntax palettes (Mila/Classic/Catppuccin)",
 	"colorpicker/spectrum_data.go": "mathematical HSV hue/SV spectrum stops, neutral checkerboard cells, and neutral sample inks",
 }

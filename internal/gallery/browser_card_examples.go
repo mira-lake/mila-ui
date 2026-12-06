@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/progressring"
@@ -158,7 +159,7 @@ func (s *State) settingsAppearanceCard(c *ui.Context) {
 		sc.Row(c.Key("card-mode"), settings.RowOptions{
 			Title: galleryText(locale, "appearanceModeTitle"),
 		}, func() {
-			ui.Text(c, s.appearanceContextSummary(locale, tok)).
+			ui.Text(c, appearance.ContextSummary(c, s.appearanceSettingsValue())).
 				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
 				TextColor(tok.Text.Secondary).MaxWidth(148).SingleLine().Ellipsis("…")
 		})

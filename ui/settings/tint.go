@@ -28,6 +28,7 @@ type TintRowOptions struct {
 	ResetLabel  string
 	OnChange    func()
 	OnCommit    func()
+	OnCancel    func()
 	OnReset     func()
 }
 
@@ -165,6 +166,14 @@ func renderTintRow(c *ui.Context, surface SectionSurface, nested bool, edit *Sli
 				curEdit.base = *curDraft
 				if o.OnCommit != nil {
 					o.OnCommit()
+				}
+			},
+			OnCancel: func() {
+				if curEdit.draft != curDraft || curEdit.tintBase != curBase || *tint != curBase {
+					return
+				}
+				if o.OnCancel != nil {
+					o.OnCancel()
 				}
 			},
 		})

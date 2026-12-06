@@ -93,8 +93,12 @@ real system observations; this composition provides explicit Light/Dark/Black
 modes only. Saving a preference and handling its receipt remain host concerns.
 
 The six `RadioCards-01` through `RadioCards-06` forms live under **Selection & Date
-→ Radio Cards**. The `AppearanceCards-01` composition lives in the separate
-Appearance Settings module. Each has an independently interactive preview
-and matching usage; module pages remain pure style showcases.
+→ Radio Cards**. `RadioCardsOptions.Compact` switches to tighter 8-DIP spacing,
+`10×12` card padding, single-line caption titles, and a centered 14-DIP radio
+indicator. The upgraded `AppearanceCards-01` (`appearance.ThemePicker`) lives in
+the separate [Appearance](appearance.md) module while `radiocard.AppearanceCards`
+remains available for lightweight 3-mode radio groups. Each form has an
+independently interactive preview and matching usage; module pages remain pure
+style showcases.
 
 [Implementation](../../ui/radiocard)

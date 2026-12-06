@@ -55,6 +55,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Multi-select compact bordered strip | `button.ToggleGroup` | Direct `*bool` per item; single Tab stop |
 | Two-state geometric morphing icon | `icons.Morph` (`MorphIcon-01`) | Decorative `active` bool; host owns button & label |
 | Rich single / multi choice cards | `radiocard.RadioCards` / `checkboxcard.CheckboxCards` | Preserve disabled/unknown host selections |
+| Theme mode/preset picker or full appearance settings | `appearance.ThemePicker` / `SettingsPanel` (`AppearanceCards-01`, `Settings-03`) | Pass `theme.AppearanceOptions` by value; default-collapsed preview |
 
 ### Lists, Trees & Tables ([patterns-data.md](references/patterns-data.md))
 

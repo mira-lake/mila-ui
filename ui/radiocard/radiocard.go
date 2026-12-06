@@ -34,12 +34,15 @@ const (
 // noninteractive content above each option's label; do not nest controls in it.
 // MinCardWidth defaults to 160 DIP; narrow parents can shrink to one column.
 // DescriptionSize sets the supporting text size in DIP and defaults to the caption size.
+// Compact switches to tighter 8-DIP group and card rhythm, 10×12 card padding,
+// single-line caption titles, and a vertically centered 14-DIP radio indicator.
 // OnChange runs after native input updates the caller-owned selected ID.
 type RadioCardsOptions struct {
 	Label           string
 	Layout          RadioCardsLayout
 	MinCardWidth    float32
 	DescriptionSize float32
+	Compact         bool
 	Disabled        bool
 	ReduceMotion    bool
 	Preview         func(c *ui.Context, id string)
@@ -60,8 +63,12 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 	if !(descriptionSize > 0) || math.IsInf(float64(descriptionSize), 1) {
 		descriptionSize = tok.Typography.Caption
 	}
+	groupGap := theme.SpaceControl
+	if o.Compact {
+		groupGap = theme.SpaceTight
+	}
 	group := ui.RadioGroup(c, func() {}).Label(o.Label).FillWidth().MinWidth(0).
-		Gap(theme.SpaceControl).Disabled(o.Disabled).DimDisabled(false)
+		Gap(groupGap).Disabled(o.Disabled).DimDisabled(false)
 	groupDisabled := o.Disabled || group.IsDisabled()
 	owner := ui.Local(group, "mila-radio-card-motion", func() radioCardMotionOwner { return radioCardMotionOwner{} })
 	reduced := motion.Reduced(c, o.ReduceMotion)
@@ -72,8 +79,13 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 			card := choiceinput.Radio(c, selected, T(option.ID), unavailable).
 				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).
 				Disabled(unavailable).DimDisabled(false).
-				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
+				Column().Gap(groupGap).MinWidth(0).MaxWidthPercent(100).
 				Radius(tok.Radius.Card)
+			if o.Compact {
+				card.Padding(10, 12)
+			} else {
+				card.Padding(16)
+			}
 			tok.ConfigureFocusRing(card, false)
 			if o.Layout == RadioCardsList {
 				card.FillWidth()
@@ -126,8 +138,18 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 					ui.Column(c).FillWidth().MinWidth(0).AccessHidden(true).Children(func() { o.Preview(c, option.ID) })
 				}
 				c.Key("content")
-				ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Stretch).AccessHidden(true).Children(func() {
-					radioCardIndicator(c, edge, mark, chosen, reduced)
+				contentAlign := ui.Stretch
+				if o.Compact {
+					contentAlign = ui.Center
+				}
+				titleSize := tok.Typography.Body
+				titleWeight := 600
+				if o.Compact {
+					titleSize = tok.Typography.Caption
+					titleWeight = 500
+				}
+				ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(groupGap).AlignItems(contentAlign).AccessHidden(true).Children(func() {
+					radioCardIndicator(c, edge, mark, chosen, reduced, o.Compact)
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 						if option.Icon != nil {
 							ink := iconBase
@@ -136,10 +158,16 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 							}
 							ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 								ui.Icon(c, option.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(ink)
-								ui.Text(c, option.Label).MinWidth(0).Shrink(1).FontSize(tok.Typography.Body).FontWeight(600)
+								t := ui.Text(c, option.Label).MinWidth(0).Shrink(1).FontSize(titleSize).FontWeight(titleWeight)
+								if o.Compact {
+									t.SingleLine().Ellipsis("…")
+								}
 							})
 						} else {
-							ui.Text(c, option.Label).FontSize(tok.Typography.Body).FontWeight(600)
+							t := ui.Text(c, option.Label).FontSize(titleSize).FontWeight(titleWeight)
+							if o.Compact {
+								t.MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+							}
 						}
 						if option.Description != "" {
 							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(supportInk)
@@ -195,13 +223,23 @@ func radioCardSelectionRing(c *ui.Context, owner *radioCardMotionOwner, tone ui.
 
 func radioCardDecorationHitTest(float32, float32, ui.Rect) bool { return false }
 
-func radioCardIndicator(c *ui.Context, edge, mark ui.Color, chosen, reduced bool) {
+func radioCardIndicator(c *ui.Context, edge, mark ui.Color, chosen, reduced, compact bool) {
 	target := float32(0)
 	if chosen {
 		edge, target = mark, 1
 	}
-	ui.Box(c).Size(16, 16).Margin(2, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).Radius(theme.RadiusPill).Border(1, edge).Center().Children(func() {
-		dot := ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(mark)
+	outerSize, dotSize := float32(16), float32(8)
+	if compact {
+		outerSize, dotSize = 14, 6
+	}
+	outer := ui.Box(c).Size(outerSize, outerSize).Shrink(0).Radius(theme.RadiusPill).Border(1, edge).Center()
+	if compact {
+		outer.AlignSelf(ui.Center)
+	} else {
+		outer.Margin(2, 0, 0, 0).AlignSelf(ui.Start)
+	}
+	outer.Children(func() {
+		dot := ui.Box(c).Size(dotSize, dotSize).Radius(theme.RadiusPill).Background(mark)
 		scale := target
 		if reduced {
 			dot.Jump("selected", target)

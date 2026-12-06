@@ -140,6 +140,9 @@ tone := meter.ContextPercentColor(c, snapshot)`,
 		"checkbox-cards":  `checkboxcard.CheckboxCards(c, options, checkboxcard.Options{Label: "Notification channels"})`,
 		"toggle-group":    `button.ToggleGroup(c, items, button.ToggleGroupOptions{Label: "Text formatting", IconOnly: true})`,
 		"radio-cards":     `radiocard.RadioCards(c, &model.Selected, options, radiocard.RadioCardsOptions{Label: "Layout"})`,
+		"appearance": `appearance.ThemePicker(c.Key("appearance"), &model.Picker, model.ThemeOpts, appearance.ThemePickerOptions{
+    OnChange: func(next theme.AppearanceOptions) { model.Adopt(next) },
+})`,
 		"markdown-reader": `markdown.MarkdownReader(c, &reader, source, markdown.MarkdownReaderOptions{CopySource:true})`,
 		"diff-viewer":     `diffviewer.DiffViewer(c, &comparison, diffviewer.Options{Title: "config.go", Controls: true})`,
 		"code-editor": `// Retain editor.State and Buffer outside View; preserve stable object identity.

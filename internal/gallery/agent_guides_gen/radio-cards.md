@@ -17,7 +17,7 @@ Selectable radio option cards (`RadioCards`) supporting wrapping grids or full-w
 - Import `github.com/mira-lake/mila-ui/ui/radiocard`.
 - Primary calls: `radiocard.RadioCards[T](c, &selected, options, o)` and `radiocard.AppearanceCards(c, &mode, appOpts)`.
 - Types & layouts: `radiocard.RadioCardOption`, `radiocard.RadioCardsOptions`, `radiocard.AppearanceCardsOptions`, `radiocard.RadioCardsLayout` (`radiocard.RadioCardsGrid`, `radiocard.RadioCardsList`).
-- Forms: `RadioCards-01..RadioCards-06` (responsive card grid, list layout, leading icons, custom non-interactive previews, disabled options with `DisabledReason`, appearance-adaptive surfaces), `AppearanceCards-01` (Light / Dark / Black theme mode selector).
+- Forms: `RadioCards-01..RadioCards-06` (responsive card grid, list layout, leading icons, custom non-interactive previews, disabled options with `DisabledReason`, appearance-adaptive surfaces).
 
 ## State, Identity & Host Ownership
 
@@ -29,10 +29,11 @@ Selectable radio option cards (`RadioCards`) supporting wrapping grids or full-w
 
 - `RadioCardsOptions.Preview` must return purely decorative/visual content without focusable or clickable controls inside the card.
 - `RadioCardOption.DisabledReason` disables the option (`Disabled` behavior) while displaying the reason text cleanly inside the card.
-- `RadioCardsOptions.MinCardWidth` defaults to `160` DIP in `RadioCardsGrid` mode and collapses cleanly to one column on narrow containers; `RadioCardsList` stacks full-width rows.
+- `RadioCardsOptions.MinCardWidth` defaults to `160` DIP in `RadioCardsGrid` mode and collapses cleanly to one column on narrow containers; `RadioCardsOptions.Compact: true` uses tighter 8-DIP spacing, `10×12` padding, single-line caption titles, and a centered 14-DIP indicator. `RadioCardsList` stacks full-width rows.
 - Set `AppearanceCardsOptions` labels explicitly for localized Light, Dark, and Black cards, and keep `ReduceMotion: true` when disabling selection transitions locally.
 
 ## Related & Next Hop
 
+- Three-tier mode and preset picker (`ui/appearance`): [appearance.md](appearance.md)
 - Form selection controls and picker alternatives: [patterns-forms.md](../patterns-forms.md)
 - Theme presets and OLED surfaces: [theme-and-tokens.md](../theme-and-tokens.md)

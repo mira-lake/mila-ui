@@ -11,20 +11,21 @@ import (
 
 func TestSettingsPrimitivesCatalogEntries(t *testing.T) {
 	want := []struct {
-		code string
-		id   string
-		idx  int
+		code   string
+		id     string
+		idx    int
+		module string
 	}{
-		{"Settings-01", "settings-sections", 761},
-		{"Settings-02", "settings-subnav", 762},
-		{"Settings-03", "settings-appearance", 819},
+		{"Settings-01", "settings-sections", 761, "设置原语"},
+		{"Settings-02", "settings-subnav", 762, "设置原语"},
+		{"Settings-03", "settings-appearance", 819, "外观设置"},
 	}
 	for _, w := range want {
 		e, ok := LookupCatalogCode(w.code)
 		if !ok {
 			t.Fatalf("missing catalog entry %s", w.code)
 		}
-		if e.ID != w.id || e.Index != w.idx || e.NavigationGroup != "布局、浮层与设置" || e.NavigationModule != "设置原语" {
+		if e.ID != w.id || e.Index != w.idx || e.NavigationGroup != "布局、浮层与设置" || e.NavigationModule != w.module {
 			t.Fatalf("unexpected metadata for %s: %+v", w.code, e)
 		}
 	}

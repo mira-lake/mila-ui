@@ -292,3 +292,47 @@ func TestQueuedReleaseAfterAncestorDisabled(t *testing.T) {
 		t.Fatalf("disabled release selected %q, callbacks %d", selected, changes)
 	}
 }
+
+func TestRadioCardsCompactMode(t *testing.T) {
+	options := []radiocard.RadioCardOption{
+		{ID: "moon", Label: "Moon"},
+		{ID: "slate", Label: "Paper Slate"},
+		{ID: "mist", Label: "Mist Slate"},
+		{ID: "ink", Label: "Paper Ink"},
+	}
+	measure := func(compact bool) (float32, string, []string) {
+		selected := "moon"
+		var changes []string
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			c.Key("preset-cards")
+			radiocard.RadioCards(c, &selected, options, radiocard.RadioCardsOptions{
+				Label:        "Theme preset",
+				Compact:      compact,
+				MinCardWidth: 140,
+				ReduceMotion: true,
+				Preview: func(c *ui.Context, _ string) {
+					ui.Box(c).FillWidth().Height(40)
+				},
+				OnChange: func(id string) { changes = append(changes, id) },
+			})
+		}, 720, 240)
+		first, ok := tt.AccessByRole(ui.RoleRadio, "Moon")
+		if !ok {
+			t.Fatalf("compact=%v: missing Moon radio", compact)
+		}
+		if err := tt.Click("Paper Slate"); err != nil {
+			t.Fatalf("compact=%v: click Paper Slate: %v", compact, err)
+		}
+		tt.Key(0, ui.KeyRight)
+		return first.Bounds.H, selected, changes
+	}
+	stdH, _, _ := measure(false)
+	cmpH, selected, changes := measure(true)
+	if !(cmpH < stdH) {
+		t.Fatalf("compact card height %.1f should be smaller than standard %.1f", cmpH, stdH)
+	}
+	if selected != "mist" || len(changes) != 2 || changes[0] != "slate" || changes[1] != "mist" {
+		t.Fatalf("compact selection/changes = %q / %v, want mist / [slate mist]", selected, changes)
+	}
+}

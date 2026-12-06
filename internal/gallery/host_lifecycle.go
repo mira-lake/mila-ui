@@ -1,6 +1,9 @@
 package gallery
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/appearance"
+)
 
 // ConfigureHost binds asynchronous UI callbacks to the owning window once.
 func (s *State) ConfigureHost(update func(func())) {
@@ -68,8 +71,11 @@ func (s *State) Close() {
 	s.Browser.paletteItems = nil
 	s.settingsPrimitives.previewApp = nil
 	s.moduleSettingsPrimitives.previewApp = nil
-	s.appearanceSettings.presetSwatches = nil
-	s.moduleAppearanceSettings.presetSwatches = nil
+	s.appearanceSettings = appearance.SettingsState{}
+	s.moduleAppearanceSettings = appearance.SettingsState{}
+	s.RadioCards.Forms[6].ThemePicker = appearance.ThemePickerState{}
+	s.RadioCards.Modules[6].ThemePicker = appearance.ThemePickerState{}
+	s.RadioCards.Previews[6].ThemePicker = appearance.ThemePickerState{}
 	s.designFoundation.close()
 	clear(s.messageNavs[:])
 	clear(s.moduleMessageNavs[:])

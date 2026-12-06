@@ -387,3 +387,78 @@ func TestTintRowDisabledExplicitAndLateAncestor(t *testing.T) {
 		}
 	}
 }
+
+func TestTintRowOnCancelAndStaleGuard(t *testing.T) {
+	for _, cause := range []string{"cancel", "disable", "unmount"} {
+		t.Run(cause, func(t *testing.T) {
+			committed := theme.TintPercent(30)
+			var edit settings.SliderEdit
+			mounted, disabled := true, false
+			commits, cancels := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				if mounted {
+					settings.TintRow(c.Key("tint"), &edit, &committed, settings.TintRowOptions{
+						Title:    "Global tint",
+						Global:   true,
+						Disabled: disabled,
+						OnCommit: func() { commits++ },
+						OnCancel: func() { cancels++ },
+					})
+				}
+			}, 600, 200)
+			tt.SetLocale("en")
+			tt.Frame()
+			a, ok := tt.AccessByRole(ui.RoleSlider, "Global tint")
+			if !ok {
+				t.Fatal("missing Global tint slider")
+			}
+			y := a.Bounds.Y + a.Bounds.H/2
+			tt.Press(a.Bounds.X+a.Bounds.W*0.30, y)
+			tt.Move(a.Bounds.X+a.Bounds.W*0.80, y)
+			tt.Frame()
+			switch cause {
+			case "cancel":
+				tt.CancelPress()
+			case "disable":
+				disabled = true
+			case "unmount":
+				mounted = false
+			}
+			tt.Frame()
+			tt.Frame()
+			if committed != theme.TintPercent(30) || commits != 0 || cancels != 1 {
+				t.Fatalf("%s: committed=%+v commits=%d cancels=%d, want 30%%/0/1", cause, committed, commits, cancels)
+			}
+		})
+	}
+
+	t.Run("external-commit-replacement-suppresses-cancel", func(t *testing.T) {
+		committed := theme.TintPercent(30)
+		var edit settings.SliderEdit
+		commits, cancels := 0, 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			settings.TintRow(c.Key("tint"), &edit, &committed, settings.TintRowOptions{
+				Title:    "Global tint",
+				Global:   true,
+				OnCommit: func() { commits++ },
+				OnCancel: func() { cancels++ },
+			})
+		}, 600, 200)
+		tt.SetLocale("en")
+		tt.Frame()
+		a, _ := tt.AccessByRole(ui.RoleSlider, "Global tint")
+		y := a.Bounds.Y + a.Bounds.H/2
+		tt.Press(a.Bounds.X+a.Bounds.W*0.30, y)
+		tt.Move(a.Bounds.X+a.Bounds.W*0.80, y)
+		tt.Frame()
+		committed = theme.TintPercent(65)
+		tt.Frame()
+		tt.Release(a.Bounds.X+a.Bounds.W*0.80, y)
+		tt.Frame()
+		if committed != theme.TintPercent(65) || commits != 0 || cancels != 0 {
+			t.Fatalf("external replace: committed=%+v commits=%d cancels=%d, want 65%%/0/0", committed, commits, cancels)
+		}
+	})
+}

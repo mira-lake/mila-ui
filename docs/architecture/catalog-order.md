@@ -100,8 +100,8 @@ The inventory lists all 540 active forms in display order across three sidebar p
 - **可折叠面板**: `ExpandableCard-01`, `ExpandableCard-02`, `ExpandableCard-03`, `ExpandableCard-04`, `ExpandableCard-05`, `ExpandableCard-06`, `ExpandableCard-07`, `ExpandableCard-08`.
 - **可调分栏**: `Resizable-01`, `Resizable-02`, `Resizable-03`, `Resizable-04`, `Resizable-05`, `Resizable-06`.
 - **默认工作台布局**: `ShellLayout-01`, `ShellLayout-02`, `ShellLayout-03`.
-- **设置原语**: `Settings-01`, `Settings-02`, `Settings-03`.
-- **外观设置**: `AppearanceCards-01`.
+- **设置原语**: `Settings-01`, `Settings-02`.
+- **外观设置**: `AppearanceCards-01`, `Settings-03`.
 - **设置开关**: `SettingSwitch-01`, `SettingSwitch-02`, `SettingSwitch-03`.
 - **快捷键设置**: `Keybindings-01`.
 

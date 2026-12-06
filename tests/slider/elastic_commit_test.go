@@ -212,3 +212,103 @@ func TestElasticSliderExternalWriteDuringDragWinsAndCancelsCommit(t *testing.T) 
 		t.Fatalf("superseded drag did not settle at host value: pending=%t", tt.FramePending())
 	}
 }
+
+func TestElasticSliderOnCancelInterruptsAndGuards(t *testing.T) {
+	for _, interrupt := range []string{"cancel", "disable", "hide", "window-hide", "unmount", "rebind"} {
+		t.Run(interrupt, func(t *testing.T) {
+			value, other := 50.0, 30.0
+			source := &value
+			mounted, hidden, disabled := true, false, false
+			commits, cancels := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				if mounted {
+					ui.Column(c).Hidden(hidden).Disabled(disabled).Children(func() {
+						slider.ElasticSlider(c, source, 0, 100, slider.ElasticSliderOptions{
+							Label: "Level", Step: 5, ReduceMotion: true,
+							OnCommit: func() { commits++ },
+							OnCancel: func() { cancels++ },
+						})
+					})
+				}
+			}, 400, 100)
+			r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+			x, y := r.X+r.W*.8, r.Y+r.H/2
+			tt.Press(x, y)
+			if value != 80 || commits != 0 || cancels != 0 {
+				t.Fatalf("press value=%v commits=%d cancels=%d", value, commits, cancels)
+			}
+			switch interrupt {
+			case "cancel":
+				tt.CancelPress()
+			case "disable":
+				disabled = true
+			case "hide":
+				hidden = true
+			case "window-hide":
+				tt.SetWindowHidden(true)
+			case "unmount":
+				mounted = false
+			case "rebind":
+				source = &other
+			}
+			tt.Frame()
+			tt.Frame()
+			if value != 50 || other != 30 || commits != 0 || cancels != 1 {
+				t.Fatalf("interrupt %s: value=%v other=%v commits=%d cancels=%d, want 50/30/0/1",
+					interrupt, value, other, commits, cancels)
+			}
+			// Re-enabling and releasing must not double-fire OnCancel or commit.
+			mounted, hidden, disabled = true, false, false
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			tt.Release(x, y)
+			tt.Frame()
+			if value != 50 || commits != 0 || cancels != 1 {
+				t.Fatalf("after recovery %s: value=%v commits=%d cancels=%d", interrupt, value, commits, cancels)
+			}
+		})
+	}
+
+	t.Run("no-cancel-on-commit-unchanged-or-external-write", func(t *testing.T) {
+		value := 50.0
+		commits, cancels := 0, 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+				Label: "Level", Step: 5, ReduceMotion: true,
+				OnCommit: func() { commits++ },
+				OnCancel: func() { cancels++ },
+			})
+		}, 400, 100)
+		r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+		x := func(v float32) float32 { return r.X + r.W*v/100 }
+		y := r.Y + r.H/2
+
+		// Normal commit does not fire OnCancel.
+		tt.Press(x(50), y)
+		tt.Move(x(75), y)
+		tt.Release(x(75), y)
+		tt.Frame()
+		if value != 75 || commits != 1 || cancels != 0 {
+			t.Fatalf("normal commit: value=%v commits=%d cancels=%d", value, commits, cancels)
+		}
+
+		// Canceling when value never changed from drag start does not fire OnCancel.
+		tt.Press(x(75), y)
+		tt.CancelPress()
+		tt.Frame()
+		if value != 75 || commits != 1 || cancels != 0 {
+			t.Fatalf("unchanged cancel: value=%v commits=%d cancels=%d", value, commits, cancels)
+		}
+
+		// External write mid-drag preserves new host value and suppresses OnCancel.
+		tt.Press(x(75), y)
+		tt.Move(x(40), y)
+		value = 20
+		tt.Frame()
+		tt.Release(x(40), y)
+		tt.Frame()
+		if value != 20 || commits != 1 || cancels != 0 {
+			t.Fatalf("external write: value=%v commits=%d cancels=%d", value, commits, cancels)
+		}
+	})
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
+	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -112,8 +113,8 @@ type State struct {
 	toolCallModule           *toolCallDemo
 	settingsPrimitives       settingsPrimitivesDemo
 	moduleSettingsPrimitives settingsPrimitivesDemo
-	appearanceSettings       appearanceSettingsDemo
-	moduleAppearanceSettings appearanceSettingsDemo
+	appearanceSettings       appearance.SettingsState
+	moduleAppearanceSettings appearance.SettingsState
 	designFoundation         designFoundationFamily
 	ExpandableTexts          expandableTextFamily
 	fileTypeIcons            fileTypeIconsDemo

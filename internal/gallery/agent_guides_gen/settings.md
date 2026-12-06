@@ -19,7 +19,7 @@ Composable settings page architecture providing reading-width pages, headers, ho
 - Layout & stage calls: `settings.Page`, `settings.PageHeader`, `settings.SubNavLayout`, `settings.PinnedStage`, `settings.Section`, `settings.Nested`, `settings.SubNavSpacer`.
 - Row calls (package-level or via `*settings.Scope`): `settings.Row`, `settings.StackedRow`, `settings.DisclosureRow`, `settings.Block`, `settings.TintRow`, `settings.SliderEdit` (`SliderEdit.ElasticSlider`, `SliderEdit.Preview`, `SliderEdit.PreviewTint`).
 - Config & enums: `settings.PageOptions`, `settings.PageHeaderOptions`, `settings.SubNavOptions`, `settings.SubNavItem`, `settings.PinnedStageOptions`, `settings.SectionOptions`, `settings.RowOptions`, `settings.StackedRowOptions`, `settings.DisclosureRowOptions`, `settings.BlockOptions`, `settings.TintRowOptions`, `settings.SectionSurface` (`SurfaceGrouped`, `SurfaceFlat`), `settings.SubNavOrientation` (`SubNavAuto`, `SubNavHorizontal`, `SubNavVertical`), `settings.Tone` (`ToneNeutral`).
-- Forms: `Settings-01..Settings-03` (grouped vs flat sections and row primitives with inline/section reset, `SubNavLayout` + `PinnedStage` live preview, full appearance and display settings page).
+- Forms: `Settings-01..Settings-02` (grouped vs flat sections and row primitives with inline/section reset, `SubNavLayout` + `PinnedStage` live preview).
 
 ## State, Identity & Host Ownership
 
@@ -30,11 +30,12 @@ Composable settings page architecture providing reading-width pages, headers, ho
 ## Key Contracts & Pitfalls
 
 - `SectionOptions.Surface` defaults to `settings.SurfaceGrouped` (rounded card with 1px full-width dividers); use `settings.SurfaceFlat` for dense or embedded blocks without nested boxes.
-- Setting `RowOptions.Modified: true` (or `SectionOptions.ModifiedCount > 0`) reveals the quiet inline or header reset affordance when `OnReset` is non-nil (or an accent dot when `OnReset` is nil).
+- Setting `RowOptions.Modified: true` (or `SectionOptions.ModifiedCount > 0`) reveals the quiet inline or header reset affordance when `OnReset` is non-nil (or an accent dot when `OnReset` is nil). `TintRowOptions.OnCancel` reports aborted tint drags so hosts can restore live preview appearances without committing.
 - `PinnedStage` hides its pin toggle and flows normally unless `PinnedStageOptions.ViewportHeight > 0` or `FillHeight: true` is set; pass a per-page `*ui.ScrollState` when restoring scroll across tab switches.
 - `SubNavOptions.Orientation` defaults to `settings.SubNavAuto`, switching between vertical side rail and horizontal pill strip at `SubNavOptions.VerticalBreakpoint` (default `720` DIP).
 
 ## Related & Next Hop
 
+- Complete appearance & display settings page: [appearance.md](appearance.md)
 - Specialized keyboard shortcut settings pattern: [keybindings-settings.md](keybindings-settings.md)
 - Form rows and input controls: [patterns-forms.md](../patterns-forms.md)

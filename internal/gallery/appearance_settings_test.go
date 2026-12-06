@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -61,6 +62,9 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	}
 	if tt.HasText("High contrast interface") || tt.HasText("Interface base font size") || tt.HasText("Background auto-throttle") {
 		t.Fatal("all three Settings-03 disclosure rows must start collapsed")
+	}
+	if s.moduleAppearanceSettings.PreviewExpanded || tt.HasText("Inspect tokens") {
+		t.Fatal("Settings-03 live preview must start collapsed")
 	}
 
 	// --- Section 1: Theme, Color & Shape ---
@@ -115,29 +119,24 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if translucentRadio, ok := tt.AccessByRole(ui.RoleRadio, "Translucent"); !ok || !translucentRadio.Disabled {
 		t.Fatalf("Translucent radio should be disabled in OLED: ok=%v node=%+v", ok, translucentRadio)
 	}
-	if presetRadio, ok := tt.AccessByRole(ui.RoleRadio, foundationPresetLabel("en", altDark)); !ok || !presetRadio.Disabled {
-		t.Fatalf("Preset card should be disabled in OLED: ok=%v node=%+v", ok, presetRadio)
+	if presetRadio, ok := tt.AccessByRole(ui.RoleRadio, foundationPresetLabel("en", altDark)); ok {
+		t.Fatalf("OLED mode must not render dark preset radio cards: %+v", presetRadio)
 	}
 
 	// Return to Dark for accent, tint, radius, and contrast checks.
 	clickNodeCenter(t, tt, ui.RoleRadio, "Dark")
 
-	// Primary accent swatch selection and reset to Follow preset.
-	clickNodeCenter(t, tt, ui.RoleRadio, "Primary accent · "+foundationCopy("en", "AccentCobalt"))
+	// Primary accent swatch selection and reset to Preset (via button.ToggleButton).
+	clickNodeCenter(t, tt, ui.RoleToggleButton, "Primary accent · "+foundationCopy("en", "AccentCobalt"))
 	if s.Appearance.Options.Accent.A == 0 {
 		t.Fatal("clicking curated accent swatch did not set custom accent")
 	}
-	clickNodeCenter(t, tt, ui.RoleRadio, foundationCopy("en", "AccentDefault"))
+	clickNodeCenter(t, tt, ui.RoleToggleButton, foundationCopy("en", "AccentDefault"))
 	if s.Appearance.Options.Accent.A != 0 {
-		t.Fatalf("clicking Follow preset did not clear accent: %+v", s.Appearance.Options.Accent)
+		t.Fatalf("clicking Preset toggle did not clear accent: %+v", s.Appearance.Options.Accent)
 	}
 
 	// Global TintRow: default "Default 40%", drag previews live without early commit, release commits, reset clears.
-	// Preset swatch cache must not churn while dragging or committing Tint.
-	cacheBeforeTint := s.moduleAppearanceSettings.presetSwatches
-	if len(cacheBeforeTint) == 0 {
-		t.Fatal("expected preset swatch cache to be populated")
-	}
 	if !tt.HasText("Default 40%") {
 		t.Fatalf("expected global TintRow Default 40%% readout: %v", tt.Texts())
 	}
@@ -166,12 +165,6 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if got := s.Appearance.Tokens().DefaultTint.Percent(theme.DefaultTintAmount); math.Abs(float64(got-80)) > 6 {
 		t.Fatalf("adopted global DefaultTint = %.1f%%, want ~80%%", got)
 	}
-	// Preset swatch cache map pointer must stay identical (zero tint cache churn).
-	cacheBeforeTint["__probe__"] = appearancePresetSwatch{}
-	if _, ok := s.moduleAppearanceSettings.presetSwatches["__probe__"]; !ok {
-		t.Fatal("preset swatch cache was recreated during Tint drag/commit")
-	}
-	delete(cacheBeforeTint, "__probe__")
 
 	// Corner Radius.
 	clickNodeCenter(t, tt, ui.RoleRadio, "Soft")
@@ -415,21 +408,24 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if got := catalogEntry(s.Page).Code; got != "Settings-03" {
 			t.Fatalf("top-bar Appearance button navigated to %q, want Settings-03", got)
 		}
-		if !s.appearanceSettings.pinnedPreview {
+		if !s.appearanceSettings.PreviewPinned {
 			t.Fatal("Settings-03 PinnedStage should start pinned")
 		}
-		// Hide collapses sandbox body while keeping Show button reachable.
-		clickNodeCenter(t, tt, ui.RoleButton, "Hide")
-		if !s.appearanceSettings.previewCollapsed || tt.HasText("Inspect tokens") {
-			t.Fatal("Hide button did not collapse live sandbox")
+		if s.appearanceSettings.PreviewExpanded || tt.HasText("Inspect tokens") {
+			t.Fatal("Settings-03 live preview should start collapsed")
 		}
+		// Show expands live workbench preview; Hide collapses it back to a 1-line bar.
 		clickNodeCenter(t, tt, ui.RoleButton, "Show")
-		if s.appearanceSettings.previewCollapsed || !tt.HasText("Inspect tokens") {
-			t.Fatal("Show button did not restore live sandbox")
+		if !s.appearanceSettings.PreviewExpanded || !tt.HasText("Inspect tokens") || !tt.HasText("Workspace") {
+			t.Fatal("Show button did not expand live workbench preview")
 		}
 		clickNodeCenter(t, tt, ui.RoleButton, "Unpin preview")
-		if s.appearanceSettings.pinnedPreview {
+		if s.appearanceSettings.PreviewPinned {
 			t.Fatal("Unpin preview did not release stage into scroll flow")
+		}
+		clickNodeCenter(t, tt, ui.RoleButton, "Hide")
+		if s.appearanceSettings.PreviewExpanded || tt.HasText("Inspect tokens") {
+			t.Fatal("Hide button did not collapse live workbench preview")
 		}
 	})
 
@@ -644,14 +640,12 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Settings-03")
 
 	// Render standalone Settings-03 (ModuleStageOnly=false) with unpinned stage and scrolled to Section 2.
-	s.appearanceSettings.ensureInit()
-	s.appearanceSettings.pinnedPreview = false
-	s.appearanceSettings.previewCollapsed = true
-	s.appearanceSettings.advancedTypoOpen = true
-	s.moduleAppearanceSettings.ensureInit()
-	s.moduleAppearanceSettings.pinnedPreview = false
-	s.moduleAppearanceSettings.previewCollapsed = true
-	s.moduleAppearanceSettings.advancedTypoOpen = true
+	s.appearanceSettings = appearance.NewSettingsState()
+	s.appearanceSettings.PreviewPinned = false
+	s.appearanceSettings.AdvancedTypographyOpen = true
+	s.moduleAppearanceSettings = appearance.NewSettingsState()
+	s.moduleAppearanceSettings.PreviewPinned = false
+	s.moduleAppearanceSettings.AdvancedTypographyOpen = true
 
 	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
@@ -661,7 +655,7 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	// Scroll the bounded standalone PinnedStage body down so Dedicated reading font is within its viewport.
 	if pickerGrp, ok := tt.AccessByRole(ui.RoleGroup, "Dedicated reading font"); ok {
 		if pickerGrp.Bounds.Y > 600 {
-			s.appearanceSettings.previewScroll.Y = pickerGrp.Bounds.Y - 400
+			s.appearanceSettings.PreviewScroll.Y = pickerGrp.Bounds.Y - 400
 			tt.Frame()
 		}
 	}
@@ -715,9 +709,8 @@ func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) 
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Settings-03")
-	s.appearanceSettings.ensureInit()
-	s.appearanceSettings.pinnedPreview = false
-	s.appearanceSettings.previewCollapsed = true
+	s.appearanceSettings = appearance.NewSettingsState()
+	s.appearanceSettings.PreviewPinned = false
 
 	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
@@ -730,7 +723,7 @@ func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) 
 		t.Fatal("missing Reading font size slider")
 	}
 	if readSlider.Bounds.Y > 600 {
-		s.appearanceSettings.previewScroll.Y = readSlider.Bounds.Y - 550
+		s.appearanceSettings.PreviewScroll.Y = readSlider.Bounds.Y - 550
 		tt.Frame()
 		readSlider, _ = tt.AccessByRole(ui.RoleSlider, "Reading font size")
 	}
@@ -776,9 +769,8 @@ func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 	s.ComponentsOnly = true
 	s.ConfigureTypeface(galleryfont.Family)
 	s.RestoreBrowserLocation("#components/Settings-03")
-	s.appearanceSettings.ensureInit()
-	s.appearanceSettings.pinnedPreview = false
-	s.appearanceSettings.previewCollapsed = true
+	s.appearanceSettings = appearance.NewSettingsState()
+	s.appearanceSettings.PreviewPinned = false
 
 	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
@@ -791,7 +783,7 @@ func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 		t.Fatal("missing Interface font picker")
 	}
 	if pickerGrp.Bounds.Y > 600 {
-		s.appearanceSettings.previewScroll.Y = pickerGrp.Bounds.Y - 550
+		s.appearanceSettings.PreviewScroll.Y = pickerGrp.Bounds.Y - 550
 		tt.Frame()
 		pickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Interface font")
 	}
@@ -805,8 +797,8 @@ func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 		!strings.Contains(gotFont, "Mila UI Noto Sans SC") {
 		t.Fatalf("Geist UI font choice dropped bundled Geist or CJK fallback: %q", gotFont)
 	}
-	if id := matchFontChoiceID(s.currentAppearanceOptions().Typography.UIFont, appearanceUIFontChoices); id != "geist" {
-		t.Fatalf("matchFontChoiceID(%q) = %q, want geist", s.currentAppearanceOptions().Typography.UIFont, id)
+	if !tt.HasText("Geist") {
+		t.Fatalf("Interface font picker did not retain Geist label for %q", s.currentAppearanceOptions().Typography.UIFont)
 	}
 	if s.Appearance.Theme.Font != gotFont {
 		t.Fatalf("Theme.Font = %q, want %q", s.Appearance.Theme.Font, gotFont)

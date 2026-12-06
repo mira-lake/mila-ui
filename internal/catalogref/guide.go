@@ -210,6 +210,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"action-cluster":       {"ui/actioncluster"},
 	"backdrop":             {"ui/backdrop"},
 	"annotation":           {"ui/annotation"},
+	"appearance":           {"ui/appearance"},
 	"area-chart":           {"ui/chart"},
 	"badge":                {"ui/badge"},
 	"bar-chart":            {"ui/chart"},

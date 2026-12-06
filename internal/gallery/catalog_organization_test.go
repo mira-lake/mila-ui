@@ -45,29 +45,55 @@ func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 	}
 }
 
-func TestCatalogFormCountAndCodeSequence(t *testing.T) {
-	entries := Catalog()
-	if got := len(entries); got != 540 {
-		t.Fatalf("active forms = %d, want 540", got)
-	}
-	sortNavigationEntries(entries)
+func catalogCodeSequenceProblems(entries []CatalogEntry) []string {
+	var problems []string
 	prefixModules := make(map[string]string)
 	prefixCounts := make(map[string]int)
 	for _, entry := range entries {
 		module := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
 		prefix, suffix, _ := strings.Cut(entry.Code, "-")
 		prefix = strings.ToLower(prefix)
-		if owner, ok := prefixModules[prefix]; ok && owner != module {
-			t.Errorf("code prefix %q spans modules %q and %q", prefix, owner, module)
-		} else {
-			prefixModules[prefix] = module
+		// Settings-03 keeps its permanent historical catalog code while living in
+		// 外观设置 alongside AppearanceCards-01 (both backed by ui/appearance).
+		allowedSplit := entry.Code == "Settings-03" && module == browserModuleKey("布局、浮层与设置", "外观设置")
+		if !allowedSplit {
+			if owner, ok := prefixModules[prefix]; ok && owner != module {
+				problems = append(problems, fmt.Sprintf("code prefix %q spans modules %q and %q", prefix, owner, module))
+			} else {
+				prefixModules[prefix] = module
+			}
 		}
 		prefixCounts[prefix]++
 		number, err := strconv.Atoi(suffix)
 		if want := prefixCounts[prefix]; err != nil || number != want {
-			t.Errorf("%s in %q has suffix %q, want %02d in display order", entry.Code, module, suffix, want)
+			problems = append(problems, fmt.Sprintf("%s in %q has suffix %q, want %02d in display order", entry.Code, module, suffix, want))
 		}
 	}
+	return problems
+}
+
+func TestCatalogFormCountAndCodeSequence(t *testing.T) {
+	entries := Catalog()
+	if got := len(entries); got != 540 {
+		t.Fatalf("active forms = %d, want 540", got)
+	}
+	sortNavigationEntries(entries)
+	for _, problem := range catalogCodeSequenceProblems(entries) {
+		t.Error(problem)
+	}
+
+	t.Run("rejects-other-settings-split", func(t *testing.T) {
+		synthetic := []CatalogEntry{
+			{Code: "Settings-01", NavigationGroup: "布局、浮层与设置", NavigationModule: "设置原语"},
+			{Code: "Settings-02", NavigationGroup: "布局、浮层与设置", NavigationModule: "设置原语"},
+			{Code: "Settings-03", NavigationGroup: "布局、浮层与设置", NavigationModule: "外观设置"},
+			{Code: "Settings-04", NavigationGroup: "布局、浮层与设置", NavigationModule: "外观设置"},
+		}
+		problems := catalogCodeSequenceProblems(synthetic)
+		if len(problems) != 1 || !strings.Contains(problems[0], `code prefix "settings" spans modules`) {
+			t.Fatalf("expected hypothetical Settings-04 split to be flagged, got %v", problems)
+		}
+	})
 }
 
 func TestCatalogDirectModuleLookupAndLocalizedSearch(t *testing.T) {

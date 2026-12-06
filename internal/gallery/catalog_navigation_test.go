@@ -142,6 +142,7 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 		{"ShellLayout-02", "布局、浮层与设置", "默认工作台布局", "workbench-layout"},
 		{"ShellLayout-03", "布局、浮层与设置", "默认工作台布局", "workbench-layout"},
 		{"AppearanceCards-01", "布局、浮层与设置", "外观设置", "appearance-settings"},
+		{"Settings-03", "布局、浮层与设置", "外观设置", "appearance-settings"},
 		{"SettingSwitch-01", "布局、浮层与设置", "设置开关", "setting-switch"},
 		{"Keybindings-01", "布局、浮层与设置", "快捷键设置", "keybindings-settings"},
 		{"HoverCard-01", "布局、浮层与设置", "悬浮卡片", "hover-card"},

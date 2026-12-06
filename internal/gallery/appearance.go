@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -185,6 +186,21 @@ func (s *State) setTooltipDelay(d time.Duration) {
 	}
 }
 
+func (s *State) appearanceSettingsValue() appearance.SettingsValue {
+	opts := s.currentAppearanceOptions()
+	// Keep SettingsValue.Theme.Tint bound to the committed tint so live drag
+	// previews on s.Appearance never inflate modified counts or reset SliderEdit.
+	opts.Tint = s.appearanceTint
+	return appearance.SettingsValue{
+		Theme:        opts,
+		CodeStyle:    s.effectiveCodeStyle(),
+		Zoom:         s.effectiveZoom(),
+		ReadingWidth: appearance.ReadingWidth(s.effectiveReadingWidth()),
+		Motion:       s.motionPolicy,
+		TooltipDelay: s.tooltipDelay,
+	}
+}
+
 func (s *State) resetAllAppearanceSettings() {
 	s.appearanceTint = theme.Tint{}
 	s.codeStyle = codeblock.CodeStyleAuto
@@ -192,14 +208,8 @@ func (s *State) resetAllAppearanceSettings() {
 	s.setTooltipDelay(0)
 	s.setZoom(1)
 	s.setReadingWidth("regular")
-	s.appearanceSettings.customReadingFont = ""
-	s.appearanceSettings.readingFontCustom = false
-	s.appearanceSettings.lastSharedReadingFont = ""
-	s.appearanceSettings.readingFontSynced = true
-	s.moduleAppearanceSettings.customReadingFont = ""
-	s.moduleAppearanceSettings.readingFontCustom = false
-	s.moduleAppearanceSettings.lastSharedReadingFont = ""
-	s.moduleAppearanceSettings.readingFontSynced = true
+	s.appearanceSettings.ResetDrafts()
+	s.moduleAppearanceSettings.ResetDrafts()
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 }
 

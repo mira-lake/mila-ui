@@ -129,18 +129,28 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	s.RadioCards.Forms[6].Disabled = false
 	s.RestoreBrowserLocation("#components/AppearanceCards-01")
 	tt.Frame()
-	mustClick(t, tt, "月之亮面")
+	if s.RadioCards.Forms[6].ThemePicker.PreviewExpanded || tt.HasText("检索 Token") {
+		t.Fatal("AppearanceCards-01 live preview must start collapsed")
+	}
+	mustClick(t, tt, "浅色")
 	if s.Dark || s.RadioCards.Forms[6].Mode != theme.AppearanceLight || s.RadioCards.Modules[6].Mode != theme.AppearanceLight {
 		t.Fatal("theme cards did not switch the real gallery")
+	}
+	mustClick(t, tt, "暖纸石板")
+	if s.currentAppearanceOptions().LightPreset != theme.PresetPaperSlate {
+		t.Fatalf("light preset = %v, want PresetPaperSlate", s.currentAppearanceOptions().LightPreset)
 	}
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 	tt.Frame()
 	if s.RadioCards.Forms[6].Mode != theme.AppearanceBlack || s.RadioCards.Modules[6].Mode != theme.AppearanceBlack {
 		t.Fatal("external window adoption did not synchronize the cards")
 	}
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "素雅暗"); ok {
+		t.Fatal("OLED mode must not render dark preset radio cards")
+	}
 	// Browser thumbnails use independent state and cannot change the real window.
 	preview := ui.NewTester(func(c *ui.Context) { s.renderRadioCards(c, 6, &s.RadioCards.Previews[6], false) }, 600, 350)
-	mustClick(t, preview, "月之亮面")
+	mustClick(t, preview, "浅色")
 	if s.RadioCards.Forms[6].Mode != theme.AppearanceBlack || s.RadioCards.Modules[6].Mode != theme.AppearanceBlack {
 		t.Fatal("thumbnail changed the adopted selection")
 	}
@@ -187,7 +197,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/radiocard"
+	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -201,16 +211,18 @@ func TestCopiedAppearance(t *testing.T) {
 		HighContrastDiff: true, PanelMaterial: theme.PanelTranslucent,
 	}
 	host := appearanceHost{theme.NewAppearance(want)}
-	model := struct{ Mode theme.AppearanceMode }{want.Mode}
+	model := struct{ Picker appearance.ThemePickerState }{}
 	tt := ui.NewTester(func(c *ui.Context) {
 ` + radioCardCode(6, &radioCardDemo{}, "en") + `
-	}, 680, 300)
-	if err := tt.Click("Moon bright"); err != nil {
+	}, 680, 420)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Light"); err != nil {
 		t.Fatal(err)
 	}
 	want.Mode = theme.AppearanceLight
-	if host.Appearance.Options != want || model.Mode != want.Mode {
-		t.Fatalf("window options = %+v, selected mode = %v, want %+v", host.Appearance.Options, model.Mode, want)
+	if host.Appearance.Options != want {
+		t.Fatalf("window options = %+v, want %+v", host.Appearance.Options, want)
 	}
 }
 `

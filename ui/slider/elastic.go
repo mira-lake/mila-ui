@@ -30,6 +30,11 @@ type ElasticSliderOptions struct {
 	// immediately after a keyboard or accessibility edit. When supplied,
 	// canceling or retiring the control discards an unfinished pointer preview.
 	OnCommit func()
+	// OnCancel reports when an active pointer drag preview is aborted before
+	// commit (via pointer cancel, disabling, hiding, bound-pointer replacement,
+	// or unmount). It never fires on normal commit or when the value did not
+	// change from drag start.
+	OnCancel func()
 }
 
 var (

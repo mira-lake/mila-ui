@@ -119,15 +119,18 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 				s.browserNavigate(entry.Index, "~")
 				tt.Frame()
 				assertMode(2)
-				// MyGo's accessibility lookup returns the first named radio.
-				// Tab to the selected card with the same name below the toolbar.
+				// Tab to the selected Pure Black OLED mode card inside AppearanceCards-01.
+				oledCardLabel := "纯黑 OLED"
+				if locale == "en" {
+					oledCardLabel = "Pure Black OLED"
+				}
 				for range 40 {
 					tt.Key(0, ui.KeyTab)
-					if tt.Focused(label("shellBlack")) && !radio(2).Focused {
+					if tt.Focused(oledCardLabel) {
 						break
 					}
 				}
-				if !tt.Focused(label("shellBlack")) || radio(2).Focused {
+				if !tt.Focused(oledCardLabel) {
 					t.Fatal("Appearance Cards did not offer a Tab stop on the adopted mode")
 				}
 				tt.Key(0, ui.KeyHome)

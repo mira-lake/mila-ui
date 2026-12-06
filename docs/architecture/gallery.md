@@ -1,6 +1,6 @@
 # Component Browser (`cmd/gallery`)
 
-The component browser presents all **540 active component forms** across **91 public `ui/*` packages** (90 top-level packages plus `ui/icons/brands`) in both native desktop and WebAssembly builds.
+The component browser presents all **540 active component forms** across **92 public `ui/*` packages** (91 top-level packages plus `ui/icons/brands`) in both native desktop and WebAssembly builds.
 
 ## Default Entrance & Navigation Hierarchy
 
@@ -18,7 +18,7 @@ Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), org
 
 Modules are grouped by primary object and user intent without catch-all buckets:
 
-- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01..03` (module slug `workbench-layout`, entry slugs `shell-layout`, `shell-layout-mac`, `shell-layout-web`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and generic settings modules (`Settings-01..03`, `AppearanceCards-01`, `SettingSwitch-01..03`, `Keybindings-01`).
+- **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01..03` (module slug `workbench-layout`, entry slugs `shell-layout`, `shell-layout-mac`, `shell-layout-web`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and settings modules (`Settings-01..02`, `AppearanceCards-01` + `Settings-03` under `appearance-settings`, `SettingSwitch-01..03`, `Keybindings-01`).
 - **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelSelector`, `SpeechBubble`, `MarkdownStream`, `MessageNavigation`, `AIInlineEdit`, `ToolCall`, `TodoList`, `Working`, `TurnChanges`).
 - **AI Agents & Sessions** (`AI 协同与编排`) unifies multi-session and collaboration controls (`ProjectNavigation`, `SessionStatus`, `SessionMenu-01`/`WorktreeMenu-01`, `ThreadInfo-01..04`, `TaskCard`, `TaskMonitor`).
 - **AI Ops & Setup** (`AI 观测与装配`) gathers context windows, quota pools, and machine views (`Context`, `QuotaPool`, `MachineView`).

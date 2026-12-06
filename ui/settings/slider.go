@@ -52,7 +52,7 @@ func (s *SliderEdit) ElasticSlider(c *ui.Context, value *float64, lo, hi float64
 		s.draft = new(float64)
 		*s.draft = *value
 	}
-	draft, base, commit := s.draft, s.base, o.OnCommit
+	draft, base, commit, cancel := s.draft, s.base, o.OnCommit, o.OnCancel
 	o.OnCommit = func() {
 		if s.draft != draft || *value != base {
 			return
@@ -60,6 +60,14 @@ func (s *SliderEdit) ElasticSlider(c *ui.Context, value *float64, lo, hi float64
 		s.base, *value = *draft, *draft
 		if commit != nil {
 			commit()
+		}
+	}
+	if cancel != nil {
+		o.OnCancel = func() {
+			if s.draft != draft || *value != base {
+				return
+			}
+			cancel()
 		}
 	}
 	return slider.ElasticSlider(c, draft, lo, hi, o)

@@ -133,12 +133,12 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 		}
 	}
 
-	// 107 direct-form slugs + 1 package-only slug ("surface") = 108 canonical slugs.
-	if len(agentGuideFallbackPackages) != 108 {
-		t.Fatalf("canonical slug table size = %d, want 108", len(agentGuideFallbackPackages))
+	// 108 direct-form slugs + 1 package-only slug ("surface") = 109 canonical slugs.
+	if len(agentGuideFallbackPackages) != 109 {
+		t.Fatalf("canonical slug table size = %d, want 109", len(agentGuideFallbackPackages))
 	}
-	if len(usedGuides) != 107 || usedGuides["surface"] {
-		t.Fatalf("used direct-form slugs = %d (surface=%v), want 107", len(usedGuides), usedGuides["surface"])
+	if len(usedGuides) != 108 || usedGuides["surface"] {
+		t.Fatalf("used direct-form slugs = %d (surface=%v), want 108", len(usedGuides), usedGuides["surface"])
 	}
 }
 

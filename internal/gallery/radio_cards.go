@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
@@ -25,6 +26,8 @@ type radioCardCodeKey struct {
 type radioCardDemo struct {
 	Selected                    string
 	Mode                        theme.AppearanceMode
+	ThemeOpts                   theme.AppearanceOptions
+	ThemePicker                 appearance.ThemePickerState
 	Disabled, Reversed, Reduced bool
 	code                        exampleCodeCache[radioCardCodeKey]
 }
@@ -32,10 +35,17 @@ type radioCardFamily struct{ Forms, Modules, Previews [7]radioCardDemo }
 
 func newRadioCardFamily() radioCardFamily {
 	var family radioCardFamily
+	makeDemo := func() radioCardDemo {
+		return radioCardDemo{
+			Selected:  "balanced",
+			Mode:      theme.AppearanceDark,
+			ThemeOpts: theme.AppearanceOptions{Mode: theme.AppearanceDark},
+		}
+	}
 	for i := range family.Forms {
-		family.Forms[i] = radioCardDemo{Selected: "balanced", Mode: theme.AppearanceDark}
-		family.Modules[i] = family.Forms[i]
-		family.Previews[i] = family.Forms[i]
+		family.Forms[i] = makeDemo()
+		family.Modules[i] = makeDemo()
+		family.Previews[i] = makeDemo()
 	}
 	return family
 }
@@ -96,12 +106,26 @@ func radioLayoutPreview(c *ui.Context, id string) {
 }
 func (s *State) renderRadioCards(c *ui.Context, index int, d *radioCardDemo, adopt bool) {
 	if index == 6 {
-		radiocard.AppearanceCards(c, &d.Mode, radiocard.AppearanceCardsOptions{
-			Label: galleryText(c.Locale(), "shellAppearance"), LightLabel: galleryText(c.Locale(), "shellLight"), DarkLabel: galleryText(c.Locale(), "shellDark"), BlackLabel: galleryText(c.Locale(), "shellBlack"), Disabled: d.Disabled, ReduceMotion: d.Reduced,
-			OnChange: func(mode theme.AppearanceMode) {
-				if adopt {
-					s.selectAppearance(mode)
-				}
+		if adopt {
+			appearance.ThemePicker(c.Key("theme-picker"), &d.ThemePicker, s.currentAppearanceOptions(), appearance.ThemePickerOptions{
+				CodeStyle:    s.effectiveCodeStyle(),
+				ReadingWidth: appearance.ReadingWidth(s.effectiveReadingWidth()),
+				Motion:       s.motionPolicy,
+				Disabled:     d.Disabled,
+				ReduceMotion: d.Reduced,
+				OnChange: func(next theme.AppearanceOptions) {
+					s.AdoptAppearance(theme.NewAppearance(next))
+				},
+			})
+			return
+		}
+		appearance.ThemePicker(c.Key("theme-picker-preview"), &d.ThemePicker, d.ThemeOpts, appearance.ThemePickerOptions{
+			HidePreview:  true,
+			Disabled:     d.Disabled,
+			ReduceMotion: d.Reduced,
+			OnChange: func(next theme.AppearanceOptions) {
+				d.ThemeOpts = next
+				d.Mode = next.Mode
 			},
 		})
 		return
@@ -119,19 +143,15 @@ func (s *State) renderRadioCards(c *ui.Context, index int, d *radioCardDemo, ado
 func radioCardCode(index int, d *radioCardDemo, locale string) string {
 	return d.code.get(radioCardCodeKey{index, locale, d.Disabled, d.Reversed, d.Reduced}, func() string {
 		if index == 6 {
-			return fmt.Sprintf(`// Keep model.Mode (theme.AppearanceMode) on the window model.
-// Initialize it from the actual adopted window appearance, outside View.
-c.Key("appearance")
-radiocard.AppearanceCards(c, &model.Mode, radiocard.AppearanceCardsOptions{
-    Label: %q, LightLabel: %q, DarkLabel: %q, BlackLabel: %q,
+			return fmt.Sprintf(`// Keep model.Picker (appearance.ThemePickerState) on the window model.
+// Pass the adopted window's theme.AppearanceOptions by value.
+appearance.ThemePicker(c.Key("appearance"), &model.Picker, host.Appearance.Options, appearance.ThemePickerOptions{
     Disabled: %t, ReduceMotion: %t,
-    OnChange: func(mode theme.AppearanceMode) {
-        opts := host.Appearance.Options
-        opts.Mode = mode
-        host.AdoptAppearance(theme.NewAppearance(opts))
+    OnChange: func(next theme.AppearanceOptions) {
+        host.AdoptAppearance(theme.NewAppearance(next))
         // Dispatch persistence separately if required by the host.
     },
-})`, galleryText(locale, "shellAppearance"), galleryText(locale, "shellLight"), galleryText(locale, "shellDark"), galleryText(locale, "shellBlack"), d.Disabled, d.Reduced)
+})`, d.Disabled, d.Reduced)
 		}
 		var b strings.Builder
 		b.WriteString("// Keep model.Selected on the original window model; IDs survive reordering.\noptions := []radiocard.RadioCardOption{\n")
@@ -181,7 +201,11 @@ func (s *State) radioCardSections(index int) documentDetail {
 			ID:    "usage",
 			Title: radioCopy(s.locale, "Usage"),
 			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Children(func() { s.renderRadioCards(c, index, d, true) })
+				maxW := float32(720)
+				if index == 6 {
+					maxW = 780
+				}
+				ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Children(func() { s.renderRadioCards(c, index, d, true) })
 			},
 			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
@@ -198,11 +222,11 @@ func (s *State) radioCardSections(index int) documentDetail {
 }
 func radioCardCatalogEntry(index int) CatalogEntry {
 	id := radioCardIDs[index]
-	group, module := "基础控件", "单选卡片"
+	group, module, topic, guide := "基础控件", "单选卡片", "radio-cards", "radio-cards"
 	if index == 6 {
-		group, module = "工作台与场景", "外观设置"
+		group, module, topic, guide = "布局、浮层与设置", "外观设置", "appearance", "appearance"
 	}
-	return CatalogEntry{Index: 231 + index, ID: id, Name: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: radioCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: "radio-cards", Guide: "radio-cards", sourceFile: "radio_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 231 + index, ID: id, Name: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: radioCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: topic, Guide: guide, sourceFile: "radio_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			s.renderDocumentDetail(c, s.radioCardSections(index), d.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.radioCardSections(index) }}

@@ -28,7 +28,7 @@ Two orthogonal modifiers compose cleanly onto all three appearances (12 tested c
 Component styling resolves with **zero heap allocations** through [`TokensOf`](../../ui/theme/scope.go) when a window has an adopted `*theme.Appearance` or [`TokensFor`](../../ui/theme/tokens.go) when it has a `*ui.Theme`. To resolve standalone options, use `theme.NewAppearance(options).Tokens()`.
 
 ```go
-tok := appearance.Tokens()
+tok := app.Tokens()
 ```
 
 Both live resolvers use the window's current theme fields. `TokensOf` reads High Contrast from the adopted options. Host changes to `Accent` supply the primary action seed, and changes to `Danger`, `Success`, and `Warning` supply status seeds. `ToneFromSeed` derives its contrast pairs using the standard backdrops for the selected appearance.

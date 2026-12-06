@@ -160,7 +160,7 @@ All 540 active component forms use named families.
 | `RadioCards-04` | List Radio Cards | `radio-cards-list` | 234 | [Usage](../components/radio-cards.md) |
 | `RadioCards-05` | Preview Radio Cards | `radio-cards-preview` | 235 | [Usage](../components/radio-cards.md) |
 | `RadioCards-06` | Unavailable Radio Cards | `radio-cards-disabled` | 236 | [Usage](../components/radio-cards.md) |
-| `AppearanceCards-01` | Appearance Cards | `appearance-cards` | 237 | [Usage](../components/radio-cards.md) |
+| `AppearanceCards-01` | Appearance Cards | `appearance-cards` | 237 | [Usage](../components/appearance.md) |
 | `UsageMeter-01` | Basic Usage Meter | `usage-basic` | 238 | [Usage](../components/usage-meter.md) |
 | `UsageMeter-02` | Segmented Usage Meter | `usage-segmented` | 239 | [Usage](../components/usage-meter.md) |
 | `UsageMeter-03` | Compact Usage Meter | `usage-compact` | 240 | [Usage](../components/usage-meter.md) |
@@ -541,7 +541,7 @@ All 540 active component forms use named families.
 | `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `Tabs-08` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
 | `TurnChanges-01` | Turn Changes Summary Card | `turn-changes-card` | 818 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |
-| `Settings-03` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/settings.md) |
+| `Settings-03` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/appearance.md) |
 | `ShellLayout-02` | Mac Shell Layout | `shell-layout-mac` | 820 | [Usage](../components/shell-layout.md) |
 | `ShellLayout-03` | Web Shell Layout | `shell-layout-web` | 821 | [Usage](../components/shell-layout.md) |
 | `Backdrop-01` | Hexagon Backdrop | `hexagon-backdrop` | 822 | [Usage](../components/backdrop.md) |
