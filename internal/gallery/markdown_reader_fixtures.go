@@ -36,7 +36,7 @@ func buildMarkdownFindDocumentZh() string {
 		case 11:
 			b.WriteString("```go\n// 压缩前保存原始来源。\nconst keepOriginal = true\n```\n\n")
 		case 14:
-			b.WriteString("软换行中的压\n缩按照原生正文中的空格呈现。完整的压缩关键词仍可定位。\n\n")
+			b.WriteString("软换行中的压\n缩会自然拼合为完整中文词，文内查找可直接命中。\n\n")
 		case 17:
 			b.WriteString("## 发布前检查\n\n压缩完成后验证引用与原始资料一致。\n\n")
 		}

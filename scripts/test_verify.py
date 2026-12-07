@@ -68,7 +68,7 @@ else:
                           patch.object(verify, 'SDK_STOP_TIMEOUT', .5)):
                         start = time.monotonic()
                         with self.assertRaisesRegex(RuntimeError, 'enhanced check failed') as raised:
-                            verify.verify([commit])
+                            verify.verify([commit], full=True)
                     self.assertEqual(raised.exception.__cause__.returncode, 23)
                     self.assertLess(time.monotonic()-start, 6)
                     self.assertEqual(marker.with_suffix('.term').exists(), ignore == 'no')
@@ -356,15 +356,17 @@ test "$(cat value)" != "reject-$mode"
         go.write_text('#!/bin/sh\necho fixture-toolchain\n')
         go.chmod(0o755)
         r.git(r.primary, 'config', 'mila.goBinary', str(go))
-        self.env = dict(os.environ, TRACE=str(self.trace))
+        self.env = dict(os.environ, TRACE=str(self.trace), MILA_FULL_VERIFY='1')
 
     def push(self, *refs, cwd=None):
         return subprocess.run(['git', 'push', 'origin', *refs], env=self.env, cwd=cwd or self.repo.primary,
                               text=True, capture_output=True)
 
-    def check_head(self, cwd=None):
-        return subprocess.run([sys.executable, str(SCRIPTS/'verify.py'), '--check-head'],
-                              env=self.env, cwd=cwd or self.repo.primary, text=True, capture_output=True,
+    def check_head(self, cwd=None, full=True):
+        args = [sys.executable, str(SCRIPTS/'verify.py'), '--check-head']
+        if full:
+            args.append('--full')
+        return subprocess.run(args, env=self.env, cwd=cwd or self.repo.primary, text=True, capture_output=True,
                               timeout=30)
 
     def extend_suite(self, checks):
@@ -630,10 +632,155 @@ fi
                       patch.object(verify, 'checkout'),
                       patch.object(verify, 'expected_receipt', return_value={'fixture': True}),
                       patch.object(verify, 'run_sdk') as run_sdk):
-                    verify.verify_commit(root, self.sha, root/'records', dict(env, MILA_SKIP_SHARED_CHECKS='1'))
+                    verify.verify_commit(root, self.sha, root/'records', dict(env, MILA_SKIP_SHARED_CHECKS='1'), full=True)
                 self.assertCountEqual([(call.args[0].name, call.args[3]['MILA_GALLERY_SHARDS'])
                                        for call in run_sdk.call_args_list],
                                       [('official', expected), ('enhanced', expected)])
                 self.assertCountEqual([(call.args[0].name, call.args[3].get('MILA_SKIP_SHARED_CHECKS'))
                                        for call in run_sdk.call_args_list],
                                       [('official', None), ('enhanced', '1')])
+
+
+class FastPrePushTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = r = Repository(tmp.name)
+        scripts = r.primary/'scripts'
+        scripts.mkdir()
+        (scripts/'check.sh').write_text("""set -eu
+mode=$1
+shift || true
+printf '%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_TEST:-0}" "$*" >> "$TRACE"
+""")
+        (r.primary/'README.md').write_text('seed\n')
+        r.git(r.primary, 'add', 'scripts', 'README.md')
+        self.base = r.commit(r.primary, 'Initial seed')
+        r.git(r.primary, 'push', 'origin', 'main')
+        hook = r.primary/'.git/hooks/pre-push'
+        shutil.copy2(SCRIPTS/'verify.py', hook)
+        self.trace = r.root/'fast-runs'
+        go = r.root/'go'
+        go.write_text('#!/bin/sh\necho fixture-toolchain\n')
+        go.chmod(0o755)
+        r.git(r.primary, 'config', 'mila.goBinary', str(go))
+        self.env = dict(os.environ, TRACE=str(self.trace))
+        self.env.pop('MILA_FULL_VERIFY', None)
+
+    def commit_file(self, relpath, content, message):
+        target = self.repo.primary/relpath
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+        self.repo.git(self.repo.primary, 'add', relpath)
+        return self.repo.commit(self.repo.primary, message)
+
+    def test_classify_fast_scope_routes_only_affected_dual_track_packages(self):
+        self.assertEqual(verify.classify_fast_scope(['docs/components/button.md']), ([], False))
+        self.assertEqual(verify.classify_fast_scope(['ui/button/button.go']), ([], True))
+        self.assertEqual(verify.classify_fast_scope(['ui/markdown/cjk_breaks.go']), (['./tests/markdown'], True))
+        self.assertEqual(verify.classify_fast_scope(['internal/uikernel/workingcore/core.go']), (['./tests/working'], True))
+        self.assertEqual(verify.classify_fast_scope(['internal/gallery/slider_range_enhanced_test.go']),
+                         (['./tests/slider'], True))
+        self.assertEqual(verify.classify_fast_scope(['enhancements/mygo-v0.10.0/build.py']),
+                         (sorted(verify.ENHANCED_COMPONENT_TESTS.values()), True))
+        self.assertEqual(verify.classify_fast_scope(None),
+                         (sorted(verify.ENHANCED_COMPONENT_TESTS.values()), True))
+
+    def test_enhanced_component_map_covers_every_repo_enhanced_file(self):
+        repo_root = SCRIPTS.parent
+        discovered = set()
+        for top in ('ui', 'tests'):
+            base = repo_root/top
+            if not base.is_dir():
+                continue
+            for path in base.rglob('*.go'):
+                text = path.read_text(encoding='utf-8', errors='ignore')
+                if 'mila_enhanced' in text and '//go:build' in text[:300]:
+                    rel = path.relative_to(repo_root).parts
+                    if len(rel) >= 2 and rel[1] != 'architecture':
+                        discovered.add(rel[1])
+        self.assertTrue(discovered, 'expected at least one dual-track component in repo')
+        self.assertTrue(discovered.issubset(set(verify.ENHANCED_COMPONENT_TESTS.keys())),
+                        f'missing dual-track packages from verify.ENHANCED_COMPONENT_TESTS: {sorted(discovered - set(verify.ENHANCED_COMPONENT_TESTS))}')
+
+    def test_default_push_runs_fast_only_and_skips_gallery_on_docs_only(self):
+        sha = self.commit_file('docs/guide.md', 'docs update\n', 'Docs only')
+        pushed = subprocess.run(['git', 'push', 'origin', 'main'], env=self.env, cwd=self.repo.primary,
+                                text=True, capture_output=True)
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        self.assertEqual(self.trace.read_text().splitlines(), [f'fast|{sha}|1|'])
+
+    def test_default_push_runs_targeted_enhanced_when_dual_track_package_changes(self):
+        sha = self.commit_file('ui/markdown/reader.go', 'package markdown\n', 'Touch markdown')
+        pushed = subprocess.run(['git', 'push', 'origin', 'main'], env=self.env, cwd=self.repo.primary,
+                                text=True, capture_output=True)
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        self.assertEqual(self.trace.read_text().splitlines(), [
+            f'fast|{sha}|0|',
+            f'enhanced-affected|{sha}|0|./tests/markdown',
+        ])
+
+    def test_fast_receipt_does_not_satisfy_full_but_full_receipt_satisfies_fast(self):
+        sha = self.commit_file('ui/button/button.go', 'package button\n', 'Touch button')
+        fast = subprocess.run([sys.executable, str(SCRIPTS/'verify.py'), '--check-head'],
+                              env=self.env, cwd=self.repo.primary, text=True, capture_output=True)
+        self.assertEqual(fast.returncode, 0, fast.stderr)
+        self.assertEqual(self.trace.read_text().splitlines(), [f'fast|{sha}|0|'])
+
+        # Explicit --full cannot reuse a fast receipt.
+        full = subprocess.run([sys.executable, str(SCRIPTS/'verify.py'), '--check-head', '--full'],
+                              env=self.env, cwd=self.repo.primary, text=True, capture_output=True)
+        self.assertEqual(full.returncode, 0, full.stderr)
+        lines = self.trace.read_text().splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertCountEqual(lines[1:], [f'official|{sha}|0|', f'enhanced|{sha}|0|'])
+
+        # Subsequent default fast push reuses the full receipt with zero extra runs.
+        pushed = subprocess.run(['git', 'push', 'origin', 'main'], env=self.env, cwd=self.repo.primary,
+                                text=True, capture_output=True)
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        self.assertIn('Reusing both full SDK checks', pushed.stdout + pushed.stderr)
+        self.assertEqual(len(self.trace.read_text().splitlines()), 3)
+
+    def test_check_sh_fast_and_enhanced_affected_modes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts, commands = root/'scripts', root/'bin'
+            scripts.mkdir()
+            commands.mkdir()
+            shutil.copyfile(SCRIPTS/'check.sh', scripts/'check.sh')
+            for name in ('python3', 'git', 'gofmt', 'go'):
+                cmd = commands/name
+                cmd.write_text("""#!/bin/sh
+case "$1" in
+    enhancements/*/build.py) echo "ENHANCED" >> "$TRACE"; shift ;;
+esac
+case "$1" in
+    list) printf '%s\\n' example.org/ui/internal/gallery example.org/ui/tests/architecture example.org/ui/tests/markdown example.org/ui/tests/button ;;
+    test|build)
+        printf '<%s>' "$@" >> "$TRACE"
+        printf '\\n' >> "$TRACE"
+        ;;
+esac
+""")
+                cmd.chmod(0o755)
+            trace = root/'trace'
+            env = dict(os.environ, TMPDIR=str(root), TRACE=str(trace),
+                       PATH=str(commands)+os.pathsep+os.environ['PATH'],
+                       CI='', MILA_NO_TEST_CACHE='0', MILA_COVERAGE='0', MILA_SKIP_GALLERY_TEST='1')
+            res = subprocess.run(['bash', str(scripts/'check.sh'), 'fast'], env=env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertEqual(trace.read_text().splitlines(), [
+                '<test><-count=1><-timeout=20m><example.org/ui/tests/architecture>',
+                '<test><-timeout=20m><example.org/ui/tests/markdown><example.org/ui/tests/button>',
+                '<build><-o><' + next(line for line in trace.read_text().splitlines() if line.startswith('<build>')).split('<')[3].rstrip('>') + '><./cmd/gallery>',
+            ])
+            trace.unlink()
+            res2 = subprocess.run(['bash', str(scripts/'check.sh'), 'enhanced-affected', './tests/markdown'],
+                                  env=env, capture_output=True, text=True)
+            self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
+            lines2 = trace.read_text().splitlines()
+            self.assertEqual(lines2[0], 'ENHANCED')
+            self.assertEqual(lines2[1], '<test><-timeout=20m><./tests/markdown>')
+            self.assertEqual(lines2[2], 'ENHANCED')
+            self.assertTrue(lines2[3].startswith('<build><-o><') and lines2[3].endswith('><./cmd/gallery>'))

@@ -131,13 +131,29 @@ when integrating it with another hook. Refresh the installed copy when the
 verifier changes. The Go toolchain should be on `PATH`. A clone with a
 dedicated toolchain can set `git config --local mila.goBinary /path/to/bin/go`.
 
-The verifier runs the official and enhanced full suites in parallel, each in a
-fresh checkout of the exact outgoing commit. Logs and successful receipts live
-under `mila-checks/` in the shared Git directory. A retry with the same commit,
-verifier and toolchain reuses the passing result. A failed suite blocks the
-push and leaves its log available. To check the committed batch explicitly
-before pushing, run `scripts/check.sh pre-push`. A single SDK suite can still
-be run directly with `scripts/check.sh official` or `scripts/check.sh enhanced`.
+The verifier supports two verification tiers, each running in a fresh checkout
+of the exact outgoing commit with logs and passing receipts stored under
+`mila-checks/` in the shared Git directory:
+
+- **Default fast pre-push (`git push` or `scripts/check.sh pre-push`)**: runs
+  shared static checks (`scripts/test_*.py`, locales, generated guides/indexes/examples,
+  `gofmt`, SDK check) plus the cached official single-track suite and native
+  Gallery build. When the outgoing diff touches `enhancements/` or a
+  build-tagged dual-track package (`markdown`, `motion`, `slider`,
+  `tableofcontents`, `toolbar`, `treetable`, `working`), it additionally runs
+  targeted enhanced-SDK tests for the affected packages and verifies the
+  enhanced native Gallery build.
+- **Full dual-SDK audit (`scripts/check.sh full` or `MILA_FULL_VERIFY=1 git push`)**:
+  runs both complete official and enhanced suites in parallel (including all
+  doc examples, full Gallery suites, native/Wasm builds, and Node Wasm tests).
+  Use this standalone workflow for releases, SDK/enhancement upgrades, or
+  periodic full-repository audits.
+
+A retry with the same commit, verifier and toolchain reuses a matching receipt;
+a full dual-SDK receipt satisfies subsequent default pushes, while a fast
+receipt never satisfies a full run. A failed suite blocks the push and leaves
+its log available. A single SDK suite can still be run directly with
+`scripts/check.sh official` or `scripts/check.sh enhanced`.
 
 For an interactive UI change, prefer verifying locally with the native Gallery
 (`go build -tags e2e ./cmd/gallery` with native UI automation, or
