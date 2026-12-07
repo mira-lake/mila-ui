@@ -424,7 +424,7 @@ func renderGitPickFiles(c *ui.Context, state *GitState, data GitData, o GitOptio
 					if name == "" {
 						name = file.Path
 					}
-					ui.Row(c.Key(fmt.Sprintf("pick-%d-%s", i, file.Path))).FillWidth().MinWidth(0).
+					ui.Row(c.Key(threadPanelSafeKey(fmt.Sprintf("pick-%d-", i), file.Path))).FillWidth().MinWidth(0).
 						Height(24).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 						checkbox.Checkbox(c.Key("include"), &checked, checkbox.Options{
 							Label:     file.Path,

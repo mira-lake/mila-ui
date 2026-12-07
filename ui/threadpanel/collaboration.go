@@ -377,7 +377,7 @@ func renderCollabContextSection(c *ui.Context, state *CollaborationState, items 
 		tree := ui.TreeBase(c.Key("context-tree"))
 		tree.Root.Label(title).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
 			for _, item := range shown {
-				c.Key(item.key)
+				c.Key(threadPanelSafeKey("cm-", item.key))
 				isCurrent := item.relation == CollabRelationCurrent || (currentID != "" && item.member.ID == currentID)
 				renderCollabRow(c, tree, state, collabRowSpec{
 					entry:          item,
@@ -433,7 +433,7 @@ func renderCollabChildSessionsSection(c *ui.Context, state *CollaborationState, 
 				if rowBudget >= 0 && shownRows >= rowBudget {
 					break
 				}
-				c.Key(node.entry.key)
+				c.Key(threadPanelSafeKey("cm-", node.entry.key))
 				var open *bool
 				leading := collabLeadingSpacer
 				if len(node.children) > 0 {
@@ -481,7 +481,7 @@ func renderCollabChildSessionsSection(c *ui.Context, state *CollaborationState, 
 				}
 				group := part.Group(func() {
 					for _, child := range visibleKids {
-						c.Key(child.entry.key)
+						c.Key(threadPanelSafeKey("cm-", child.entry.key))
 						childStatus := child.ownStatus
 						if child.hiddenDescendants > 0 {
 							childStatus = child.bubbledStatus
@@ -564,7 +564,7 @@ func renderCollabSubagentsSection(c *ui.Context, state *CollaborationState, node
 		tree := ui.TreeBase(c.Key("subagents-tree"))
 		tree.Root.Label(title).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
 			for _, node := range shown {
-				c.Key(node.entry.key)
+				c.Key(threadPanelSafeKey("cm-", node.entry.key))
 				isSelected := currentID != "" && node.entry.member.ID == currentID
 				renderCollabRow(c, tree, state, collabRowSpec{
 					entry:          node.entry,
@@ -798,7 +798,7 @@ func renderCollabCompletedSection(c *ui.Context, state *CollaborationState, item
 				Transition(panelGroupTransition(c, reduced)).
 				Children(func() {
 					for _, item := range items {
-						c.Key(item.key)
+						c.Key(threadPanelSafeKey("cm-", item.key))
 						isSelected := currentID != "" && item.member.ID == currentID
 						renderCollabRow(c, tree, state, collabRowSpec{
 							entry:       item,

@@ -14,13 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type changeSavedNoteAnnKey struct {
-	index int
-	id    string
-}
-
-type changeDraftAnnKey struct{}
-
 type indexedChangeNote struct {
 	index int
 	note  ChangeReviewNote
@@ -292,7 +285,7 @@ func configureDiffAnnotations(
 	}
 
 	var anns []editor.DiffAnnotation
-	var savedByKey map[changeSavedNoteAnnKey]ChangeReviewNote
+	var savedByKey map[string]ChangeReviewNote
 	for _, item := range fileNotes {
 		note := item.note
 		if note.Line <= 0 {
@@ -311,9 +304,9 @@ func configureDiffAnnotations(
 		if note.EndLine > note.Line {
 			anchorLine = note.EndLine - 1
 		}
-		key := changeSavedNoteAnnKey{index: item.index, id: note.ID}
+		key := threadPanelSafeKey(fmt.Sprintf("note-%d-", item.index), note.ID)
 		if savedByKey == nil {
-			savedByKey = make(map[changeSavedNoteAnnKey]ChangeReviewNote)
+			savedByKey = make(map[string]ChangeReviewNote)
 		}
 		savedByKey[key] = note
 		anns = append(anns, editor.DiffAnnotation{
@@ -336,7 +329,7 @@ func configureDiffAnnotations(
 				Side:   state.draftSide,
 				Line:   clampAnnotationLine(buf, state.draftEnd),
 				Height: changesDraftAnnHeight,
-				Key:    changeDraftAnnKey{},
+				Key:    "draft",
 			})
 		}
 	}
@@ -348,13 +341,13 @@ func configureDiffAnnotations(
 	}
 
 	entry.state.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
-		switch k := a.Key.(type) {
-		case changeSavedNoteAnnKey:
-			if note, ok := savedByKey[k]; ok {
-				renderInlineSavedNote(c, note, o.OnDeleteNote, reduced)
-			}
-		case changeDraftAnnKey:
+		k, _ := a.Key.(string)
+		if k == "draft" {
 			renderInlineDraftCard(c, state, o, reduced)
+			return
+		}
+		if note, ok := savedByKey[k]; ok {
+			renderInlineSavedNote(c, note, o.OnDeleteNote, reduced)
 		}
 	}
 }
@@ -638,7 +631,7 @@ func renderChangesNotesTray(
 					idx := i
 					current := note
 					isActive := idx == activeIdx
-					row := ui.Column(c.Key(key)).FillWidth().MinWidth(0).
+					row := ui.Column(c.Key(threadPanelSafeKey("note-row-", key))).FillWidth().MinWidth(0).
 						Padding(theme.SpaceMicro, theme.SpaceTight).Gap(theme.SpaceHairline).
 						Radius(tok.Radius.Control)
 					if isActive {

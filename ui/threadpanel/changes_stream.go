@@ -133,7 +133,7 @@ func renderChangeFileSection(
 	viewed := state.isFileViewed(file)
 	expanded := state.resolveEntryExpanded(file, fileKey)
 
-	sec := ui.Column(c.Key("file:" + fileKey)).FillWidth().MinWidth(0)
+	sec := ui.Column(c.Key(threadPanelSafeKey("file-", fileKey))).FillWidth().MinWidth(0)
 	sec.Bind(handlepool.Local(c, sec, "section-handle"))
 	if state.pendingJumpKey != "" && state.pendingJumpKey == fileKey {
 		sec.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})

@@ -476,7 +476,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					rb.rowIdx = rowIdx
 					rb.parentKey = ""
 					rowIdx++
-					part, row, projDisabled, projOpen, projWasOpen := renderWorkspaceProjectRow(
+					part, _, projDisabled, projOpen, projWasOpen := renderWorkspaceProjectRow(
 						c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, pi > 0, treeDisabled, o, animate,
 					)
 
@@ -523,7 +523,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					if !projDisabled {
 						group = part.Group(buildProjectChildren)
 					} else if *projOpen {
-						c.Key(row.ID())
+						c.Key("grp-" + workspaceProjectKey(proj.ID))
 						group = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Disabled(true)
 						group.Children(buildProjectChildren)
 					}

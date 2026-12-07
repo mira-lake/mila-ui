@@ -49,7 +49,7 @@ func renderChangesJumpPopover(
 			if f.Path == "" {
 				continue
 			}
-			id := changeFileKey(f, data.AllowStaging, dupPaths)
+			id := threadPanelSafeKey("jump-", changeFileKey(f, data.AllowStaging, dupPaths))
 			if seen[id] {
 				continue
 			}

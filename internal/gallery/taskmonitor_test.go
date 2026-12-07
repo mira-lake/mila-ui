@@ -49,3 +49,36 @@ func TestTaskMonitorGalleryDualSurfaceAndIndependentOwners(t *testing.T) {
 		t.Fatal("module stage popover should open on click")
 	}
 }
+
+func TestTaskMonitorPopoverDoesNotCoverPageTitle(t *testing.T) {
+	stageTitle := galleryText("zh-Hans", "taskMonitorExample")
+	for _, width := range []int{1200, 1440} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/TaskMonitor-01")
+		tt := ui.NewTester(s.View, width, 900)
+
+		codeRect, okCode := tt.Find("TaskMonitor-01")
+		if !okCode {
+			s.Close()
+			t.Fatalf("width=%d: missing page breadcrumb code TaskMonitor-01", width)
+		}
+		stageHeading, okStage := tt.AccessByRole(ui.RoleHeading, stageTitle)
+		if !okStage {
+			s.Close()
+			t.Fatalf("width=%d: missing stage heading %q", width, stageTitle)
+		}
+		clickTaskMonitorPopover(t, tt)
+		popup, okP := tt.AccessByRole(ui.RolePopup, "后台任务")
+		if !okP {
+			s.Close()
+			t.Fatalf("width=%d: missing open TaskMonitor popup", width)
+		}
+		if popup.Bounds.Y < codeRect.Y+codeRect.H || popup.Bounds.Y < stageHeading.Bounds.Y+stageHeading.Bounds.H {
+			s.Close()
+			t.Fatalf("width=%d: popover overlapped page title/stage heading: popup=%+v code=%+v stage=%+v",
+				width, popup.Bounds, codeRect, stageHeading.Bounds)
+		}
+		s.Close()
+	}
+}

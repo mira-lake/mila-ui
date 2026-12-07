@@ -1859,3 +1859,99 @@ func BenchmarkWorkspaceTreeWarmFrame(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestWorkspaceTreePeekPreservesNonGitPendingAndSafeKeys(t *testing.T) {
+	dirtyID := "bad\x00id\n{1}"
+	projects := []sidebar.WorkspaceProject{
+		{
+			ID: "editor", Label: "mila-ui", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{
+				{
+					ID: "wt-feat", Branch: "feat/very-long-worktree-branch-name", Node: "desk", Expanded: true,
+					Sessions: []sidebar.WorkspaceSession{
+						{
+							ID: "editor", Title: "Git running child", Runtime: status.RuntimeAgent, ActiveWorkers: 2,
+							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+						},
+					},
+				},
+			},
+		},
+		{
+			ID: dirtyID, Label: "Local notes", Expanded: true,
+			Sessions: []sidebar.WorkspaceSession{
+				{
+					ID: dirtyID, Title: "Pending non-Git review", Runtime: status.RuntimeAgent,
+					Status: status.SessionStatusOptions{Tone: status.SessionWaiting},
+				},
+				{
+					ID: "non-git-idle", Title: "Idle non-Git memo", Runtime: status.RuntimeAgent,
+					Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+				},
+			},
+		},
+	}
+
+	peekActive := false
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:         "Workspace",
+			ShowWorktrees: true,
+			ReduceMotion:  true,
+			WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
+				Enabled:     true,
+				ForceActive: peekActive,
+			},
+		}).Width(340).Height(360)
+	}, 360, 380, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Verify 4-char server/host chip stays strictly before the worktree branch name.
+	nodeRect, okNode := tt.Find("desk")
+	branchRect, okBranch := tt.Find("feat/very-long-worktree-branch-name")
+	if !okNode || !okBranch || nodeRect.X >= branchRect.X {
+		t.Fatalf("host chip must precede branch name: node=%+v branch=%+v", nodeRect, branchRect)
+	}
+
+	// Capture row pixel slices at rest for Git child, non-Git pending, and non-Git idle.
+	captureRow := func(label string) []byte {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing row text %q", label)
+		}
+		img := tt.Image()
+		var out []byte
+		x0, y0 := int(r.X), int(r.Y)
+		x1, y1 := int(r.X+r.W), int(r.Y+r.H)
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				px := img.RGBAAt(x, y)
+				out = append(out, px.R, px.G, px.B, px.A)
+			}
+		}
+		return out
+	}
+
+	gitRest := captureRow("Git running child")
+	nonGitPendingRest := captureRow("Pending non-Git review")
+	nonGitIdleRest := captureRow("Idle non-Git memo")
+
+	peekActive = true
+	tt.Frame()
+
+	gitPeek := captureRow("Git running child")
+	nonGitPendingPeek := captureRow("Pending non-Git review")
+	nonGitIdlePeek := captureRow("Idle non-Git memo")
+
+	if string(gitPeek) == string(gitRest) {
+		t.Fatal("Git child session was not dimmed during WorktreePeek")
+	}
+	if string(nonGitIdlePeek) == string(nonGitIdleRest) {
+		t.Fatal("Idle non-Git session was not dimmed during WorktreePeek")
+	}
+	if string(nonGitPendingPeek) != string(nonGitPendingRest) {
+		t.Fatal("Pending non-Git attention session was dimmed/suppressed during WorktreePeek")
+	}
+}

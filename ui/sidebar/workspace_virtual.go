@@ -124,10 +124,6 @@ func workspaceInspectVirtualTree(
 		needJump := !parentDisabled && plan.jumpCount < len(plan.jumpLocs)
 		needReveal := wantRevealID != "" && !plan.revealFound
 		needFocus := wantFocusKey != "" && !plan.focusFound && strings.HasPrefix(wantFocusKey, "s:")
-		focusSessID := ""
-		if needFocus {
-			focusSessID = wantFocusKey[2:]
-		}
 
 		if parentDisabled {
 			if needReveal {
@@ -157,7 +153,7 @@ func workspaceInspectVirtualTree(
 						needJump = plan.jumpCount < len(plan.jumpLocs)
 					}
 				}
-				if needFocus && s.ID == focusSessID {
+				if needFocus && workspaceMatchesKey("s:", s.ID, wantFocusKey) {
 					plan.focusFound = true
 					plan.focusRowIdx = runStart + si
 					plan.focusY = firstY + float32(si)*workspaceSessionPitch

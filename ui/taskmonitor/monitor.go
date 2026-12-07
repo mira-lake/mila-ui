@@ -2,6 +2,9 @@ package taskmonitor
 
 import (
 	"fmt"
+	"hash/fnv"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -13,6 +16,52 @@ import (
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func taskMonitorSafeToken(raw string) bool {
+	if len(raw) == 0 || len(raw) > 48 || strings.ContainsAny(raw, "\x00\r\n{}") {
+		return false
+	}
+	for i := range len(raw) {
+		if raw[i] < 0x20 || raw[i] == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func taskRowElementKey(key taskRowKey) string {
+	if taskMonitorSafeToken(key.id) {
+		return fmt.Sprintf("tm-row-k-%d-%s", key.occurrence, key.id)
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(key.id))
+	return fmt.Sprintf("tm-row-h-%d-%016x", key.occurrence, h.Sum64())
+}
+
+func taskActionElementKey(target taskActionTarget) string {
+	if !target.nonUnique {
+		if taskMonitorSafeToken(target.key.id) {
+			return fmt.Sprintf("tm-act-uk-%d-%s", target.key.occurrence, target.key.id)
+		}
+		h := fnv.New64a()
+		_, _ = h.Write([]byte(target.key.id))
+		return fmt.Sprintf("tm-act-uh-%d-%016x", target.key.occurrence, h.Sum64())
+	}
+	h := fnv.New64a()
+	fp := target.fingerprint
+	writePart := func(s string) {
+		_, _ = h.Write([]byte(strconv.Itoa(len(s))))
+		_, _ = h.Write([]byte{':'})
+		_, _ = h.Write([]byte(s))
+		_, _ = h.Write([]byte{0})
+	}
+	writePart(target.key.id)
+	writePart(fp.id)
+	writePart(fp.title)
+	writePart(fp.summary)
+	_, _ = fmt.Fprintf(h, "%d:%d:%t:%t:%t:%t", fp.kind, fp.status, fp.canOpen, fp.canStop, fp.canDismiss, target.ambiguous)
+	return fmt.Sprintf("tm-act-nh-%d-%016x", target.key.occurrence, h.Sum64())
+}
 
 // Popover renders a compact ghost trigger button with live status and count
 // indicators plus a floating task list that prefers opening above the trigger
@@ -81,7 +130,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 
 	w, h := c.Size()
 	bounds := trigger.Bounds()
-	const gap, edge, maxHeight float32 = 6, 12, 440
+	const gap, edge, maxHeight float32 = 6, 12, 340
 	above := bounds.Y - edge - gap
 	below := h - bounds.Y - bounds.H - edge - gap
 	room, marginTop, marginBottom := above, float32(0), gap
@@ -92,7 +141,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	}
 	panelWidth := min(float32(368), max(float32(1), w-2*edge))
 
-	panel := ui.PopoverBase(c.Key(&state.Open), trigger, &state.Open, func(panel ui.Element) {
+	panel := ui.PopoverBase(c.Key(fmt.Sprintf("tm-pop-%d", trigger.ID())), trigger, &state.Open, func(panel ui.Element) {
 		panel.Column().Width(panelWidth).MaxHeight(max(1, min(maxHeight, room))).MinWidth(0).
 			Padding(0).Gap(0).Clip().AttachEdgeMargin(edge).Margin(marginTop, 0, marginBottom, 0).
 			AttachTo(trigger, at, self).Label(title)
@@ -142,7 +191,7 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 
 		// Scrollable task list
 		backdrop := tok.Surface.Overlay
-		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(320).Shrink(1).
+		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(248).Shrink(1).
 			TrackScroll(&state.scroll).Scrollbars(true).Children(func() {
 			renderTaskList(c, opts, title, tok, backdrop, available).Padding(6, 8, 8, 8)
 		})
@@ -169,7 +218,7 @@ func renderTaskList(c *ui.Context, opts Options, listLabel string, tok theme.Tok
 			return
 		}
 		visitTaskRows(opts.Tasks, func(task Task, rowKey taskRowKey, target taskActionTarget) {
-			renderTaskRow(c.Key(rowKey), target, task, opts, tok, rowBackdrop, available)
+			renderTaskRow(c.Key(taskRowElementKey(rowKey)), target, task, opts, tok, rowBackdrop, available)
 		})
 	})
 }
@@ -263,11 +312,7 @@ func renderTaskRow(c *ui.Context, target taskActionTarget, task Task, opts Optio
 			hoverFill := theme.Composite(tok.Surface.Hover, rowBackdrop)
 			// Changing an occurrence's fingerprint changes its native button
 			// identity, so a release cannot hit the replacement's buttons.
-			if target.nonUnique {
-				c.Key(target)
-			} else {
-				c.Key(target.key)
-			}
+			c.Key(taskActionElementKey(target))
 			actions := ui.Row(c).Absolute().Top(0).Bottom(0).AlignItems(ui.Center).Gap(2)
 			if rtl {
 				actions.Left(0).Padding(0, fadeW, 0, 4).Radius(tok.Radius.Control, 0, 0, tok.Radius.Control)

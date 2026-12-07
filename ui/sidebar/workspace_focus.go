@@ -1,6 +1,8 @@
 package sidebar
 
 import (
+	"fmt"
+	"hash/fnv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -118,9 +120,27 @@ func workspaceSessionInteractive(parentDisabled bool, sess *WorkspaceSession) bo
 	return !parentDisabled && !sess.Disabled && !sess.Exiting
 }
 
-func workspaceProjectKey(id string) string  { return "p:" + id }
-func workspaceWorktreeKey(id string) string { return "w:" + id }
-func workspaceSessionKey(id string) string  { return "s:" + id }
+func workspaceSafeKey(prefix, raw string) string {
+	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
+	if clean {
+		for i := range len(raw) {
+			if raw[i] < 0x20 || raw[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+	}
+	if clean {
+		return prefix + "k-" + raw
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(raw))
+	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+}
+
+func workspaceProjectKey(id string) string  { return workspaceSafeKey("p:", id) }
+func workspaceWorktreeKey(id string) string { return workspaceSafeKey("w:", id) }
+func workspaceSessionKey(id string) string  { return workspaceSafeKey("s:", id) }
 
 func attachWorkspaceNavigableRow(
 	c *ui.Context,
@@ -525,27 +545,32 @@ func workspaceApplyVirtualNavMove(
 	return currentKey, false, false
 }
 
+func workspaceMatchesKey(prefix, id, key string) bool {
+	if strings.HasPrefix(key, prefix+"k-") {
+		return id == key[len(prefix)+2:]
+	}
+	return workspaceSafeKey(prefix, id) == key
+}
+
 func workspaceProjectContainsKey(proj *WorkspaceProject, key string) bool {
 	if strings.HasPrefix(key, "w:") {
-		id := key[2:]
 		for wi := range proj.Worktrees {
-			if proj.Worktrees[wi].ID == id {
+			if workspaceMatchesKey("w:", proj.Worktrees[wi].ID, key) {
 				return true
 			}
 		}
 		return false
 	}
 	if strings.HasPrefix(key, "s:") {
-		id := key[2:]
 		for wi := range proj.Worktrees {
 			for si := range proj.Worktrees[wi].Sessions {
-				if proj.Worktrees[wi].Sessions[si].ID == id {
+				if workspaceMatchesKey("s:", proj.Worktrees[wi].Sessions[si].ID, key) {
 					return true
 				}
 			}
 		}
 		for si := range proj.Sessions {
-			if proj.Sessions[si].ID == id {
+			if workspaceMatchesKey("s:", proj.Sessions[si].ID, key) {
 				return true
 			}
 		}
@@ -557,9 +582,8 @@ func workspaceWorktreeContainsSessionKey(wt *WorkspaceWorktree, key string) bool
 	if !strings.HasPrefix(key, "s:") {
 		return false
 	}
-	id := key[2:]
 	for si := range wt.Sessions {
-		if wt.Sessions[si].ID == id {
+		if workspaceMatchesKey("s:", wt.Sessions[si].ID, key) {
 			return true
 		}
 	}
@@ -689,10 +713,9 @@ func workspaceResolveFocusKey(
 			continue
 		}
 		if !o.ShowWorktrees && strings.HasPrefix(focusKey, "w:") && len(proj.Worktrees) > 0 {
-			wtID := focusKey[2:]
 			for wi := range proj.Worktrees {
 				wt := &proj.Worktrees[wi]
-				if wt.ID == wtID {
+				if workspaceMatchesKey("w:", wt.ID, focusKey) {
 					wtDisabled := projDisabled || wt.Disabled
 					if k, found := workspaceFirstNavigableSession(wt.Sessions, wtDisabled); found {
 						return k, true

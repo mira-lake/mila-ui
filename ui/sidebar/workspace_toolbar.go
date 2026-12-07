@@ -200,7 +200,7 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 				menuHost := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Disabled(c.WindowHidden())
 				mount.Bind(c, menuHost, workspaceViewMenuMountKey{}, &state.ViewMenuOpen, closeWorkspaceViewMenu)
 				menuHost.Children(func() {
-					anchor := ui.Box(c.Key(&state.ViewMenuOpen)).MinWidth(0)
+					anchor := ui.Box(c.Key("ws-view-menu-anchor")).MinWidth(0)
 					if c.WindowHidden() || anchor.IsDisabled() {
 						state.ViewMenuOpen = false
 					}

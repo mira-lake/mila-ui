@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	artifactsListPaneWidth        float32 = 280
+	artifactsListPaneWidth        float32 = 300
 	artifactsHeaderHeight         float32 = 36
 	artifactsTitleMinWidth        float32 = 80
 	artifactsProvenanceLabelWidth float32 = 76
@@ -45,16 +45,6 @@ var artifactFilterChoices = []artifactFilterChoice{
 	{kind: ArtifactKindImage, key: "image", labelKey: "threadPanelArtifactsFilterImages"},
 	{kind: ArtifactKindData, key: "data", labelKey: "threadPanelArtifactsFilterData"},
 	{kind: ArtifactKindPage, key: "page", labelKey: "threadPanelArtifactsFilterPages"},
-}
-
-type artifactCopyKey struct {
-	slot       string
-	artifactID string
-	revisionID string
-}
-
-type artifactVersionPickerKey struct {
-	artifactID string
 }
 
 // ArtifactsPanel renders a reusable desktop session deliverables inspector with
@@ -206,10 +196,7 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 			})
 			maxTimeWidth = max(maxTimeWidth, float32(math.Ceil(float64(w)))+4)
 		}
-		sourceLabel := ""
-		if !wide {
-			sourceLabel = artifactSourceLabel(item, currentSession)
-		}
+		sourceLabel := artifactSourceLabel(item, currentSession)
 		verTag := ""
 		if multi {
 			verTag = versionTag(latestRev.ID, latestIdx)
@@ -221,7 +208,7 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 		revTime := latestRev.UpdatedAt
 
 		var trailing func(*ui.Context)
-		if !wide && (multi || hasTime) {
+		if multi || hasTime {
 			trailing = func(rc *ui.Context) {
 				ui.Row(rc).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 					if multi {
@@ -237,10 +224,6 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 					}
 				})
 			}
-		} else if wide && multi {
-			trailing = func(rc *ui.Context) {
-				renderVersionBadge(rc, verTag, reduced)
-			}
 		}
 
 		listItems = append(listItems, list.Item{
@@ -252,7 +235,7 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 			Trailing: trailing,
 			Actions: func(rc *ui.Context) {
 				ui.Row(rc).Gap(theme.SpaceHairline).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-					rc.Key("copy-" + itemID)
+					rc.Key(threadPanelSafeKey("copy-", itemID))
 					button.CopyButton(rc, copyLabel+": "+itemTitle, revPath, button.CopyButtonOptions{
 						Style: button.Style{
 							Variant:      button.Quiet,
@@ -262,7 +245,7 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 							ReduceMotion: reduced,
 						},
 					}).AlignSelf(ui.Center)
-					rc.Key("open-" + itemID)
+					rc.Key(threadPanelSafeKey("open-", itemID))
 					button.IconButton(rc, openLabel+": "+itemTitle, icons.ArrowUpRight(), button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Mini,
@@ -278,7 +261,7 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 		})
 	}
 
-	trailingWidth := listTrailingWidth(wide, hasMultiVersion, hasTimestamps, maxTimeWidth)
+	trailingWidth := listTrailingWidth(hasMultiVersion, hasTimestamps, maxTimeWidth)
 	selectArtifact := func(id string, openDetail bool) {
 		changed := state.SelectedID != id
 		state.SelectedID = id
@@ -326,20 +309,8 @@ func renderVersionBadge(c *ui.Context, verTag string, reduced bool) {
 	}).Shrink(0)
 }
 
-func listTrailingWidth(wide, hasMultiVersion, hasTimestamps bool, measuredTimeWidth float32) float32 {
+func listTrailingWidth(hasMultiVersion, hasTimestamps bool, measuredTimeWidth float32) float32 {
 	timeSlot := max(float32(48), measuredTimeWidth)
-	if wide {
-		switch {
-		case hasMultiVersion && hasTimestamps:
-			return max(float32(36), timeSlot)
-		case hasTimestamps:
-			return timeSlot
-		case hasMultiVersion:
-			return 36
-		default:
-			return 0
-		}
-	}
 	switch {
 	case hasMultiVersion && hasTimestamps:
 		return max(float32(88), 36+timeSlot)
@@ -405,7 +376,7 @@ func renderArtifactsPreviewHeader(c *ui.Context, state *ArtifactsState, item Art
 			renderVersionPicker(c, state, item, activeID, now, o)
 		}
 
-		c.Key(artifactCopyKey{slot: "header", artifactID: itemID, revisionID: activeID})
+		c.Key(threadPanelHashKey("art-copy-header-", itemID, activeID))
 		button.CopyButton(c, copyLabel, revPath, button.CopyButtonOptions{
 			Style: button.Style{
 				Variant:      button.Quiet,
@@ -455,7 +426,7 @@ func renderVersionPicker(c *ui.Context, state *ArtifactsState, item Artifact, ac
 	}
 	state.versionSelection = activeID
 	itemID := item.ID
-	c.Key(artifactVersionPickerKey{artifactID: itemID})
+	c.Key(threadPanelSafeKey("art-ver-", itemID))
 	picker.Select(c, &state.versionSelection, choices, picker.SelectOptions{
 		Variant:    picker.SelectMinimal,
 		Placement:  picker.SelectBelowEnd,
@@ -556,7 +527,7 @@ func renderArtifactsPreviewBody(c *ui.Context, state *ArtifactsState, item Artif
 		}
 		state.activeCodeKey = codeKey
 		source := truncatePreviewContent(rev.Content)
-		c.Key(codeKey)
+		c.Key(threadPanelHashKey("art-code-", item.ID, activeID))
 		codeblock.CodeBlock(c, &state.CodeState, source, codeblock.Options{
 			Title:     pathBaseOrTitle(rev.Path, item.Title),
 			Language:  rev.Language,
@@ -698,7 +669,7 @@ func renderArtifactsProvenance(c *ui.Context, state *ArtifactsState, item Artifa
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 					c.Key("prov-path")
 					descriptions.PathValue(c, revPath, descriptions.PathValueOptions{Compact: true}).Grow(1)
-					c.Key(artifactCopyKey{slot: "provenance", artifactID: itemID, revisionID: activeID})
+					c.Key(threadPanelHashKey("art-copy-prov-", itemID, activeID))
 					button.CopyButton(c, copyLabel+": "+revPath, revPath, button.CopyButtonOptions{
 						Style: button.Style{
 							Variant:      button.Quiet,
@@ -758,7 +729,7 @@ func renderArtifactsProvenance(c *ui.Context, state *ArtifactsState, item Artifa
 						ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 							for _, sib := range siblings {
 								sibID := sib.ID
-								c.Key("sibling-" + sibID)
+								c.Key(threadPanelSafeKey("sibling-", sibID))
 								button.Button(c, sib.Title, button.Options{
 									Style: button.Style{
 										Variant:      button.Neutral,

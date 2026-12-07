@@ -1,7 +1,11 @@
 package threadpanel
 
 import (
+	"fmt"
+	"hash/fnv"
 	"math"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -13,6 +17,35 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func threadPanelSafeKey(prefix, raw string) string {
+	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
+	if clean {
+		for i := range len(raw) {
+			if raw[i] < 0x20 || raw[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+	}
+	if clean {
+		return prefix + "k-" + raw
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(raw))
+	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+}
+
+func threadPanelHashKey(prefix string, parts ...string) string {
+	h := fnv.New64a()
+	for _, part := range parts {
+		_, _ = h.Write([]byte(strconv.Itoa(len(part))))
+		_, _ = h.Write([]byte{':'})
+		_, _ = h.Write([]byte(part))
+		_, _ = h.Write([]byte{0})
+	}
+	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+}
 
 type promoteSheenDisabledKey struct{}
 

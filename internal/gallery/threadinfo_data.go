@@ -85,7 +85,7 @@ var threadInfoArtifacts = []threadInfoArtifact{
 		{ID: "1", Path: "/workspace/atlas/deliverables/keyboard-checklist.md", Minutes: 18},
 	}},
 	{ID: "screenshots", Title: "ArtifactScreenshots", Kind: "image", Source: "visual", Revisions: []threadInfoArtifactRevision{
-		{ID: "1", Path: "/workspace/atlas/deliverables/review-screenshots.zip", Minutes: 24},
+		{ID: "1", Path: "/workspace/atlas/deliverables/review-screenshots.png", Minutes: 24},
 	}},
 	{ID: "preview", Title: "ArtifactPreview", Kind: "page", Revisions: []threadInfoArtifactRevision{
 		{ID: "1", Path: "/workspace/atlas/deliverables/review-markers.html", Minutes: 8},

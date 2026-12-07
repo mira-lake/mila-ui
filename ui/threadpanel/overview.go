@@ -672,13 +672,13 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 				}
 				part.Group(func() {
 					for _, child := range kids {
-						c.Key(child)
+						c.Key(threadPanelSafeKey("collab-", child))
 						build(child)
 					}
 				}).Gap(2)
 			}
 			for _, root := range roots {
-				c.Key(root)
+				c.Key(threadPanelSafeKey("collab-", root))
 				build(root)
 			}
 		})
@@ -1167,7 +1167,7 @@ func renderOverviewArtifacts(c *ui.Context, state *OverviewState, data OverviewD
 						anchor.Background(itemTok.Surface.Subtle).Border(1, itemTok.Border.Hairline)
 					}
 					if pop.open {
-						c.Key(pop)
+						c.Key(threadPanelSafeKey("art-pop-", art.ID))
 					} else {
 						anchor.Tooltip(detailsLabel)
 					}

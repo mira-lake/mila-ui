@@ -311,7 +311,7 @@ func (m *threadInfoChangesModel) init() {
 			NewText: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {\n\t// Verify Viewed toggle preserves focus order.\n\tstate := newFixture()\n\tstate.ToggleViewed(\"internal/review/view.go\", \"rev-1\")\n\tif !state.TreeFocused() {\n\t\tt.Fatal(\"tree lost focus after toggle\")\n\t}\n}\n",
 		},
 		{
-			Path: "docs/review.md", Revision: "rev-1", Staged: false, Added: 6, Deleted: 3, Language: "markdown",
+			Path: "docs/review.md", Revision: "rev-1", Staged: false, Added: 8, Deleted: 3, Language: "markdown",
 			OldText: "# Review Workflow\n\nViewed markers stay checked across edits.\n",
 			NewText: "# Review Workflow\n\nViewed markers bind to each file's revision token.\nWhen the working tree updates a file, its marker resets automatically.\n",
 		},
@@ -516,7 +516,23 @@ func (m *threadInfoArtifactsModel) data(locale string) threadpanel.ArtifactsData
 						Path:      "/workspace/atlas/deliverables/review-spec-v2.md",
 						SizeLabel: "6.8 KB",
 						UpdatedAt: m.Now.Add(-12 * time.Minute),
-						Content:   "# Review Markers v2\n\nRevision-bound viewed state for desktop review panels.\n\n## Guarantees\n\n- **Revision binding**: marks reset automatically when file content changes.\n- **Keyboard focus**: toggling `Viewed` retains tree selection.\n- **Adaptive layout**: switches to split diff at `>= 760` DIP.\n",
+						Content:   "# Review Markers v2\n\nRevision-bound viewed state for desktop review panels.\n\n## Guarantees\n\n- **Revision binding**: marks reset automatically when file content changes.\n- **Keyboard focus**: toggling `Viewed` retains tree selection.\n- **Adaptive layout**: switches to split layout at `>= 520` DIP.\n",
+					},
+				},
+			},
+			{
+				ID:           "keyboard-report",
+				Title:        t("ArtifactKeyboard"),
+				Kind:         threadpanel.ArtifactKindDoc,
+				SourceAgent:  t("ChildKeyboard"),
+				SourceTurnID: "turn-13",
+				Revisions: []threadpanel.ArtifactRevision{
+					{
+						ID:        "1",
+						Path:      "/workspace/atlas/deliverables/keyboard-checklist.md",
+						SizeLabel: "3.1 KB",
+						UpdatedAt: m.Now.Add(-18 * time.Minute),
+						Content:   "# Keyboard Checklist\n\n- Arrow keys navigate rows without prematurely opening detail views.\n- `Enter` opens the focused deliverable and `Escape` dismisses popovers.\n",
 					},
 				},
 			},

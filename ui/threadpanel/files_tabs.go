@@ -309,7 +309,7 @@ func renderFilesTabItem(
 	if closable {
 		padEnd = 2
 	}
-	tabBox := ui.Row(c.Key("file-tab:"+tabPath)).
+	tabBox := ui.Row(c.Key(threadPanelSafeKey("file-tab-", tabPath))).
 		Height(26).MinWidth(0).MaxWidth(tabW).Radius(tok.Radius.Control).
 		Padding(0, padEnd, 0, 6).Gap(0).AlignItems(ui.Center).Tooltip(tabPath)
 	if allowShrink {
@@ -444,7 +444,7 @@ func renderFilesTabItem(
 
 	services := c.Services()
 	rootPath := data.RootPath
-	menu.ContextMenu(c.Key("tab-ctx:"+tabPath), tabBox, state.tabMenuFlag(tabPath), groups, menu.ContextMenuOptions{
+	menu.ContextMenu(c.Key(threadPanelSafeKey("tab-ctx-", tabPath)), tabBox, state.tabMenuFlag(tabPath), groups, menu.ContextMenuOptions{
 		Label: name,
 		OnAction: func(id string) {
 			if handleCopyPathAction(services, id, rootPath, tabPath, o.OnCopyPath) {
@@ -516,7 +516,7 @@ func renderFilesTabOverflow(
 					}
 					isActive := filePath == activePath
 					isPreview := state.PreviewTab && state.PreviewPath == filePath
-					row := ui.Row(c.Key("ov:" + filePath)).FillWidth().MinWidth(0).
+					row := ui.Row(c.Key(threadPanelSafeKey("ov-", filePath))).FillWidth().MinWidth(0).
 						AlignItems(ui.Center).Gap(theme.SpaceHairline)
 					row.Children(func() {
 						weight := 400

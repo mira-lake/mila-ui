@@ -329,3 +329,30 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestProjectNavigationWorkbenchZhHansLocalizedGitCounts(t *testing.T) {
+	var d navWorkbenchDemo
+	d.init("zh-Hans")
+	for id, meta := range d.SessionMeta {
+		if gitVal := meta.Values["git"]; gitVal != "" {
+			if strings.Contains(gitVal, "file") {
+				t.Errorf("session %s has untranslated English git diff summary in zh-Hans: %q", id, gitVal)
+			}
+		}
+		if act := meta.Values["activity"]; act != "" {
+			if strings.Contains(act, "ago") {
+				t.Errorf("session %s has untranslated English activity in zh-Hans: %q", id, act)
+			}
+		}
+	}
+	var hoverDemo sessionHoverCardsDemo
+	hoverDemo.init()
+	sample, _ := hoverDemo.ensureSample("zh-Hans")
+	if gitVal := sample.values["git"]; !strings.Contains(gitVal, "4 个文件") || strings.Contains(gitVal, "files") {
+		t.Fatalf("zh-Hans hover card git summary = %q, want localized 4 个文件", gitVal)
+	}
+	sampleEN, _ := hoverDemo.ensureSample("en")
+	if gitVal := sampleEN.values["git"]; !strings.Contains(gitVal, "4 files") {
+		t.Fatalf("en hover card git summary = %q, want 4 files", gitVal)
+	}
+}

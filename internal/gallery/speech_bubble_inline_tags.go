@@ -16,7 +16,6 @@ const speechBubbleInlineTagsID = "speech-bubble-inline-tags"
 
 type speechBubbleInlineDemo struct {
 	Long          bool
-	Narrow        bool
 	Queued        bool
 	ReadOnly      bool
 	Expanded      bool
@@ -126,9 +125,6 @@ func speechBubbleInlineMetadata(locale string, queued bool) string {
 func speechBubbleInlineTagsCode(locale string, d *speechBubbleInlineDemo) string {
 	text, tags := speechBubbleInlineSample(locale, d.Long)
 	maxW := 640
-	if d.Narrow {
-		maxW = 390
-	}
 	previewLines := 6
 	if d.Long {
 		previewLines = 4
@@ -205,9 +201,6 @@ func (s *State) speechBubbleInlineTagsSections() documentDetail {
 				stage := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Center)
 				stage.Children(func() {
 					box := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
-					if demo.Narrow {
-						box.MaxWidth(390)
-					}
 					box.Children(func() {
 						c.Key("inline-bubble")
 						speechbubble.Bubble(c, speechbubble.Options{
@@ -250,8 +243,6 @@ func (s *State) speechBubbleInlineTagsSections() documentDetail {
 					ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(16).GapY(8).Children(func() {
 						c.Key("opt-long")
 						checkbox.Checkbox(c, &demo.Long, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingLong")})
-						c.Key("opt-narrow")
-						checkbox.Checkbox(c, &demo.Narrow, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingNarrow")})
 						c.Key("opt-queued")
 						checkbox.Checkbox(c, &demo.Queued, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingQueued")})
 						c.Key("opt-readonly")

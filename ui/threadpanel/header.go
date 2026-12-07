@@ -57,7 +57,7 @@ func PanelHeader(c *ui.Context, activeID string, tabs []PanelTab, o PanelHeaderO
 					key = tab.ID
 				}
 				tabID := tab.ID
-				c.Key(key)
+				c.Key(threadPanelSafeKey("tab-", key))
 				btn := button.ExpandingIconButton(c, tab.Label, tab.Icon, button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
@@ -86,7 +86,7 @@ func PanelHeader(c *ui.Context, activeID string, tabs []PanelTab, o PanelHeaderO
 			if collapseLabel == "" {
 				collapseLabel = panelText(c, "threadPanelCollapse", nil)
 			}
-			c.Key(collapseKey)
+			c.Key(threadPanelSafeKey("hdr-", collapseKey))
 			button.IconButton(c, collapseLabel, icons.PanelRight(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,

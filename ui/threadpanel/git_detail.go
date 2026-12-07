@@ -271,7 +271,7 @@ func renderGitCommitFiles(c *ui.Context, state *GitState, commit GitCommit, o Gi
 					}
 				}
 
-				ui.Column(c.Key(fmt.Sprintf("file-%d-%s", i, filePath))).FillWidth().MinWidth(0).Children(func() {
+				ui.Column(c.Key(threadPanelSafeKey(fmt.Sprintf("file-%d-", i), filePath))).FillWidth().MinWidth(0).Children(func() {
 					list.Row(c.Key("row"), list.Item{
 						ID:      filePath,
 						Title:   name,

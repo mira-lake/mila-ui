@@ -573,7 +573,7 @@ func renderWorkspaceWorktree(
 	rb.rowIdx = *rowIdx
 	rb.parentKey = workspaceProjectKey(proj.ID)
 	*rowIdx++
-	part, row, wtDisabled, hasSessions, wtOpen, wtWasOpen := renderWorkspaceWorktreeRow(
+	part, _, wtDisabled, hasSessions, wtOpen, wtWasOpen := renderWorkspaceWorktreeRow(
 		c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, hasTopGap, showNodeColumn, parentDisabled, o, rowAnimate, reduced, shouldReveal,
 	)
 
@@ -596,7 +596,7 @@ func renderWorkspaceWorktree(
 	if !wtDisabled {
 		group = part.Group(buildSessions)
 	} else if *wtOpen {
-		c.Key(row.ID())
+		c.Key("grp-" + workspaceWorktreeKey(wt.ID))
 		group = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Disabled(true)
 		group.Children(buildSessions)
 	}
@@ -620,6 +620,22 @@ func renderWorkspaceWorktree(
 		} else {
 			group.Transition(workspaceImmediateTransition)
 		}
+	}
+}
+
+func workspaceSessionHighlightsInWorktreePeek(wt *WorkspaceWorktree, sess WorkspaceSession, unread bool) bool {
+	if wt != nil || sess.Exiting {
+		return false
+	}
+	if unread || sess.Status.QueuePaused || sess.ActiveWorkers > 0 {
+		return true
+	}
+	switch sess.Status.Tone {
+	case status.SessionRunning, status.SessionWaiting, status.SessionInterrupting,
+		status.SessionAgents, status.SessionUnread, status.SessionError:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -659,6 +675,7 @@ func renderWorkspaceSession(
 		dotOpts.ReduceMotion = true
 	}
 	unread := status.SessionHasUnread(dotOpts.Tone, dotOpts.Unread)
+	wtDim := wtMode && !workspaceSessionHighlightsInWorktreePeek(wt, sess, unread)
 
 	wtID := ""
 	if wt != nil {
@@ -718,7 +735,7 @@ func renderWorkspaceSession(
 			p.Fill(ui.Rect{X: x, Y: y0, W: 1, H: y1 - y0}, guideInk, 0)
 		})
 	}
-	if wtMode {
+	if wtDim {
 		row.Opacity(workspaceWorktreeDimSession)
 	}
 	if rowAnimate {
@@ -748,7 +765,7 @@ func renderWorkspaceSession(
 			if unread {
 				iconColor = status.SessionUnreadInk(c.Theme(), dotOpts.Saturation)
 			}
-			if wtMode {
+			if wtDim {
 				iconColor = tok.Text.Muted
 			}
 			if sessDisabled {
@@ -773,7 +790,7 @@ func renderWorkspaceSession(
 			textColor = tok.Selection.Text
 			fontWeight = 500
 		}
-		if wtMode {
+		if wtDim {
 			textColor = tok.Text.Secondary
 		}
 		if sessDisabled {
@@ -797,7 +814,7 @@ func renderWorkspaceSession(
 		showWorker := !o.HideWorkerBadges && sess.ActiveWorkers > 0
 		reserveWorkerSlot := !o.HideWorkerBadges && (showWorker || showRuntime)
 		pillTint := spotlight.badgeTint
-		if jumpMode || wtMode {
+		if jumpMode || wtDim {
 			pillTint = theme.TintPercent(0)
 		}
 

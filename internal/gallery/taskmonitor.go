@@ -248,10 +248,19 @@ func (s *State) taskMonitorSections() documentDetail {
 				d.init(c.Locale())
 				narrow := width > 0 && width < 680
 				render := func() {
-					// Left: Composer top bar ghost trigger + upward popover
-					ui.Column(c).Grow(1).MinWidth(0).MinHeight(260).Padding(16).Gap(8).
+					// Left: Composer top bar ghost trigger + upward popover.
+					// Match the 560-DIP height of the right sidebar stage on desktop so
+					// the upward popover opens cleanly inside this stage card instead of
+					// shooting upward over the page title.
+					popoverStage := ui.Column(c).Grow(1).MinWidth(0).Padding(16).Gap(8).
 						Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Text.Alpha(.025)).
-						Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
+						Border(1, c.Theme().Border.Alpha(.45))
+					if narrow {
+						popoverStage.FillWidth().MinHeight(380)
+					} else {
+						popoverStage.Height(560)
+					}
+					popoverStage.Children(func() {
 						ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
 						ui.Text(c, galleryText(c.Locale(), "taskMonitorPopoverStageBody")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 						ui.Box(c).Grow(1).MinHeight(120)
