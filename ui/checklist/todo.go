@@ -3,6 +3,8 @@ package checklist
 import (
 	"fmt"
 	"math"
+	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -39,12 +41,22 @@ type TodoItem struct {
 	Status                         TodoStatus
 }
 
+var todoStateSeq atomic.Uint64
+
 // TodoState retains one window's popup visibility and scroll position. Use a
 // separate state and stable Context key for each plan/window; it owns no tasks.
 type TodoState struct {
 	Open    bool
+	id      uint64
 	trigger ui.Handle
 	scroll  ui.ScrollState
+}
+
+func (s *TodoState) keyID() string {
+	if s.id == 0 {
+		s.id = todoStateSeq.Add(1)
+	}
+	return strconv.FormatUint(s.id, 10)
 }
 
 // TodoOptions configures an external plan popup. The host supplies current Items
@@ -106,9 +118,10 @@ func TodoList(c *ui.Context, o TodoOptions) ui.Element {
 
 // TodoPopover builds a progress button and a native anchored popup outside the
 // message stream. Opening, closing and animation never edit or complete items.
-// The panel prefers the space above the trigger and flips when necessary.
-// Escape, outside presses and the close button dismiss it; explicit close and
-// Escape return focus to the trigger. Closed popups build no task rows.
+// The panel opens below the trigger when comfortable room is available and
+// flips above near the bottom edge. Escape, outside presses and the close button
+// dismiss it; explicit close and Escape return focus to the trigger. Closed
+// popups build no task rows.
 func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -174,12 +187,29 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	}
 	w, h := c.Size()
 	bounds := trigger.Bounds()
-	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
+	const (
+		todoMaxPanelHeight   float32 = 340
+		todoHeaderReserve    float32 = 76
+		todoPreferBelowFloor float32 = 260
+	)
+	above := max(float32(0), bounds.Y-24)
+	below := max(float32(0), h-bounds.Y-bounds.H-24)
+	openBelow := below >= todoPreferBelowFloor || below >= above
+	room := above
+	if openBelow {
+		room = below
+	}
+	panelMaxH := max(float32(1), min(todoMaxPanelHeight, room))
+	scrollMaxH := max(float32(1), panelMaxH-todoHeaderReserve)
 	panelWidth := min(float32(388), max(float32(1), w-24))
-	panel := ui.PopoverBase(c.Key(&s.Open), trigger, &s.Open, func(panel ui.Element) {
-		panel.Column().Width(panelWidth).MaxHeight(max(1, min(480, room))).MinWidth(0).
-			Padding(0).Gap(0).AttachEdgeMargin(12).Margin(0, 0, 6, 0).
-			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
+	panel := ui.PopoverBase(c.Key("todo-popover-"+s.keyID()), trigger, &s.Open, func(panel ui.Element) {
+		panel.Column().Width(panelWidth).MaxHeight(panelMaxH).MinWidth(0).
+			Padding(0).Gap(0).AttachEdgeMargin(12).Label(title)
+		if openBelow {
+			panel.Margin(6, 0, 0, 0).AttachTo(trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+		} else {
+			panel.Margin(0, 0, 6, 0).AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd)
+		}
 		tok := theme.TokensOf(c)
 		theme.TokensOf(c).ApplyFloating(panel)
 		ui.Column(c).FillWidth().Shrink(0).Padding(14, 18, 12, 18).
@@ -210,7 +240,7 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 					})
 			})
 		})
-		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(max(1, min(380, room-80))).TrackScroll(&s.scroll).Scrollbars(true).Children(func() {
+		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(scrollMaxH).TrackScroll(&s.scroll).Scrollbars(true).Children(func() {
 			todoList(c, o, title, 9).Padding(8, 18, 18, 18)
 		})
 	})

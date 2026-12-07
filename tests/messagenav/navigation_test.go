@@ -2,6 +2,7 @@ package messagenav_test
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -827,5 +828,46 @@ func TestActiveSourceRevealAfterPaging(t *testing.T) {
 				t.Fatalf("receiving a page emitted navigation: %v", chosen)
 			}
 		})
+	}
+}
+
+func TestRailPointerClickDoesNotPaintFocusRing(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := app.Tokens()
+	var s messagenav.State
+	entries := []messagenav.Entry{
+		{ID: "a", Label: "Turn 1"},
+		{ID: "b", Label: "Turn 2"},
+		{ID: "c", Label: "Turn 3"},
+	}
+	chosen := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Box(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+			messagenav.Rail(c, &s, entries, messagenav.Options{
+				Label:      "Turns",
+				Height:     120,
+				ActiveID:   "a",
+				OnNavigate: func(id string) { chosen = id },
+			})
+		})
+	}, 160, 180)
+	if err := tt.Click("Turn 2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(150, 170)
+	tt.Frame()
+	if chosen != "b" {
+		t.Fatalf("pointer click did not navigate: chosen=%q", chosen)
+	}
+	// Verify no focus ring pixel is painted along the outer perimeter of the rail.
+	ring := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: 255}
+	img := tt.Image()
+	for x := 12; x < 70; x++ {
+		for _, y := range []int{14, 15, 16, 136, 137} {
+			if got := img.RGBAAt(x, y); got == ring {
+				t.Fatalf("pointer click painted focus ring %v at (%d,%d)", ring, x, y)
+			}
+		}
 	}
 }

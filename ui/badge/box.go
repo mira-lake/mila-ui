@@ -32,9 +32,6 @@ func watchBadgeMotion(c *ui.Context, el ui.Element, late *bool, active bool) {
 	el.Draw(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, late) })
 }
 
-// The target can create its own keyed children in the same scope.
-type badgeBoxKey string
-
 type cutoutScopeKey struct{}
 
 func scopedCutoutColor(c *ui.Context) *ui.Color {
@@ -132,7 +129,7 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 		onRight := (anchor == BadgeTopEnd || anchor == BadgeBottomEnd) != rtl
 		onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
 
-		c.Key(badgeBoxKey("indicator"))
+		c.Key("mila-badge-indicator")
 		ind := renderBadgeIndicator(c, tok, renderOpts, last.text, cutout, ringWidth, true).Absolute().ZIndex(1).IgnoreInput(true)
 		overhang := float32(50)
 		if renderOpts.Size == BadgeSmall && renderOpts.Overlap == BadgeRectangular {

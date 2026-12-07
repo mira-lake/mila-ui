@@ -2,6 +2,7 @@ package table_test
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"reflect"
 	"strconv"
@@ -972,6 +973,51 @@ func TestPaginationBusySteadyUnderReduceMotionAndDisabledAncestor(t *testing.T) 
 			tt.ClickAt(load.Bounds.X+load.Bounds.W/2, load.Bounds.Y+load.Bounds.H/2)
 			if nextCalls != 0 {
 				t.Fatalf("%s fired Next callback %d times while busy", tc.name, nextCalls)
+			}
+		})
+	}
+}
+
+func TestPageNavDisabledActivePageContrastIsDimmed(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
+					c.Key("nav")
+					table.PageNav(c, table.PageNavOptions{
+						Page:         2,
+						PageCount:    6,
+						Disabled:     disabled,
+						ReduceMotion: true,
+						OnPageChange: func(int) {},
+					})
+				})
+			}, 320, 80)
+			tt.SetLocale("en")
+			enabledPix := string(tt.Image().Pix)
+			disabled = true
+			tt.Frame()
+			disabledPix := string(tt.Image().Pix)
+			if enabledPix == disabledPix {
+				t.Fatalf("%s: disabled PageNav active page painted identically to enabled", mode)
+			}
+			// Sample active page button area and verify no primary-contrast pixel remains.
+			cur, ok := tt.AccessByRole(ui.RoleButton, "Page 2")
+			if !ok || !cur.Disabled {
+				t.Fatalf("%s: disabled current page button missing or not disabled: %+v", mode, cur)
+			}
+			img := tt.Image()
+			primary := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+			for y := int(cur.Bounds.Y); y < int(cur.Bounds.Y+cur.Bounds.H); y++ {
+				for x := int(cur.Bounds.X); x < int(cur.Bounds.X+cur.Bounds.W); x++ {
+					if img.RGBAAt(x, y) == primary {
+						t.Fatalf("%s: disabled active page still paints full primary ink %v at (%d,%d)", mode, primary, x, y)
+					}
+				}
 			}
 		})
 	}

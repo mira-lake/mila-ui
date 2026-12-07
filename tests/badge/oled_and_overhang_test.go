@@ -118,3 +118,28 @@ func TestBadgeBoxSmallRectangularReducesOverhang(t *testing.T) {
 		t.Fatalf("small rectangular badge right overhang %.1f too large (target=%+v text=%+v)", rightOverhang, targetRect, badgeText)
 	}
 }
+
+func TestOLEDOfflinePresenceDotRemainsVisibleOnBlack(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := app.Tokens()
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
+			badge.Badge(c, badge.Options{
+				Presence:    badge.PresenceOffline,
+				Dot:         true,
+				Label:       "Offline",
+				CutoutColor: tok.Surface.Canvas,
+			})
+		})
+	}, 80, 80)
+	node, ok := tt.AccessByRole(ui.RoleStatus, "Offline")
+	if !ok {
+		t.Fatal("missing offline dot")
+	}
+	px := tt.Image().RGBAAt(int(node.Bounds.X+node.Bounds.W/2), int(node.Bounds.Y+node.Bounds.H/2))
+	ratio := theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), tok.Surface.Canvas)
+	if ratio < 8.0 {
+		t.Fatalf("OLED offline dot %v contrast on #000000 = %.2f, want >= 8.0", px, ratio)
+	}
+}

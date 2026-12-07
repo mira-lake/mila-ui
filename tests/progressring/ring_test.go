@@ -118,11 +118,17 @@ func TestProgressRingDiscreteAndContinuousModes(t *testing.T) {
 	}
 
 	for _, dark := range []bool{false, true} {
-		// Single item is unbroken, whereas 2+ items have discrete notches.
+		// Single item is unbroken, partially completed multi-step rings have
+		// discrete notches, and 100% completion closes seamlessly without gaps.
 		one := render(1, 1, 0, dark)
-		two := render(2, 2, 0, dark)
-		if bytes.Equal(one, two) {
-			t.Fatalf("dark=%v: 1-item solid ring matched 2-segment ring", dark)
+		twoPartial := render(2, 1, 0, dark)
+		twoDone := render(2, 2, 0, dark)
+		fiveDone := render(5, 5, 0, dark)
+		if bytes.Equal(one, twoPartial) {
+			t.Fatalf("dark=%v: 1-item solid ring matched partially completed 2-segment ring", dark)
+		}
+		if !bytes.Equal(one, twoDone) || !bytes.Equal(one, fiveDone) {
+			t.Fatalf("dark=%v: 100%% completed segmented ring did not close into a seamless ring", dark)
 		}
 
 		// 5 items with 3 done differs from 5 items with 2 done and from 5 items with 3 done + 1 active.
@@ -426,7 +432,16 @@ func TestProgressRingSemanticArcsAcrossAppearances(t *testing.T) {
 					active := assertPaint("active arc", tok.Progress.Active)
 					o.Completed = o.Total
 					tt.Frame()
-					complete := assertPaint("completed arc", tok.Progress.Complete)
+					wantComplete := tok.Progress.Complete
+					if !hc {
+						switch mode {
+						case theme.AppearanceDark:
+							wantComplete = wantComplete.Mix(tok.Progress.ActiveDim, .35)
+						case theme.AppearanceBlack:
+							wantComplete = wantComplete.Mix(tok.Progress.ActiveDim, .42)
+						}
+					}
+					complete := assertPaint("completed arc", wantComplete)
 					for _, arc := range []ui.Color{active, complete} {
 						if ratio := theme.ContrastRatio(arc, tok.Surface.Canvas); ratio < theme.ContrastNonText {
 							t.Errorf("%d steps, arc contrast on canvas = %.2f:1", total, ratio)

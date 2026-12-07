@@ -46,10 +46,9 @@ const (
 // Callers supply the numeric Value, the column's shared Scale (maximum positive
 // value across the column), and the formatted readout Text.
 //
-// Known zero values render Text with a subtle baseline hairline at the bar
-// anchor without inventing positive bar length. Unknown values (Unknown == true,
-// nonfinite, or negative Value) render UnknownText (default "—") in muted ink
-// with neither a bar nor a baseline hairline.
+// Known zero values render Text cleanly without a bar or baseline hairline.
+// Unknown values (Unknown == true, nonfinite, or negative Value) render
+// UnknownText (default "—") in muted ink without a bar.
 type ValueBarOptions struct {
 	// Value is the row's measured nonnegative numeric value for this column.
 	// Nonfinite or negative values are treated as unknown.
@@ -112,7 +111,6 @@ const (
 	valueBarDefaultMinHeight float32 = 26
 	valueBarInsetY           float32 = 1
 	valueBarMinPositiveW     float32 = 3
-	valueBarZeroHairlineW    float32 = 1.5
 	valueBarUpdateDuration           = 260 * time.Millisecond
 )
 
@@ -237,7 +235,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 
 	rtl := c.Direction() == ui.RightToLeft
 	anchorRight := (o.Anchor == ValueBarEnd) != rtl
-	fill, edge, hairline := valueBarColors(tok, o.Tone)
+	fill := valueBarColors(tok, o.Tone)
 
 	root := ui.Row(c).FillWidth().MinWidth(0).MinHeight(minH).
 		Padding(0, 6).AlignItems(ui.Center).Justify(ui.End).Gap(4)
@@ -297,17 +295,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		if barH <= 0 {
 			return
 		}
-		if isZero {
-			lineH := max(2, barH-6)
-			lineW := min(r.W, valueBarZeroHairlineW)
-			x := r.X
-			if anchorRight {
-				x = r.X + r.W - lineW
-			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-lineH)/2, W: lineW, H: lineH}, hairline, lineW/2)
-			return
-		}
-		if !hasPositiveBar {
+		if isZero || !hasPositiveBar {
 			return
 		}
 		sliver := min(r.W, valueBarMinPositiveW)
@@ -324,9 +312,6 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		barRect := ui.Rect{X: x, Y: r.Y + valueBarInsetY, W: barW, H: barH}
 		radius := min(barRadius, min(barW, barH)/2)
 		p.Fill(barRect, fill, radius)
-		if edge != ui.Transparent && edge != (ui.Color{}) {
-			p.Stroke(barRect, edge, radius, 1)
-		}
 	})
 
 	moving := drawnRatio != targetRatio
@@ -382,17 +367,12 @@ func clampUnit(v float32) float32 {
 	return v
 }
 
-func valueBarColors(tok theme.Tokens, tone ValueBarTone) (fill, edge, hairline ui.Color) {
-	hairline = tok.Border.Control
+func valueBarColors(tok theme.Tokens, tone ValueBarTone) ui.Color {
 	if tone == ValueBarNeutral {
 		if tok.Mode == theme.AppearanceBlack {
-			return tok.Status.Neutral.SurfaceHover, tok.Border.Hairline, hairline
+			return tok.Status.Neutral.SurfaceHover
 		}
-		edge = ui.Transparent
-		if tok.HighContrast {
-			edge = tok.Border.Subtle
-		}
-		return tok.Surface.Hover, edge, hairline
+		return tok.Surface.Hover
 	}
 
 	var t theme.Tone
@@ -412,15 +392,7 @@ func valueBarColors(tok theme.Tokens, tone ValueBarTone) (fill, edge, hairline u
 	}
 
 	if tok.Mode == theme.AppearanceBlack {
-		edge = tok.Border.Hairline
-		if tok.HighContrast {
-			edge = t.Border
-		}
-		return t.SurfacePressed, edge, hairline
+		return t.SurfacePressed
 	}
-	edge = ui.Transparent
-	if tok.HighContrast {
-		edge = t.Border
-	}
-	return t.SurfaceHover, edge, hairline
+	return t.SurfaceHover
 }

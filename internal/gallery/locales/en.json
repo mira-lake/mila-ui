@@ -679,14 +679,6 @@
       }
     }
   },
-  "@reorderListDemoVisibilityHideAction": {
-    "description": "Accessible label for the switch that hides a model from the picker.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "@reorderListDemoVisibilityShowAction": {
     "description": "Accessible label for the switch that shows a model in the picker.",
     "placeholders": {
@@ -5823,6 +5815,10 @@
   "ncSavedPreview": "Your changes are saved",
   "ncSummary": "{count} updates waiting for you",
   "ncSummaryOne": "One update waiting for you",
+  "ncTime18m": "18m",
+  "ncTime1d": "1d",
+  "ncTime2m": "2m",
+  "ncTime42m": "42m",
   "ncTitle": "Notification center",
   "ncToday": "Today",
   "ncUnread": "Unread",
@@ -6570,7 +6566,7 @@
   "reorderListDemoCmd0Title": "Review working tree risks",
   "reorderListDemoCmd1Detail": "Distill commit intent and cross-package call impact",
   "reorderListDemoCmd1Title": "Summarize semantic diff",
-  "reorderListDemoCmd2Detail": "Pinned item: grip locked while row switch stays active",
+  "reorderListDemoCmd2Detail": "Non-draggable item: grip locked while row switch stays active",
   "reorderListDemoCmd2Title": "Verify architecture gates",
   "reorderListDemoCmd3Detail": "Cover state transitions, cancellation, and host rejection",
   "reorderListDemoCmd3Title": "Add targeted black-box tests",
@@ -6642,7 +6638,6 @@
   "reorderListDemoVisibilityHiddenEmpty": "Drop models here to hide from picker",
   "reorderListDemoVisibilityHiddenGroup": "Hidden from picker",
   "reorderListDemoVisibilityHiddenReceipt": "Hidden {name} from the picker",
-  "reorderListDemoVisibilityHideAction": "Hide {name} from picker",
   "reorderListDemoVisibilityHideAll": "Hide all",
   "reorderListDemoVisibilityMode": "Fast mode",
   "reorderListDemoVisibilityMovedReceipt": "Model order updated",
@@ -6655,6 +6650,7 @@
   "reorderListDemoVisibilityVisibleGroup": "In picker",
   "reorderListDemoWide": "Full width",
   "reorderListDemoWrap": "Wrap text",
+  "scrollProgressAppearanceNote": "Primary monochrome ink",
   "scrollProgressAppearanceSample": "Monochrome edge hairline and hollow ring adapt automatically to each surface palette.",
   "scrollProgressArticleEyebrow": "Reading Viewport · Live Binding",
   "scrollProgressArticleTitle": "Quiet Scroll Position Indicators",
@@ -6668,15 +6664,15 @@
   "scrollProgressOptReduceMotion": "Reduce motion",
   "scrollProgressOptScrub": "Scrub edge to seek",
   "scrollProgressOptSpring": "Spring damping",
-  "scrollProgressPara1Body": "Long specifications, logs, and settings sheets benefit from a quiet sense of how much content remains without crowding the reading surface with numbers, boxes, or extra chrome. Binding directly to *ui.ScrollState keeps ownership in the host container.",
+  "scrollProgressPara1Body": "Long specifications, logs, and settings sheets benefit from a quiet sense of how much content remains without crowding the reading surface with numbers, boxes, or extra chrome. Scroll position stays owned by the surrounding scroll container.",
   "scrollProgressPara1Title": "1. Four-edge hairline geometry",
-  "scrollProgressPara2Body": "Bar attaches flush along the top, bottom, right, or left inner edge of a clipped container. Pair it with scrollprogress.Scroll and HideScrollbar to hide the native right scrollbar and replace it with a vertical edge bar that remains invisible at 0% and expands smoothly on hover.",
+  "scrollProgressPara2Body": "The edge hairline attaches flush along the top, bottom, right, or left inner edge of a clipped container. You can also hide the native right scrollbar and replace it with a vertical edge bar that stays invisible at 0% and expands smoothly on hover.",
   "scrollProgressPara2Title": "2. Silent at zero and scrollbar replacement",
-  "scrollProgressPara3Body": "Ring defaults to a restrained 22 DIP hollow circle (configurable to 18 / 22 / 28 DIP) with a clockwise arc from twelve o'clock in the theme's primary ink. Leaving OnClick nil keeps Ring purely passive and pass-through; providing OnClick turns it into a native keyboard-accessible button.",
+  "scrollProgressPara3Body": "The circular ring defaults to a restrained 22 DIP hollow circle (configurable to 18 / 22 / 28 DIP) with a clockwise arc from twelve o'clock in the theme's primary ink. It can stay purely passive and click-through, or act as a keyboard-accessible back-to-top button with a subtle upward arrow on hover.",
   "scrollProgressPara3Title": "3. Compact hollow ring or optional action",
   "scrollProgressPara4Body": "Critically damped spring tracking smooths discrete mouse-wheel ticks without overshoot while direct scrub drags track 1:1 immediately. Animations run in paint-only frames without rebuilding the surrounding document, and stop completely once settled.",
   "scrollProgressPara4Title": "4. Critically damped follow with zero idle frames",
-  "scrollProgressPara5Body": "Both forms consume semantic monochrome tokens (tok.Text.Primary and tok.Border.Subtle / tok.Border.Base), preserving crisp legibility across Light, Dark, OLED Pure Black, and High Contrast without decorative color or drop shadows.",
+  "scrollProgressPara5Body": "Both forms follow the active theme's monochrome ink and hairline surfaces, preserving crisp legibility across Light, Dark, OLED Pure Black, and High Contrast without decorative color or drop shadows.",
   "scrollProgressPara5Title": "5. Monochrome semantic tokens",
   "scrollProgressPosBottom": "Bottom",
   "scrollProgressPosLeft": "Left",
@@ -7529,7 +7525,7 @@
   "textDiffSample5After": "",
   "textDiffSample5Before": "",
   "textDiffUsage": "Usage and demo",
-  "textMotionBlurHint": "560ms cubic-bezier(0.22, 1, 0.36, 1) with native CJK/word cluster stagger on enhanced SDK and whole-label fallback on official.",
+  "textMotionBlurHint": "560ms blur-and-rise reveal supporting word/grapheme cluster stagger or whole-label motion.",
   "textMotionCadenceLabel": "Cadence",
   "textMotionDirDown": "Down",
   "textMotionDirLabel": "Direction",
@@ -7867,6 +7863,7 @@
   "treeTableBasicName": "Hierarchical Resource Table",
   "treeTableBasicPurpose": "Expand groups to view resources and compare siblings by name, owner, or cost.",
   "treeTableCaption": "Resource directory",
+  "treeTableChevronOnly": "Chevron / double-click expand only",
   "treeTableCollapseAll": "Collapse all",
   "treeTableEmpty": "Show empty data",
   "treeTableExpandLoaded": "Expand loaded groups",

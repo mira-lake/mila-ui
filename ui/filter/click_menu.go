@@ -1,6 +1,8 @@
 package filter
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -11,12 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type facetMenuKey struct {
-	Owner *State
-	Stage uint64
-}
-type facetMotionKey struct{ Owner *State }
-
 func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions []Condition, fields []Field, l Labels, narrow, effectiveDisabled, canChange bool, available func() bool, chooseValue func(Field, facetRow)) {
 	t := c.Theme()
 	tok := theme.TokensOf(c)
@@ -26,7 +22,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 	if !s.keepLayer || !add.InView() {
 		return
 	}
-	layer := overlay.Owner(c, facetMotionKey{s})
+	layer := overlay.Owner(c, "facet-layer-"+s.keyID())
 	if !s.open {
 		if layer.FocusWithin() {
 			add.Focus()
@@ -137,7 +133,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 		menuTheme := *t
 		menuTheme.Accent, menuTheme.AccentText = ui.Transparent, menuTheme.Text
 		menuTheme.SurfaceHover, menuTheme.SurfacePressed = ui.Transparent, ui.Transparent
-		c.Key(facetMenuKey{s, s.stage})
+		c.Key("facet-menu-" + s.keyID() + "-" + strconv.FormatUint(s.stage, 10))
 		stage := ui.Themed(c, &menuTheme).FillWidth().MinHeight(0).Background(ui.Transparent)
 		// Keep the field cursor for Back. A value page owns its list only
 		// until the user leaves that field.

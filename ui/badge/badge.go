@@ -321,7 +321,12 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 			bg = paintutil.FitInk(bg, backdrop, theme.ContrastNonText, tok.Text.Primary)
 		}
 		if o.Presence == PresenceOffline && o.Color.A == 0 {
-			innerRing = tone.Border
+			if tok.Mode == theme.AppearanceBlack {
+				bg = tone.Mark.Mix(tok.Text.Primary, .35)
+				innerRing = tone.Text
+			} else {
+				innerRing = tone.Border
+			}
 		}
 		if o.Disabled {
 			bg = tok.Disabled.Border

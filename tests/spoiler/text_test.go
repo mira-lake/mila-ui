@@ -3,6 +3,7 @@ package spoiler_test
 import (
 	"bytes"
 	"fmt"
+	"image/color"
 	"image/png"
 	"math"
 	"strings"
@@ -422,5 +423,39 @@ func TestPointerGestureDoesNotCrossValueReplacement(t *testing.T) {
 	tt.ClickAt(75, 30)
 	if !state.Revealed || !tt.HasText(value) {
 		t.Fatal("the replacement did not accept a fresh native click")
+	}
+}
+
+func TestVeilSpoilerClipsBlurVerticallyToPillBounds(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := app.Tokens()
+	bg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+	var state spoiler.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Column(c).Fill().Padding(24).Background(tok.Surface.Canvas).Children(func() {
+			c.Key("veil")
+			spoiler.Text(c, &state, "Secret token value", spoiler.Options{
+				Label:        "Token",
+				Variant:      spoiler.Veil,
+				Width:        240,
+				ReduceMotion: true,
+			})
+		})
+	}, 320, 120)
+	tt.SetLocale("en")
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Show Token")
+	if !ok {
+		t.Fatal("missing spoiler button")
+	}
+	img := tt.Image()
+	// Above and below the pill (top 2px and bottom 2px of the 28px box, where
+	// coverBandTop=7 leaves 7px vertical padding) must remain clean canvas bg.
+	for _, y := range []int{int(btn.Bounds.Y) + 1, int(btn.Bounds.Y+btn.Bounds.H) - 2} {
+		for x := int(btn.Bounds.X) + 16; x < int(btn.Bounds.X)+120; x += 8 {
+			if got := img.RGBAAt(x, y); got != bg {
+				t.Fatalf("Veil blur bled outside pill bounds at (%d,%d): got %v, want %v", x, y, got, bg)
+			}
+		}
 	}
 }

@@ -45,13 +45,16 @@ type treeTableKey struct {
 	notice bool
 }
 
-// String formats the row ID and notice flag for native inspection.
+// String formats the row ID and notice role as a short, deterministic key
+// for native automation and inspection without struct punctuation.
 func (k treeTableKey) String() string {
-	var id string
-	if k.row != nil {
-		id = k.row.id
+	if k.row == nil || k.row.id == "" {
+		return ""
 	}
-	return fmt.Sprintf("{%s %t}", id, k.notice)
+	if k.notice {
+		return "notice:" + k.row.id
+	}
+	return "row:" + k.row.id
 }
 
 type treeTableNode struct {
@@ -96,6 +99,7 @@ type State struct {
 	lockedOpen                          ui.Selection[treeTableKey]
 	knownOpen                           map[treeTableKey]struct{}
 	revealChildOf                       treeTableKey
+	subtleScope                         subtleTreeScope
 	closed                              bool
 }
 

@@ -101,6 +101,10 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	var over, keyboardActive bool
 	root.Children(func() {
 		list := ui.List(c.Key("ticks"), &s.list, len(entries)).Background(ui.Transparent).Fill().MinHeight(0).ItemKey(func(i int) any { return entries[i].ID }).Label(o.Label)
+		if !list.Focused() {
+			s.pointerFocus = false
+		}
+		list.FocusRing(list.FocusVisible() && !s.pointerFocus)
 		choose := func() {
 			if s.cursor >= 0 && s.cursor < len(entries) {
 				s.inspected = entries[s.cursor].ID
@@ -109,7 +113,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				}
 			}
 		}
-		list.OnChange(func() { s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() {
+		list.OnChange(func() { s.pointerFocus = false; s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() {
 			s.preview = false
 			if hoveredEntry.ID != "" {
 				s.dismissedHover = hoveredEntry.ID
@@ -152,6 +156,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 					s.previewEntry = Entry{}
 					s.leaveGrace.Reset()
 					s.cursor = row.Index
+					s.pointerFocus = true
 					choose()
 					s.list.Focus(c)
 				})

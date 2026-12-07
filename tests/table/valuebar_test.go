@@ -784,7 +784,8 @@ func TestValueBarCellThreeThemesZeroVsUnknownAndAnchors(t *testing.T) {
 				t.Fatalf("%s: unknown cell drew %d pixels", tc.name, unkPx)
 			}
 
-			// Verify zero baseline hairline is distinct from unknown cell on the trailing edge.
+			// Verify measured zero draws no stray trailing hairline artifact, while
+			// still displaying its "0.0" readout distinct from unknown "N/A".
 			img := tt.Image()
 			base := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: tok.Surface.Canvas.A}
 			zeroEdgeHit := false
@@ -801,8 +802,8 @@ func TestValueBarCellThreeThemesZeroVsUnknownAndAnchors(t *testing.T) {
 					unkEdgeHit = true
 				}
 			}
-			if !zeroEdgeHit || unkEdgeHit {
-				t.Fatalf("%s: zero vs unknown trailing hairline mismatch: zeroEdgeHit=%v unkEdgeHit=%v", tc.name, zeroEdgeHit, unkEdgeHit)
+			if zeroEdgeHit || unkEdgeHit {
+				t.Fatalf("%s: unexpected trailing hairline artifact: zeroEdgeHit=%v unkEdgeHit=%v", tc.name, zeroEdgeHit, unkEdgeHit)
 			}
 
 			for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {

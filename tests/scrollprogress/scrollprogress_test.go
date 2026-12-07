@@ -1711,3 +1711,68 @@ func TestProgressSyncsVisibleBoundPercent(t *testing.T) {
 		}
 	}
 }
+
+func TestRingHoverArrowAppearsOnlyWhenClickableAndHovered(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := app.Tokens()
+	canvas := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+
+	for _, interactive := range []bool{false, true} {
+		name := "passive"
+		if interactive {
+			name = "interactive"
+		}
+		t.Run(name, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				o := scrollprogress.RingOptions{
+					Progress:     0.6,
+					HasProgress:  true,
+					Size:         28,
+					Label:        "Ring",
+					NoSpring:     true,
+					ReduceMotion: true,
+				}
+				if interactive {
+					o.OnClick = func() {}
+				}
+				ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
+					scrollprogress.Ring(c, o)
+				})
+			}, 100, 100)
+
+			role := ui.RoleProgress
+			if interactive {
+				role = ui.RoleButton
+			}
+			node, ok := tt.AccessByRole(role, "Ring")
+			if !ok {
+				t.Fatal("missing ring")
+			}
+			cx, cy := int(node.Bounds.X+node.Bounds.W/2), int(node.Bounds.Y+node.Bounds.H/2)
+			centerLit := func() bool {
+				img := tt.Image()
+				for dy := -3; dy <= 3; dy++ {
+					for dx := -3; dx <= 3; dx++ {
+						px := img.RGBAAt(cx+dx, cy+dy)
+						diff := int(max(px.R, canvas.R)-min(px.R, canvas.R)) +
+							int(max(px.G, canvas.G)-min(px.G, canvas.G)) +
+							int(max(px.B, canvas.B)-min(px.B, canvas.B))
+						if diff > 40 {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			if centerLit() {
+				t.Fatal("resting ring must stay a clean empty ring with zero center icon clutter")
+			}
+			tt.Move(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+			tt.Frame()
+			if centerLit() != interactive {
+				t.Fatalf("hovered ring center arrow lit=%v, want %v", centerLit(), interactive)
+			}
+		})
+	}
+}

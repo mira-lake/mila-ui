@@ -28,15 +28,16 @@ type treeResource struct {
 	Resources, Monthly int
 }
 type treeTableCodeKey struct {
-	Index   int
-	Reduced bool
-	Empty   bool
+	Index       int
+	Reduced     bool
+	Empty       bool
+	ChevronOnly bool
 }
 type treeTableDemo struct {
 	Model                          *treetable.State
 	Records                        map[string]treeResource
 	Reduced, FailFirst, FailedOnce bool
-	Empty                          bool
+	Empty, ChevronOnly             bool
 	Pending                        treetable.TreeTableRequest
 	Due                            time.Time
 	SelectedMonthly                int
@@ -199,6 +200,9 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			height = 220
 		}
 		options := treetable.Options{Label: treeTableCopy(locale, "Caption"), Selectable: index > 0, ReduceMotion: d.Reduced, Compare: d.compare, OnSelectionChange: d.summarize}
+		if d.ChevronOnly {
+			options.ExpandMode = treetable.ExpandOnChevronOrDoubleClick
+		}
 		if index == 2 {
 			options.OnLoad = func(req treetable.TreeTableRequest) { d.Pending = req; d.Due = time.Time{} }
 		}
@@ -250,10 +254,14 @@ func formatTreeMoney(amount int) string {
 	return text
 }
 func treeTableCode(index int, d *treeTableDemo) string {
-	return d.code.get(treeTableCodeKey{index, d.Reduced, d.Empty}, func() string {
+	return d.code.get(treeTableCodeKey{index, d.Reduced, d.Empty, d.ChevronOnly}, func() string {
 		selection := ""
 		if index > 0 {
 			selection = "\n    Selectable: true, // CheckState / SetChecked / SetAllChecked use original IDs"
+		}
+		expand := ""
+		if d.ChevronOnly {
+			expand = "\n    ExpandMode: treetable.ExpandOnChevronOrDoubleClick,"
 		}
 		lazy := ""
 		if index == 2 {
@@ -276,14 +284,14 @@ columns := []ui.TableColumn{
     {ID: "monthly", Title: "Monthly", Width: 130, Align: ui.End, Sortable: true},
 }
 treetable.TreeTable(c, model, columns, renderResourceCell, treetable.Options{
-    Label: "Resources", ReduceMotion: %t,%s%s
+    Label: "Resources", ReduceMotion: %t,%s%s%s
     Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
 }).Height(480)
 // When data used by Compare changes: model.ReplaceRows(currentKnownHierarchy).
 // Child reply on the original window: model.ReceiveChildren(request, childRows, loadError).
 // Use CheckedLeafIDs for totals; PendingBranchIDs disclose unknown descendants.
 // Restore supplied sibling order: model.Sort = ui.SortOrder{}.
-// Close the original model on permanent disposal: model.Close().`, empty, d.Reduced, selection, lazy)
+// Close the original model on permanent disposal: model.Close().`, empty, d.Reduced, selection, expand, lazy)
 	})
 }
 func (s *State) treeTableSections(index int) documentDetail {
@@ -297,6 +305,7 @@ func (s *State) treeTableSections(index int) documentDetail {
 			},
 			Settings: func(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					checkbox.Checkbox(c, &d.ChevronOnly, checkbox.Options{Label: treeTableCopy(c.Locale(), "ChevronOnly")})
 					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
 					checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: treeTableCopy(c.Locale(), "Empty")}).OnClick(func() { d.setEmpty(index) })
 					if index == 2 {

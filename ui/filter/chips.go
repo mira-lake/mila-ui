@@ -2,6 +2,7 @@ package filter
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -16,7 +17,7 @@ type conditionKey struct {
 	Occurrence int
 }
 
-func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields []Field, problems []*conditionIssue, l Labels, tok theme.Tokens, mutation mutationKey, narrow, effectiveDisabled, canChange, keepActionFocus bool, emit func([]Condition, string, conditionKey)) ui.Element {
+func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields []Field, problems []*conditionIssue, l Labels, tok theme.Tokens, mutation string, narrow, effectiveDisabled, canChange, keepActionFocus bool, emit func([]Condition, string, conditionKey)) ui.Element {
 	var focusAction ui.Element
 	chips := ui.Row(c).Wrap().MinWidth(0).Gap(6).AlignItems(ui.Center)
 	if narrow {
@@ -35,7 +36,7 @@ func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields [
 		for i, v := range conditions {
 			seen[v.ID]++
 			key := conditionKey{v.ID, seen[v.ID]}
-			c.Key(key)
+			c.Key("cond:" + v.ID + ":" + strconv.Itoa(seen[v.ID]))
 			f, ok := findField(fields, v.Field)
 			if !ok {
 				f.Label = v.Field

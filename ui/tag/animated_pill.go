@@ -14,10 +14,10 @@ func resolveSelectedPillColors(tok theme.Tokens, accent ui.Color, item AnimatedI
 	}
 	if tone != TagNeutral || item.Color.A != 0 {
 		resolved := resolveTagTone(tok, accent, tone, item.Color)
-		return resolveTagColors(tok, resolved, o.Variant, false)
+		return resolveTagColors(tok, resolved, tone, item.Color, o.Variant, false)
 	}
 	if o.Variant == TagSolid {
-		return resolveTagColors(tok, resolveTagTone(tok, accent, TagProcessing, ui.Color{}), TagSolid, false)
+		return resolveTagColors(tok, resolveTagTone(tok, accent, TagProcessing, ui.Color{}), TagProcessing, ui.Color{}, TagSolid, false)
 	}
 	if o.Variant == TagOutline {
 		return tagFaceColors{

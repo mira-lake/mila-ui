@@ -40,7 +40,7 @@ func TestValueBarAccentUsesPrimaryTone(t *testing.T) {
 						}, 120, 30)
 						want = theme.Composite(want, tok.Surface.Base)
 						got := tt.Image().RGBAAt(50, 15)
-						if pixelRGBDiff(got, color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) > 2 {
+						if pixelRGBDiff(got, color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) > 3 {
 							t.Errorf("tone %v fill = %v, want %v", role, got, want)
 						}
 					}

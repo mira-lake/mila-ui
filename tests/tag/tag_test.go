@@ -690,3 +690,73 @@ func TestCheckableTagPressSettlesOnReducedMotion(t *testing.T) {
 		t.Fatal("press continued after reduced motion")
 	}
 }
+
+func TestOLEDCheckableTagSelectedCrisperThanResting(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := app.Tokens()
+	selected, resting := true, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Row(c).Fill().Padding(16).Gap(12).AlignItems(ui.Center).Background(tok.Surface.Canvas).Children(func() {
+			c.Key("selected")
+			tag.CheckableTag(c, &selected, "Selected", tag.Options{Tone: tag.TagProcessing, ReduceMotion: true})
+			c.Key("resting")
+			tag.CheckableTag(c, &resting, "Resting", tag.Options{Tone: tag.TagProcessing, ReduceMotion: true})
+		})
+	}, 260, 64)
+
+	selNode, ok := tt.AccessByRole(ui.RoleCheckBox, "Selected")
+	if !ok {
+		t.Fatal("missing Selected checkable tag")
+	}
+	restNode, ok := tt.AccessByRole(ui.RoleCheckBox, "Resting")
+	if !ok {
+		t.Fatal("missing Resting checkable tag")
+	}
+	img := tt.Image()
+	selBg := img.RGBAAt(int(selNode.Bounds.X+3), int(selNode.Bounds.Y+selNode.Bounds.H/2))
+	restBg := img.RGBAAt(int(restNode.Bounds.X+3), int(restNode.Bounds.Y+restNode.Bounds.H/2))
+	selLum := int(selBg.R) + int(selBg.G) + int(selBg.B)
+	restLum := int(restBg.R) + int(restBg.G) + int(restBg.B)
+	if selLum <= restLum {
+		t.Fatalf("OLED selected CheckableTag fill (%v) must be elevated above resting (%v)", selBg, restBg)
+	}
+	selEdge := img.RGBAAt(int(selNode.Bounds.X+selNode.Bounds.W/2), int(selNode.Bounds.Y))
+	restEdge := img.RGBAAt(int(restNode.Bounds.X+restNode.Bounds.W/2), int(restNode.Bounds.Y))
+	if int(selEdge.R)+int(selEdge.G)+int(selEdge.B) <= int(restEdge.R)+int(restEdge.G)+int(restEdge.B) {
+		t.Fatalf("OLED selected CheckableTag border (%v) must be crisper/brighter than resting (%v)", selEdge, restEdge)
+	}
+}
+
+func TestDarkAndOLEDSolidWarningTagUsesCrispAmberWithDarkInk(t *testing.T) {
+	glyph, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M0 0H16V16H0Z"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
+					tag.Tag(c, "Warning", tag.Options{Tone: tag.TagWarning, Variant: tag.TagSolid, Icon: glyph})
+				})
+			}, 160, 64)
+			bounds, ok := tt.Find("Warning")
+			if !ok {
+				t.Fatal("missing Warning text")
+			}
+			img := tt.Image()
+			fill := img.RGBAAt(int(bounds.X-2), int(bounds.Y+bounds.H/2))
+			ink := img.RGBAAt(int(bounds.X-10), int(bounds.Y+bounds.H/2))
+			ratio := theme.ContrastRatio(ui.RGB(ink.R, ink.G, ink.B), ui.RGB(fill.R, fill.G, fill.B))
+			if ratio < 7.0 {
+				t.Fatalf("%s solid warning contrast = %.2f (ink=%v fill=%v), want >= 7.0", mode, ratio, ink, fill)
+			}
+			if fill.R < 180 {
+				t.Fatalf("%s solid warning fill %v looks muddy brown, want warm amber", mode, fill)
+			}
+		})
+	}
+}

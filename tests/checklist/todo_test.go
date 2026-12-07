@@ -523,3 +523,33 @@ func TestTodoRailPaintEligibility(t *testing.T) {
 		})
 	}
 }
+
+func TestTodoPopoverOpensBelowWhenMidViewportAvoidingTopHeading(t *testing.T) {
+	state := checklist.TodoState{Open: true}
+	var items []checklist.TodoItem
+	for i := range 20 {
+		items = append(items, checklist.TodoItem{ID: fmt.Sprint(i), Title: fmt.Sprintf("Step %d", i+1), Detail: "Supporting detail"})
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			ui.Box(c).Height(420)
+			c.Key("plan")
+			checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items, ReduceMotion: true})
+		})
+	}, 900, 900)
+	tt.SetLocale("en")
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "Todos")
+	if !ok {
+		t.Fatal("missing trigger")
+	}
+	panel, ok := tt.AccessByRole(ui.RolePopup, "Todos")
+	if !ok {
+		t.Fatal("missing popup")
+	}
+	if panel.Bounds.Y < trigger.Bounds.Y {
+		t.Fatalf("mid-viewport TodoPopover flipped upward over top content: trigger=%+v panel=%+v", trigger.Bounds, panel.Bounds)
+	}
+	if panel.Bounds.H > 345 {
+		t.Fatalf("TodoPopover exceeded constrained height cap: panel=%+v", panel.Bounds)
+	}
+}

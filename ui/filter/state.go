@@ -3,9 +3,13 @@ package filter
 import (
 	"fmt"
 	"slices"
+	"strconv"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 )
+
+var filterStateSeq atomic.Uint64
 
 // Kind describes stored values. Editor offers finite Choice facets; other kinds
 // are validated and preserved for host-owned editing.
@@ -84,6 +88,7 @@ func copyConditions(v []Condition) []Condition {
 // State owns one transient editor. Use one State per mounted instance; never share
 // it concurrently. External scope/revision/value changes dismiss the menu.
 type State struct {
+	id                            uint64
 	fieldIndex, valueIndex        int
 	focusList, lastItem, keyboard bool
 	pointerX, pointerY            float32
@@ -107,6 +112,13 @@ type State struct {
 	focusAdd      bool
 	focusAddEpoch uint64
 	announcement  string
+}
+
+func (s *State) keyID() string {
+	if s.id == 0 {
+		s.id = filterStateSeq.Add(1)
+	}
+	return strconv.FormatUint(s.id, 10)
 }
 
 // sync reports a condition edit within the same host and whether the host

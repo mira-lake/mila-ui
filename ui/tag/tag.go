@@ -107,16 +107,28 @@ func resolveTagTone(tok theme.Tokens, accent ui.Color, tone Tone, custom ui.Colo
 	}
 }
 
-func resolveTagColors(tok theme.Tokens, tone theme.Tone, variant Variant, borderless bool) tagFaceColors {
+func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom ui.Color, variant Variant, borderless bool) tagFaceColors {
 	colors := tagFaceColors{
 		bg: tone.Surface, fg: tone.Text, edge: tone.Border,
 		hoverBg: tone.SurfaceHover, pressBg: tone.SurfacePressed,
 	}
 	switch variant {
 	case TagSolid:
-		colors = tagFaceColors{
-			bg: tone.Fill, fg: tone.OnFill, edge: tone.Fill,
-			hoverBg: tone.FillHover, pressBg: tone.FillPressed,
+		if toneKind == TagWarning && custom.A == 0 && tok.Mode != theme.AppearanceLight {
+			// Dark/OLED solid warning tags use warm amber fill with dark canvas
+			// ink instead of muddy brown + white for crisp AAA legibility.
+			colors = tagFaceColors{
+				bg:      tone.Mark,
+				fg:      tok.Surface.Canvas,
+				edge:    tone.Mark,
+				hoverBg: tone.Mark.Mix(tone.Text, .22),
+				pressBg: tone.Mark.Mix(tone.Fill, .22),
+			}
+		} else {
+			colors = tagFaceColors{
+				bg: tone.Fill, fg: tone.OnFill, edge: tone.Fill,
+				hoverBg: tone.FillHover, pressBg: tone.FillPressed,
+			}
 		}
 	case TagOutline:
 		colors.bg = ui.Transparent
@@ -228,7 +240,7 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 func Tag(c *ui.Context, label string, o Options) ui.Element {
 	tok := theme.TokensOf(c)
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
-	colors := resolveTagColors(tok, tone, o.Variant, o.Borderless)
+	colors := resolveTagColors(tok, tone, o.Tone, o.Color, o.Variant, o.Borderless)
 	padStart := tagPadX
 	if o.Icon != nil {
 		padStart = tagIconPad
@@ -303,7 +315,7 @@ func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 	disabled := o.Disabled || url == ""
 	tok := theme.TokensOf(c)
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
-	colors := resolveTagColors(tok, tone, o.Variant, o.Borderless)
+	colors := resolveTagColors(tok, tone, o.Tone, o.Color, o.Variant, o.Borderless)
 	link := ui.Link(c, label, url).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
 		Padding(3, tagPadX).Radius(tok.Radius.Small).
@@ -384,15 +396,31 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 	var colors tagFaceColors
 	if on {
 		tone := resolveTagTone(tok, c.Theme().Accent, activeTone, o.Color)
-		colors = resolveTagColors(tok, tone, o.Variant, o.Borderless)
+		colors = resolveTagColors(tok, tone, activeTone, o.Color, o.Variant, o.Borderless)
+		if tok.Mode == theme.AppearanceBlack && o.Variant == TagSubtle {
+			// Elevate selected OLED checkable tags above resting black pills so
+			// selected state stays clearly crisper and brighter than unselected.
+			colors.bg = tone.SurfacePressed
+			colors.fg = tone.Text.Mix(tok.Text.Primary, .28)
+			colors.hoverBg = tone.SurfacePressed.Mix(tone.Mark, .14)
+			colors.pressBg = tone.SurfacePressed.Mix(tone.Mark, .24)
+			if !o.Borderless {
+				colors.edge = tone.Border.Mix(tone.Text, .45)
+			}
+		}
 	} else {
 		// Unchecked tags use the same quiet face regardless of solid emphasis.
 		variant := TagSubtle
 		if o.Variant == TagOutline {
 			variant = TagOutline
 		}
-		colors = resolveTagColors(tok, tok.Status.Neutral, variant, o.Borderless)
-		if colors.edge.A != 0 {
+		colors = resolveTagColors(tok, tok.Status.Neutral, TagNeutral, ui.Color{}, variant, o.Borderless)
+		if tok.Mode == theme.AppearanceBlack && variant != TagOutline {
+			colors.fg = tok.Text.Secondary
+			if colors.edge.A != 0 {
+				colors.edge = tok.Border.Subtle
+			}
+		} else if colors.edge.A != 0 {
 			colors.edge = tok.Border.Control
 		}
 	}

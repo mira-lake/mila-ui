@@ -87,7 +87,7 @@ func textMotionBlurText(phrase string) (headline, subtitle string) {
 	case "en":
 		return "Calm motion, anchored in clarity", "560ms cubic-bezier(0.22, 1, 0.36, 1) · blur 6 DIP · +10 DIP rise"
 	case "mixed":
-		return "发布 Mila v0.10 文本动效族", "Native UAX #29 graphemes + word clusters · dual-SDK parity"
+		return "发布 Mila v0.10 文本动效族", "Native UAX #29 graphemes + word clusters · CJK & Latin"
 	default:
 		return "界面动效，克制而有呼吸感", "560ms 柔焦上浮入场 · 支持中文、英文与混排分词交错"
 	}
@@ -460,7 +460,7 @@ func (d *textMotionDemo) source() string {
 		if d.SwapDirection == "down" {
 			dirName = "TextSwapDown"
 		}
-		return fmt.Sprintf(`// Blur-and-rise reveal (staggers native graphemes/words on enhanced SDK; whole-label on official).
+		return fmt.Sprintf(`// Blur-and-rise reveal with staggered word/grapheme clusters or whole-label motion.
 motion.BlurOutUp(c.Key("headline"), headline, motion.BlurOutUpOptions{
     Key:          replayCount,
     Mode:         motion.%s,

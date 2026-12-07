@@ -98,9 +98,6 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 	item.Actions = func(c *ui.Context) {
 		c.Key("visible")
 		label := reorderListCopy(language, "VisibilityShowAction", map[string]any{"name": title})
-		if d.Visible[slot] {
-			label = reorderListCopy(language, "VisibilityHideAction", map[string]any{"name": title})
-		}
 		toggle.Switch(c, &d.Visible[slot], toggle.SwitchOptions{
 			Label:        label,
 			Disabled:     d.Disabled,
@@ -238,7 +235,6 @@ func visibilityReorderSource(d *reorderListDemo, language string) string {
 	b.WriteString("            item.Actions = func(c *ui.Context) {\n")
 	b.WriteString("                c.Key(\"visible\")\n")
 	b.WriteString("                label := \"Show \" + model.Name + \" in picker\"\n")
-	b.WriteString("                if model.Visible {\n                    label = \"Hide \" + model.Name + \" from picker\"\n                }\n")
 	b.WriteString("                toggle.Switch(c, &model.Visible, toggle.SwitchOptions{Label: label}).OnChange(func() {\n")
 	b.WriteString("                    m.MoveToGroup(model.ID, model.Visible)\n                })\n")
 	b.WriteString("            }\n        }\n    }\n")

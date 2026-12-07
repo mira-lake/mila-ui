@@ -8,8 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type cascadeChoiceKey struct{ Field, Option string }
-
 // cascadingPopup delegates hover, pointer ownership, menu dismissal and keyboard
 // levels to the native menu. Its parent stays visible while a value panel opens.
 func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, disabled, editable bool, l Labels, selectValue func(Field, facetRow)) {
@@ -53,7 +51,7 @@ func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.
 				}
 				current, _ := fieldCondition(conditions, f.ID)
 				for _, v := range f.Options {
-					c.Key(cascadeChoiceKey{f.ID, v.ID})
+					c.Key("choice:" + f.ID + ":" + v.ID)
 					row := valueRow(v, current, itemDisabled || !editable)
 					leaf := m.RadioItem(row.selected).Disabled(row.disabled).Description(row.id)
 					cascadeRow(c, tok, leaf, row.label, row.hint, row.icon, false, row.selected, row.disabled)

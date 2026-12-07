@@ -1,6 +1,8 @@
 package filter
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -55,11 +57,6 @@ func localizedIssue(c *ui.Context, issue *conditionIssue) string {
 	return i18n.Text(c, issue.localeKey, nil)
 }
 
-type mutationKey struct {
-	Owner *State
-	Epoch uint64
-}
-
 // Editor renders controlled finite facets with click-through or cascading menus.
 // ClickMenu follows Add, field, value; CascadingMenu keeps both levels visible.
 // Choosing immediately adds/replaces that field and closes the menu. Modify
@@ -70,7 +67,8 @@ type mutationKey struct {
 func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o Options) ui.Element {
 	wasOpen := s.open
 	conditionsEdited, sourceChanged := s.sync(o.Scope, o.Revision, conditions)
-	mutation := mutationKey{s, s.sourceEpoch}
+	sourceEpoch := s.sourceEpoch
+	mutation := "mut-" + s.keyID() + "-" + strconv.FormatUint(sourceEpoch, 10)
 	width, _ := c.Size()
 	menuStyle := o.MenuStyle
 	if menuStyle != CascadingMenu || width < 800 {
@@ -123,7 +121,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	// Mutation actions supply detached snapshots. Finish the editor's response
 	// before handing ownership to the host, which can reuse or edit the slice.
 	emit := func(next []Condition, announcement string, focusRemove conditionKey) {
-		if s.sourceEpoch != mutation.Epoch || effectiveDisabled || c.WindowHidden() {
+		if s.sourceEpoch != sourceEpoch || effectiveDisabled || c.WindowHidden() {
 			return
 		}
 		s.open = false
@@ -134,7 +132,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			addEl := c.Resolve(s.addHandle)
 			if addEl.Valid() && !addEl.IsDisabled() {
 				s.focusAdd = true
-				s.focusAddEpoch = mutation.Epoch
+				s.focusAddEpoch = sourceEpoch
 				if focusRemove == (conditionKey{}) {
 					s.addHandle.Focus(c)
 				}

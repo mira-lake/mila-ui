@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type coverStyle struct {
@@ -45,11 +46,16 @@ func (s coverStyle) mount(c *ui.Context, body ui.Element, amount float32, reduce
 	}
 	if s.variant == Veil && amount < 1 {
 		body.Children(func() {
-			ui.Box(c.Key("frost")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-				Blur(8).AccessHidden(true).Unselectable().Draw(func(p *ui.Painter, r ui.Rect) {
-				if frame, ok := visibleFrame(p, r); ok {
-					frame.paintFrost(p, r, amount)
-				}
+			// Clip the blurred frost layer vertically to the pill band envelope so
+			// Gaussian blur stays inside the pill bounds without bleeding above or below.
+			ui.Box(c.Key("frost-clip")).Absolute().Top(coverBandTop).Left(8).Right(8).Bottom(coverBandTop).
+				Radius(theme.RadiusPill).Clip().AccessHidden(true).Unselectable().Children(func() {
+				ui.Box(c.Key("frost")).Absolute().Top(-coverBandTop).Left(-8).Right(-8).Bottom(-coverBandTop).
+					Blur(6).AccessHidden(true).Unselectable().Draw(func(p *ui.Painter, r ui.Rect) {
+					if frame, ok := visibleFrame(p, r); ok {
+						frame.paintFrost(p, r, amount)
+					}
+				})
 			})
 		})
 	}
@@ -371,10 +377,10 @@ func (s coverStyle) paintFrost(p *ui.Painter, r ui.Rect, amount float32) {
 			for j := range blobs {
 				n := noise(i*19 + j*7)
 				w := band.W * (.38 + .22*n)
-				h := band.H * 1.15
+				h := band.H * .9
 				travel := max(0, band.W-w*.6)
 				px := band.X - w*.2 + travel*(.5+.5*float32(math.Sin(float64(t)*.35+float64(n)*6.28)))
-				py := band.Y + (band.H-h)/2 + 1.5*float32(math.Cos(float64(t)*.45+float64(j)*2.1))
+				py := band.Y + (band.H-h)/2 + float32(math.Cos(float64(t)*.45+float64(j)*2.1))
 				color := s.ink
 				alpha := float32(.16)
 				if j == 1 {

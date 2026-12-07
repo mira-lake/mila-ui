@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -55,16 +56,32 @@ type rowBuilder struct {
 	keyDir  keyMoveDir
 }
 
+func sanitizeRowKey(s string) string {
+	if !strings.ContainsRune(s, 0) && !strings.ContainsRune(s, '%') {
+		return s
+	}
+	s = strings.ReplaceAll(s, "%", "%25")
+	return strings.ReplaceAll(s, "\x00", "%00")
+}
+
 func (b *rowBuilder) buildRow(c *ui.Context, i int) (row, grip, surface ui.Element) {
 	item := b.items[i]
+	if b.config.grouped && b.config.headers[i] != nil {
+		if b.idsValid {
+			c.Key("group:" + sanitizeRowKey(b.config.headers[i].id))
+		} else {
+			c.Key("group-idx:" + strconv.Itoa(i))
+		}
+		return b.buildGroupHeaderRow(c, i, item, b.config.headers[i]), ui.Element{}, ui.Element{}
+	}
 	if b.idsValid {
-		c.Key(item.ID)
+		if b.config.grouped {
+			c.Key("item:" + sanitizeRowKey(item.ID))
+		} else {
+			c.Key(sanitizeRowKey(item.ID))
+		}
 	} else {
 		c.Key(i)
-	}
-
-	if b.config.grouped && b.config.headers[i] != nil {
-		return b.buildGroupHeaderRow(c, i, item, b.config.headers[i]), ui.Element{}, ui.Element{}
 	}
 
 	ordPos := previewOrdinal(i, b.visActive, b.visFrom, b.visTo)

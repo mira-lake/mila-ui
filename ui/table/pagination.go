@@ -142,16 +142,6 @@ var (
 	pageNavBeltSpring = ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.04, Precision: 0.05}
 )
 
-type pageNavMotionKey int
-
-type pageNavItemKey struct {
-	page int
-}
-
-type pageNavTransitKey struct {
-	page int
-}
-
 // PageNav renders compact 1-based page navigation with previous/next arrows,
 // a centered five-page sliding window and a spring-animated current-page mark.
 // Give the control a stable Context key before calling. For collections whose
@@ -180,12 +170,13 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	windowStart := min(max(page-2, 1), maxStart)
 	windowEnd := windowStart + (visible - 1)
 
-	interactive := !o.Disabled && !o.Busy && o.OnPageChange != nil
+	disabled := o.Disabled || root.IsDisabled()
+	interactive := !disabled && !o.Busy && o.OnPageChange != nil
 	onChange := o.OnPageChange
 	inView := root.InView()
 	*wasVisible = *wasVisible || inView
 	tok := theme.TokensOf(c)
-	still := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || root.IsDisabled() || *wasVisible && !inView
+	still := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || disabled || *wasVisible && !inView
 
 	root.Children(func() {
 		// Both springs measure distance from the viewport's logical start.
@@ -202,7 +193,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		c.Key("previous")
 		prevTarget := page - 1
 		prevBoundary := page <= 1
-		pageNavArrowButton(c, i18n.Text(c, "paginationPrevious", nil), prevIcon, !interactive || prevBoundary, o.Disabled || prevBoundary || onChange == nil, still, func() {
+		pageNavArrowButton(c, i18n.Text(c, "paginationPrevious", nil), prevIcon, !interactive || prevBoundary, disabled || prevBoundary || onChange == nil, still, func() {
 			onChange(prevTarget)
 		})
 
@@ -214,7 +205,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		viewport := ui.Box(c).Shrink(0).Size(viewportW, pageNavSlotSize).ZIndex(0)
 		viewport.Children(func() {
 			c.Key("active-mark")
-			pageNavActiveMark(c, &tok, markX, o.Disabled)
+			pageNavActiveMark(c, &tok, markX, disabled)
 
 			c.Key("belt")
 			clipW := viewportW + pageNavClipPadX*2
@@ -235,8 +226,8 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 						if alpha <= 0.01 {
 							continue
 						}
-						c.Key(pageNavTransitKey{page: p})
-						pageNavTransitItem(c, &tok, p, slotX, alpha, o.Disabled)
+						c.Key("transit-" + strconv.Itoa(p))
+						pageNavTransitItem(c, &tok, p, slotX, alpha, disabled)
 					}
 				}
 
@@ -248,8 +239,8 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 						alpha = pageNavEdgeAlpha(slotX, maxSlotX)
 						slotX = min(max(slotX, -pageNavPitch*2), viewportW+pageNavPitch*2)
 					}
-					c.Key(pageNavItemKey{page: targetPage})
-					pageNavPageButton(c, &tok, targetPage, targetPage == page, slotX, alpha, interactive, o.Disabled, still, onChange)
+					c.Key("page-" + strconv.Itoa(targetPage))
+					pageNavPageButton(c, &tok, targetPage, targetPage == page, slotX, alpha, interactive, disabled, still, onChange)
 				}
 			})
 		})
@@ -257,7 +248,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		c.Key("next")
 		nextTarget := min(page, pageCount-1) + 1
 		nextBoundary := page >= pageCount
-		pageNavArrowButton(c, i18n.Text(c, "paginationNext", nil), nextIcon, !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, still, func() {
+		pageNavArrowButton(c, i18n.Text(c, "paginationNext", nil), nextIcon, !interactive || nextBoundary, disabled || nextBoundary || onChange == nil, still, func() {
 			onChange(nextTarget)
 		})
 	})
@@ -267,7 +258,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 func pageNavMotionOffsets(c *ui.Context, pageCount, windowStart, maxStart int, markTarget float32) (beltX, markX float32) {
 	// Retire the tracks when structure or motion preference changes. A fresh
 	// native spring starts at its target, with no velocity from a previous jump.
-	track := ui.Box(c.Key(pageNavMotionKey(pageCount))).Absolute().Size(0, 0).Invisible()
+	track := ui.Box(c.Key("motion-" + strconv.Itoa(pageCount))).Absolute().Size(0, 0).Invisible()
 	previousStart := ui.Local(track, "window-start", func() int { return windowStart })
 	delta := windowStart - *previousStart
 	*previousStart = windowStart
@@ -306,13 +297,15 @@ func pageNavArrowButton(c *ui.Context, label string, icon *ui.SVG, disabled, dim
 }
 
 func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled bool) {
+	bg, border := tok.Surface.Raised, tok.Border.Control
+	if disabled {
+		bg, border = tok.Disabled.Surface, tok.Disabled.Border
+	}
 	mark := ui.Box(c).Absolute().Start(markX).Top(0).
 		Size(pageNavSlotSize, pageNavSlotSize).Radius(theme.RadiusPill).
-		Background(tok.Surface.Raised).Border(1, tok.Border.Control).ZIndex(-1).
+		Background(bg).Border(1, border).ZIndex(-1).
 		AccessHidden(true).HitTest(pageNavNoHitTest)
-	if disabled {
-		mark.Opacity(.78)
-	} else {
+	if !disabled {
 		tok.Shadow.Subtle.Apply(mark)
 	}
 }
@@ -332,20 +325,20 @@ func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, 
 		// page readable to assistive technology even while its numeral enters.
 		btn.IgnoreInput(true).AccessHidden(!active)
 	}
-	if groupDisabled {
-		if active {
-			alpha *= .78
-		} else {
-			alpha *= .45
-		}
+	if groupDisabled && !active {
+		alpha *= .55
 	}
 	if alpha < 0.999 {
 		btn.Opacity(alpha)
 	}
 	if active {
 		// The sliding mark paints the selected face beneath the numeral.
+		ink := tok.Text.Primary
+		if groupDisabled {
+			ink = tok.Disabled.Text
+		}
 		btn.Current(ui.CurrentPage).Background(ui.Transparent).BorderColor(ui.Transparent).
-			TextColor(tok.Text.Primary).FontWeight(600)
+			TextColor(ink).FontWeight(600)
 	} else if !btn.IsDisabled() {
 		btn.Cursor(ui.CursorPointer).OnClick(func() { onChange(page) })
 		if !btn.Hovered() && !btn.Pressed() {

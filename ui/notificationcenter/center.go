@@ -3,13 +3,13 @@ package notificationcenter
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -17,10 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type (
-	groupHeaderKey      string
-	triggerLateStateKey struct{}
-)
+type triggerLateStateKey struct{}
 
 // Labels supplies localized interface copy. Empty fields use the current locale.
 type Labels struct {
@@ -141,7 +138,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
 	chrome := max(float32(150), s.header.Bounds(c).H+s.footer.Bounds(c).H+4)
 
-	panel := ui.PopoverBase(c.Key(overlay.AnchorKey(anchor.ID())), anchor, &s.Open, func(panel ui.Element) {
+	panel := ui.PopoverBase(c.Key("nc-popover-"+strconv.FormatUint(anchor.ID(), 10)), anchor, &s.Open, func(panel ui.Element) {
 		panel.Column().Width(min(428, max(1, w-24))).MaxHeight(min(596, max(80, room))).
 			MinWidth(0).Padding(0).Gap(0).
 			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).
@@ -209,7 +206,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 						continue
 					}
 					if item.Group != "" && (n == 0 || item.Group != lastGroup) {
-						c.Key(groupHeaderKey(item.ID))
+						c.Key("group:" + item.ID)
 						topPad := float32(10)
 						if n == 0 {
 							topPad = 4

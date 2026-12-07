@@ -31,9 +31,9 @@ func descriptionOptions(index int, language string) descriptions.Options {
 	case 1:
 		o.Compact, o.ValueEnd, o.Label = true, true, t("Readings")
 		o.Items = []descriptions.DescriptionItem{
-			{ID: "time", Label: t("Elapsed"), Value: "84.000 s"},
+			{ID: "time", Label: t("Elapsed"), Value: "84 s"},
 			{ID: "tokens", Label: t("Tokens"), Value: "24,800 Token"},
-			{ID: "speed", Label: t("Speed"), Value: "≈ 42.200 Token/s"},
+			{ID: "speed", Label: t("Speed"), Value: "≈ 42.2 Token/s"},
 			{ID: "cache", Label: t("Cache"), Value: "0 Token"},
 			{ID: "cost", Label: t("Cost"), Value: t("Unknown")},
 		}

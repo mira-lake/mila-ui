@@ -134,7 +134,7 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	}
 	dismiss := func() { *open = false }
 	root.OnShortcut(0, ui.KeyEscape, dismiss)
-	c.Key(open)
+	c.Key("relative-time-popover-" + strconv.FormatUint(root.ID(), 10))
 	ui.PopoverBase(c, root, open, func(panel ui.Element) {
 		// Focused details take Escape before another open overlay can claim it.
 		panel.OnShortcut(0, ui.KeyEscape, dismiss)

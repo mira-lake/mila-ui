@@ -46,6 +46,10 @@ func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float3
 	options := notification.NotificationViewportOptions{
 		Margin: notification.NotificationInsets{Top: toolbarHeight},
 	}
+	if width >= 1200 {
+		// Keep top-right and bottom-right toasts clear of the right-side TOC rail.
+		options.Margin.Right = 216
+	}
 	if f.Collapsible {
 		options.Stack = notification.NotificationStackCollapsible
 		if !f.TopEnd {

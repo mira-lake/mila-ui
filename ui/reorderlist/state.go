@@ -2,16 +2,21 @@ package reorderlist
 
 import (
 	"slices"
+	"strconv"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
+
+var reorderStateSeq atomic.Uint64
 
 // State retains one mounted reorderable list's scroll viewport, per-item
 // grip handles, previous order for host-driven reorder transitions, and
 // in-flight drag gesture across frames. Give every mounted instance its own
 // State; its zero value is ready to use.
 type State struct {
+	id              uint64
 	groupSeen       map[string]bool
 	scroll          ui.ScrollState
 	handles         map[string]*ui.Handle
@@ -22,6 +27,13 @@ type State struct {
 	keyboardFocusID string
 	revealID        string
 	drag            dragState
+}
+
+func (s *State) keyID() string {
+	if s.id == 0 {
+		s.id = reorderStateSeq.Add(1)
+	}
+	return strconv.FormatUint(s.id, 10)
 }
 
 // FocusHandle requests keyboard focus on the grip handle of the item with the

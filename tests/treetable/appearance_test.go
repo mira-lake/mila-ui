@@ -41,10 +41,7 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 			if !ok {
 				t.Fatal("missing current row")
 			}
-			want := app.Theme.Accent
-			if enhanced {
-				want = theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
-			}
+			want := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
 			img := tt.Image()
 			const x = 220
 			got := img.RGBAAt(x, int(row.Y+row.H/2))

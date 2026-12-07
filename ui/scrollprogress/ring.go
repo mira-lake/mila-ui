@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -14,7 +15,9 @@ import (
 //
 // A subtle monochrome track circle remains quietly visible while the active
 // progress arc sweeps clockwise from twelve o'clock in the theme's primary ink
-// (tok.Text.Primary). No percentage text or center glyph is drawn.
+// (tok.Text.Primary). At rest no percentage text or center glyph is drawn;
+// when OnClick is non-nil and the pointer hovers the ring, a subtle upward
+// arrow fades in inside the ring to hint the scroll-to-top action.
 //
 // When RingOptions.OnClick is nil, Ring is a passive, non-focusable, pointer
 // pass-through indicator (ui.RoleProgress) and RingOptions.Tooltip is ignored.
@@ -110,6 +113,19 @@ func Ring(c *ui.Context, o RingOptions) ui.Element {
 	progressVal := o.Progress
 	hasProgress := o.HasProgress
 
+	var arrowAlpha float32
+	if interactive {
+		arrowTarget := float32(0)
+		if !disabled && (hovered || pressed) {
+			arrowTarget = 1
+		}
+		if reduced || c.Instant() || c.WindowHidden() || !c.WindowActive() || disabled {
+			arrowAlpha = root.Jump("hover-arrow", arrowTarget)
+		} else {
+			arrowAlpha = root.AnimateTo("hover-arrow", arrowTarget, ui.Animation{Duration: theme.DurationFast})
+		}
+	}
+
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		side := min(r.W, r.H)
 		radius := (side - stroke) / 2
@@ -138,17 +154,20 @@ func Ring(c *ui.Context, o RingOptions) ui.Element {
 		}
 
 		p.Stroke(circle, curTrack, side/2, stroke)
-		if shown <= 0 {
-			return
-		}
 		if shown >= 1 {
 			p.Stroke(circle, curArc, side/2, stroke)
-			return
+		} else if shown > 0 {
+			const startAngle = -math.Pi / 2
+			endAngle := startAngle + 2*math.Pi*float64(shown)
+			paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, endAngle, curArc)
 		}
-
-		const startAngle = -math.Pi / 2
-		endAngle := startAngle + 2*math.Pi*float64(shown)
-		paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, endAngle, curArc)
+		if arrowAlpha > 0.01 && !disabledNow {
+			inner := side - 2*stroke
+			if iconSize := min(inner*0.62, side*0.50); iconSize >= 7 {
+				arrowRect := ui.Rect{X: cx - iconSize/2, Y: cy - iconSize/2, W: iconSize, H: iconSize}
+				p.Icon(icons.ArrowUp(), arrowRect, curArc.Alpha(arrowAlpha*0.9))
+			}
+		}
 	})
 
 	return root

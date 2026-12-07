@@ -361,7 +361,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		}
 
 		// Native capture and row-local state belong to this list owner.
-		list := ui.Column(c.Key(state)).
+		list := ui.Column(c.Key("list-" + state.keyID())).
 			FillWidth().
 			MinWidth(0).
 			Padding(topPad).
@@ -417,7 +417,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			if state.scroll.Handle == (ui.Handle{}) {
 				state.scroll.Handle = pool.Take()
 			}
-			scroller := ui.Scroll(c.Key(&state.scroll)).
+			scroller := ui.Scroll(c.Key("scroll-" + state.keyID())).
 				FillWidth().
 				MinWidth(0).
 				TrackScroll(&state.scroll).

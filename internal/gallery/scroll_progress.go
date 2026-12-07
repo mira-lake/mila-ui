@@ -243,8 +243,8 @@ func renderScrollProgressAppearances(c *ui.Context, d *scrollProgressDemo) {
 						ui.Text(c, scrollProgressCopy(locale, "AppearanceSample")).
 							FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary).
 							MaxLines(2).Ellipsis("…")
-						ui.Text(c, "tok.Text.Primary").
-							Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
+						ui.Text(c, scrollProgressCopy(locale, "AppearanceNote")).
+							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
 					})
 					scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
 						Progress: 0.64,

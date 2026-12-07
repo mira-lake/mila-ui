@@ -2837,14 +2837,6 @@
       }
     }
   },
-  "@reorderListDemoVisibilityHideAction": {
-    "description": "Accessible label for the switch that hides a model from the picker.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "@reorderListDemoVisibilityShowAction": {
     "description": "Accessible label for the switch that shows a model in the picker.",
     "placeholders": {
@@ -8373,6 +8365,10 @@
   "ncSavedPreview": "本次编辑已写入文档",
   "ncSummary": "{count} 条更新待查看",
   "ncSummaryOne": "1 条更新待查看",
+  "ncTime18m": "18 分钟前",
+  "ncTime1d": "1 天前",
+  "ncTime2m": "2 分钟前",
+  "ncTime42m": "42 分钟前",
   "ncTitle": "通知中心",
   "ncToday": "今天",
   "ncUnread": "未读",
@@ -9120,7 +9116,7 @@
   "reorderListDemoCmd0Title": "审查当前改动风险",
   "reorderListDemoCmd1Detail": "提炼提交动机与跨模块调用影响",
   "reorderListDemoCmd1Title": "生成语义 Diff 摘要",
-  "reorderListDemoCmd2Detail": "已 Pin 项：握柄锁定，行内开关仍可独立操作",
+  "reorderListDemoCmd2Detail": "不可拖动项：握柄锁定，行内开关仍可独立操作",
   "reorderListDemoCmd2Title": "核对仓库架构门禁",
   "reorderListDemoCmd3Detail": "围绕新增状态迁移与取消回退编写断言",
   "reorderListDemoCmd3Title": "补充针对性黑盒测试",
@@ -9192,7 +9188,6 @@
   "reorderListDemoVisibilityHiddenEmpty": "拖入此处以从选择器隐藏",
   "reorderListDemoVisibilityHiddenGroup": "已从选择器隐藏",
   "reorderListDemoVisibilityHiddenReceipt": "已将 {name} 从选择器隐藏",
-  "reorderListDemoVisibilityHideAction": "从选择器隐藏 {name}",
   "reorderListDemoVisibilityHideAll": "全部隐藏",
   "reorderListDemoVisibilityMode": "快速模式",
   "reorderListDemoVisibilityMovedReceipt": "模型顺序已更新",
@@ -9205,6 +9200,7 @@
   "reorderListDemoVisibilityVisibleGroup": "选择器中显示",
   "reorderListDemoWide": "通栏宽度",
   "reorderListDemoWrap": "长文本换行",
+  "scrollProgressAppearanceNote": "主单色墨迹",
   "scrollProgressAppearanceSample": "单色贴边细线与空心圆环随各套主题语义自动保持高对比。",
   "scrollProgressArticleEyebrow": "长文滚动视口 · 实时绑定",
   "scrollProgressArticleTitle": "克制的全局阅读进度指示",
@@ -9218,15 +9214,15 @@
   "scrollProgressOptReduceMotion": "减少动效",
   "scrollProgressOptScrub": "拖拽贴边定位",
   "scrollProgressOptSpring": "弹簧阻尼平滑",
-  "scrollProgressPara1Body": "阅读长文、变更日志或长设置页时，读者只需要一眼感知全局阅读位置，而不需要百分比数字、额外卡片底色或冗余边框干扰正文。直接绑定 *ui.ScrollState 可将状态所有权完全留在宿主容器中。",
+  "scrollProgressPara1Body": "阅读长文、变更日志或长设置页时，读者只需要一眼感知全局阅读位置，而不需要百分比数字、额外卡片底色或冗余边框干扰正文。滚动位置始终由外层滚动容器独立持有。",
   "scrollProgressPara1Title": "1. 四边贴边极细几何",
-  "scrollProgressPara2Body": "Bar 可紧贴裁剪容器的顶、底、右或左内缘，随容器圆角自然裁切。配合 Scroll 容器的 HideScrollbar 开关可隐藏传统右侧滚动条，直接以竖向贴边细线接管极简进度与拖拽定位；停在顶部（0%）或内容未溢出时静默隐形。",
+  "scrollProgressPara2Body": "贴边细线可紧贴裁剪容器的顶、底、右或左内缘，随容器圆角自然裁切。也可隐藏传统右侧滚动条，直接以竖向贴边细线接管极简进度与拖拽定位；停在顶部（0%）或内容未溢出时静默隐形。",
   "scrollProgressPara2Title": "2. 零进度隐形与替换传统滚动条",
-  "scrollProgressPara3Body": "Ring 默认采用克制的 22 DIP 空心细环（可按需调为 18 / 22 / 28 DIP），从 12 点钟方向顺时针划出主墨色细弧。OnClick 为 nil 时不抢焦点也不拦截点击；传入 OnClick 时升级为支持鼠标与键盘的原生圆形按钮。",
+  "scrollProgressPara3Body": "空心圆环默认采用克制的 22 DIP 细环（可按需调为 18 / 22 / 28 DIP），从 12 点钟方向顺时针划出主墨色细弧。静态模式下不抢焦点也不拦截点击；开启回顶操作后，悬停会轻柔浮现向上箭头并支持鼠标与键盘触发。",
   "scrollProgressPara3Title": "3. 紧凑空心圆环与可选回顶按钮",
   "scrollProgressPara4Body": "默认开启临界阻尼弹簧跟随，消除离散滚轮步进的生硬跳变且无过冲抖动；拖拽 Scrub 时即时 1:1 跟手。所有平滑动效仅调度重绘帧而不重建文档树，收敛落位后零空转帧、零 CPU 消耗。",
   "scrollProgressPara4Title": "4. 临界阻尼平滑与零空转纪律",
-  "scrollProgressPara5Body": "两种形态均直接消费单色语义 Token（tok.Text.Primary 与 tok.Border.Subtle / tok.Border.Base），在浅色、暗色、OLED 纯黑与高对比模式下均保持利落锐利的视觉层次。",
+  "scrollProgressPara5Body": "两种形态均自动适配当前主题的单色墨迹与细线层次，在浅色、暗色、OLED 纯黑与高对比模式下均保持利落锐利的视觉表现。",
   "scrollProgressPara5Title": "5. 单色语义适配三套外观",
   "scrollProgressPosBottom": "底边",
   "scrollProgressPosLeft": "左侧",
@@ -10079,7 +10075,7 @@
   "textDiffSample5After": "",
   "textDiffSample5Before": "",
   "textDiffUsage": "用法与演示",
-  "textMotionBlurHint": "560ms cubic-bezier(0.22, 1, 0.36, 1)，增强版按原生分词与汉字字素交错，官方版平滑退化为整体柔焦。",
+  "textMotionBlurHint": "560ms 柔焦上浮入场，支持按分词或字素交错呈现，也可切换为整体柔焦。",
   "textMotionCadenceLabel": "节奏",
   "textMotionDirDown": "下移",
   "textMotionDirLabel": "方向",
@@ -10417,6 +10413,7 @@
   "treeTableBasicName": "层级资源表格",
   "treeTableBasicPurpose": "展开分组查看资源，按名称、负责人或费用对比同级。",
   "treeTableCaption": "资源目录",
+  "treeTableChevronOnly": "仅箭头或双击展开",
   "treeTableCollapseAll": "全部收起",
   "treeTableEmpty": "演示空数据",
   "treeTableExpandLoaded": "展开已载入",

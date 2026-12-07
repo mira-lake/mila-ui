@@ -46,6 +46,7 @@ type State struct {
 	mounted        bool
 	lastQuery      string
 	preview        bool
+	pointerFocus   bool
 	dismissedHover string
 	hoveredID      string
 	hoverSince     time.Time

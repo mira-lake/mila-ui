@@ -174,13 +174,20 @@ func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 	}
 
 	name := reorderListCopy("en", "Model1Title")
-	mustClick(t, tt, reorderListCopy("en", "VisibilityHideAction", map[string]any{"name": name}))
+	showModel1 := reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": name})
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, showModel1); !ok || !sw.Checked {
+		t.Fatalf("visible switch should announce show action as checked: %+v", sw)
+	}
+	mustClick(t, tt, showModel1)
 	tt.Frame()
 	if group := d.visibilityGroupOf("model-gpt"); group != "hidden" || d.Visible[1] {
 		t.Fatalf("switch did not hide model-gpt: group=%q visible=%t", group, d.Visible[1])
 	}
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, showModel1); !ok || sw.Checked {
+		t.Fatalf("hidden switch should announce show action as unchecked: %+v", sw)
+	}
 
-	mustClick(t, tt, reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": name}))
+	mustClick(t, tt, showModel1)
 	tt.Frame()
 	if group := d.visibilityGroupOf("model-gpt"); group != "visible" || !d.Visible[1] {
 		t.Fatalf("switch did not show model-gpt: group=%q visible=%t", group, d.Visible[1])
@@ -222,7 +229,7 @@ func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	zhName := reorderListCopy("zh-Hans", "Model0Title")
-	mustClick(t, tt, reorderListCopy("zh-Hans", "VisibilityHideAction", map[string]any{"name": zhName}))
+	mustClick(t, tt, reorderListCopy("zh-Hans", "VisibilityShowAction", map[string]any{"name": zhName}))
 	tt.Frame()
 	if group := d.visibilityGroupOf("model-opus"); group != "hidden" {
 		t.Fatalf("localized switch did not hide model-opus: group=%q", group)
@@ -250,7 +257,6 @@ func TestVisibilityGroupedPointerDropAndSwitchShareMembership(t *testing.T) {
 	d := &s.ReorderLists.Forms[4]
 	name := reorderListCopy("en", "Model0Title")
 	show := reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": name})
-	hide := reorderListCopy("en", "VisibilityHideAction", map[string]any{"name": name})
 	grip, ok := tt.AccessByRole(ui.RoleButton, name+", item 1 of 5")
 	if !ok {
 		t.Fatal("original grip missing")
@@ -282,7 +288,7 @@ func TestVisibilityGroupedPointerDropAndSwitchShareMembership(t *testing.T) {
 	if last := d.Groups[0].Items[len(d.Groups[0].Items)-1].ID; last != "model-opus" || !d.Visible[0] {
 		t.Fatalf("switch did not append Opus to the visible group: last=%q, visible=%t", last, d.Visible[0])
 	}
-	if sw, ok := tt.AccessByRole(ui.RoleSwitch, hide); !ok || !sw.Checked || !sw.Focused {
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, show); !ok || !sw.Checked || !sw.Focused {
 		t.Fatalf("moved switch lost its checked state or focus: %+v", sw)
 	}
 	if tt.FramePending() {
@@ -335,9 +341,8 @@ func TestVisibilityGroupedSwitchRevealsMovedRowInNarrowViewport(t *testing.T) {
 	tt.Frame()
 
 	name := map[string]any{"name": reorderListCopy("en", "Model0Title")}
-	hide := reorderListCopy("en", "VisibilityHideAction", name)
 	show := reorderListCopy("en", "VisibilityShowAction", name)
-	mustClick(t, tt, hide)
+	mustClick(t, tt, show)
 	tt.Advance(time.Second)
 	if sw, ok := tt.AccessByRole(ui.RoleSwitch, show); !ok || sw.Offscreen || sw.Checked || !sw.Focused {
 		t.Fatalf("moved switch is not visible, focused and unchecked: %+v", sw)
@@ -345,7 +350,7 @@ func TestVisibilityGroupedSwitchRevealsMovedRowInNarrowViewport(t *testing.T) {
 	// The relocated switch remains the keyboard target in its new group.
 	tt.Key(0, ui.KeySpace)
 	tt.Advance(time.Second)
-	if sw, ok := tt.AccessByRole(ui.RoleSwitch, hide); !ok || sw.Offscreen || !sw.Checked || !sw.Focused {
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, show); !ok || sw.Offscreen || !sw.Checked || !sw.Focused {
 		t.Fatalf("keyboard switch return did not restore a visible checked control: %+v", sw)
 	}
 	if tt.FramePending() {

@@ -16,6 +16,20 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// RowExpandMode selects how pointer clicks on a branch row toggle expansion.
+// Zero value is ExpandOnRowClick for compatibility.
+type RowExpandMode uint8
+
+const (
+	// ExpandOnRowClick toggles branch expansion when single-clicking anywhere on
+	// a branch row (in addition to the disclosure arrow, double-click, and keyboard).
+	ExpandOnRowClick RowExpandMode = iota
+	// ExpandOnChevronOrDoubleClick restricts branch expansion to the disclosure
+	// arrow, double-click, and keyboard (Enter / Left / Right); single-clicking a
+	// row selects it without toggling expansion.
+	ExpandOnChevronOrDoubleClick
+)
+
 // Options supplies native presentation and host-owned operations.
 // Compare sorts siblings only and is reevaluated on Sort/ReplaceRows/replies.
 // OnLoad must dispatch this original request outside the UI thread; publish
@@ -30,10 +44,20 @@ type Options struct {
 	// HideSortColumnSurface omits the sorted column's vertical background tint
 	// while keeping the native sort indicator on the header.
 	HideSortColumnSurface bool
-	Compare               func(column, a, b string) int
-	OnLoad                func(TreeTableRequest)
-	OnSelectionChange     func()
-	OnActivate            func(id string)
+	// ExpandMode controls whether single-clicking a branch row toggles expansion
+	// (ExpandOnRowClick, default) or only moves selection while chevron clicks,
+	// double-click, and keyboard toggle expansion (ExpandOnChevronOrDoubleClick).
+	ExpandMode        RowExpandMode
+	Compare           func(column, a, b string) int
+	OnLoad            func(TreeTableRequest)
+	OnSelectionChange func()
+	OnActivate        func(id string)
+}
+
+type subtleTreeScope struct {
+	subtleTheme ui.Theme
+	subtleApp   theme.Appearance
+	fallbackApp theme.Appearance
 }
 
 func treeTableSubmit(s *State, key treeTableKey, o Options) {
@@ -178,12 +202,51 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	outline.List.KeepOffset = true
 	outline.Indent = 20
 	tok := theme.TokensOf(c)
+	origTheme := c.Theme()
+	origApp := theme.AppearanceOf(c)
 	cleanColumns := tablecolumns.Sanitize(&outline.List, columns)
 	lastCol := tablecolumns.LastDisplayedColumn(&outline.List, cleanColumns)
-	grip := c.Theme().Space(2)
+	grip := float32(8)
+	gripAccent := tok.Action.Primary
+	if origTheme != nil {
+		grip = origTheme.Space(2)
+		gripAccent = origTheme.Accent
+	}
 	headerStart := c.Theme().Space(2.5) + c.Theme().Space(4) + theme.SpaceInline
 	if o.Selectable {
 		headerStart += 28 + 8
+	}
+	reduced := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.closed
+	motion.SetRowMotion(&outline.List, reduced)
+	sortedSurface := tok.Surface.Base
+	if o.HideSortColumnSurface {
+		sortedSurface = ui.Transparent
+	}
+	motion.SetTableSurfaces(&outline.List, tok.Surface.Canvas, sortedSurface)
+	subtleEnhanced := tablepkg.ApplySelectionStyle(&outline.List, tok, true)
+	subtleOfficial := !subtleEnhanced && origTheme != nil
+	subtleCurrent := subtleEnhanced || subtleOfficial
+	if subtleOfficial {
+		scope := &s.subtleScope
+		if origApp == nil {
+			scope.fallbackApp = theme.Appearance{
+				Options: theme.AppearanceOptions{
+					Mode:         tok.Mode,
+					LightPreset:  tok.Preset,
+					DarkPreset:   tok.Preset,
+					HighContrast: tok.HighContrast,
+				},
+				Theme: origTheme,
+			}
+			origApp = &scope.fallbackApp
+		}
+		scope.subtleTheme = *origTheme
+		selFill := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+		scope.subtleTheme.Accent = selFill
+		scope.subtleTheme.InactiveAccent = selFill
+		scope.subtleTheme.AccentText = tok.Selection.Text
+		scope.subtleApp = *origApp
+		scope.subtleApp.Theme = &scope.subtleTheme
 	}
 	headerRestFill := tok.Surface.Canvas
 	headerHoverFill := theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
@@ -193,11 +256,13 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		}
 		if col == lastCol && tablecolumns.HasResizeGrip(&outline.List, cleanColumns, col, lastCol) {
 			tablecolumns.StyleHeaderResizeGrip(c, cell, tablecolumns.HeaderResizeGripStyle{
-				GripWidth:    grip,
-				RestFill:     headerRestFill,
-				HoverFill:    headerHoverFill,
-				MaskTrailing: true,
-				Hoverable:    cleanColumns[col].Sortable,
+				GripWidth:      grip,
+				Accent:         gripAccent,
+				RestFill:       headerRestFill,
+				HoverFill:      headerHoverFill,
+				MaskTrailing:   true,
+				PreserveAccent: subtleOfficial,
+				Hoverable:      cleanColumns[col].Sortable,
 			})
 		}
 	}
@@ -217,14 +282,6 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		}
 		return key.row.displayLabel()
 	}
-	reduced := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.closed
-	motion.SetRowMotion(&outline.List, reduced)
-	sortedSurface := tok.Surface.Base
-	if o.HideSortColumnSurface {
-		sortedSurface = ui.Transparent
-	}
-	motion.SetTableSurfaces(&outline.List, tok.Surface.Canvas, sortedSurface)
-	subtleCurrent := tablepkg.ApplySelectionStyle(&outline.List, tok, true)
 	nativeClick := configureTreeClick(s, o)
 	s.lockDisclosures(outline, o.Disabled || s.closed)
 	onExpansion := func(key treeTableKey, open bool) {
@@ -273,7 +330,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	onAccent := tok.Text.OnAccent
 	dangerText := tok.Status.Danger.Text
 	captionSize := tok.Typography.Caption
-	table := ui.OutlineTable(c, outline, cleanColumns, s.rootOrder, s.order.children, func(key treeTableKey, col int) {
+	renderCell := func(key treeTableKey, col int) {
 		n := key.row
 		if n == nil || n.id == "" {
 			return
@@ -318,7 +375,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			body.MarginStart(theme.SpaceInline)
 			treeTableGuides(c, body, n.depth, guideColor)
 		}
-		if !nativeClick {
+		if !nativeClick && o.ExpandMode == ExpandOnRowClick {
 			body.OnClick(func() { treeTableClick(c, outline, s, key, o) })
 		}
 		body.Children(func() {
@@ -332,7 +389,23 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 				ui.Text(c, n.displayLabel()).SingleLine().Ellipsis("…")
 			}
 		})
-	}).Disabled(o.Disabled || s.closed)
+	}
+	outlineCell := renderCell
+	if subtleOfficial && origApp != nil {
+		outlineCell = func(key treeTableKey, col int) {
+			theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
+				renderCell(key, col)
+			})
+		}
+	}
+	var table ui.Element
+	if subtleOfficial {
+		theme.WithAppearance(c, &s.subtleScope.subtleApp, nil).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
+			table = ui.OutlineTable(c, outline, cleanColumns, s.rootOrder, s.order.children, outlineCell).Disabled(o.Disabled || s.closed)
+		})
+	} else {
+		table = ui.OutlineTable(c, outline, cleanColumns, s.rootOrder, s.order.children, outlineCell).Disabled(o.Disabled || s.closed)
+	}
 	if (s.hasDisabled || s.lockAll) && (!reportsTreeExpansion || s.closed) {
 		reverted := false
 		for key := range outline.Open.All() {
