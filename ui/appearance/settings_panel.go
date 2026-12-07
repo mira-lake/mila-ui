@@ -38,8 +38,11 @@ func SettingsPanel(c *ui.Context, state *SettingsState, value SettingsValue, o S
 	}
 
 	var st *SettingsState
-	return settings.Page(c, settings.PageOptions{MaxWidth: maxWidth, Gap: 24}, func() {
+	page := settings.Page(c, settings.PageOptions{MaxWidth: maxWidth, Gap: 24}, func() {
 		anchor := ui.Column(c.Key("panel-root")).FillWidth().MinWidth(0).Gap(24)
+		if o.FillHeight {
+			anchor.FillHeight().MinHeight(0)
+		}
 		st = state
 		if st == nil {
 			st = ui.Local(anchor, "mila-appearance-settings-state", NewSettingsState)
@@ -83,7 +86,7 @@ func SettingsPanel(c *ui.Context, state *SettingsState, value SettingsValue, o S
 							resetAllDefaults(o)
 						})
 					},
-				})
+				}).Shrink(0)
 			}
 
 			renderBody := func() {
@@ -92,7 +95,22 @@ func SettingsPanel(c *ui.Context, state *SettingsState, value SettingsValue, o S
 				renderMotionSection(c, st, value, o)
 			}
 
+			bounded := o.ViewportHeight > 0 || o.FillHeight
+			boundContainer := func(el ui.Element) ui.Element {
+				if o.FillHeight {
+					el.Basis(0).Grow(1).MinHeight(0)
+				} else if o.ViewportHeight > 0 {
+					el.Height(o.ViewportHeight).MinHeight(0)
+				}
+				return el
+			}
+
 			if o.HidePreview {
+				if bounded {
+					boundContainer(ui.Scroll(c.Key("appearance-sections-scroll")).TrackScroll(&st.PreviewScroll).
+						FillWidth().MinWidth(0).Padding(0, 2, 16).Gap(22)).Children(renderBody)
+					return
+				}
 				ui.Column(c.Key("appearance-sections")).FillWidth().MinWidth(0).Gap(22).Children(renderBody)
 				return
 			}
@@ -104,12 +122,10 @@ func SettingsPanel(c *ui.Context, state *SettingsState, value SettingsValue, o S
 				toggleIcon = icons.ChevronUp()
 			}
 			stageOpts := settings.PinnedStageOptions{
-				Title:          text("appearanceStageTitle"),
-				Status:         stageStatus,
-				Scroll:         &st.PreviewScroll,
-				ViewportHeight: o.ViewportHeight,
-				FillHeight:     o.FillHeight,
-				Gap:            22,
+				Title:  text("appearanceStageTitle"),
+				Status: stageStatus,
+				Scroll: &st.PreviewScroll,
+				Gap:    22,
 				HeaderExtra: func() {
 					button.Button(c.Key("stage-collapse"), toggleLabel, button.Options{
 						Icon: toggleIcon,
@@ -124,18 +140,35 @@ func SettingsPanel(c *ui.Context, state *SettingsState, value SettingsValue, o S
 				},
 			}
 
-			var previewFn func()
-			var pinPtr *bool
 			if st.PreviewExpanded {
-				pinPtr = &st.PreviewPinned
-				previewFn = func() {
+				stageOpts.ViewportHeight = o.ViewportHeight
+				stageOpts.FillHeight = o.FillHeight
+				stage := settings.PinnedStage(c.Key("appearance-stage"), &st.PreviewPinned, stageOpts, func() {
 					renderLiveWorkbenchPreview(c, &st.Theme, value, o.AvailableWidth, o.ReduceMotion)
+				}, renderBody)
+				if o.FillHeight {
+					stage.Basis(0).Grow(1).MinHeight(0)
 				}
+				return
 			}
 
-			settings.PinnedStage(c.Key("appearance-stage"), pinPtr, stageOpts, previewFn, renderBody)
+			if bounded {
+				// Keep a single bounded scroll region when the preview is collapsed
+				// while PinnedStage itself remains in natural flow with Pin hidden.
+				boundContainer(ui.Scroll(c.Key("appearance-collapsed-scroll")).TrackScroll(&st.PreviewScroll).
+					FillWidth().MinWidth(0).Padding(0, 2, 16)).Children(func() {
+					settings.PinnedStage(c.Key("appearance-stage"), nil, stageOpts, nil, renderBody)
+				})
+				return
+			}
+
+			settings.PinnedStage(c.Key("appearance-stage"), nil, stageOpts, nil, renderBody)
 		})
 	})
+	if o.FillHeight {
+		page.FillHeight().MinHeight(0)
+	}
+	return page
 }
 
 func resetAllDefaults(o SettingsOptions) {

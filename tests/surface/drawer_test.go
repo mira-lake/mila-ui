@@ -413,18 +413,35 @@ func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 func TestDrawerScrimModesAndOutsideDismiss(t *testing.T) {
 	bg := ui.RGB(200, 160, 120)
 	sample := func(scrim surface.DrawerScrim) (color.RGBA, bool, int) {
-		open := true
+		open := false
 		clicks := 0
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			ui.Column(c).Fill().Background(bg).Children(func() {
-				ui.Button(c, "Behind").OnClick(func() { clicks++ })
+				ui.Button(c, "Behind").Absolute().Left(140).Top(270).Size(120, 60).OnClick(func() { clicks++ })
 				c.Key("drawer")
 				surface.Drawer(c, &open, surface.DrawerOptions{Title: "Appearance", Scrim: scrim}, nil, nil, nil)
 			})
 		}, 1000, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		px := tt.Image().RGBAAt(200, 300)
-		tt.ClickAt(200, 300)
-		return px, open, clicks
+		behind, ok := tt.AccessByRole(ui.RoleButton, "Behind")
+		if !ok {
+			t.Fatal("missing Behind button")
+		}
+		clickX, clickY := behind.Bounds.X+behind.Bounds.W/2, behind.Bounds.Y+behind.Bounds.H/2
+		// Confirm the exact target coordinate triggers Behind while the drawer is closed.
+		tt.ClickAt(clickX, clickY)
+		if clicks != 1 {
+			t.Fatalf("closed-drawer click at (%.1f,%.1f) did not trigger Behind: clicks=%d", clickX, clickY, clicks)
+		}
+		open = true
+		tt.Frame()
+		panel, ok := tt.AccessByRole(ui.RoleDialog, "Appearance")
+		if !ok || clickX >= panel.Bounds.X {
+			t.Fatalf("Behind button (%+v) is not inside the exposed scrim left of drawer (%+v)", behind.Bounds, panel.Bounds)
+		}
+		px := tt.Image().RGBAAt(60, 300)
+		// Clicking the exact Behind coordinate while open must dismiss the drawer without clicking through.
+		tt.ClickAt(clickX, clickY)
+		return px, open, clicks - 1
 	}
 
 	pxDefault, openDefault, clicksDefault := sample(surface.DrawerScrimDefault)

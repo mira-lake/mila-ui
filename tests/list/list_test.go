@@ -677,3 +677,101 @@ func TestTimelineTitleClickSelectsAndEmphasizesActiveNode(t *testing.T) {
 		t.Fatalf("dark-mode timeline rail blended into canvas: %v", railPx)
 	}
 }
+
+func hasVisibleTooltip(tt *ui.Tester) bool {
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleTooltip {
+			return true
+		}
+	}
+	return false
+}
+
+func TestTooltipOnEmbeddedNewlinesAndDynamicResize(t *testing.T) {
+	// 1. Embedded hard newlines (\n / \r) must be treated as truncated even when
+	//    each line fits comfortably, both with and without OnActivate/Actions.
+	for _, tc := range []struct {
+		name       string
+		onActivate bool
+		withAction bool
+	}{
+		{"plain-no-actions", false, false},
+		{"activatable-with-actions", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state list.State
+			item := list.Item{
+				ID:      "nl",
+				Title:   "A\nB",
+				Context: "c1\rc2",
+				Time:    "1m\n2m",
+			}
+			if tc.withAction {
+				item.Actions = func(c *ui.Context) {
+					button.IconButton(c, "Pin", icons.Pin(), button.Style{Size: button.Small})
+				}
+			}
+			opts := list.Options{Label: "Records"}
+			if tc.onActivate {
+				opts.OnActivate = func(string) {}
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				list.List(c, &state, []list.Item{item}, opts).Width(420)
+			}, 460, 100)
+
+			for _, label := range []string{"A\nB", "c1\rc2", "1m\n2m"} {
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing %q", label)
+				}
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(800 * time.Millisecond)
+				if !hasVisibleTooltip(tt) {
+					t.Fatalf("embedded-newline field %q did not show tooltip", label)
+				}
+				tt.Move(450, 95)
+				tt.Advance(500 * time.Millisecond)
+			}
+		})
+	}
+
+	// 2. Dynamic shrink -> grow under the same row identity must toggle tooltip visibility.
+	t.Run("dynamic-shrink-grow", func(t *testing.T) {
+		var state list.State
+		rowW := float32(360)
+		items := []list.Item{{ID: "same", Title: "Workspace appearance settings"}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			list.List(c, &state, items, list.Options{Label: "Records", OnActivate: func(string) {}}).Width(rowW)
+		}, 400, 100)
+
+		hoverTitle := func() bool {
+			t.Helper()
+			title, ok := tt.AccessByRole(ui.RoleButton, items[0].Title)
+			if !ok {
+				t.Fatal("missing title button")
+			}
+			tt.Move(title.Bounds.X+title.Bounds.W/2, title.Bounds.Y+title.Bounds.H/2)
+			tt.Advance(800 * time.Millisecond)
+			shown := hasVisibleTooltip(tt)
+			tt.Move(395, 95)
+			tt.Advance(500 * time.Millisecond)
+			return shown
+		}
+
+		if hoverTitle() {
+			t.Fatal("wide row should not show tooltip")
+		}
+		rowW = 110
+		tt.Frame()
+		tt.Frame()
+		if !hoverTitle() {
+			t.Fatal("shrunk row did not start showing tooltip")
+		}
+		rowW = 360
+		tt.Frame()
+		tt.Frame()
+		if hoverTitle() {
+			t.Fatal("regrown row did not stop showing tooltip")
+		}
+	})
+}

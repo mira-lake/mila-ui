@@ -846,3 +846,90 @@ func TestExportedLabelAndAccentHelpers(t *testing.T) {
 		t.Fatalf("zh-Hans ContextSummary = %q", summary)
 	}
 }
+
+func TestSettingsPanelBoundedShortWindowScrollsCollapsedAndExpanded(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		viewportH  float32
+		fillHeight bool
+	}{
+		{"viewport-height", 360, false},
+		{"fill-height", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := appearance.NewSettingsState()
+			val := appearance.SettingsValue{
+				Theme:        theme.AppearanceOptions{Mode: theme.AppearanceDark},
+				Zoom:         1,
+				ReadingWidth: appearance.ReadingWidthRegular,
+			}
+			app := theme.NewAppearance(val.Theme)
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(12).Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
+					appearance.SettingsPanel(c.Key("settings"), &state, val, appearance.SettingsOptions{
+						ViewportHeight: tc.viewportH,
+						FillHeight:     tc.fillHeight,
+						ReduceMotion:   true,
+					})
+				})
+			}, 900, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			// 1. Collapsed by default: Show visible, Unpin hidden, wheel scrolls to the last settings row.
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Show"); !ok {
+				t.Fatal("collapsed bounded SettingsPanel missing Show button")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
+				t.Fatal("collapsed bounded SettingsPanel must hide Pin toggle")
+			}
+			scrollToBottom := func(phase string) {
+				t.Helper()
+				for range 20 {
+					tt.Wheel(450, 340, 0, 260)
+				}
+				tt.Frame()
+				last, ok := tt.Find("Background saving & hover rhythm")
+				if !ok {
+					t.Fatalf("%s: missing bottom disclosure row (texts=%v)", phase, tt.Texts())
+				}
+				if last.Y+last.H > 520 || last.Y < 0 {
+					t.Fatalf("%s: bottom setting unreachable inside 520 DIP window: bounds=%+v scrollY=%.1f",
+						phase, last, state.PreviewScroll.Y)
+				}
+				if state.PreviewScroll.Y <= 0 {
+					t.Fatalf("%s: expected non-zero scroll offset, got %.1f", phase, state.PreviewScroll.Y)
+				}
+			}
+			scrollToBottom("initial-collapsed")
+
+			// Scroll back to top, expand preview -> Pin appears and scrolling still reaches the last row.
+			state.PreviewScroll.Y = 0
+			tt.Frame()
+			clickRole(t, tt, ui.RoleButton, "Show")
+			if !state.PreviewExpanded || !tt.HasText("Inspect tokens") {
+				t.Fatal("Show did not expand live preview in short window")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); !ok {
+				t.Fatal("expanded bounded SettingsPanel missing Unpin preview toggle")
+			}
+			scrollToBottom("expanded")
+
+			// Collapse preview again -> Pin disappears, Show returns, and bottom row remains scrollable.
+			state.PreviewScroll.Y = 0
+			tt.Frame()
+			clickRole(t, tt, ui.RoleButton, "Hide")
+			if state.PreviewExpanded {
+				t.Fatal("Hide did not collapse preview")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
+				t.Fatal("re-collapsed SettingsPanel must hide Pin toggle")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Show"); !ok {
+				t.Fatal("re-collapsed SettingsPanel missing Show button")
+			}
+			scrollToBottom("re-collapsed")
+		})
+	}
+}

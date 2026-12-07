@@ -1,6 +1,7 @@
 package searchmatch_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -15,12 +16,12 @@ type spanSpec struct {
 	matched bool
 }
 
-func assertSpans(t *testing.T, text, query string, want []spanSpec) {
+func assertSpansForQuery(t *testing.T, text string, q searchmatch.Query, label string, want []spanSpec) {
 	t.Helper()
-	got := searchmatch.MatchSpans(text, query)
+	got := q.Spans(text)
 	if text == "" {
 		if len(got) != 0 {
-			t.Fatalf("MatchSpans(%q, %q) = %+v, want nil/empty", text, query, got)
+			t.Fatalf("%s(%q) = %+v, want nil/empty", label, text, got)
 		}
 		return
 	}
@@ -28,31 +29,36 @@ func assertSpans(t *testing.T, text, query string, want []spanSpec) {
 	pos := 0
 	for i, sp := range got {
 		if sp.Start != pos || sp.End <= sp.Start || sp.End > len(text) {
-			t.Fatalf("MatchSpans(%q, %q) span[%d] invalid bounds %+v (expected start=%d)", text, query, i, sp, pos)
+			t.Fatalf("%s(%q) span[%d] invalid bounds %+v (expected start=%d)", label, text, i, sp, pos)
 		}
 		piece := text[sp.Start:sp.End]
 		if !utf8.ValidString(piece) {
-			t.Fatalf("MatchSpans(%q, %q) span[%d] split UTF-8 rune: %q", text, query, i, piece)
+			t.Fatalf("%s(%q) span[%d] split UTF-8 rune: %q", label, text, i, piece)
 		}
 		if i > 0 && got[i-1].Matched == sp.Matched {
-			t.Fatalf("MatchSpans(%q, %q) adjacent spans not coalesced: %+v", text, query, got)
+			t.Fatalf("%s(%q) adjacent spans not coalesced: %+v", label, text, got)
 		}
 		rebuilt.WriteString(piece)
 		pos = sp.End
 	}
 	if pos != len(text) || rebuilt.String() != text {
-		t.Fatalf("MatchSpans(%q, %q) did not cover full text: rebuilt=%q", text, query, rebuilt.String())
+		t.Fatalf("%s(%q) did not cover full text: rebuilt=%q", label, text, rebuilt.String())
 	}
 	if len(got) != len(want) {
-		t.Fatalf("MatchSpans(%q, %q) len=%d (%+v), want %d (%+v)", text, query, len(got), got, len(want), want)
+		t.Fatalf("%s(%q) len=%d (%+v), want %d (%+v)", label, text, len(got), got, len(want), want)
 	}
 	for i := range want {
 		piece := text[got[i].Start:got[i].End]
 		if piece != want[i].text || got[i].Matched != want[i].matched {
-			t.Fatalf("MatchSpans(%q, %q) span[%d] = (%q, %t), want (%q, %t)",
-				text, query, i, piece, got[i].Matched, want[i].text, want[i].matched)
+			t.Fatalf("%s(%q) span[%d] = (%q, %t), want (%q, %t)",
+				label, text, i, piece, got[i].Matched, want[i].text, want[i].matched)
 		}
 	}
+}
+
+func assertSpans(t *testing.T, text, query string, want []spanSpec) {
+	t.Helper()
+	assertSpansForQuery(t, text, searchmatch.Compile(query, searchmatch.ModeTokens), fmt.Sprintf("MatchSpans(%q)", query), want)
 }
 
 func TestMatchSpansEmptyAndWhitespaceQueries(t *testing.T) {
@@ -65,6 +71,9 @@ func TestMatchSpansEmptyAndWhitespaceQueries(t *testing.T) {
 	}
 	if !searchmatch.MatchAllTokens("Appearance", "") || !searchmatch.MatchAllTokens("", "   ") {
 		t.Fatal("blank query must satisfy MatchAllTokens")
+	}
+	if !searchmatch.ContainsSubstring("Appearance", "   ") {
+		t.Fatal("blank query must satisfy ContainsSubstring")
 	}
 }
 
@@ -104,7 +113,46 @@ func TestMatchSpansCaseInsensitiveAndMultiToken(t *testing.T) {
 	}
 }
 
-func TestMatchSpansUnicodeCJKAndCaseFoldLengths(t *testing.T) {
+func TestModeSubstringVsModeTokensSemantics(t *testing.T) {
+	qSub := searchmatch.Compile("  foo bar  ", searchmatch.ModeSubstring)
+	qTok := searchmatch.Compile("  foo bar  ", searchmatch.ModeTokens)
+
+	if qSub.Mode() != searchmatch.ModeSubstring || qTok.Mode() != searchmatch.ModeTokens {
+		t.Fatalf("unexpected modes: sub=%v tok=%v", qSub.Mode(), qTok.Mode())
+	}
+	if qSub.Empty() || qTok.Empty() {
+		t.Fatal("non-blank queries must not report Empty")
+	}
+
+	// Out-of-order path matches ModeTokens (CommandPalette) but NOT ModeSubstring (FileTree/Picker).
+	if qSub.MatchAll("bar/foo") || qSub.MatchAny("bar/foo") {
+		t.Fatal("ModeSubstring must not match out-of-order tokens in bar/foo")
+	}
+	if !qTok.MatchAll("bar/foo") {
+		t.Fatal("ModeTokens should match out-of-order tokens in bar/foo")
+	}
+	assertSpansForQuery(t, "bar/foo", qSub, "ModeSubstring", []spanSpec{{"bar/foo", false}})
+	assertSpansForQuery(t, "bar/foo", qTok, "ModeTokens", []spanSpec{
+		{"bar", true},
+		{"/", false},
+		{"foo", true},
+	})
+
+	// Contiguous substring matches identically in both filter and span generation.
+	if !qSub.MatchAll("src/FOO BAR/index.go") || !searchmatch.ContainsSubstring("src/FOO BAR/index.go", "foo bar") {
+		t.Fatal("ModeSubstring failed to match contiguous substring")
+	}
+	assertSpansForQuery(t, "src/FOO BAR/index.go", qSub, "ModeSubstring", []spanSpec{
+		{"src/", false},
+		{"FOO BAR", true},
+		{"/index.go", false},
+	})
+	if got := searchmatch.MatchSubstringSpans("a foo bar b", "foo bar"); len(got) != 3 || !got[1].Matched {
+		t.Fatalf("MatchSubstringSpans unexpected result: %+v", got)
+	}
+}
+
+func TestMatchSpansUnicodeSimpleFoldAndVariableUTF8(t *testing.T) {
 	// Chinese / CJK substring and mixed Latin+CJK queries.
 	assertSpans(t, "外观与显示 · Moon dark", "显示 moon", []spanSpec{
 		{"外观与", false},
@@ -118,6 +166,28 @@ func TestMatchSpansUnicodeCJKAndCaseFoldLengths(t *testing.T) {
 		{"暗面", true},
 		{" · 暖炭", false},
 	})
+	// Greek final sigma (ς U+03C2) <-> medial sigma (σ U+03C3) <-> capital sigma (Σ U+03A3).
+	assertSpans(t, "λόγος κόσμος", "ΟΣ", []spanSpec{
+		{"λόγ", false},
+		{"ος", true},
+		{" κόσμ", false},
+		{"ος", true},
+	})
+	assertSpans(t, "ΛΌΓΟΣ", "ος", []spanSpec{
+		{"ΛΌΓ", false},
+		{"ΟΣ", true},
+	})
+	if !searchmatch.ContainsSubstring("λόγος", "ΟΣ") || !searchmatch.HasMatch("ΛΌΓΟΣ", "ος") {
+		t.Fatal("Greek final sigma equivalence failed in predicate helpers")
+	}
+	// Long s (ſ U+017F) <-> ASCII s/S.
+	assertSpans(t, "Congreſs", "ss", []spanSpec{
+		{"Congre", false},
+		{"ſs", true},
+	})
+	if !searchmatch.ContainsSubstring("Congreſs", "SS") || !searchmatch.ContainsSubstring("Congress", "ſ") {
+		t.Fatal("long s simple-fold equivalence failed")
+	}
 	// Accented Latin & Cyrillic case-folding.
 	assertSpans(t, "Café Résumé", "café", []spanSpec{
 		{"Café", true},
@@ -127,9 +197,7 @@ func TestMatchSpansUnicodeCJKAndCaseFoldLengths(t *testing.T) {
 		{"Привет", true},
 		{" мир", false},
 	})
-	// Unicode characters whose UTF-8 byte length differs under strings.ToLower
-	// (Turkish dotted capital I U+0130, Kelvin sign U+212A) must never corrupt
-	// UTF-8 boundaries or panic.
+	// Variable-length UTF-8 characters (Turkish dotted capital I U+0130, Kelvin sign U+212A).
 	assertSpans(t, "İstanbul Kelvin", "istanbul kelvin", []spanSpec{
 		{"İstanbul", true},
 		{" ", false},
@@ -141,6 +209,19 @@ func TestMatchSpansUnicodeCJKAndCaseFoldLengths(t *testing.T) {
 		{"Launch", true},
 		{" Palette", false},
 	})
+}
+
+func TestLinearOverlappingMatchScale(t *testing.T) {
+	haystack := strings.Repeat("a", 8000)
+	needle := strings.Repeat("a", 4000)
+	q := searchmatch.Compile(needle, searchmatch.ModeSubstring)
+	if !q.MatchAll(haystack) {
+		t.Fatal("expected match on repeated characters")
+	}
+	spans := q.Spans(haystack)
+	if len(spans) != 1 || spans[0].Start != 0 || spans[0].End != len(haystack) || !spans[0].Matched {
+		t.Fatalf("expected single coalesced match span, got %+v", spans)
+	}
 }
 
 func TestTextRenderingAcrossModes(t *testing.T) {
@@ -195,27 +276,96 @@ func TestTextRenderingAcrossModes(t *testing.T) {
 	}
 }
 
-func TestBuildSpansRespectsStyleAndDefaults(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	var defaultSpans, weightOnlySpans []ui.Span
-	ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		defaultSpans = searchmatch.BuildSpans(c, "Filter files", "file", searchmatch.Options{})
-		weightOnlySpans = searchmatch.BuildSpans(c, "Filter files", "file", searchmatch.Options{
-			Style: searchmatch.HighlightWeightOnly,
-		})
-	}, 200, 60)
+func TestWrapAndMaxLinesPrecedencePlainAndRich(t *testing.T) {
+	longText := "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau"
+	measureHeight := func(query string, wrap bool, maxLines int) float32 {
+		t.Helper()
+		var h ui.Handle
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			ui.Column(c).Width(140).Children(func() {
+				searchmatch.Text(c, longText, query, searchmatch.Options{
+					Wrap:     wrap,
+					MaxLines: maxLines,
+				}).Bind(&h)
+			})
+		}, 160, 400)
+		tt.Frame()
+		r, ok := tt.Find(longText)
+		if !ok || r.H <= 0 {
+			t.Fatalf("missing rendered text (query=%q wrap=%v maxLines=%d): %+v", query, wrap, maxLines, r)
+		}
+		return r.H
+	}
 
-	if len(defaultSpans) != 3 || defaultSpans[1].Text != "file" {
-		t.Fatalf("unexpected default spans: %+v", defaultSpans)
+	for _, query := range []string{"", "alpha delta"} {
+		kind := "plain"
+		if query != "" {
+			kind = "rich"
+		}
+		t.Run(kind, func(t *testing.T) {
+			hNoWrap0 := measureHeight(query, false, 0)
+			hNoWrap2 := measureHeight(query, false, 2)
+			hWrap1 := measureHeight(query, true, 1)
+			hWrap2 := measureHeight(query, true, 2)
+			hWrapAll := measureHeight(query, true, 0)
+
+			// Wrap=false must ALWAYS remain single-line even when MaxLines > 1.
+			if hNoWrap2 != hNoWrap0 {
+				t.Fatalf("Wrap=false MaxLines=2 height %.1f != single-line height %.1f", hNoWrap2, hNoWrap0)
+			}
+			// Wrap=true MaxLines=1 must clamp to one line.
+			if hWrap1 > hNoWrap0+1 {
+				t.Fatalf("Wrap=true MaxLines=1 height %.1f exceeded single-line height %.1f", hWrap1, hNoWrap0)
+			}
+			// Wrap=true MaxLines=2 must be taller than 1 line and shorter than unbounded wrap.
+			if hWrap2 <= hWrap1+2 {
+				t.Fatalf("Wrap=true MaxLines=2 height %.1f did not wrap to 2 lines (1-line=%.1f)", hWrap2, hWrap1)
+			}
+			if hWrapAll <= hWrap2+2 {
+				t.Fatalf("Wrap=true MaxLines=0 height %.1f did not exceed 2-line height %.1f", hWrapAll, hWrap2)
+			}
+		})
 	}
-	if defaultSpans[1].Weight <= defaultSpans[0].Weight {
-		t.Fatalf("matched span weight (%d) should exceed base weight (%d)", defaultSpans[1].Weight, defaultSpans[0].Weight)
-	}
-	if defaultSpans[1].Background.A == 0 {
-		t.Fatal("HighlightDefault should apply a subtle selection surface background")
-	}
-	if len(weightOnlySpans) != 3 || weightOnlySpans[1].Background.A != 0 {
-		t.Fatalf("HighlightWeightOnly should omit background fill: %+v", weightOnlySpans)
+}
+
+func TestBuildSpansRespectsStyleAndThemeMicroRadius(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		radius theme.RadiusStyle
+	}{
+		{"sharp", theme.RadiusSharp},
+		{"compact", theme.RadiusCompact},
+		{"soft", theme.RadiusSoft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, Radius: tc.radius})
+			wantRadius := app.Tokens().Radius.Micro
+			var defaultSpans, weightOnlySpans []ui.Span
+			ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				defaultSpans = searchmatch.BuildSpans(c, "Filter files", "file", searchmatch.Options{})
+				weightOnlySpans = searchmatch.BuildSpans(c, "Filter files", "file", searchmatch.Options{
+					Style: searchmatch.HighlightWeightOnly,
+				})
+			}, 200, 60)
+
+			if len(defaultSpans) != 3 || defaultSpans[1].Text != "file" {
+				t.Fatalf("unexpected default spans: %+v", defaultSpans)
+			}
+			if defaultSpans[1].Weight <= defaultSpans[0].Weight {
+				t.Fatalf("matched span weight (%d) should exceed base weight (%d)", defaultSpans[1].Weight, defaultSpans[0].Weight)
+			}
+			if defaultSpans[1].Background.A == 0 {
+				t.Fatal("HighlightDefault should apply a subtle selection surface background")
+			}
+			if defaultSpans[1].Radius != wantRadius {
+				t.Fatalf("matched span radius = %g, want tok.Radius.Micro (%g)", defaultSpans[1].Radius, wantRadius)
+			}
+			if len(weightOnlySpans) != 3 || weightOnlySpans[1].Background.A != 0 {
+				t.Fatalf("HighlightWeightOnly should omit background fill: %+v", weightOnlySpans)
+			}
+		})
 	}
 }

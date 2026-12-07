@@ -1,6 +1,8 @@
 package list
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -62,36 +64,91 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 	return renderRow(c, item, o, false)
 }
 
+type textMeasureKey struct {
+	text     string
+	font     string
+	size     float32
+	weight   int
+	features string
+	lang     string
+	zoom     float32
+}
+
+type rowMeasureCache struct {
+	titleKey   textMeasureKey
+	titleW     float32
+	titleReady bool
+
+	contextKey   textMeasureKey
+	contextW     float32
+	contextReady bool
+
+	timeKey   textMeasureKey
+	timeW     float32
+	timeReady bool
+}
+
+func measureCached(c *ui.Context, key *textMeasureKey, width *float32, ready *bool, next textMeasureKey) float32 {
+	if *ready && *key == next {
+		return *width
+	}
+	w, _ := c.MeasureText(0, ui.Span{
+		Text:     next.text,
+		Font:     next.font,
+		Size:     next.size,
+		Weight:   next.weight,
+		Features: next.features,
+		Lang:     next.lang,
+	})
+	*key = next
+	*width = w
+	*ready = true
+	return w
+}
+
+func hasEmbeddedNewline(s string) bool {
+	return strings.IndexAny(s, "\r\n") >= 0
+}
+
+func textTruncated(text string, intrinsicWidth, layoutWidth float32) bool {
+	if text == "" {
+		return false
+	}
+	if hasEmbeddedNewline(text) {
+		return true
+	}
+	return layoutWidth > 0 && intrinsicWidth > layoutWidth+0.5
+}
+
 func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	detail := item.Context
 	if item.Time != "" && item.Trailing == nil {
 		if detail != "" {
-			detail += " · "
+			detail += " · " + item.Time
+		} else {
+			detail = item.Time
 		}
-		detail += item.Time
-	}
-	tooltip := item.Title
-	if detail != "" {
-		tooltip += "\n" + detail
-	}
-	// Explicit intrinsic widths preserve name priority even when a native
-	// button's child text is measured under a narrow flex constraint.
-	titleWidth, _ := c.MeasureText(0, ui.Span{Text: item.Title, Font: t.Font, Size: tok.Typography.Label, Weight: 500})
-	var contextWidth float32
-	if item.Context != "" {
-		contextWidth, _ = c.MeasureText(0, ui.Span{Text: item.Context, Font: t.Font, Size: tok.Typography.Caption})
-	}
-	var timeWidth float32
-	if item.Trailing == nil && item.Time != "" {
-		timeWidth, _ = c.MeasureText(0, ui.Span{Text: item.Time, Font: t.Font, Size: tok.Typography.Caption, Features: "tnum"})
 	}
 	row := ui.Row(c).FillWidth().MinWidth(0).Height(rowHeight).Padding(0, 6).
 		Gap(6).Radius(tok.Radius.Control).AlignItems(ui.Center).Disabled(o.Disabled)
 	if o.Flush {
 		row.Padding(0)
 	}
+	metrics := ui.Local(row, "list-row-metrics", func() rowMeasureCache { return rowMeasureCache{} })
+	locale := c.Locale()
+	zoom := c.Zoom()
+	// Explicit intrinsic widths preserve name priority even when a native
+	// button's child text is measured under a narrow flex constraint.
+	titleWidth := measureCached(c, &metrics.titleKey, &metrics.titleW, &metrics.titleReady, textMeasureKey{
+		text:   item.Title,
+		font:   t.Font,
+		size:   tok.Typography.Label,
+		weight: 500,
+		lang:   locale,
+		zoom:   zoom,
+	})
 	childDisabled := item.Disabled && !row.IsDisabled()
 	interactive := !row.IsDisabled() && !childDisabled
 	// The native List owns presses on the row; only observe hover here.
@@ -186,11 +243,15 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			c.Key("title")
 			attachTitleTooltip := func(el ui.Element) {
 				w := el.LayoutBounds().W
-				titleTruncated := w > 0 && titleWidth > w+0.5
+				titleTruncated := textTruncated(item.Title, titleWidth, w)
 				contextHidden := item.Context != "" && contentW > 0 && w > 0 && contentW-w-6 <= 12
 				switch {
 				case titleTruncated && contextHidden:
-					el.Tooltip(tooltip)
+					if detail != "" {
+						el.Tooltip(item.Title + "\n" + detail)
+					} else {
+						el.Tooltip(item.Title)
+					}
 				case titleTruncated:
 					el.Tooltip(item.Title)
 				case contextHidden:
@@ -224,8 +285,19 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 					ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 					ctxEl := ui.Text(c, item.Context).FontSize(tok.Typography.Caption).TextColor(contextColor).
 						SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-					if w := ctxEl.LayoutBounds().W; w > 0 && contextWidth > w+0.5 {
+					if hasEmbeddedNewline(item.Context) {
 						ctxEl.Tooltip(item.Context)
+					} else if w := ctxEl.LayoutBounds().W; w > 0 {
+						ctxW := measureCached(c, &metrics.contextKey, &metrics.contextW, &metrics.contextReady, textMeasureKey{
+							text: item.Context,
+							font: t.Font,
+							size: tok.Typography.Caption,
+							lang: locale,
+							zoom: zoom,
+						})
+						if ctxW > w+0.5 {
+							ctxEl.Tooltip(item.Context)
+						}
 					}
 				})
 			}
@@ -242,8 +314,20 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 				} else {
 					timeEl := ui.Text(c, item.Time).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(timeColor).
 						SingleLine().Ellipsis("…").MinWidth(0)
-					if w := timeEl.LayoutBounds().W; w > 0 && timeWidth > w+0.5 {
+					if hasEmbeddedNewline(item.Time) {
 						timeEl.Tooltip(item.Time)
+					} else if w := timeEl.LayoutBounds().W; w > 0 {
+						timeW := measureCached(c, &metrics.timeKey, &metrics.timeW, &metrics.timeReady, textMeasureKey{
+							text:     item.Time,
+							font:     t.Font,
+							size:     tok.Typography.Caption,
+							features: "tnum",
+							lang:     locale,
+							zoom:     zoom,
+						})
+						if timeW > w+0.5 {
+							timeEl.Tooltip(item.Time)
+						}
 					}
 				}
 			})
