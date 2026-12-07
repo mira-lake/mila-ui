@@ -155,9 +155,12 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 	if !ok || !strings.Contains(tip.Name, "Desc 9") {
 		t.Fatalf("expected tooltip on segment 9 after 5->10 growth; ok=%v name=%q", ok, tip.Name)
 	}
+	if tip.Bounds.W < 136 || tip.Bounds.W >= 260 {
+		t.Fatalf("short tooltip did not fit its content: %v", tip.Bounds)
+	}
 	tipCenterX := tip.Bounds.X + tip.Bounds.W/2
 	plotMidX := plot.Bounds.X + plot.Bounds.W/2
-	if tip.Bounds.X < plot.Bounds.X || tip.Bounds.X+tip.Bounds.W > plot.Bounds.X+plot.Bounds.W+.5 || tip.Bounds.Y < plot.Bounds.Y+plot.Bounds.H {
+	if tip.Bounds.X < plot.Bounds.X || tip.Bounds.X+tip.Bounds.W > plot.Bounds.X+plot.Bounds.W+.5 || tip.Bounds.Y < plot.Bounds.Y+plot.Bounds.H+theme.SpaceInline-.5 {
 		t.Fatalf("tooltip outside plot column or above bar: plot=%v tooltip=%v", plot.Bounds, tip.Bounds)
 	}
 	if tipCenterX <= plotMidX {
@@ -845,5 +848,23 @@ func TestBarLegendSpotlightDimmedItemsRemainLegible(t *testing.T) {
 				t.Errorf("%s: unfocused legend text contrast %.2f should remain quieter than active pill %.2f", mode, dimmedPeak, activePeak)
 			}
 		})
+	}
+}
+
+func TestBarTooltipFlipsClearOfPlot(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(0, 20, 8).Justify(ui.End).Children(func() {
+			status.Bar(c, status.BarOptions{Label: "History", Segments: []status.BarSegment{{ID: "latest", Label: "Today", Status: status.BarOperational}}, ReduceMotion: true})
+		})
+	}, 400, 200)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "History")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+	tt.Move(plot.Bounds.X+5, plot.Bounds.Y+plot.Bounds.H/2)
+	tt.Frame()
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || tip.Bounds.Y+tip.Bounds.H > plot.Bounds.Y-theme.SpaceInline+.5 {
+		t.Fatalf("tooltip did not clear upper plot edge: plot=%v tooltip=%v", plot.Bounds, tip.Bounds)
 	}
 }

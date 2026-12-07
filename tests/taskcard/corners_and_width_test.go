@@ -2,6 +2,7 @@ package taskcard_test
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -141,17 +143,43 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 }
 
 func TestSentToolCallColumnAlignment(t *testing.T) {
-	for _, observation := range []taskcard.Observation{{Phase: taskcard.Returned}, {Phase: taskcard.Returned, Unread: true}, {Phase: taskcard.Returned, Unread: true, Attention: true}} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			t.Run(fmt.Sprintf("%s/%v", mode, dir), func(t *testing.T) { checkSentColumns(t, mode, dir) })
+		}
+	}
+}
+
+func checkSentColumns(t *testing.T, mode theme.AppearanceMode, dir ui.Direction) {
+	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+	for _, observation := range []taskcard.Observation{
+		{Phase: taskcard.Returned},
+		{Phase: taskcard.Returned, Unread: true},
+		{Phase: taskcard.Returned, Unread: true, Attention: true},
+		{Phase: taskcard.Dispatched, Unread: true, Attention: true},
+	} {
 		var state taskcard.State
 		var open bool
 		var got taskcard.Intent
 		var rows [2]ui.Rect
+		width := 580
+		if observation.Phase == taskcard.Dispatched {
+			width = 344
+		}
 		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(appearance.Theme)
 			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-				rows[0] = card.ToolCall(c.Key("read"), &open, card.ToolCallOptions{Name: "Read", Status: "Done", Succeeded: true, Style: card.ToolCallOutlined, ReduceMotion: true, Detail: func() { ui.Text(c, "File") }}).Bounds()
-				rows[1] = taskcard.Card(c.Key("dispatch"), &state, taskcard.Options{ToolName: "Dispatch", Style: card.ToolCallOutlined, ReduceMotion: true, Attempt: taskcard.Attempt{ID: "attempt", TaskID: "task", TargetID: "target", Title: "Review"}, Observation: observation, Actions: taskcard.Actions{Session: "Open session", OnIntent: func(intent taskcard.Intent) { got = intent }}}).Bounds()
+				ref := card.ToolCallOptions{Name: "Read", Status: "Done", Succeeded: true, Style: card.ToolCallOutlined, ReduceMotion: true, Detail: func() { ui.Text(c, "File") }}
+				if observation.Phase == taskcard.Dispatched {
+					ref.Succeeded = false
+					ref.StatusIcon = icons.Circle()
+				}
+				rows[0] = card.ToolCall(c.Key("read"), &open, ref).Bounds()
+				rows[1] = taskcard.Card(c.Key("dispatch"), &state, taskcard.Options{ToolName: "Dispatch task", Style: card.ToolCallOutlined, ReduceMotion: true, Attempt: taskcard.Attempt{ID: "attempt", TaskID: "task", TargetID: "target", Title: "Review"}, Observation: observation, Actions: taskcard.Actions{Session: "Open session", OnIntent: func(intent taskcard.Intent) { got = intent }}}).Bounds()
 			})
-		}, 580, 170)
+		}, width, 170)
+		tt.SetLocale("en")
+		tt.SetDirection(dir)
 		tt.Frame()
 		jump, ok := tt.AccessByRole(ui.RoleButton, "Open session")
 		if !ok || rows[0].W == 0 || rows[0].X != rows[1].X || rows[0].W != rows[1].W {
@@ -174,7 +202,11 @@ func TestSentToolCallColumnAlignment(t *testing.T) {
 		}
 		left := int(jump.Bounds.X)
 		split := int(jump.Bounds.X + jump.Bounds.W)
-		for _, col := range [][2]int{{left, split}, {split, int(rows[0].X+rows[0].W) - 5}} {
+		chevron := [2]int{split, int(rows[0].X+rows[0].W) - 5}
+		if dir == ui.RightToLeft {
+			chevron = [2]int{int(rows[0].X) + 5, left}
+		}
+		for _, col := range [][2]int{{left, split}, chevron} {
 			a, b := inkBounds(rows[0], col[0], col[1]), inkBounds(rows[1], col[0], col[1])
 			if a.Empty() || b.Empty() || math.Abs(float64(a.Min.X+a.Max.X-b.Min.X-b.Max.X))/2 > .5 {
 				t.Fatalf("observation %+v: glyph bounds %v and %v", observation, a, b)

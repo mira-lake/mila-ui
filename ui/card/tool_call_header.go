@@ -1,6 +1,7 @@
 package card
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -154,9 +155,17 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	hasDiffStats := !isGroup && filters == nil && o.DiffStats != nil && (o.DiffStats.Added > 0 || o.DiffStats.Deleted > 0)
 	availW, fromBoxBounds := resolveAvailableWidth(c, box)
 	compactGroup := isGroup && availW > 0 && availW < toolGroupNarrowWidth
+	var metadataWidth *float32
+	if o.HeaderMetadata != nil {
+		metadataWidth = ui.Local(stateOwner, "metadata-width", func() float32 { return 0 })
+	}
 	var rowPlan toolCallRowPlan
 	if !isGroup && filters == nil {
-		rowPlan = cachedToolCallRowPlan(c, stateOwner, tok, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText)
+		var reserved float32
+		if metadataWidth != nil {
+			reserved = *metadataWidth
+		}
+		rowPlan = cachedToolCallRowPlan(c, stateOwner, tok, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, reserved)
 		face.Padding(rowPlan.padTop, rowPlan.padEnd).PaddingStart(rowPlan.padStart).Gap(rowPlan.gap)
 	} else if compactGroup {
 		face.Padding(4, 6).PaddingStart(8).Gap(4)
@@ -325,7 +334,15 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			}
 		}
 		if o.HeaderMetadata != nil {
-			ui.Row(c.Key("metadata")).IgnoreInput(true).Shrink(0).Gap(4).AlignItems(ui.Center).Children(o.HeaderMetadata)
+			metadata := ui.Row(c.Key("metadata")).IgnoreInput(true).Shrink(0).Gap(4).AlignItems(ui.Center).Children(o.HeaderMetadata)
+			services := c.Services()
+			metadata.Draw(func(_ *ui.Painter, r ui.Rect) {
+				w := float32(math.Ceil(float64(r.W)))
+				if w != *metadataWidth {
+					*metadataWidth = w
+					services.Invalidate()
+				}
+			})
 		}
 		renderSettledMark := func() { renderToolSettledMark(c, o, tok, tone, success, failureText) }
 

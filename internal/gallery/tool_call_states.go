@@ -177,10 +177,18 @@ func renderToolCallStates(c *ui.Context, prefs *toolCallIconSettings) {
 				}
 			}
 			failureText := ""
-			if failures > 0 {
+			switch {
+			case failures > 0:
 				header.Failed = true
 				header.Status = text("callSessionFailure")
 				failureText = galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": failures})
+			case header.Attention:
+				header.Status = text("callWaiting")
+			case header.Busy:
+				header.Status = text("callBusy")
+			default:
+				header.Succeeded = true
+				header.Status = text("callDone")
 			}
 			owner.Children(func() {
 				card.ToolGroup(c.Key("states"), state, card.ToolGroupOptions{

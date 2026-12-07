@@ -69,27 +69,29 @@ func measureToolCallDiffStatsWidth(c *ui.Context, stats *ToolCallDiffStats) floa
 }
 
 type toolCallRowPlanKey struct {
-	availW         float32
-	fromBoxBounds  bool
-	font           string
-	monoFont       string
-	labelSize      float32
-	captionSize    float32
-	microSize      float32
-	locale         string
-	name           string
-	nameWidth      float32
-	hasIcon        bool
-	hasSummary     bool
-	status         string
-	compactStatus  string
-	elapsed        string
-	showStatusPill bool
-	hasDiffStats   bool
-	diffAdded      int
-	diffDeleted    int
-	showFailure    bool
-	failureText    string
+	availW            float32
+	fromBoxBounds     bool
+	font              string
+	monoFont          string
+	labelSize         float32
+	captionSize       float32
+	microSize         float32
+	locale            string
+	name              string
+	nameWidth         float32
+	hasIcon           bool
+	hasSummary        bool
+	status            string
+	compactStatus     string
+	elapsed           string
+	showStatusPill    bool
+	hasHeaderMetadata bool
+	metadataWidth     float32
+	hasDiffStats      bool
+	diffAdded         int
+	diffDeleted       int
+	showFailure       bool
+	failureText       string
 }
 
 type toolCallRowPlanCache struct {
@@ -110,26 +112,29 @@ func cachedToolCallRowPlan(
 	hasDiffStats bool,
 	showFailure bool,
 	failureText string,
+	metadataWidth float32,
 ) toolCallRowPlan {
 	key := toolCallRowPlanKey{
-		availW:         availW,
-		fromBoxBounds:  fromBoxBounds,
-		font:           c.Theme().Font,
-		monoFont:       tok.Typography.MonoFont,
-		labelSize:      tok.Typography.Label,
-		captionSize:    tok.Typography.Caption,
-		microSize:      tok.Typography.Micro,
-		locale:         c.Locale(),
-		name:           o.Name,
-		nameWidth:      o.NameWidth,
-		hasIcon:        o.Icon != nil,
-		hasSummary:     summary != "",
-		status:         o.Status,
-		compactStatus:  o.CompactStatus,
-		elapsed:        o.Elapsed,
-		showStatusPill: showStatusPill,
-		hasDiffStats:   hasDiffStats,
-		showFailure:    showFailure,
+		availW:            availW,
+		fromBoxBounds:     fromBoxBounds,
+		font:              c.Theme().Font,
+		monoFont:          tok.Typography.MonoFont,
+		labelSize:         tok.Typography.Label,
+		captionSize:       tok.Typography.Caption,
+		microSize:         tok.Typography.Micro,
+		locale:            c.Locale(),
+		name:              o.Name,
+		nameWidth:         o.NameWidth,
+		hasIcon:           o.Icon != nil,
+		hasSummary:        summary != "",
+		status:            o.Status,
+		compactStatus:     o.CompactStatus,
+		elapsed:           o.Elapsed,
+		showStatusPill:    showStatusPill,
+		hasHeaderMetadata: o.HeaderMetadata != nil,
+		metadataWidth:     metadataWidth,
+		hasDiffStats:      hasDiffStats,
+		showFailure:       showFailure,
 	}
 	if hasDiffStats && o.DiffStats != nil {
 		key.diffAdded = o.DiffStats.Added
@@ -142,7 +147,7 @@ func cachedToolCallRowPlan(
 	if cache != nil && cache.valid && cache.key == key {
 		return cache.plan
 	}
-	plan := planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText)
+	plan := planToolCallRowLayout(c, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, metadataWidth)
 	if cache != nil {
 		cache.valid = true
 		cache.key = key
@@ -165,6 +170,7 @@ func planToolCallRowLayout(
 	hasDiffStats bool,
 	showFailure bool,
 	failureText string,
+	metadataWidth float32,
 ) toolCallRowPlan {
 	tok := theme.TokensOf(c)
 	compact := availW > 0 && availW < toolCallNarrowCardWidth
@@ -210,6 +216,10 @@ func planToolCallRowLayout(
 	// chevron/spacer (13) are always mounted; count gaps for visible siblings.
 	fixedW := float32(14 + 16 + 13)
 	siblings := 4 // icon, summary, status-slot, chevron
+	if o.HeaderMetadata != nil {
+		fixedW += metadataWidth
+		siblings++
+	}
 	if mountName {
 		siblings++
 	}

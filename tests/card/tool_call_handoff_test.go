@@ -245,6 +245,7 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 			endSummary string
 		}{
 			{"failed", true, nil, "Failed", "2 fixtures failed"},
+			{"denied", false, icons.ShieldBan(), "Denied", "Permission denied"},
 			{"canceled", false, icons.CircleSlash(), "Canceled", "Canceled by user"},
 			{"interrupted", false, icons.CirclePause(), "Interrupted", "Interrupted before completion on a very long narrow path"},
 		} {

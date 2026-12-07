@@ -95,7 +95,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		if o.Flat {
 			// The native focus ring extends four DIPs beyond the trigger.
 			// Keep that space inside the clipped section in both directions.
-			header.Padding(0, 4).Gap(2)
+			header.Padding(0, 4)
 		}
 		header.Children(func() {
 			c.Key("trigger")
@@ -148,7 +148,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					leading.Children(o.Leading)
 				} else {
 					c.Key("icon")
-					icon := ui.Icon(c, o.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(tok.Text.Tertiary).Hidden(o.Icon == nil)
+					icon := ui.Icon(c, o.Icon).IgnoreInput(true).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(tok.Text.Tertiary).Hidden(o.Icon == nil)
 					if o.Flat {
 						icon.Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Text.Muted)
 					} else {
@@ -173,13 +173,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					expandableCardSummary(c, o, tok.Text.Muted)
 				}
 				c.Key("actions")
-				actions := ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).Hidden(o.Actions == nil)
-				if o.Flat {
-					actions.PaddingEnd(0)
-					if o.LeadingDisclosure {
-						actions.PaddingEnd(8)
-					}
-				}
+				actions := ui.Row(c).HitTest(filterStripHitTest).Shrink(0).Gap(theme.SpaceMicro).Hidden(o.Actions == nil)
 				actions.Children(func() {
 					if o.Actions != nil {
 						o.Actions()
@@ -262,7 +256,7 @@ func expandableCardArrow(c *ui.Context, visible bool, progress float32, trigger 
 		arrow, rotation = icons.ChevronLeft(), -90*progress
 	}
 	draw := func() {
-		chevron := ui.Icon(c, arrow).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
+		chevron := ui.Icon(c, arrow).IgnoreInput(true).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
 			TextColor(text.Tertiary).Rotate(rotation).Hidden(!visible).AccessHidden(true)
 		if o.Flat {
 			chevron.Size(12, 12).TextColor(text.Muted)
@@ -273,7 +267,7 @@ func expandableCardArrow(c *ui.Context, visible bool, progress float32, trigger 
 	}
 	if o.Flat && o.LeadingDisclosure {
 		// Match the compact list's 14-DIP marker slot, not the glyph's bounds.
-		ui.Box(c).Size(14, 14).Shrink(0).Center().Hidden(!visible).AccessHidden(true).Children(draw)
+		ui.Box(c).IgnoreInput(true).Size(14, 14).Shrink(0).Center().Hidden(!visible).AccessHidden(true).Children(draw)
 	} else {
 		draw()
 	}

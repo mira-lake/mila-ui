@@ -216,6 +216,8 @@ type ToolCallOptions struct {
 	BusyIconAccent                                    bool
 	Busy, Attention, SoftAttention, Failed, Succeeded bool
 	HideStatusText                                    bool
+	// AttentionFrame applies warning framing while preserving the header execution status.
+	AttentionFrame bool
 	// ActivityMarkerOnly suppresses the ordinary animated outline around a
 	// running call. The status spinner still identifies the active row.
 	ActivityMarkerOnly bool
@@ -257,9 +259,10 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	if showingDetail {
 		fill, edge = tok.Surface.Base, tok.Border.Base
 	}
+	attentionFrame := o.Attention || o.AttentionFrame && !o.Failed
 	divider := tok.Border.Hairline
 	switch {
-	case o.Attention:
+	case attentionFrame:
 		fill, edge, divider = tok.Status.Warning.Surface, tok.Status.Warning.Border, tok.Status.Warning.Border
 	case o.Failed:
 		fill, edge, divider = tok.Status.Danger.Surface, tok.Status.Danger.Border, tok.Status.Danger.Border
@@ -275,7 +278,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			}
 		}
 	}
-	if o.Attention || o.Failed {
+	if attentionFrame || o.Failed {
 		surface := tok.Surface.Canvas
 		if showingDetail {
 			surface = tok.Surface.Base
@@ -292,7 +295,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField
 	if activeOutline && !showingDetail {
 		toolCallActivity(c, root, tok, false, activity)
-	} else if tok.Mode == theme.AppearanceBlack && edge.A > 0 && !o.Attention && !o.Failed {
+	} else if tok.Mode == theme.AppearanceBlack && edge.A > 0 && !attentionFrame && !o.Failed {
 		state := theme.CornerBracketRest
 		if showingDetail && !root.IsDisabled() {
 			state = theme.CornerBracketFocus

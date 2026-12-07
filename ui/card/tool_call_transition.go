@@ -34,11 +34,11 @@ func classifyToolCallOutcome(o ToolCallOptions, failureText string, actuallyBusy
 	if o.Succeeded {
 		return toolOutcomeSuccess
 	}
-	// Only explicit stopped terminal markers (canceled/denied CircleSlash or
-	// interrupted CirclePause) count as known terminal outcomes. Non-terminal
+	// Only explicit stopped terminal markers (cancellation, permission denial,
+	// or interruption) count as known terminal outcomes. Non-terminal
 	// icons (Clock, CircleDashed, Circle, LoaderCircle) and decorative
 	// StatusColor never consume a completion handoff.
-	if o.StatusIcon != nil && (o.StatusIcon == icons.CircleSlash() || o.StatusIcon == icons.CircleSlash2() || o.StatusIcon == icons.CirclePause()) {
+	if o.StatusIcon != nil && (o.StatusIcon == icons.CircleSlash() || o.StatusIcon == icons.CircleSlash2() || o.StatusIcon == icons.ShieldBan() || o.StatusIcon == icons.CirclePause()) {
 		return toolOutcomeStopped
 	}
 	return toolOutcomeNone

@@ -345,6 +345,9 @@ func TestSentToolRowWithoutDestinationCanReadAndCopyOriginal(t *testing.T) {
 		t.Fatal("original copy", err)
 	}
 	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused(name) {
+		t.Fatal("Escape did not refocus the dispatch disclosure")
+	}
 	if state.Expanded || tt.HasText(original) || !o.Observation.Attention || !o.Observation.Unread {
 		t.Fatal("folding altered the receipt")
 	}
@@ -698,6 +701,55 @@ func TestDispatchTraceFollowsReadingDirection(t *testing.T) {
 		}
 		if !leading || trailing {
 			t.Fatalf("direction=%v trace changed leading=%v trailing=%v", dir, leading, trailing)
+		}
+	}
+}
+
+func TestSentAttentionPreservesPhaseMark(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	for _, phase := range []taskcard.Phase{taskcard.Returned, taskcard.Running} {
+		var state taskcard.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(app.Theme)
+			taskcard.Card(c, &state, taskcard.Options{
+				ToolName: "Dispatch", ReduceMotion: true,
+				Labels:      taskcard.Labels{Returned: "Returned", Running: "Running", Waiting: "Needs attention"},
+				Attempt:     taskcard.Attempt{TargetID: "target"},
+				Observation: taskcard.Observation{Phase: phase, Attention: true},
+				Actions:     taskcard.Actions{Session: "Open", OnIntent: func(taskcard.Intent) {}},
+			})
+		}, 440, 140)
+		if !tt.HasText("Needs attention") {
+			t.Fatal("missing attention badge")
+		}
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleText && node.Name == "Returned" {
+				t.Fatal("returned phase gained an extra status pill")
+			}
+		}
+		jump, ok := tt.AccessByRole(ui.RoleButton, "Open")
+		if !ok {
+			t.Fatal("missing status slot action")
+		}
+		x, y := int(jump.Bounds.X+jump.Bounds.W/2), int(jump.Bounds.Y+jump.Bounds.H/2)
+		img := tt.Image()
+		if phase == taskcard.Returned {
+			want := app.Tokens().Border.Control
+			got := img.RGBAAt(x, y)
+			if got.R != want.R || got.G != want.G || got.B != want.B {
+				t.Fatalf("returned mark %v, want %v", got, want)
+			}
+		} else {
+			blue := false
+			for dx := -6; dx <= 6; dx++ {
+				for dy := -6; dy <= 6; dy++ {
+					p := img.RGBAAt(x+dx, y+dy)
+					blue = blue || int(p.B) > int(p.R)+40
+				}
+			}
+			if !blue {
+				t.Fatal("static running mark lost its info color")
+			}
 		}
 	}
 }

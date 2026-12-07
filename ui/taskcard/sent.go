@@ -65,11 +65,11 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 		heading.StatusIcon = icons.CircleDashed()
 	}
 	heading.Style = o.Style
-	heading.Attention = o.Observation.Attention && !heading.Failed
+	heading.AttentionFrame = o.Observation.Attention
 	if o.Observation.Attention || o.Observation.Unread {
 		heading.HeaderMetadata = func() {
 			if o.Observation.Attention {
-				renderAttentionChip(c.Key("attention"), l.Waiting, tok).MarginEnd(4)
+				renderAttentionChip(c.Key("attention"), l.Waiting, tok)
 			}
 			if o.Observation.Unread {
 				ui.Box(c.Key("unread")).Size(12, 14).Shrink(0).Center().Role(ui.RoleStatus).Label(l.Unread).Tooltip(l.Unread).Children(func() {

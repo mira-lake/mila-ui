@@ -45,8 +45,8 @@ func TestFlatSectionsGalleryLayoutsAndEvidence(t *testing.T) {
 						direction == ui.RightToLeft && trigger.X+trigger.W-count.X-count.W < 48 {
 						t.Fatalf("title lost its reading space before the count: trigger=%+v count=%+v", trigger, count)
 					}
-					if trigger.X < action.X+action.W && trigger.X+trigger.W > action.X {
-						t.Fatal("long title hit area overlaps independent action")
+					if action.X < trigger.X || action.X+action.W > trigger.X+trigger.W || action.Y < trigger.Y || action.Y+action.H > trigger.Y+trigger.H || count.X < action.X+action.W && count.X+count.W > action.X {
+						t.Fatalf("invalid action bounds: trigger=%v count=%v action=%v", trigger, count, action)
 					}
 					mustClick(t, tt, flatCardCopy(locale, "Refresh"))
 					if d.Version != 2 || !d.Open || !d.More || !d.EmptyOpen {

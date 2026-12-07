@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"testing"
@@ -233,5 +234,58 @@ func TestExpandableCardFoldStopsHiddenBodySpinner(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleList, "Steps"); ok {
 		t.Fatal("folded card still mounted TodoList rows")
+	}
+}
+
+func TestExpandableCardClicksThroughHeaderGlyphs(t *testing.T) {
+	var open [2]bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(360).Gap(12).Children(func() {
+			for i, title := range []string{"With action", "Without action"} {
+				o := card.ExpandableCardOptions{Flat: true, Icon: icons.FileText(), Title: title}
+				if i == 0 {
+					o.Actions = func() { button.Button(c, "Refresh", button.Options{}) }
+				}
+				card.ExpandableCard(c.Key(title), &open[i], o, func() { ui.Text(c, "Details") })
+			}
+		})
+	}, 400, 320)
+	var priorX int
+	for i, title := range []string{"With action", "Without action"} {
+		row, ok := tt.AccessByRole(ui.RoleDisclosure, title)
+		if !ok {
+			t.Fatal(title)
+		}
+		cy := int(row.Bounds.Y + row.Bounds.H/2)
+		// Locate painted glyphs inside the leading and trailing padding.
+		glyphX := func(start, end int) int {
+			img := tt.Image()
+			for x := start; x < end; x++ {
+				for y := cy - 5; y <= cy+5; y++ {
+					if img.RGBAAt(x, y) != img.RGBAAt(x, cy-8) {
+						return x
+					}
+				}
+			}
+			t.Fatalf("missing glyph in [%d,%d)", start, end)
+			return 0
+		}
+		left, right := int(row.Bounds.X), int(row.Bounds.X+row.Bounds.W)
+		arrow := glyphX(right-21, right-6)
+		if i > 0 && arrow != priorX {
+			t.Fatalf("chevron x %d, want %d", arrow, priorX)
+		}
+		priorX = arrow
+		icon := glyphX(left+8, left+22)
+		tt.ClickAt(float32(arrow), float32(cy))
+		if !open[i] {
+			t.Fatal("chevron swallowed click", title)
+		}
+		tt.ClickAt(float32(icon), float32(cy))
+		if open[i] {
+			t.Fatal("leading icon swallowed click", title)
+		}
+		tt.Move(0, 0)
+		tt.Advance(time.Second)
 	}
 }
