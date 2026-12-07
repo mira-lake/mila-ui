@@ -246,6 +246,7 @@ func gaugeText(value, fraction float64, o Options) string {
 	}
 	return fmt.Sprintf("%.*f%s", min(max(o.Decimals, 0), 2), value, unit)
 }
+
 type gaugeThresholdTick struct {
 	from     float64
 	fraction float64
