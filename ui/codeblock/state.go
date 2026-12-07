@@ -187,15 +187,6 @@ func (s *State) hasTrailingEmptyLine() bool {
 	return s.lines > 1 && len(s.source) > 0 && (s.source[len(s.source)-1] == '\n' || s.source[len(s.source)-1] == '\r')
 }
 
-func (s *State) hasGutterMark(line int) bool {
-	for _, m := range s.view.GutterMarks {
-		if m.Line == line {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *State) hasSelection() bool {
 	if s.ready {
 		for _, sel := range s.view.Selections() {

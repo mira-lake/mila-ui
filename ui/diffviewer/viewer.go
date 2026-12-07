@@ -79,6 +79,9 @@ type diffViewerLocal struct {
 	sepContextLines          int
 	sepTransition            bool
 	sepExpandedThisBuild     bool
+	splitWordValid           bool
+	splitWordKey             splitWordCacheKey
+	splitWordPairs           map[splitWordPairKey]splitWordLineCache
 }
 
 type scopeGapSpan struct {
@@ -128,6 +131,8 @@ func (l *diffViewerLocal) syncOwner(s *editor.DiffState) {
 		l.sepInitialized = false
 		l.sepTransition = false
 		l.sepExpandedThisBuild = false
+		l.splitWordValid = false
+		clear(l.splitWordPairs)
 		l.clearHunkBar()
 	}
 	if l.new != s.New {
@@ -259,7 +264,8 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 	local.sepInitialized = true
 	local.sepLayout, local.sepExpandAll, local.sepContextLines = s.Layout, s.ExpandUnchanged, s.ContextLines
 	emptyOldSplit := !s.NoBackground && s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
-	needStats := o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers) || emptyOldSplit
+	classicSplitWords := !s.NoBackground && !s.Wrap && s.Layout == editor.DiffSplit && s.Indicators != editor.DiffBars && s.Inline != editor.DiffInlineNone
+	needStats := o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers) || emptyOldSplit || classicSplitWords
 	height := o.Height
 	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 340

@@ -3,6 +3,8 @@ package diffviewer
 import (
 	"math"
 	"sort"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -91,7 +93,7 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			paintEmptyOldSideFiller(p, r, localTop, localBottom, s, hunks, gutterW, oldW, lh, scrollY, bg, fg)
 		}
 		if needClassicSplitWords && !s.NoBackground && !unified && !s.Wrap && s.Inline != editor.DiffInlineNone {
-			paintClassicSplitWordTints(p, r, localTop, localBottom, s, hunks, font, gutterW, charW, oldX, oldW, newX, newW, lh, scrollY, face, wordDelTint, wordAddTint)
+			paintClassicSplitWordTints(p, r, localTop, localBottom, s, local, hunks, font, gutterW, charW, oldX, oldW, newX, newW, lh, scrollY, face, wordDelTint, wordAddTint)
 		}
 		if !needGutter || s.NoBackground || s.NoLineNumbers || !(gutterW > 0) {
 			return
@@ -335,8 +337,192 @@ func diffWordOverlayTone(tone theme.Tone, tok theme.Tokens) ui.Color {
 	return tone.SurfacePressed
 }
 
-func paintClassicSplitWordTints(p *ui.Painter, r ui.Rect, localTop, localBottom float32, s *editor.DiffState, hunks []editor.DiffHunk, font ui.Font, gutterW, charW, oldX, oldW, newX, newW, lh float32, scrollY float64, face *ui.Theme, delTint, addTint ui.Color) {
-	if s.Old == nil || s.New == nil {
+const (
+	maxDiffTabColumn       = 256
+	maxSplitWordCachePairs = 4096
+)
+
+type splitWordCacheKey struct {
+	oldVer, newVer uint64
+	inline         editor.DiffInline
+	font           ui.Font
+	oldTabSize     int
+	newTabSize     int
+	scale          float32
+}
+
+type splitWordPairKey struct {
+	oldLine int
+	newLine int
+}
+
+type splitWordSpan struct {
+	x0, x1 float32
+}
+
+type splitWordLineCache struct {
+	oldFullW float32
+	newFullW float32
+	oldSpans []splitWordSpan
+	newSpans []splitWordSpan
+}
+
+func diffSideTabSize(s *editor.DiffState, buf *editor.Buffer) int {
+	if s.TabSize > 0 {
+		return s.TabSize
+	}
+	if buf != nil {
+		if lang := buf.Language(); lang != nil && lang.TabSize > 0 {
+			return lang.TabSize
+		}
+	}
+	return 4
+}
+
+// expandDiffTabs matches the native editor's rune-column tab stop expansion and
+// returns a byte-offset mapping from source bytes to expanded display bytes.
+// When line contains no tabs, pos is nil to indicate an identity mapping.
+func expandDiffTabs(line string, tabSize int) (string, []int) {
+	if tabSize <= 0 {
+		tabSize = 4
+	}
+	if strings.IndexByte(line, '\t') < 0 {
+		return line, nil
+	}
+	pos := make([]int, len(line)+1)
+	var out strings.Builder
+	out.Grow(len(line) + 8)
+	col := 0
+	for i := 0; i < len(line); {
+		r, size := utf8.DecodeRuneInString(line[i:])
+		dispStart := out.Len()
+		for b := 0; b < size; b++ {
+			pos[i+b] = dispStart
+		}
+		if r == '\t' {
+			w := tabSize - col%tabSize
+			if col >= maxDiffTabColumn {
+				w = 1
+			}
+			for range w {
+				out.WriteByte(' ')
+			}
+			col += w
+		} else {
+			out.WriteString(line[i : i+size])
+			col++
+		}
+		i += size
+	}
+	pos[len(line)] = out.Len()
+	return out.String(), pos
+}
+
+func dispOffset(pos []int, byteOff int) int {
+	if byteOff <= 0 {
+		return 0
+	}
+	if pos == nil {
+		return byteOff
+	}
+	if byteOff >= len(pos) {
+		return pos[len(pos)-1]
+	}
+	return pos[byteOff]
+}
+
+type linearTextMeasurer struct {
+	p      *ui.Painter
+	font   ui.Font
+	disp   string
+	cursor int
+	x      float32
+}
+
+func (m *linearTextMeasurer) advanceTo(offset int) float32 {
+	if offset <= m.cursor {
+		return m.x
+	}
+	if offset > len(m.disp) {
+		offset = len(m.disp)
+	}
+	w, _ := m.p.MeasureText(0, ui.Span{
+		Text:   m.disp[m.cursor:offset],
+		Font:   m.font.Family,
+		Size:   m.font.Size,
+		Weight: m.font.Weight,
+		Italic: m.font.Italic,
+	})
+	m.x += w
+	m.cursor = offset
+	return m.x
+}
+
+func computeSplitWordLineCache(p *ui.Painter, oldText, newText string, wordsMode bool, font ui.Font, oldTabSize, newTabSize int) splitWordLineCache {
+	res, err := textdiffcore.Compare(oldText, newText, wordsMode)
+	if err != nil {
+		return splitWordLineCache{}
+	}
+	hasDel, hasIns := false, false
+	for _, seg := range res.Segments {
+		switch seg.Kind {
+		case textdiffcore.Delete:
+			hasDel = true
+		case textdiffcore.Insert:
+			hasIns = true
+		}
+	}
+	if !hasDel && !hasIns {
+		return splitWordLineCache{}
+	}
+	var entry splitWordLineCache
+	var oldPos, newPos []int
+	var oldMeas, newMeas linearTextMeasurer
+	if hasDel {
+		oldDisp, pos := expandDiffTabs(oldText, oldTabSize)
+		oldPos = pos
+		oldMeas = linearTextMeasurer{p: p, font: font, disp: oldDisp}
+	}
+	if hasIns {
+		newDisp, pos := expandDiffTabs(newText, newTabSize)
+		newPos = pos
+		newMeas = linearTextMeasurer{p: p, font: font, disp: newDisp}
+	}
+	oldByte, newByte := 0, 0
+	for _, seg := range res.Segments {
+		switch seg.Kind {
+		case textdiffcore.Equal:
+			oldByte += len(seg.Text)
+			newByte += len(seg.Text)
+		case textdiffcore.Delete:
+			start, end := oldByte, oldByte+len(seg.Text)
+			oldByte = end
+			x0 := oldMeas.advanceTo(dispOffset(oldPos, start))
+			x1 := oldMeas.advanceTo(dispOffset(oldPos, end))
+			if x1 > x0 {
+				entry.oldSpans = append(entry.oldSpans, splitWordSpan{x0: x0, x1: x1})
+			}
+		case textdiffcore.Insert:
+			start, end := newByte, newByte+len(seg.Text)
+			newByte = end
+			x0 := newMeas.advanceTo(dispOffset(newPos, start))
+			x1 := newMeas.advanceTo(dispOffset(newPos, end))
+			if x1 > x0 {
+				entry.newSpans = append(entry.newSpans, splitWordSpan{x0: x0, x1: x1})
+			}
+		}
+	}
+	if hasDel {
+		entry.oldFullW = oldMeas.advanceTo(len(oldMeas.disp))
+	}
+	if hasIns {
+		entry.newFullW = newMeas.advanceTo(len(newMeas.disp))
+	}
+	return entry
+}
+
+func paintClassicSplitWordTints(p *ui.Painter, r ui.Rect, localTop, localBottom float32, s *editor.DiffState, local *diffViewerLocal, hunks []editor.DiffHunk, font ui.Font, gutterW, charW, oldX, oldW, newX, newW, lh float32, scrollY float64, face *ui.Theme, delTint, addTint ui.Color) {
+	if s.Old == nil || s.New == nil || (delTint.A == 0 && addTint.A == 0) {
 		return
 	}
 	pad := float32(4)
@@ -349,100 +535,89 @@ func paintClassicSplitWordTints(p *ui.Painter, r ui.Rect, localTop, localBottom 
 		textOffset += 2 * charW
 	}
 	trackW := diffTrackWidth(s, face)
+	oldAvail := max(float32(0), oldW-textOffset-4)
+	newAvail := max(float32(0), newW-textOffset-trackW-4)
 	visTop := scrollY + float64(localTop)
 	visBottom := scrollY + float64(localBottom)
-	tabSize := s.TabSize
-	if tabSize <= 0 {
-		tabSize = 4
+	oldTabSize := diffSideTabSize(s, s.Old)
+	newTabSize := diffSideTabSize(s, s.New)
+	cacheKey := splitWordCacheKey{
+		oldVer:     s.Old.Version(),
+		newVer:     s.New.Version(),
+		inline:     s.Inline,
+		font:       font,
+		oldTabSize: oldTabSize,
+		newTabSize: newTabSize,
+		scale:      p.Scale(),
 	}
-	expandTabs := func(line string) (string, []int) {
-		var out []byte
-		pos := make([]int, len(line)+1)
-		col := 0
-		for i := 0; i < len(line); i++ {
-			pos[i] = len(out)
-			if line[i] == '\t' {
-				spaces := tabSize - (col % tabSize)
-				for range spaces {
-					out = append(out, ' ')
-				}
-				col += spaces
-			} else {
-				out = append(out, line[i])
-				col++
-			}
+	if !local.splitWordValid || local.splitWordKey != cacheKey {
+		local.splitWordKey = cacheKey
+		local.splitWordValid = true
+		if local.splitWordPairs == nil {
+			local.splitWordPairs = make(map[splitWordPairKey]splitWordLineCache)
+		} else {
+			clear(local.splitWordPairs)
 		}
-		pos[len(line)] = len(out)
-		return string(out), pos
-	}
-	measureX := func(disp string, end int) float32 {
-		if end <= 0 {
-			return 0
-		}
-		w, _ := p.MeasureText(0, ui.Span{Text: disp[:end], Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
-		return w
 	}
 	wordsMode := s.Inline != editor.DiffInlineChar
-	for _, h := range hunks {
+	first := sort.Search(len(hunks), func(i int) bool {
+		_, bottom, ok := diffHunkVerticalBand(s, hunks[i])
+		return ok && bottom > visTop
+	})
+	if first > 0 {
+		first--
+	}
+	for i := first; i < len(hunks); i++ {
+		h := hunks[i]
+		bandTop, bandBottom, ok := diffHunkVerticalBand(s, h)
+		if !ok {
+			continue
+		}
+		if bandTop >= visBottom {
+			break
+		}
+		if bandBottom <= visTop {
+			continue
+		}
 		pairs := min(h.OldEnd-h.OldStart, h.NewEnd-h.NewStart)
 		if pairs <= 0 {
 			continue
 		}
-		bandTop, bandBottom, ok := diffHunkVerticalBand(s, h)
-		if !ok || bandTop >= visBottom || bandBottom <= visTop {
-			continue
-		}
-		for k := range pairs {
+		firstPair := sort.Search(pairs, func(k int) bool {
+			return s.LineTop(editor.DiffOld, h.OldStart+k)+float64(lh) > visTop ||
+				s.LineTop(editor.DiffNew, h.NewStart+k)+float64(lh) > visTop
+		})
+		for k := firstPair; k < pairs; k++ {
 			oldLine, newLine := h.OldStart+k, h.NewStart+k
 			oldTop := s.LineTop(editor.DiffOld, oldLine)
 			newTop := s.LineTop(editor.DiffNew, newLine)
-			if oldTop+float64(lh) <= visTop && newTop+float64(lh) <= visTop {
-				continue
-			}
 			if oldTop >= visBottom && newTop >= visBottom {
 				break
 			}
-			oldText, newText := s.Old.Line(oldLine), s.New.Line(newLine)
-			res, err := textdiffcore.Compare(oldText, newText, wordsMode)
-			if err != nil {
+			oldVisible := delTint.A > 0 && oldTop+float64(lh) > visTop && oldTop < visBottom
+			newVisible := addTint.A > 0 && newTop+float64(lh) > visTop && newTop < visBottom
+			if !oldVisible && !newVisible {
 				continue
 			}
-			oldDisp, oldPos := expandTabs(oldText)
-			newDisp, newPos := expandTabs(newText)
-			oldAvail := max(float32(0), oldW-textOffset-4)
-			newAvail := max(float32(0), newW-textOffset-trackW-4)
-			oldFullW := measureX(oldDisp, len(oldDisp))
-			newFullW := measureX(newDisp, len(newDisp))
-			oldByte, newByte := 0, 0
-			for _, seg := range res.Segments {
-				switch seg.Kind {
-				case textdiffcore.Equal:
-					oldByte += len(seg.Text)
-					newByte += len(seg.Text)
-				case textdiffcore.Delete:
-					start, end := oldByte, oldByte+len(seg.Text)
-					oldByte = end
-					if delTint.A == 0 || oldFullW > oldAvail || oldTop+float64(lh) <= visTop || oldTop >= visBottom {
-						continue
-					}
-					x0 := measureX(oldDisp, oldPos[start])
-					x1 := measureX(oldDisp, oldPos[end])
-					if x1 > x0 {
-						y := r.Y + float32(oldTop-scrollY)
-						p.Fill(ui.Rect{X: oldX + textOffset + x0, Y: y, W: x1 - x0, H: lh}, delTint, 3)
-					}
-				case textdiffcore.Insert:
-					start, end := newByte, newByte+len(seg.Text)
-					newByte = end
-					if addTint.A == 0 || newFullW > newAvail || newTop+float64(lh) <= visTop || newTop >= visBottom {
-						continue
-					}
-					x0 := measureX(newDisp, newPos[start])
-					x1 := measureX(newDisp, newPos[end])
-					if x1 > x0 {
-						y := r.Y + float32(newTop-scrollY)
-						p.Fill(ui.Rect{X: newX + textOffset + x0, Y: y, W: x1 - x0, H: lh}, addTint, 3)
-					}
+			pairKey := splitWordPairKey{oldLine: oldLine, newLine: newLine}
+			entry, cached := local.splitWordPairs[pairKey]
+			if !cached {
+				if len(local.splitWordPairs) >= maxSplitWordCachePairs {
+					clear(local.splitWordPairs)
+				}
+				entry = computeSplitWordLineCache(p, s.Old.Line(oldLine), s.New.Line(newLine), wordsMode, font, oldTabSize, newTabSize)
+				local.splitWordPairs[pairKey] = entry
+			}
+			if oldVisible && len(entry.oldSpans) > 0 && entry.oldFullW <= oldAvail {
+				y := r.Y + float32(oldTop-scrollY)
+				for _, sp := range entry.oldSpans {
+					p.Fill(ui.Rect{X: oldX + textOffset + sp.x0, Y: y, W: sp.x1 - sp.x0, H: lh}, delTint, 3)
+				}
+			}
+			if newVisible && len(entry.newSpans) > 0 && entry.newFullW <= newAvail {
+				y := r.Y + float32(newTop-scrollY)
+				for _, sp := range entry.newSpans {
+					p.Fill(ui.Rect{X: newX + textOffset + sp.x0, Y: y, W: sp.x1 - sp.x0, H: lh}, addTint, 3)
 				}
 			}
 		}

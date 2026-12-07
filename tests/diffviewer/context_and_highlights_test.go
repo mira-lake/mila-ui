@@ -125,3 +125,106 @@ func TestDiffViewerClassicUnifiedWordHighlightUsesGreenTint(t *testing.T) {
 		})
 	}
 }
+
+func TestDiffViewerClassicSplitWordHighlightAlignsAfterCJKAndEmojiTabs(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tabOld := "中\talpha\n🚀\tgamma\n"
+	tabNew := "中\tbeta\n🚀\tdelta\n"
+	// With TabSize=4, one CJK rune or one emoji rune occupies 1 rune column,
+	// so the following tab expands to 3 spaces in the native editor.
+	spaceOld4 := "中   alpha\n🚀   gamma\n"
+	spaceNew4 := "中   beta\n🚀   delta\n"
+
+	dTab := &editor.DiffState{
+		Old:        editor.NewBuffer(tabOld),
+		New:        editor.NewBuffer(tabNew),
+		Layout:     editor.DiffSplit,
+		Indicators: editor.DiffClassic,
+		TabSize:    4,
+	}
+	dSpace := &editor.DiffState{
+		Old:        editor.NewBuffer(spaceOld4),
+		New:        editor.NewBuffer(spaceNew4),
+		Layout:     editor.DiffSplit,
+		Indicators: editor.DiffClassic,
+		TabSize:    4,
+	}
+	ttTab := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		diffviewer.DiffViewer(c, dTab, diffviewer.Options{Height: 140, HideHeader: true, HideStatus: true})
+	}, 760, 160)
+	ttSpace := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		diffviewer.DiffViewer(c, dSpace, diffviewer.Options{Height: 140, HideHeader: true, HideStatus: true})
+	}, 760, 160)
+
+	assertImagesMatch := func(label string) {
+		t.Helper()
+		imgTab := ttTab.Image()
+		imgSpace := ttSpace.Image()
+		b := imgTab.Bounds()
+		if b != imgSpace.Bounds() {
+			t.Fatalf("%s: image bounds mismatch %v vs %v", label, b, imgSpace.Bounds())
+		}
+		diffs := 0
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				if imgTab.RGBAAt(x, y) != imgSpace.RGBAAt(x, y) {
+					diffs++
+					if diffs <= 3 {
+						t.Errorf("%s: pixel mismatch at (%d,%d): tab=%v space=%v", label, x, y, imgTab.RGBAAt(x, y), imgSpace.RGBAAt(x, y))
+					}
+				}
+			}
+		}
+		if diffs > 0 {
+			t.Fatalf("%s: %d pixels differed between tab-expanded and space-expanded split classic diffs", label, diffs)
+		}
+	}
+
+	// Verify both the initial render and a cached repaint frame match the space-expanded control.
+	assertImagesMatch("tabSize=4 initial")
+	ttTab.Frame()
+	assertImagesMatch("tabSize=4 cached repaint")
+
+	// Changing TabSize to 8 must invalidate the split word cache and expand to 7 spaces.
+	dTab.TabSize = 8
+	dSpace.TabSize = 8
+	dSpace.Old.Reset("中       alpha\n🚀       gamma\n")
+	dSpace.New.Reset("中       beta\n🚀       delta\n")
+	ttTab.Frame()
+	ttSpace.Frame()
+	assertImagesMatch("tabSize=8 cache invalidation")
+
+	// Editing the new buffer must invalidate the split word cache and repaint the new changed word.
+	dTab.New.Reset("中\tomega\n🚀\tdelta\n")
+	dSpace.New.Reset("中       omega\n🚀       delta\n")
+	ttTab.Frame()
+	ttSpace.Frame()
+	assertImagesMatch("buffer edit cache invalidation")
+
+	// Prove the word-level tint is actually painted on both panes on both lines
+	// by comparing against DiffInlineNone.
+	tinted := ttTab.Image()
+	dTab.Inline = editor.DiffInlineNone
+	ttTab.Frame()
+	plain := ttTab.Image()
+	midX := tinted.Bounds().Dx() / 2
+	for _, line := range []int{0, 1} {
+		y := int(dTab.LineTop(editor.DiffOld, line)) + 6
+		oldDiff, newDiff := 0, 0
+		for x := 0; x < midX; x++ {
+			if tinted.RGBAAt(x, y) != plain.RGBAAt(x, y) {
+				oldDiff++
+			}
+		}
+		for x := midX; x < tinted.Bounds().Dx(); x++ {
+			if tinted.RGBAAt(x, y) != plain.RGBAAt(x, y) {
+				newDiff++
+			}
+		}
+		if oldDiff == 0 || newDiff == 0 {
+			t.Fatalf("line %d did not paint word highlight tints on both panes (oldDiff=%d newDiff=%d)", line, oldDiff, newDiff)
+		}
+	}
+}

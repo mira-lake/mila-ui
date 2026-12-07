@@ -483,3 +483,99 @@ func TestCodeBlockTrailingNewlineHidesPhantomLineNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeBlockTrailingNewlineHidesPhantomNumberWhenHighlightedPulsedOrMarked(t *testing.T) {
+	const source = "first line\nsecond line\n"
+
+	t.Run("highlighted and pulsed", func(t *testing.T) {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		tok := theme.TokensFor(app.Theme)
+		s := codeblock.State{LineNumbers: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(app.Theme)
+			codeblock.CodeBlock(c, &s, source, codeblock.Options{
+				HideHeader: true,
+				Height:     120,
+				Highlights: []codeblock.CodeLineRange{{First: 2, Last: 3}},
+			})
+		}, 360, 140)
+		e := s.Editor()
+		bg := e.Theme.Background
+		rowColor := e.LineBackgrounds[0].Color.Over(bg)
+		wantRow := color.RGBA{R: rowColor.R, G: rowColor.G, B: rowColor.B, A: 255}
+		rail := tok.Accent.Blue.Mark
+		wantRail := color.RGBA{R: rail.R, G: rail.G, B: rail.B, A: 255}
+
+		checkTrailing := func(label string, expectedRow color.RGBA, numberLeft int) {
+			t.Helper()
+			img := tt.Image()
+			yStart := int(e.LineTop(2))
+			yEnd := int(e.LineTop(3))
+			if got := img.RGBAAt(1, (yStart+yEnd)/2); got != wantRail {
+				t.Fatalf("%s: expected static highlight rail at (1,%d), got %v, want %v", label, (yStart+yEnd)/2, got, wantRail)
+			}
+			for y := yStart + 2; y < yEnd-2; y++ {
+				for x := numberLeft; x < 36; x++ {
+					if got := img.RGBAAt(x, y); got != expectedRow {
+						t.Fatalf("%s: phantom trailing line number painted at (%d,%d): got %v, want row fill %v", label, x, y, got, expectedRow)
+					}
+				}
+			}
+		}
+
+		// Static highlight covering the trailing empty line must keep the row wash and rail without painting "3".
+		checkTrailing("static highlight", wantRow, 5)
+
+		// Locate pulse on the trailing empty line must still hide "3" while keeping the pulsed row fill.
+		s.ScrollTo(3)
+		tt.Frame()
+		pulsedBg := bg
+		for _, lb := range e.LineBackgrounds {
+			if 2 >= lb.First && 2 <= lb.Last {
+				pulsedBg = theme.Composite(lb.Color, pulsedBg)
+			}
+		}
+		wantPulsed := color.RGBA{R: pulsedBg.R, G: pulsedBg.G, B: pulsedBg.B, A: 255}
+		checkTrailing("static+pulse highlight", wantPulsed, 7)
+	})
+
+	t.Run("gutter mark on OLED", func(t *testing.T) {
+		oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+		s := codeblock.State{LineNumbers: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(oled)
+			codeblock.CodeBlock(c, &s, source, codeblock.Options{
+				HideHeader: true,
+				Height:     120,
+				Highlights: []codeblock.CodeLineRange{{First: 1, Last: 3}},
+			})
+		}, 360, 140)
+		e := s.Editor()
+		if len(e.GutterMarks) != 3 || e.GutterMarks[2].Line != 2 {
+			t.Fatalf("expected OLED gutter mark on trailing line 2, got %+v", e.GutterMarks)
+		}
+		img := tt.Image()
+		bg := e.Theme.Background
+		wantBg := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+		markInk := color.RGBA{R: oled.Focus.R, G: oled.Focus.G, B: oled.Focus.B, A: 255}
+		yStart := int(e.LineTop(2))
+		yEnd := int(e.LineTop(3))
+		sawMark := false
+		for y := yStart + 2; y < yEnd-2; y++ {
+			for x := 3; x <= 14; x++ {
+				if img.RGBAAt(x, y) == markInk {
+					sawMark = true
+				}
+			}
+			// Right side of the gutter holds line numbers; "3" must not appear.
+			for x := 16; x < 36; x++ {
+				if got := img.RGBAAt(x, y); got != wantBg {
+					t.Fatalf("phantom trailing line number painted beside gutter mark at (%d,%d): got %v, want bg %v", x, y, got, wantBg)
+				}
+			}
+		}
+		if !sawMark {
+			t.Fatal("gutter mark on trailing empty line was erased instead of preserved")
+		}
+	})
+}

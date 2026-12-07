@@ -125,16 +125,8 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 						rowBg = theme.Composite(b.Color, rowBg)
 						hasStatic = hasStatic || idx < s.staticBgCount
 					}
-					if !hasStatic && !hasPulse {
-						if maskTrailing && line == s.lines-1 && !s.hasGutterMark(line) {
-							y0 := float32(s.view.LineTop(line) - scrollY)
-							y1 := float32(s.view.LineTop(line+1) - scrollY)
-							cy0 := max(stripTop, y0)
-							cy1 := min(stripBot, y1)
-							if cy1 > cy0 {
-								p.Fill(ui.Rect{X: r.X, Y: r.Y + cy0, W: clipW, H: cy1 - cy0}, bg, 0)
-							}
-						}
+					hideTrailingNumber := maskTrailing && line == s.lines-1
+					if !hasStatic && !hasPulse && !hideTrailingNumber {
 						continue
 					}
 					y0 := float32(s.view.LineTop(line) - scrollY)
@@ -157,7 +149,15 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 						}
 						p.Fill(ui.Rect{X: x, Y: r.Y + cy0, W: 2, H: cy1 - cy0}, pulseBase.Alpha(pulseStrength), 0)
 					}
-					if !s.LineNumbers {
+					if s.LineNumbers && len(s.view.GutterMarks) > 0 {
+						d := lh * 0.45
+						for _, m := range s.view.GutterMarks {
+							if m.Line == line {
+								p.Fill(ui.Rect{X: r.X + 3, Y: r.Y + y0 + (lh-d)/2, W: d, H: d}, m.Color, d/2)
+							}
+						}
+					}
+					if !s.LineNumbers || hideTrailingNumber {
 						continue
 					}
 					ink := numInk
