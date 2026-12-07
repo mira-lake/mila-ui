@@ -52,29 +52,29 @@ func TestRelativeTimeBoundaries(t *testing.T) {
 		en, zh string
 	}{
 		{0, "now", "刚刚"}, {time.Minute - time.Nanosecond, "now", "刚刚"},
-		{time.Minute, "1m", "1分钟前"}, {time.Hour - time.Nanosecond, "59m", "59分钟前"},
-		{time.Minute + time.Nanosecond, "1m", "1分钟前"},
-		{time.Hour, "1h", "1小时前"}, {24*time.Hour - time.Nanosecond, "23h", "23小时前"},
-		{time.Hour + time.Nanosecond, "1h", "1小时前"},
-		{24 * time.Hour, "1d", "1天前"}, {7*24*time.Hour - time.Nanosecond, "6d", "6天前"},
-		{24*time.Hour + time.Nanosecond, "1d", "1天前"},
-		{7 * 24 * time.Hour, "1w", "1周前"}, {35*24*time.Hour - time.Nanosecond, "4w", "4周前"},
-		{7*24*time.Hour + time.Nanosecond, "1w", "1周前"},
+		{time.Minute, "1m", "1m"}, {time.Hour - time.Nanosecond, "59m", "59m"},
+		{time.Minute + time.Nanosecond, "1m", "1m"},
+		{time.Hour, "1h", "1h"}, {24*time.Hour - time.Nanosecond, "23h", "23h"},
+		{time.Hour + time.Nanosecond, "1h", "1h"},
+		{24 * time.Hour, "1d", "1d"}, {7*24*time.Hour - time.Nanosecond, "6d", "6d"},
+		{24*time.Hour + time.Nanosecond, "1d", "1d"},
+		{7 * time.Hour * 24, "1w", "1w"}, {35*24*time.Hour - time.Nanosecond, "4w", "4w"},
+		{7*24*time.Hour + time.Nanosecond, "1w", "1w"},
 		{35 * 24 * time.Hour, "5/14", "5月14日"},
 		{35*24*time.Hour + time.Nanosecond, "5/14", "5月14日"},
-		{-time.Nanosecond, "in <1m", "不到1分钟后"}, {-time.Minute, "in 1m", "1分钟后"},
-		{-time.Minute + time.Nanosecond, "in <1m", "不到1分钟后"},
-		{-time.Minute - time.Nanosecond, "in 1m", "1分钟后"},
-		{-time.Hour + time.Nanosecond, "in 59m", "59分钟后"},
-		{-time.Hour, "in 1h", "1小时后"}, {-35 * 24 * time.Hour, "7/23 (future)", "7月23日（未来）"},
-		{-time.Hour - time.Nanosecond, "in 1h", "1小时后"},
-		{-24*time.Hour + time.Nanosecond, "in 23h", "23小时后"},
-		{-24 * time.Hour, "in 1d", "1天后"},
-		{-24*time.Hour - time.Nanosecond, "in 1d", "1天后"},
-		{-7*24*time.Hour + time.Nanosecond, "in 6d", "6天后"},
-		{-7 * 24 * time.Hour, "in 1w", "1周后"},
-		{-7*24*time.Hour - time.Nanosecond, "in 1w", "1周后"},
-		{-35*24*time.Hour + time.Nanosecond, "in 4w", "4周后"},
+		{-time.Nanosecond, "in <1m", "<1m 后"}, {-time.Minute, "in 1m", "1m 后"},
+		{-time.Minute + time.Nanosecond, "in <1m", "<1m 后"},
+		{-time.Minute - time.Nanosecond, "in 1m", "1m 后"},
+		{-time.Hour + time.Nanosecond, "in 59m", "59m 后"},
+		{-time.Hour, "in 1h", "1h 后"}, {-35 * 24 * time.Hour, "7/23 (future)", "7月23日（未来）"},
+		{-time.Hour - time.Nanosecond, "in 1h", "1h 后"},
+		{-24*time.Hour + time.Nanosecond, "in 23h", "23h 后"},
+		{-24 * time.Hour, "in 1d", "1d 后"},
+		{-24*time.Hour - time.Nanosecond, "in 1d", "1d 后"},
+		{-7*24*time.Hour + time.Nanosecond, "in 6d", "6d 后"},
+		{-7 * 24 * time.Hour, "in 1w", "1w 后"},
+		{-7*24*time.Hour - time.Nanosecond, "in 1w", "1w 后"},
+		{-35*24*time.Hour + time.Nanosecond, "in 4w", "4w 后"},
 		{-35*24*time.Hour - time.Nanosecond, "7/23 (future)", "7月23日（未来）"},
 	} {
 		for _, lang := range []string{"en", "zh-Hans"} {
@@ -102,8 +102,8 @@ func TestRelativeTimeBoundaries(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, language := range []string{"", "fr"} {
-		if got := timer.FormatRelativeTime(now.Add(-time.Minute), now, language); got != "1分钟前" {
-			t.Errorf("Chinese fallback for %q = %q, want 1分", language, got)
+		if got := timer.FormatRelativeTime(now.Add(-time.Minute), now, language); got != "1m" {
+			t.Errorf("Chinese fallback for %q = %q, want 1m", language, got)
 		}
 	}
 }
@@ -397,7 +397,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 		{"en", 366 * 24 * time.Hour, "2031:6:18"},
 		{"fr", time.Minute, "1 minutes"},
 		{"", 0, "刚刚"},
-		{"zh-Hans", time.Minute, "1分钟前"},
+		{"zh-Hans", time.Minute, "1m"},
 	} {
 		if got := timer.FormatRelativeTime(now.Add(-tc.age), now, tc.language); got != tc.want {
 			t.Errorf("locale %q / %v: got %q, want %q", tc.language, tc.age, got, tc.want)
@@ -407,7 +407,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 		timer.RelativeTime(c, timer.RelativeTimeOptions{Time: now.Add(-time.Minute), Now: now})
 	}, 340, 240)
 	a, ok := tt.AccessByRole(ui.RoleButton, "事件时间")
-	if !ok || a.Value != "1分钟前" {
+	if !ok || a.Value != "1m" {
 		t.Fatalf("empty native locale differs from fallback labels: %+v", a)
 	}
 	tt.SetLocale("en-GB")
@@ -421,7 +421,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 	}
 	tt.SetLocale("zh-Hans")
 	a, _ = tt.AccessByRole(ui.RoleButton, "事件时间")
-	if a.Value != "1分钟前" || !strings.Contains(a.Description, "+00:00 UTC") {
+	if a.Value != "1m" || !strings.Contains(a.Description, "+00:00 UTC") {
 		t.Fatalf("host override leaked into explicit Chinese: %+v", a)
 	}
 }

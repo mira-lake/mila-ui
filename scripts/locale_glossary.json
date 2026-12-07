@@ -12,7 +12,7 @@
     },
     {
       "id": "agent",
-      "pattern": "智能体|子代理",
+      "pattern": "智能体|子代理|特工",
       "reason": "Use Agent or 子 Agent."
     },
     {
@@ -31,10 +31,7 @@
     {
       "id": "token",
       "pattern": "词元|令牌",
-      "reason": "Use Token verbatim. Only the listed credential message is exempt.",
-      "allow_keys": {
-        "gallery": ["navDemotokens"]
-      }
+      "reason": "Use Token verbatim."
     },
     {
       "id": "skill",
@@ -80,6 +77,21 @@
       "id": "internal_variant_labels",
       "pattern": "变种\\s*[A-Z]",
       "reason": "Use public component names."
+    },
+    {
+      "id": "pr_verbatim",
+      "pattern": "拉取请求|合并请求",
+      "reason": "Use PR verbatim."
+    },
+    {
+      "id": "ms_verbatim",
+      "pattern": "毫秒",
+      "reason": "Use ms verbatim."
+    },
+    {
+      "id": "verbose_relative_time",
+      "pattern": "\\d+\\s*(?:分钟前|小时前|天前|周前)",
+      "reason": "Use compact m/h/d/w relative time notation (e.g. 3m, 2h, 90d 前)."
     }
   ],
   "conditional_zh_rules": [
@@ -100,6 +112,18 @@
       "en_pattern": "\\bdiffs?\\b",
       "forbidden_zh_pattern": "差异",
       "reason": "Use Diff verbatim."
+    },
+    {
+      "id": "cli_verbatim",
+      "en_pattern": "\\bCLI\\b",
+      "forbidden_zh_pattern": "命令行",
+      "reason": "Use CLI verbatim."
+    },
+    {
+      "id": "compact_time_units",
+      "en_pattern": "(?:^|\\s)(?:\\{n\\}|\\d+(?:\\.\\d+)?)\\s*(?:ms|s|m|h|d|w)\\b",
+      "forbidden_zh_pattern": "(?:分钟|小时|天前|天后|周前|周后|毫秒)",
+      "reason": "Preserve compact ms/s/m/h/d/w units in zh-Hans instead of expanding them into verbose Chinese."
     }
   ],
   "preserved_format_tokens": {

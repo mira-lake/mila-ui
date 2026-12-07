@@ -161,24 +161,27 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
             'date_format_tokens': '年年年年-月月-日日',
             'redundant_card_names': '悬浮情报卡',
             'internal_variant_labels': '变种 A',
+            'pr_verbatim': '拉取请求',
+            'ms_verbatim': '100 毫秒',
+            'verbose_relative_time': '6 分钟前',
         }
         for rule, zh in examples.items():
             with self.subTest(rule=rule):
                 self.write_catalogs(self.gallery, {'label': zh}, {'label': 'Label'})
                 self.assert_glossary_failure(self.gallery, 'label', rule)
 
-    def test_allowlisted_proxy_and_credential_messages_pass(self):
+    def test_allowlisted_proxy_messages_pass(self):
         self.write_catalogs(
             self.gallery,
-            {'navDemotokens': '访问令牌', 'machineViewDemoSvcProxy': '路由代理'},
-            {'navDemotokens': 'Access tokens', 'machineViewDemoSvcProxy': 'Routing proxy'},
+            {'machineViewDemoSvcProxy': '路由代理'},
+            {'machineViewDemoSvcProxy': 'Routing proxy'},
         )
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_allowlist_is_scoped_to_the_catalog_and_rule(self):
-        self.write_catalogs(self.shared, {'navDemotokens': '访问令牌'}, {'navDemotokens': 'Access tokens'})
-        self.assert_glossary_failure(self.shared, 'navDemotokens', 'token')
+        self.write_catalogs(self.shared, {'machineViewDemoSvcProxy': '路由代理'}, {'machineViewDemoSvcProxy': 'Routing proxy'})
+        self.assert_glossary_failure(self.shared, 'machineViewDemoSvcProxy', 'agent_proxy_disambiguation')
         self.write_catalogs(self.shared, {'greeting': '你好'}, {'greeting': 'Hello'})
         self.write_catalogs(
             self.gallery, {'machineViewDemoSvcProxy': '路由代理令牌'},
@@ -193,6 +196,9 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
             ('pin_verbatim', 'Pin preview', '固定预览'),
             ('pin_verbatim', 'Pinned preview', '置顶预览'),
             ('diff_verbatim', 'View all diffs', '查看全部差异'),
+            ('cli_verbatim', 'Configure CLI', '配置命令行'),
+            ('compact_time_units', 'Last 24h', '近 24 小时'),
+            ('compact_time_units', '{n}m', '{n}分钟'),
             ('date_format_tokens', 'Use YYYY-MM-DD', '使用 年年年年-月月-日日'),
         ):
             with self.subTest(en=en, zh=zh):
@@ -269,15 +275,15 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
         main = run_path(str(CHECKER))['main']
         filename = self.gallery.parent / 'glossary.json'
         data = json.loads(GLOSSARY.read_text(encoding='utf-8'))
-        token = next(rule for rule in data['forbidden_zh_patterns'] if rule['id'] == 'token')
-        token['allow_keys']['gallery'].append('nonexistentCredentialMessage')
+        proxy = next(rule for rule in data['forbidden_zh_patterns'] if rule['id'] == 'agent_proxy_disambiguation')
+        proxy['allow_keys']['gallery'].append('nonexistentProxyMessage')
         filename.write_text(json.dumps(data), encoding='utf-8')
         stderr = io.StringIO()
         with patch.dict(main.__globals__, GLOSSARY=filename), redirect_stderr(stderr):
             self.assertEqual(main(shared=self.shared), 1)
         self.assertIn(
-            "internal/gallery/locales/zh-Hans.json: nonexistentCredentialMessage "
-            "violates glossary rule 'token': Remove this allowlist entry for a missing message.",
+            "internal/gallery/locales/zh-Hans.json: nonexistentProxyMessage "
+            "violates glossary rule 'agent_proxy_disambiguation': Remove this allowlist entry for a missing message.",
             stderr.getvalue(),
         )
 

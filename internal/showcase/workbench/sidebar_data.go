@@ -431,10 +431,10 @@ func initialArchivedRecords(locale string) []archivedSessionRecord {
 		}
 	}
 	return []archivedSessionRecord{
-		makeRec("wb-arch-palette-focus", "命令面板焦点回退排查", "Command palette focus return check", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-main", "main", "usw1", "2 小时前", "2h ago", 40, brands.OpenAI(), status.RuntimeAgent),
+		makeRec("wb-arch-palette-focus", "命令面板焦点回退排查", "Command palette focus return check", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-main", "main", "usw1", "2h", "2h", 40, brands.OpenAI(), status.RuntimeAgent),
 		makeRec("wb-arch-split-drag", "分栏最小宽度钳制验证", "Split pane min-width clamp verification", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-nav", "feat/nav-bar", "L-PC", "昨天", "Yesterday", 30, brands.Claude(), status.RuntimeAgent),
-		makeRec("wb-arch-stream-eof", "流式 SSE 断线重试日志", "Streaming SSE reconnect logs", "wb-proj-code", "docs-site", "docs-site", "wb-wt-code-main", "main", "usw1", "3 天前", "3d ago", 20, brands.Gemini(), status.RuntimeCLI),
-		makeRec("wb-arch-release-draft", "首版桌面壳层交互备忘", "Desktop shell layout draft notes", "wb-proj-notes", "日常笔记", "Notes", "", "", "", "1 周前", "1w ago", 10, brands.OpenAI(), status.RuntimeAgent),
+		makeRec("wb-arch-stream-eof", "流式 SSE 断线重试日志", "Streaming SSE reconnect logs", "wb-proj-code", "docs-site", "docs-site", "wb-wt-code-main", "main", "usw1", "3d", "3d", 20, brands.Gemini(), status.RuntimeCLI),
+		makeRec("wb-arch-release-draft", "首版桌面壳层交互备忘", "Desktop shell layout draft notes", "wb-proj-notes", "日常笔记", "Notes", "", "", "", "1w", "1w", 10, brands.OpenAI(), status.RuntimeAgent),
 	}
 }
 
