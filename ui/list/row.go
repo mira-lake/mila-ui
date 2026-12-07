@@ -53,7 +53,8 @@ type RowOptions struct {
 }
 
 // Row builds a 28-DIP information row. The title has priority over auxiliary
-// context; both elide on one line and expose their full text through tooltips.
+// context; both elide on one line and attach tooltips only when truncated or
+// when auxiliary context is clipped from view.
 // Use a stable c.Key before construction when composing standalone rows.
 // Action controls retain their slots. RevealActions optionally hides their ink
 // until row hover or focus; the default keeps them visible.
@@ -65,7 +66,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	detail := item.Context
-	if item.Time != "" {
+	if item.Time != "" && item.Trailing == nil {
 		if detail != "" {
 			detail += " · "
 		}
@@ -78,6 +79,14 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	// Explicit intrinsic widths preserve name priority even when a native
 	// button's child text is measured under a narrow flex constraint.
 	titleWidth, _ := c.MeasureText(0, ui.Span{Text: item.Title, Font: t.Font, Size: tok.Typography.Label, Weight: 500})
+	var contextWidth float32
+	if item.Context != "" {
+		contextWidth, _ = c.MeasureText(0, ui.Span{Text: item.Context, Font: t.Font, Size: tok.Typography.Caption})
+	}
+	var timeWidth float32
+	if item.Trailing == nil && item.Time != "" {
+		timeWidth, _ = c.MeasureText(0, ui.Span{Text: item.Time, Font: t.Font, Size: tok.Typography.Caption, Features: "tnum"})
+	}
 	row := ui.Row(c).FillWidth().MinWidth(0).Height(rowHeight).Padding(0, 6).
 		Gap(6).Radius(tok.Radius.Control).AlignItems(ui.Center).Disabled(o.Disabled)
 	if o.Flush {
@@ -118,20 +127,48 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	row.Children(func() {
 		c.Key("leading")
 		if o.Timeline {
-			hairline := tok.Border.Hairline
+			rail := tok.Border.Control
 			marker := iconColor
 			if !interactive {
 				marker = tok.Disabled.Icon
 			}
+			black := tok.Mode == theme.AppearanceBlack
+			halo := tok.Selection.SurfacePressed
+			if !interactive {
+				halo = tok.Disabled.Border
+			}
 			ui.Box(c).Size(leadingWidth, rowHeight).Shrink(0).AccessHidden(true).Draw(func(painter *ui.Painter, r ui.Rect) {
 				x, y := r.X+r.W/2, r.Y+r.H/2
+				const railW = float32(1.5)
+				gap := float32(3.5)
+				if o.Selected {
+					if black {
+						gap = 5
+					} else {
+						gap = 4.5
+					}
+				}
 				if !o.First {
-					painter.Fill(ui.Rect{X: x - .5, Y: r.Y, W: 1, H: r.H/2 - 5}, hairline, 0)
+					if h := r.H/2 - gap; h > 0 {
+						painter.Fill(ui.Rect{X: x - railW/2, Y: r.Y, W: railW, H: h}, rail, 0)
+					}
 				}
 				if !o.Last {
-					painter.Fill(ui.Rect{X: x - .5, Y: y + 5, W: 1, H: r.H/2 - 5}, hairline, 0)
+					if h := r.H/2 - gap; h > 0 {
+						painter.Fill(ui.Rect{X: x - railW/2, Y: y + gap, W: railW, H: h}, rail, 0)
+					}
 				}
-				painter.Stroke(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75, 1.25)
+				if o.Selected {
+					if black {
+						painter.Stroke(ui.Rect{X: x - 5, Y: y - 5, W: 10, H: 10}, marker, 5, 1)
+						painter.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75)
+					} else {
+						painter.Fill(ui.Rect{X: x - 5.5, Y: y - 5.5, W: 11, H: 11}, halo, 5.5)
+						painter.Fill(ui.Rect{X: x - 3.25, Y: y - 3.25, W: 6.5, H: 6.5}, marker, 3.25)
+					}
+				} else {
+					painter.Stroke(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, marker, 3.5, 1.5)
+				}
 			})
 		} else if item.Leading != nil {
 			ui.Row(c).Size(leadingWidth, leadingWidth).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Disabled(childDisabled).Children(func() {
@@ -143,13 +180,29 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			ui.Box(c).Size(leadingWidth, leadingWidth).Shrink(0).AccessHidden(true)
 		}
 		c.Key("content")
-		ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Disabled(childDisabled).Children(func() {
+		content := ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Disabled(childDisabled)
+		contentW := content.LayoutBounds().W
+		content.Children(func() {
 			c.Key("title")
+			attachTitleTooltip := func(el ui.Element) {
+				w := el.LayoutBounds().W
+				titleTruncated := w > 0 && titleWidth > w+0.5
+				contextHidden := item.Context != "" && contentW > 0 && w > 0 && contentW-w-6 <= 12
+				switch {
+				case titleTruncated && contextHidden:
+					el.Tooltip(tooltip)
+				case titleTruncated:
+					el.Tooltip(item.Title)
+				case contextHidden:
+					el.Tooltip(detail)
+				}
+			}
 			if o.OnActivate != nil {
 				// The row summary owns activation independently of its trailing actions.
-				name := ui.ButtonBase(c).Label(item.Title).Description(detail).Tooltip(tooltip).Height(rowHeight).
+				name := ui.ButtonBase(c).Label(item.Title).Description(detail).Height(rowHeight).
 					Width(titleWidth).MinWidth(0).Shrink(1).Radius(tok.Radius.Control).FontWeight(500).TextColor(tok.Text.Primary).
 					OnClick(o.OnActivate).OnShortcut(0, ui.KeyEnter, o.OnActivate)
+				attachTitleTooltip(name)
 				tok.ConfigureFocusRing(name, false).FocusRingOffset(0)
 				if !name.IsDisabled() && name.Pressed() {
 					name.TextColor(tok.Text.Secondary)
@@ -158,8 +211,9 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 					ui.Text(c, item.Title).FontSize(tok.Typography.Label).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0)
 				})
 			} else {
-				ui.Text(c, item.Title).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Primary).
-					SingleLine().Ellipsis("…").Description(detail).Tooltip(tooltip).Width(titleWidth).MinWidth(0).Shrink(1)
+				titleEl := ui.Text(c, item.Title).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Primary).
+					SingleLine().Ellipsis("…").Description(detail).Width(titleWidth).MinWidth(0).Shrink(1)
+				attachTitleTooltip(titleEl)
 			}
 			if item.Context != "" {
 				c.Key("context")
@@ -168,8 +222,11 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 				// short name and trigger an unnecessary native ellipsis.
 				ui.Row(c).Basis(0).Grow(1).MinWidth(0).Gap(5).AlignItems(ui.Center).Clip().Children(func() {
 					ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ui.Text(c, item.Context).FontSize(tok.Typography.Caption).TextColor(contextColor).
-						SingleLine().Ellipsis("…").Tooltip(item.Context).Grow(1).MinWidth(0)
+					ctxEl := ui.Text(c, item.Context).FontSize(tok.Typography.Caption).TextColor(contextColor).
+						SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+					if w := ctxEl.LayoutBounds().W; w > 0 && contextWidth > w+0.5 {
+						ctxEl.Tooltip(item.Context)
+					}
 				})
 			}
 		})
@@ -183,8 +240,11 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 				if item.Trailing != nil {
 					item.Trailing(c)
 				} else {
-					ui.Text(c, item.Time).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(timeColor).
-						SingleLine().Ellipsis("…").MinWidth(0).Tooltip(item.Time)
+					timeEl := ui.Text(c, item.Time).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(timeColor).
+						SingleLine().Ellipsis("…").MinWidth(0)
+					if w := timeEl.LayoutBounds().W; w > 0 && timeWidth > w+0.5 {
+						timeEl.Tooltip(item.Time)
+					}
 				}
 			})
 		}

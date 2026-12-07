@@ -20,16 +20,8 @@ func (s *State) renderAppearanceSettingsPage(c *ui.Context, width float32) {
 	if s.Browser.ModuleStageOnly {
 		st = &s.moduleAppearanceSettings
 	}
-	var viewportH float32
-	if !s.Browser.ModuleStageOnly {
-		viewportH = 620
-		if _, winH := c.Size(); winH > 0 {
-			viewportH = min(float32(620), max(float32(360), winH-180))
-		}
-	}
 	appearance.SettingsPanel(c.Key("appearance-panel"), st, s.appearanceSettingsValue(), appearance.SettingsOptions{
 		MaxWidth:       780,
-		ViewportHeight: viewportH,
 		AvailableWidth: width,
 		HostUIFont:     s.fontFamily,
 		OnThemeChange: func(next theme.AppearanceOptions) {
@@ -73,7 +65,6 @@ c.OnWindowShortcut(ui.Cmd, ui.KeyMinus, func() { m.Value.Zoom = theme.StepZoom(m
 c.OnWindowShortcut(ui.Cmd, ui.Key0, func() { m.Value.Zoom = 1 })
 
 appearance.SettingsPanel(c.Key("appearance"), &m.Settings, m.Value, appearance.SettingsOptions{
-    ViewportHeight:       620,
     OnThemeChange:        func(next theme.AppearanceOptions) { m.Value.Theme = next; m.rebuild(next) },
     OnTintPreview:        func(t theme.Tint) { p := m.Value.Theme; p.Tint = t; m.rebuild(p) },
     OnTintCommit:         func(t theme.Tint) { m.Value.Theme.Tint = t; m.rebuild(m.Value.Theme) },

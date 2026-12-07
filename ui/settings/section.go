@@ -187,17 +187,17 @@ func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
 	})
 }
 
+func (s *Scope) resolve(disabled bool) (surface SectionSurface, nested bool, effectiveDisabled bool) {
+	if s == nil {
+		return SurfaceGrouped, false, disabled
+	}
+	return s.surface, s.nested, disabled || s.disabled
+}
+
 // Row adds a standard label-and-control setting row inside the section.
 func (s *Scope) Row(c *ui.Context, o RowOptions, control func()) ui.Element {
-	surface := SurfaceGrouped
-	nested := false
-	if s != nil {
-		surface = s.surface
-		nested = s.nested
-		if s.disabled {
-			o.Disabled = true
-		}
-	}
+	surface, nested, disabled := s.resolve(o.Disabled)
+	o.Disabled = disabled
 	return s.wrapItem(c, func() {
 		renderRow(c.Key("inner"), surface, nested, o, control)
 	})
@@ -206,15 +206,8 @@ func (s *Scope) Row(c *ui.Context, o RowOptions, control func()) ui.Element {
 // StackedRow adds a header-over-control setting row inside the section, suited
 // for sliders, radio card grids, multi-line fields, or swatch matrices.
 func (s *Scope) StackedRow(c *ui.Context, o StackedRowOptions, control func()) ui.Element {
-	surface := SurfaceGrouped
-	nested := false
-	if s != nil {
-		surface = s.surface
-		nested = s.nested
-		if s.disabled {
-			o.Disabled = true
-		}
-	}
+	surface, nested, disabled := s.resolve(o.Disabled)
+	o.Disabled = disabled
 	return s.wrapItem(c, func() {
 		renderStackedRow(c.Key("inner"), surface, nested, o, control)
 	})
@@ -222,15 +215,8 @@ func (s *Scope) StackedRow(c *ui.Context, o StackedRowOptions, control func()) u
 
 // DisclosureRow adds a progressive-disclosure row inside the section.
 func (s *Scope) DisclosureRow(c *ui.Context, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
-	surface := SurfaceGrouped
-	nested := false
-	if s != nil {
-		surface = s.surface
-		nested = s.nested
-		if s.disabled {
-			o.Disabled = true
-		}
-	}
+	surface, nested, disabled := s.resolve(o.Disabled)
+	o.Disabled = disabled
 	return s.wrapItem(c, func() {
 		renderDisclosureRow(c.Key("inner"), surface, nested, expanded, o, content)
 	})
@@ -238,15 +224,8 @@ func (s *Scope) DisclosureRow(c *ui.Context, expanded *bool, o DisclosureRowOpti
 
 // Block adds a custom full-width content slot inside the section.
 func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element {
-	surface := SurfaceGrouped
-	nested := false
-	if s != nil {
-		surface = s.surface
-		nested = s.nested
-		if s.disabled {
-			o.Disabled = true
-		}
-	}
+	surface, nested, disabled := s.resolve(o.Disabled)
+	o.Disabled = disabled
 	return s.wrapItem(c, func() {
 		renderBlock(c.Key("inner"), surface, nested, o, content)
 	})

@@ -44,7 +44,6 @@ type settingsPrimitivesDemo struct {
 	endpointOpen    bool
 	customEndpoint  bool
 	retryLimit      float64
-	retryLimitEdit  settings.SliderEdit
 	streamKeepalive bool
 	pinnedPreview   bool
 	densityMode     string // "comfortable" | "compact"
@@ -589,14 +588,21 @@ func (d *settingsPrimitivesDemo) renderModelsPanel(c *ui.Context) {
 		sc.StackedRow(c.Key("retry"), settings.StackedRowOptions{
 			Title:       text("settingsDemoRetryLimit"),
 			Description: text("settingsDemoRetryLimitDesc"),
-			Value:       fmt.Sprintf("%d", int(math.Round(d.retryLimitEdit.Preview(d.retryLimit)))),
+			Value:       fmt.Sprintf("%d", int(math.Round(d.retryLimit))),
 			Modified:    math.Round(d.retryLimit) != 2,
 			OnReset:     func() { d.retryLimit = 2 },
 		}, func() {
-			d.retryLimitEdit.ElasticSlider(c.Key("sl"), &d.retryLimit, 0, 5, slider.ElasticSliderOptions{
+			slider.Slider(c.Key("sl"), &d.retryLimit, 0, 5, slider.Options{
 				Label: text("settingsDemoRetryLimit"),
 				Step:  1,
-				Slim:  true,
+				Marks: []slider.SliderMark{
+					{Value: 0, Label: "0"},
+					{Value: 1, Label: "1"},
+					{Value: 2, Label: "2"},
+					{Value: 3, Label: "3"},
+					{Value: 4, Label: "4"},
+					{Value: 5, Label: "5"},
+				},
 			})
 		})
 		sc.Row(c.Key("keepalive"), settings.RowOptions{
@@ -633,8 +639,6 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fill
 	}
 	if fillHeight {
 		stageOpts.FillHeight = true
-	} else if !d.pinSubNav {
-		stageOpts.ViewportHeight = 456
 	}
 	settings.PinnedStage(c.Key("appearance-stage"), &d.pinnedPreview, stageOpts, func() {
 		padV := float32(11)
@@ -696,12 +700,14 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(c *ui.Context, fill
 							FontFeatures("tnum").TextColor(ptok.Text.Tertiary).SingleLine()
 					})
 				})
-				ui.Box(c).FillWidth().Height(1).Background(ptok.Border.Hairline).AccessHidden(true)
-				hintKey := "settingsDemoPreviewHintPinned"
-				if !d.pinnedPreview {
-					hintKey = "settingsDemoPreviewHintUnpinned"
+				if fillHeight {
+					ui.Box(c).FillWidth().Height(1).Background(ptok.Border.Hairline).AccessHidden(true)
+					hintKey := "settingsDemoPreviewHintPinned"
+					if !d.pinnedPreview {
+						hintKey = "settingsDemoPreviewHintUnpinned"
+					}
+					ui.Text(c, text(hintKey)).FontSize(ptok.Typography.Caption).TextColor(ptok.Text.Tertiary).LineHeight(theme.LineHeightCaption)
 				}
-				ui.Text(c, text(hintKey)).FontSize(ptok.Typography.Caption).TextColor(ptok.Text.Tertiary).LineHeight(theme.LineHeightCaption)
 			})
 		})
 	}, func() {

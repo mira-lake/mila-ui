@@ -41,15 +41,8 @@ func TintRow(c *ui.Context, edit *SliderEdit, tint *theme.Tint, o TintRowOptions
 // TintRow adds a standardized semantic color concentration setting row inside
 // the section. Retain one zero-initialized SliderEdit per row and window.
 func (s *Scope) TintRow(c *ui.Context, edit *SliderEdit, tint *theme.Tint, o TintRowOptions) ui.Element {
-	surface := SurfaceGrouped
-	nested := false
-	if s != nil {
-		surface = s.surface
-		nested = s.nested
-		if s.disabled {
-			o.Disabled = true
-		}
-	}
+	surface, nested, disabled := s.resolve(o.Disabled)
+	o.Disabled = disabled
 	return s.wrapItem(c, func() {
 		renderTintRow(c.Key("inner"), surface, nested, edit, tint, o)
 	})

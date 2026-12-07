@@ -1248,3 +1248,34 @@ func TestNestedDisclosureUsesNestedRowInsets(t *testing.T) {
 		t.Fatalf("nested disclosure did not align with its peers: row=%+v disclosure=%+v", row, disclosure)
 	}
 }
+
+func TestPinnedStageNilPreviewIgnoresViewportHeight(t *testing.T) {
+	pinned := true
+	var scroll ui.ScrollState
+	var stageHandle ui.Handle
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Padding(12).Children(func() {
+			settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+				Title:          "Live preview",
+				Scroll:         &scroll,
+				ViewportHeight: 300,
+			}, nil, func() {
+				ui.Box(c).FillWidth().Height(520).Label("Tall body")
+			}).Bind(&stageHandle)
+		})
+	}, 640, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
+		t.Fatal("nil-preview PinnedStage must not show pin toggle")
+	}
+	body, ok := tt.Find("Tall body")
+	if !ok || body.H < 500 {
+		t.Fatalf("nil-preview PinnedStage did not render body at natural height: %+v", body)
+	}
+	tt.Wheel(body.X+20, body.Y+20, 0, 120)
+	if scroll.Y != 0 {
+		t.Fatalf("nil-preview PinnedStage unexpectedly created an internal scroll region: scroll.Y=%g", scroll.Y)
+	}
+}

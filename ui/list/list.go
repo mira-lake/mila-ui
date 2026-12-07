@@ -12,7 +12,9 @@ import (
 // Options separates inspection selection, activation and local expansion.
 // SelectedID is caller-controlled. Native row clicks and keyboard navigation
 // request OnSelect; title clicks, Enter and native double-click submission
-// request OnActivate. Merely focusing a list never activates an object.
+// request OnActivate. In Timeline mode, clicking a row title also requests
+// OnSelect so the clicked timeline entry shows selection state. Merely focusing
+// a list never activates an object.
 // An absent SelectedID renders no selection without rewriting caller data.
 // Limit <= 0 shows all supplied items; a positive Limit shows a finite window
 // while Expanded is false. Empty MoreLabel and LessLabel use localized hidden
@@ -125,6 +127,9 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					if o.OnActivate != nil {
 						activate = func() {
 							if !o.Disabled && !item.Disabled {
+								if o.Timeline && o.OnSelect != nil && o.SelectedID != item.ID {
+									o.OnSelect(item.ID)
+								}
 								o.OnActivate(item.ID)
 							}
 						}

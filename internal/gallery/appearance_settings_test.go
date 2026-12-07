@@ -53,7 +53,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	tt.Frame()
 
 	// Default header summary, disabled Restore defaults, and collapsed disclosures.
-	if !tt.HasText("Appearance & Display") || !tt.HasText("Dark · Moon · Compact · 100% · Regular · Auto FPS") {
+	if !tt.HasText("Appearance & Display") || !tt.HasText("Moon dark · Warm Charcoal · Compact · 100% · Regular · Auto FPS") {
 		t.Fatalf("missing initial Settings-03 header summary: %v", tt.Texts())
 	}
 	restoreBtn, ok := tt.AccessByRole(ui.RoleButton, "Restore defaults")
@@ -69,7 +69,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 
 	// --- Section 1: Theme, Color & Shape ---
 	// Polarity-independent Light & Dark presets.
-	clickNodeCenter(t, tt, ui.RoleRadio, "Light")
+	clickNodeCenter(t, tt, ui.RoleRadio, "Moon bright")
 	if s.Appearance.Options.Mode != theme.AppearanceLight {
 		t.Fatalf("mode = %v, want Light", s.Appearance.Options.Mode)
 	}
@@ -83,7 +83,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 		t.Fatalf("light preset = %v, want %v", s.Appearance.Options.LightPreset, altLight.ID)
 	}
 
-	clickNodeCenter(t, tt, ui.RoleRadio, "Dark")
+	clickNodeCenter(t, tt, ui.RoleRadio, "Moon dark")
 	darkPresets := theme.PresetsFor(theme.AppearanceDark)
 	if len(darkPresets) < 2 {
 		t.Fatalf("expected at least 2 dark presets, got %d", len(darkPresets))
@@ -95,7 +95,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	}
 
 	// Returning to Light preserves the chosen Light preset.
-	clickNodeCenter(t, tt, ui.RoleRadio, "Light")
+	clickNodeCenter(t, tt, ui.RoleRadio, "Moon bright")
 	if s.Appearance.Options.LightPreset != altLight.ID || s.Appearance.Options.DarkPreset != altDark.ID {
 		t.Fatalf("presets did not remain polarity-independent: light=%v dark=%v",
 			s.Appearance.Options.LightPreset, s.Appearance.Options.DarkPreset)
@@ -124,7 +124,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	}
 
 	// Return to Dark for accent, tint, radius, and contrast checks.
-	clickNodeCenter(t, tt, ui.RoleRadio, "Dark")
+	clickNodeCenter(t, tt, ui.RoleRadio, "Moon dark")
 
 	// Primary accent swatch selection and reset to Preset (via button.ToggleButton).
 	clickNodeCenter(t, tt, ui.RoleToggleButton, "Primary accent · "+foundationCopy("en", "AccentCobalt"))
@@ -414,14 +414,13 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if s.appearanceSettings.PreviewExpanded || tt.HasText("Inspect tokens") {
 			t.Fatal("Settings-03 live preview should start collapsed")
 		}
-		// Show expands live workbench preview; Hide collapses it back to a 1-line bar.
+		// Show expands live workbench preview in unbounded page flow (no nested inner pin/scroll); Hide collapses it back.
 		clickNodeCenter(t, tt, ui.RoleButton, "Show")
 		if !s.appearanceSettings.PreviewExpanded || !tt.HasText("Inspect tokens") || !tt.HasText("Workspace") {
 			t.Fatal("Show button did not expand live workbench preview")
 		}
-		clickNodeCenter(t, tt, ui.RoleButton, "Unpin preview")
-		if s.appearanceSettings.PreviewPinned {
-			t.Fatal("Unpin preview did not release stage into scroll flow")
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
+			t.Fatal("Settings-03 gallery document page must not lock an inner PinnedStage viewport")
 		}
 		clickNodeCenter(t, tt, ui.RoleButton, "Hide")
 		if s.appearanceSettings.PreviewExpanded || tt.HasText("Inspect tokens") {

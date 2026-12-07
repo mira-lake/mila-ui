@@ -559,3 +559,121 @@ func TestExpansionLabelMirrorsWithinButton(t *testing.T) {
 		t.Fatalf("label start offsets %.1f, %.1f", left, right)
 	}
 }
+
+func TestTooltipOnlyWhenTruncated(t *testing.T) {
+	var state list.State
+	items := []list.Item{
+		{ID: "short", Title: "Alpha", Context: "docs/a", Time: "3m"},
+		{ID: "long", Title: "A very long title that must definitely truncate inside a compact row", Context: "workspace/very-deep-nested-folder/subpath/notes.md", Time: "999999m"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		list.List(c, &state, items, list.Options{Label: "Records", OnActivate: func(string) {}}).Width(280)
+	}, 320, 120)
+
+	// Hovering untruncated title, context, and time must not pop any tooltip.
+	for _, target := range []string{"Alpha", "docs/a", "3m"} {
+		r, ok := tt.Find(target)
+		if !ok {
+			t.Fatalf("missing %q", target)
+		}
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.Advance(800 * time.Millisecond)
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleTooltip {
+				t.Fatalf("untruncated %q unexpectedly showed tooltip: %+v", target, node)
+			}
+		}
+		tt.Move(315, 115)
+		tt.Advance(500 * time.Millisecond)
+	}
+
+	// Hovering truncated title and truncated time must show tooltips.
+	longTitle, ok := tt.AccessByRole(ui.RoleButton, items[1].Title)
+	if !ok {
+		t.Fatal("missing truncated title button")
+	}
+	tt.Move(longTitle.Bounds.X+longTitle.Bounds.W/2, longTitle.Bounds.Y+longTitle.Bounds.H/2)
+	tt.Advance(800 * time.Millisecond)
+	sawTitleTip := false
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleTooltip {
+			sawTitleTip = true
+			break
+		}
+	}
+	if !sawTitleTip {
+		t.Fatal("truncated title did not show a tooltip on hover")
+	}
+
+	tt.Move(315, 115)
+	tt.Advance(500 * time.Millisecond)
+	longTime, ok := tt.Find(items[1].Time)
+	if !ok {
+		t.Fatal("missing truncated time")
+	}
+	tt.Move(longTime.X+longTime.W/2, longTime.Y+longTime.H/2)
+	tt.Advance(800 * time.Millisecond)
+	sawTimeTip := false
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleTooltip {
+			sawTimeTip = true
+			break
+		}
+	}
+	if !sawTimeTip {
+		t.Fatal("truncated time did not show a tooltip on hover")
+	}
+}
+
+func TestTimelineTitleClickSelectsAndEmphasizesActiveNode(t *testing.T) {
+	var state list.State
+	selected, activated := "", ""
+	items := []list.Item{
+		{ID: "a", Title: "Alpha", Context: "docs/a", Time: "3m"},
+		{ID: "b", Title: "Beta", Context: "docs/b", Time: "6m"},
+		{ID: "c", Title: "Gamma", Context: "docs/c", Time: "9m"},
+	}
+	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := dark.Tokens()
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, dark)
+		ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+			list.List(c, &state, items, list.Options{
+				Label:      "History",
+				Timeline:   true,
+				SelectedID: selected,
+				OnSelect:   func(id string) { selected = id },
+				OnActivate: func(id string) { activated = id },
+			}).Width(300)
+		})
+	}, 320, 120)
+
+	// Clicking the title button of a timeline item must select it too (not swallow selection).
+	betaTitle, ok := tt.AccessByRole(ui.RoleButton, "Beta")
+	if !ok {
+		t.Fatal("missing Beta title button")
+	}
+	tt.ClickAt(betaTitle.Bounds.X+betaTitle.Bounds.W/2, betaTitle.Bounds.Y+betaTitle.Bounds.H/2)
+	tt.Frame()
+	if selected != "b" || activated != "b" {
+		t.Fatalf("timeline title click did not select and activate: selected=%q activated=%q", selected, activated)
+	}
+	tt.Move(315, 115)
+	tt.Frame()
+	img := tt.Image()
+	// Selected row B (center y=42) has a filled active marker, while unselected row C (center y=70) stays hollow.
+	rowBSelected := img.RGBAAt(220, 42)
+	nodeBCenter := img.RGBAAt(13, 42)
+	if nodeBCenter == rowBSelected {
+		t.Fatalf("selected timeline node center (%v) should be filled, not match row background (%v)", nodeBCenter, rowBSelected)
+	}
+	if img.RGBAAt(13, 70) != img.RGBAAt(20, 70) {
+		t.Fatal("unselected timeline node should remain hollow")
+	}
+	// Rail pixel at (13, 24) must have clear contrast over dark canvas.
+	railPx := img.RGBAAt(13, 24)
+	canvasPx := img.RGBAAt(220, 14)
+	if railPx == canvasPx {
+		t.Fatalf("dark-mode timeline rail blended into canvas: %v", railPx)
+	}
+}

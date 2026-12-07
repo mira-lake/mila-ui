@@ -160,3 +160,49 @@ func TestRadioCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 		})
 	}
 }
+
+func TestRadioCardHoverStaysQuieterThanSelected(t *testing.T) {
+	colorDist := func(a color.RGBA, b ui.Color) int {
+		dr := int(a.R) - int(b.R)
+		dg := int(a.G) - int(b.G)
+		db := int(a.B) - int(b.B)
+		return dr*dr + dg*dg + db*db
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			selected := "a"
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+					radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+						{ID: "a", Label: "Alpha"},
+						{ID: "b", Label: "Beta"},
+					}, radiocard.RadioCardsOptions{Label: "Plan", ReduceMotion: true})
+				})
+			}, 460, 150)
+
+			selBox := radioMotionBounds(t, tt, "Alpha")
+			hovBox := radioMotionBounds(t, tt, "Beta")
+			tt.Move(hovBox.X+hovBox.W/2, hovBox.Y+hovBox.H/2)
+			tt.Frame()
+
+			img := tt.Image()
+			selFace := img.RGBAAt(int(selBox.X+selBox.W/2), int(selBox.Y+8))
+			hovFace := img.RGBAAt(int(hovBox.X+hovBox.W/2), int(hovBox.Y+8))
+			if colorDist(hovFace, tok.Surface.Canvas) >= colorDist(selFace, tok.Surface.Canvas) {
+				t.Fatalf("hovered unselected face %v must stay quieter from canvas %v than selected face %v",
+					hovFace, tok.Surface.Canvas, selFace)
+			}
+			if mode == theme.AppearanceBlack && (hovFace.R != 0 || hovFace.G != 0 || hovFace.B != 0) {
+				t.Fatalf("OLED hovered unselected face must stay pure black, got %v", hovFace)
+			}
+			selEdge := img.RGBAAt(int(selBox.X+selBox.W/2), int(selBox.Y))
+			hovEdge := img.RGBAAt(int(hovBox.X+hovBox.W/2), int(hovBox.Y))
+			if colorDist(hovEdge, tok.Surface.Canvas) >= colorDist(selEdge, tok.Surface.Canvas) {
+				t.Fatalf("hovered unselected border %v must stay quieter than selected border %v", hovEdge, selEdge)
+			}
+		})
+	}
+}

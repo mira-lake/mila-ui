@@ -114,9 +114,20 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 			case chosen:
 				bg = tok.Selection.Surface
 			case card.Pressed():
-				bg = tok.Surface.Pressed
+				if tok.Mode == theme.AppearanceBlack {
+					bg = tok.Surface.Canvas.Mix(tok.Selection.Surface, .45)
+					edge = tok.Border.Strong
+				} else {
+					bg = tok.Surface.Canvas.Mix(tok.Surface.Pressed, .52)
+					edge = tok.Border.Control.Mix(tok.Border.Strong, .55)
+				}
 			case card.Hovered():
-				bg = tok.Surface.Hover
+				if tok.Mode == theme.AppearanceBlack {
+					edge = tok.Border.Control.Mix(tok.Border.Strong, .50)
+				} else {
+					bg = tok.Surface.Canvas.Mix(tok.Surface.Hover, .42)
+					edge = tok.Border.Control.Mix(tok.Border.Strong, .35)
+				}
 			}
 			if !disabled {
 				card.Cursor(ui.CursorPointer)

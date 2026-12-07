@@ -132,7 +132,7 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	if s.RadioCards.Forms[6].ThemePicker.PreviewExpanded || tt.HasText("检索 Token") {
 		t.Fatal("AppearanceCards-01 live preview must start collapsed")
 	}
-	mustClick(t, tt, "浅色")
+	mustClick(t, tt, "月之亮面")
 	if s.Dark || s.RadioCards.Forms[6].Mode != theme.AppearanceLight || s.RadioCards.Modules[6].Mode != theme.AppearanceLight {
 		t.Fatal("theme cards did not switch the real gallery")
 	}
@@ -150,7 +150,7 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	}
 	// Browser thumbnails use independent state and cannot change the real window.
 	preview := ui.NewTester(func(c *ui.Context) { s.renderRadioCards(c, 6, &s.RadioCards.Previews[6], false) }, 600, 350)
-	mustClick(t, preview, "浅色")
+	mustClick(t, preview, "月之亮面")
 	if s.RadioCards.Forms[6].Mode != theme.AppearanceBlack || s.RadioCards.Modules[6].Mode != theme.AppearanceBlack {
 		t.Fatal("thumbnail changed the adopted selection")
 	}
@@ -217,7 +217,7 @@ func TestCopiedAppearance(t *testing.T) {
 	}, 680, 420)
 	tt.SetLocale("en")
 	tt.Frame()
-	if err := tt.Click("Light"); err != nil {
+	if err := tt.Click("Moon bright"); err != nil {
 		t.Fatal(err)
 	}
 	want.Mode = theme.AppearanceLight

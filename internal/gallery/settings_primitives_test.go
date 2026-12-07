@@ -196,14 +196,9 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 	d.resetAppearance()
 	tt.Frame()
 
-	// Release pinned preview with one click.
-	unpin, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview")
-	if !ok {
-		t.Fatal("missing Unpin preview button on Settings-02 Appearance")
-	}
-	tt.ClickAt(unpin.Bounds.X+unpin.Bounds.W/2, unpin.Bounds.Y+unpin.Bounds.H/2)
-	if d.pinnedPreview {
-		t.Fatal("expected preview to unpin on click")
+	// Default unbounded flow omits the inner Unpin preview toggle to avoid nested scrolling.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
+		t.Fatal("default flow Settings-02 Appearance tab must not lock an inner PinnedStage viewport")
 	}
 
 	// Switch to Horizontal pills and light theme zh-Hans.

@@ -94,11 +94,12 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 }
 
 // PinnedStageOptions configures a live-preview stage paired with a scrollable
-// settings body. When ViewportHeight > 0 or FillHeight is true, pinning keeps
-// the preview fixed above an internal scroll region while unpinning releases
-// the preview into the top of the scrolling flow so the full viewport is freed.
-// When neither ViewportHeight nor FillHeight is set, PinnedStage renders in
-// unbounded flow and hides the pin toggle.
+// settings body. When preview is non-nil and ViewportHeight > 0 or FillHeight
+// is true, pinning keeps the preview fixed above an internal scroll region
+// while unpinning releases the preview into the top of the scrolling flow so
+// the full viewport is freed. When preview is nil or neither ViewportHeight nor
+// FillHeight is set, PinnedStage renders in unbounded flow without an internal
+// scroll container and hides the pin toggle.
 //
 // Pass a dedicated caller-owned ScrollState per page identity when the host
 // needs to restore scroll position across page transitions; leaving Scroll nil
@@ -138,13 +139,15 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		gap = 22
 	}
 
-	bounded := o.ViewportHeight > 0 || o.FillHeight
+	bounded := preview != nil && (o.ViewportHeight > 0 || o.FillHeight)
 	canToggle := pinned != nil && bounded
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
-	if o.FillHeight {
-		root.FillHeight().MinHeight(0)
-	} else if o.ViewportHeight > 0 {
-		root.Height(o.ViewportHeight).MinHeight(0)
+	if bounded {
+		if o.FillHeight {
+			root.FillHeight().MinHeight(0)
+		} else if o.ViewportHeight > 0 {
+			root.Height(o.ViewportHeight).MinHeight(0)
+		}
 	}
 
 	local := ui.Local(root, "settings-pinned-stage", func() pinnedStageLocal { return pinnedStageLocal{} })

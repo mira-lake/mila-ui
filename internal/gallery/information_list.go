@@ -74,7 +74,7 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 			title = listCopy(language, "Renamed")
 		}
 		item := list.Item{ID: id, Title: title, Context: listContexts[n], Icon: listItemIcon(n), Time: fmt.Sprintf("%dm", (n+1)*3), Disabled: n == 6}
-		if index == 0 {
+		if index == 0 || index == 1 {
 			item.Time = ""
 		}
 		if index == 1 || index == 3 {

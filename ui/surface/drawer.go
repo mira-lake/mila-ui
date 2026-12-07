@@ -19,12 +19,28 @@ const (
 	DrawerLeft
 )
 
+// DrawerScrim selects the backdrop tint behind an open Drawer.
+type DrawerScrim uint8
+
+const (
+	// DrawerScrimDefault dims the underlying page with the theme's modal scrim.
+	DrawerScrimDefault DrawerScrim = iota
+	// DrawerScrimSubtle uses a lighter scrim that preserves underlying color
+	// fidelity while signaling modal focus.
+	DrawerScrimSubtle
+	// DrawerScrimTransparent leaves the underlying page untinted while still
+	// intercepting outside clicks to dismiss the drawer.
+	DrawerScrimTransparent
+)
+
 // DrawerOptions configures a window-edge modal. Width defaults to 460 DIP and
 // clamps to the viewport. Below 720 DIP the panel fills the window. Title and
-// Description name the native dialog.
+// Description name the native dialog. Zero Scrim preserves the default modal
+// scrim.
 type DrawerOptions struct {
 	Title, Description string
 	Side               DrawerSide
+	Scrim              DrawerScrim
 	Width              float32
 }
 
@@ -91,11 +107,10 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 	tok := theme.TokensOf(c)
 	present := true
 	panel := ownedDialog(c, anchor, open, &present, func(back, panel ui.Element) {
-		back.Background(tok.Surface.Scrim.Alpha(progress)).Justify(ui.Start).AlignItems(align)
+		back.Background(drawerScrimColor(tok, o.Scrim, progress)).Justify(ui.Start).AlignItems(align)
 		tok.ApplyFloatingFill(panel, tok.Surface.Overlay).
 			Column().Size(width, h).MinWidth(0).Label(o.Title).Description(o.Description).
 			Translate(sign*width*(1-progress), 0)
-		tok.Shadow.None.Apply(panel)
 		styleDrawerEdge(tok, panel, o.Side, width < w)
 	})
 	if panel.Dismissed() {
@@ -141,18 +156,40 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 	})
 }
 
-// A black drawer needs a seam only where the underlying page remains visible.
+func drawerScrimColor(tok theme.Tokens, scrim DrawerScrim, progress float32) ui.Color {
+	switch scrim {
+	case DrawerScrimSubtle:
+		return tok.Surface.ScrimSubtle.Alpha(progress)
+	case DrawerScrimTransparent:
+		return ui.Transparent
+	default:
+		return tok.Surface.Scrim.Alpha(progress)
+	}
+}
+
+// A drawer needs a seam (and floating lift on non-OLED modes) only where the
+// underlying page remains visible.
 func styleDrawerEdge(tok theme.Tokens, panel ui.Element, side DrawerSide, partial bool) {
-	if tok.Mode != theme.AppearanceBlack {
+	panel.BorderWidth(0)
+	if !partial {
+		tok.Shadow.None.Apply(panel)
 		return
 	}
-	panel.BorderWidth(0)
-	if partial {
-		panel.BorderColor(tok.Border.Base)
-		if side == DrawerLeft {
-			panel.BorderEndWidth(1)
-		} else {
-			panel.BorderStartWidth(1)
-		}
+	edge := tok.Border.Subtle
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		edge = tok.Border.Base
+		tok.Shadow.None.Apply(panel)
+	case theme.AppearanceDark:
+		edge = tok.Border.Floating
+		tok.Shadow.Floating.Apply(panel)
+	default:
+		tok.Shadow.Floating.Apply(panel)
+	}
+	panel.BorderColor(edge)
+	if side == DrawerLeft {
+		panel.BorderEndWidth(1)
+	} else {
+		panel.BorderStartWidth(1)
 	}
 }

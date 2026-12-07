@@ -55,7 +55,7 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 	tt.Frame()
 
 	// All three mode cards render with active preset subtitles.
-	for _, label := range []string{"Light", "Dark", "Pure Black OLED"} {
+	for _, label := range []string{"Moon bright", "Moon dark", "Pure Black OLED"} {
 		if _, ok := tt.AccessByRole(ui.RoleRadio, label); !ok {
 			t.Fatalf("missing mode card %q", label)
 		}
@@ -69,7 +69,7 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 	}
 
 	// Dark has 4 selectable presets.
-	for _, name := range []string{"Moon", "Quiet Noir", "Graphite Ember", "Midnight Slate"} {
+	for _, name := range []string{"Warm Charcoal", "Quiet Noir", "Graphite Ember", "Midnight Slate"} {
 		if _, ok := tt.AccessByRole(ui.RoleRadio, name); !ok {
 			t.Fatalf("missing dark preset card %q", name)
 		}
@@ -80,11 +80,11 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 	}
 
 	// Switch to Light: shows 4 light presets and picks Paper Slate independently.
-	clickRole(t, tt, ui.RoleRadio, "Light")
+	clickRole(t, tt, ui.RoleRadio, "Moon bright")
 	if opts.Mode != theme.AppearanceLight || opts.DarkPreset != theme.PresetQuietNoir {
 		t.Fatalf("switching to Light altered DarkPreset: %+v", opts)
 	}
-	for _, name := range []string{"Moon", "Paper Slate", "Mist Slate", "Paper Ink"} {
+	for _, name := range []string{"Warm Stone", "Paper Slate", "Mist Slate", "Paper Ink"} {
 		if _, ok := tt.AccessByRole(ui.RoleRadio, name); !ok {
 			t.Fatalf("missing light preset card %q", name)
 		}
@@ -96,7 +96,7 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 	// Clicking already-selected preset and already-selected mode must not emit OnChange.
 	snapLight := opts
 	clickRole(t, tt, ui.RoleRadio, "Paper Slate")
-	clickRole(t, tt, ui.RoleRadio, "Light")
+	clickRole(t, tt, ui.RoleRadio, "Moon bright")
 	if changes != 3 || opts != snapLight {
 		t.Fatalf("redundant clicks emitted OnChange: changes=%d opts=%+v want 3 / %+v", changes, opts, snapLight)
 	}
@@ -113,7 +113,7 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 	if !tt.HasText("Pure Black OLED uses its own bespoke palette instead of light or dark presets.") {
 		t.Fatal("missing OLED preset notice strip")
 	}
-	for _, name := range []string{"Moon", "Quiet Noir", "Graphite Ember", "Midnight Slate", "Paper Slate", "Mist Slate", "Paper Ink"} {
+	for _, name := range []string{"Warm Charcoal", "Quiet Noir", "Graphite Ember", "Midnight Slate", "Warm Stone", "Paper Slate", "Mist Slate", "Paper Ink"} {
 		if _, ok := tt.AccessByRole(ui.RoleRadio, name); ok {
 			t.Fatalf("OLED mode must not render preset radio card %q", name)
 		}
@@ -166,9 +166,17 @@ func TestThemePickerHidePreviewAndDisabled(t *testing.T) {
 	if tt.HasText("Live preview") {
 		t.Fatal("HidePreview=true must omit the Layer 3 expandable preview card")
 	}
-	darkCard, ok := tt.AccessByRole(ui.RoleRadio, "Dark")
+	lightCard, ok := tt.AccessByRole(ui.RoleRadio, "Moon bright")
+	if !ok || !lightCard.Disabled || !lightCard.Checked {
+		t.Fatalf("selected Moon bright mode card must retain checked state when disabled: ok=%v node=%+v", ok, lightCard)
+	}
+	presetCard, ok := tt.AccessByRole(ui.RoleRadio, "Warm Stone")
+	if !ok || !presetCard.Disabled || !presetCard.Checked {
+		t.Fatalf("selected Warm Stone preset card must retain checked state when disabled: ok=%v node=%+v", ok, presetCard)
+	}
+	darkCard, ok := tt.AccessByRole(ui.RoleRadio, "Moon dark")
 	if !ok || !darkCard.Disabled {
-		t.Fatalf("Dark mode card must be disabled: ok=%v node=%+v", ok, darkCard)
+		t.Fatalf("Moon dark mode card must be disabled: ok=%v node=%+v", ok, darkCard)
 	}
 	tt.ClickAt(darkCard.Bounds.X+darkCard.Bounds.W/2, darkCard.Bounds.Y+darkCard.Bounds.H/2)
 	tt.Frame()
@@ -298,7 +306,7 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 	}
 
 	// Back to Dark -> select Midnight Slate, Cobalt accent (ToggleButton), Tint drag+commit, Soft radius.
-	clickRole(t, tt, ui.RoleRadio, "Dark")
+	clickRole(t, tt, ui.RoleRadio, "Moon dark")
 	clickRole(t, tt, ui.RoleRadio, "Midnight Slate")
 	clickRole(t, tt, ui.RoleToggleButton, "Primary accent · Cobalt")
 	if val.Theme.Accent != defaultAccents[0].Color {
@@ -820,13 +828,21 @@ func TestExportedLabelAndAccentHelpers(t *testing.T) {
 	}, 200, 100)
 	tt.SetLocale("en")
 	tt.Frame()
-	if lightMoon != "Moon" || lightDesc == "" {
+	if lightMoon != "Warm Stone" || lightDesc == "" {
 		t.Fatalf("PresetLabel/Description = %q / %q", lightMoon, lightDesc)
 	}
 	if len(accents) != 6 || accents[0].ID != "cobalt" || accents[0].Label != "Cobalt" {
 		t.Fatalf("unexpected DefaultAccents: %+v", accents)
 	}
-	if summary != "Dark · Moon · Compact · 100% · Regular · Auto FPS" {
+	if summary != "Moon dark · Warm Charcoal · Compact · 100% · Regular · Auto FPS" {
 		t.Fatalf("ContextSummary = %q", summary)
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if lightMoon != "暖石" {
+		t.Fatalf("zh-Hans light default preset = %q, want 暖石", lightMoon)
+	}
+	if summary != "月之暗面 · 暖炭 · 紧凑 · 100% · 常规宽 · 自动帧率" {
+		t.Fatalf("zh-Hans ContextSummary = %q", summary)
 	}
 }

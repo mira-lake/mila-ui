@@ -409,3 +409,82 @@ func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 		})
 	}
 }
+
+func TestDrawerScrimModesAndOutsideDismiss(t *testing.T) {
+	bg := ui.RGB(200, 160, 120)
+	sample := func(scrim surface.DrawerScrim) (color.RGBA, bool, int) {
+		open := true
+		clicks := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Column(c).Fill().Background(bg).Children(func() {
+				ui.Button(c, "Behind").OnClick(func() { clicks++ })
+				c.Key("drawer")
+				surface.Drawer(c, &open, surface.DrawerOptions{Title: "Appearance", Scrim: scrim}, nil, nil, nil)
+			})
+		}, 1000, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		px := tt.Image().RGBAAt(200, 300)
+		tt.ClickAt(200, 300)
+		return px, open, clicks
+	}
+
+	pxDefault, openDefault, clicksDefault := sample(surface.DrawerScrimDefault)
+	pxSubtle, openSubtle, clicksSubtle := sample(surface.DrawerScrimSubtle)
+	pxTrans, openTrans, clicksTrans := sample(surface.DrawerScrimTransparent)
+
+	wantUntinted := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+	if pxTrans != wantUntinted {
+		t.Fatalf("transparent scrim altered canvas color: got %v want %v", pxTrans, wantUntinted)
+	}
+	if pxSubtle.R <= pxDefault.R || pxSubtle.R >= pxTrans.R {
+		t.Fatalf("expected default (%v) < subtle (%v) < transparent (%v)", pxDefault, pxSubtle, pxTrans)
+	}
+	if openDefault || openSubtle || openTrans || clicksDefault != 0 || clicksSubtle != 0 || clicksTrans != 0 {
+		t.Fatalf("outside click did not dismiss without click-through: open=(%v,%v,%v) clicks=(%d,%d,%d)",
+			openDefault, openSubtle, openTrans, clicksDefault, clicksSubtle, clicksTrans)
+	}
+}
+
+func TestDarkDrawerInnerEdgeSeam(t *testing.T) {
+	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tok := dark.Tokens()
+	wantSeam := color.RGBA{R: tok.Border.Floating.R, G: tok.Border.Floating.G, B: tok.Border.Floating.B, A: 255}
+	for _, tc := range []struct {
+		name string
+		side surface.DrawerSide
+		rtl  bool
+	}{
+		{"right", surface.DrawerRight, false},
+		{"left", surface.DrawerLeft, false},
+		{"rtl-right", surface.DrawerRight, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := true
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, dark)
+				host := ui.Column(c).Fill().Background(tok.Surface.Canvas)
+				if tc.rtl {
+					host.Direction(ui.RightToLeft)
+				}
+				host.Children(func() {
+					c.Key("drawer")
+					surface.Drawer(c, &open, surface.DrawerOptions{
+						Title: "Panel", Side: tc.side, Scrim: surface.DrawerScrimTransparent,
+					}, nil, nil, nil)
+				})
+			}, 1000, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
+			if !ok {
+				t.Fatal("drawer missing")
+			}
+			edgeX := int(panel.Bounds.X)
+			if panel.Bounds.X == 0 {
+				edgeX = int(panel.Bounds.X+panel.Bounds.W) - 1
+			}
+			got := tt.Image().RGBAAt(edgeX, 300)
+			dr, dg, db := int(got.R)-int(wantSeam.R), int(got.G)-int(wantSeam.G), int(got.B)-int(wantSeam.B)
+			if max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
+				t.Fatalf("dark drawer inner edge at x=%d = %v, want %v", edgeX, got, wantSeam)
+			}
+		})
+	}
+}
