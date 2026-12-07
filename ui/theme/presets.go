@@ -58,7 +58,7 @@ var cobaltActionShades = [2]ui.Color{ui.Hex("#326CAA"), ui.Hex("#2C639D")}
 
 var builtinSpecs = func() [8]paletteSpec {
 	specs := [...]paletteSpec{
-		{PresetInfo: PresetInfo{ID: PresetMoon, Mode: AppearanceLight, Name: "Moon"},
+		{PresetInfo: PresetInfo{ID: PresetMoon, Mode: AppearanceLight, Name: "Warm Stone"},
 			canvas: ui.Hex("#F7F6F2"), subtle: ui.Hex("#F3F2ED"),
 			base: ui.Hex("#EEEDE8"), inset: ui.Hex("#EEECE6"),
 			raised: ui.Hex("#FCFBF9"), overlay: ui.Hex("#FFFFFF"),
@@ -94,7 +94,7 @@ var builtinSpecs = func() [8]paletteSpec {
 			action: ui.Hex("#205EA6"), onAction: ui.Hex("#FFFFFF"),
 			brand: ui.Hex("#BC5215"), focus: ui.Hex("#205EA6"),
 			accents: &inkAccents},
-		{PresetInfo: PresetInfo{ID: PresetMoon, Mode: AppearanceDark, Name: "Moon"},
+		{PresetInfo: PresetInfo{ID: PresetMoon, Mode: AppearanceDark, Name: "Warm Charcoal"},
 			canvas: ui.Hex("#1E1E1C"), subtle: ui.Hex("#232320"),
 			base: ui.Hex("#272725"), inset: ui.Hex("#191918"),
 			raised: ui.Hex("#2A2A27"), overlay: ui.Hex("#2A2A27"),

@@ -8,6 +8,8 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/appearance"
+	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestEnglishOverviewDefaultCard(t *testing.T) {
@@ -164,6 +166,7 @@ func TestMoonAppearanceEnglishNamesLocked(t *testing.T) {
 		"radioCardDark":           "Moon dark",
 		"foundationModeMoonLight": "Moon bright",
 		"foundationModeMoonDark":  "Moon dark",
+		"foundationModeOLEDBlack": "Pure Black OLED",
 	}
 	for key, want := range wantEnglish {
 		if got := galleryText("en", key); got != want {
@@ -171,7 +174,7 @@ func TestMoonAppearanceEnglishNamesLocked(t *testing.T) {
 		}
 	}
 	meaning := galleryText("en", "foundationThreeModesMeaning")
-	for _, want := range []string{"Moon bright", "Moon dark", "OLED Pure Black"} {
+	for _, want := range []string{"Moon bright", "Moon dark", "Pure Black OLED"} {
 		if !strings.Contains(meaning, want) {
 			t.Errorf("en foundationThreeModesMeaning = %q, missing %q", meaning, want)
 		}
@@ -181,5 +184,21 @@ func TestMoonAppearanceEnglishNamesLocked(t *testing.T) {
 	}
 	if got := galleryText("zh-Hans", "foundationModeMoonDark"); got != "月之暗面 · Moon dark" {
 		t.Errorf("zh-Hans foundationModeMoonDark = %q", got)
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		for _, mode := range []uitheme.AppearanceMode{uitheme.AppearanceLight, uitheme.AppearanceDark} {
+			for _, info := range uitheme.PresetsFor(mode) {
+				var gotAppearance string
+				tt := ui.NewTester(func(c *ui.Context) {
+					gotAppearance = appearance.PresetLabel(c, info)
+				}, 200, 100)
+				tt.SetLocale(locale)
+				gotFoundation := foundationPresetLabel(locale, info)
+				if gotFoundation != gotAppearance {
+					t.Errorf("locale=%s mode=%v preset=%q: foundation=%q != appearance=%q",
+						locale, mode, info.ID, gotFoundation, gotAppearance)
+				}
+			}
+		}
 	}
 }

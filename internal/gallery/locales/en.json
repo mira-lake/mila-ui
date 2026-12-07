@@ -511,7 +511,7 @@
     "description": "Fixed English appearance name; preserve exact wording and casing \"Moon bright\"."
   },
   "@foundationThreeModesMeaning": {
-    "description": "Design foundations overview; preserve exact appearance names \"Moon bright\", \"Moon dark\", and \"OLED Pure Black\"."
+    "description": "Design foundations overview; preserve exact appearance names \"Moon bright\", \"Moon dark\", and \"Pure Black OLED\"."
   },
   "@modelSelectorBasicFeedback": {
     "placeholders": {
@@ -4328,7 +4328,7 @@
   "foundationModeMoonDarkDesc": "Charcoal #1e1e1c canvas with elevated surfaces to reduce glare and keep contrast sharp.",
   "foundationModeMoonLight": "Moon bright",
   "foundationModeMoonLightDesc": "Warm stone #f7f6f2 canvas using subtle tonal layers and hairline borders.",
-  "foundationModeOLEDBlack": "OLED Pure Black",
+  "foundationModeOLEDBlack": "Pure Black OLED",
   "foundationModeOLEDBlackDesc": "True #000000 canvas using whitespace, neutral strokes, and crisp accents.",
   "foundationMotionFastRole": "Hover highlight, focus ring and press feedback",
   "foundationMotionInstantRole": "Reduced motion or immediate state swap",
@@ -4353,9 +4353,9 @@
   "foundationPresetMidnightSlateDesc": "Deep slate canvas with pale sky actions",
   "foundationPresetMistSlate": "Mist Slate",
   "foundationPresetMistSlateDesc": "Cool pale slate with dark ink primary",
-  "foundationPresetMoonDark": "Moon",
+  "foundationPresetMoonDark": "Warm Charcoal",
   "foundationPresetMoonDarkDesc": "Default warm charcoal and cobalt",
-  "foundationPresetMoonLight": "Moon",
+  "foundationPresetMoonLight": "Warm Stone",
   "foundationPresetMoonLightDesc": "Default warm stone and cobalt",
   "foundationPresetOLED": "Pure Black (OLED)",
   "foundationPresetOLEDDesc": "True #000000 canvas with corner brackets",
@@ -4456,7 +4456,7 @@
   "foundationTextTertiary": "Metadata · timestamps, paths and labels",
   "foundationThemeTryOnMeaning": "Switch the active Gallery window appearance live, or compare all four Light presets, four Dark presets, and Pure Black (OLED) side by side using scoped theme.WithAppearance subtrees, portal menus, decorative tint concentrations, and deferred virtualized lists.",
   "foundationThemeTryOnTitle": "Multi-Theme Try-On Wall & Live Switcher",
-  "foundationThreeModesMeaning": "Mila UI ships three native appearances—Moon bright, Moon dark, and OLED Pure Black—resolved live across all tokens.",
+  "foundationThreeModesMeaning": "Mila UI ships three native appearances—Moon bright, Moon dark, and Pure Black OLED—resolved live across all tokens.",
   "foundationThreeModesTitle": "Three-Appearance Philosophy",
   "foundationTitleSample": "A clear task",
   "foundationTokenBackground": "Window canvas",

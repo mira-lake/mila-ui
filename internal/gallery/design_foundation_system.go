@@ -290,7 +290,10 @@ func foundationActivePresetInfo(tok uitheme.Tokens) uitheme.PresetInfo {
 			return info
 		}
 	}
-	return uitheme.PresetInfo{Mode: tok.Mode, ID: uitheme.PresetMoon, Name: "Moon"}
+	if tok.Mode == uitheme.AppearanceDark {
+		return uitheme.PresetInfo{Mode: tok.Mode, ID: uitheme.PresetMoon, Name: "Warm Charcoal"}
+	}
+	return uitheme.PresetInfo{Mode: tok.Mode, ID: uitheme.PresetMoon, Name: "Warm Stone"}
 }
 
 func foundationAppearanceSummary(locale string, tok uitheme.Tokens) string {
