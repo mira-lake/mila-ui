@@ -12,6 +12,18 @@ type comboComposition struct {
 	filterOnReopen bool
 	lastQuery      string
 	confirmedID    string
+	pinnedID       string
+	pinnedStep     int
+	pinnedScroll   bool
+	pinnedPtr      [2]float32
+	hasPinnedPtr   bool
+}
+
+func (s *comboComposition) clearPin() {
+	s.pinnedID = ""
+	s.pinnedStep = 0
+	s.pinnedScroll = false
+	s.hasPinnedPtr = false
 }
 
 type comboSubmit uint8
@@ -25,9 +37,21 @@ const (
 )
 
 func (s *comboComposition) prepare(c *ui.Context, cb ui.ComboboxParts, query string, keepOpen bool) comboSubmit {
-	preedit := overlay.TrackPreedit(cb.Input)
 	wasOpen := cb.Open()
 	svc := c.Services()
+	preedit := overlay.TrackPreeditOn(cb.Input, cb.Input, func(ev ui.InputEvent, marked bool) {
+		if !keepOpen || !wasOpen || s.pinnedID == "" || marked || ev.Kind != ui.InputKeyDown || ev.Mods != 0 {
+			return
+		}
+		switch ev.Key {
+		case ui.KeyDown:
+			s.pinnedStep++
+			svc.Invalidate()
+		case ui.KeyUp:
+			s.pinnedStep--
+			svc.Invalidate()
+		}
+	})
 	cb.Input.OnTextKey(func(k ui.TextKey) bool {
 		// A candidate chord such as Ctrl+Enter can follow a submission
 		// before the next build. Keep the earlier Enter pending.

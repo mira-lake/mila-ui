@@ -381,6 +381,8 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 				}
 			}
 		})
-		children(func() { treeMultiRows(c, tree, n.Children, s, counts, blocked, reserveIcon, branchCheckbox, depth+1, confirm) })
+		children(func() {
+			treeMultiRows(c, tree, n.Children, s, counts, blocked, reserveIcon, branchCheckbox, depth+1, confirm)
+		})
 	}
 }

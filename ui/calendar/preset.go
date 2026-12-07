@@ -1,14 +1,16 @@
 package calendar
 
 import (
+	"fmt"
 	"hash/fnv"
 	"strconv"
+	"strings"
 )
 
 type presetOccurrences map[string]int
 
-func safePresetID(raw string) string {
-	clean := len(raw) <= 40 && raw != "editor"
+func encodePresetID(raw string) string {
+	clean := len(raw) > 0 && len(raw) <= 40 && !strings.ContainsAny(raw, "\x00\r\n{}")
 	if clean {
 		for i := 0; i < len(raw); i++ {
 			if raw[i] < 0x20 || raw[i] == 0x7f {
@@ -18,24 +20,21 @@ func safePresetID(raw string) string {
 		}
 	}
 	if clean {
-		return raw
+		return "k-" + raw
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(raw))
-	return "id-" + strconv.FormatUint(h.Sum64(), 16)
+	return fmt.Sprintf("h-%016x", h.Sum64())
 }
 
 // key identifies an anonymous slot by its absolute index and a named preset
-// by its ID and occurrence among siblings. Each preset row starts a new count.
+// by its occurrence and encoded ID among siblings using strictly disjoint
+// prefixes so anonymous, named, repeated, and hashed keys never collide.
 func (seen presetOccurrences) key(id string, index int) string {
 	if id == "" {
-		return "preset-idx-" + strconv.Itoa(index)
+		return "preset-anon-" + strconv.Itoa(index)
 	}
 	n := seen[id]
 	seen[id] = n + 1
-	base := safePresetID(id)
-	if n == 0 {
-		return "preset-" + base
-	}
-	return "preset-" + base + "-" + strconv.Itoa(n)
+	return "preset-id-" + strconv.Itoa(n) + "-" + encodePresetID(id)
 }

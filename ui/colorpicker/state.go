@@ -138,16 +138,16 @@ type State struct {
 	Open   bool
 	Format Format
 
-	binding       colorBinding
-	seeded        bool
-	wasOpen       bool
-	editorFocused bool
-	hsv           colorcore.HSVA
-	spectrumPress spectrumPress
-	hueInput      railInput
-	opacityInput  railInput
-	lastColor     ui.Color
-	lastFormat    Format
+	binding         colorBinding
+	seeded          bool
+	wasOpen         bool
+	editorFocused   bool
+	hsv             colorcore.HSVA
+	spectrumPress   spectrumPress
+	hueInput        railInput
+	opacityInput    railInput
+	lastColor       ui.Color
+	lastFormat      Format
 	draft           string
 	manualDraft     bool
 	invalid         bool

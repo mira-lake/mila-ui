@@ -1,6 +1,8 @@
 package picker_test
 
 import (
+	"fmt"
+	"hash/fnv"
 	"math"
 	"slices"
 	"strings"
@@ -184,12 +186,58 @@ func TestPickerIconlessAndTreeMultiLabelAlignment(t *testing.T) {
 	})
 }
 
+func TestFilteredInlineMultiSelectTwoEntersToggleSameOption(t *testing.T) {
+	choices := []picker.SelectOption{
+		{ID: "first", Label: "First"},
+		{ID: "second", Label: "Second"},
+		{ID: "third", Label: "Third"},
+	}
+	var ids []string
+	query := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+				SelectOptions: picker.SelectOptions{
+					Label: "Tags",
+					Query: &query,
+				},
+			})
+		})
+	}, 360, 320)
+
+	pickerClickRole(t, tt, ui.RoleComboBox, "Tags")
+	tt.Type("sec")
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(ids, []string{"second"}) || query != "" {
+		t.Fatalf("after first filtered Enter: ids=%v query=%q, want [second] \"\"", ids, query)
+	}
+
+	// Second Enter must toggle the same confirmed option ("second") off rather than selecting index 0 ("first").
+	tt.Key(0, ui.KeyEnter)
+	if len(ids) != 0 || query != "" {
+		t.Fatalf("after second Enter: ids=%v query=%q, want [] \"\"", ids, query)
+	}
+
+	// Arrow Down from restored highlight ("second") must advance to "third", not "first".
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(ids, []string{"third"}) {
+		t.Fatalf("after Down+Enter from restored highlight: ids=%v, want [third]", ids)
+	}
+}
+
 func TestPickerAdversarialOptionKeys(t *testing.T) {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte("bad\x00id"))
+	hashLookalike := fmt.Sprintf("h-%016x", h.Sum64())
+
 	selected := ""
 	query := ""
 	choices := []picker.SelectOption{
 		{ID: "editor", Label: "Editor Choice"},
 		{ID: "bad\x00id", Label: "Control ID"},
+		{ID: hashLookalike, Label: "Hash Lookalike"},
 		{ID: strings.Repeat("x", 80), Label: "Long ID"},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -199,10 +247,10 @@ func TestPickerAdversarialOptionKeys(t *testing.T) {
 		})
 	}, 360, 320)
 	pickerClickRole(t, tt, ui.RolePopUpButton, "Safe")
-	if err := tt.Click("Editor Choice"); err != nil {
-		t.Fatalf("click adversarial option: %v", err)
+	if err := tt.Click("Hash Lookalike"); err != nil {
+		t.Fatalf("click hash-lookalike sibling option: %v", err)
 	}
-	if selected != "editor" {
-		t.Fatalf("selected = %q, want editor", selected)
+	if selected != hashLookalike {
+		t.Fatalf("selected = %q, want %q", selected, hashLookalike)
 	}
 }

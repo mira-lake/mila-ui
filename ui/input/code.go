@@ -248,18 +248,19 @@ func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, prevV
 			return
 		}
 		if len(normalized) > 1 {
-			if i == len(s.Cells)-1 && prevVal != "" && len(normalized) == 2 {
-				if normalized[0:1] == prevVal {
-					*cell = normalized[1:2]
-					return
+			incoming := normalized
+			if i == len(s.Cells)-1 && prevVal != "" {
+				if strings.HasPrefix(incoming, prevVal) {
+					incoming = incoming[len(prevVal):]
+				} else if strings.HasSuffix(incoming, prevVal) {
+					incoming = incoming[:len(incoming)-len(prevVal)]
 				}
-				if normalized[1:2] == prevVal {
-					*cell = normalized[0:1]
-					return
+				if incoming == "" {
+					incoming = prevVal
 				}
 			}
 			*cell = ""
-			s.distribute(c, normalized, i, i)
+			s.distribute(c, incoming, i, i)
 			return
 		}
 		*cell = normalized

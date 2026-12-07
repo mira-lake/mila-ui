@@ -39,12 +39,12 @@ func formatTagElementKey(value string, occ int) string {
 			}
 		}
 		if clean {
-			return "tag-" + strconv.Itoa(occ) + "-" + value
+			return "tag-" + strconv.Itoa(occ) + "-k-" + value
 		}
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(value))
-	return fmt.Sprintf("tag-%d-%016x", occ, h.Sum64())
+	return fmt.Sprintf("tag-%d-h-%016x", occ, h.Sum64())
 }
 
 // fold returns a representative of each rune's EqualFold class. Using the

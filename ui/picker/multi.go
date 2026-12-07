@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -162,6 +163,11 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		})
 		submit := composition.prepare(c, cb, *query, multiple != nil)
 		watchNativePopup(c, frame, cb.Open(), cb.SetOpen)
+		if multiple == nil || !cb.Open() || *query != "" {
+			composition.clearPin()
+		}
+		pinnedStep := composition.pinnedStep
+		composition.pinnedStep = 0
 		highlighted, firstEnabled := "", ""
 		cb.Popup(func(panel ui.Element) {
 			panel.Bind(panelHandle).Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label)
@@ -190,6 +196,36 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				if cb.Filtering() || composition.filterOnReopen {
 					matchQuery = searchmatch.Compile(*query, searchmatch.ModeSubstring)
 				}
+				ptrMoved := false
+				if composition.pinnedID != "" {
+					if !matchQuery.Empty() {
+						composition.clearPin()
+					} else {
+						_, _, hasPtr := panel.PointerPosition()
+						wx, wy, inWindow := c.Root().PointerPosition()
+						ptrMoved = hasPtr && inWindow && composition.hasPinnedPtr && overlay.PointerMoved(wx, wy, composition.pinnedPtr[0], composition.pinnedPtr[1], 1e-3)
+						if inWindow {
+							composition.pinnedPtr, composition.hasPinnedPtr = [2]float32{wx, wy}, true
+						}
+						pinnedIdx := popupSearchIndexByID(unique, composition.pinnedID)
+						if pinnedIdx < 0 {
+							composition.clearPin()
+						} else if pinnedStep != 0 {
+							delta := 1
+							steps := pinnedStep
+							if steps < 0 {
+								delta, steps = -1, -steps
+							}
+							for range steps {
+								if next := popupSearchStep(unique, pinnedIdx, delta); next >= 0 {
+									pinnedIdx = next
+								}
+							}
+							composition.pinnedID = unique[pinnedIdx].ID
+							composition.pinnedScroll = true
+						}
+					}
+				}
 				for _, choice := range unique {
 					if !matchOptionQuery(choice, matchQuery) {
 						continue
@@ -210,12 +246,29 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 						}
 						item = cb.Item(choice.ID).Role(ui.RoleOption)
 					}
-					if !choice.Disabled && item.Highlighted() {
-						highlighted = choice.ID
+					isHL := false
+					if !choice.Disabled {
+						if composition.pinnedID != "" {
+							if ptrMoved && item.Hovered() && choice.ID != composition.pinnedID {
+								composition.pinnedID = choice.ID
+								c.Invalidate()
+							}
+							isHL = choice.ID == composition.pinnedID
+							item.AccessSelected(isHL)
+							if isHL && composition.pinnedScroll {
+								item.ScrollIntoView()
+							}
+						} else {
+							isHL = item.Highlighted()
+						}
+						if isHL {
+							highlighted = choice.ID
+						}
 					}
-					selectOptionFace(c, item, choice, isSelectedID(ids, selectedSet, choice.ID), multiple != nil, o.Variant == SelectMinimal, reserveIcon, matchQuery)
+					selectOptionFaceState(c, item, choice, isSelectedID(ids, selectedSet, choice.ID), multiple != nil, o.Variant == SelectMinimal, isHL, reserveIcon, matchQuery, nil, nil)
 					count++
 				}
+				composition.pinnedScroll = false
 				if count == 0 {
 					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
 				}
@@ -242,7 +295,15 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 					composition.filterOnReopen = false
 					if multiple != nil {
 						selectToggle(multiple, id)
+						composition.pinnedID = id
+						composition.pinnedScroll = true
+						if wx, wy, ok := c.Root().PointerPosition(); ok {
+							composition.pinnedPtr, composition.hasPinnedPtr = [2]float32{wx, wy}, true
+						} else {
+							composition.hasPinnedPtr = false
+						}
 						cb.SetOpen(true)
+						c.Invalidate()
 						changed = true
 					} else if *single != id {
 						*single = id
@@ -255,6 +316,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		// MyGo may dismiss the popup before constructing the next set of parts.
 		if !cb.Open() {
 			draft.discard()
+			composition.clearPin()
 		}
 		draft.open = cb.Open()
 		selectFrameState(c, frame, o, cb.Open())

@@ -497,11 +497,11 @@ func (s *State) recorderSections(index int) documentDetail {
 				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
 					ui.Text(c, statusText).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 					if d.input != nil && d.input.pending {
-						button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(d.stopMicrophone)
+						button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
 					} else if d.InPlace && d.Phase != recorder.Idle {
 						c.Key("inplace-demo-cancel")
 						button.Button(c, recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
-							Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Disabled},
+							Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
 						}).OnClick(func() {
 							if d.Microphone {
 								d.stopMicrophone()

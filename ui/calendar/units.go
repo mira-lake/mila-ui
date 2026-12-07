@@ -136,6 +136,9 @@ func calendarUnits(c *ui.Context, s *State, o Options, month, today time.Time, p
 					delta int
 				}{{ui.KeyPageUp, -1}, {ui.KeyPageDown, 1}} {
 					b.OnShortcut(0, key.k, func() {
+						if !calendarCanStepPage(s, o, 1, key.delta) {
+							return
+						}
 						years := key.delta
 						if o.Mode == CalendarYear {
 							years *= 12

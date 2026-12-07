@@ -67,7 +67,7 @@ func envSectionKey(gen uint64, part string) string {
 }
 
 func envRowKey(id string) string {
-	if len(id) > 0 && len(id) <= 48 && !strings.ContainsAny(id, "\x00\r\n{}") && id != "editor" {
+	if len(id) > 0 && len(id) <= 48 && !strings.ContainsAny(id, "\x00\r\n{}") {
 		clean := true
 		for i := range len(id) {
 			if id[i] < 0x20 || id[i] == 0x7f {
@@ -76,12 +76,12 @@ func envRowKey(id string) string {
 			}
 		}
 		if clean {
-			return "env-row-" + id
+			return "env-row-k-" + id
 		}
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(id))
-	return fmt.Sprintf("env-row-%016x", h.Sum64())
+	return fmt.Sprintf("env-row-h-%016x", h.Sum64())
 }
 
 // Editor builds compact paired native editors with stable row identities.

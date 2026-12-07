@@ -1,6 +1,8 @@
 package dropzone_test
 
 import (
+	"fmt"
+	"hash/fnv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -48,5 +50,28 @@ func TestDropzoneRowActionButtonsHaveAdequateSpacing(t *testing.T) {
 	gap := removeBtn.Bounds.X - (retryBtn.Bounds.X + retryBtn.Bounds.W)
 	if gap < float32(theme.SpaceTight) {
 		t.Fatalf("adjacent dropzone action gap = %.1f, want >= %.1f so focus rings do not collide", gap, theme.SpaceTight)
+	}
+}
+
+func TestDropzoneAdversarialSiblingItemIDsDoNotCollide(t *testing.T) {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte("bad\x00id"))
+	hashLookalike := fmt.Sprintf("h-%016x", h.Sum64())
+	s := dropzone.NewStateWithItems([]dropzone.Item{
+		{ID: "bad\x00id", Name: "first.txt", Size: 10, Status: dropzone.StatusUploaded},
+		{ID: hashLookalike, Name: "second.txt", Size: 20, Status: dropzone.StatusUploaded},
+	})
+	defer s.Close()
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		dropzone.View(c, s, dropzone.Options{Label: "Upload"})
+	}, 520, 300)
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Remove first.txt"); !ok {
+		t.Fatal("missing first.txt remove button")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Remove second.txt"); !ok {
+		t.Fatal("missing second.txt remove button")
 	}
 }

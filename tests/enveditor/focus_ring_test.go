@@ -1,6 +1,8 @@
 package enveditor_test
 
 import (
+	"fmt"
+	"hash/fnv"
 	"image"
 	"image/color"
 	"strings"
@@ -29,9 +31,13 @@ func TestEnvEditorFocusRingAndAdversarialEntryKeys(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := app.Tokens()
+			h := fnv.New64a()
+			_, _ = h.Write([]byte("bad\x00key"))
+			hashLookalike := fmt.Sprintf("h-%016x", h.Sum64())
 			entries := []enveditor.Variable{
 				{ID: "editor", Key: "API_HOST", Value: "https://example.com"},
 				{ID: "bad\x00key", Key: "TIMEOUT", Value: "30"},
+				{ID: hashLookalike, Key: "LOOKALIKE", Value: "40"},
 				{ID: strings.Repeat("longid", 16), Key: "DEBUG", Value: "true"},
 			}
 			var state enveditor.State

@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"fmt"
 	"hash/fnv"
 	"math"
 	"slices"
@@ -28,7 +29,7 @@ func nextPickerKey(prefix string) string {
 }
 
 func pickerSafeKey(prefix, raw string) string {
-	clean := len(raw) <= 48 && (prefix != "" || raw != "editor")
+	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
 	if clean {
 		for i := 0; i < len(raw); i++ {
 			if raw[i] < 0x20 || raw[i] == 0x7f {
@@ -38,11 +39,11 @@ func pickerSafeKey(prefix, raw string) string {
 		}
 	}
 	if clean {
-		return prefix + raw
+		return prefix + "k-" + raw
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(raw))
-	return prefix + "id-" + strconv.FormatUint(h.Sum64(), 16)
+	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
 }
 
 func hasAnySelectIcon(choices []SelectOption) bool {

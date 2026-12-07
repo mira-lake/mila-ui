@@ -74,7 +74,7 @@ func picker(c *ui.Context, value *string, s *State, o Options, ownerGen uint64) 
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	// The popover trigger hosts both icon-only and labeled dropdown faces.
-	b := ui.ButtonBase(c.Key("iconpicker-trigger-" + strconv.FormatUint(ownerGen, 10))).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+	b := ui.ButtonBase(c.Key("iconpicker-trigger-"+strconv.FormatUint(ownerGen, 10))).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
 	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
 	// is a focus exit, just like Tab to any other control outside the panel.

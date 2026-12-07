@@ -1,7 +1,10 @@
 package calendar_test
 
 import (
+	"fmt"
+	"hash/fnv"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
@@ -219,5 +222,125 @@ func TestDateReelColonSeparatorAndDateTimeGap(t *testing.T) {
 	}
 	if !hasColon {
 		t.Fatalf("DateReel missing ':' separator between hour and minute columns (texts=%v)", tt.Texts())
+	}
+}
+
+func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
+	today := time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC)
+	minDay := time.Date(2026, time.May, 1, 0, 0, 0, 0, time.UTC)
+	maxDay := time.Date(2026, time.May, 31, 0, 0, 0, 0, time.UTC)
+
+	t.Run("month-grid-clamped", func(t *testing.T) {
+		var st calendar.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			calendar.Calendar(c, &st, calendar.Options{
+				Label:       "Month",
+				Mode:        calendar.CalendarMonth,
+				Today:       today,
+				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
+			})
+		}, 360, 360)
+		tt.SetLocale("en")
+		if err := tt.Click("May"); err != nil {
+			t.Fatalf("click May: %v", err)
+		}
+		tt.Key(0, ui.KeyPageDown)
+		if !slices.Contains(tt.Texts(), "2026") {
+			t.Fatalf("PageDown left bounded year 2026: texts=%v", tt.Texts())
+		}
+		tt.Key(0, ui.KeyPageUp)
+		if !slices.Contains(tt.Texts(), "2026") {
+			t.Fatalf("PageUp left bounded year 2026: texts=%v", tt.Texts())
+		}
+	})
+
+	t.Run("year-grid-clamped", func(t *testing.T) {
+		var st calendar.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			calendar.Calendar(c, &st, calendar.Options{
+				Label:       "Year",
+				Mode:        calendar.CalendarYear,
+				Today:       today,
+				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
+			})
+		}, 360, 360)
+		tt.SetLocale("en")
+		if err := tt.Click("2026"); err != nil {
+			t.Fatalf("click 2026: %v", err)
+		}
+		tt.Key(0, ui.KeyPageDown)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "2026"); !ok {
+			t.Fatalf("PageDown left bounded decade containing 2026: texts=%v", tt.Texts())
+		}
+		tt.Key(0, ui.KeyPageUp)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "2026"); !ok {
+			t.Fatalf("PageUp left bounded decade containing 2026: texts=%v", tt.Texts())
+		}
+	})
+
+	t.Run("zoomed-day-grid-clamped", func(t *testing.T) {
+		var st calendar.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			calendar.Calendar(c, &st, calendar.Options{
+				Label:       "Day",
+				Mode:        calendar.CalendarDay,
+				Today:       today,
+				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
+			})
+		}, 360, 360)
+		tt.SetLocale("en")
+		// Click month heading to zoom into year/month grid.
+		if err := tt.Click("May 2026"); err != nil {
+			t.Fatalf("click May 2026 heading to zoom: %v", err)
+		}
+		tt.Key(0, ui.KeyPageDown)
+		if !slices.Contains(tt.Texts(), "2026") {
+			t.Fatalf("zoomed PageDown left bounded year 2026: texts=%v", tt.Texts())
+		}
+		tt.Key(0, ui.KeyPageUp)
+		if !slices.Contains(tt.Texts(), "2026") {
+			t.Fatalf("zoomed PageUp left bounded year 2026: texts=%v", tt.Texts())
+		}
+	})
+}
+
+func TestDateRangePresetKeysAvoidAnonymousRepeatedAndHashCollisions(t *testing.T) {
+	today := time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC)
+	r := calendar.DateRange{Start: today, End: today.AddDate(0, 0, 2)}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte("bad\x00id"))
+	hashLookalike := fmt.Sprintf("h-%016x", h.Sum64())
+
+	presets := []calendar.DateRangePreset{
+		{ID: "", Label: "Anon0", Range: r},
+		{ID: "idx-0", Label: "NamedIdx0", Range: r},
+		{ID: "anon-0", Label: "NamedAnon0", Range: r},
+		{ID: "foo-1", Label: "FooDash1", Range: r},
+		{ID: "foo", Label: "FooFirst", Range: r},
+		{ID: "foo", Label: "FooSecond", Range: r},
+		{ID: "bad\x00id", Label: "BadID", Range: r},
+		{ID: hashLookalike, Label: "HashLookalike", Range: r},
+	}
+	var st calendar.DateFieldState
+	st.Open = true
+	var val calendar.DateRange
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		calendar.DateRangePicker(c, &st, &val, calendar.DateRangePickerOptions{
+			Label:   "Period",
+			Today:   today,
+			Presets: presets,
+		})
+	}, 520, 560)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	for _, p := range presets {
+		if _, ok := tt.AccessByRole(ui.RoleButton, p.Label); !ok {
+			t.Fatalf("missing preset button %q (possible key collision)", p.Label)
+		}
 	}
 }

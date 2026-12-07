@@ -37,12 +37,12 @@ func dzRowKey(ownerGen uint64, itemID string) string {
 			}
 		}
 		if clean {
-			return prefix + itemID
+			return prefix + "k-" + itemID
 		}
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(itemID))
-	return fmt.Sprintf("%s%016x", prefix, h.Sum64())
+	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
 }
 
 // FileIcon returns the semantic icon SVG corresponding to name and mimeType.

@@ -123,6 +123,13 @@ func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
 			if got := state.Value(); got != "4827" {
 				t.Fatalf("mode=%s final-cell replacement gave %q, want %q", mode, got, "4827")
 			}
+
+			// Multi-character/IME commit on an occupied final cell must not be dropped.
+			tt.Key(0, ui.KeyRight) // deselect so the commit appends to the occupied cell
+			tt.Type("65")
+			if got := state.Value(); got != "4826" {
+				t.Fatalf("mode=%s occupied final-cell multi-char commit gave %q, want %q", mode, got, "4826")
+			}
 		})
 	}
 }

@@ -1,15 +1,16 @@
 package checkbox
 
 import (
+	"fmt"
 	"hash/fnv"
-	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func safeCheckboxItemKey(raw string) string {
-	clean := len(raw) <= 48 && raw != "editor"
+	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
 	if clean {
 		for i := 0; i < len(raw); i++ {
 			if raw[i] < 0x20 || raw[i] == 0x7f {
@@ -19,11 +20,11 @@ func safeCheckboxItemKey(raw string) string {
 		}
 	}
 	if clean {
-		return raw
+		return "item-k-" + raw
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(raw))
-	return "item-" + strconv.FormatUint(h.Sum64(), 16)
+	return fmt.Sprintf("item-h-%016x", h.Sum64())
 }
 
 // Item is a finite choice or a group. IDs must be nonempty and unique
