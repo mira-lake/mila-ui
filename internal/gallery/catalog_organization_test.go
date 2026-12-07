@@ -74,8 +74,8 @@ func catalogCodeSequenceProblems(entries []CatalogEntry) []string {
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 	entries := Catalog()
-	if got := len(entries); got != 544 {
-		t.Fatalf("active forms = %d, want 544", got)
+	if got := len(entries); got != 539 {
+		t.Fatalf("active forms = %d, want 539", got)
 	}
 	sortNavigationEntries(entries)
 	for _, problem := range catalogCodeSequenceProblems(entries) {
@@ -116,7 +116,7 @@ func TestCatalogDirectModuleLookupAndLocalizedSearch(t *testing.T) {
 			t.Errorf("retired module locator %q still resolves to %q", locator, module)
 		}
 	}
-	for _, locator := range []string{"Legacy-001", "SessionMenu-02", "WorkingState-01", "ContextPercent-01", "Button-20", "Button-21", "working-orb-static", "223"} {
+	for _, locator := range []string{"Legacy-001", "SessionMenu-02", "WorkingState-01", "ContextPercent-01", "Button-20", "Button-21", "working-orb-static", "223", "tabs-icons", "tabs-accent", "tabs-scrollable", "tabs-controlled", "working-readings", "213"} {
 		if entry, ok := catalogLocator(locator); ok {
 			t.Errorf("retired form locator %q still resolves to %q", locator, entry.Code)
 		}

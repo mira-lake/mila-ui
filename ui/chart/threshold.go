@@ -3,6 +3,7 @@ package chart
 import (
 	"cmp"
 	"slices"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
@@ -22,9 +23,8 @@ type trendThreshold struct {
 	width, height float32
 }
 
-type thresholdBadgeKey struct {
-	index int
-	label string
+func thresholdBadgeKey(index int, label string) string {
+	return "threshold-" + strconv.Itoa(index) + "-" + label
 }
 
 func trendThresholds(thresholds []LineChartThreshold, scale chart.Linear, format func(float64) string, t theme.Tokens) []trendThreshold {
@@ -63,7 +63,7 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 		var next, widest float32
 		for i := range labels {
 			b := &labels[i]
-			badges[i] = b.badge(c.Key(thresholdBadgeKey{index: i, label: b.label}), t).
+			badges[i] = b.badge(c.Key(thresholdBadgeKey(i, b.label)), t).
 				Absolute().Right(thresholdInset).Top(0).NoWrap()
 			bounds := badges[i].LayoutBounds()
 			b.width, b.height = bounds.W, bounds.H

@@ -273,14 +273,10 @@ buttons are local demonstrations, not evidence of a connected Agent.
 
 | Code | Form | Entry slug | Page index |
 | --- | --- | --- | --- |
-| Tabs-01 | Basic | tabs-basic | 168 |
-| Tabs-02 | Icons | tabs-icons | 169 |
-| Tabs-03 | Custom accent | tabs-accent | 170 |
-| Tabs-04 | Closable cards | tabs-closable | 171 |
-| Tabs-05 | Horizontal overflow | tabs-scrollable | 172 |
-| Tabs-06 | Host control and attention | tabs-controlled | 173 |
-| Tabs-07 | Draggable deck tabs | tabs-draggable | 452 |
-| Tabs-08 | Plucked underline tabs | tabs-plucked | 817 |
+| Tabs-01 | Basic (with icon, custom accent, 20-tab overflow/compress + search, and host attention toggles) | tabs-basic | 168 |
+| Tabs-02 | Closable cards | tabs-closable | 171 |
+| Tabs-03 | Draggable deck tabs | tabs-draggable | 452 |
+| Tabs-04 | Plucked underline tabs | tabs-plucked | 817 |
 
 The [public tab tests](../../tests/tabs) cover close requests, selection, keyboard and pointer reordering, and focus after the last tab closes.
 

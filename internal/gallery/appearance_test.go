@@ -201,7 +201,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 
 	tt.Advance(time.Second)
-	selected, ok := tt.AccessByRole(ui.RoleRadio, "Pure Black (OLED)")
+	selected, ok := tt.AccessByRole(ui.RoleRadio, "Pure Black OLED")
 	if !ok || !selected.Checked {
 		t.Fatal("missing selected OLED segment")
 	}

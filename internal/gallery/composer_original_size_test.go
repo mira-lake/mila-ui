@@ -23,13 +23,16 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			if w == 390 {
 				firstRow := originalSizeBounds(t, tt, "Back to catalogue")
 				secondRow := originalSizeBounds(t, tt, "Previous")
-				for _, label := range []string{"Back to catalogue", "View all 8", "Previous", "Next", "On this page"} {
+				for _, label := range []string{"Back to catalogue", "View all 8", "Previous", "Next"} {
 					box := originalSizeBounds(t, tt, label)
 					center := box.Y + box.H/2
 					if (center < firstRow.Y || center > firstRow.Y+firstRow.H) &&
 						(center < secondRow.Y || center > secondRow.Y+secondRow.H) {
 						t.Fatalf("narrow English navigation action %q is on an extra row: %+v", label, box)
 					}
+				}
+				if tt.HasText("On this page") {
+					t.Fatal("single-section Composer-03 should hide On this page TOC trigger")
 				}
 			}
 			entry := originalSizeBounds(t, tt, "Original-size preview")

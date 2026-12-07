@@ -48,7 +48,7 @@ func TestBrowserContentsSurfaceStaysClosedAfterWideLayout(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/input-text")
+	s.RestoreBrowserLocation("#components/DesignFoundation-01")
 	tt := ui.NewTester(s.View, 390, 844)
 	mustClick(t, tt, "本页目录")
 	if !s.Browser.InfoOpen {
@@ -125,10 +125,6 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/sidebar-icons")
 	tt := ui.NewTester(s.View, 390, 844)
-	mustClick(t, tt, "本页目录")
-	mustClick(t, tt, "跳转到用法与交互")
-	tt.Frame()
-	tt.Frame()
 	mustClick(t, tt, "代码展示")
 	for range 2 {
 		mustClick(t, tt, "显示图标")
@@ -242,6 +238,16 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 	if group.Selected || group.Checked || !(component.Selected || component.Checked) {
 		t.Fatal("group and current component selection are ambiguous")
 	}
+	// Single-section pages hide the right-side TOC completely to reclaim full content width.
+	s.RestoreBrowserLocation("#components/Sidebar-02")
+	tt.SetSize(1920, 900)
+	tt.Frame()
+	if _, ok := tt.Find("本页目录"); ok {
+		t.Fatal("single-section Sidebar-02 unexpectedly rendered right-side TOC at 1920")
+	}
+	s.Category = browserGroup(86)
+	s.browserNavigate(86, "~")
+	tt.Frame()
 	mustClick(t, tt, "返回目录")
 	group, _ = tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
 	if s.Category != browserGroup(86) || !group.Selected {
@@ -268,7 +274,6 @@ func TestBrowserDetailToolbarFitsNarrowWindows(t *testing.T) {
 						galleryText(language, "shellBack"),
 						galleryText(language, "moduleViewAll", map[string]any{"count": len(siblings)}),
 						galleryText(language, "siblingPrev"), galleryText(language, "siblingNext"),
-						galleryText(language, "shellContents"),
 					} {
 						button, ok := tt.AccessByRole(ui.RoleButton, label)
 						if !ok {
@@ -279,9 +284,15 @@ func TestBrowserDetailToolbarFitsNarrowWindows(t *testing.T) {
 							t.Fatalf("toolbar action %q outside window: %v", label, r)
 						}
 					}
+					if _, ok := tt.AccessByRole(ui.RoleButton, galleryText(language, "shellContents")); ok {
+						t.Fatal("single-section Sidebar-02 should hide narrow contents button")
+					}
+					// Multi-section page shows the narrow contents trigger and opens its drawer.
+					s.RestoreBrowserLocation("#components/DesignFoundation-01")
+					tt.Frame()
 					mustClick(t, tt, galleryText(language, "shellContents"))
 					if !s.Browser.InfoOpen {
-						t.Fatal("contents action did not open drawer")
+						t.Fatal("contents action did not open drawer on multi-section page")
 					}
 				})
 			}

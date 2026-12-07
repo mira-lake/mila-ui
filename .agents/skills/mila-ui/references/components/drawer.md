@@ -16,7 +16,7 @@ Full-height window-edge modal slide-over sheet (`Drawer`) with header close butt
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/surface`.
-- Primary call: `surface.Drawer(c, open, o, body, actions, scroll)` with `surface.DrawerOptions` and `surface.DrawerSide` (`surface.DrawerRight`, `surface.DrawerLeft`).
+- Primary call: `surface.Drawer(c, open, o, body, actions, scroll)` with `surface.DrawerOptions`, `surface.DrawerSide` (`surface.DrawerRight`, `surface.DrawerLeft`), and `surface.DrawerScrim` (`surface.DrawerScrimDefault`, `surface.DrawerScrimSubtle`, `surface.DrawerScrimTransparent`).
 - Forms: `Drawer-01..02` (trailing right drawer, leading left drawer).
 
 ## State, Identity & Host Ownership
@@ -29,7 +29,8 @@ Full-height window-edge modal slide-over sheet (`Drawer`) with header close butt
 
 - Call `surface.Drawer` unconditionally on every frame (even when `*open` is false); removing the call abruptly tears down the modal without exit animation or smooth retargeting, whereas reopening while exiting reverses smoothly from the current offset.
 - Closing, `Escape`, and backdrop clicks only set `*open = false`; keep validation, submission, and state cleanup in explicit `actions` callbacks.
-- `DrawerOptions.Width` defaults to 460 DIP and clamps to the viewport; in windows narrower than 720 DIP, the drawer automatically fills the full window width.
+- `DrawerOptions.Width` defaults to 460 DIP and clamps to the viewport; in windows narrower than 720 DIP, the drawer automatically fills the full window width. Partial-width drawers apply a leading/trailing edge seam border (and floating lift in Light/Dark, zero shadow on OLED Black).
+- `DrawerOptions.Scrim` defaults to `DrawerScrimDefault`; use `DrawerScrimSubtle` to keep the underlying page legible during live inspection (such as appearance tuning) or `DrawerScrimTransparent` for an untinted click-to-dismiss backdrop.
 - Oversized headers and wrapping `actions` rows scroll independently of `body`.
 
 ## Related & Next Hop

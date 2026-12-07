@@ -94,11 +94,7 @@ All 544 active component forms use named families.
 | `Breadcrumb-04` | Dropdown Breadcrumb | `breadcrumb-dropdown` | 166 | [Usage](../components/breadcrumb.md) |
 | `Breadcrumb-05` | Collapsed Breadcrumb | `breadcrumb-collapsed` | 167 | [Usage](../components/breadcrumb.md) |
 | `Tabs-01` | Basic Tabs | `tabs-basic` | 168 | [Usage](../components/tabs.md) |
-| `Tabs-02` | Icon Tabs | `tabs-icons` | 169 | [Usage](../components/tabs.md) |
-| `Tabs-03` | Custom Accent Tabs | `tabs-accent` | 170 | [Usage](../components/tabs.md) |
-| `Tabs-04` | Closable Tabs | `tabs-closable` | 171 | [Usage](../components/tabs.md) |
-| `Tabs-05` | Scrollable Tabs | `tabs-scrollable` | 172 | [Usage](../components/tabs.md) |
-| `Tabs-06` | Controlled Tabs | `tabs-controlled` | 173 | [Usage](../components/tabs.md) |
+| `Tabs-02` | Closable Tabs | `tabs-closable` | 171 | [Usage](../components/tabs.md) |
 | `Stepper-01` | Horizontal Stepper | `stepper-basic` | 174 | [Usage](../components/stepper.md) |
 | `Stepper-02` | Icon Stepper | `stepper-icons` | 175 | [Usage](../components/stepper.md) |
 | `Stepper-03` | Alternative Label Stepper | `stepper-below` | 176 | [Usage](../components/stepper.md) |
@@ -133,11 +129,10 @@ All 544 active component forms use named families.
 | `Notification-04` | Updated Notification | `notification-update` | 206 | [Usage](../components/notification.md) |
 | `Notification-05` | Stacked Notifications | `notification-stack` | 207 | [Usage](../components/notification.md) |
 | `Notification-06` | Countdown Notification | `notification-progress` | 208 | [Usage](../components/notification.md) |
-| `Working-04` | Codex Sheen Dot | `working-codex` | 209 | [Usage](../components/working-bar.md) |
-| `Working-05` | Kimi Moon Phases | `working-kimi` | 210 | [Usage](../components/working-bar.md) |
-| `Working-06` | Claude Starburst | `working-claude` | 211 | [Usage](../components/working-bar.md) |
-| `Working-07` | Gemini Color Dots | `working-gemini` | 212 | [Usage](../components/working-bar.md) |
-| `Working-03` | Working Readings and Details | `working-readings` | 213 | [Usage](../components/working-bar.md) |
+| `Working-03` | Codex Sheen Dot | `working-codex` | 209 | [Usage](../components/working-bar.md) |
+| `Working-04` | Kimi Moon Phases | `working-kimi` | 210 | [Usage](../components/working-bar.md) |
+| `Working-05` | Claude Starburst | `working-claude` | 211 | [Usage](../components/working-bar.md) |
+| `Working-06` | Gemini Color Dots | `working-gemini` | 212 | [Usage](../components/working-bar.md) |
 | `Working-02` | Working Lifecycle | `working-lifecycle` | 214 | [Usage](../components/working-bar.md) |
 | `Descriptions-01` | Basic Descriptions | `descriptions-basic` | 215 | [Usage](../components/descriptions.md) |
 | `Descriptions-02` | Compact Descriptions | `descriptions-compact` | 216 | [Usage](../components/descriptions.md) |
@@ -145,12 +140,12 @@ All 544 active component forms use named families.
 | `Descriptions-05` | Responsive Descriptions | `descriptions-flow` | 218 | [Usage](../components/descriptions.md) |
 | `Descriptions-06` | Vertical Descriptions | `descriptions-vertical` | 219 | [Usage](../components/descriptions.md) |
 | `Descriptions-07` | Grouped Descriptions | `descriptions-grouped` | 220 | [Usage](../components/descriptions.md) |
-| `Working-08` | Mila Five-Line Mark | `working-raster` | 221 | [Usage](../components/working-bar.md) |
-| `Working-09` | Fluid Orb | `working-orb` | 222 | [Usage](../components/working-bar.md) |
-| `Working-10` | Particle Orb | `working-particles` | 224 | [Usage](../components/working-bar.md) |
+| `Working-07` | Mila Five-Line Mark | `working-raster` | 221 | [Usage](../components/working-bar.md) |
+| `Working-08` | Fluid Orb | `working-orb` | 222 | [Usage](../components/working-bar.md) |
+| `Working-09` | Particle Orb | `working-particles` | 224 | [Usage](../components/working-bar.md) |
 | `ActivityIndicator-01` | Standalone Particle Orb | `particle-orb` | 225 | [Usage](../components/particle-orb.md) |
-| `Working-11` | Particle Ring | `working-particle-ring` | 226 | [Usage](../components/working-bar.md) |
-| `Working-12` | Round Metrics Footer | `working-round-metrics` | 802 | [Usage](../components/working-bar.md) |
+| `Working-10` | Particle Ring | `working-particle-ring` | 226 | [Usage](../components/working-bar.md) |
+| `Working-11` | Round Metrics Footer | `working-round-metrics` | 802 | [Usage](../components/working-bar.md) |
 | `ActivityIndicator-02` | Standalone Particle Ring | `particle-ring` | 227 | [Usage](../components/particle-ring.md) |
 | `Context-03` | Advanced Context Window | `context-window-compaction` | 229 | [Usage](../components/context-window.md) |
 | `Context-01` | Context Percent | `context-percent-standard` | 230 | [Usage](../components/context-percent.md) |
@@ -372,7 +367,7 @@ All 544 active component forms use named families.
 | `Recorder-02` | Sliding Voice Recorder | `recorder-sliding` | 449 | [Usage](../components/recorder.md) |
 | `CommandPalette-01` | Command Palette | `command-palette` | 450 | [Usage](../components/command-palette.md) |
 | `SearchResults-01` | Search Results | `search-results` | 451 | [Usage](../components/search-results.md) |
-| `Tabs-07` | Draggable Tabs | `tabs-draggable` | 452 | [Usage](../components/tabs.md) |
+| `Tabs-03` | Draggable Tabs | `tabs-draggable` | 452 | [Usage](../components/tabs.md) |
 | `ColorPicker-01` | Color Picker | `color-picker` | 453 | [Usage](../components/color-picker.md) |
 | `FileDropzone-01` | Upload File Dropzone | `file-dropzone-upload` | 454 | [Usage](../components/file-dropzone.md) |
 | `FileDropzone-02` | Folding Compact File Dropzone | `file-dropzone-folding` | 455 | [Usage](../components/file-dropzone.md) |
@@ -539,7 +534,7 @@ All 544 active component forms use named families.
 | `ActionCluster-03` | Corner Stack & Guard Cluster | `action-cluster-rail` | 814 | [Usage](../components/action-cluster.md) |
 | `BarChart-08` | Segmented Stacked Bar Chart | `bar-segmented` | 815 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
-| `Tabs-08` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
+| `Tabs-04` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
 | `TurnChanges-01` | Turn Changes Summary Card | `turn-changes-card` | 818 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |
 | `Settings-03` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/appearance.md) |
 | `ShellLayout-02` | Mac Shell Layout | `shell-layout-mac` | 820 | [Usage](../components/shell-layout.md) |

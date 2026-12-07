@@ -401,7 +401,7 @@ func TestCatalogScrollTargetDoesNotJumpAcrossVisibleTrailingMergedSingles(t *tes
 		},
 		subsections: []catalogLayoutSubsection{
 			{
-				catalogSection: catalogSection{key: "操作与导航\x00singles\x00first", mergedSingles: true},
+				catalogSection: catalogSection{key: "操作与导航::singles::first", mergedSingles: true},
 				top:            68,
 				bottom:         896,
 				firstRow:       0,

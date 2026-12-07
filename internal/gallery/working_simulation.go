@@ -16,7 +16,7 @@ func (s *State) advanceWorkingSimulation(c *ui.Context) {
 		index = workingIndex(catalogEntry(s.Page).ID)
 	}
 	module := s.Mode == "module" && s.Browser.Module == browserModuleKey("AI 对话与执行", "工作状态")
-	for _, i := range []int{4, 5} {
+	for _, i := range []int{5} {
 		for _, slot := range []struct {
 			demo  *workingBarDemo
 			shown bool

@@ -26,7 +26,7 @@ The inventory lists all 544 active forms in display order across three sidebar p
 - **命令面板**: `CommandPalette-01`.
 - **搜索结果**: `SearchResults-01`.
 - **面包屑**: `Breadcrumb-01`, `Breadcrumb-02`, `Breadcrumb-03`, `Breadcrumb-04`, `Breadcrumb-05`.
-- **标签页**: `Tabs-01`, `Tabs-02`, `Tabs-03`, `Tabs-04`, `Tabs-05`, `Tabs-06`, `Tabs-07`, `Tabs-08`.
+- **标签页**: `Tabs-01`, `Tabs-02`, `Tabs-03`, `Tabs-04`.
 - **侧边栏**: `Sidebar-01`, `Sidebar-02`, `Sidebar-03`, `Sidebar-04`, `Sidebar-05`, `Sidebar-06`, `Sidebar-07`, `Sidebar-08`, `Sidebar-09`.
 - **步骤条**: `Stepper-01`, `Stepper-02`, `Stepper-03`, `Stepper-04`, `Stepper-05`, `Stepper-06`, `Stepper-07`.
 - **分页**: `Pagination-01`, `Pagination-02`.
@@ -148,7 +148,7 @@ The inventory lists all 544 active forms in display order across three sidebar p
 - **AI 行内编辑**: `AIInlineEdit-01`, `AIInlineEdit-02`, `AIInlineEdit-03`, `AIInlineEdit-04`, `AIInlineEdit-05`, `AIInlineEdit-06`.
 - **工具调用**: `ToolCall-01`, `ToolCall-02`, `ToolCall-03`, `ToolCall-04`, `ToolCall-05`, `ToolCall-06`, `ToolCall-07`.
 - **AI 任务清单**: `TodoList-01`.
-- **工作状态**: `Working-01`, `Working-02`, `Working-03`, `Working-04`, `Working-05`, `Working-06`, `Working-07`, `Working-08`, `Working-09`, `Working-10`, `Working-11`, `Working-12`.
+- **工作状态**: `Working-01`, `Working-02`, `Working-03`, `Working-04`, `Working-05`, `Working-06`, `Working-07`, `Working-08`, `Working-09`, `Working-10`, `Working-11`.
 - **回合变更**: `TurnChanges-01`.
 
 ### AI 协同与编排

@@ -117,12 +117,6 @@
   "@catalog_stepper_vertical_purpose": {
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
   },
-  "@catalog_tabs_accent_name": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_accent_purpose": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
   "@catalog_tabs_basic_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -135,22 +129,10 @@
   "@catalog_tabs_closable_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
-  "@catalog_tabs_controlled_name": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_controlled_purpose": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
   "@catalog_tabs_draggable_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
   "@catalog_tabs_draggable_purpose": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_icons_name": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_icons_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
   "@catalog_tabs_plucked_name": {
@@ -158,12 +140,6 @@
   },
   "@catalog_tabs_plucked_purpose": {
     "description": "Tabs gallery and plucked-underline demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_scrollable_name": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_scrollable_purpose": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
   "@catalog_task_plan_updates_name": {
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
@@ -991,7 +967,7 @@
     "description": "Toggle between plucked underline and standard TabsLine in the plucked tabs demo."
   },
   "@tabsCompressOverflow": {
-    "description": "Toggle uniform TabOverflowCompress with tab search popover and recently closed restore in Tabs-05."
+    "description": "Toggle uniform TabOverflowCompress with tab search popover and recently closed restore in Tabs-01."
   },
   "@tabsConsole": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
@@ -1066,6 +1042,9 @@
       }
     }
   },
+  "@tabsOverflowTabs": {
+    "description": "Toggle 20 overflowing tabs in Tabs-01 to inspect horizontal scrolling and overflow controls."
+  },
   "@tabsOverview": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -1115,6 +1094,9 @@
   },
   "@tabsSettings": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "@tabsShowIcons": {
+    "description": "Toggle leading tab icons in Tabs-01."
   },
   "@tabsUsage": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
@@ -2997,22 +2979,14 @@
   "catalog_table_sortable_purpose": "Click a column heading to sort whole rows. Select individual rows or a contiguous range.",
   "catalog_table_value_bars_name": "Value Bar Ranking Table",
   "catalog_table_value_bars_purpose": "Compare names, relative magnitude bars, and exact tabular readings per row.",
-  "catalog_tabs_accent_name": "Custom Accent Tabs",
-  "catalog_tabs_accent_purpose": "Custom active tab and underline accent colors across themes.",
   "catalog_tabs_basic_name": "Basic Tabs",
   "catalog_tabs_basic_purpose": "Switch content in one area while preserving each page’s input and native undo.",
   "catalog_tabs_closable_name": "Closable Tabs",
   "catalog_tabs_closable_purpose": "Close tabs via × or Delete; add pages with +.",
-  "catalog_tabs_controlled_name": "Controlled Tabs",
-  "catalog_tabs_controlled_purpose": "Show badge attention on tabs without switching pages.",
   "catalog_tabs_draggable_name": "Draggable Tabs",
   "catalog_tabs_draggable_purpose": "Drag tabs to reorder while preserving drafts and undo history.",
-  "catalog_tabs_icons_name": "Icon Tabs",
-  "catalog_tabs_icons_purpose": "Add leading tab icons while preserving labels and keyboard nav.",
   "catalog_tabs_plucked_name": "Plucked Underline Tabs",
   "catalog_tabs_plucked_purpose": "Transparent underline tabs with width-tuned elastic string indicators on hover and focus.",
-  "catalog_tabs_scrollable_name": "Scrollable Tabs",
-  "catalog_tabs_scrollable_purpose": "Scroll overflowing tabs via Shift+wheel, swipe, or arrow keys.",
   "catalog_tag_animated_name": "Animated Transfer Tags",
   "catalog_tag_animated_purpose": "Click tags to transfer smoothly between Selected and Available zones with soft-focus transitions, rolling counters, and continuous flex-wrap sibling reflow.",
   "catalog_tag_basic_name": "Basic and Link Tag",
@@ -6977,9 +6951,10 @@
   "shellAll": "All components",
   "shellAllCategories": "All categories",
   "shellAppearance": "Appearance",
+  "shellAppearanceRestoreDefaults": "Restore defaults",
   "shellAppearanceSettings": "Appearance & Display",
   "shellBack": "Back to catalogue",
-  "shellBlack": "Pure Black (OLED)",
+  "shellBlack": "Pure Black OLED",
   "shellBrowse": "Browse components by purpose",
   "shellCatBasics": "Basics & Actions",
   "shellCatData": "Data Display",
@@ -7331,6 +7306,7 @@
   "tabsNotifications": "Notifications",
   "tabsOpenPlan": "Reveal plan",
   "tabsOrderSummary": "Current order: {order}",
+  "tabsOverflowTabs": "20 overflowing tabs",
   "tabsOverview": "Overview",
   "tabsPermissions": "Permissions",
   "tabsPlan": "Plan",
@@ -7346,6 +7322,7 @@
   "tabsResources": "Resources",
   "tabsSearch": "Search",
   "tabsSettings": "Settings",
+  "tabsShowIcons": "Show icons",
   "tabsUsage": "Usage and interaction",
   "tabsVersions": "Versions",
   "tagAddConfirm": "Add",
@@ -8089,7 +8066,6 @@
   "workingPurpose12": "Standalone circular dot-matrix ring distinct from the orb.",
   "workingPurpose2": "Shows activity with a centered warm-amber starburst animation.",
   "workingPurpose3": "Displays ongoing activity with a cycling color dot matrix.",
-  "workingPurpose4": "Track round duration, tokens, and output speed live.",
   "workingPurpose5": "Test execution, connection, and round states separately.",
   "workingPurpose6": "Five hairline bars breathing in sequence for the Mila working mark.",
   "workingPurpose7": "Pearl-gray fixed orb with distinct internal flow cadences for Working and Thinking.",
@@ -8113,9 +8089,6 @@
   "workingRoundSettings": "Rounds",
   "workingRoundTitle": "Round Metrics Footer",
   "workingRoundWarningNote": "Prev input 24.8k → cache read 4.5k · 42m idle gap",
-  "workingRoundWidthNarrow": "Narrow 390px",
-  "workingRoundWidthSettings": "Container width",
-  "workingRoundWidthWide": "Standard 780px",
   "workingRunning": "Working",
   "workingSampleCoverage": "Sample round readings",
   "workingSampleSource": "In-memory demo snapshot",
@@ -8164,7 +8137,6 @@
   "workingTitle12": "Particle Ring",
   "workingTitle2": "Claude Starburst",
   "workingTitle3": "Gemini Color Dots",
-  "workingTitle4": "Readings and Details",
   "workingTitle5": "Lifecycle and Rounds",
   "workingTitle6": "Mila Five-Line Mark",
   "workingTitle7": "Fluid Orb",

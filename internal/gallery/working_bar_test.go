@@ -71,7 +71,7 @@ func TestWorkingEnglishReadingsAndRoundDetails(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-03")
+	s.RestoreBrowserLocation("#components/Working-02")
 	tt := ui.NewTester(s.View, 1440, 900)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Completed")
@@ -91,7 +91,7 @@ func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/Working-03")
+			s.RestoreBrowserLocation("#components/Working-02")
 			tt := ui.NewTester(s.View, width, 1000)
 			tt.Advance(480 * time.Millisecond)
 			saveWorkingEvidence(t, tt, fmt.Sprintf("readings-%d-dark-%v", width, dark))
@@ -100,7 +100,7 @@ func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 			if s.Mode != "module" || tt.HasText(workCopy("zh-Hans", "ReduceMotion")) || tt.HasText(workCopy("zh-Hans", "Contract")) {
 				t.Fatal("module stage leaked settings or contract")
 			}
-			for _, code := range []string{"Working-04", "Working-07"} {
+			for _, code := range []string{"Working-03", "Working-06"} {
 				entry, _ := LookupCatalogCode(code)
 				s.activeContentsState().Pending = entry.ID
 				tt.Frame()
@@ -140,7 +140,7 @@ func TestWorkingOrbGalleryNativeEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			for _, code := range []string{"Working-09", "Working-10", "ActivityIndicator-01", "Working-11", "ActivityIndicator-02"} {
+			for _, code := range []string{"Working-08", "Working-09", "ActivityIndicator-01", "Working-10", "ActivityIndicator-02"} {
 				s.RestoreBrowserLocation("#components/" + code)
 				tt := ui.NewTester(s.View, width, 1000)
 				tt.Advance(600 * time.Millisecond)
@@ -198,7 +198,7 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.Dark = dark
-			for _, code := range []string{"Working-04", "Working-05", "Working-06", "Working-07", "Working-03", "Working-02", "Working-08", "Working-09", "Working-10", "ActivityIndicator-01", "Working-11", "ActivityIndicator-02"} {
+			for _, code := range []string{"Working-03", "Working-04", "Working-05", "Working-06", "Working-02", "Working-07", "Working-08", "Working-09", "ActivityIndicator-01", "Working-10", "ActivityIndicator-02"} {
 				s.RestoreBrowserLocation("#components/" + code)
 				tt := ui.NewTester(s.View, width, 1000)
 				tt.Advance(600 * time.Millisecond)
@@ -210,14 +210,14 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 					mustClick(t, tt, "详情")
 					saveWorkingEvidence(t, tt, fmt.Sprintf("last-round-details-%d-dark-%v", width, dark))
 				}
-				if code == "Working-09" {
+				if code == "Working-08" {
 					for _, label := range []string{"Waiting", "Completed"} {
 						mustClick(t, tt, workCopy("zh-Hans", label))
 						tt.Advance(600 * time.Millisecond)
 						saveWorkingEvidence(t, tt, fmt.Sprintf("fluid-%s-%d-dark-%v", label, width, dark))
 					}
 				}
-				if code == "Working-10" {
+				if code == "Working-09" {
 					for _, label := range []string{"Thinking", "Waiting", "Completed"} {
 						mustClick(t, tt, workCopy("zh-Hans", label))
 						tt.Advance(600 * time.Millisecond)

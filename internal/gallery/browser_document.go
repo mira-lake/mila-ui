@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -76,6 +77,8 @@ type documentState struct {
 	agentGuideSlug           string
 	agentGuideMarkdown       string
 	Pending                  string
+	JumpTarget               string
+	JumpScrollY              float32
 	Active                   string
 	LastY, Width             float32
 	moduleHeader             ui.Handle
@@ -386,6 +389,22 @@ func (s *State) trackDocumentScroll(c *ui.Context, d *documentState, width float
 	if d.Scroll.MaxY > 0 && d.Scroll.Y >= d.Scroll.MaxY-1 {
 		active = outline[len(outline)-1].ID
 	}
+	if d.JumpTarget != "" {
+		if d.Width != width || (d.Pending == "" && d.JumpScrollY >= 0 && math.Abs(float64(d.Scroll.Y-d.JumpScrollY)) > 2) {
+			d.JumpTarget = ""
+			d.JumpScrollY = -1
+		} else {
+			for _, item := range outline {
+				if item.ID == d.JumpTarget {
+					active = d.JumpTarget
+					break
+				}
+			}
+			if d.Pending == "" && d.LastY == d.Scroll.Y && d.JumpScrollY < 0 {
+				d.JumpScrollY = d.Scroll.Y
+			}
+		}
+	}
 	d.Active = active
 	if d.LastY != d.Scroll.Y || d.Width != width {
 		d.LastY, d.Width = d.Scroll.Y, width
@@ -450,7 +469,7 @@ func (s *State) browserDocument(c *ui.Context, width float32, detail documentDet
 				s.Browser.deferredCode = s.Browser.deferredCode[:0]
 			}()
 		}
-		docCol := ui.Column(c.Key("entry:"+entry.ID)).Bind(&s.Browser.detailBody).Width(outerWidth).Padding(20, pad, 72, pad).Gap(36)
+		docCol := ui.Column(c.Key("entry:"+entry.ID)).Bind(&s.Browser.detailBody).Width(outerWidth).Padding(20, pad, 160, pad).Gap(36)
 		docCol.Children(func() {
 			if !entry.Legacy {
 				titleSize := float32(32)
@@ -553,7 +572,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	outerWidth, contentWidth, pad := browserModuleLayout(width)
 	tok := theme.TokensOf(c)
 
-	const topPad, gap, overscan = float32(24), float32(44), float32(200)
+	const topPad, bottomPad, gap, overscan = float32(24), float32(160), float32(44), float32(200)
 	if len(d.moduleSections) != len(sections) {
 		d.moduleSections = make([]moduleSectionState, len(sections))
 	}
@@ -572,6 +591,12 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	}
 	scrollY := d.Scroll.Y
 	pending := d.Pending
+	if pending == "" && d.JumpTarget != "" {
+		if !stableLayout || (d.JumpScrollY >= 0 && math.Abs(float64(scrollY-d.JumpScrollY)) > 2) {
+			d.JumpTarget = ""
+			d.JumpScrollY = -1
+		}
+	}
 	heightsChanged := false
 	for i := range d.moduleSections {
 		slot := &d.moduleSections[i]
@@ -590,11 +615,16 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 		slot.height = height
 	}
 	// Bring a contents target into the window before building. Its native
-	// ScrollIntoView below aligns the heading using the committed layout.
-	if pending != "" {
+	// ScrollIntoView below aligns the heading using the committed layout, and
+	// re-aligns once if lazy-mounted neighbors settle to different heights.
+	realignTarget := pending
+	if realignTarget == "" && heightsChanged && d.JumpTarget != "" {
+		realignTarget = d.JumpTarget
+	}
+	if realignTarget != "" {
 		y := start
 		for i, section := range sections {
-			if section.ID == pending {
+			if section.ID == realignTarget {
 				scrollY = y
 				break
 			}
@@ -605,8 +635,8 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	for i := range d.moduleSections {
 		end += d.moduleSections[i].height + gap
 	}
-	scrollY = min(scrollY, max(0, end-gap+44-viewportHeight))
-	if pending != "" {
+	scrollY = min(scrollY, max(0, end-gap+bottomPad-viewportHeight))
+	if realignTarget != "" {
 		// MyGo can rebuild while closing the contents drawer before it
 		// commits ScrollIntoView. Keep the target in the incoming viewport.
 		d.Scroll.Y = scrollY
@@ -619,7 +649,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 		s.Browser.focusDocumentPending = false
 	}
 	modScroll.Children(func() {
-		ui.Column(c).Width(outerWidth).Padding(topPad, pad, 64, pad).Gap(gap).Children(func() {
+		ui.Column(c).Width(outerWidth).Padding(topPad, pad, bottomPad, pad).Gap(gap).Children(func() {
 			modTitleSize := float32(30)
 			if width < 720 {
 				modTitleSize = 24
@@ -640,6 +670,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 
 			y := start
 			active := sections[0].ID
+			jumpMatched := false
 			for i, section := range sections {
 				entry, slot := entries[i], &d.moduleSections[i]
 				sectionTop := y
@@ -647,9 +678,12 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 				if sectionTop <= scrollY+40 || section.ID == d.Pending {
 					active = section.ID
 				}
+				if d.JumpTarget != "" && section.ID == d.JumpTarget {
+					jumpMatched = true
+				}
 				slot.retained = slot.retained || (moduleRetainsNativeState(entry) && slot.body.FocusWithin(c))
-				visible := section.ID == pending || (sectionTop <= windowBottom && sectionTop+slot.height >= windowTop)
-				inViewport := section.ID == pending || (sectionTop <= scrollY+viewportHeight && sectionTop+slot.height >= scrollY)
+				visible := section.ID == realignTarget || (sectionTop <= windowBottom && sectionTop+slot.height >= windowTop)
+				inViewport := section.ID == realignTarget || (sectionTop <= scrollY+viewportHeight && sectionTop+slot.height >= scrollY)
 				wasActive := slot.active
 				if wasActive && !inViewport {
 					s.pauseModulePlayback(entry, c.Now())
@@ -680,9 +714,11 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 				}
 				container.Children(func() {
 					row := ui.Row(c.Key("module-heading")).FillWidth().AlignItems(ui.Center).Gap(10).Wrap()
-					if d.Pending == section.ID {
+					if section.ID == realignTarget {
 						row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-						d.Pending = ""
+						if d.Pending == section.ID {
+							d.Pending = ""
+						}
 					}
 					row.Children(func() {
 						c.Key("heading")
@@ -706,8 +742,14 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 					body()
 				})
 			}
-			if pending == "" && d.Scroll.MaxY > 0 && d.Scroll.Y >= d.Scroll.MaxY-1 {
+			if pending == "" && d.JumpTarget == "" && d.Scroll.MaxY > 0 && d.Scroll.Y >= d.Scroll.MaxY-1 {
 				active = sections[len(sections)-1].ID
+			}
+			if jumpMatched {
+				active = d.JumpTarget
+				if pending == "" && !heightsChanged {
+					d.JumpScrollY = d.Scroll.Y
+				}
 			}
 			d.Active = active
 		})
@@ -892,6 +934,8 @@ func (s *State) browserContents(c *ui.Context, outline []documentOutlineItem) {
 		}
 		button.OnClick(func() {
 			d.Pending = section.ID
+			d.JumpTarget = section.ID
+			d.JumpScrollY = -1
 			s.Browser.InfoOpen = false
 		})
 	}

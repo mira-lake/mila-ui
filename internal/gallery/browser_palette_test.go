@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -91,15 +92,18 @@ func TestBrowserPaletteButtonRendersSingleShortcutLabel(t *testing.T) {
 			tt.SetLocale(locale)
 			tt.Frame()
 
-			want := galleryText(locale, "shellPaletteShort")
-			if want != "⌘K" {
-				t.Fatalf("shellPaletteShort = %q, want %q", want, "⌘K")
+			want := browserPaletteShortcutLabel(locale)
+			if runtime.GOOS == "darwin" && want != "⌘K" {
+				t.Fatalf("darwin shortcut = %q, want %q", want, "⌘K")
+			}
+			if runtime.GOOS != "darwin" && want != "Ctrl K" {
+				t.Fatalf("non-darwin shortcut = %q, want %q", want, "Ctrl K")
 			}
 			btn, ok := tt.AccessByRole(ui.RoleButton, want)
 			if !ok {
 				t.Fatalf("width=%d locale=%s: missing %q palette trigger button", width, locale, want)
 			}
-			if btn.Bounds.X < 0 || btn.Bounds.X+btn.Bounds.W > float32(width)+0.1 || btn.Bounds.W > 56 {
+			if btn.Bounds.X < 0 || btn.Bounds.X+btn.Bounds.W > float32(width)+0.1 || btn.Bounds.W > 76 {
 				t.Fatalf("width=%d locale=%s: shortcut trigger bounds unexpected (possible duplicate glyph): %+v", width, locale, btn.Bounds)
 			}
 			for _, txt := range tt.Texts() {

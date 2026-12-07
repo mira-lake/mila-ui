@@ -1,10 +1,13 @@
 package floatingpanel
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+var nextFloatingPanelKeyID atomic.Uint64
 
 // Placement selects the preferred position of a floating panel relative to its
 // anchor bounds. The panel flips or clamps within the viewport automatically
@@ -86,6 +89,7 @@ func (t DraftToken) Valid() bool {
 // state for one floating panel instance. Retain State at a stable address per
 // panel and window; never copy a State after its first use.
 type State struct {
+	keyToken        uint64
 	open            bool
 	closingUntil    time.Time
 	anchor          ui.Handle

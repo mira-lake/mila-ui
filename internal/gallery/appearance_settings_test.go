@@ -392,8 +392,8 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		}
 	})
 
-	// 2. Top-bar Appearance & Display button jumps directly to Settings-03, and PinnedStage collapses/unpins cleanly.
-	t.Run("top-bar-jump-and-pinned-stage", func(t *testing.T) {
+	// 2. Top-bar Appearance & Display button opens a full-height right-side Drawer hosting SettingsPanel (single scroll, live theme mutation, Escape & scrim close), while Settings-03 stays in the catalog with its PinnedStage.
+	t.Run("top-bar-appearance-drawer-and-settings03-stage", func(t *testing.T) {
 		s := New()
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
@@ -404,9 +404,66 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		tt.SetLocale("en")
 		tt.Frame()
 
+		// Open Appearance Drawer without leaving Settings-01.
 		clickNodeCenter(t, tt, ui.RoleButton, "Appearance & Display")
+		if !s.Browser.AppearanceDrawerOpen {
+			t.Fatal("top-bar Appearance button did not open Appearance Drawer")
+		}
+		if got := catalogEntry(s.Page).Code; got != "Settings-01" {
+			t.Fatalf("opening Appearance Drawer unexpectedly navigated away to %q", got)
+		}
+		dlg, ok := tt.AccessByRole(ui.RoleDialog, "Appearance & Display")
+		if !ok {
+			t.Fatal("missing Appearance & Display right drawer dialog")
+		}
+		if dlg.Bounds.W < 540 || dlg.Bounds.W > 560 || dlg.Bounds.H < 898 || dlg.Bounds.X+dlg.Bounds.W < 1358 {
+			t.Fatalf("unexpected right drawer geometry at 1360x900: %+v", dlg.Bounds)
+		}
+		// Drawer hides the live workbench preview and owns the single scroll container.
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Show"); ok {
+			t.Fatal("Appearance Drawer should pass HidePreview: true to SettingsPanel")
+		}
+		if s.drawerAppearanceSettings.PreviewScroll.MaxY != 0 {
+			t.Fatalf("SettingsPanel inside Drawer created a nested scroll container: MaxY=%g", s.drawerAppearanceSettings.PreviewScroll.MaxY)
+		}
+		if s.Browser.AppearanceDrawerScroll.MaxY <= 0 {
+			t.Fatalf("Appearance Drawer body did not own scrollable height: MaxY=%g", s.Browser.AppearanceDrawerScroll.MaxY)
+		}
+
+		// Live theme mutation inside the Drawer updates s.Appearance immediately.
+		clickNodeCenter(t, tt, ui.RoleRadio, "Moon bright")
+		if theme.ModeOf(s.Appearance.Theme) != theme.AppearanceLight {
+			t.Fatalf("drawer mode switch did not update s.Appearance: got %v", theme.ModeOf(s.Appearance.Theme))
+		}
+		// Clicking Restore defaults in drawer footer resets theme back to Dark.
+		clickNodeCenter(t, tt, ui.RoleButton, "Restore defaults")
+		if theme.ModeOf(s.Appearance.Theme) != theme.AppearanceDark {
+			t.Fatalf("drawer Restore defaults did not reset mode to Dark: got %v", theme.ModeOf(s.Appearance.Theme))
+		}
+
+		// Escape closes the drawer cleanly.
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if s.Browser.AppearanceDrawerOpen {
+			t.Fatal("Escape did not close Appearance Drawer")
+		}
+
+		// Reopen and verify clicking the subtle scrim on the left closes the drawer cleanly.
+		clickNodeCenter(t, tt, ui.RoleButton, "Appearance & Display")
+		if !s.Browser.AppearanceDrawerOpen {
+			t.Fatal("could not reopen Appearance Drawer")
+		}
+		tt.ClickAt(120, 450)
+		tt.Frame()
+		if s.Browser.AppearanceDrawerOpen {
+			t.Fatal("clicking subtle scrim did not close Appearance Drawer")
+		}
+
+		// Settings-03 remains directly accessible in the component catalog with PinnedStage Show/Hide.
+		s.RestoreBrowserLocation("#components/Settings-03")
+		tt.Frame()
 		if got := catalogEntry(s.Page).Code; got != "Settings-03" {
-			t.Fatalf("top-bar Appearance button navigated to %q, want Settings-03", got)
+			t.Fatalf("Settings-03 route navigated to %q, want Settings-03", got)
 		}
 		if !s.appearanceSettings.PreviewPinned {
 			t.Fatal("Settings-03 PinnedStage should start pinned")

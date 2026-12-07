@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -38,8 +39,6 @@ const (
 	menuSwitchTrackH float32 = 17
 	menuSwitchThumb  float32 = 13
 )
-
-type submenuSearchKey struct{ anchorID uint64 }
 
 type submenuSearchStateKey struct{}
 
@@ -225,7 +224,7 @@ func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.
 	}
 	panel.Padding(0, 6, 6, 6)
 	var searchEl ui.Element
-	c.Key(submenuSearchKey{anchorID: anchor.ID()})
+	c.Key("menu-sub-search-" + strconv.FormatUint(anchor.ID(), 10))
 	row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).
 		Sticky().Top(0).
 		Background(menuStickySurface(tok)).

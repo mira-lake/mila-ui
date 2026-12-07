@@ -45,7 +45,7 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 			if s.Tabs.Forms[index].Pages[0].Draft != "original draft" {
 				t.Fatalf("tab switch lost original draft in %s", entry.Code)
 			}
-			if index == 5 {
+			if index == 0 {
 				mustClick(t, tt, "Mark plan updated")
 				if s.Tabs.Forms[index].Selected != "overview" || !s.Tabs.Forms[index].Notice {
 					t.Fatal("attention switched page")
@@ -62,6 +62,23 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 				mustClick(t, tt, "Reveal plan")
 				if s.Tabs.Forms[index].Selected != "plan" || s.Tabs.Forms[index].Notice {
 					t.Fatal("host reveal did not select plan")
+				}
+				// Verify consolidated Tabs-01 toggles (icons, custom accent, 20-tab overflow).
+				mustClick(t, tt, tabsCopy("en", "ShowIcons"))
+				if !s.Tabs.Forms[index].ShowIcons {
+					t.Fatal("ShowIcons toggle failed on Tabs-01")
+				}
+				mustClick(t, tt, tabsCopy("en", "CustomAccent"))
+				if !s.Tabs.Forms[index].CustomAccent {
+					t.Fatal("CustomAccent toggle failed on Tabs-01")
+				}
+				mustClick(t, tt, tabsCopy("en", "OverflowTabs"))
+				if !s.Tabs.Forms[index].OverflowTabs || len(s.Tabs.Forms[index].Pages) != 20 {
+					t.Fatalf("OverflowTabs toggle failed on Tabs-01: pages=%d", len(s.Tabs.Forms[index].Pages))
+				}
+				mustClick(t, tt, tabsCopy("en", "OverflowTabs"))
+				if s.Tabs.Forms[index].OverflowTabs || len(s.Tabs.Forms[index].Pages) != 3 {
+					t.Fatalf("disabling OverflowTabs did not restore 3 pages: pages=%d", len(s.Tabs.Forms[index].Pages))
 				}
 			}
 			mustClick(t, tt, "Disable tabs")
@@ -85,14 +102,14 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 }
 
 func TestTabsGalleryDraggableReorderResetAndRoutes(t *testing.T) {
-	for _, route := range []string{"#components/Tabs-07", "#components/tabs-draggable", "#components/452"} {
+	for _, route := range []string{"#components/Tabs-03", "#components/tabs-draggable", "#components/452"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)
 		tt := ui.NewTester(s.View, 1440, 844)
 		if !tt.HasText("可拖拽排序标签页") || !tt.HasText("概览 → 计划 → 备注 → 文件 → 历史") {
 			s.Close()
-			t.Fatalf("route %s did not open Tabs-07 cleanly: texts=%v", route, tt.Texts())
+			t.Fatalf("route %s did not open Tabs-03 cleanly: texts=%v", route, tt.Texts())
 		}
 		s.Close()
 	}
@@ -100,7 +117,7 @@ func TestTabsGalleryDraggableReorderResetAndRoutes(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Tabs-07")
+	s.RestoreBrowserLocation("#components/Tabs-03")
 	tt := ui.NewTester(s.View, 1440, 844)
 
 	mustClick(t, tt, tabsCopy("zh-Hans", "Draft"))
@@ -122,7 +139,7 @@ func TestTabsGalleryDraggableReorderResetAndRoutes(t *testing.T) {
 	tt.Release(dropX, startY)
 	tt.Advance(400 * time.Millisecond)
 
-	d := &s.Tabs.Forms[6]
+	d := &s.Tabs.Forms[2]
 	if d.Pages[2].ID != "overview" || d.Selected != "overview" || d.Pages[2].Draft != "overview memo" {
 		t.Fatalf("gallery drag reorder did not move overview cleanly: selected=%q page2=%+v", d.Selected, d.Pages[2])
 	}
@@ -141,11 +158,11 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Tabs-04")
+	s.RestoreBrowserLocation("#components/Tabs-02")
 	tt := ui.NewTester(s.View, 390, 844)
 	mustClick(t, tt, "关闭计划")
-	d := &s.Tabs.Forms[3]
-	if len(d.Pages) != 2 || d.Selected != "overview" || len(s.Tabs.Previews[3].Pages) != 3 {
+	d := &s.Tabs.Forms[1]
+	if len(d.Pages) != 2 || d.Selected != "overview" || len(s.Tabs.Previews[1].Pages) != 3 {
 		t.Fatal("close changed wrong page or preview owner")
 	}
 	mustClick(t, tt, "新增标签页")
@@ -166,6 +183,8 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 				func() { d.ReduceMotion = !d.ReduceMotion },
 				func() { d.CompareLine = !d.CompareLine },
 				func() { d.CustomAccent = !d.CustomAccent },
+				func() { d.ShowIcons = !d.ShowIcons },
+				func() { d.OverflowTabs = !d.OverflowTabs },
 				func() { d.CompressOverflow = !d.CompressOverflow },
 			} {
 				change()
@@ -173,13 +192,13 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled)) || strings.Contains(code, "Disabled: i == len(model.Pages)-1") != d.DisableLast {
 					t.Fatal("source does not match settings")
 				}
-				if index == 3 && (!strings.Contains(code, "options.OnClose = model.RequestClose") || !strings.Contains(code, "options.OnAdd = model.AddPage")) {
+				if index == 1 && (!strings.Contains(code, "options.OnClose = model.RequestClose") || !strings.Contains(code, "options.OnAdd = model.AddPage")) {
 					t.Fatal("source omitted dynamic host wiring")
 				}
-				if index == 6 && (!strings.Contains(code, "options.Variant = tabs.TabsDeck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion))) {
+				if index == 2 && (!strings.Contains(code, "options.Variant = tabs.TabsDeck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion))) {
 					t.Fatal("draggable source omitted deck/reorder/reduce-motion wiring")
 				}
-				if index == 7 {
+				if index == 3 {
 					wantVariant := "options.Variant = tabs.TabsPlucked"
 					if d.CompareLine {
 						wantVariant = "options.Variant = tabs.TabsLine"
@@ -191,7 +210,7 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 						t.Fatal("plucked source accent did not match setting")
 					}
 				}
-				if index == 5 && strings.Contains(code, "items[i].Attention =") != d.Notice {
+				if index == 0 && strings.Contains(code, "items[i].Attention =") != d.Notice {
 					t.Fatal("source has stale notice")
 				}
 				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
@@ -213,9 +232,9 @@ func TestTabsMessagesHaveBothLanguages(t *testing.T) {
 		"tabsVersions", "tabsBranches", "tabsChanges", "tabsConsole", "tabsNewPage", "tabsNavigation",
 		"tabsBody", "tabsPreviewBody", "tabsDraft", "tabsDraftHint", "tabsPlanNotice", "tabsEmpty",
 		"tabsUsage", "tabsDisabled", "tabsDisableLast", "tabsMarkPlan", "tabsOpenPlan",
-		"tabsClearNotice", "tabsCompareLine", "tabsCompressOverflow", "tabsCustomAccent", "tabsOrderSummary", "tabsPluckedHint",
+		"tabsClearNotice", "tabsCompareLine", "tabsCompressOverflow", "tabsCustomAccent", "tabsOrderSummary", "tabsOverflowTabs", "tabsPluckedHint",
 		"tabsPluckedIntegrations", "tabsPluckedReleaseNotes", "tabsReorderHint", "tabsReduceMotion",
-		"tabsResetOrder", "tabsContractTitle", "tabsContract",
+		"tabsResetOrder", "tabsShowIcons", "tabsContractTitle", "tabsContract",
 	} {
 		for _, lang := range []string{"zh-Hans", "en"} {
 			if _, actual, ok := galleryCatalog.Message(lang, key); !ok || actual != lang {
@@ -239,7 +258,7 @@ func TestTabsGalleryResetOrderPreservesOpenPages(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Tabs-07")
+	s.RestoreBrowserLocation("#components/Tabs-03")
 	tt := ui.NewTester(s.View, 1440, 844)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Close Plan")
@@ -248,7 +267,7 @@ func TestTabsGalleryResetOrderPreservesOpenPages(t *testing.T) {
 	tt.Type("new page draft")
 	mustClick(t, tt, "Tab 1")
 	tt.Key(ui.Alt|ui.Shift, ui.KeyLeft)
-	d := &s.Tabs.Forms[6]
+	d := &s.Tabs.Forms[2]
 	if d.Pages[len(d.Pages)-2].ID != "extra-1" {
 		t.Fatal("keyboard reorder did not move the added page")
 	}
@@ -290,13 +309,13 @@ func TestTabsGalleryRouteChangeClearsPreviousTabFocus(t *testing.T) {
 	if !tt.Focused("Plan") {
 		t.Fatal("plan was not focused on the original form")
 	}
-	s.RestoreBrowserLocation("#components/Tabs-04")
+	s.RestoreBrowserLocation("#components/Tabs-02")
 	tt.Frame()
 	if tt.Focused("Plan") {
 		t.Fatal("focused tab leaked into another form")
 	}
 	tt.Key(0, ui.KeyDelete)
-	if len(s.Tabs.Forms[3].Pages) != 3 || s.Tabs.Forms[3].Selected != "overview" {
+	if len(s.Tabs.Forms[1].Pages) != 3 || s.Tabs.Forms[1].Selected != "overview" {
 		t.Fatal("keyboard input acted on the previous form's focused identity")
 	}
 	s.RestoreBrowserLocation("#components/Tabs-01")
@@ -307,14 +326,14 @@ func TestTabsGalleryRouteChangeClearsPreviousTabFocus(t *testing.T) {
 }
 
 func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
-	for _, route := range []string{"#components/Tabs-08", "#components/tabs-plucked", "#components/817"} {
+	for _, route := range []string{"#components/Tabs-04", "#components/tabs-plucked", "#components/817"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)
 		tt := ui.NewTester(s.View, 1440, 844)
 		if !tt.HasText("拨弦下划线标签页") || !tt.HasText("架构设计与发布说明") {
 			s.Close()
-			t.Fatalf("route %s did not open Tabs-08 cleanly", route)
+			t.Fatalf("route %s did not open Tabs-04 cleanly", route)
 		}
 		s.Close()
 	}
@@ -322,23 +341,23 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Tabs-08")
+	s.RestoreBrowserLocation("#components/Tabs-04")
 	tt := ui.NewTester(s.View, 1440, 844)
-	if !strings.Contains(tabsCode(7, &s.Tabs.Forms[7], "zh-Hans"), "options.Variant = tabs.TabsPlucked") {
-		t.Fatal("Tabs-08 default code did not use TabsPlucked")
+	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Variant = tabs.TabsPlucked") {
+		t.Fatal("Tabs-04 default code did not use TabsPlucked")
 	}
 	planPlucked, ok := tt.AccessByRole(ui.RoleTab, "计划")
 	if !ok {
-		t.Fatal("missing 计划 tab on Tabs-08")
+		t.Fatal("missing 计划 tab on Tabs-04")
 	}
 	if planPlucked.Bounds.H != 42 {
 		t.Fatalf("TabsPlucked tab height = %v, want 42", planPlucked.Bounds.H)
 	}
 	mustClick(t, tt, tabsCopy("zh-Hans", "CompareLine"))
-	if !s.Tabs.Forms[7].CompareLine {
+	if !s.Tabs.Forms[3].CompareLine {
 		t.Fatal("compare TabsLine checkbox did not toggle")
 	}
-	if !strings.Contains(tabsCode(7, &s.Tabs.Forms[7], "zh-Hans"), "options.Variant = tabs.TabsLine") {
+	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Variant = tabs.TabsLine") {
 		t.Fatal("CompareLine toggle did not switch generated code to TabsLine")
 	}
 	planLine, ok := tt.AccessByRole(ui.RoleTab, "计划")
@@ -346,21 +365,21 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 		t.Fatalf("CompareLine did not switch live tabs to TabsLine height 38: %+v", planLine.Bounds)
 	}
 	mustClick(t, tt, tabsCopy("zh-Hans", "CustomAccent"))
-	if !s.Tabs.Forms[7].CustomAccent {
+	if !s.Tabs.Forms[3].CustomAccent {
 		t.Fatal("custom accent checkbox did not toggle")
 	}
-	if !strings.Contains(tabsCode(7, &s.Tabs.Forms[7], "zh-Hans"), "options.Accent = theme.TokensOf(c).Brand.Primary") {
+	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Accent = theme.TokensOf(c).Brand.Primary") {
 		t.Fatal("CustomAccent toggle did not enable accent in generated code")
 	}
 	// Switch back to TabsPlucked and verify live CustomAccent + ReduceMotion pixels and idle stop.
 	mustClick(t, tt, tabsCopy("zh-Hans", "CompareLine"))
 	mustClick(t, tt, tabsCopy("zh-Hans", "ReduceMotion"))
-	if !s.Tabs.Forms[7].ReduceMotion {
-		t.Fatal("ReduceMotion checkbox did not toggle on Tabs-08")
+	if !s.Tabs.Forms[3].ReduceMotion {
+		t.Fatal("ReduceMotion checkbox did not toggle on Tabs-04")
 	}
 	ov, ok := tt.AccessByRole(ui.RoleTab, "概览")
 	if !ok {
-		t.Fatal("missing 概览 tab on Tabs-08")
+		t.Fatal("missing 概览 tab on Tabs-04")
 	}
 	tt.Advance(20 * time.Millisecond)
 	img := tt.Image()
@@ -375,7 +394,7 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 		}
 	}
 	if !foundBrand {
-		t.Fatalf("CustomAccent did not paint brand accent color on live Tabs-08 selected string: dark=%v brand=%v bounds=%+v sample=%v",
+		t.Fatalf("CustomAccent did not paint brand accent color on live Tabs-04 selected string: dark=%v brand=%v bounds=%+v sample=%v",
 			s.Dark, brand, ov.Bounds, img.RGBAAt(int(ov.Bounds.X+ov.Bounds.W/2), restY))
 	}
 	// Let the control checkboxes settle before checking that hovering a tab schedules zero frames.
@@ -384,6 +403,6 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	tt.Move(planTab.Bounds.X+planTab.Bounds.W/2, planTab.Bounds.Y+planTab.Bounds.H*0.4)
 	_ = tt.Image()
 	if tt.FramePending() {
-		t.Fatal("ReduceMotion on Tabs-08 still scheduled animation frames on hover")
+		t.Fatal("ReduceMotion on Tabs-04 still scheduled animation frames on hover")
 	}
 }

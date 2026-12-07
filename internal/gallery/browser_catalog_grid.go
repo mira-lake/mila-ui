@@ -150,8 +150,24 @@ type catalogLayoutGroup struct {
 
 type catalogLayoutSubsection struct {
 	catalogSection
+	columns          int
 	top, bottom      float32
 	firstRow, endRow int
+}
+
+func catalogSectionColumns(baseColumns, count int) int {
+	if baseColumns <= 2 || count <= 2 {
+		return baseColumns
+	}
+	// Avoid a single orphan card alone on the last row when a balanced column
+	// count distributes the section cleanly across the same content measure.
+	if count == 4 && baseColumns == 3 {
+		return 2
+	}
+	if baseColumns >= 4 && count%baseColumns == 1 && count%(baseColumns-1) != 1 {
+		return baseColumns - 1
+	}
+	return baseColumns
 }
 
 type catalogLayoutRow struct {
@@ -174,19 +190,21 @@ func (b *browserState) planCatalog(projection catalogProjection, columns int, to
 				if i > 0 {
 					y += 20
 				}
+				secCols := catalogSectionColumns(columns, len(sec.entries))
 				section := catalogLayoutSubsection{
 					catalogSection: sec,
+					columns:        secCols,
 					top:            y,
 					firstRow:       len(plan.rows),
 				}
 				if sec.module != "" {
 					y += 40 // Module heading and its gap.
 				}
-				for start, row := 0, 0; start < len(sec.entries); start, row = start+columns, row+1 {
+				for start, row := 0, 0; start < len(sec.entries); start, row = start+secCols, row+1 {
 					if row > 0 {
 						y += 16
 					}
-					rowEntries := sec.entries[start:min(start+columns, len(sec.entries))]
+					rowEntries := sec.entries[start:min(start+secCols, len(sec.entries))]
 					preview := catalogRowPreviewHeight(rowEntries)
 					height := b.CatalogRowHeights[catalogRowKey{subKey: sec.key, row: row}]
 					if height <= 0 {
@@ -398,7 +416,14 @@ func (s *State) renderCatalogCardWithTag(c *ui.Context, e CatalogEntry, cardWidt
 	hdl := b.cardHandles(e.Index)
 	tok := uitheme.TokensOf(c)
 	c.Key(e.Index)
-	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(tok.Radius.Panel).Border(uitheme.BorderWidthBase, browserCatalogBorder(tok)).Background(browserCatalogSurface(tok)).Clip().Children(func() {
+	card := ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(tok.Radius.Panel).Border(uitheme.BorderWidthBase, browserCatalogBorder(tok)).Background(browserCatalogSurface(tok)).Clip()
+	if card.Hovered() {
+		card.BorderColor(browserCatalogHoverBorder(tok))
+		if tok.Mode != uitheme.AppearanceBlack {
+			card.Background(browserCatalogHoverSurface(tok))
+		}
+	}
+	card.Children(func() {
 		c.Key("preview")
 		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(previewHeight).Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, e) })
 		ui.Column(c).FillWidth().Grow(1).Padding(0, 16, 12, 16).Gap(4).Children(func() {
@@ -522,7 +547,6 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 		ui.Text(c, galleryText(c.Locale(), "shellNoResultsHelp")).FontSize(14).TextColor(tok.Text.Tertiary)
 	}
 	columns := max(1, int((width+16)/316))
-	cardWidth := (width - float32(columns-1)*16) / float32(columns)
 	locale := c.Locale()
 	// A row number identifies members only within one filter projection. Discard
 	// its pending committed measurements before a new projection can consume them.
@@ -660,10 +684,15 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 								button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), button.Options{
 									EndIcon: icons.ArrowRight(),
 									Style:   button.Style{Variant: button.Quiet, Size: button.Small},
-								}).OnClick(func() { s.browserNavigateModule(modKey) })
+								}).OnClick(func() { s.Query = ""; s.browserNavigateModule(modKey) })
 							}
 						})
 					}
+					secCols := sub.columns
+					if secCols <= 0 {
+						secCols = columns
+					}
+					secCardWidth := (width - float32(secCols-1)*16) / float32(secCols)
 					c.Key("cards")
 					ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Stretch).Children(func() {
 						for r, row := range plan.rows[sub.firstRow:sub.endRow] {
@@ -674,7 +703,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 									entries: rowEntries,
 								})
 								for _, e := range rowEntries {
-									s.renderCatalogCardWithTag(c, e, cardWidth, row.previewHeight, sub.mergedSingles)
+									s.renderCatalogCardWithTag(c, e, secCardWidth, row.previewHeight, sub.mergedSingles)
 								}
 							} else {
 								c.Key(catalogRowSpacerKey(r))
@@ -721,4 +750,20 @@ func browserCatalogBorder(tok uitheme.Tokens) ui.Color {
 		return tok.Border.Subtle
 	}
 	return tok.Border.Hairline
+}
+
+func browserCatalogHoverBorder(tok uitheme.Tokens) ui.Color {
+	if tok.Mode == uitheme.AppearanceBlack {
+		return tok.Border.Strong
+	}
+	return tok.Border.Control
+}
+
+func browserCatalogHoverSurface(tok uitheme.Tokens) ui.Color {
+	switch tok.Mode {
+	case uitheme.AppearanceDark:
+		return tok.Surface.Base
+	default:
+		return tok.Surface.Overlay
+	}
 }

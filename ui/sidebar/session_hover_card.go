@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -143,10 +144,8 @@ func resolveSlowWarmDelay(c *ui.Context, d time.Duration) time.Duration {
 	return d
 }
 
-type hoverIndexedKey struct {
-	kind  string
-	name  string
-	index int
+func hoverIndexedKey(kind, name string, index int) string {
+	return "hc-" + kind + "-" + strconv.Itoa(index) + "-" + name
 }
 
 // SessionHoverCard attaches a slow, interactive session intelligence card to
@@ -262,7 +261,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 					if key == "" {
 						key = f.Label
 					}
-					c.Key(hoverIndexedKey{"field", key, i})
+					c.Key(hoverIndexedKey("field", key, i))
 					ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
 						ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 							if f.Icon != nil {
@@ -316,7 +315,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 								if key == "" {
 									key = w.Title
 								}
-								c.Key(hoverIndexedKey{"worker", key, i})
+								c.Key(hoverIndexedKey("worker", key, i))
 								ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 									status.SessionStatusDot(c, status.SessionStatusOptions{
 										Tone:         w.Tone,

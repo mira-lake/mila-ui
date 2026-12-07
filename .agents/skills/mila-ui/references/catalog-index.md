@@ -100,7 +100,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `CollectionView`, `CollectionOptions`, `TreeTableLoadState` | [tree-table](components/tree-table.md) | `ui/treetable/doc.go` |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [working](components/working.md) | `ui/working/doc.go` |
 
-## Gallery showroom (544 forms, 119 modules)
+## Gallery showroom (539 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -130,7 +130,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Command Palette | `CommandPalette-01` | `command-palette` | [command-palette](components/command-palette.md) | `internal/gallery/command_palette.go` |
 | Search Results | `SearchResults-01` | `search-results` | [search-results](components/search-results.md) | `internal/gallery/search_results.go` |
 | Breadcrumb | `Breadcrumb-01..Breadcrumb-05` | `breadcrumb` | [breadcrumb](components/breadcrumb.md) | `internal/gallery/breadcrumb.go` |
-| Tabs | `Tabs-01..Tabs-08` | `tabs` | [tabs](components/tabs.md) | `internal/gallery/tabs.go` |
+| Tabs | `Tabs-01..Tabs-04` | `tabs` | [tabs](components/tabs.md) | `internal/gallery/tabs.go` |
 | Sidebar | `Sidebar-01..Sidebar-09` | `sidebar` | [sidebar](components/sidebar.md) | `internal/gallery/sidebar.go` |
 | Stepper | `Stepper-01..Stepper-07` | `stepper` | [stepper](components/stepper.md) | `internal/gallery/stepper.go` |
 | Pagination | `Pagination-01..Pagination-02` | `pagination` | [table](components/table.md) | `internal/gallery/pagination.go` |
@@ -266,7 +266,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | AI Inline Edit | `AIInlineEdit-01..AIInlineEdit-06` | `inline-edit` | [inline-edit](components/inline-edit.md) | `internal/gallery/inlineedit.go` |
 | Tool Calls | `ToolCall-01..ToolCall-07` | `tool-call` | [tool-call](components/tool-call.md) | `internal/gallery/tool_call.go`, `internal/gallery/tool_call_effects.go`, `internal/gallery/tool_call_group.go`, `internal/gallery/tool_call_narrative.go`, `internal/gallery/tool_call_question_story.go`, `internal/gallery/tool_call_settings.go`, `internal/gallery/tool_call_states.go` |
 | AI Todo List | `TodoList-01` | `task-checklist` | [checklist](components/checklist.md) | `internal/gallery/todo.go` |
-| Working State | `Working-01..Working-12` | `working-bar`, `working-state` | [working](components/working.md) | `internal/gallery/working_bar.go`, `internal/gallery/working_round_metrics.go`, `internal/gallery/working_state.go` |
+| Working State | `Working-01..Working-11` | `working-bar`, `working-state` | [working](components/working.md) | `internal/gallery/working_bar.go`, `internal/gallery/working_round_metrics.go`, `internal/gallery/working_state.go` |
 | Turn Changes | `TurnChanges-01` | `turn-changes` | [turn-changes](components/turn-changes.md) | `internal/gallery/turn_changes.go` |
 
 ### AI Agents & Sessions

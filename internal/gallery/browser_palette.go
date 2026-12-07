@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -18,9 +19,16 @@ func (s *State) openBrowserPalette() {
 	s.Browser.Palette.Open = true
 }
 
+func browserPaletteShortcutLabel(locale string) string {
+	if runtime.GOOS == "darwin" {
+		return galleryText(locale, "shellPaletteShort")
+	}
+	return "Ctrl K"
+}
+
 func (s *State) browserPaletteButton(c *ui.Context) {
 	c.Key("browser-palette-trigger")
-	button.Button(c, galleryText(c.Locale(), "shellPaletteShort"), button.Options{
+	button.Button(c, browserPaletteShortcutLabel(c.Locale()), button.Options{
 		Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
 	}).Tooltip(galleryText(c.Locale(), "shellPaletteHint")).OnClick(s.openBrowserPalette)
 }

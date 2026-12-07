@@ -12,21 +12,21 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-03")
+	s.RestoreBrowserLocation("#components/Working-02")
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
-	d := &s.WorkingBars.Forms[4]
+	d := &s.WorkingBars.Forms[5]
 	if !d.Live || d.Tick != 0 {
 		t.Fatal("live readings did not start at the seed")
 	}
-	source := d.source(4, "zh-Hans")
+	source := d.source(5, "zh-Hans")
 	ref := d.fixture.Ref
 	mustClick(t, tt, "详情")
 	tt.Advance(3200 * time.Millisecond)
 	if d.Tick != 3 || !tt.HasText("1m 27s") || !tt.HasText("24,929 Token") || d.fixture.Ref != ref {
 		t.Fatalf("original detail did not receive live readings: tick=%d", d.Tick)
 	}
-	if d.source(4, "zh-Hans") != source {
+	if d.source(5, "zh-Hans") != source {
 		t.Fatal("clock tick rewrote usage source")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -76,7 +76,7 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	if d.Tick != tick {
 		t.Fatal("hidden retained detail advanced")
 	}
-	s.RestoreBrowserLocation("#components/Working-03")
+	s.RestoreBrowserLocation("#components/Working-02")
 	tt.Frame()
 	tt.Advance(time.Second)
 	if d.Tick != tick+1 {
@@ -87,7 +87,7 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	if d.Tick != 0 || d.Updated {
 		t.Fatal("reset did not restore the seed")
 	}
-	if s.WorkingBars.Previews[4].Tick != 0 {
+	if s.WorkingBars.Previews[5].Tick != 0 {
 		t.Fatal("directory preview shared the live clock")
 	}
 }
@@ -118,23 +118,23 @@ func TestWorkingSimulationStateModuleAndDisposal(t *testing.T) {
 	s.RestoreBrowserLocation("#components/module/working-state")
 	tt.Frame()
 	tt.Advance(2 * time.Second)
-	if s.WorkingBars.Modules[4].Tick != 2 || s.WorkingBars.Modules[5].Tick != 2 || d.Tick != 1 {
+	if s.WorkingBars.Modules[5].Tick != 2 || d.Tick != 1 {
 		t.Fatal("module clocks and retained detail clocks were not isolated")
 	}
 	s.Close()
 	tt.Advance(3 * time.Second)
-	if s.WorkingBars.Modules[4].Tick != 2 {
+	if s.WorkingBars.Modules[5].Tick != 2 {
 		t.Fatal("closed gallery kept mutating demo state")
 	}
 }
 
 func TestWorkingSimulationKeepsSourceCacheIndependentOfReadings(t *testing.T) {
 	d := workingBarDemo{Live: true}
-	source := d.source(4, "zh-Hans")
-	if n := testing.AllocsPerRun(30, func() { d.Tick++; d.source(4, "zh-Hans") }); n != 0 {
+	source := d.source(5, "zh-Hans")
+	if n := testing.AllocsPerRun(30, func() { d.Tick++; d.source(5, "zh-Hans") }); n != 0 {
 		t.Fatalf("clock tick invalidated cached usage: %v allocations", n)
 	}
-	if d.source(4, "zh-Hans") != source {
+	if d.source(5, "zh-Hans") != source {
 		t.Fatal("source changed with live values")
 	}
 }
@@ -143,9 +143,9 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-03")
+	s.RestoreBrowserLocation("#components/Working-02")
 	tt := ui.NewTester(s.View, 1280, 1000)
-	d := &s.WorkingBars.Forms[4]
+	d := &s.WorkingBars.Forms[5]
 	d.Activity = "working-orb"
 	tt.Frame()
 	clickPhase := func(label string) {
@@ -174,12 +174,12 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	if d.Tick != 3 || d.fixture.Ref != ref || !tt.HasText("1m 27s") {
 		t.Fatal("orb resume lost the original readings or open detail")
 	}
-	if !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: working.OrbWorking") {
+	if !strings.Contains(d.source(5, "zh-Hans"), "OrbPhase: working.OrbWorking") {
 		t.Fatal("usage did not follow phase selection")
 	}
 	tt.Key(0, ui.KeyEscape)
 	clickPhase("Completed")
-	if d.Mode != 3 || !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: working.OrbResting") {
+	if d.Mode != 3 || !strings.Contains(d.source(5, "zh-Hans"), "OrbPhase: working.OrbResting") {
 		t.Fatal("completed phase lost its resting material")
 	}
 }

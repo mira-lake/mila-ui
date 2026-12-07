@@ -2,6 +2,7 @@ package commandpalette
 
 import (
 	"math"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -99,7 +100,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	panelMaxH := min(height, max(0, h-topInset-edgeMargin))
 	title := text(o.Title, "paletteTitle")
 	tok := theme.TokensOf(c)
-	panel := ui.DialogBase(c.Key(s), &s.Open, func(back, panel ui.Element) {
+	panel := ui.DialogBase(c.Key(s.dialogKey()), &s.Open, func(back, panel ui.Element) {
 		// Anchor the panel at a stable viewport-only top inset so filtering
 		// resizes only the results below without moving the query input.
 		back.Size(w, h).Column().Justify(ui.Start).AlignItems(ui.Center).
@@ -211,10 +212,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			list := ui.List(c, &s.list, len(rows)).Role(ui.RoleListBox).Label(title).
 				MinHeight(0).Padding(6).ItemKey(func(i int) any {
 				if rows[i].heading != "" {
-					return struct {
-						Heading string
-						Index   int
-					}{rows[i].heading, i}
+					return "heading:" + strconv.Itoa(i) + ":" + rows[i].heading
 				}
 				return items[rows[i].index].ID
 			})

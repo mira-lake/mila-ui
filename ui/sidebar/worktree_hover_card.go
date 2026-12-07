@@ -143,7 +143,7 @@ func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Elem
 						if profile == "" {
 							continue
 						}
-						c.Key(hoverIndexedKey{"shell", profile, i})
+						c.Key(hoverIndexedKey("shell", profile, i))
 						status.SessionRuntimeTag(c, status.SessionRuntimeOptions{
 							Kind:    status.RuntimeShell,
 							Profile: profile,

@@ -29,7 +29,7 @@ Conversation dispatch card (`taskcard.Card`) rendering an immutable `Attempt` en
 
 ## Key Contracts & Pitfalls
 
-- Setting `Options.ToolName` on a `taskcard.Sent` card switches it to the compact tool-row presentation (`card.ToolCallHeader`), sharing `NameWidth`, `IconColor`, and `Options.Style` (`card.ToolCallStyle`) with sibling tool rows.
+- `taskcard.Sent` cards compose `card.ToolCall` directly (sharing `NameWidth`, `IconColor`, `Options.Style`, and hover/focus-revealed `TrailingAction` aligned with `card.ToolCall`), with `Options.ToolName` switching into compact tool-row presentation.
 - Leaving an action label (`Actions.Session`, `Actions.Origin`, `Actions.Details`) empty omits that button so only host-supported destinations are shown.
 - `Options.Content` renders synchronous rich instructions inside the `BodyHeight`-bounded viewport (default 224 DIPs), while copy actions always copy the full original `Attempt.Instruction`.
 - `Options.MaxWidth` defaults to 560 DIPs; `taskcard.Received` cards align to the trailing edge and cap at 90% of the conversation column width.

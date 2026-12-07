@@ -25,6 +25,17 @@ type Item struct {
 	ID  string
 }
 
+// String formats a compact, readable identifier for automation and diagnostics.
+func (i Item) String() string {
+	if i.ID != "" {
+		return "ft:" + i.ID
+	}
+	if i.Ref.Root != "" {
+		return "ft:" + i.Ref.Root + "/" + i.Ref.Path
+	}
+	return "ft:" + i.Ref.Path
+}
+
 // FileTreeStatusTone is supplied by the host, independently of the status text.
 type FileTreeStatusTone uint8
 

@@ -23,12 +23,10 @@ const (
 type workingRoundMetricsCodeKey struct {
 	Language string
 	Scenario int
-	Narrow   bool
 }
 
 type workingRoundMetricsDemo struct {
 	Scenario  int
-	Narrow    bool
 	ForkCount int
 	Feedback  string
 	code      exampleCodeCache[workingRoundMetricsCodeKey]
@@ -94,9 +92,6 @@ func renderWorkingRoundMetrics(c *ui.Context, d *workingRoundMetricsDemo, compac
 	tok := theme.TokensFor(c.Theme())
 	snap := d.snapshot(locale)
 	maxW := float32(780)
-	if d.Narrow {
-		maxW = 390
-	}
 	wrap := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
 	if !compactPreview {
 		wrap.MaxWidth(maxW)
@@ -155,19 +150,11 @@ func (d *workingRoundMetricsDemo) settings(c *ui.Context) {
 				}
 			})
 		})
-		workingSettingGroup(c, roundMetricsCopy(locale, "WidthSettings"), func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				c.Key("width-wide")
-				workingChoice(c, roundMetricsCopy(locale, "WidthWide"), !d.Narrow, func() { d.Narrow = false })
-				c.Key("width-narrow")
-				workingChoice(c, roundMetricsCopy(locale, "WidthNarrow"), d.Narrow, func() { d.Narrow = true })
-			})
-		})
 	})
 }
 
 func (d *workingRoundMetricsDemo) source(locale string) string {
-	return d.code.get(workingRoundMetricsCodeKey{Language: locale, Scenario: d.Scenario, Narrow: d.Narrow}, func() string {
+	return d.code.get(workingRoundMetricsCodeKey{Language: locale, Scenario: d.Scenario}, func() string {
 		snap := d.snapshot(locale)
 		var b strings.Builder
 		b.WriteString("ref := working.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\n")

@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -35,10 +36,8 @@ type ActionItem struct {
 	Invoke       func(string)
 }
 
-type actionMenuKey struct {
-	id       string
-	objectID string
-	cancel   bool
+func actionMenuItemKey(objectID, id string) string {
+	return "am-" + strconv.Itoa(len(objectID)) + ":" + objectID + ":" + id
 }
 
 type actionConfirmationInput struct {
@@ -230,7 +229,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 						if a.Section != section {
 							continue
 						}
-						c.Key(actionMenuKey{id: a.ID, objectID: o.ObjectID})
+						c.Key(actionMenuItemKey(o.ObjectID, a.ID))
 						var item ui.Element
 						if len(a.Children) > 0 {
 							item = m.SubmenuItem()
@@ -294,7 +293,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			}
 			actions(o.Actions, panel, prefixWidth, tok)
 			if s.armed != "" {
-				c.Key(actionMenuKey{cancel: true})
+				c.Key("am-cancel")
 				item := m.Item().KeepOpen()
 				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, rootLeadingSlot, 0, "", o.TrailingIconMode, &tok)
 				item.OnClick(func() { s.armed = "" })

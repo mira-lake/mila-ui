@@ -5,24 +5,26 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/appearance"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
 	appearanceSettingsID    = "settings-appearance"
 	appearanceSettingsIndex = 819
+	appearanceDrawerWidth   = float32(552)
 )
 
-func (s *State) renderAppearanceSettingsPage(c *ui.Context, width float32) {
-	st := &s.appearanceSettings
-	if s.Browser.ModuleStageOnly {
-		st = &s.moduleAppearanceSettings
-	}
-	appearance.SettingsPanel(c.Key("appearance-panel"), st, s.appearanceSettingsValue(), appearance.SettingsOptions{
+func (s *State) appearanceSettingsOptions(width float32, hidePreview, hideHeader bool) appearance.SettingsOptions {
+	return appearance.SettingsOptions{
 		MaxWidth:       780,
 		AvailableWidth: width,
+		HidePreview:    hidePreview,
+		HideHeader:     hideHeader,
 		HostUIFont:     s.fontFamily,
 		OnThemeChange: func(next theme.AppearanceOptions) {
 			s.AdoptAppearance(theme.NewAppearance(next))
@@ -49,7 +51,51 @@ func (s *State) renderAppearanceSettingsPage(c *ui.Context, width float32) {
 			s.setTooltipDelay(d)
 		},
 		OnResetAll: s.resetAllAppearanceSettings,
-	})
+	}
+}
+
+func (s *State) renderAppearanceSettingsPage(c *ui.Context, width float32) {
+	st := &s.appearanceSettings
+	if s.Browser.ModuleStageOnly {
+		st = &s.moduleAppearanceSettings
+	}
+	appearance.SettingsPanel(c.Key("appearance-panel"), st, s.appearanceSettingsValue(), s.appearanceSettingsOptions(width, false, false))
+}
+
+func (s *State) browserAppearanceDrawer(c *ui.Context, viewportWidth float32) {
+	b := &s.Browser
+	locale := c.Locale()
+	val := s.appearanceSettingsValue()
+	drawerW := min(appearanceDrawerWidth, viewportWidth)
+	if viewportWidth < 720 {
+		drawerW = viewportWidth
+	}
+	panelW := max(float32(0), drawerW-40)
+	totalMod := appearance.TotalModifiedCount(val)
+	c.Key("browser-appearance-drawer")
+	surface.Drawer(c, &b.AppearanceDrawerOpen, surface.DrawerOptions{
+		Title:       galleryText(locale, "shellAppearanceSettings"),
+		Description: appearance.ContextSummary(c, val),
+		Side:        surface.DrawerRight,
+		Scrim:       surface.DrawerScrimSubtle,
+		Width:       appearanceDrawerWidth,
+	}, func() {
+		opts := s.appearanceSettingsOptions(panelW, true, true)
+		opts.MaxWidth = panelW
+		opts.ViewportHeight = 0
+		opts.FillHeight = false
+		appearance.SettingsPanel(c.Key("drawer-appearance-panel"), &s.drawerAppearanceSettings, val, opts)
+	}, func() {
+		button.Button(c.Key("drawer-restore-defaults"), galleryText(locale, "shellAppearanceRestoreDefaults"), button.Options{
+			Icon: icons.RotateCcw(),
+			Style: button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Small,
+				Disabled:     totalMod == 0,
+				ReduceMotion: true,
+			},
+		}).OnClick(s.resetAllAppearanceSettings)
+	}, &b.AppearanceDrawerScroll)
 }
 
 const appearanceSettingsExampleCode = `// Retain SettingsState and SettingsValue fields on the window model outside View.

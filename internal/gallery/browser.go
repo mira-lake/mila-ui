@@ -38,6 +38,8 @@ type browserState struct {
 	CatalogScroll, InfoScroll                                ui.ScrollState
 	InfoOpen                                                 bool
 	NavigationOpen                                           bool
+	AppearanceDrawerOpen                                     bool
+	AppearanceDrawerScroll                                   ui.ScrollState
 	PreviewCount                                             int
 	Images                                                   map[int]ui.ImageSource
 	ImageDark                                                bool
@@ -198,6 +200,7 @@ func (s *State) restoreBrowserLocation(fragment string, fromHistory bool) {
 		s.Mode = "showcase"
 		s.Browser.InfoOpen = false
 		s.Browser.NavigationOpen = false
+		s.Browser.AppearanceDrawerOpen = false
 		s.Browser.Palette.Open = false
 		return
 	}
@@ -471,7 +474,6 @@ func (s *State) browserView(c *ui.Context) {
 	if s.Mode == "module" {
 		b.lastRenderedModule = b.Module
 	}
-	hasContents := s.Mode == "" || s.Mode == "module"
 	var docDetail documentDetail
 	var docReading []documentReadingSection
 	var docIsReading bool
@@ -487,6 +489,7 @@ func (s *State) browserView(c *ui.Context) {
 	} else {
 		outline = docOutline
 	}
+	hasContents := (s.Mode == "" || s.Mode == "module") && len(outline) > 1
 	if s.Category == "全部分类" {
 		s.Category = ""
 	}
@@ -500,7 +503,7 @@ func (s *State) browserView(c *ui.Context) {
 	if !narrow {
 		b.NavigationOpen = false
 	}
-	if wide {
+	if wide || !hasContents {
 		b.InfoOpen = false
 	}
 	if b.Go == nil && len(b.History) == 0 {
@@ -619,7 +622,7 @@ func (s *State) browserView(c *ui.Context) {
 							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": len(siblings)}), button.Options{
 								Icon:  icons.LayoutGrid(),
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
-							}).OnClick(func() { s.browserNavigateModule(modKey) })
+							}).OnClick(func() { s.Query = ""; s.browserNavigateModule(modKey) })
 						} else if entry.Legacy {
 							ui.Text(c, entry.Code).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
@@ -642,7 +645,7 @@ func (s *State) browserView(c *ui.Context) {
 								}
 							})
 						}
-						if !wide {
+						if hasContents && !wide {
 							action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.Style{Size: button.Small}, func() { b.InfoOpen = true })
 						}
 					})
@@ -656,7 +659,7 @@ func (s *State) browserView(c *ui.Context) {
 							c.Key("browser-module-return")
 							button.Button(c, galleryText(c.Locale(), "shellBack"), button.Options{Icon: icons.ArrowLeft(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
 							ui.Box(c).Grow(1)
-							if !wide {
+							if hasContents && !wide {
 								action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.Style{Size: button.Small}, func() { b.InfoOpen = true })
 							}
 						})
@@ -683,12 +686,13 @@ func (s *State) browserView(c *ui.Context) {
 				s.browserSidebar(c, 0).FillWidth().Height(navigationHeight)
 			}, nil, nil)
 		}
-		if !wide {
+		if hasContents && !wide {
 			c.Key("browser-info-surface")
 			surface.Surface(c, &b.InfoOpen, surface.Options{Label: galleryText(c.Locale(), "shellContents"), Drawer: true}, func() {
 				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, Close: func() { b.InfoOpen = false }})
 			}, func() { s.browserContents(c, outline) }, nil, &b.InfoScroll)
 		}
+		s.browserAppearanceDrawer(c, w)
 		s.browserPalette(c)
 	})
 }

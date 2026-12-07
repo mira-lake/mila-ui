@@ -194,7 +194,7 @@ included.
 
 ## Simulated gallery readings
 
-`Working-02` and `Working-03` update their in-memory observation once a second
+`Working-02` updates its in-memory observation once a second
 by default: elapsed time and output/total/reasoning tokens increase, while an
 eight-step rate sequence varies the displayed output speed. The detail popover
 uses the same observation, original ref and exact values as the compact strip.
@@ -268,7 +268,7 @@ See [Status Indicator](status-indicator.md), [Activity Indicator](particle-orb.m
 
 ## Round metrics footer (`RoundMetrics`)
 
-`RoundMetrics` (`Working-12`) renders a fixed 36-DIP single-line footer with a 1-DIP hairline top border after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). Leading `Actions` float cleanly over the left edge so hover-expanding buttons (`button.ExpandingIconButton`) never shift trailing readings, and a 24×24 icon button opens the details popover.
+`RoundMetrics` (`Working-11`) renders a fixed 36-DIP single-line footer with a 1-DIP hairline top border after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). Leading `Actions` float cleanly over the left edge so hover-expanding buttons (`button.ExpandingIconButton`) never shift trailing readings, and a 24×24 icon button opens the details popover.
 
 Each `Metric` supports optional `Tone` (`MetricToneDefault`, `MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`) and `AlertNote`:
 

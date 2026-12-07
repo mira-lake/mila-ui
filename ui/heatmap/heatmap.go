@@ -3,6 +3,7 @@ package heatmap
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +59,7 @@ type heatmapMotion struct {
 	pointerKnown       bool
 	pointerX, pointerY float32
 	owner              *ActivityHeatmapState
+	ownerEpoch         uint64
 	graceDate          string
 	leaveGrace         overlay.LeaveGrace
 	readoutShowing     bool
@@ -78,10 +80,8 @@ func (m *heatmapMotion) resetReadoutMotion() {
 	m.exitUntil = time.Time{}
 }
 
-type heatmapReadoutKey struct {
-	id      uint64
-	state   *ActivityHeatmapState
-	reduced bool
+func heatmapReadoutOwnerKey(ownerID uint64, ownerEpoch uint64, reduced bool) string {
+	return "hm-readout-" + strconv.FormatUint(ownerID, 10) + "-" + strconv.FormatUint(ownerEpoch, 10) + "-" + strconv.FormatBool(reduced)
 }
 
 func heatmapScale(peak float64, requested [3]float64) [3]float64 {
@@ -326,10 +326,14 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	snapshot := s.current()
 	days := snapshot.days
 	if animation.owner != s || (len(days) == 0 && animation.snapshot != snapshot) {
+		nextEpoch := animation.ownerEpoch
+		if animation.owner != s {
+			nextEpoch++
+		}
 		animation.weekFocus.CancelFocus(c)
 		// Keep the window's handle bindings across changes of chart owner.
 		*animation = heatmapMotion{
-			owner: s, snapshot: &emptySnapshot,
+			owner: s, ownerEpoch: nextEpoch, snapshot: &emptySnapshot,
 			weekFocus: animation.weekFocus, scroll: ui.ScrollState{Handle: animation.scroll.Handle},
 		}
 	}
@@ -389,7 +393,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 		animation.started = c.Now().Add(-heatmapSweep)
 	}
 	root.Children(func() {
-		renderHeatmapHeader(c, s, o, snapshot, reduced, tok)
+		renderHeatmapHeader(c, animation.ownerEpoch, o, snapshot, reduced, tok)
 		if len(days) == 0 {
 			ui.Text(c, i18n.Text(c, "heatmapEmpty", nil)).FontSize(tok.Typography.Body).TextColor(tok.Text.Muted).Padding(theme.SpaceSection, 0)
 			return
@@ -425,7 +429,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 					animation.scroll.X *= pitch / previousPitch
 				}
 			}
-			viewport := ui.ScrollHorizontal(c.Key(s)).Grow(1).MinWidth(0).TrackScroll(&animation.scroll)
+			viewport := ui.ScrollHorizontal(c.Key("hm-scroll-" + strconv.FormatUint(animation.ownerEpoch, 10))).Grow(1).MinWidth(0).TrackScroll(&animation.scroll)
 			viewport.Children(func() {
 				ui.Column(c).Width(contentWidth).Shrink(0).Gap(theme.SpaceInline).Padding(0, 0, scrollbarW+theme.SpaceInline, 0).Children(func() {
 					renderHeatmapMonths(c, tok, days, locale, offset, pitch, viewWidth, animation.scroll.X, contentWidth, firstLabel, firstWidth)
@@ -472,14 +476,14 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	return root
 }
 
-func renderHeatmapHeader(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOptions, snapshot *calendarSnapshot, reduced bool, tok theme.Tokens) {
+func renderHeatmapHeader(c *ui.Context, ownerEpoch uint64, o ActivityHeatmapOptions, snapshot *calendarSnapshot, reduced bool, tok theme.Tokens) {
 	if len(snapshot.days) > 0 {
 		ui.Row(c).Wrap().MinHeight(24).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 			format := o.FormatValue
 			if format == nil {
 				format = func(value float64) string { return fmt.Sprintf("%g", value) }
 			}
-			motion.NumericText(c.Key(s), format(snapshot.summary.Total), snapshot.summary.Total, motion.NumericOptions{
+			motion.NumericText(c.Key("hm-total-"+strconv.FormatUint(ownerEpoch, 10)), format(snapshot.summary.Total), snapshot.summary.Total, motion.NumericOptions{
 				Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
 				InheritFontFeatures:  true,
 				AnimateFormatChanges: true,
@@ -603,7 +607,7 @@ func (motion *heatmapMotion) renderReadout(c *ui.Context, area ui.Element, owner
 			anchorTop = float32(row+1) * pitch
 		}
 		anchor := ui.Box(c).Absolute().Size(0, 0).Left(left + tooltipWidth/2).Top(anchorTop)
-		ownerKey := heatmapReadoutKey{id: ownerID, state: motion.owner, reduced: reduced}
+		ownerKey := heatmapReadoutOwnerKey(ownerID, motion.ownerEpoch, reduced)
 		layer := overlay.Owner(c, ownerKey)
 		layer.Children(func() {
 			readout := ui.Text(c.Key("readout"), day.Label).Role(ui.RoleTooltip).MaxWidth(maxTooltipWidth).MinWidth(0).MaxLines(2).FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).Background(tok.Surface.Overlay).Padding(theme.SpaceInline, theme.SpaceControl).Radius(tok.Radius.Control).Border(1, tok.Border.Floating).PassThrough()
@@ -631,7 +635,7 @@ func (motion *heatmapMotion) renderReadout(c *ui.Context, area ui.Element, owner
 			}
 		})
 	} else if !reduced && readoutAvailable && !motion.readoutBlocked && now.Before(motion.exitUntil) {
-		overlay.Owner(c, heatmapReadoutKey{id: ownerID, state: motion.owner, reduced: reduced})
+		overlay.Owner(c, heatmapReadoutOwnerKey(ownerID, motion.ownerEpoch, reduced))
 		c.After(motion.exitUntil.Sub(now))
 	} else {
 		motion.exitUntil = time.Time{}
@@ -639,7 +643,7 @@ func (motion *heatmapMotion) renderReadout(c *ui.Context, area ui.Element, owner
 }
 
 func renderHeatmapLegend(c *ui.Context, s *ActivityHeatmapState, motion *heatmapMotion, colors [5]ui.Color, thresholds [3]float64, cellSize, radius float32, disabled bool, tok theme.Tokens) {
-	ui.Row(c.Key(s)).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("hm-legend-" + strconv.FormatUint(motion.ownerEpoch, 10))).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, i18n.Text(c, "heatmapLess", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Margin(0, theme.SpaceMicro, 0, 0)
 		for level, color := range colors {
 			c.Key(level)

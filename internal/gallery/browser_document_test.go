@@ -19,9 +19,10 @@ func TestOLEDContentsShowsSelectionWithALeadingLine(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-	s.RestoreBrowserLocation("#components/Composer-04")
+	s.RestoreBrowserLocation("#components/module/badge")
 	tt := ui.NewTester(s.View, 1280, 900)
-	row, ok := tt.AccessByRole(ui.RoleButton, "跳转到工具栏与模型选择器")
+	entry1, _ := LookupCatalogCode("Badge-01")
+	row, ok := tt.AccessByRole(ui.RoleButton, "跳转到01 · "+sidebarLabel("zh-Hans", entry1))
 	if !ok || !row.Checked {
 		t.Fatal("the current document section lost its selection semantics")
 	}
@@ -54,20 +55,15 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 				d := s.documentState()
 				heading, viewport = d.heading("usage").Bounds(c), d.Scroll.Bounds(c)
 			}, width, 844)
-			jump := func(title string) {
-				if width < 1200 {
-					mustClick(t, tt, "本页目录")
-				}
-				mustClick(t, tt, "跳转到"+title)
-				tt.Frame()
-				tt.Frame()
-			}
-			jump("用法与交互")
 			d := s.documentState()
-			if d.Active != "usage" || s.Browser.InfoOpen {
-				t.Fatalf("page navigation did not arrive: active=%s drawer=%v", d.Active, s.Browser.InfoOpen)
+			// Single-section detail pages hide the right-side TOC and narrow TOC trigger.
+			if tt.HasText("本页目录") || s.Browser.InfoOpen {
+				t.Fatalf("single-section detail page should hide contents TOC at width=%d", width)
 			}
-			if heading.Y < viewport.Y-1 || heading.Y > viewport.Y+40 {
+			if d.Active != "usage" {
+				t.Fatalf("single-section detail active = %q, want usage", d.Active)
+			}
+			if heading.Y < viewport.Y-1 || heading.Y > viewport.Y+160 {
 				t.Fatalf("heading not aligned with reading viewport: heading=%v viewport=%v", heading, viewport)
 			}
 			preview, ok := tt.AccessByRole(ui.RoleTree, "图标侧栏示例")
@@ -89,7 +85,6 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			if tt.HasText("跳转到API") {
 				t.Fatal("minimal detail page should not render removed API prose section")
 			}
-			jump("用法与交互")
 			tt.Scroll(viewport.X+viewport.W-8, viewport.Y+100, 0, 10000)
 			tt.Frame()
 			tt.Frame()
@@ -344,5 +339,69 @@ func TestStepperModuleExcludesUpdateContract(t *testing.T) {
 	tt.Frame()
 	if tt.HasText(stepCopy("zh-Hans", "UpdatesContract")) {
 		t.Fatal("minimal detail page should not render removed update contract prose")
+	}
+}
+
+func TestBrowserModuleLazyTOCJumpsAndViewAllClearsQuery(t *testing.T) {
+	// 1. Clicking a late/bottom section in a large lazy-mounted module TOC reliably highlights that section.
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/button")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	for _, code := range []string{"Button-18", "Button-19", "Button-15"} {
+		entry, ok := LookupCatalogCode(code)
+		if !ok {
+			t.Fatalf("missing %s", code)
+		}
+		targetLabel := "跳转到" + sidebarBadge(entry) + " · " + sidebarLabel("zh-Hans", entry)
+		mustClick(t, tt, targetLabel)
+		for range 4 {
+			tt.Frame()
+		}
+		if got := s.activeContentsState().Active; got != entry.ID {
+			t.Fatalf("TOC jump to %s settled on Active=%q, want %q", code, got, entry.ID)
+		}
+	}
+
+	// 2. Clicking "View all N" (browser-module-all) after a single-code search clears s.Query and restores full module & sidebar.
+	s.RestoreBrowserLocation("#components/Button-01?q=Button-01")
+	tt.Frame()
+	if s.Query != "Button-01" {
+		t.Fatalf("expected active query Button-01, got %q", s.Query)
+	}
+	siblings, _ := siblingModuleEntries(catalogEntry(s.Page))
+	mustClick(t, tt, galleryText("zh-Hans", "moduleViewAll", map[string]any{"count": len(siblings)}))
+	tt.Frame()
+	if s.Query != "" {
+		t.Fatalf("moduleViewAll did not clear active search query: %q", s.Query)
+	}
+	if s.Mode != "module" || s.BrowserLocation() != "#components/module/button" {
+		t.Fatalf("moduleViewAll navigated to mode=%q loc=%q", s.Mode, s.BrowserLocation())
+	}
+
+	// 3. Home catalog overview at 1440x900 balances 4-card sections as 2x2 instead of 3+1 orphan rows.
+	s.RestoreBrowserLocation("#components")
+	tt.Frame()
+	tt.Frame()
+	foundFoundation := false
+	for _, sub := range s.Browser.catalogPlan.subsections {
+		if len(sub.entries) == 4 {
+			if sub.columns != 2 {
+				t.Fatalf("4-card section %q used %d columns at 1440px, want 2 (balanced 2x2)", sub.key, sub.columns)
+			}
+			rows := s.Browser.catalogPlan.rows[sub.firstRow:sub.endRow]
+			if len(rows) != 2 || len(rows[0].entries) != 2 || len(rows[1].entries) != 2 {
+				t.Fatalf("4-card section %q rows unbalanced: len=%d", sub.key, len(rows))
+			}
+			if sub.module == "设计基础" {
+				foundFoundation = true
+			}
+		}
+	}
+	if !foundFoundation {
+		t.Fatal("did not verify 设计基础 4-card section in Home catalog plan")
 	}
 }

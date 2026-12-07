@@ -1,9 +1,14 @@
 package commandpalette
 
 import (
+	"strconv"
+	"sync/atomic"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
+
+var nextPaletteKeyToken atomic.Uint64
 
 // State retains one palette's current query, selected scope, highlight, and
 // scroll per window. Query and Scope survive dismissal; clear them explicitly
@@ -20,6 +25,14 @@ type State struct {
 	wasOpen                     bool
 	list                        ui.ListState
 	filter                      filterCache
+	keyToken                    uint64
+}
+
+func (s *State) dialogKey() string {
+	if s.keyToken == 0 {
+		s.keyToken = nextPaletteKeyToken.Add(1)
+	}
+	return "palette-dialog-" + strconv.FormatUint(s.keyToken, 10)
 }
 
 func (s *State) dismiss() {

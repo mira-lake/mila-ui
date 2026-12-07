@@ -12,8 +12,9 @@ import (
 )
 
 // Internal instance slots are independent of presentation order and component codes.
-var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
-var workingVariants = [...]string{"working.WorkingCodex", "working.WorkingKimi", "working.WorkingClaude", "working.WorkingGemini", "working.WorkingCodex", "working.WorkingCodex", "working.WorkingRaster", "working.WorkingOrb", "", "working.WorkingParticles", "working.WorkingParticles", "working.WorkingParticleRing", "working.WorkingParticleRing"}
+// Slots 4 and 8 are retired; remaining slots keep their original identities.
+var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "", "working-lifecycle", "working-raster", "working-orb", "", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
+var workingVariants = [...]string{"working.WorkingCodex", "working.WorkingKimi", "working.WorkingClaude", "working.WorkingGemini", "", "working.WorkingCodex", "working.WorkingRaster", "working.WorkingOrb", "", "working.WorkingParticles", "working.WorkingParticles", "working.WorkingParticleRing", "working.WorkingParticleRing"}
 var workingMetricIDs = []string{working.MetricIDModel, working.MetricIDThinking, working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed, working.MetricIDHit, "first", working.MetricIDInput, working.MetricIDRead, working.MetricIDWrite, working.MetricIDOutput, working.MetricIDReasoning}
 var workingMetricGroupKeys = [...]string{
 	"GroupIdentity", "GroupIdentity",
@@ -24,7 +25,7 @@ var workingMetricGroupKeys = [...]string{
 
 func workingIndex(id string) int { return slices.Index(workingIDs, id) }
 func workingHasReadings(index int) bool {
-	return index == 4 || index == 5
+	return index == 5
 }
 func workCopy(language, key string) string { return galleryText(language, "working"+key) }
 
@@ -57,10 +58,8 @@ type workingBarFamily struct {
 
 func newWorkingBarFamily() workingBarFamily {
 	var f workingBarFamily
-	for _, i := range []int{4, 5} {
-		f.Forms[i].Live, f.Modules[i].Live = true, true
-		f.Forms[i].Activity, f.Modules[i].Activity, f.Previews[i].Activity = workingIDs[0], workingIDs[0], workingIDs[0]
-	}
+	f.Forms[5].Live, f.Modules[5].Live = true, true
+	f.Forms[5].Activity, f.Modules[5].Activity, f.Previews[5].Activity = workingIDs[0], workingIDs[0], workingIDs[0]
 	f.RoundPrv.Scenario = roundScenarioWarning
 	return f
 }

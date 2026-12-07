@@ -51,9 +51,8 @@ type tabSearchState struct {
 	focusSelectedID string
 }
 
-type tabSearchIndexedKey struct {
-	id    string
-	index int
+func tabSearchRecentDupKey(id string, index int) string {
+	return "tab-recent-" + strconv.Itoa(index) + "-" + id
 }
 
 func openTabSearch(local *tabsLocal) {
@@ -367,7 +366,7 @@ func renderTabSearchPopover(
 							seen := make(map[string]bool, len(recentMatches))
 							for i, entry := range recentMatches {
 								if seen[entry.ID] {
-									c.Key(tabSearchIndexedKey{id: entry.ID, index: i})
+									c.Key(tabSearchRecentDupKey(entry.ID, i))
 								} else {
 									seen[entry.ID] = true
 									c.Key(entry.ID)

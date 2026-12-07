@@ -19,7 +19,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 - Primary call: `tabs.Tabs(c, selectedID, items, o)` with `*string`, `[]tabs.TabItem`, and `tabs.Options`.
 - Variants (`tabs.Variant`): `tabs.TabsLine` (default), `tabs.TabsCard`, `tabs.TabsDeck`, `tabs.TabsPlucked`.
 - Overflow & search: `tabs.TabOverflowMode` (`tabs.TabOverflowScroll` default, `tabs.TabOverflowCompress` uniform compression down to 32 DIP), `tabs.TabSearchOptions` (`Label`, `Placeholder`, `ShortcutHint`, `EnableShortcut`, `RecentlyClosed`, `OnRestoreClosed`), `tabs.TabSearchEntry` (`ID`, `Label`, `Subtitle`, `Icon`).
-- Forms: `Tabs-01..08` (basic line tabs, icons, custom `Accent`, closable `TabsCard`, 20-tab horizontal overflow with scroll/compress + search toggle, programmatic `selectedID` + `Attention` dots, draggable `TabsDeck` with `OnReorder`, `TabsPlucked` elastic hover/selection underline).
+- Forms: `Tabs-01..04` (basic `TabsLine` with icon, custom `Accent`, 20-tab overflow/compress + search, and programmatic `Attention` toggles; closable `TabsCard`; draggable `TabsDeck` with `OnReorder`; `TabsPlucked` elastic hover/selection underline).
 
 ## State, Identity & Host Ownership
 

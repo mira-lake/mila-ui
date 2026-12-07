@@ -115,7 +115,7 @@ func TestMarkdownReaderSectionJump(t *testing.T) {
 				t.Fatal("first section is clipped before navigation")
 			}
 			if tc.outerY != 0 {
-				tt.Wheel(1150, float32(tc.height)-80, 0, tc.outerY)
+				tt.Wheel(1380, float32(tc.height)-80, 0, tc.outerY)
 				tt.Advance(time.Second)
 			}
 			if doc.Scroll.Y != tc.outerY {

@@ -8,7 +8,7 @@ Caller-owned progressive-disclosure theme selector (`ThemePicker`) and complete 
 
 ## Use / Do Not Use
 
-- Use `appearance.ThemePicker` when users pick Light, Dark, or Pure Black OLED mode, per-polarity theme presets, and an optional collapsed-by-default live workbench preview.
+- Use `appearance.ThemePicker` when users pick Moon bright (Light), Moon dark (Dark), or Pure Black OLED mode, per-polarity theme presets (`PresetMoon` Warm Stone / Warm Charcoal, `PresetGraphiteEmber`, and other curated palettes), and an optional collapsed-by-default live workbench preview.
 - Use `appearance.SettingsPanel` for a full workspace Appearance & Display page combining `ThemePicker` with primary accent swatches + custom `ColorPicker`, global color tint, corner radius, floating panel material, contrast & code syntax, zoom, reading width, typography, and motion/hover rhythm.
 - Use `radiocard.AppearanceCards` when only a minimal 3-mode radio group without presets or live preview is needed.
 - Do not pass `*theme.Appearance` into `ui/appearance`; pass `theme.AppearanceOptions` by value and adopt updates on the host window model inside callbacks.
@@ -34,7 +34,7 @@ Caller-owned progressive-disclosure theme selector (`ThemePicker`) and complete 
 - `ThemePicker` stores Light and Dark presets independently (`LightPreset`, `DarkPreset`) and collapses Layer 2 into a single inset notice strip when `Mode == theme.AppearanceBlack` (OLED renders zero preset radios). `ThemeModifiedCount` counts both `LightPreset` and `DarkPreset` independently so inactive-polarity edits keep reset enabled.
 - `SettingsValue.Theme` carries the single committed `theme.Tint` (`theme.AppearanceOptions.Tint`); keep live `OnTintPreview` drags on the host's adopted `*theme.Appearance` and update it only inside `OnTintCommit`. Aborted tint or reading-size drags restore pre-drag previews automatically via `OnCancel`, and external `SettingsValue.Theme` replacements abort an in-flight reading-size drag without stale callbacks.
 - Custom `SettingsOptions.Accents` entries require unique non-empty `ID` and unique `Color`; empty or duplicate entries are skipped.
-- Both `ThemePicker`'s Layer 3 preview (`HidePreview: true` omits it) and `SettingsPanel`'s top `settings.PinnedStage` preview start collapsed (`PreviewExpanded: false`) to minimize first-paint noise.
+- Both `ThemePicker`'s Layer 3 preview (`HidePreview: true` omits it) and `SettingsPanel`'s top `settings.PinnedStage` preview start collapsed (`PreviewExpanded: false`) to minimize first-paint noise. When `ViewportHeight > 0` or `FillHeight: true`, a collapsed `SettingsPanel` stays inside a single bounded scroll region (`SettingsState.PreviewScroll`) with Pin hidden until expanded; when `HidePreview: true` with `ViewportHeight: 0` and `FillHeight: false`, `SettingsPanel` renders in natural flow so a host `surface.Drawer` owns the sole scroll container.
 - Pass `SettingsOptions.HostUIFont` when the host registers bundled or CJK fallback fonts so picking a named UI typeface preserves fallback chains; floating panel material automatically locks to solid under OLED Black or OS `ReduceTransparency` preferences with an inline notice.
 - Candidate swatch caching excludes `theme.Tint`, so live `OnTintPreview` slider drags do not recompute mode or preset miniatures.
 

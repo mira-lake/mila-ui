@@ -438,7 +438,7 @@ func TestTargetComponentsHaveNoChineseLeakInEnglish(t *testing.T) {
 		"Menu-01", "Menu-02", "Menu-03", "Menu-04", "Menu-05", "Menu-06", "Menu-07", "Menu-08",
 		"Menu-09", "Menu-10", "Menu-11", "MenuBar-01", "MenuBar-02", "MenuBar-03", "MenuBar-04",
 		"ActionMenu-02",
-		"Working-01", "Working-02", "Working-03", "Working-04", "Working-07", "Working-08", "Working-10", "Working-11",
+		"Working-01", "Working-02", "Working-03", "Working-06", "Working-07", "Working-09", "Working-10", "Working-11",
 		"Segmented-01", "Segmented-02", "Segmented-07",
 		"FileTree-01", "FileTree-05", "FileTree-09",
 		"TableOfContents-01",

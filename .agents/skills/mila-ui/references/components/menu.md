@@ -20,7 +20,7 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 - Import `github.com/mira-lake/mila-ui/ui/menu`.
 - Primary calls: `menu.DropdownMenu(c, &open, groups, o)`, `menu.ActionMenu(c, &state, o, contextTarget)`, `menu.ContextMenu(c, target, &open, groups, ctxOpts)`.
 - Low-level native stylers: `menu.BuildPopup`, `menu.BuildPopupNavigation`, `menu.StyleMenuPanel`, `menu.StyleMenuItem`.
-- Types & options: `menu.Options`, `menu.ActionMenuOptions`, `menu.ActionMenuState`, `menu.ContextMenuOptions`, `menu.MenuGroup`, `menu.Entry`, `menu.ActionItem`, `menu.MenuShortcut`, `menu.MenuIdentity`, `menu.MenuFooterAction`, `menu.MenuHighlight`, placements `menu.MenuBelowStart`..`menu.MenuBefore`, and inline controls `menu.MenuControlDefault`, `menu.MenuControlSwitch`, `menu.MenuControlCheckbox`, `menu.MenuControlVisibility`.
+- Types & options: `menu.Options`, `menu.ActionMenuOptions`, `menu.ActionMenuState`, `menu.ContextMenuOptions`, `menu.MenuGroup`, `menu.Entry`, `menu.ActionItem`, `menu.MenuShortcut`, `menu.MenuIdentity`, `menu.MenuFooterAction`, `menu.MenuHighlight`, placements `menu.MenuBelowStart`..`menu.MenuBefore`, `menu.TrailingIconMode` (`menu.TrailingIconWatermark`, `menu.TrailingIconHoverOnly`, `menu.TrailingIconOff`), and inline controls `menu.MenuControlDefault`, `menu.MenuControlSwitch`, `menu.MenuControlCheckbox`, `menu.MenuControlVisibility`.
 - Forms: `Menu-01..Menu-12` (basic, grouped/check, hover, placement, custom highlight, capped height, icons/shortcuts, nested submenus, inline switch/checkbox/visibility controls, searchable submenu, group header actions, footer/identity), `ContextMenu-01`, `ActionMenu-01..ActionMenu-02` (row actions, hold-to-confirm), `SessionMenu-01`, `WorktreeMenu-01`.
 
 ## State, Identity & Host Ownership
@@ -37,7 +37,7 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 - `MenuShortcut` only renders the hint and attaches native accessibility metadata; the host must still register the real `c.OnShortcut` handler in the active focus scope.
 - In `ActionMenu`, setting a positive `ActionItem.HoldDuration` overrides `ConfirmLabel`; short clicks keep the menu open without firing `Invoke`, and switching openings clears armed/dispatched guards.
 - Setting `Entry.SearchPlaceholder` mounts a live case-insensitive filter input at the top of that submenu; `Escape` clears the search query before closing the submenu.
-- `ContextMenuOptions.Disabled` suppresses the context menu without disabling left-click or keyboard focus on the target element.
+- `TrailingIconMode` controls decorative trailing source/vendor icons across `Options`, `ActionMenuOptions`, and `ContextMenuOptions`: `TrailingIconWatermark` (default) paints a quiet hairline watermark at rest that brightens on hover/focus, `TrailingIconHoverOnly` reveals only on hover/focus, and `TrailingIconOff` omits them; `ContextMenuOptions.Disabled` suppresses the context menu without disabling left-click or keyboard focus on the target element.
 
 ## Layout & Sizing
 

@@ -4,11 +4,11 @@ packages: ["ui/status"]
 
 # Session Status (`ui/status`)
 
-Standardized ten-tone AI session status dot (`SessionStatusDot`), orthogonal queue-pause indicator, program/runtime tags, and worktree/worker micro-badges for session rows and headers.
+Standardized session status dot (`SessionStatusDot`), orthogonal queue-pause indicator, program/runtime tags, and worktree/worker micro-badges for session rows and headers.
 
 ## Use / Do Not Use
 
-- Use `status.SessionStatusDot` with `status.SessionTone` (`SessionRunning`, `SessionWaiting`, `SessionInterrupting`, `SessionAgents`, `SessionUnread`, `SessionIdle`, `SessionHibernated`, `SessionOffline`, `SessionUnknown`, `SessionError`) for consistent session state presentation.
+- Use `status.SessionStatusDot` with `status.SessionTone` (`SessionRunning`, `SessionWaiting`, `SessionAgents`, `SessionUnread`, `SessionIdle`, `SessionHibernated`, `SessionOffline`, `SessionUnknown`, `SessionError`; `SessionInterrupting` is deprecated and kept only for compatibility) for consistent session state presentation.
 - Use `status.SessionProgramTag`, `status.SessionRuntimeTag`, `status.SessionShellBadge`, `status.SessionWorkerBadge`, `status.SessionRunningBadge`, and `status.SessionWorktreeBadge` for standardized sidebar and header metadata pills.
 - Do not infer unread acknowledgement from row selection, hover, or animation; unread state (`Unread`, `status.SessionHasUnread`) is an explicit host fact.
 - Do not use `ui/status` session dots for general service uptime timelines; use `status.Bar` / `ui/machineview` (`components/machine-view.md`).
@@ -29,7 +29,7 @@ Standardized ten-tone AI session status dot (`SessionStatusDot`), orthogonal que
 ## Key Contracts & Pitfalls
 
 - Set `SessionStatusOptions.ReservePauseSlot: true` in vertical lists so toggling `QueuePaused` keeps a fixed `28x14` DIP footprint and avoids shifting adjacent text.
-- Empty or unrecognized `SessionTone` values render as `status.SessionUnknown` (spinning or static reduced-motion arc); `SessionOffline` denotes confirmed released/not-started sessions rather than connection loss.
+- `SessionInterrupting` is deprecated for new callers (keep running/waiting/idle/error states explicit); empty or unrecognized `SessionTone` values render as `status.SessionUnknown` (spinning or static reduced-motion arc), and `SessionOffline` denotes confirmed released/not-started sessions rather than connection loss.
 - An idle tone with `Unread: true` displays the green unread dot, while active tones (`SessionRunning`, `SessionWaiting`, `SessionInterrupting`, `SessionAgents`, `SessionHibernated`, `SessionOffline`, `SessionError`, `SessionUnknown`) retain their primary dot while `SessionProgramTag` stays green.
 - `SessionDotFocused` quiets resting idle/hibernated/offline marks visually while keeping exact accessible labels and tooltips intact; `ReduceMotion` renders static glyphs for animated tones.
 

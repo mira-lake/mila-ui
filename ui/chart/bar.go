@@ -1,14 +1,15 @@
 package chart
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -354,7 +355,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 						if selected >= 0 && selected != i {
 							color = color.Mix(t.Surface.Canvas, .24)
 						}
-						c.Key(struct{ Category, Series string }{p.ID, series.ID})
+						c.Key("bar-" + strconv.Itoa(len(p.ID)) + ":" + p.ID + ":" + series.ID)
 						mark := chart.Rect(c, x, y).Background(color).Label(p.Label + ", " + series.Label + ": " + format(series.Values[i]))
 						barRadius := t.Radius.Control
 						if segmentedStacked && series.Values[i] != 0 {
@@ -403,7 +404,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 						if selected >= 0 && selected != i {
 							slotColor = slotColor.Mix(t.Surface.Canvas, .24)
 						}
-						c.Key(struct{ EmptyBar string }{p.ID})
+						c.Key("bar-empty-" + p.ID)
 						zeroMark := chart.Rect(c, x, y).Background(slotColor).Radius(theme.RadiusPill).
 							Label(p.Label + ": " + format(0))
 						motion.apply(zeroMark, theme.DurationSlow)

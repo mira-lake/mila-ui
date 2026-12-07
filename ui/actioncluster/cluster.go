@@ -18,9 +18,6 @@ type (
 	clusterOverlayKey uint64
 	triggerHandleKey  struct{}
 	itemHandleKey     struct{}
-	itemButtonKey     struct{ id string }
-	itemBadgeKey      struct{ id string }
-	itemShadowKey     struct{ id string }
 )
 
 const (
@@ -406,7 +403,7 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, tok *theme.Toke
 
 			if isOpen && !isAnimating {
 				for i, ctr := range resolved.Centers {
-					sh := ui.Box(c.Key(itemShadowKey{id: cfg.items[i].key})).
+					sh := ui.Box(c.Key("ac-shadow-"+cfg.items[i].key)).
 						Absolute().
 						Left(float32(ctr.X-itemR)).Top(float32(ctr.Y-itemR)).
 						Size(cfg.itemDiam, cfg.itemDiam).
@@ -623,7 +620,7 @@ func buildOverlayItems(
 
 			left := float32(ctr.X - itemR)
 			top := float32(ctr.Y - itemR)
-			btn := ui.ButtonBase(c.Key(itemButtonKey{id: ri.key})).
+			btn := ui.ButtonBase(c.Key("ac-btn-"+ri.key)).
 				Absolute().
 				Left(left).Top(top).
 				Size(cfg.itemDiam, cfg.itemDiam).
@@ -683,7 +680,7 @@ func buildOverlayItems(
 				if ri.hasShortcut {
 					badgeX := left + cfg.itemDiam - shortcutBadgeDiameter*0.72
 					badgeY := top - shortcutBadgeDiameter*0.24
-					badge := ui.Box(c.Key(itemBadgeKey{id: ri.key})).
+					badge := ui.Box(c.Key("ac-badge-"+ri.key)).
 						Absolute().
 						Left(badgeX).Top(badgeY).
 						Size(shortcutBadgeDiameter, shortcutBadgeDiameter).

@@ -44,13 +44,15 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 						t.Fatalf("first field not visible: %s %+v", item.label, control.Bounds)
 					}
 					detail, reading, isReading := s.activeDocumentContent()
-					for _, section := range documentOutline(detail, reading, isReading) {
-						if width < 1200 {
-							mustClick(t, tt, "本页目录")
+					if outline := documentOutline(detail, reading, isReading); len(outline) > 1 {
+						for _, section := range outline {
+							if width < 1200 {
+								mustClick(t, tt, "本页目录")
+							}
+							mustClick(t, tt, "跳转到"+section.Title)
+							tt.Frame()
+							tt.Frame()
 						}
-						mustClick(t, tt, "跳转到"+section.Title)
-						tt.Frame()
-						tt.Frame()
 					}
 				})
 			}

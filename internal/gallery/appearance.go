@@ -210,6 +210,7 @@ func (s *State) resetAllAppearanceSettings() {
 	s.setReadingWidth("regular")
 	s.appearanceSettings.ResetDrafts()
 	s.moduleAppearanceSettings.ResetDrafts()
+	s.drawerAppearanceSettings.ResetDrafts()
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 }
 
@@ -253,15 +254,13 @@ func (s *State) zoomIndicatorBadge(c *ui.Context) {
 }
 
 func (s *State) openAppearanceSettings() {
-	if entry, ok := LookupCatalogCode("Settings-03"); ok {
-		s.browserNavigateReference(entry)
-	}
+	s.Browser.AppearanceDrawerOpen = !s.Browser.AppearanceDrawerOpen
 }
 
 func (s *State) appearanceSettingsButton(c *ui.Context) {
 	locale := c.Locale()
 	label := galleryText(locale, "shellAppearanceSettings")
-	active := s.Mode == "" && catalogEntry(s.Page).Code == "Settings-03"
+	active := s.Browser.AppearanceDrawerOpen
 	variant := button.Quiet
 	if active {
 		variant = button.Neutral

@@ -194,10 +194,7 @@ func (d *HoverDwell) ConfirmAnchor(c *ui.Context, anchor ui.Element) bool {
 	return false
 }
 
-type (
-	actionRevealKey       struct{}
-	actionRevealShieldKey struct{}
-)
+type actionRevealKey struct{}
 
 // ActionRevealOptions configures calm opacity-based reveal of a retained action
 // slot on host hover or keyboard focus without shifting layout geometry.
@@ -256,7 +253,7 @@ func ApplyActionReveal(c *ui.Context, host, actions ui.Element, opts ActionRevea
 			// Block direct unhovered pointer presses on the concealed slot
 			// without excluding action controls from native Tab/Shift+Tab
 			// focus traversal or interrupting hover propagation to host.
-			ui.Box(c.Key(actionRevealShieldKey{})).
+			ui.Box(c.Key("action-reveal-shield")).
 				Absolute().Top(0).Right(0).Bottom(0).Left(0).ZIndex(1).
 				AccessHidden(true)
 		})

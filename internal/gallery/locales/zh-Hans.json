@@ -951,12 +951,6 @@
   "@catalog_switch_text_purpose": {
     "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
   },
-  "@catalog_tabs_accent_name": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_accent_purpose": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
   "@catalog_tabs_basic_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -969,22 +963,10 @@
   "@catalog_tabs_closable_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
-  "@catalog_tabs_controlled_name": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_controlled_purpose": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
   "@catalog_tabs_draggable_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
   "@catalog_tabs_draggable_purpose": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_icons_name": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_icons_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
   "@catalog_tabs_plucked_name": {
@@ -992,12 +974,6 @@
   },
   "@catalog_tabs_plucked_purpose": {
     "description": "Tabs gallery and plucked-underline demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_scrollable_name": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
-  },
-  "@catalog_tabs_scrollable_purpose": {
-    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
   "@catalog_task_checklist_name": {
     "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
@@ -3045,6 +3021,9 @@
   "@shellAppearance": {
     "description": "Accessible name for the gallery window appearance selector."
   },
+  "@shellAppearanceRestoreDefaults": {
+    "description": "Footer action in the top-bar appearance drawer that restores all appearance settings to defaults."
+  },
   "@shellBack": {
     "description": "Component browser"
   },
@@ -3390,7 +3369,7 @@
     "description": "Toggle between plucked underline and standard TabsLine in the plucked tabs demo."
   },
   "@tabsCompressOverflow": {
-    "description": "Toggle uniform TabOverflowCompress with tab search popover and recently closed restore in Tabs-05."
+    "description": "Toggle uniform TabOverflowCompress with tab search popover and recently closed restore in Tabs-01."
   },
   "@tabsConsole": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
@@ -3465,6 +3444,9 @@
       }
     }
   },
+  "@tabsOverflowTabs": {
+    "description": "Toggle 20 overflowing tabs in Tabs-01 to inspect horizontal scrolling and overflow controls."
+  },
   "@tabsOverview": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -3514,6 +3496,9 @@
   },
   "@tabsSettings": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "@tabsShowIcons": {
+    "description": "Toggle leading tab icons in Tabs-01."
   },
   "@tabsUsage": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
@@ -5559,22 +5544,14 @@
   "catalog_table_sortable_purpose": "点击表头排序整行，支持多选与连选。",
   "catalog_table_value_bars_name": "数值横条排序表",
   "catalog_table_value_bars_purpose": "在数值列融进低对比横条，一行对比名称、相对量级与精确读数。",
-  "catalog_tabs_accent_name": "自定义选中强调",
-  "catalog_tabs_accent_purpose": "自定义选中标签文字与下划线强调色，适配深浅主题。",
   "catalog_tabs_basic_name": "普通标签页",
   "catalog_tabs_basic_purpose": "在同一区域切换内容，输入与原生撤销随页面保留。",
   "catalog_tabs_closable_name": "可关闭标签页",
   "catalog_tabs_closable_purpose": "叉号或 Delete 关闭标签，加号新建页面。",
-  "catalog_tabs_controlled_name": "宿主控制标签页",
-  "catalog_tabs_controlled_purpose": "在标签上提示更新或状态，不主动切换当前页。",
   "catalog_tabs_draggable_name": "可拖拽排序标签页",
   "catalog_tabs_draggable_purpose": "轨道内拖拽标签换序，保留各页草稿与撤销历史。",
-  "catalog_tabs_icons_name": "图标标签页",
-  "catalog_tabs_icons_purpose": "前置图标辅助识别标签页，保留完整名称与键盘导航。",
   "catalog_tabs_plucked_name": "拨弦下划线标签页",
   "catalog_tabs_plucked_purpose": "无背景块下划线风格，悬停与切换时底部细弦按宽度弯弧回弹。",
-  "catalog_tabs_scrollable_name": "可滚动标签页",
-  "catalog_tabs_scrollable_purpose": "标签溢出支持横滑、Shift+滚轮与方向键切页。",
   "catalog_tag_animated_name": "双区柔焦转移标签",
   "catalog_tag_animated_purpose": "在已选与可选双区之间点击往返转移标签，配合柔焦过渡、滚动计数与多行折行平滑重排。",
   "catalog_tag_basic_name": "基础与链接标签",
@@ -9539,9 +9516,10 @@
   "shellAll": "全部组件",
   "shellAllCategories": "全部分类",
   "shellAppearance": "选择外观",
+  "shellAppearanceRestoreDefaults": "恢复默认",
   "shellAppearanceSettings": "外观与显示设置",
   "shellBack": "返回目录",
-  "shellBlack": "纯黑（OLED）",
+  "shellBlack": "纯黑 OLED",
   "shellBrowse": "按用途浏览组件",
   "shellCatBasics": "基础与动作",
   "shellCatData": "数据展示",
@@ -9893,6 +9871,7 @@
   "tabsNotifications": "通知",
   "tabsOpenPlan": "展开计划",
   "tabsOrderSummary": "当前顺序：{order}",
+  "tabsOverflowTabs": "20 个溢出标签",
   "tabsOverview": "概览",
   "tabsPermissions": "权限",
   "tabsPlan": "计划",
@@ -9908,6 +9887,7 @@
   "tabsResources": "资源",
   "tabsSearch": "搜索",
   "tabsSettings": "设置",
+  "tabsShowIcons": "显示图标",
   "tabsUsage": "用法与交互",
   "tabsVersions": "版本",
   "tagAddConfirm": "添加",
@@ -10651,7 +10631,6 @@
   "workingPurpose12": "与圆球分开的正圆点阵环。",
   "workingPurpose2": "用暖橙星芒的居中变化呈现活动。",
   "workingPurpose3": "以彩色点阵循环呈现活动。",
-  "workingPurpose4": "实时预览本轮耗时、Token 与输出速度详情。",
   "workingPurpose5": "分别测试执行、连接与轮次切换的归属表现。",
   "workingPurpose6": "五条细线依次呼吸，延续 Mila 工作标识。",
   "workingPurpose7": "珍珠灰的固定圆点，Working 与 Thinking 各有内部流动节奏。",
@@ -10675,9 +10654,6 @@
   "workingRoundSettings": "轮次场景",
   "workingRoundTitle": "回合读数底栏",
   "workingRoundWarningNote": "上轮输入 24.8k → 本轮缓存读取 4.5k · 间隔 42 分钟",
-  "workingRoundWidthNarrow": "窄宽 390px",
-  "workingRoundWidthSettings": "容器宽度",
-  "workingRoundWidthWide": "标准 780px",
   "workingRunning": "Working",
   "workingSampleCoverage": "当前轮示例读数",
   "workingSampleSource": "内存演示快照",
@@ -10726,7 +10702,6 @@
   "workingTitle12": "粒子圆环",
   "workingTitle2": "Claude 星芒",
   "workingTitle3": "Gemini 彩点",
-  "workingTitle4": "读数与详情",
   "workingTitle5": "完整状态与轮次切换",
   "workingTitle6": "Mila 五线",
   "workingTitle7": "流体小球",

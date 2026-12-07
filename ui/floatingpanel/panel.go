@@ -3,6 +3,7 @@ package floatingpanel
 import (
 	"math"
 	"slices"
+	"strconv"
 	"time"
 	"weak"
 
@@ -250,11 +251,9 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		divider = tok.Border.Base
 	}
 
-	type fpOverlayKey struct {
-		state *State
-		gen   uint64
+	if state.keyToken == 0 {
+		state.keyToken = nextFloatingPanelKeyID.Add(1)
 	}
-
 	gen := state.openGeneration
 	dismiss := func() {
 		if state.open && state.openGeneration == gen && guard() {
@@ -268,7 +267,8 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	}
 
 	var dlg ui.Element
-	overlay.Owner(c, fpOverlayKey{state: state, gen: gen}).Children(func() {
+	overlayKey := "fp-overlay-" + strconv.FormatUint(state.keyToken, 10) + "-" + strconv.FormatUint(gen, 10)
+	overlay.Owner(c, overlayKey).Children(func() {
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		if state.open {
 			back.Modal()

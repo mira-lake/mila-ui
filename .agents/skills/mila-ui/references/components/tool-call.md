@@ -32,7 +32,8 @@ Collapsible AI tool invocation row (`card.ToolCall`, `card.ToolCallHeader`), chr
 - Set `NameWidth` consistently across sibling `ToolCall` rows (default 92 DIP) to align summaries; narrow rows compress summary first, then drop `NameWidth` padding or fall back to icon-only before truncating `Status` (`CompactStatus` provides a shorter narrow badge while keeping full `Status` on hover/a11y).
 - `Attention` frames a blocking pending decision in warning tint, whereas `SoftAttention` uses neutral framing with a quiet pill and subdued amber dot; `Failed` and `Attention` always take color priority over `IconTone`, `IconColor`, and `BusyIconAccent`.
 - Pass `ToolGroupOptions.FollowingText: true` when assistant prose arrives after the stage, `Reading: true` to protect an expanded child from auto-collapse, and `RevealIDs` to admit attention-requesting rows through active filters.
-- `TrailingAction` replaces the status mark on direct hover or focus, even while spinning. Hovering elsewhere in the row reveals it only when the spinner is absent. The `Actions` slot keeps a quiet row framed; `TrailingAction` alone leaves the quiet frame behavior intact.
+- `TrailingAction` reveals smoothly on row hover or keyboard focus without shifting row geometry, and replaces the status mark on direct hover or focus even while spinning (hovering elsewhere in the row reveals it when the spinner is absent). The `Actions` slot keeps a quiet row framed; `TrailingAction` alone leaves the quiet frame behavior intact.
+- Denied or rejected tool outcomes can supply `icons.ShieldBan()` in `StatusIcon` alongside `icons.CircleSlash()`, `icons.CircleSlash2()`, or `icons.CirclePause()` for settled non-error status marks.
 - `ToolGroupFilterPriority` ranks urgent categories first (`Pending` > `Failed` > `Running` > `Completed`) so completed filters fold into the overflow menu before pending/failed ones.
 
 ## Related & Next Hop

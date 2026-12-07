@@ -223,7 +223,7 @@ func buildCanonicalCatalogSections(group string, rawSubs []catalogSubsection) []
 			for end < len(rawSubs) && isCanonicalSingleModule(rawSubs[end]) {
 				end++
 			}
-			runKey := group + "\x00singles\x00" + rawSubs[i].key
+			runKey := group + "::singles::" + rawSubs[i].key
 			merged := make([]CatalogEntry, 0, end-i)
 			for j := i; j < end; j++ {
 				merged = append(merged, rawSubs[j].entries...)

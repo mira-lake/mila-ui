@@ -1,12 +1,12 @@
 # Particle ring
 
 The standalone `ActivityIndicator-02` lives under **Feedback & Status → Activity Indicator**.
-`Working-11` remains the compact working-bar composition. Current codes follow the organized catalog; original slug/numeric routes remain available.
+`Working-10` remains the compact working-bar composition. Current codes follow the organized catalog; original slug/numeric routes remain available.
 
 `ParticleRing` is an independent circular point orbit with an open center.
-Its shape remains a ring in every phase. `Working-11` integrates it into the
+Its shape remains a ring in every phase. `Working-10` integrates it into the
 Working bar; `ActivityIndicator-02` shows its full 144-DIP form. The sphere remains in
-`Working-10` / `ActivityIndicator-01`.
+`Working-09` / `ActivityIndicator-01`.
 
 Example imports for this page:
 

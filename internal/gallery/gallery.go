@@ -117,6 +117,7 @@ type State struct {
 	moduleSettingsPrimitives settingsPrimitivesDemo
 	appearanceSettings       appearance.SettingsState
 	moduleAppearanceSettings appearance.SettingsState
+	drawerAppearanceSettings appearance.SettingsState
 	designFoundation         designFoundationFamily
 	ExpandableTexts          expandableTextFamily
 	fileTypeIcons            fileTypeIconsDemo

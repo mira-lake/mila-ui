@@ -14,13 +14,15 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 	s.ComponentsOnly = true
 	const route = "#components/ShellLayout-01"
 	s.RestoreBrowserLocation(route)
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := ui.NewTester(s.View, 1000, 900)
 	tt.SetLocale("en")
 	tt.Frame()
 
 	if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
-		t.Fatal("the bounded detail should use the compact presentation")
+		t.Fatal("the bounded detail below 760 DIP content width should use the compact presentation")
 	}
+	tt.SetSize(1280, 900)
+	tt.Frame()
 	doc := s.documentState()
 	doc.Scroll.Y = 110
 	tt.Frame()

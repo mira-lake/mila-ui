@@ -1,6 +1,7 @@
 package floatingpanel
 
 import (
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -209,8 +210,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(o.Actions)
 		}
 	}, func() {
-		type cancelKey uint64
-		c.Key(cancelKey(actions.epoch))
+		c.Key("fp-cancel-" + strconv.FormatUint(actions.epoch, 10))
 		button.Button(c, cancelLabel, button.Options{
 			Style: button.Style{
 				Variant:      button.Quiet,
@@ -219,10 +219,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 			},
 		}).OnClick(actions.cancel)
 
-		c.Key(struct {
-			epoch uint64
-			busy  bool
-		}{epoch: actions.epoch, busy: o.Busy})
+		c.Key("fp-submit-" + strconv.FormatUint(actions.epoch, 10) + "-" + strconv.FormatBool(o.Busy))
 		button.LoadingButton(c, submitLabel, button.Options{
 			Style: button.Style{
 				Variant:      button.Primary,

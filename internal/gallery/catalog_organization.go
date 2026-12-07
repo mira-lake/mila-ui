@@ -82,7 +82,7 @@ var catalogModules = []catalogModule{
 	{"操作与导航", "命令面板", "command-palette", strings.Fields("CommandPalette-01")},
 	{"操作与导航", "搜索结果", "search-results", strings.Fields("SearchResults-01")},
 	{"操作与导航", "面包屑", "breadcrumb", strings.Fields("Breadcrumb-01 Breadcrumb-02 Breadcrumb-03 Breadcrumb-04 Breadcrumb-05")},
-	{"操作与导航", "标签页", "tabs", strings.Fields("Tabs-01 Tabs-02 Tabs-03 Tabs-04 Tabs-05 Tabs-06 Tabs-07 Tabs-08")},
+	{"操作与导航", "标签页", "tabs", strings.Fields("Tabs-01 Tabs-02 Tabs-03 Tabs-04")},
 	{"操作与导航", "侧边栏", "sidebar", strings.Fields("Sidebar-01 Sidebar-02 Sidebar-03 Sidebar-04 Sidebar-05 Sidebar-06 Sidebar-07 Sidebar-08 " + sidebarIconTreeCode)},
 	{"操作与导航", "步骤条", "stepper", strings.Fields("Stepper-01 Stepper-02 Stepper-03 Stepper-04 Stepper-05 Stepper-06 Stepper-07")},
 	{"操作与导航", "分页", "pagination", strings.Fields("Pagination-01 Pagination-02")},
@@ -189,7 +189,7 @@ var catalogModules = []catalogModule{
 	{"AI 对话与执行", "AI 行内编辑", "ai-inline-edit", strings.Fields("AIInlineEdit-01 AIInlineEdit-02 AIInlineEdit-03 AIInlineEdit-04 AIInlineEdit-05 AIInlineEdit-06")},
 	{"AI 对话与执行", "工具调用", "tool-calls", strings.Fields("ToolCall-01 ToolCall-02 ToolCall-03 ToolCall-04 ToolCall-05 ToolCall-06 ToolCall-07")},
 	{"AI 对话与执行", "AI 任务清单", "ai-todo", strings.Fields("TodoList-01")},
-	{"AI 对话与执行", "工作状态", "working-state", strings.Fields("Working-01 Working-02 Working-03 Working-04 Working-05 Working-06 Working-07 Working-08 Working-09 Working-10 Working-11 Working-12")},
+	{"AI 对话与执行", "工作状态", "working-state", strings.Fields("Working-01 Working-02 Working-03 Working-04 Working-05 Working-06 Working-07 Working-08 Working-09 Working-10 Working-11")},
 	{"AI 对话与执行", "回合变更", "turn-changes", strings.Fields("TurnChanges-01")},
 
 	// AI 工作台 · AI 协同与编排

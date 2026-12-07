@@ -28,7 +28,7 @@ func renderDrawer(c *ui.Context, index int, d *drawerDemo) {
 	if d.Saved {
 		ui.Text(c, text("Saved")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted)
 	}
-	c.Key(d)
+	c.Key(fmt.Sprintf("drawer-form-%d", index))
 	surface.Drawer(c, &d.Open, surface.DrawerOptions{Title: text("Title"), Description: text("Description"), Side: surface.DrawerSide(index)}, func() {
 		c.Key("workspace-name")
 		input.SettingRow(c, input.FieldOptions{Label: text("Field"), Stacked: true}, func() ui.Element {

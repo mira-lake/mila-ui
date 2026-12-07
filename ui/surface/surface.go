@@ -1,6 +1,8 @@
 package surface
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -108,13 +110,9 @@ type Options struct {
 	Drawer, Expanded bool
 }
 
-type popoverKey struct {
-	owner, anchor uint64
-}
-
-type modalKey struct {
-	owner uint64
+type modalBindingState struct {
 	open  *bool
+	epoch uint64
 }
 
 func modalOwner(c *ui.Context) ui.Element {
@@ -126,7 +124,13 @@ func modalAvailable(c *ui.Context, owner ui.Element) bool {
 }
 
 func ownedDialog(c *ui.Context, owner ui.Element, binding, present *bool, style func(back, panel ui.Element)) ui.Element {
-	return ui.DialogBase(c.Key(modalKey{owner.ID(), binding}), present, func(back, panel ui.Element) {
+	mb := ui.Local(owner, "modal-binding", func() modalBindingState { return modalBindingState{open: binding} })
+	if mb.open != binding {
+		mb.open = binding
+		mb.epoch++
+	}
+	dialogKey := "surface-modal-" + strconv.FormatUint(owner.ID(), 10) + "-" + strconv.FormatUint(mb.epoch, 10)
+	return ui.DialogBase(c.Key(dialogKey), present, func(back, panel ui.Element) {
 		w, h := c.Size()
 		// A viewport-sized attachment clamps to the whole window and also
 		// inherits Hidden from its original owner in the same layout pass.
@@ -298,7 +302,8 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 	if o.Gap > 0 {
 		gap = min(o.Gap, h)
 	}
-	panel := ui.PopoverBase(c.Key(popoverKey{identity.ID(), anchor.ID()}), anchor, open, func(panel ui.Element) {
+	popoverKeyStr := "surface-popover-" + strconv.FormatUint(identity.ID(), 10) + "-" + strconv.FormatUint(anchor.ID(), 10)
+	panel := ui.PopoverBase(c.Key(popoverKeyStr), anchor, open, func(panel ui.Element) {
 		stylePopover(c, panel, edge, border).Width(width).Padding(padV, padH).Gap(gap).MaxHeight(room).Clip()
 		switch o.Placement {
 		case PopoverBelowStart:
