@@ -30,7 +30,7 @@ type inlineReadoutFamily struct{ Forms, Modules, Previews [5]inlineReadoutDemo }
 func inlineCopy(language, key string) string { return galleryText(language, "inlineReadout"+key) }
 
 var inlineStatsSamples = []diffviewer.DiffStatsOptions{
-	{Added: 37, Deleted: 8, Status: diffviewer.StatsComplete},
+	{Added: 1280, Deleted: 340, Status: diffviewer.StatsComplete},
 	{Added: 12480, Deleted: 392, Status: diffviewer.StatsComplete},
 	{Status: diffviewer.StatsComplete},
 	{Added: 12, Status: diffviewer.StatsPartial},
@@ -166,7 +166,7 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 			for i, name := range []string{"notes/preview.go", "README.md", "assets/cover.png"} {
 				inlineReadoutRow(c.Key(i), name, nil, func(c *ui.Context) {
 					if index < 3 {
-						o := diffviewer.DiffStatsOptions{Added: 84, Deleted: 19, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsVariant(index), Label: inlineCopy(c.Locale(), "ReferenceStats")}
+						o := diffviewer.DiffStatsOptions{Added: 2480, Deleted: 1120, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsVariant(index), Label: inlineCopy(c.Locale(), "ReferenceStats")}
 						if i == 1 {
 							o.Added, o.Deleted = 0, 0
 						}

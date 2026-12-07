@@ -107,11 +107,6 @@ type treeView struct {
 	reduced     bool
 }
 
-type treePartKey struct {
-	model *fileTreeModel
-	part  string
-}
-
 func fileTreeText(c *ui.Context, key string) string {
 	return i18n.Text(c, "fileTree"+key, nil)
 }
@@ -171,10 +166,10 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 	}
 	root.Children(func() {
 		if !o.HideHeader {
-			v.header(c.Key(treePartKey{m, "toolbar"}), label, actions)
+			v.header(c.Key(m.partKey("toolbar")), label, actions)
 		}
 		if o.Search {
-			ui.Column(c.Key(treePartKey{m, "search"})).Disabled(!m.available).FillWidth().Padding(0, 10, 8).Children(func() {
+			ui.Column(c.Key(m.partKey("search"))).Disabled(!m.available).FillWidth().Padding(0, 10, 8).Children(func() {
 				inputpkg.StyleInput(c, ui.SearchField(c, &s.Query)).Label(fileTreeText(c, "Search")).Placeholder(fileTreeText(c, "Search")).FillWidth()
 			})
 		}

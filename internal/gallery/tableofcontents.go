@@ -65,7 +65,11 @@ func contentsViewWithDemo(c *ui.Context, width float32, codeStyle codeblock.Code
 				}
 				items = append(items, tableofcontents.Item{ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position})
 			}
-			tableofcontents.Navigation(c, &d.nav, items, tableofcontents.Reading{Y: d.reader.Scroll.Y, Max: d.reader.Scroll.MaxY, Height: 460, Offset: 20, ActiveID: d.reader.NavigationHeading()}, tableofcontents.Options{Label: galleryText(c.Locale(), "tocLabel"), Height: navHeight, OnNavigate: func(id string) { d.reader.ScrollToHeading(c, id, 20) }})
+			activeID := d.reader.NavigationHeading()
+			if activeID == "" && len(items) > 0 && d.reader.Scroll.Y <= 1 {
+				activeID = items[0].ID
+			}
+			tableofcontents.Navigation(c, &d.nav, items, tableofcontents.Reading{Y: d.reader.Scroll.Y, Max: d.reader.Scroll.MaxY, Height: 460, Offset: 20, ActiveID: activeID}, tableofcontents.Options{Label: galleryText(c.Locale(), "tocLabel"), Height: navHeight, OnNavigate: func(id string) { d.reader.ScrollToHeading(c, id, 20) }})
 		}
 		showReader := func() {
 			markdown.MarkdownReader(c, &d.reader, d.source, markdown.MarkdownReaderOptions{Height: 460, BodySize: 16, Style: codeStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})

@@ -106,7 +106,11 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 			}
 			if isBlack {
 				cardBg = tok.Surface.Canvas
-				cardBorder = tok.Border.Control
+				cardBorder = tok.Border.Hairline
+				if rendered {
+					cardBg = tok.Surface.Canvas.Mix(tok.Accent.Teal.Mark, 0.08)
+					cardBorder = tok.Border.Control
+				}
 			}
 
 			ui.Row(c).FillWidth().Gap(12).Children(func() {
@@ -270,7 +274,11 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 					TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 			})
 			if !compact {
-				ui.Box(c).Padding(2, 8).Radius(theme.TokensOf(c).Radius.Small).Background(tok.Status.Success.Surface).Children(func() {
+				liveBadge := ui.Box(c).Padding(2, 8).Radius(theme.TokensOf(c).Radius.Small).Background(tok.Status.Success.Surface)
+				if tok.Mode == theme.AppearanceBlack {
+					liveBadge.Border(theme.BorderWidthBase, tok.Status.Success.Border)
+				}
+				liveBadge.Children(func() {
 					ui.Text(c, fmt.Sprintf("127.0.0.1:8080 · %s", compareCopy(locale, "ConsoleLive"))).
 						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Status.Success.Text).SingleLine()
@@ -308,9 +316,6 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 			ui.Row(c).FillWidth().Padding(rowPadV, 10).Gap(10).AlignItems(ui.Center).
 				Radius(theme.TokensOf(c).Radius.Small).Background(rowBg).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
 				ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, entry.tag).
-						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
-						TextColor(tone.Text).SingleLine()
 					ui.Text(c, entry.line).
 						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
 						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
@@ -327,7 +332,11 @@ func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact boo
 					ui.Text(c, entry.stamp).
 						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
 						TextColor(tok.Text.Muted).SingleLine()
-					ui.Box(c).Padding(1, 6).Radius(theme.TokensOf(c).Radius.Small).Background(tone.Surface).Children(func() {
+					tagBox := ui.Box(c).Padding(1, 6).Radius(theme.TokensOf(c).Radius.Small).Background(tone.Surface)
+					if tok.Mode == theme.AppearanceBlack {
+						tagBox.Border(theme.BorderWidthBase, tone.Border)
+					}
+					tagBox.Children(func() {
 						ui.Text(c, entry.tag).
 							Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tone.Text).SingleLine()
 					})

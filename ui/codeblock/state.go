@@ -3,6 +3,7 @@ package codeblock
 import (
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 	"weak"
@@ -12,12 +13,15 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 )
 
+var nextCodeBlockID atomic.Uint64
+
 // State belongs to one reading view of an original code object
 // in one window. Retain it
 // across builds; its zero value is ready. Presentation changes keep selection
 // and scrolling. Release the state when that reading object is removed.
 type State struct {
 	Wrap, LineNumbers, Collapsed bool
+	instanceID                   uint64
 	source                       string
 	ready                        bool
 	view                         editor.State
@@ -54,6 +58,13 @@ type State struct {
 	pulsePending                 bool
 	pulseStarted                 time.Time
 	hostWidth                    float32
+}
+
+func (s *State) stateID() uint64 {
+	if s.instanceID == 0 {
+		s.instanceID = nextCodeBlockID.Add(1)
+	}
+	return s.instanceID
 }
 
 // SetSource replaces the snapshot for this same reading object. It keeps raw
@@ -170,6 +181,19 @@ func (s *State) resetSource(source string, prefixBytes int) int {
 
 func (s *State) atEnd() bool {
 	return !s.ready || s.view.ViewportHeight() <= 0 || s.view.LineTop(s.lines)-s.view.ViewportHeight()-s.view.ScrollY() <= 1
+}
+
+func (s *State) hasTrailingEmptyLine() bool {
+	return s.lines > 1 && len(s.source) > 0 && (s.source[len(s.source)-1] == '\n' || s.source[len(s.source)-1] == '\r')
+}
+
+func (s *State) hasGutterMark(line int) bool {
+	for _, m := range s.view.GutterMarks {
+		if m.Line == line {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *State) hasSelection() bool {

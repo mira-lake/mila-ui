@@ -1,16 +1,18 @@
 package compare
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
+	"strconv"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type compareControlKey struct{ _ byte }
+var nextCompareControlID atomic.Uint64
 
 type compareEdit struct {
 	pending    bool
@@ -42,7 +44,7 @@ type compareState struct {
 	hasLast     bool
 	lastValue   float64
 
-	controlKey *compareControlKey
+	controlKey string
 	wasCut     bool
 
 	pressActive       bool
@@ -101,7 +103,7 @@ type compareState struct {
 func newCompareState() compareState {
 	return compareState{
 		localPos:   defaultPosition,
-		controlKey: new(compareControlKey),
+		controlKey: "cmp-ctrl-" + strconv.FormatUint(nextCompareControlID.Add(1), 16),
 		lastShown:  float32(defaultPosition),
 	}
 }
@@ -242,7 +244,7 @@ func (st *compareState) clearGesture() {
 }
 
 func (st *compareState) rotateControl() {
-	st.controlKey = new(compareControlKey)
+	st.controlKey = "cmp-ctrl-" + strconv.FormatUint(nextCompareControlID.Add(1), 16)
 	st.clearGesture()
 }
 

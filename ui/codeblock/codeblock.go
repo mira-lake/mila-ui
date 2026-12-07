@@ -2,6 +2,7 @@ package codeblock
 
 import (
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -145,21 +146,23 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	}
 	s.view.Theme = effectiveSyntax
 	contrastSyntax := effectiveSyntax
-	if o.Theme != nil && (len(o.Highlights) > 0 || s.pulseActive || s.pendingScrollLine > 0) {
+	maskTrailing := s.LineNumbers && s.hasTrailingEmptyLine()
+	if o.Theme != nil && (len(o.Highlights) > 0 || s.pulseActive || s.pendingScrollLine > 0 || maskTrailing) {
 		resolved := codeHighlightPalette(t, effectiveSyntax, theme.TokensOf(c).Surface.Canvas)
 		contrastSyntax = &resolved
 	}
 	pulseBase, pulseLine, pulseStrength := updateCodeHighlights(c, s, o, tok, style, contrastSyntax)
 	quietToolbar := o.Embedded && !root.Hovered() && !focused
+	stateKey := strconv.FormatUint(s.stateID(), 16)
 	root.Children(func() {
 		var find ui.Element
 		if !o.HideHeader {
-			c.Key(s)
+			c.Key("cb-hdr-" + stateKey)
 			find = codeBlockHeader(c, s, o, tok, o.FollowOutput && !follow && !s.atEnd(), quietToolbar)
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			s.hostWidth = root.Bounds().W
-			view, panels := codechrome.ViewWithPanels(c.Key(s), &s.view)
+			view, panels := codechrome.ViewWithPanels(c.Key("cb-view-"+stateKey), &s.view)
 			if (o.Compact || o.Embedded) && autoHeight && panels.FindOpen() {
 				// Leave space for the two find rows and a visible matching line.
 				height = min(max(height, 104), limit)
@@ -168,7 +171,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			if o.Controls && !o.HideHeader {
 				panels.Bind(c, &s.view, find, ui.Element{}, ui.Element{})
 			}
-			if len(s.view.LineBackgrounds) > 0 || pulseLine >= 0 || s.pendingScrollLine > 0 {
+			if len(s.view.LineBackgrounds) > 0 || pulseLine >= 0 || s.pendingScrollLine > 0 || maskTrailing {
 				numInk := contrastSyntax.LineNumber
 				if o.Theme == nil && style == CodeStyleMila {
 					numInk = tok.Accent.Blue.Text

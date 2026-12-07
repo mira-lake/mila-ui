@@ -2,6 +2,7 @@ package imageviewer
 
 import (
 	"math"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -14,7 +15,10 @@ const (
 	zoomStepFactor = float32(1.5)
 )
 
-var requestGeneration atomic.Uint64
+var (
+	requestGeneration atomic.Uint64
+	nextImageViewerID atomic.Uint64
+)
 
 // Origin identifies one original image occurrence in a specific window
 // incarnation. Callers must distinguish repeated appearances of the same asset
@@ -72,6 +76,7 @@ type stageDrag struct {
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread or inside Window.Update.
 type State struct {
+	instanceID        uint64
 	paintedOpen       bool
 	paintedGeneration uint64
 	paintUntil        time.Time
@@ -90,6 +95,13 @@ type State struct {
 
 	drag        stageDrag
 	backdropTap bool
+}
+
+func (s *State) stateID() string {
+	if s.instanceID == 0 {
+		s.instanceID = nextImageViewerID.Add(1)
+	}
+	return strconv.FormatUint(s.instanceID, 16)
 }
 
 // Open freezes item's occurrence identity, increments the request generation,

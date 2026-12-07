@@ -1,8 +1,11 @@
 package diffviewer
 
 import (
+	"fmt"
+	"hash/fnv"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -37,7 +40,23 @@ type turnChangesRowLocal struct {
 	dirCut          bool
 }
 
-type turnChangesRowKey string
+func turnChangesSafeRowKey(raw string) string {
+	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
+	if clean {
+		for i := range len(raw) {
+			if raw[i] < 0x20 || raw[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+	}
+	if clean {
+		return "tc-row-k-" + raw
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(raw))
+	return fmt.Sprintf("tc-row-h-%016x", h.Sum64())
+}
 
 func changeKindBadgeInfo(c *ui.Context, f FileChange, tok theme.Tokens, tint theme.Tint) (glyph, tip string, ink ui.Color, show bool) {
 	var base theme.Tone
@@ -205,7 +224,7 @@ func renderTurnChangesRow(
 	reduced bool,
 	disabled bool,
 ) bool {
-	c.Key(turnChangesRowKey(rowKey))
+	c.Key(turnChangesSafeRowKey(rowKey))
 	rowRoot := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	if index > 0 {
 		rowRoot.BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)

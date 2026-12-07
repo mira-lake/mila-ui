@@ -15,6 +15,7 @@ import (
 
 type readerFind struct {
 	session      *findSession
+	sessionGen   uint64
 	returnFocus  bool
 	query        string
 	scope, input ui.Handle
@@ -41,6 +42,7 @@ func (s *State) findCommands(c *ui.Context, enabled, visible bool) {
 func (f *readerFind) show(c *ui.Context) {
 	if f.session == nil {
 		f.session = &findSession{}
+		f.sessionGen++
 	}
 	f.returnFocus = false
 	f.input.Focus(c)

@@ -340,7 +340,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 	barH := d.Bar.Bounds(c).H
 	bottomInset := float32(12) + selectionToolbarFloatingClearance(d.Selected.Len() > 0 || barH > 0, barH)
 	services := c.Services()
-	ui.Box(c).FillWidth().Height(348).Clip().MinWidth(0).Background(t.Background).
+	ui.Box(c).FillWidth().Height(386).Clip().MinWidth(0).Background(t.Background).
 		Border(1, t.Border).Radius(theme.TokensOf(c).Radius.Panel).Children(func() {
 		ui.Scroll(c).Fill().MinWidth(0).TrackScroll(&d.Scroll).Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 12, bottomInset, 12).Children(func() {
@@ -474,7 +474,7 @@ services := c.Services()
 
 // Position the bar inside the host's bounded container and retain trailing
 // scroll clearance while the bar is visible or fading out.
-ui.Box(c).FillWidth().Height(348).Clip().Children(func() {
+ui.Box(c).FillWidth().Height(386).Clip().Children(func() {
     ui.Scroll(c).Fill().Children(func() {
         ui.Column(c).FillWidth().Padding(12, 12, bottomInset, 12).Children(func() { renderTable(c) })
     })

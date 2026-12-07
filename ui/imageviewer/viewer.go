@@ -2,6 +2,7 @@ package imageviewer
 
 import (
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -55,10 +56,6 @@ func mediaTokens(window *theme.Tokens) *theme.Tokens {
 	return &darkMediaTokens
 }
 
-type viewerPaintKey struct{ state *State }
-type viewerModalKey struct{ state *State }
-type viewerFlightKey uint64
-
 // Viewer mounts the modal single-image zoom stage while state is open. Place it
 // once per window scope (or per owner container with a stable Key). Once
 // closed and settled, Viewer builds nothing and requests zero frames.
@@ -95,7 +92,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			state.paintUntil = time.Time{}
 		}
 		if now.Before(state.paintUntil) {
-			overlay.Owner(c, viewerPaintKey{state}).Children(func() {
+			overlay.Owner(c, "iv-paint-"+state.stateID()).Children(func() {
 				viewerFlightLayer(c, state.paintedGeneration)
 			})
 		}
@@ -153,10 +150,17 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	if w < 560 {
 		sidePad = 12
 	}
+	_, chromePadY := viewerChromePadding(w)
 	topPad := float32(64)
 	bottomPad := float32(24)
 	if hasFooter {
-		bottomPad = 60
+		hasTopLine := title != "" || metadata != ""
+		hasSubLine := caption != "" || (hasImage && (item.Loading || item.Error != ""))
+		footerH := float32(32)
+		if hasTopLine && hasSubLine {
+			footerH = 56
+		}
+		bottomPad = chromePadY + footerH + 16
 	}
 	stageX := sidePad
 	stageY := topPad
@@ -194,7 +198,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		matteBorder = media.Border.Control
 	}
 
-	paintLayer := overlay.Owner(c, viewerPaintKey{state})
+	paintLayer := overlay.Owner(c, "iv-paint-"+state.stateID())
 
 	// Overlay 1 (bottom): Calm stage scrim (fades independently of image flight).
 	paintLayer.Children(func() {
@@ -323,7 +327,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	// and crisp Mila-themed floating controls above both scrim and zoomed image.
 	opening := viewerOpening{state: state, generation: state.req.Generation}
 	dismiss := opening.dismiss(c)
-	panel := ui.DialogBase(c.Key(viewerModalKey{state}), &state.open, func(back, p ui.Element) {
+	panel := ui.DialogBase(c.Key("iv-modal-"+state.stateID()), &state.open, func(back, p ui.Element) {
 		// The native modal owns focus. Its chrome disappears with that scope;
 		// only the inert scrim and image flight are retained for exit.
 		chromeEnter := chromeFade
@@ -506,5 +510,5 @@ func styleViewerFloating(panel ui.Element, tok *theme.Tokens) ui.Element {
 }
 
 func viewerFlightLayer(c *ui.Context, generation uint64) ui.Element {
-	return ui.Box(c.Key(viewerFlightKey(generation))).Absolute().Fill().PassThrough()
+	return ui.Box(c.Key("iv-flight-" + strconv.FormatUint(generation, 16))).Absolute().Fill().PassThrough()
 }

@@ -2,6 +2,7 @@ package diffviewer
 
 import (
 	"math"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -78,8 +79,6 @@ func diffHunkVerticalBand(s *editor.DiffState, h editor.DiffHunk) (top, bottom f
 	return top, bottom, true
 }
 
-type diffHunkActionsKey int
-
 // diffStickyHunkBar mounts floating hunk actions as a sibling above the native
 // diff editors so moving from either pane onto the action bar preserves hover,
 // press and click handling without leaking pointer events to the editable pane.
@@ -127,7 +126,7 @@ func diffStickyHunkBar(c *ui.Context, s *editor.DiffState, local *diffViewerLoca
 		local.clearHunkBar()
 		return
 	}
-	bar := ui.Row(c.Key(diffHunkActionsKey(local.hunkIndex)))
+	bar := ui.Row(c.Key("dv-hunk-" + strconv.Itoa(local.hunkIndex)))
 	barActive := bar.Hovered() || bar.FocusWithin()
 	if observed != nil || barActive {
 		local.hunkGrace.Reset()

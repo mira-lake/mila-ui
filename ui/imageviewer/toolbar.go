@@ -3,6 +3,7 @@ package imageviewer
 import (
 	"fmt"
 	"math"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
@@ -75,7 +76,7 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 	}
 	maxBarW := max(float32(120), w-2*padX)
 	// Native press and focus state belong to the opening that built the controls.
-	c.Key(t.opening)
+	c.Key("iv-tb-" + t.opening.state.stateID() + "-" + strconv.FormatUint(t.opening.generation, 16))
 	bar := ui.Column(c).
 		Absolute().Top(padY).Right(padX).
 		MaxWidth(maxBarW).

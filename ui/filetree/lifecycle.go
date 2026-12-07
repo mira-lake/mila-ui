@@ -1,13 +1,13 @@
 package filetree
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
-
-type treeLayoutKey uint64
 
 func (v *treeView) bind(c *ui.Context, root ui.Element) {
 	m := v.m
@@ -28,7 +28,7 @@ func (v *treeView) bind(c *ui.Context, root ui.Element) {
 	services := c.Services()
 	// Layout commits after input actions. Observe it even when a hidden
 	// ancestor prevents this subtree from drawing.
-	overlay.Owner(c, treeLayoutKey(root.ID())).AccessHidden(true).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+	overlay.Owner(c, "ft-layout-"+strconv.FormatUint(root.ID(), 16)).AccessHidden(true).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		target := c.Resolve(*ref)
 		enabled := target.Valid() && !target.IsDisabled() && !c.WindowHidden()
 		if !enabled || !target.InView() {

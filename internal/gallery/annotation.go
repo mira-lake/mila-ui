@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/annotation"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var annotationIDs = []string{"text-annotation-selection", "text-annotation-embedded", "text-annotation-review", "text-annotation-rich", "text-annotation-overlap", "text-annotation-version"}
@@ -116,8 +117,13 @@ func renderAnnotation(c *ui.Context, d *annotationDemo, preview bool) {
 	if w < 600 {
 		padding = 12
 	}
+	tok := theme.TokensOf(c)
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(20).Children(func() {
-		ui.Column(c.Key("document")).FillWidth().MinWidth(0).Padding(padding).Radius(10).Background(c.Theme().Surface).Children(func() {
+		doc := ui.Column(c.Key("document")).FillWidth().MinWidth(0)
+		if tok.Mode != theme.AppearanceBlack {
+			doc.Padding(padding).Radius(tok.Radius.Card).Background(tok.Surface.Base)
+		}
+		doc.Children(func() {
 			annotation.Reader(c.Key("reader"), &d.Notes, d.Document, annotation.ReaderOptions{Embedded: d.Embedded, Label: galleryText(c.Locale(), "annotationDocumentLabel")})
 		})
 		annotation.Review(c.Key("review"), &d.Notes, d.Document, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {

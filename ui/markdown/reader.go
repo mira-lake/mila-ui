@@ -3,7 +3,9 @@ package markdown
 import (
 	"math"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -28,15 +30,13 @@ type tableFitState struct {
 	shrinkEpoch   uint64
 }
 
-type markdownViewKey struct {
-	state       *State
-	shrinkEpoch uint64
-}
+var nextMarkdownReaderID atomic.Uint64
 
 // State belongs to one mounted reader/window. Native retains host link,
 // image, extension and block callbacks. Do not copy this state after first use.
 // The parser, selection and code caches stay in the keyed native view.
 type State struct {
+	instanceID     uint64
 	find           readerFind
 	Native         markdown.Options
 	Scroll         ui.ScrollState
@@ -49,6 +49,27 @@ type State struct {
 	outline        outlineState
 	focusRail      focusRailState
 	copyCode       bool
+	rawSource      string
+	displaySource  string
+	displayCached  bool
+	lastOverflow   bool
+}
+
+func (s *State) renderSource(source string) string {
+	if s.displayCached && s.rawSource == source {
+		return s.displaySource
+	}
+	s.rawSource = source
+	s.displaySource = collapseCJKSoftBreaks(source)
+	s.displayCached = true
+	return s.displaySource
+}
+
+func (s *State) stateID() string {
+	if s.instanceID == 0 {
+		s.instanceID = nextMarkdownReaderID.Add(1)
+	}
+	return strconv.FormatUint(s.instanceID, 16)
 }
 
 // MarkdownReaderOptions controls presentation, not transport or persistence.
@@ -155,19 +176,25 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 	if bounds := root.Bounds(); bounds.W > 0 && bounds.H > 0 {
 		s.tableFit.committedW = bounds.W
 	}
+	displaySource := s.renderSource(source)
+	overflows := o.Height > 0 && (s.Scroll.MaxY > 0.5 || s.Scroll.MaxX > 0.5)
+	if overflows != s.lastOverflow {
+		s.lastOverflow = overflows
+		c.Invalidate()
+	}
 	if customMaxCol {
 		s.tableFit.source = ""
 		s.tableFit.doc = nil
 		s.tableFit.cols = s.tableFit.cols[:0]
 	} else {
-		s.syncTableColumns(source)
+		s.syncTableColumns(displaySource)
 	}
 	s.effectiveTheme = *s.theme
 	var gutterW float32
 	if o.FocusRail {
 		gutterW += focusRailGutter
 	}
-	if o.Height > 0 {
+	if o.Height > 0 && s.Scroll.MaxY > 0.5 {
 		gutterW += s.scrollbarGutter()
 	}
 	if !customMaxCol && len(s.tableFit.cols) > 0 {
@@ -243,20 +270,20 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		}
 		var findSlot ui.Element
 		if enabledFind && s.find.session != nil {
-			findSlot = ui.Column(c.Key(s.find.session)).FillWidth().MinWidth(0).Padding(0, 0, 8)
+			findSlot = ui.Column(c.Key("md-find-"+strconv.FormatUint(s.find.sessionGen, 16))).FillWidth().MinWidth(0).Padding(0, 0, 8)
 		}
 		body := func() {
-			viewKey := markdownViewKey{state: s, shrinkEpoch: s.tableFit.shrinkEpoch}
+			viewKey := "md-view-" + s.stateID() + "-" + strconv.FormatUint(s.tableFit.shrinkEpoch, 16)
 			if o.Streaming {
-				view = markdown.Stream(c.Key(viewKey), source, &s.Native)
+				view = markdown.Stream(c.Key(viewKey), displaySource, &s.Native)
 			} else {
-				view = markdown.View(c.Key(viewKey), source, &s.Native)
+				view = markdown.View(c.Key(viewKey), displaySource, &s.Native)
 			}
 			view.FillWidth().MinWidth(0)
 			if o.FocusRail {
 				view.PaddingStart(focusRailGutter)
 			}
-			if o.Height > 0 {
+			if o.Height > 0 && s.Scroll.MaxY > 0.5 {
 				view.PaddingEnd(s.scrollbarGutter())
 			}
 			if o.TrackHeadings || o.FocusRail {
@@ -282,7 +309,18 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 		}
 		ui.Column(c.Key("viewport-frame")).FillWidth().MinWidth(0).Children(func() {
 			if o.Height > 0 {
-				ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height).KeepScrollbars(true).ObserveInput(s.outlineInput).HandleInput(func(ev ui.InputEvent) bool { s.outlineInput(ev); return false }).Children(body)
+				scroll := ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height).ObserveInput(s.outlineInput).HandleInput(func(ev ui.InputEvent) bool { s.outlineInput(ev); return false })
+				if overflows {
+					scroll.KeepScrollbars(true)
+				}
+				scroll.Children(func() {
+					body()
+					if o.TrackHeadings && overflows {
+						// Keep trailing lookahead space so jumping to the final section
+						// brings its heading cleanly into the upper reading area.
+						ui.Box(c.Key("lookahead")).Height(max(float32(0), o.Height*0.55)).AccessHidden(true)
+					}
+				})
 			} else {
 				ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(body)
 			}
@@ -405,7 +443,7 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 			ui.Row(c.Key("host")).Gap(4).Children(func() { o.Actions(c) })
 		}
 		if enabledFind {
-			codechrome.QuietTool(c.Key(&s.find), i18n.Text(c, "markdownFind", nil), icons.Search()).Checked(s.find.session != nil).OnClick(func() {
+			codechrome.QuietTool(c.Key("md-find-btn-"+s.stateID()), i18n.Text(c, "markdownFind", nil), icons.Search()).Checked(s.find.session != nil).OnClick(func() {
 				if s.find.session != nil {
 					s.find.close(true)
 				} else {
@@ -425,7 +463,7 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 		}
 		if o.CopySource {
 			// The same header can receive another reader with identical text.
-			codechrome.CopyTool(c.Key(s), source, func() string { return source }, "markdownCopySource", "markdownCopiedSource", "")
+			codechrome.CopyTool(c.Key("md-copy-"+s.stateID()), source, func() string { return source }, "markdownCopySource", "markdownCopiedSource", "")
 		}
 	})
 }

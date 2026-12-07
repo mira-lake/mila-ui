@@ -1,14 +1,17 @@
 package markdown
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"fmt"
+	"hash/fnv"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,7 +24,27 @@ const (
 	focusRailSnapEpsilon float64 = 0.25
 )
 
-type focusBlockKey struct{}
+func focusRailTrackKey(key any) any {
+	raw, ok := key.(string)
+	if !ok {
+		return key
+	}
+	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
+	if clean {
+		for i := range len(raw) {
+			if raw[i] < 0x20 || raw[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+	}
+	if clean {
+		return "md-fr-k-" + raw
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(raw))
+	return fmt.Sprintf("md-fr-h-%016x", h.Sum64())
+}
 
 // FocusBlock describes the active top-level block tracked by FocusRail in
 // the reader's content coordinates.
@@ -150,7 +173,7 @@ func (f *focusRailState) trackBlock(c *ui.Context, d *parser.Document, i int) {
 		}
 		f.ready = false
 	}
-	ui.Box(c.Key(focusBlockKey{})).Absolute().Top(0).Bottom(0).Width(0).PassThrough().AccessHidden(true).Bind(&m.handle)
+	ui.Box(c.Key("md-focus-marker")).Absolute().Top(0).Bottom(0).Width(0).PassThrough().AccessHidden(true).Bind(&m.handle)
 }
 
 func (f *focusRailState) finishMarkers() {
@@ -440,7 +463,7 @@ type FocusRailScope struct {
 // measures its vertical span and tracks it while scrolling. Supply a stable
 // sibling key for each tracked block across replies.
 func (sc *FocusRailScope) Track(c *ui.Context, key any, content func()) ui.Element {
-	box := ui.Column(c.Key(key)).FillWidth().MinWidth(0)
+	box := ui.Column(c.Key(focusRailTrackKey(key))).FillWidth().MinWidth(0)
 	if sc != nil && sc.enabled && sc.state != nil {
 		f := &sc.state.rail
 		n := f.cursor
@@ -507,7 +530,11 @@ func FocusRail(c *ui.Context, s *FocusRailState, o FocusRailOptions, content fun
 
 	frame.Children(func() {
 		if o.Height > 0 {
-			ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height).KeepScrollbars(true).Children(buildBody)
+			scroll := ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height)
+			if s.Scroll.MaxY > 0.5 || s.Scroll.MaxX > 0.5 {
+				scroll.KeepScrollbars(true)
+			}
+			scroll.Children(buildBody)
 		} else {
 			ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(buildBody)
 		}

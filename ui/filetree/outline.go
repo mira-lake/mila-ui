@@ -8,11 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type treeHoverKey struct {
-	model *fileTreeModel
-	item  Item
-}
-
 type dirRowHook struct {
 	m   *fileTreeModel
 	key Item
@@ -111,7 +106,7 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 	}
 	var out ui.Element
 	var syncOpen bool
-	host := ui.Column(c.Key(treePartKey{m, "outline-host"})).Grow(1).MinHeight(0).FillWidth().Clip()
+	host := ui.Column(c.Key(m.partKey("outline-host"))).Grow(1).MinHeight(0).FillWidth().Clip()
 	host.Children(func() {
 		// Retain native row selection and focus, with a quiet selection fill
 		// that leaves language glyphs and status colors readable.
@@ -128,7 +123,7 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 		if syncOpen {
 			m.rememberOpen()
 		}
-		out = ui.Outline(c.Key(m), m.Outline, roots, func(key Item) []Item {
+		out = ui.Outline(c.Key(m.partKey("outline")), m.Outline, roots, func(key Item) []Item {
 			if docked && key == m.Edit {
 				return nil
 			}

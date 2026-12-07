@@ -2,7 +2,9 @@ package inlineedit
 
 import (
 	"errors"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -56,12 +58,15 @@ var ErrStaleRequest = errors.New("inlineedit: stale request")
 // ErrDocumentChanged means the selected source snapshot no longer matches.
 var ErrDocumentChanged = errors.New("inlineedit: document changed")
 
+var nextInlineEditID atomic.Uint64
+
 // State owns one document's current instruction, selection and proposal.
 // Its zero value is ready. Do not copy after use or share between documents or
 // windows. All methods run on the original UI thread; publish worker replies
 // through Window.Update. Prepare textdiff comparisons outside rendering.
 type State struct {
 	Instruction string
+	instanceID  uint64
 	phase       Phase
 	source      string
 	before      string
@@ -82,6 +87,13 @@ type State struct {
 	focusReply  bool
 	body        ui.Handle
 	bar         ui.Handle
+}
+
+func (s *State) stateID() string {
+	if s.instanceID == 0 {
+		s.instanceID = nextInlineEditID.Add(1)
+	}
+	return strconv.FormatUint(s.instanceID, 16)
 }
 
 // Phase returns the current interaction phase.

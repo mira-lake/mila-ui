@@ -1,10 +1,30 @@
 package searchresults
 
 import (
+	"fmt"
+	"hash/fnv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func searchSafeKey(prefix, raw string) string {
+	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
+	if clean {
+		for i := range len(raw) {
+			if raw[i] < 0x20 || raw[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+	}
+	if clean {
+		return prefix + "k-" + raw
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(raw))
+	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+}
 
 // Request identifies one explicit search in one original State. Its opaque
 // identity rejects previous instances, repeated submissions and closed owners.
@@ -34,6 +54,7 @@ type State struct {
 	Query         string
 	request       Request
 	searchID      *byte // Identifies the displayed search even after its final receipt.
+	searchGen     uint64
 	ran, observed string
 	results       []Result
 	selected      int
@@ -58,6 +79,7 @@ func (s *State) Begin(query string) Request {
 	s.Query, s.observed, s.ran = query, query, query
 	s.request = Request{query: query, identity: new(byte)}
 	s.searchID = s.request.identity
+	s.searchGen++
 	s.results = nil
 	s.resetList()
 	s.selected = -1
@@ -205,6 +227,7 @@ func (s *State) selectIndex(i int) {
 func (s *State) Close() {
 	s.request = Request{}
 	s.searchID = nil
+	s.searchGen++
 	s.results = nil
 	s.input.CancelFocus()
 	s.resetList()

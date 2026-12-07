@@ -1,6 +1,9 @@
 package annotation
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -9,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
 )
 
 // ReviewOptions configures the collected-note list and one explicit submission.
@@ -63,7 +65,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 			ui.Text(c, i18n.Text(c, "annotationEmpty", nil)).Padding(8, 0).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).LineHeight(1.6)
 		}
 		for _, note := range s.notes {
-			card := ui.Column(c.Key(note)).Role(ui.RoleGroup).Label(note.cardLabel).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(tok.Radius.Card).Border(1, tok.Border.Base)
+			card := ui.Column(c.Key("ann-note-"+strconv.FormatUint(note.ID, 16))).Role(ui.RoleGroup).Label(note.cardLabel).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(tok.Radius.Card).Border(1, tok.Border.Base)
 			if !motion.Reduced(c, o.ReduceMotion) {
 				// Editing and removal change flow geometry immediately. Animating a
 				// card's height independently of its siblings overlaps their bounds.
@@ -155,7 +157,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 		}
 		ui.Column(c.Key("overall-section")).FillWidth().MinWidth(0).MarginY(8).Gap(8).Children(func() {
 			ui.Text(c, i18n.Text(c, "annotationOverall", nil)).FontSize(tok.Typography.Label).FontWeight(600)
-			textarea.TextArea(c.Key(s), &s.Message, textarea.Options{Label: i18n.Text(c, "annotationOverall", nil), Placeholder: i18n.Text(c, "annotationOverallPlaceholder", nil), ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
+			textarea.TextArea(c.Key("ann-overall-"+s.stateID()), &s.Message, textarea.Options{Label: i18n.Text(c, "annotationOverall", nil), Placeholder: i18n.Text(c, "annotationOverallPlaceholder", nil), ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
 		})
 		eligible := strings.TrimSpace(s.Message) != ""
 		for _, note := range s.notes {

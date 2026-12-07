@@ -3,6 +3,7 @@ package codeeditor
 import (
 	"math"
 	"reflect"
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -42,6 +43,8 @@ type codeEditorLocal struct {
 	appearance                    codeblock.AppearanceState
 	numbersOwner                  *editor.State
 	numbersMode                   editor.LineNumbers
+	copyBuffer                    *editor.Buffer
+	copyBufferGen                 uint64
 	hostWidth                     float32
 	renderFindBar                 func(*ui.Context, ui.Element, *editor.FindBar)
 }
@@ -142,10 +145,10 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 			}
 			if o.Controls {
 				var panels codechrome.PanelParts
-				input, panels = codechrome.ViewWithPanels(c.Key("editor"), s)
+				input, panels = codechrome.ViewWithPanels(c.Key("code-editor-view"), s)
 				panels.Bind(c, s, find, replace, line)
 			} else {
-				input = editor.View(c.Key("editor"), s)
+				input = editor.View(c.Key("code-editor-view"), s)
 			}
 			if restoreFind {
 				s.RenderFindBar = origFind
@@ -212,7 +215,11 @@ func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, c
 		command("fold", "codeEditorFoldAll", icons.FoldVertical(), s.NoFolding, editor.FoldAll)
 		command("unfold", "codeEditorUnfoldAll", icons.UnfoldVertical(), s.NoFolding, editor.UnfoldAll)
 		if copyEnabled {
-			codechrome.CopyBufferTool(c.Key(s.Buffer), s.Buffer, "codeEditorCopy", "codeEditorCopied")
+			if local.copyBuffer != s.Buffer {
+				local.copyBuffer = s.Buffer
+				local.copyBufferGen++
+			}
+			codechrome.CopyBufferTool(c.Key("ce-copy-"+strconv.FormatUint(local.copyBufferGen, 16)), s.Buffer, "codeEditorCopy", "codeEditorCopied")
 		}
 	})
 	return find, replace, line

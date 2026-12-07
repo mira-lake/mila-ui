@@ -6,7 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type diffAnnotationKey struct {
@@ -14,10 +16,11 @@ type diffAnnotationKey struct {
 	line int
 }
 
-func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *diffViewerLocal, face *ui.Theme) {
+func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *diffViewerLocal, face *ui.Theme, tok theme.Tokens) {
 	needGutter := !s.NoBackground && !s.NoLineNumbers
 	needEmptyOldFiller := !s.NoBackground && s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
-	if local.comparing || len(local.hunks) == 0 || (!needGutter && !needEmptyOldFiller) {
+	needClassicSplitWords := !s.NoBackground && !s.Wrap && s.Layout == editor.DiffSplit && s.Indicators != editor.DiffBars && s.Inline != editor.DiffInlineNone
+	if local.comparing || len(local.hunks) == 0 || (!needGutter && !needEmptyOldFiller && !needClassicSplitWords) {
 		return
 	}
 	def := editor.DefaultTheme(face)
@@ -45,9 +48,11 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 			needGutter = false
 		}
 	}
-	if !needGutter && !needEmptyOldFiller {
+	if !needGutter && !needEmptyOldFiller && !needClassicSplitWords {
 		return
 	}
+	wordDelTint := diffWordOverlayTone(tok.Status.Danger, tok)
+	wordAddTint := diffWordOverlayTone(tok.Status.Success, tok)
 	font := codechrome.EditorFont(s.Font)
 	hunks := local.hunks
 	input.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -84,6 +89,9 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 		lh := codechrome.LineHeight(font, s.LineHeight, p.Scale())
 		if needEmptyOldFiller && !s.NoBackground && !unified && s.Old.Len() == 0 && s.New.Len() > 0 {
 			paintEmptyOldSideFiller(p, r, localTop, localBottom, s, hunks, gutterW, oldW, lh, scrollY, bg, fg)
+		}
+		if needClassicSplitWords && !s.NoBackground && !unified && !s.Wrap && s.Inline != editor.DiffInlineNone {
+			paintClassicSplitWordTints(p, r, localTop, localBottom, s, hunks, font, gutterW, charW, oldX, oldW, newX, newW, lh, scrollY, face, wordDelTint, wordAddTint)
 		}
 		if !needGutter || s.NoBackground || s.NoLineNumbers || !(gutterW > 0) {
 			return
@@ -315,5 +323,128 @@ func paintDiffFillerStripes(p *ui.Painter, v ui.Rect, corner [2]float64, c ui.Co
 			{float32(s - y1), float32(y1)},
 			{float32(s - y0), float32(y0)},
 		}, 1, c)
+	}
+}
+
+func diffWordOverlayTone(tone theme.Tone, tok theme.Tokens) ui.Color {
+	if tok.Mode == theme.AppearanceBlack {
+		tint := tone.Mark
+		tint.A = 64
+		return tint
+	}
+	return tone.SurfacePressed
+}
+
+func paintClassicSplitWordTints(p *ui.Painter, r ui.Rect, localTop, localBottom float32, s *editor.DiffState, hunks []editor.DiffHunk, font ui.Font, gutterW, charW, oldX, oldW, newX, newW, lh float32, scrollY float64, face *ui.Theme, delTint, addTint ui.Color) {
+	if s.Old == nil || s.New == nil {
+		return
+	}
+	pad := float32(4)
+	if s.NoLineNumbers {
+		gutterW = 0
+		pad = 8
+	}
+	textOffset := gutterW + pad
+	if s.Indicators == editor.DiffClassic {
+		textOffset += 2 * charW
+	}
+	trackW := diffTrackWidth(s, face)
+	visTop := scrollY + float64(localTop)
+	visBottom := scrollY + float64(localBottom)
+	tabSize := s.TabSize
+	if tabSize <= 0 {
+		tabSize = 4
+	}
+	expandTabs := func(line string) (string, []int) {
+		var out []byte
+		pos := make([]int, len(line)+1)
+		col := 0
+		for i := 0; i < len(line); i++ {
+			pos[i] = len(out)
+			if line[i] == '\t' {
+				spaces := tabSize - (col % tabSize)
+				for range spaces {
+					out = append(out, ' ')
+				}
+				col += spaces
+			} else {
+				out = append(out, line[i])
+				col++
+			}
+		}
+		pos[len(line)] = len(out)
+		return string(out), pos
+	}
+	measureX := func(disp string, end int) float32 {
+		if end <= 0 {
+			return 0
+		}
+		w, _ := p.MeasureText(0, ui.Span{Text: disp[:end], Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
+		return w
+	}
+	wordsMode := s.Inline != editor.DiffInlineChar
+	for _, h := range hunks {
+		pairs := min(h.OldEnd-h.OldStart, h.NewEnd-h.NewStart)
+		if pairs <= 0 {
+			continue
+		}
+		bandTop, bandBottom, ok := diffHunkVerticalBand(s, h)
+		if !ok || bandTop >= visBottom || bandBottom <= visTop {
+			continue
+		}
+		for k := range pairs {
+			oldLine, newLine := h.OldStart+k, h.NewStart+k
+			oldTop := s.LineTop(editor.DiffOld, oldLine)
+			newTop := s.LineTop(editor.DiffNew, newLine)
+			if oldTop+float64(lh) <= visTop && newTop+float64(lh) <= visTop {
+				continue
+			}
+			if oldTop >= visBottom && newTop >= visBottom {
+				break
+			}
+			oldText, newText := s.Old.Line(oldLine), s.New.Line(newLine)
+			res, err := textdiffcore.Compare(oldText, newText, wordsMode)
+			if err != nil {
+				continue
+			}
+			oldDisp, oldPos := expandTabs(oldText)
+			newDisp, newPos := expandTabs(newText)
+			oldAvail := max(float32(0), oldW-textOffset-4)
+			newAvail := max(float32(0), newW-textOffset-trackW-4)
+			oldFullW := measureX(oldDisp, len(oldDisp))
+			newFullW := measureX(newDisp, len(newDisp))
+			oldByte, newByte := 0, 0
+			for _, seg := range res.Segments {
+				switch seg.Kind {
+				case textdiffcore.Equal:
+					oldByte += len(seg.Text)
+					newByte += len(seg.Text)
+				case textdiffcore.Delete:
+					start, end := oldByte, oldByte+len(seg.Text)
+					oldByte = end
+					if delTint.A == 0 || oldFullW > oldAvail || oldTop+float64(lh) <= visTop || oldTop >= visBottom {
+						continue
+					}
+					x0 := measureX(oldDisp, oldPos[start])
+					x1 := measureX(oldDisp, oldPos[end])
+					if x1 > x0 {
+						y := r.Y + float32(oldTop-scrollY)
+						p.Fill(ui.Rect{X: oldX + textOffset + x0, Y: y, W: x1 - x0, H: lh}, delTint, 3)
+					}
+				case textdiffcore.Insert:
+					start, end := newByte, newByte+len(seg.Text)
+					newByte = end
+					if addTint.A == 0 || newFullW > newAvail || newTop+float64(lh) <= visTop || newTop >= visBottom {
+						continue
+					}
+					x0 := measureX(newDisp, newPos[start])
+					x1 := measureX(newDisp, newPos[end])
+					if x1 > x0 {
+						y := r.Y + float32(newTop-scrollY)
+						p.Fill(ui.Rect{X: newX + textOffset + x0, Y: y, W: x1 - x0, H: lh}, addTint, 3)
+					}
+				}
+			}
+		}
 	}
 }

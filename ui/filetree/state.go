@@ -2,14 +2,21 @@ package filetree
 
 import (
 	"cmp"
+	"fmt"
+	"hash/fnv"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
+
+var nextFileTreeModelID atomic.Uint64
 
 // Item freezes a host ID and its original source/path, independently of
 // translated names and compact folder labels. IDs must be stable within a source.
@@ -91,6 +98,7 @@ type dirClickCandidate struct {
 }
 
 type fileTreeModel struct {
+	instanceID              uint64
 	ref                     FileRef
 	rootsInput              []*FileNode
 	dirty                   bool
@@ -98,13 +106,13 @@ type fileTreeModel struct {
 	positions               map[Item]fileTreePosition
 	order                   []Item
 	folded                  map[Item]string
-	searchText              map[*FileNode]string
 	unique                  map[fileTreeStableItem]Item
 	Rows                    map[Item]fileTreeRow
 	aliases                 map[Item]Item
 	Roots                   []Item
 	dockedRoots             []Item
 	query                   string
+	compiledQuery           searchmatch.Query
 	compact                 bool
 	sort                    FileTreeSort
 	hideIgnored             bool
@@ -149,6 +157,38 @@ type fileTreeModel struct {
 	dirPress                *dirClickCandidate
 	dirRelease              *dirClickCandidate
 	afterLayout, readyInput []func(*treeView)
+}
+
+func (m *fileTreeModel) modelID() string {
+	if m.instanceID == 0 {
+		m.instanceID = nextFileTreeModelID.Add(1)
+	}
+	return strconv.FormatUint(m.instanceID, 16)
+}
+
+func (m *fileTreeModel) partKey(part string) string {
+	return "ft-" + m.modelID() + "-" + part
+}
+
+func fileTreeItemKey(prefix string, item Item) string {
+	h := fnv.New64a()
+	writeField := func(s string) {
+		var buf [8]byte
+		n := uint64(len(s))
+		for i := range buf {
+			buf[i] = byte(n >> (i * 8))
+		}
+		_, _ = h.Write(buf[:])
+		_, _ = h.Write([]byte(s))
+	}
+	writeField(item.ID)
+	writeField(item.Ref.Server)
+	writeField(item.Ref.Session)
+	writeField(item.Ref.Window)
+	writeField(item.Ref.Root)
+	writeField(item.Ref.Source)
+	writeField(item.Ref.Path)
+	return fmt.Sprintf("%s-%016x", prefix, h.Sum64())
 }
 
 func (m *fileTreeModel) clearPointerInput() {
@@ -380,8 +420,8 @@ func (m *fileTreeModel) excluded(n *FileNode) bool {
 	return m.hideIgnored && n.Ignored || m.hideDotFiles && strings.HasPrefix(n.Name, ".")
 }
 
-func (m *fileTreeModel) matches(nodes []*FileNode, query string) map[*FileNode]bool {
-	if query == "" {
+func (m *fileTreeModel) matches(nodes []*FileNode, q searchmatch.Query) map[*FileNode]bool {
+	if q.Empty() {
 		return nil
 	}
 	matches := make(map[*FileNode]bool)
@@ -390,7 +430,7 @@ func (m *fileTreeModel) matches(nodes []*FileNode, query string) map[*FileNode]b
 		if m.excluded(n) {
 			return false
 		}
-		match := strings.Contains(m.searchText[n], query)
+		match := q.MatchAll(n.Name) || q.MatchAll(n.Path)
 		for _, child := range n.Children {
 			match = visit(child) || match
 		}

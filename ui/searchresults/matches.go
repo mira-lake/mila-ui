@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,13 +16,22 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 	label := v.text("Matches")
 	black := tok.Mode == theme.AppearanceBlack
 	match := tok.Status.Info
+	matchBg := match.SurfaceHover
+	switch tok.Mode {
+	case theme.AppearanceLight:
+		matchBg = match.SurfacePressed
+	case theme.AppearanceBlack:
+		matchBg = tok.Surface.Canvas.Mix(match.Mark, 0.32)
+	}
+	matchFg := paintutil.FitInk(match.Text, theme.Composite(matchBg, tok.Surface.Inset), theme.ContrastNormalText, tok.Text.Primary)
+	compiledQuery := searchmatch.Compile(s.ran, searchmatch.ModeSubstring)
 	rows, search := s.results, s.searchID
 	s.list.Selected = &s.selected
 	s.list.Label = func(i int) string {
 		r := rows[i]
 		return fmt.Sprintf("%s · %s · %d:%d", r.document.title, r.document.path, r.line, r.column)
 	}
-	list := ui.List(c.Key("list"), &s.list, len(rows)).FillWidth().Grow(1).MinHeight(0).Padding(6).Role(ui.RoleListBox).Label(label).Hidden(len(rows) == 0).Disabled(s.Query != s.ran || s.failure != "").ItemKey(func(i int) any { return rows[i].id })
+	list := ui.List(c.Key("list"), &s.list, len(rows)).FillWidth().Grow(1).MinHeight(0).Padding(6).Role(ui.RoleListBox).Label(label).Hidden(len(rows) == 0).Disabled(s.Query != s.ran || s.failure != "").ItemKey(func(i int) any { return searchSafeKey("sr-row-", rows[i].id) })
 	list.FocusRingColor(tok.Focus.Ring).OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) })
 	list.OnChange(func() { s.serial++ })
 	selection, base := tok.Selection, tok.Surface.Canvas
@@ -34,7 +45,8 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 			r := rows[row.Index]
 			target := r.hitKey(search)
 			isSelected := row.Index == s.selected && s.Query == s.ran && s.failure == ""
-			content := ui.ButtonBase(c.Key(target)).TabStop(false).KeepFocus().AccessHidden(true)
+			hitElementKey := fmt.Sprintf("sr-hit-%x-%d-%d-%s", s.searchGen, r.match.Start, r.match.End, searchSafeKey("", r.id))
+			content := ui.ButtonBase(c.Key(hitElementKey)).TabStop(false).KeepFocus().AccessHidden(true)
 			double := ui.Local(content, "double-click", func() bool { return false })
 			// Use the release count when the row's click is committed.
 			content.HandleInput(func(ev ui.InputEvent) bool {
@@ -89,11 +101,11 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 			content.Children(func() {
 				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 					v.iconPalette.DrawFile(c, r.document.iconName, 14, v.options.IconTint)
-					rich(c, r.document.title, r.titleRanges, match.Surface, match.Text).FontSize(labelSize).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					rich(c, r.document.title, r.titleRanges, matchBg, matchFg).FontSize(labelSize).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 					ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font(mono).FontSize(microSize).FontFeatures("tnum").TextColor(muted).Shrink(0)
 				})
 				ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
-					rich(c, r.document.path, r.pathRanges, match.Surface, match.Text).FontSize(caption).TextColor(muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
+					rich(c, r.document.path, r.pathRanges, matchBg, matchFg).FontSize(caption).TextColor(muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
 				})
 
 				ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
@@ -102,7 +114,8 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 						strip.Border(1, hairline)
 					}
 					strip.Children(func() {
-						rich(c, r.snippet, []Range{r.snippetRange}, match.Surface, match.Text).Font(mono).FontSize(caption).TextColor(secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
+						snippetRanges := snippetMatchRanges(r.snippet, r.snippetRange, compiledQuery)
+						rich(c, r.snippet, snippetRanges, matchBg, matchFg).Font(mono).FontSize(caption).TextColor(secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
 					})
 				})
 			})
@@ -113,6 +126,23 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 		s.shown = r.id
 	}
 	return list
+}
+
+func snippetMatchRanges(snippet string, primary Range, q searchmatch.Query) []Range {
+	if q.Empty() {
+		return []Range{primary}
+	}
+	spans := q.Spans(snippet)
+	out := make([]Range, 0, len(spans))
+	for _, sp := range spans {
+		if sp.Matched {
+			out = append(out, Range{Start: sp.Start, End: sp.End})
+		}
+	}
+	if len(out) == 0 {
+		return []Range{primary}
+	}
+	return out
 }
 
 func (v *panelView) empty(c *ui.Context, submit func()) {

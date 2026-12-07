@@ -121,11 +121,15 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 		// numbers outside selectable text and keep collection from rewrapping it.
 		rail := ui.Row(c.Key("markers")).Wrap().Gap(4).Unselectable()
 		if !stacked {
-			rail.Width(60).Shrink(0)
+			rail.Width(68).Shrink(0).Justify(ui.End)
 		}
 		rail.Children(func() {
 			if !v.current {
 				return
+			}
+			inactiveBorder := tok.Border.Subtle
+			if tok.Mode == theme.AppearanceBlack {
+				inactiveBorder = tok.Border.Base
 			}
 			for _, n := range s.runs[index].markers {
 				note := s.notes[n]
@@ -133,7 +137,9 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 					MinWidth(28).Padding(0, 6).Radius(theme.RadiusPill).Label(note.openLabel).Tooltip(note.openLabel)
 				v.state.bindNote(c, marker, &note.marker)
 				if s.selected == note.ID {
-					marker.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).Border(1, tok.Selection.Border)
+					marker.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).Border(theme.BorderWidthBase, tok.Selection.Border)
+				} else {
+					marker.Border(theme.BorderWidthBase, inactiveBorder)
 				}
 				marker.OnClick(func() {
 					if s.LocateNote(note.ID) && onLocate != nil {

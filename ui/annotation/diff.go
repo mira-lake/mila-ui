@@ -40,7 +40,7 @@ func (s *State) ensureDiff(next *Document) {
 		oldP := old.paragraphs[i]
 		cmp, _ := textdiff.Compare(oldP.text, "", textdiff.Words)
 		rows = append(rows, diffParagraph{
-			key:        "removed:" + oldP.ID,
+			key:        annotationSafeKey("ann-rem-", oldP.ID),
 			heading:    oldP.Heading,
 			spans:      oldP.Spans,
 			comparison: cmp,
@@ -61,7 +61,7 @@ func (s *State) ensureDiff(next *Document) {
 			oldP := old.paragraphs[oldIdx]
 			if oldP.text == p.text {
 				rows = append(rows, diffParagraph{
-					key:     "same:" + p.ID,
+					key:     annotationSafeKey("ann-same-", p.ID),
 					heading: p.Heading,
 					spans:   p.Spans,
 				})
@@ -69,13 +69,13 @@ func (s *State) ensureDiff(next *Document) {
 				cmp, err := textdiff.Compare(oldP.text, p.text, textdiff.Words)
 				if err != nil {
 					rows = append(rows, diffParagraph{
-						key:     "same:" + p.ID,
+						key:     annotationSafeKey("ann-same-", p.ID),
 						heading: p.Heading,
 						spans:   p.Spans,
 					})
 				} else {
 					rows = append(rows, diffParagraph{
-						key:        "changed:" + p.ID,
+						key:        annotationSafeKey("ann-chg-", p.ID),
 						heading:    p.Heading,
 						comparison: cmp,
 					})
@@ -84,7 +84,7 @@ func (s *State) ensureDiff(next *Document) {
 		} else {
 			cmp, _ := textdiff.Compare("", p.text, textdiff.Words)
 			rows = append(rows, diffParagraph{
-				key:        "added:" + p.ID,
+				key:        annotationSafeKey("ann-add-", p.ID),
 				heading:    p.Heading,
 				spans:      p.Spans,
 				comparison: cmp,

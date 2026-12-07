@@ -1,9 +1,9 @@
 package filetree
 
 import (
-	"unicode"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -87,37 +87,19 @@ func fileTreeTone(tok theme.Tokens, tone FileTreeStatusTone) ui.Color {
 	}
 }
 
-// Map through runes so case folding never corrupts multibyte text offsets.
-func fileTreeSpans(text, query string, highlight ui.Color) []ui.Span {
-	if query == "" {
-		return []ui.Span{{Text: text}}
+func fileTreeMatchStyle(tok theme.Tokens, selected bool, fill, baseColor ui.Color) (searchmatch.HighlightStyle, ui.Color, ui.Color) {
+	if selected {
+		bg := theme.Composite(fill, tok.Surface.Canvas)
+		return searchmatch.HighlightWeightOnly, ui.Color{}, paintutil.FitInk(tok.Selection.Text, bg, theme.ContrastNormalText, tok.Text.Primary)
 	}
-	runes, needle := []rune(text), []rune(query)
-	var spans []ui.Span
-	start := 0
-	for i := 0; i+len(needle) <= len(runes); {
-		match := true
-		for j, r := range needle {
-			if unicode.ToLower(runes[i+j]) != unicode.ToLower(r) {
-				match = false
-				break
-			}
-		}
-		if !match {
-			i++
-			continue
-		}
-		if i > start {
-			spans = append(spans, ui.Span{Text: string(runes[start:i])})
-		}
-		spans = append(spans, ui.Span{Text: string(runes[i : i+len(needle)]), Background: highlight})
-		i += len(needle)
-		start = i
+	matchBg := tok.Selection.TextSurface
+	if tok.Mode == theme.AppearanceBlack {
+		// Lift search match backing on pure black OLED so matched segments read crisply.
+		matchBg = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.36)
 	}
-	if start < len(runes) || len(spans) == 0 {
-		spans = append(spans, ui.Span{Text: string(runes[start:])})
-	}
-	return spans
+	composed := theme.Composite(matchBg, tok.Surface.Canvas)
+	matchColor := paintutil.FitInk(baseColor, composed, theme.ContrastNormalText, tok.Text.Primary)
+	return searchmatch.HighlightDefault, matchBg, matchColor
 }
 
 func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, border theme.BorderTokens, rtl bool) {

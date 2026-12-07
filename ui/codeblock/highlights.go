@@ -69,7 +69,8 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 				return
 			}
 		}
-		if len(s.view.LineBackgrounds) == 0 && pulseLine < 0 {
+		maskTrailing := s.LineNumbers && s.hasTrailingEmptyLine()
+		if len(s.view.LineBackgrounds) == 0 && pulseLine < 0 && !maskTrailing {
 			return
 		}
 		charW := codechrome.MeasureCharWidth(p, s.view.Font)
@@ -125,6 +126,15 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 						hasStatic = hasStatic || idx < s.staticBgCount
 					}
 					if !hasStatic && !hasPulse {
+						if maskTrailing && line == s.lines-1 && !s.hasGutterMark(line) {
+							y0 := float32(s.view.LineTop(line) - scrollY)
+							y1 := float32(s.view.LineTop(line+1) - scrollY)
+							cy0 := max(stripTop, y0)
+							cy1 := min(stripBot, y1)
+							if cy1 > cy0 {
+								p.Fill(ui.Rect{X: r.X, Y: r.Y + cy0, W: clipW, H: cy1 - cy0}, bg, 0)
+							}
+						}
 						continue
 					}
 					y0 := float32(s.view.LineTop(line) - scrollY)
@@ -255,12 +265,7 @@ func codePaletteReadable(syntax *editor.Theme, bg ui.Color) bool {
 }
 
 func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, style CodeStyle, contrastSyntax *editor.Theme) (pulseBase ui.Color, pulseLine int, pulseStrength float32) {
-	shade := tok.Accent.Blue.Surface
-	if tok.Mode == theme.AppearanceLight {
-		// Bright warm code surfaces need a stronger blue wash so highlighted
-		// lines read cleanly against the inset canvas.
-		shade = tok.Accent.Blue.SurfacePressed
-	}
+	shade := tok.Accent.Blue.SurfacePressed
 	markLines := len(o.Highlights) > 0 && o.Theme == nil && style == CodeStyleMila &&
 		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && tok.Mode == theme.AppearanceBlack
 	if tok.Mode == theme.AppearanceBlack {

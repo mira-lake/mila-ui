@@ -130,7 +130,7 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 		d.Reader.Native.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 		d.StreamBase = "## 一份正在形成的回复\n\n"
 		d.Source = "## 一份正在形成的回复\n\n已经到达的内容可以先读，也可以选择和复制。\n\n"
-		d.Chunks = []string{"先保留原文。", " 再接上原生阅读与选择。\n\n", "### 一段代码\n\n", "```go\n", "func greet() string {\n", "\treturn \"hello\"\n", "}\n", "```\n\n", "- 已有内容继续可读\n", "- 新内容按原回复追加\n\n", "**现在，这份示例回复完成了。**\n"}
+		d.Chunks = []string{"先保留原文。", "再接上原生阅读与选择。\n\n", "### 一段代码\n\n", "```go\n", "func greet() string {\n", "\treturn \"hello\"\n", "}\n", "```\n\n", "- 已有内容继续可读\n", "- 新内容按原回复追加\n\n", "**现在，这份示例回复完成了。**\n"}
 		if i == 13 {
 			d.StreamBase = markdownPartial[0].Open
 			d.Source = d.StreamBase

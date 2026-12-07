@@ -107,11 +107,18 @@ func groupedCount(digits string) string {
 
 func statisticsBar(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.DiffTokens) {
 	green, red := statsCells(o.Added, o.Deleted)
+	emptyColor := tok.Border.Base
+	pendingBright := tok.Border.Strong
+	if tok.Mode == theme.AppearanceBlack && !tok.HighContrast {
+		// On pure black OLED surfaces, elevate neutral cells so all 5 squares remain crisp.
+		emptyColor = tok.Border.Strong
+		pendingBright = tok.Text.Muted
+	}
 	for i := range 5 {
-		color := tok.Border.Base
+		color := emptyColor
 		if o.Status == StatsPending {
 			if i%2 == 0 {
-				color = tok.Border.Strong
+				color = pendingBright
 			}
 		} else if i < green {
 			color = diff.AddedText
@@ -253,7 +260,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 				}
 			}
 			e := ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(muted).SingleLine().AccessHidden(true)
-			if compact && (o.Status == StatsBinary || o.Status == StatsUncountable) {
+			if o.Status == StatsBinary || o.Status == StatsUncountable {
 				e.FontSize(tok.Typography.Micro).FontWeight(500).Padding(1, 4).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Small)
 			}
 			return
@@ -308,7 +315,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 		root.OnShortcut(0, ui.KeyEscape, closeDetail)
 		// Overlay siblings (including focus tooltips) appear and disappear.
 		// Key the popup to its retained owner rather than its overlay position.
-		c.Key(open)
+		c.Key("dv-stats-pop-" + strconv.FormatUint(root.ID(), 16))
 		ui.PopoverBase(c, root, open, func(panel ui.Element) {
 			// Focus within this panel takes Escape before the topmost overlay.
 			panel.OnShortcut(0, ui.KeyEscape, closeDetail)

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -61,7 +62,18 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 	if len(segments) == 0 {
 		return root
 	}
-	diff := theme.TokensOf(c).Diff
+	tok := theme.TokensOf(c)
+	diff := tok.Diff
+	addedText, addedSurface := diff.AddedText, diff.AddedSurface
+	deletedText, deletedSurface := diff.DeletedText, diff.DeletedSurface
+	if tok.Mode == theme.AppearanceBlack {
+		// On pure black OLED surfaces, lift inline diff washes so characters
+		// and color emoji stand out cleanly while preserving >= 4.5:1 text contrast.
+		addedSurface = tok.Surface.Canvas.Mix(tok.Status.Success.Mark, 0.28)
+		deletedSurface = tok.Surface.Canvas.Mix(tok.Status.Danger.Mark, 0.30)
+		addedText = paintutil.FitInk(addedText, addedSurface, theme.ContrastNormalText, tok.Text.Primary)
+		deletedText = paintutil.FitInk(deletedText, deletedSurface, theme.ContrastNormalText, tok.Text.Primary)
+	}
 	root.Children(func() {
 		for i, s := range segments {
 			if s.Kind == Unchanged {
@@ -80,9 +92,9 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 				span := ui.Span{Text: comparison.whitespaceDisplay(i), PaddingX: 2, Radius: 2}
 				switch s.Kind {
 				case Deleted:
-					span.Color, span.Background = diff.DeletedText, diff.DeletedSurface
+					span.Color, span.Background = deletedText, deletedSurface
 				case Inserted:
-					span.Color, span.Background, span.Underline = diff.AddedText, diff.AddedSurface, true
+					span.Color, span.Background, span.Underline = addedText, addedSurface, true
 				}
 				ui.RichText(c.Key(i), span).Role(role)
 				continue
@@ -95,9 +107,9 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 			span := ui.Span{Text: body, PaddingX: 2, Radius: 2}
 			switch s.Kind {
 			case Deleted:
-				span.Color, span.Background, span.Strikethrough = diff.DeletedText, diff.DeletedSurface, true
+				span.Color, span.Background, span.Strikethrough = deletedText, deletedSurface, true
 			case Inserted:
-				span.Color, span.Background, span.Underline = diff.AddedText, diff.AddedSurface, true
+				span.Color, span.Background, span.Underline = addedText, addedSurface, true
 			}
 			var buf [3]ui.Span
 			spans := buf[:0]

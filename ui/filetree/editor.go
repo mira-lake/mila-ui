@@ -1,6 +1,7 @@
 package filetree
 
 import (
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -44,11 +45,8 @@ func (v *treeView) nameEditor(c *ui.Context) {
 	}
 	cancel := v.cancelDraft(target, gen)
 	// Each draft owns its native undo history and any pending button press.
-	ui.Row(c.Key(struct {
-		model *fileTreeModel
-		draft uint64
-	}{m, gen})).Bind(v.editor).Disabled(!m.available).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-		input := inputpkg.Input(c.Key(target), &m.Name, inputpkg.Options{
+	ui.Row(c.Key(m.partKey("draft-" + strconv.FormatUint(gen, 16)))).Bind(v.editor).Disabled(!m.available).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
+		input := inputpkg.Input(c.Key(fileTreeItemKey("ft-edit-"+m.modelID(), target)), &m.Name, inputpkg.Options{
 			Size: button.Small, ReadOnly: readOnly, Label: fileTreeText(c, "Name"),
 		})
 		if m.focusEdit && m.visibleDraft == gen && v.canAct() {

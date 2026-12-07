@@ -1,8 +1,10 @@
 package inlineedit
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"fmt"
+	"hash/fnv"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -64,7 +67,21 @@ type Options struct {
 	OnAccept             func(Change)
 }
 
-type barLayerKey uint64
+func inlineEditPresetKey(slot int, p Preset) string {
+	h := fnv.New64a()
+	writeField := func(s string) {
+		var buf [8]byte
+		n := uint64(len(s))
+		for i := range buf {
+			buf[i] = byte(n >> (i * 8))
+		}
+		_, _ = h.Write(buf[:])
+		_, _ = h.Write([]byte(s))
+	}
+	writeField(p.Label)
+	writeField(p.Instruction)
+	return fmt.Sprintf("ie-preset-%d-%016x", slot, h.Sum64())
+}
 
 func ignoreCancellation(Request) {}
 
@@ -164,7 +181,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		var body ui.Element
 		// MyGo retains a native selection between builds. Its scope belongs
 		// to this State even when another document has the same prose.
-		scope := ui.Column(c.Key(s)).FillWidth().MinWidth(0).Selectable()
+		scope := ui.Column(c.Key("ie-scope-" + s.stateID())).FillWidth().MinWidth(0).Selectable()
 		canCapture := interactive && (s.phase == Idle || s.phase == Prompt)
 		// SelectedTexts reads the committed frame. Capture before constructing
 		// the body so this same build includes the new selection's anchor.
@@ -185,7 +202,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					return
 				}
 				ui.Text(c.Key("before"), s.before)
-				anchor = ui.Text(c.Key(s.selection), "").Children(func() {
+				anchor = ui.Text(c.Key(fmt.Sprintf("ie-sel-%d-%d", s.selection.Start, s.selection.End)), "").Children(func() {
 					var comparison *textdiff.Comparison
 					if s.phase == Review || s.phase == Failed || s.phase == Generating {
 						comparison = s.proposal
@@ -236,7 +253,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					return
 				}
 			}
-			layer = overlay.Owner(c, barLayerKey(body.ID()))
+			layer = overlay.Owner(c, "ie-layer-"+strconv.FormatUint(body.ID(), 16))
 		}
 		if s.phase == Idle {
 			if s.conflict {
@@ -261,7 +278,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		actions := barActions{target: s.interaction(), pending: pending}
 		bar := func() {
-			content := ui.Column(c.Key(actions.target)).FillWidth().MinWidth(0).Gap(8)
+			content := ui.Column(c.Key(fmt.Sprintf("ie-act-%s-%x-%d", actions.target.owner.stateID(), actions.target.serial, actions.target.phase))).FillWidth().MinWidth(0).Gap(8)
 			input := observeBar(content)
 			controls := actions
 			controls.repeated = input.repeated && !input.fresh
@@ -411,11 +428,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		}
 		ui.Row(c.Key("presets")).Wrap().Gap(4).Children(func() {
 			for i, preset := range presets {
-				key := struct {
-					slot int
-					Preset
-				}{i, preset}
-				button.Button(c.Key(key), preset.Label, button.Options{Style: button.Style{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { actions.submit(preset.Instruction) })
+				button.Button(c.Key(inlineEditPresetKey(i, preset)), preset.Label, button.Options{Style: button.Style{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { actions.submit(preset.Instruction) })
 			}
 		})
 	} else {

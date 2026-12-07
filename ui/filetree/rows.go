@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -83,15 +84,30 @@ func (v *treeView) fileRow(
 				if n.Directory || key == o.Active {
 					weight = 500
 				}
-				var label ui.Element
-				if m.query == "" {
-					label = ui.Text(c, row.Label)
+				if m.compiledQuery.Empty() {
+					ui.Text(c, row.Label).FontSize(tok.Typography.Body).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
 				} else {
-					label = ui.RichText(c, fileTreeSpans(row.Label, m.query, tok.Selection.TextSurface)...)
+					matchStyle, matchBg, matchColor := fileTreeMatchStyle(tok, selected, fill, color)
+					searchmatch.TextWithQuery(c, row.Label, m.compiledQuery, searchmatch.Options{
+						Mode:            searchmatch.ModeSubstring,
+						Size:            tok.Typography.Body,
+						Weight:          weight,
+						Color:           color,
+						MatchColor:      matchColor,
+						MatchBackground: matchBg,
+						Style:           matchStyle,
+					}).FillWidth()
 				}
-				label.FontSize(tok.Typography.Body).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
-				if m.query != "" && !n.Directory {
-					ui.RichText(c, fileTreeSpans(pathcore.LiteralDir(n.Path), m.query, tok.Selection.TextSurface)...).FontSize(tok.Typography.Caption).TextColor(supporting).SingleLine().Ellipsis("…").FillWidth()
+				if !m.compiledQuery.Empty() && !n.Directory {
+					matchStyle, matchBg, matchColor := fileTreeMatchStyle(tok, selected, fill, supporting)
+					searchmatch.TextWithQuery(c, pathcore.LiteralDir(n.Path), m.compiledQuery, searchmatch.Options{
+						Mode:            searchmatch.ModeSubstring,
+						Size:            tok.Typography.Caption,
+						Color:           supporting,
+						MatchColor:      matchColor,
+						MatchBackground: matchBg,
+						Style:           matchStyle,
+					}).FillWidth()
 				}
 				if n.Error != "" {
 					ui.Text(c, n.Error).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).FillWidth()
@@ -208,7 +224,7 @@ func (v *treeView) buildHoverTrailingOverlays(
 		if b.Y+b.H <= hostBounds.Y || b.Y >= hostBounds.Y+hostBounds.H {
 			continue
 		}
-		ov := ui.Row(c.Key(treeHoverKey{m, key})).Absolute().
+		ov := ui.Row(c.Key(fileTreeItemKey("ft-hov-"+m.modelID(), key))).Absolute().
 			Top(b.Y - hostBounds.Y).Height(b.H).
 			Shrink(0).AlignItems(ui.Center).Justify(ui.End).Role(ui.RoleNone)
 		if rtl {

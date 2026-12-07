@@ -401,3 +401,85 @@ func TestCodeBlockWashPreservesResolvedSyntaxContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeThemeOLEDActiveLineCursorAndDarkHighlight(t *testing.T) {
+	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	code := codeblock.CodeTheme(oled)
+	activeBg := theme.Composite(code.ActiveLine, code.Background)
+	if code.ActiveLine.A == 0 || activeBg == code.Background {
+		t.Fatalf("OLED ActiveLine is invisible: activeLine=%v bg=%v", code.ActiveLine, code.Background)
+	}
+	if ratio := theme.ContrastRatio(code.Cursor, activeBg); ratio < theme.ContrastNormalText {
+		t.Fatalf("OLED cursor contrast on active line %.2f < %.1f (cursor=%v activeBg=%v)", ratio, theme.ContrastNormalText, code.Cursor, activeBg)
+	}
+
+	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme
+	s := codeblock.State{LineNumbers: true}
+	ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(dark)
+		codeblock.CodeBlock(c, &s, "line 1\nline 2\nline 3\n", codeblock.Options{
+			HideHeader: true,
+			Height:     120,
+			Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}},
+		})
+	}, 400, 140)
+	if len(s.Editor().LineBackgrounds) != 1 {
+		t.Fatalf("expected 1 dark highlight, got %+v", s.Editor().LineBackgrounds)
+	}
+	bg := s.Editor().Theme.Background
+	row := s.Editor().LineBackgrounds[0].Color.Over(bg)
+	diff := absInt(int(row.R)-int(bg.R)) + absInt(int(row.G)-int(bg.G)) + absInt(int(row.B)-int(bg.B))
+	if diff < 20 {
+		t.Fatalf("dark highlight tint is too faint: bg=%v row=%v delta=%d", bg, row, diff)
+	}
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func TestCodeBlockTrailingNewlineHidesPhantomLineNumber(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	const source = "first line\nsecond line\n"
+	s := codeblock.State{LineNumbers: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		codeblock.CodeBlock(c, &s, source, codeblock.Options{
+			HideHeader: true,
+			Height:     120,
+		})
+	}, 360, 140)
+	if s.Source() != source || s.Editor().Buffer.LineCount() != 3 {
+		t.Fatalf("trailing newline buffer contract changed: source=%q lines=%d", s.Source(), s.Editor().Buffer.LineCount())
+	}
+	img := tt.Image()
+	bg := s.Editor().Theme.Background
+	wantBg := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+	// Line 2 (index 1) must have visible line number ink in the gutter.
+	yLine2Start := int(s.Editor().LineTop(1))
+	yLine2End := int(s.Editor().LineTop(2))
+	sawLine2 := false
+	for y := yLine2Start + 2; y < yLine2End-2; y++ {
+		for x := 4; x < 34; x++ {
+			if img.RGBAAt(x, y) != wantBg {
+				sawLine2 = true
+			}
+		}
+	}
+	if !sawLine2 {
+		t.Fatal("expected line 2 gutter number to paint")
+	}
+	// Trailing empty line (index 2) must not paint a phantom line number "3" in the gutter.
+	yTrailStart := int(s.Editor().LineTop(2))
+	yTrailEnd := int(s.Editor().LineTop(3))
+	for y := yTrailStart + 2; y < yTrailEnd-2; y++ {
+		for x := 4; x < 34; x++ {
+			if got := img.RGBAAt(x, y); got != wantBg {
+				t.Fatalf("phantom trailing line number painted at (%d,%d): got %v, want bg %v", x, y, got, wantBg)
+			}
+		}
+	}
+}

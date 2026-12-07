@@ -86,7 +86,7 @@ func resolveHexPalette(tok theme.Tokens) hexPalette {
 			}
 		}
 		return hexPalette{
-			restSeam:   tok.Surface.Canvas.Mix(tok.Border.Hairline, 0.44),
+			restSeam:   tok.Surface.Canvas.Mix(tok.Border.Hairline, 0.62),
 			activeCore: tok.Surface.Canvas.Mix(tok.Selection.Surface, 0.72),
 			activeRim:  tok.Surface.Canvas.Mix(tok.Border.Subtle, 0.68),
 		}

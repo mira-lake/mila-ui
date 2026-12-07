@@ -69,7 +69,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		if !current {
 			renderRevisionBar(c, s, o)
 		}
-		scope := ui.Column(c.Key(s)).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
+		scope := ui.Column(c.Key("ann-scope-" + s.stateID())).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
 		if tok.Mode == theme.AppearanceBlack {
 			scope.Padding(14).Radius(tok.Radius.Card).Border(theme.BorderWidthBase, tok.Border.Hairline)
 		}
@@ -170,7 +170,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				return
 			}
 			for i, p := range d.paragraphs {
-				if part := view.render(c.Key(p.ID), p, i, tok); part.Valid() {
+				if part := view.render(c.Key(annotationSafeKey("ann-p-", p.ID)), p, i, tok); part.Valid() {
 					anchor = part
 				}
 			}
@@ -192,7 +192,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			ui.Column(c.Key("comment")).FillWidth().MinWidth(0).Gap(8).Padding(12).
 				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(tok.Radius.Card).Children(bar)
 		} else {
-			panel := ui.PopoverBase(c.Key(scope.ID()), anchor, &s.open, func(panel ui.Element) {
+			panel := ui.PopoverBase(c.Key("ann-pop-"+strconv.FormatUint(scope.ID(), 16)), anchor, &s.open, func(panel ui.Element) {
 				width := readerWidth(c, root, 24)
 				surface.StylePopover(c, panel).Width(min(360, width)).Padding(12).Gap(8)
 				if !motion.Reduced(c, o.ReduceMotion) {

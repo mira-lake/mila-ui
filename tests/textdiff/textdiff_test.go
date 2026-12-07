@@ -15,7 +15,12 @@ import (
 
 func TestCombinedDiffPaintsSemanticWashesOnOLED(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true})
-	diff := theme.TokensFor(app.Theme).Diff
+	tok := theme.TokensFor(app.Theme)
+	wantDel := tok.Surface.Canvas.Mix(tok.Status.Danger.Mark, 0.30)
+	wantAdd := tok.Surface.Canvas.Mix(tok.Status.Success.Mark, 0.28)
+	if wantDel.R < 50 || wantAdd.G < 45 {
+		t.Fatalf("OLED inline diff surfaces are too dim: del=%v add=%v", wantDel, wantAdd)
+	}
 	cmp, err := textdiff.Compare("removed", "inserted", textdiff.Words)
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +30,7 @@ func TestCombinedDiffPaintsSemanticWashesOnOLED(t *testing.T) {
 		textdiff.View(c, cmp, textdiff.Options{})
 	}, 320, 80)
 	im := tt.Image()
-	for _, wash := range []ui.Color{diff.DeletedSurface, diff.AddedSurface} {
+	for _, wash := range []ui.Color{wantDel, wantAdd} {
 		want := color.RGBA{R: wash.R, G: wash.G, B: wash.B, A: wash.A}
 		count := 0
 		for y := 0; y < im.Bounds().Dy(); y++ {

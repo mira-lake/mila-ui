@@ -53,7 +53,10 @@ func RawBlock(c *ui.Context, source string, scroll *ui.ScrollState, height float
 	}
 	tok := theme.TokensOf(c)
 	well := ui.ScrollBoth(c).TrackScroll(scroll).FillWidth().MinWidth(0).Height(height)
-	return tok.ApplyInset(well).Padding(12).KeepScrollbars(true).Children(func() {
+	if scroll != nil && (scroll.MaxY > 0.5 || scroll.MaxX > 0.5) {
+		well.KeepScrollbars(true)
+	}
+	return tok.ApplyInset(well).Padding(12).Children(func() {
 		ui.Text(c, source).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).LineHeight(1.5).NoWrap().Shrink(0).Selectable()
 	})
 }

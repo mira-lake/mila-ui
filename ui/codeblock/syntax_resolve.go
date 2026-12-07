@@ -90,11 +90,12 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 		code.Tokens[editor.TokenComment].Color = lightCommentInk
 		code.Tokens[editor.TokenInvalid].Color = lightInvalidInk
 	} else if theme.ModeOf(face) == theme.AppearanceBlack {
-		code.ActiveLine = transparentEditorInk()
+		code.ActiveLine = code.Background.Mix(face.Text, 0.08)
+		code.Cursor = face.Focus
 	}
 	activeBg := theme.Composite(code.ActiveLine, code.Background)
 	// Keep a little headroom for highlighting and 8-bit compositing.
-	const syntaxContrast = theme.ContrastNormalText + 0.35
+	const syntaxContrast = theme.ContrastNormalText + 0.45
 	fit := func(ink ui.Color) ui.Color {
 		bg := code.Background
 		if theme.ContrastRatio(ink, activeBg) < theme.ContrastRatio(ink, bg) {
@@ -102,6 +103,7 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 		}
 		return paintutil.FitInk(ink, bg, syntaxContrast, face.Text)
 	}
+	code.Cursor = paintutil.FitInk(code.Cursor, activeBg, theme.ContrastNormalText, face.Text)
 	code.LineNumber = fit(codeReadable(face.TextMuted, code.Background, face.Text))
 	code.Text = fit(code.Text)
 	for kind, token := range code.Tokens {

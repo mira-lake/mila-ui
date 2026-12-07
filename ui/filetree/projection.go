@@ -3,12 +3,14 @@ package filetree
 import (
 	"slices"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
 
 func (s *State) prepare(compact bool) *fileTreeModel {
 	m := s.model()
 	changed := m.dirty || !slices.Equal(m.rootsInput, s.Nodes)
-	query := strings.ToLower(strings.TrimSpace(s.Query))
+	query := strings.TrimSpace(s.Query)
 	if !changed && !m.projectionDirty && m.query == query && m.compact == compact {
 		return m
 	}
@@ -24,6 +26,7 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 		previous = s.rebuildIndex(m, previous)
 	}
 	m.query, m.compact, m.dirty, m.projectionDirty = query, compact, false, false
+	m.compiledQuery = searchmatch.Compile(query, searchmatch.ModeSubstring)
 	s.projectRows(m, query, compact)
 	s.restoreSelection(m, previous)
 	return m
@@ -33,7 +36,7 @@ func (s *State) rebuildIndex(m *fileTreeModel, previous Item) Item {
 	s.reconcileReads()
 	oldUnique := m.unique
 	m.index, m.positions = map[Item]*FileNode{}, map[Item]fileTreePosition{}
-	m.folded, m.searchText = map[Item]string{}, map[*FileNode]string{}
+	m.folded = map[Item]string{}
 	m.unique = map[fileTreeStableItem]Item{}
 	clear(m.order)
 	m.order = m.order[:0]
@@ -64,7 +67,6 @@ func (s *State) rebuildIndex(m *fileTreeModel, previous Item) Item {
 				m.unique[stable] = key
 			}
 			m.folded[key] = strings.ToLower(n.Name)
-			m.searchText[n] = strings.ToLower(n.Name + " " + n.Path)
 			m.order = append(m.order, key)
 			visit(n.Children, index)
 		}
@@ -106,7 +108,7 @@ func (s *State) rebuildIndex(m *fileTreeModel, previous Item) Item {
 
 func (s *State) projectRows(m *fileTreeModel, query string, compact bool) {
 	m.Rows, m.aliases = map[Item]fileTreeRow{}, map[Item]Item{}
-	matches := m.matches(s.Nodes, query)
+	matches := m.matches(s.Nodes, m.compiledQuery)
 	var project func([]*FileNode, Item, int) []Item
 	project = func(nodes []*FileNode, parent Item, depth int) []Item {
 		capacity := len(nodes)

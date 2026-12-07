@@ -4,13 +4,41 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
+
+func (s *State) stateID() string {
+	if s.instanceID == 0 {
+		s.instanceID = nextAnnotationStateID.Add(1)
+	}
+	return strconv.FormatUint(s.instanceID, 16)
+}
+
+func annotationSafeKey(prefix, raw string) string {
+	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
+	if clean {
+		for i := range len(raw) {
+			if raw[i] < 0x20 || raw[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+	}
+	if clean {
+		return prefix + "k-" + raw
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(raw))
+	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+}
 
 // ErrDocumentChanged prevents source location or submission against a different
 // document/revision. Old notes remain readable and editable on their original State.
@@ -48,6 +76,8 @@ type noteLocation struct {
 	source, placed bool
 }
 
+var nextAnnotationStateID atomic.Uint64
+
 // State retains one document's notes, current selection comment and overall
 // message. Its zero value binds on the first Reader call, successful Select,
 // or Reset with a document. Keep one per document/window. Do not copy after use.
@@ -55,6 +85,7 @@ type noteLocation struct {
 // The host owns persistence and sending.
 type State struct {
 	Draft, Message      string
+	instanceID          uint64
 	document            *Document
 	notes               []*noteState
 	serial              uint64

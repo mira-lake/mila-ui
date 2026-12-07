@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
@@ -71,7 +72,7 @@ func newSearchResultsDemo() *searchResultsDemo {
 	for _, f := range []struct{ id, title, path, text string }{
 		{"copy", "copy.go", "ui/motion/copy.go", copyText},
 		{"expand", "expand.go", "ui/motion/expand.go", expandText},
-		{"notes", "reading.md", "docs/阅读/文字与动效.md", unicodeText},
+		{"notes", "reading.md", "docs/阅读/reading.md", unicodeText},
 		{"deep-copy", "copy.go", "internal/workspace/reading/interaction/selection/persistent-results/versioned-documents/preview/long-path/copy.go", longText},
 	} {
 		d.Documents = append(d.Documents, searchresults.NewDocument(f.id, "v1", f.title, f.path, f.text))
@@ -169,11 +170,29 @@ func renderSearchResultsWithStyle(c *ui.Context, d *searchResultsDemo, width flo
 					var selectedEditor ui.Element
 					doc := p.Result.Document()
 					r := d.reader(doc)
+					m := p.Result.Match()
 					if p.Active && r.Reveal != p.Reveal {
-						m := p.Result.Match()
 						r.State.Select(m.Start, m.End)
 						r.Reveal = p.Reveal
 					}
+					tok := theme.TokensOf(c)
+					nonCurrentTint := tok.Accent.Amber.Mark.Alpha(0.28)
+					if tok.Mode == theme.AppearanceDark {
+						nonCurrentTint = tok.Accent.Amber.Mark.Alpha(0.24)
+					} else if tok.Mode == theme.AppearanceBlack {
+						nonCurrentTint = tok.Accent.Amber.Mark.Alpha(0.32)
+					}
+					q := searchmatch.Compile(d.Search.RanQuery(), searchmatch.ModeSubstring)
+					bgs := r.State.TextBackgrounds[:0]
+					if !q.Empty() {
+						for _, sp := range q.Spans(doc.Text()) {
+							if !sp.Matched || (sp.Start == m.Start && sp.End == m.End) {
+								continue
+							}
+							bgs = append(bgs, editor.TextBackground{Start: sp.Start, End: sp.End, Color: nonCurrentTint})
+						}
+					}
+					r.State.TextBackgrounds = bgs
 					// Every visited original document keeps a stable native subtree. No buffer
 					// is reset when the hit changes or the narrow reader returns to the list.
 					for _, original := range d.Documents {

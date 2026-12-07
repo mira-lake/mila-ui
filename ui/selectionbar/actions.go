@@ -1,21 +1,43 @@
 package selectionbar
 
 import (
+	"fmt"
+	"hash/fnv"
+	"strconv"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
+func selectionActionKey(index int, id string) string {
+	if id == "" {
+		return "sb-act-i-" + strconv.Itoa(index)
+	}
+	clean := len(id) <= 48 && !strings.ContainsAny(id, "\x00\r\n{}")
+	if clean {
+		for i := range len(id) {
+			if id[i] < 0x20 || id[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+	}
+	if clean {
+		return "sb-act-k-" + id
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(id))
+	return fmt.Sprintf("sb-act-h-%016x", h.Sum64())
+}
+
 // actionButton renders one host action as a native button. The stable action
 // ID owns layout identity; the visible label only describes the action and may
 // be translated or replaced without moving the callback to another action.
 func actionButton(c *ui.Context, o Options, index int, a Action) {
-	if a.ID == "" {
-		c.Key(index)
-	} else {
-		c.Key("selection-action:" + a.ID)
-	}
+	c.Key(selectionActionKey(index, a.ID))
 	style := button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,

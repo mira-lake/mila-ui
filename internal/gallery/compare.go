@@ -180,7 +180,7 @@ func renderCompareSliderDemo(c *ui.Context, d *compareSliderDemo, compact bool) 
 				pageTransitionLabel(c, compareCopy(locale, "SettingRadius"), func() {
 					segmented.Segmented(c.Key("radius"), &d.Radius, []segmented.SegmentOption{
 						{ID: "none", Label: "0"},
-						{ID: "panel", Label: "6"},
+						{ID: "panel", Label: fmt.Sprintf("%.0f", tok.Radius.Panel)},
 						{ID: "large", Label: "14"},
 					}, segmented.Options{Label: compareCopy(locale, "SettingRadius"), Size: button.Small})
 				})

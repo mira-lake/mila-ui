@@ -16,8 +16,8 @@ func TestInlineReadoutCopyEscapeThenGalleryDrawer(t *testing.T) {
 	for _, tc := range []struct{ route, trigger, copy, payload string }{
 		{"RelativeTime-01", "Event time", "Copy full date", "2032-06-18 11:59:10 +00:00 UTC"},
 		{"RelativeTime-02", "Event time", "Copy full date", "2032-06-18 11:59:00 +00:00 UTC"},
-		{"DiffStats-02", "Change statistics", "Copy exact counts", "+37 −8"},
-		{"DiffStats-03", "Change statistics", "Copy exact counts", "+37 −8"},
+		{"DiffStats-02", "Change statistics", "Copy exact counts", "+1280 −340"},
+		{"DiffStats-03", "Change statistics", "Copy exact counts", "+1280 −340"},
 	} {
 		t.Run(tc.route, func(t *testing.T) {
 			s := New()
@@ -88,7 +88,7 @@ func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 		if index < 3 {
 			if index > 0 {
 				tt.Click("Change statistics")
-				if d.Inspected != 1 || !tt.HasText("Complete counts: 37 additions, 8 deletions") {
+				if d.Inspected != 1 || !tt.HasText("Complete counts: 1,280 additions, 340 deletions") {
 					t.Fatal("statistics activated primary or did not open")
 				}
 				tt.Key(0, ui.KeyEscape)
