@@ -596,7 +596,7 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+		navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "导航分隔条")
 		if !ok || navDiv.Bounds.Y != 34 {
 			t.Fatalf("ChromeWindows divider Y = %v, want 34", navDiv.Bounds.Y)
 		}
@@ -648,7 +648,7 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 			}
 			tt.Frame()
 
-			navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+			navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "导航分隔条")
 			if !ok || navDiv.Bounds.Y != 34 {
 				t.Fatalf("ChromeMac divider Y = %v, want 34", navDiv.Bounds.Y)
 			}
@@ -691,8 +691,8 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
-		navDiv, okNav := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
-		toolDiv, okTool := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		navDiv, okNav := tt.AccessByRole(ui.RoleSplitter, "导航分隔条")
+		toolDiv, okTool := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 		if !okNav || !okTool || navDiv.Bounds.Y != 0 || navDiv.Bounds.H != 900 || toolDiv.Bounds.Y != 0 || toolDiv.Bounds.H != 900 {
 			t.Fatalf("ChromeWeb dividers must start at Y=0 full height: nav=%+v tool=%+v", navDiv, toolDiv)
 		}
@@ -815,7 +815,7 @@ func TestWorkbenchC1FixedButtonsAndUnlockedWideDrag(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTree, "文件目录树"); ok {
 		t.Fatal("narrow FilesPanel should keep overlay directory tree closed by default")
 	}
-	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 	if !ok {
 		t.Fatal("missing Tool divider")
 	}
@@ -928,7 +928,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		}
 
 		// Drag C1 wide to verify Git stage progression + OnOpenCommitDiff side-by-side.
-		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 		if !ok {
 			t.Fatal("missing Tool divider")
 		}
@@ -1074,7 +1074,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 
 		// Drag C1 wide, switch to Git, commit the initially staged internal/review/view.go
 		// whose distinctive body uses store.SetRevision(path, rev).
-		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 		if !ok {
 			t.Fatal("missing Tool divider")
 		}
@@ -1158,7 +1158,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		tt.Frame()
 
 		// Drag Tool divider far right to clamp C1 to its 280 DIP minimum width.
-		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 		if !ok {
 			t.Fatal("missing Tool divider")
 		}
@@ -1168,7 +1168,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		tt.Release(rx+400, ry)
 		tt.Frame()
 
-		toolDivAfter, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		toolDivAfter, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 		if !ok {
 			t.Fatal("missing Tool divider after shrink")
 		}
@@ -1607,7 +1607,7 @@ func TestWorkbenchB1DiffTabScopeAndCommitIsolation(t *testing.T) {
 	tt.Frame()
 
 	// Widen C1 so GitPanel shows the commit box and commit detail side-by-side.
-	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 	if !ok {
 		t.Fatal("missing Tool divider")
 	}
@@ -2076,7 +2076,7 @@ func TestWorkbenchHierarchicalTabsUnionSearchRestoreAndRouting(t *testing.T) {
 		t.Fatalf("click 文件: %v", err)
 	}
 	tt.Frame()
-	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 	if !ok {
 		t.Fatal("missing Tool divider")
 	}
@@ -2097,7 +2097,7 @@ func TestWorkbenchHierarchicalTabsUnionSearchRestoreAndRouting(t *testing.T) {
 	}
 	tt.Frame()
 	b1Tabs := func() []string {
-		div, hasDiv := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		div, hasDiv := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 		var out []string
 		for _, n := range tt.AccessAll() {
 			if n.Role != ui.RoleTab {
@@ -2111,7 +2111,7 @@ func TestWorkbenchHierarchicalTabsUnionSearchRestoreAndRouting(t *testing.T) {
 		return out
 	}
 	findB1Tab := func(name string) (ui.AccessInfo, bool) {
-		div, hasDiv := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		div, hasDiv := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 		for _, n := range tt.AccessAll() {
 			if n.Role == ui.RoleTab && n.Name == name && (!hasDiv || n.Bounds.X < div.Bounds.X) {
 				return n, true
@@ -2340,7 +2340,7 @@ func TestWorkbenchCrossPaneFileRevealAndHighlightToggle(t *testing.T) {
 		t.Fatalf("click 文件: %v", err)
 	}
 	tt.Frame()
-	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 	if !ok {
 		t.Fatal("missing Tool divider")
 	}
