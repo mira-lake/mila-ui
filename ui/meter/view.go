@@ -151,7 +151,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 					c.Key("unclaimed-budget")
 					ui.Box(c).WidthPercent(float32((denominator - end) / denominator * 100)).Shrink(0).AccessHidden(true)
 				}
-				c.Key(item.key)
+				c.Key(item.key.String())
 				chosen := s.hasPinned && s.pinned == item.key
 				amountLabel := item.amountLabel
 				if amountLabel == "" {
@@ -258,7 +258,7 @@ func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterO
 	var elements, backgrounds []ui.Element
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro).FocusGroup(ui.Horizontal | ui.Vertical).Children(func() {
 		for i, item := range items {
-			c.Key(item.key)
+			c.Key(item.key.String())
 			chosen := s.hasPinned && s.pinned == item.key
 			quantity := usageQuantity(item.value, o.Unit)
 			b := ui.ToggleBase(c, &chosen).Column().AlignItems(ui.Stretch).Justify(ui.Start).MinWidth(0).Basis(100).Grow(1).Shrink(1).Padding(0).Radius(tok.Radius.Control).

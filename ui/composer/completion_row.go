@@ -1,7 +1,7 @@
 package composer
 
 import (
-	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -135,7 +135,7 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 	hasVariants := !folder && len(item.Variants) > 0
 	stackVariants := hasVariants && shouldStackVariants(c, rows.measure, tok, rows.width, item)
 
-	c.Key(m.rowKey)
+	c.Key(itemKey("item", m.rowKey))
 	var row ui.Element
 	if stackVariants {
 		row = ui.Column(c).FillWidth().MinWidth(0).MinHeight(34).
@@ -264,7 +264,7 @@ func (rows *completionRows) variantCapsules(c *ui.Context, m *completionMatch, s
 		for vi, v := range m.item.Variants {
 			variant := v
 			selected := strings.EqualFold(variant, selectedVariant)
-			c.Key(fmt.Sprintf("var-%d-%s", vi, variant))
+			c.Key("var-" + strconv.Itoa(vi) + "-" + keyPart(variant))
 			capBtn := button.Button(c, variant, button.Options{
 				Style: button.Style{
 					Size:         button.Mini,

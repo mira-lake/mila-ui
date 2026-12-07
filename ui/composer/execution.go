@@ -176,6 +176,7 @@ type ExecutionState struct {
 	trigger              ui.Handle
 	panelRoot            ui.Handle
 	searchInput          ui.Handle
+	keyGen               uint64
 }
 
 // Close resets transient popover open state, search query, and highlight.

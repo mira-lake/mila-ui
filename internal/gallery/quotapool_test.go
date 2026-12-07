@@ -267,7 +267,7 @@ func TestQuotaPoolWorkbenchDefaultExpandToTwelveYieldsTwelvePools(t *testing.T) 
 	tt.Frame()
 
 	// From default settings (ShowQwen=false), toggling "Expand to 12 pools" must yield exactly 12 pools.
-	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 260
+	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 340
 	tt.Frame()
 	clickSwitchByLabel(t, tt, "Expand to 12 pools")
 	for range 4 {
@@ -308,7 +308,7 @@ func TestQuotaPoolWorkbenchSettingsAndOriginalSize(t *testing.T) {
 	}
 
 	// Scroll the settings pane to reach bucket-splitting and density controls.
-	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 260
+	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 340
 	tt.Frame()
 
 	clickSwitchByLabel(t, tt, "Split Antigravity Opus bucket")

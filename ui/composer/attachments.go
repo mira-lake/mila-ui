@@ -260,7 +260,7 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 	if errMsg == "" {
 		return
 	}
-	c.Key(composerControlKey{state, "attachment-error"})
+	c.Key(state.key("attachment-error"))
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
 		Padding(2, 4, 2, 4).Role(ui.RoleAlert).Children(func() {
 		ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)
@@ -397,7 +397,7 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 			files.Remove(item.ID)
 		}
 	}
-	return renderDockChip(c, state, "file-"+item.ID, tok, palette, spec, o.ReduceMotion)
+	return renderDockChip(c, state, "file-"+keyPart(item.ID), tok, palette, spec, o.ReduceMotion)
 }
 
 func attachmentFileIcon(it dropzone.ItemSummary) *ui.SVG {

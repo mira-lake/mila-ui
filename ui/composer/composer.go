@@ -23,12 +23,6 @@ import (
 // more of the transition visible.
 var composerExpansionEase = ui.CubicBezier(1.0/3, 0, 2.0/3, 1)
 
-// A private control can share a parent with host-provided slots.
-type composerControlKey struct {
-	owner *State
-	name  string
-}
-
 type composerLayoutState struct {
 	owner        *State
 	narrow       bool
@@ -92,6 +86,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		state = &local.state
 	}
 
+	state.keyGen = ownerGeneration(root, state)
 	mount.Bind(c, root, "composer-mount", state, (*State).retireMount)
 	// InView follows committed layout and requests a rebuild on visibility
 	// changes, including routes whose Hidden children still build.
@@ -156,10 +151,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 	focused := state.editorHandle.Focused(c)
 	tok := theme.TokensOf(c)
-	planTintAmount := float32(0)
-	if state.PlanMode {
-		planTintAmount = o.PlanTint.Amount(1)
-	}
+	planTintAmount := resolvePlanTintAmount(state.PlanMode, o.PlanTint)
 	palette := resolveComposerPalette(tok, state.PlanMode, o.PlanTint, o.TagTint)
 
 	expandedHeight := o.ExpandedHeight
@@ -221,7 +213,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 				renderAttachmentErrorRow(c, state, files, o, tok)
 
-				c.Key(&state.editorHandle)
+				c.Key(state.key("editor-region"))
 				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start)
 				regionHovered := region.Hovered()
 				target := float32(0)

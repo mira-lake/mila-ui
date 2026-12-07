@@ -51,7 +51,7 @@ func renderExecutionProviderRail(
 	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
 		active := scope.providerID == id
 		effDisabled := o.Disabled || disabled
-		c.Key("provider-" + id)
+		c.Key("provider-" + keyPart(id))
 
 		// The rail card groups the provider glyph and its badge.
 		btn := ui.ButtonBase(c).
@@ -171,7 +171,7 @@ func renderExecutionProviderRail(
 				divider.Divider(c, divider.Options{Orientation: ui.Vertical, Decorative: true, Length: 20})
 			}
 			sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Scrollbars(false)
-			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced)
+			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced, false)
 			hasPrev := state.providerScroll.X > 2
 			hasNext := state.providerScroll.MaxX > 2 && state.providerScroll.X < state.providerScroll.MaxX-2
 			if hasPrev || hasNext {
@@ -203,10 +203,36 @@ func renderExecutionProviderRail(
 			divider.Divider(c, divider.Options{Decorative: true})
 		}
 
+		// An overflowing rail reserves a lane at each end for its scroll nudges,
+		// so a hover chevron never lands on a provider icon. Measure overflow
+		// against the wrapper's outer height so reserving the lane cannot
+		// oscillate, and wait one layout pass after any lane change before
+		// scrolling the active provider into view.
+		contentH := execProviderTopPadding + 8
+		if n := len(o.Providers); n > 0 {
+			contentH += float32(n)*execProviderButtonSize + float32(n-1)*execProviderGap
+		}
 		c.Key("exec-provider-scroll-wrap")
-		ui.Box(c).FillWidth().Basis(0).Grow(1).MinHeight(184).Children(func() {
+		wrap := ui.Box(c).FillWidth().Basis(0).Grow(1).MinHeight(184)
+		wrapH := wrap.LayoutBounds().H
+		overflow := state.providerScroll.MaxY > 2
+		if wrapH > 0 {
+			overflow = contentH > wrapH+2
+		}
+		lane := float32(0)
+		if overflow {
+			lane = execProviderNudgeLane
+		}
+		prevLane := ui.Local(wrap, "nudge-lane", func() float32 { return 0 })
+		laneChanged := lane != *prevLane
+		if laneChanged {
+			*prevLane = lane
+			state.lastScrolledProvider = ""
+			c.Invalidate()
+		}
+		wrap.Padding(lane, 0, lane, 0).Children(func() {
 			sc := ui.Scroll(c).Fill().Scrollbars(false)
-			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced)
+			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced, laneChanged)
 			hasAbove := state.providerScroll.Y > 2
 			hasBelow := state.providerScroll.MaxY > 2 && state.providerScroll.Y < state.providerScroll.MaxY-2
 			if hasAbove || hasBelow {
@@ -238,6 +264,8 @@ func renderExecutionProviderRail(
 		})
 	})
 }
+
+const execProviderNudgeLane float32 = 18
 
 func executionProviderNudgeButton(c *ui.Context, tok theme.Tokens, label string, icon *ui.SVG) ui.Element {
 	// The scroll nudge floats over the rail without moving keyboard focus.
@@ -277,14 +305,16 @@ func (s *ExecutionState) resetProviderScroll() {
 	s.providerScrollTarget = ui.Point{}
 }
 
-func (s *ExecutionState) trackProviderScroll(c *ui.Context, sc ui.Element, providers []ExecutionProvider, id string, narrow, reduced bool) {
+func (s *ExecutionState) trackProviderScroll(c *ui.Context, sc ui.Element, providers []ExecutionProvider, id string, narrow, reduced, deferReveal bool) {
 	if sc.ID() != s.providerRailID {
 		// A new scroll container needs a layout before it can reveal its selection.
 		s.resetProviderScroll()
 		s.providerRailID = sc.ID()
 		c.Invalidate()
 	}
-	s.revealProvider(providers, id, sc.LayoutBounds(), narrow, reduced)
+	if !deferReveal {
+		s.revealProvider(providers, id, sc.LayoutBounds(), narrow, reduced)
+	}
 	sc.TrackScroll(&s.providerScroll)
 }
 

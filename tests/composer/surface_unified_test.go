@@ -57,8 +57,12 @@ func TestComposerUnifiedSurfaceAcrossModesAndPlanMode(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+					var planTint theme.Tint
+					if tc.planMode {
+						planTint = theme.TintPercent(100)
+					}
 					composer.Composer(c, state, composer.Options{
-
+						PlanTint:     planTint,
 						ReduceMotion: true,
 						OnEditor:     func(ed ui.Element) { editorBounds = ed.Bounds() },
 						OnSubmit:     func(composer.SubmitEvent) {},

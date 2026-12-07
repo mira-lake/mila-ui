@@ -6,8 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
-type disabledObserverKey struct{}
-
 func motionPaused(c *ui.Context, e ui.Element) bool {
 	return c.WindowHidden() || !c.WindowActive() || e.IsDisabled() || !e.InView()
 }
@@ -34,7 +32,7 @@ func watchDisabled(c *ui.Context, owner ui.Element) (disabled bool, attach func(
 	watch := paintutil.BindDisabledWatch(c, owner)
 	return *committed, func() {
 		owner.Children(func() {
-			probe := ui.Box(c.Key(disabledObserverKey{})).Absolute().Left(0).Right(0).Top(0).Bottom(0).
+			probe := ui.Box(c.Key("meter-disabled-observer")).Absolute().Left(0).Right(0).Top(0).Bottom(0).
 				AccessHidden(true).IgnoreInput(true)
 			probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
 				watch.Sample(c, committed)

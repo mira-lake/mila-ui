@@ -39,14 +39,18 @@ type composerPalette struct {
 	dropPillBg       ui.Color
 }
 
+func resolvePlanTintAmount(planMode bool, planTint theme.Tint) float32 {
+	if !planMode {
+		return 0
+	}
+	return planTint.Amount(0)
+}
+
 func resolveComposerPalette(tok theme.Tokens, planMode bool, planTint, tagTint theme.Tint) composerPalette {
 	plan := tok.Accent.Green
 	border := tok.Border.Control
 	face := tok.Surface.Raised
-	planAmount := float32(0)
-	if planMode {
-		planAmount = planTint.Amount(1)
-	}
+	planAmount := resolvePlanTintAmount(planMode, planTint)
 	if planAmount > 0 {
 		planBorder := plan.Border
 		if planAmount < 1 {

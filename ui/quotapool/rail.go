@@ -24,7 +24,6 @@ const (
 
 var nextRailToken atomic.Uint64
 
-type railOverlayKey uint64
 type railMountKey struct{}
 type railAnchorLayoutKey struct{}
 
@@ -163,7 +162,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	}
 	local.lastHovered = railSource{}
 
-	commitOpen := func(entry *resolvedRailPool, pinned bool) bool {
+	commitOpen := func(entry *resolvedRailPool, pinned, browsing bool) bool {
 		prevKey, prevID, prevPinned := state.openKey, state.OpenID, state.Pinned
 		if entry == nil {
 			state.Dismiss()
@@ -171,7 +170,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			state.Close()
 			state.bindOpen(entry)
 			state.Pinned = pinned
-			state.browsing = pinned
+			state.browsing = browsing
 		}
 		if o.OnOpenChange != nil && (state.OpenID != prevID || state.Pinned != prevPinned) {
 			o.OnOpenChange(state.OpenID, state.Pinned)
@@ -198,7 +197,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		if !still {
 			local.exitUntil = c.Now().Add(popoverExitDuration)
 		}
-		commitOpen(nil, false)
+		commitOpen(nil, false, false)
 		c.Invalidate()
 	}
 	viewportH := root.Bounds().H
@@ -225,7 +224,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	nudgeStep := poolSize + gap
 
 	root.Children(func() {
-		c.Key(railMountKey{})
+		c.Key("quotapool-rail-scroll")
 		sc := ui.Scroll(c).Fill().Scrollbars(false)
 		if !live && state.Scroll.Scrolling() {
 			// TrackScroll advances a glide and requests frames. Keep its destination
@@ -253,7 +252,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 					if railDisabled {
 						pool.Disabled = true
 					}
-					c.Key(entry.key.native)
+					c.Key(entry.key.native.String())
 					isOpen := state.owns(entry.key)
 					btn := Indicator(c, pool, IndicatorOptions{
 						Variant:      o.Variant,
@@ -305,7 +304,9 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 							} else {
 								focusCard = btnFocusVis
 								refreshPending := state.pendingRefresh.key == entry.key
-								if commitOpen(entry, true) || refreshPending {
+								// Only pointer clicks enter hover-browsing auto-close;
+								// semantic press and keyboard activation stay open cleanly.
+								if commitOpen(entry, true, btnHovered) || refreshPending {
 									requestRefresh(entry)
 								}
 								c.Invalidate()
@@ -349,7 +350,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		openRow = nil
 	}
 	if openRow != nil && railAnchorUnavailable(c, root, openAnchor) {
-		commitOpen(nil, false)
+		commitOpen(nil, false, false)
 		local.exitUntil = time.Time{}
 		openRow = nil
 		dismissedThisFrame = true
@@ -388,7 +389,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		state.hoverCandidate = railSource{}
 		state.hoverDwell.Reset()
 	case state.OpenID != "":
-		if commitOpen(hoveredRow, state.Pinned) && o.OnRefresh != nil {
+		if commitOpen(hoveredRow, state.Pinned, true) && o.OnRefresh != nil {
 			state.pendingRefresh = railRefresh{key: hoveredRow.key, at: now.Add(hoverRefreshDelay)}
 		}
 		c.Invalidate()
@@ -398,7 +399,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 			state.hoverDwell.Reset()
 		}
 		if state.hoverDwell.ReadyOn(c, hoveredAnchor, overlay.HoverDelay(c, hoverOpenDelay, overlay.HoverOpenFloor)) {
-			if commitOpen(hoveredRow, false) {
+			if commitOpen(hoveredRow, false, false) {
 				requestRefresh(hoveredRow)
 			}
 			c.Invalidate()

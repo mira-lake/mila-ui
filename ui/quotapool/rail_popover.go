@@ -1,6 +1,7 @@
 package quotapool
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -19,7 +20,7 @@ func renderRailPopover(c *ui.Context, root, anchor ui.Element, state *RailState,
 	// so native exit copies cleanly finish and never leak or lock pointer input.
 	if in.row != nil {
 		local.exitUntil = time.Time{}
-		layer := overlay.Owner(c, railOverlayKey(local.token))
+		layer := overlay.Owner(c, "quotapool-overlay-"+strconv.FormatUint(local.token, 10))
 		layer.Children(func() {
 			w, h := c.Size()
 			const edgeMargin float32 = 12
@@ -131,7 +132,7 @@ func renderRailPopover(c *ui.Context, root, anchor ui.Element, state *RailState,
 			}
 
 			panel.Children(func() {
-				c.Key(in.row.key.native)
+				c.Key(in.row.key.native.String())
 				DetailCard(c, in.row.pool, DetailCardOptions{
 					Width:               effWidth,
 					MaxHeight:           effMaxH,
@@ -173,7 +174,7 @@ func renderRailPopover(c *ui.Context, root, anchor ui.Element, state *RailState,
 		})
 	} else if !in.still && in.now.Before(local.exitUntil) {
 		// Keep the owner layer mounted briefly while the outgoing exit ghost finishes.
-		overlay.Owner(c, railOverlayKey(local.token))
+		overlay.Owner(c, "quotapool-overlay-"+strconv.FormatUint(local.token, 10))
 		c.After(local.exitUntil.Sub(in.now))
 	}
 

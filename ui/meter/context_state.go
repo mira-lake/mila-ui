@@ -71,6 +71,7 @@ type ContextCapacityState struct {
 	open, expanded bool
 	anchor         ui.Handle
 	focusedRead    ui.Handle
+	refGen         uint64 // Advances whenever the displayed reference changes.
 }
 
 // NewContextCapacityState initializes once outside rendering.
@@ -94,6 +95,9 @@ func (s *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot)
 	old := s.snapshot.Ref
 	if expected != old || next.Ref.Program != old.Program || next.Ref.Session != old.Session || next.Ref.Window != old.Window {
 		return false
+	}
+	if next.Ref != old {
+		s.refGen++
 	}
 	next.Categories = slices.Clone(next.Categories)
 	s.snapshot = next

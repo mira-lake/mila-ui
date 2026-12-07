@@ -37,6 +37,7 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 	// Keep the caller's key on the card. When its host limits the height,
 	// the card scrolls to controls below the model viewport.
 	card := ui.Scroll(c).Width(panelW).MaxWidthPercent(100).Clip().Disabled(o.Disabled)
+	state.keyGen = ownerGeneration(card, state)
 	o.Disabled = card.IsDisabled()
 	tok.ApplyPanel(card)
 	effectiveW := card.LayoutBounds().W
@@ -64,7 +65,7 @@ func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, wi
 func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o ExecutionOptions, narrow, inPopover bool) ui.Element {
 	tok := theme.TokensOf(c)
 	scope := state.executionScope(o)
-	c.Key(&state.panelRoot)
+	c.Key(state.key("panel"))
 	var container ui.Element
 	if narrow || len(o.Models) == 0 {
 		container = ui.Column(c).FillWidth().MinWidth(0)

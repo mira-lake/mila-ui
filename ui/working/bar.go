@@ -92,7 +92,8 @@ func workingFacePaletteFor(tok theme.Tokens, kind workingFaceKind) workingFacePa
 // WorkingBarOptions reserves 28 DIPs when Minimal, otherwise 32 when Docked
 // or 36 by default. Visible=false keeps this space empty. Host actions belong outside
 // this slot and remain usable after stopping. Status must describe real facts;
-// disconnected/inactive consumers supply truthful stale wording and values.
+// disconnected/inactive consumers supply truthful stale wording and values;
+// hold readings unchanged while Disconnected, which renders them muted.
 // Activity selects decoration only. All motion uses a shared paint clock;
 // values remain caller facts. A snapshot with no metrics renders status only.
 type WorkingBarOptions struct {
@@ -148,7 +149,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 	}
 	return slot.Children(func() {
 		// Retain the caller's slot key and scope the mounted content to its round.
-		c.Key(o.Snapshot.Ref)
+		c.Key("ref-" + o.Snapshot.Ref.key())
 		renderWorkingBar(c, o)
 	})
 }
@@ -179,6 +180,11 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		}
 		tok := theme.TokensOf(c)
 		secondary := tok.Text.Secondary
+		if o.Disconnected {
+			// Readings held over a lost connection are stale: mute them so they
+			// never read as live progress.
+			secondary = tok.Text.Muted
+		}
 		kind := workingFaceQuiet
 		switch {
 		case o.Disconnected:
@@ -281,7 +287,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		if ids == nil {
 			ids = []string{MetricIDElapsed, MetricIDTotal, MetricIDSpeed}
 		}
-		c.Key(o.Snapshot.Ref)
+		c.Key("ref-" + o.Snapshot.Ref.key())
 		metricsRow := ui.Row(c).Basis(detailW).Grow(1).MinWidth(detailW).Shrink(0).Gap(0).Justify(ui.End).AlignItems(ui.Center)
 		metricsRow.Children(func() {
 			if renderWorkingReadings(c, metricsRow, o.Snapshot.Metrics, ids, secondary, compactDetail, fit) {

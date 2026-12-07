@@ -86,7 +86,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		display = p.ShortLabel
 	}
 
-	c.Key(p.ID)
+	c.Key("perm-" + keyPart(p.ID))
 	tile := ui.RadioBase(c, selected, p.ID).
 		Row().
 		Grow(1).MinWidth(0).

@@ -204,8 +204,8 @@ func renderComposerInputSettingsSection(c *ui.Context, d *composerInputPreferenc
 			Title:       composerSettingsCopy(locale, "PlanTintTitle"),
 			Description: composerSettingsCopy(locale, "PlanTintDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Compass()),
-			Modified:    !d.PlanCardTint,
-			OnReset:     func() { d.PlanCardTint = true },
+			Modified:    d.PlanCardTint,
+			OnReset:     func() { d.PlanCardTint = false },
 		}, func() {
 			c.Key("plan-card-tint-switch")
 			toggle.Switch(c, &d.PlanCardTint, toggle.SwitchOptions{
@@ -996,7 +996,7 @@ composer.Composer(c, &m.Composer, composer.Options{
     },
     TagTint:         m.prefs.TagTint, // zero value follows appearance DefaultTint (40%)
     UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: m.remainingQuota},
-    PlanTint:    m.prefs.PlanTint, // pass theme.TintPercent(0) to keep only the Plan pill
+    PlanTint:    m.prefs.PlanTint, // zero value keeps the card neutral; theme.TintPercent(100) tints Plan mode
     Completion:      m.prefs.CompletionOptions(m.Candidates),
     OnSubmit:   m.sendMessage,
     OnStop:     m.stopTurn,

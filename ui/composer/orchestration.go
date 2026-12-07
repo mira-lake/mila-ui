@@ -169,7 +169,7 @@ func renderOrchestrationRail(
 	}
 
 	buildRail := func() {
-		c.Key(composerControlKey{state, "orchestration-rail"})
+		c.Key(state.key("orchestration-rail"))
 		rail = ui.Row(c).FillWidth().MinWidth(0).Height(railH).AlignItems(ui.Center).Gap(6)
 		if inCard {
 			// Edge-to-edge integrated top header shelf with a single full-width
@@ -324,7 +324,7 @@ func renderOrchestrationRail(
 							turnIdx++
 						}
 
-						c.Key("orch-blk-" + blk.ID)
+						c.Key("orch-blk-" + keyPart(blk.ID))
 						var settle float32
 						if i >= firstMoving {
 							settle = moving

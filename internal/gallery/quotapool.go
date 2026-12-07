@@ -290,10 +290,10 @@ func (s *State) quotaPoolWorkbenchSections() documentDetail {
 					stageW -= 2*documentExampleInset + 2
 				}
 				stageW = max(float32(340), stageW)
-				ui.Box(c).Width(stageW).Height(560).MinWidth(0).Clip().Radius(10).
+				ui.Box(c).Width(stageW).Height(500).MinWidth(0).Clip().Radius(10).
 					Border(1, c.Theme().Border.Alpha(0.65)).
 					Children(func() {
-						renderQuotaPoolWorkbench(c, d, stageW-2, 558, false)
+						renderQuotaPoolWorkbench(c, d, stageW-2, 498, false)
 					})
 			},
 		}},

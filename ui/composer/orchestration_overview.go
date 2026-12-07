@@ -110,7 +110,7 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 		isCheckedOut := state.orchestration.IsCheckedOut(blkID)
 		checked := state.orchSelectedIDs[blkID]
 
-		c.Key("orch-pop-row-" + blkID)
+		c.Key("orch-pop-row-" + keyPart(blkID))
 		if isBarrier {
 			barrierLabel := blk.Label + " · " + i18n.Text(c, "composerOrchBarrierBadge", nil)
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(4).Children(func() {

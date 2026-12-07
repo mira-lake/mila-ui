@@ -212,7 +212,7 @@ func renderDraftSlotPreview(
 		panelW = 220
 	}
 
-	overlay.Owner(c, &state.draftBox).Children(func() {
+	overlay.Owner(c, state.key("draft-preview")).Children(func() {
 		c.Key("draft-slot-preview")
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleStatus).
 			Width(panelW).Padding(8, 10).Gap(6).Clip()

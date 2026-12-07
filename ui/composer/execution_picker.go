@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -18,8 +19,6 @@ const (
 	execPopoverProviderBreak float32 = 600
 	execTriggerHeight        float32 = 28
 )
-
-type execPopoverKey uint64
 
 // ExecutionPicker renders a calm 28-DIP session execution trigger capsule
 // paired with an upward unified control panel combining provider filtering,
@@ -69,6 +68,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 		Disabled(o.Disabled || c.WindowHidden()).
 		Label(accLabel).
 		HasPopup(ui.PopupDialog)
+	state.keyGen = ownerGeneration(trigger, state)
 	mount.Bind(c, trigger, "execution-picker-mount", state, (*ExecutionState).Close)
 	o.Disabled = trigger.IsDisabled()
 	if o.Disabled {
@@ -253,7 +253,7 @@ func renderExecutionPopover(c *ui.Context, trigger ui.Element, state *ExecutionS
 		popW = min(360, max(288, winW-24))
 	}
 
-	c.Key(execPopoverKey(trigger.ID()))
+	c.Key(state.key("popover-" + strconv.FormatUint(trigger.ID(), 10)))
 	surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
 		Placement: placement,
 		Width:     popW,

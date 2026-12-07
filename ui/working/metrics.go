@@ -256,7 +256,7 @@ func metricValueMinWidth(id string) float32 {
 
 func renderMetricGroup(c *ui.Context, m Metric, width float32, valueColor ui.Color) {
 	tok := theme.TokensOf(c)
-	c.Key(m.ID)
+	c.Key("metric-" + keyPart(m.ID))
 	// Reserve digit growth after the whole reading. The label and first
 	// digit stay anchored, and the unit sits beside the actual value.
 	ui.Row(c).MinWidth(width).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {

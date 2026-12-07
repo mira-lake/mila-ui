@@ -2,6 +2,7 @@ package working
 
 import (
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -78,15 +79,8 @@ func measureRoundMetricWidth(c *ui.Context, m Metric) float32 {
 	return total + 1
 }
 
-type roundOutcomeKey struct{}
-type roundMetricKey struct {
-	id         string
-	occurrence int
-}
-type roundSepKey struct{ index int }
-
 func renderRoundMetricItem(c *ui.Context, m Metric, occurrence int, tok theme.Tokens) {
-	c.Key(roundMetricKey{id: m.ID, occurrence: occurrence})
+	c.Key("metric-" + strconv.Itoa(occurrence) + "-" + keyPart(m.ID))
 	tone := m.effectiveTone()
 	palette, hasTone := metricTonePalette(tok, tone)
 	if hasTone {
@@ -236,7 +230,7 @@ func renderRoundReadings(c *ui.Context, root ui.Element, s MetricsSnapshot, ids 
 			prevNormal := false
 			hasAny := false
 			if keepOutcome {
-				c.Key(roundOutcomeKey{})
+				c.Key("outcome")
 				metricText(c, s.Outcome).FontWeight(500).TextColor(tok.Text.Secondary)
 				prevNormal = true
 				hasAny = true
@@ -247,7 +241,7 @@ func renderRoundReadings(c *ui.Context, root ui.Element, s MetricsSnapshot, ids 
 				}
 				isPill := m.effectiveTone() != MetricToneDefault
 				if hasAny && prevNormal && !isPill {
-					c.Key(roundSepKey{index: i})
+					c.Key("sep-" + strconv.Itoa(i))
 					metricText(c, "·").TextColor(tok.Text.Muted).AccessHidden(true)
 				}
 				renderRoundMetricItem(c, m, i, tok)
@@ -308,11 +302,7 @@ func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
 		return ui.Element{}
 	}
 	tok := theme.TokensOf(c)
-	key := struct {
-		Kind string
-		Ref  MetricsRef
-	}{"round", o.Snapshot.Ref}
-	root := ui.Box(c.Key(key)).Height(36).FillWidth().MinWidth(0).
+	root := ui.Box(c.Key("round-"+o.Snapshot.Ref.key())).Height(36).FillWidth().MinWidth(0).
 		BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
 	open := ui.Local(root, "metrics-open", func() bool { return false })
 	actions := ui.Local(root, "round-action-width", func() roundActionWidth { return roundActionWidth{} })

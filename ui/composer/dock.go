@@ -3,6 +3,7 @@ package composer
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -65,7 +66,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	if collapsed {
 		state.dockScopeOpen = false
 		state.expandedSnippetID = ""
-		c.Key(&state.DockCollapsed)
+		c.Key(state.key("dock"))
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
 			renderDockCollapseToggle(c, state, o, tok, palette, visibleCount, true)
 		})
@@ -99,7 +100,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 		chipOrder = append(chipOrder, "paste-"+sn.ID)
 	}
 
-	c.Key(&state.DockCollapsed)
+	c.Key(state.key("dock"))
 	dock := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5)
 	ov := ui.Local(dock, "dock-overflow", func() dockOverflowState { return dockOverflowState{} })
 	svc := c.Services()
@@ -355,7 +356,9 @@ func maskDockEdges(c *ui.Context, scroll ui.Element, pos ui.ScrollState, tok the
 	if width < 36 || pos.MaxX <= 2 {
 		return
 	}
-	fade := 12 / width
+	// A chip cut by the viewport fades out over most of a glyph run rather
+	// than ending on a hard sliver of clipped text.
+	fade := min(float32(0.3), 26/width)
 	angle := float32(90)
 	if c.Direction() == ui.RightToLeft {
 		angle = 270
@@ -561,7 +564,7 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 		spec.cursor = ui.CursorZoomIn
 		spec.bodyAction = func(handle *ui.Handle) { openAttachmentImage(state, files, viewer, preview, handle, att.ID) }
 	}
-	return renderDockChip(c, state, "draft-"+att.ID, tok, palette, spec, o.ReduceMotion)
+	return renderDockChip(c, state, "draft-"+keyPart(att.ID), tok, palette, spec, o.ReduceMotion)
 }
 
 // A lightweight attachment has no text range. Only an unambiguous
@@ -616,7 +619,7 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 		}
 	}
 	// Multiple occurrences of the same token need distinct element identities.
-	return renderDockChip(c, state, fmt.Sprintf("ref-%d-%s", idx, ref.ID), tok, palette, spec, o.ReduceMotion)
+	return renderDockChip(c, state, "ref-"+strconv.Itoa(idx)+"-"+keyPart(ref.ID), tok, palette, spec, o.ReduceMotion)
 }
 
 // Prefer opening above the dock when there is room for the panel, as there is
@@ -672,7 +675,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 	})
 
 	if available := overlay.WatchAnchor(c, btn, &state.dockScopeOpen, nil); available != nil {
-		c.Key(&state.dockScopeOpen)
+		c.Key(state.key("dock-scope"))
 		surface.PopoverWith(c, btn, &state.dockScopeOpen, surface.PopoverOptions{
 			Placement: dockPopoverPlacement(c, btn, 240),
 			Width:     286,
@@ -690,7 +693,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 			for _, att := range draftAtts {
 				attID := att.ID
 				inc := state.IsDraftAttachmentIncluded(attID)
-				c.Key("dock-scope-row-" + attID)
+				c.Key("dock-scope-row-" + keyPart(attID))
 				row := ui.CheckboxBase(c, &inc).FillWidth().MinWidth(0).Padding(5, 7).Radius(tok.Radius.Control).Gap(7).
 					AlignItems(ui.Center).Border(1, ui.Transparent).Label(att.Name)
 				if inc {

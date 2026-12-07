@@ -240,7 +240,7 @@ func renderExecutionModelList(
 			highlighted := id == state.highlightID && !selected
 			disabled := o.Disabled || model.Disabled
 
-			c.Key(id)
+			c.Key("model-" + keyPart(id))
 			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(execModelRowHeight).Radius(tok.Radius.Control).AlignItems(ui.Center)
 			if state.revealHighlight && id == state.highlightID {
 				rowWrap.ScrollIntoView()
@@ -344,14 +344,25 @@ func renderExecutionModelList(
 					if disabled {
 						txtColor = tok.Text.Muted
 					}
-					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
+					// The name keeps its natural width up to a floor before the
+					// trailing meta gives way, so filtering never squeezes names.
+					nameW, _ := c.MeasureText(0, ui.Span{Text: model.Label, Size: tok.Typography.Label, Weight: weight})
+					if showFavDot {
+						nameW += 9.5
+					}
+					ui.Row(c).Grow(1).MinWidth(min(nameW, execModelNameFloor)).AlignItems(ui.Center).Gap(5).Children(func() {
 						ui.Text(c, model.Label).MinWidth(0).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
 						if showFavDot {
 							ui.Box(c).Size(4.5, 4.5).Radius(theme.RadiusPill).Background(tok.Accent.Amber.Mark).Shrink(0).AccessHidden(true)
 						}
 					})
 					if displayMeta != "" {
-						ui.Text(c, displayMeta).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(metaInk).SingleLine().Shrink(0).AccessHidden(true)
+						ui.Text(c, displayMeta).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(metaInk).SingleLine().
+							MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
+					}
+					if selected && !showStar {
+						c.Key("current")
+						ui.Icon(c, icons.Check()).Size(12, 12).TextColor(tok.Selection.Mark).Shrink(0).AccessHidden(true)
 					}
 				})
 
@@ -385,6 +396,10 @@ func renderExecutionModelList(
 	})
 	return focusedModel
 }
+
+// execModelNameFloor is the width a model name keeps before trailing meta
+// yields.
+const execModelNameFloor float32 = 112
 
 func formatExecutionCompactMeta(meta string) string {
 	s := strings.TrimSpace(meta)

@@ -14,7 +14,8 @@ type UsageBorderStyle uint8
 
 const (
 	// UsageBorderMonochrome (default) renders a quiet neutral stroke whose arc
-	// length traces remaining quota without chromatic tinting.
+	// length traces remaining quota without chromatic tinting. Its resting
+	// gray stays below the keyboard focus ring.
 	UsageBorderMonochrome UsageBorderStyle = iota
 	// UsageBorderSemantic colors the remaining arc green above WarnAt, amber at
 	// or below WarnAt, and red at or below DangerAt.
@@ -34,8 +35,11 @@ const (
 )
 
 // UsageBorderOptions configures the optional perimeter remaining-usage border
-// drawn along the composer card outline. The border is purely ambient visual
-// feedback and intercepts no pointer input.
+// drawn along the composer card outline. Remaining is the subscription quota
+// left, not context-window occupancy, which the toolbar context ring reports.
+// The border is purely ambient visual feedback and intercepts no pointer input.
+// In Plan mode with an explicit Options.PlanTint, the tint colors the arc in
+// either Style.
 //
 // When Enabled is false (the zero value), the composer card keeps its ordinary
 // border. When Enabled is true and Unknown is false, Remaining (0..100, clamped)
@@ -253,7 +257,7 @@ func resolveUsageBorderSpec(
 			case isHover:
 				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.58)
 			default:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.22)
+				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.12)
 			}
 		case theme.AppearanceDark:
 			switch {
@@ -262,7 +266,7 @@ func resolveUsageBorderSpec(
 			case isHover:
 				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.28)
 			default:
-				activeColor = tok.Border.Strong
+				activeColor = tok.Border.Control.Mix(tok.Border.Strong, 0.72)
 			}
 		default:
 			switch {
@@ -271,22 +275,24 @@ func resolveUsageBorderSpec(
 			case isHover:
 				activeColor = tok.Border.Strong
 			default:
-				activeColor = tok.Border.Control.Mix(tok.Border.Strong, 0.62)
+				activeColor = tok.Border.Control.Mix(tok.Border.Strong, 0.42)
 			}
 		}
-		if planTintAmount > 0 {
-			planArc := palette.plan.Border
-			switch {
-			case isFocus:
-				planArc = palette.plan.Mark
-			case isHover:
-				planArc = palette.plan.Border.Mix(palette.plan.Mark, 0.65)
-			}
-			if planTintAmount < 1 {
-				activeColor = activeColor.MixOklab(planArc, planTintAmount)
-			} else {
-				activeColor = planArc
-			}
+	}
+	// An explicit Plan tint owns the arc color in every style; the arc length
+	// still traces remaining quota.
+	if planTintAmount > 0 {
+		planArc := palette.plan.Border
+		switch {
+		case isFocus:
+			planArc = palette.plan.Mark
+		case isHover:
+			planArc = palette.plan.Border.Mix(palette.plan.Mark, 0.65)
+		}
+		if planTintAmount < 1 {
+			activeColor = activeColor.MixOklab(planArc, planTintAmount)
+		} else {
+			activeColor = planArc
 		}
 	}
 

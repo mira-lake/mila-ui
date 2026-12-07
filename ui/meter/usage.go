@@ -221,7 +221,7 @@ func contextUsageTable(c *ui.Context, rows []contextUsageRow, s *usageInspection
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).FocusGroup(ui.Vertical | ui.Horizontal).Children(func() {
 		for _, row := range rows {
 			index := row.trackIndex
-			c.Key(row.key)
+			c.Key(row.key.String())
 			var root ui.Element
 			if index >= 0 {
 				chosen := s.hasPinned && s.pinned == row.key

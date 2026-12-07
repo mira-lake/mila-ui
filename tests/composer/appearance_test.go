@@ -327,7 +327,7 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-
+						PlanTint:     theme.TintPercent(100),
 						ReduceMotion: true,
 						OnSubmit:     func(composer.SubmitEvent) {},
 						Toolbar: composer.ToolbarOptions{
@@ -459,7 +459,7 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 				theme.Adopt(c, appearance)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
 					composer.Composer(c, state, composer.Options{
-
+						PlanTint:     theme.TintPercent(100),
 						ReduceMotion: true,
 						OnSubmit:     func(composer.SubmitEvent) {},
 						Toolbar: composer.ToolbarOptions{

@@ -1,12 +1,12 @@
 package meter
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -90,10 +90,10 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 		colorT = box.AnimateTo("ring-color", 1, ui.Animation{Duration: 950 * time.Millisecond})
 	}
 	strokeColor := rl.fromColor.Mix(accent, colorT)
-	pulseColor := strokeColor
-	if !known {
-		pulseColor = tok.Accent.Blue.Mark
-	}
+	// The compaction sweep reads as activity, not occupancy: blue text ink
+	// keeps hue and luminance contrast against every occupancy tone in each
+	// appearance, while the ring itself dims underneath.
+	sweepColor := tok.Accent.Blue.Text
 	settleAt, settleColor := rl.settleAt, rl.settleColor
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -121,16 +121,16 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 			// Soft breathing halo around the ring while compaction runs.
 			haloR := rad + 0.4
 			haloRect := ui.Rect{X: x - haloR, Y: y - haloR, W: haloR * 2, H: haloR * 2}
-			p.Stroke(haloRect, pulseColor.Alpha(float32(0.08+0.18*pulse)), haloRect.W/2, 2.2)
+			p.Stroke(haloRect, sweepColor.Alpha(float32(0.05+0.10*pulse)), haloRect.W/2, 2.2)
 
 			if !known {
 				path.Close().Dash(0, 3, 2)
-				p.StrokePath(&path, 1.5, strokeColor.Alpha(float32(0.45+0.4*pulse)))
+				p.StrokePath(&path, 1.5, strokeColor.Alpha(float32(0.35+0.25*pulse)))
 			} else {
 				p.StrokePath(&path, 1.8, base)
 				if displayRatio > 0 {
 					path.Trim(0, min(1, max(0, displayRatio)))
-					p.StrokePath(&path, 2, strokeColor.Alpha(float32(0.30+0.48*pulse)))
+					p.StrokePath(&path, 2, strokeColor.Alpha(float32(0.28+0.22*pulse)))
 				}
 			}
 
@@ -152,7 +152,7 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 			} {
 				for i := range pieces {
 					u := float64(i+1) / pieces
-					p.StrokePolyline(vertices[i:i+2], layer.width, pulseColor.Alpha(layer.alpha*float32(u*u)))
+					p.StrokePolyline(vertices[i:i+2], layer.width, sweepColor.Alpha(layer.alpha*float32(u*u)))
 				}
 			}
 			return

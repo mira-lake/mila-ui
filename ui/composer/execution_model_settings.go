@@ -106,7 +106,7 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 		// Lock header height to 24 DIP so models with and without speed pills
 		// keep the reasoning bar at the exact same vertical position.
 		// A speed switch can finish a press only for the model that received it.
-		c.Key("exec-speed-header:" + activeModel.ID)
+		c.Key("exec-speed-header-" + keyPart(activeModel.ID))
 		ui.Row(c).FillWidth().Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Text(c, levelTitle).
 				FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
@@ -152,7 +152,7 @@ func CodexLevelRenderer(c *ui.Context, ctx ExecutionLevelContext) {
 	slot.Children(func() {
 		selected := ui.Local(slot, "effort", func() string { return "" })
 		*selected = ctx.SelectedID
-		c.Key("exec-codex-reasoning-slider:" + ctx.Model.ID)
+		c.Key("exec-codex-reasoning-slider-" + keyPart(ctx.Model.ID))
 		slider.ReasoningSlider(c, selected, ctx.Levels, slider.ReasoningSliderOptions{
 			Label:        label,
 			Fast:         ctx.Fast,
@@ -171,7 +171,7 @@ func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLe
 		selected := ui.Local(slot, "effort", func() string { return "" })
 		*selected = ctx.SelectedID
 		// A press belongs to the model whose stops the user saw.
-		c.Key("exec-reasoning-slider:" + ctx.Model.ID)
+		c.Key("exec-reasoning-slider-" + keyPart(ctx.Model.ID))
 		slider.BasicReasoningSlider(c, selected, ctx.Levels, slider.BasicReasoningSliderOptions{
 			Label:        label,
 			Disabled:     ctx.Disabled,
@@ -235,7 +235,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 			}
 
 			toggleVal := active
-			c.Key(executionSpeedSwitchKey("speed-"+mode.ID, disabled))
+			c.Key(executionSpeedSwitchKey("speed-"+keyPart(mode.ID), disabled))
 			btn := ui.SwitchBase(c, &toggleVal).
 				Row().
 				Height(24).

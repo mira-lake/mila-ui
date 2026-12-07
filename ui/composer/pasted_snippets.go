@@ -175,7 +175,7 @@ func renderPastedSnippetChip(
 		spec.removeLabel = i18n.Text(c, "composerPastedRemove", map[string]any{"lines": lineStr})
 		spec.remove = remove
 	}
-	chip := renderDockChip(c, state, "paste-"+sn.ID, tok, palette, spec, o.ReduceMotion)
+	chip := renderDockChip(c, state, "paste-"+keyPart(sn.ID), tok, palette, spec, o.ReduceMotion)
 	open := state.expandedSnippetID == sn.ID
 	available := overlay.WatchAnchor(c, chip, &open, func() {
 		if state.expandedSnippetID == sn.ID {
@@ -185,7 +185,7 @@ func renderPastedSnippetChip(
 	if available == nil {
 		return chip
 	}
-	c.Key(&state.expandedSnippetID)
+	c.Key(state.key("snippet-popover"))
 	panel := surface.PopoverWith(c, chip, &open, surface.PopoverOptions{
 		Placement: dockPopoverPlacement(c, chip, 328),
 		Width:     420,

@@ -17,6 +17,7 @@ func renderOrchHoverPreviewOverlay(
 	c *ui.Context,
 	rail ui.Element,
 	pv *orchPreviewState,
+	ownerKey string,
 	panelW float32,
 	frame orchPreviewFrame,
 	previousID string,
@@ -42,7 +43,7 @@ func renderOrchHoverPreviewOverlay(
 		}
 	})
 
-	overlay.Owner(c, pv).Children(func() {
+	overlay.Owner(c, ownerKey).Children(func() {
 		c.Key("orch-preview-panel")
 		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleTooltip).
 			Width(panelW).Padding(10, 12).Gap(6).Clip()

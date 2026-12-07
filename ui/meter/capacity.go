@@ -2,6 +2,7 @@ package meter
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,8 +27,6 @@ type contextCapacityLocal struct {
 	inspection usageInspection
 	compaction contextCompactionStatus
 }
-
-type contextCapacityPopoverKey struct{ state *ContextCapacityState }
 
 // ContextCapacityOptions configures ContextCapacityWith. Compact renders a
 // 28-DIP ring-only icon trigger with an automatic occupancy tooltip.
@@ -312,7 +311,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			contextWindowStatus(c, comp)
 		}
 
-		c.Key(contextCapacityPopoverKey{s})
+		c.Key("capacity-popover-" + strconv.FormatUint(ownerGeneration(root, s), 10))
 		surface.PopoverWith(c, b, &s.open, surface.PopoverOptions{
 			Placement: o.Placement,
 			Width:     contextCapacityPopoverWidth,
@@ -519,7 +518,7 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 					continue
 				}
 				br := brow
-				c.Key(br.key)
+				c.Key(br.key.String())
 				rowEl := ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Radius(tok.Radius.Control)
 				if !br.isReserve {
 					local.compaction.describeLastReceipt(c, rowEl)

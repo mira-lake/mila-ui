@@ -140,7 +140,7 @@ func renderOrchPreview(
 			pv.exit = frame.forExit()
 		}
 	}
-	renderOrchHoverPreviewOverlay(c, rail, pv, panelW, frame, previousID, o, tok, reduced)
+	renderOrchHoverPreviewOverlay(c, rail, pv, state.key("queue-preview"), panelW, frame, previousID, o, tok, reduced)
 }
 
 func orchBlocksContainID(blocks []composercore.TurnBlock, id string) bool {

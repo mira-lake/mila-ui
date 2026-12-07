@@ -12,7 +12,7 @@ import (
 // Key native input to the displayed target. The host can also update the
 // state after this button is built, before MyGo dispatches its click.
 func (s *ContextCapacityState) readButton(c *ui.Context, target ContextRead, read func(ContextRead)) ui.Element {
-	b := ui.ButtonBase(c.Key(target))
+	b := ui.ButtonBase(c.Key(s.readKey(target)))
 	if b.Focused() {
 		b.Bind(&s.focusedRead)
 	}
@@ -48,7 +48,7 @@ func (s *ContextCapacityState) canRead(target ContextRead) bool {
 func contextCategoryReadRow(c *ui.Context, s *ContextCapacityState, ref ContextRef, row contextCapacityCatRow, read func(ContextRead)) (ui.Element, bool) {
 	tok := theme.TokensOf(c)
 	if !row.addressable || !row.cat.Readable || read == nil {
-		return ui.Row(c.Key(row.key)).FillWidth().MinWidth(0).MinHeight(24).Radius(tok.Radius.Control), false
+		return ui.Row(c.Key(row.key.String())).FillWidth().MinWidth(0).MinHeight(24).Radius(tok.Radius.Control), false
 	}
 	label := row.cat.Name + ", " + row.amount
 	if quality := row.cat.Value.Quality; quality != "" && !strings.Contains(row.amount, quality) {

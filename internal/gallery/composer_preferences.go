@@ -162,7 +162,7 @@ func (d *composerInputPreferences) resetInputDefaults() {
 	d.CollapseOnSubmit = true
 	d.EscapeStop = "double"
 	d.UsageBorderMode = "monochrome"
-	d.PlanCardTint = true
+	d.PlanCardTint = false
 }
 
 func (d *composerInputPreferences) resetDraftBoxDefaults() {
@@ -210,7 +210,7 @@ func (d *composerInputPreferences) inputModifiedCount(showOrchestration bool) in
 	if d.UsageBorderMode != "" && d.UsageBorderMode != "monochrome" {
 		n++
 	}
-	if !d.PlanCardTint {
+	if d.PlanCardTint {
 		n++
 	}
 	return n
@@ -403,8 +403,8 @@ func (d *composerInputPreferences) planTintOption() theme.Tint {
 }
 
 func planTintOptionForEnabled(enabled bool) theme.Tint {
-	if !enabled {
-		return theme.TintPercent(0)
+	if enabled {
+		return theme.TintPercent(100)
 	}
 	return theme.Tint{}
 }

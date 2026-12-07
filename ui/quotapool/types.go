@@ -23,7 +23,10 @@ const (
 // DisplayMode selects whether [DetailCard] window rows plot consumed quota or
 // remaining quota. The zero value and any unrecognized value default to
 // [DisplayUsed], showing consumed percentage and bar length while compact pool
-// indicators always represent remaining water.
+// indicators always represent remaining water. Hosts should persist the user's
+// chosen mode locally after [DetailCardOptions.OnDisplayModeChange] or
+// [RailOptions.OnDisplayModeChange] fires so the preference survives popover
+// reopen and restart.
 type DisplayMode uint8
 
 const (
@@ -139,8 +142,9 @@ type IndicatorOptions struct {
 // DetailCardOptions configures a standalone or popover-hosted [DetailCard].
 // DisplayMode defaults to [DisplayUsed]; set OnDisplayModeChange to render the
 // interactive mode tag in the card header. DetailCard does not store the active
-// mode internally: callers store the next mode delivered to OnDisplayModeChange
-// and pass it back through DisplayMode.
+// mode internally: hosts should persist the next mode delivered to
+// OnDisplayModeChange locally (alongside any pool visibility preferences) and
+// pass it back through DisplayMode across reopens rather than resetting it.
 type DetailCardOptions struct {
 	Width               float32
 	MaxHeight           float32
@@ -160,6 +164,9 @@ type DetailCardOptions struct {
 // switch, or when the user activates the card's refresh control. A hover
 // switch refreshes only after the card stays open for a short delay.
 // DisplayMode and OnDisplayModeChange forward to the anchored [DetailCard].
+// Hosts should persist the selected DisplayMode (and any optional pool
+// visibility or bucket-splitting switches) locally so reopening a popover keeps
+// the user's preference.
 type RailOptions struct {
 	Variant             Variant
 	HidePercent         bool

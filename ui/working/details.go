@@ -70,22 +70,48 @@ func renderMetricAlertCallout(c *ui.Context, note string, palette theme.Tone) {
 	})
 }
 
+func metricDetailSubtext(m Metric, hasTone bool) (note, sub string) {
+	note = m.diagnosticNote()
+	includeDetail := !(hasTone && m.AlertNote == "" && note != "")
+	sub = metricProvenance(m, includeDetail)
+	if m.Quality != "" {
+		if sub != "" {
+			sub = m.Quality + " · " + sub
+		} else {
+			sub = m.Quality
+		}
+	}
+	return note, sub
+}
+
+func renderMetricBasisMetadata(c *ui.Context, s MetricsSnapshot, basisOpen *bool, tok theme.Tokens) {
+	if s.RequestCount != "" {
+		ui.Text(c, i18n.Text(c, "metricsRequests", map[string]any{"count": s.RequestCount})).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Selectable()
+	}
+	if s.SpeedBasis != "" {
+		ui.Collapsible(c, i18n.Text(c, "metricsSpeedBasis", nil), basisOpen, func() {
+			ui.Text(c, s.SpeedBasis).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Selectable()
+		})
+	}
+}
+
+func renderMetricSettingsFooter(c *ui.Context, o MetricsOptions, location string, sep ui.Color) {
+	if o.Settings == nil {
+		return
+	}
+	ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
+		c.Key("metrics-settings")
+		button.Button(c, i18n.Text(c, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { o.Settings(o.Snapshot.Ref, location) })
+	})
+}
+
 func groupMetricDetails(c *ui.Context, tok theme.Tokens, metrics []Metric) []metricDetailGroup {
 	labelSize := tok.Typography.Label
 	var groups []metricDetailGroup
 	index := make(map[string]int, len(metrics))
 	for _, m := range metrics {
 		tone, hasTone := metricTonePalette(tok, m.effectiveTone())
-		note := m.diagnosticNote()
-		includeDetail := !(hasTone && m.AlertNote == "" && note != "")
-		detail := metricProvenance(m, includeDetail)
-		if m.Quality != "" {
-			if detail != "" {
-				detail = m.Quality + " · " + detail
-			} else {
-				detail = m.Quality
-			}
-		}
+		note, detail := metricDetailSubtext(m, hasTone)
 		item := descriptions.DescriptionItem{ID: m.ID, Label: m.Label, Value: m.value(false), Detail: detail}
 		if hasTone {
 			metric := m
@@ -115,7 +141,7 @@ func groupMetricDetails(c *ui.Context, tok theme.Tokens, metrics []Metric) []met
 }
 
 func renderStructuredMetricRow(c *ui.Context, m Metric, tok theme.Tokens, indent bool) {
-	c.Key("row-" + m.ID)
+	c.Key("row-" + keyPart(m.ID))
 	palette, hasTone := metricTonePalette(tok, m.effectiveTone())
 	labelColor := tok.Text.Secondary
 	valueColor := tok.Text.Primary
@@ -128,16 +154,7 @@ func renderStructuredMetricRow(c *ui.Context, m Metric, tok theme.Tokens, indent
 	} else if hasTone {
 		valueColor = palette.Text
 	}
-	note := m.diagnosticNote()
-	includeDetail := !(hasTone && m.AlertNote == "" && note != "")
-	sub := metricProvenance(m, includeDetail)
-	if m.Quality != "" {
-		if sub != "" {
-			sub = m.Quality + " · " + sub
-		} else {
-			sub = m.Quality
-		}
-	}
+	note, sub := metricDetailSubtext(m, hasTone)
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro)
 	col.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(theme.SpaceControl)
@@ -219,7 +236,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 		ui.Column(c).FillWidth().MinWidth(0).Padding(10, 0).BorderWidth(1, 0, 1, 0).BorderColor(sep).Gap(theme.SpaceInline).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Start).Children(func() {
 				for _, m := range heroes {
-					c.Key("hero-" + m.ID)
+					c.Key("hero-" + keyPart(m.ID))
 					palette, hasTone := metricTonePalette(tok, m.effectiveTone())
 					valColor := tok.Text.Primary
 					switch {
@@ -253,7 +270,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 			for _, m := range heroes {
 				if palette, hasTone := metricTonePalette(tok, m.effectiveTone()); hasTone {
 					if note := m.diagnosticNote(); note != "" {
-						c.Key("hero-note-" + m.ID)
+						c.Key("hero-note-" + keyPart(m.ID))
 						renderMetricAlertCallout(c, note, palette)
 					}
 				}
@@ -344,14 +361,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 			for _, m := range rest {
 				renderStructuredMetricRow(c, m, tok, false)
 			}
-			if s.RequestCount != "" {
-				ui.Text(c, i18n.Text(c, "metricsRequests", map[string]any{"count": s.RequestCount})).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Selectable()
-			}
-			if s.SpeedBasis != "" {
-				ui.Collapsible(c, i18n.Text(c, "metricsSpeedBasis", nil), basisOpen, func() {
-					ui.Text(c, s.SpeedBasis).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Selectable()
-				})
-			}
+			renderMetricBasisMetadata(c, s, basisOpen, tok)
 		})
 	}
 
@@ -374,13 +384,10 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 	}
 
 	// 7. Optional settings footer.
-	if o.Settings != nil {
-		ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
-			c.Key("metrics-settings")
-			button.Button(c, i18n.Text(c, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { o.Settings(s.Ref, location) })
-		})
-	}
+	renderMetricSettingsFooter(c, o, location, sep)
 }
+
+const metricsDetailPopoverMaxHeight float32 = 420
 
 func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOptions, location string) {
 	if *open && (c.WindowHidden() || anchor.IsDisabled() || !anchor.InView()) {
@@ -409,10 +416,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		groups := groupMetricDetails(c, tok, details)
 		showGroupChrome := len(groups) > 1 || (len(groups) == 1 && groups[0].title != "")
 		for i, g := range groups {
-			c.Key(struct {
-				I     int
-				Title string
-			}{i, g.title})
+			c.Key("group-" + strconv.Itoa(i) + "-" + keyPart(g.title))
 			sec := ui.Column(c).FillWidth().Gap(2)
 			if showGroupChrome && i > 0 {
 				sec.Padding(6, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep)
@@ -430,24 +434,14 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		}
 		if s.RequestCount != "" || s.SpeedBasis != "" {
 			ui.Column(c).FillWidth().Gap(theme.SpaceInline).Children(func() {
-				if s.RequestCount != "" {
-					ui.Text(c, i18n.Text(c, "metricsRequests", map[string]any{"count": s.RequestCount})).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Selectable()
-				}
-				if s.SpeedBasis != "" {
-					ui.Collapsible(c, i18n.Text(c, "metricsSpeedBasis", nil), basisOpen, func() {
-						ui.Text(c, s.SpeedBasis).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Selectable()
-					})
-				}
+				renderMetricBasisMetadata(c, s, basisOpen, tok)
 			})
 		}
-		if o.Settings != nil {
-			ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
-				c.Key("metrics-settings")
-				button.Button(c, i18n.Text(c, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { o.Settings(s.Ref, location) })
-			})
-		}
+		renderMetricSettingsFooter(c, o, location, sep)
 	}
-	surface.Popover(c, anchor, open, func() {
+	surface.PopoverWith(c, anchor, open, surface.PopoverOptions{
+		MaxHeight: metricsDetailPopoverMaxHeight,
+	}, func() {
 		// The native overlay scrollbar sits inside the scroll viewport.
 		gutter := max(theme.SpaceControl, c.Theme().ScrollbarWidth+theme.SpaceInline)
 		ui.Column(c).FillWidth().MinWidth(0).PaddingEnd(gutter).Gap(theme.SpaceControl).Children(content)

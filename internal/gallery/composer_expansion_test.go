@@ -350,8 +350,12 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 			if d.preferences.UsageBorderMode != "monochrome" {
 				t.Fatalf("Composer-07 default UsageBorderMode = %q, want monochrome", d.preferences.UsageBorderMode)
 			}
-			// Preserve full regression coverage for standard non-usage card borders.
+			if d.preferences.PlanCardTint {
+				t.Fatal("Composer-07 default PlanCardTint = true, want false")
+			}
+			// Preserve full regression coverage for standard non-usage card borders and explicit Plan card tinting.
 			d.preferences.UsageBorderMode = "off"
+			d.preferences.PlanCardTint = true
 			state := &d.toolbar.Composer
 			d.tray.WorkingExecKey = "completed"
 			tt.Frame()

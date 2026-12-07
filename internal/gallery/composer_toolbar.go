@@ -80,7 +80,7 @@ func (d *composerToolbarDemo) seed(locale string) {
 	d.composerExecutionSettings.reset()
 	d.WidthKey = "regular"
 	d.UsageBorderMode = "monochrome"
-	d.PlanCardTint = true
+	d.PlanCardTint = false
 	d.Files = dropzone.NewState()
 	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
 		Readable: true,
@@ -593,8 +593,10 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 		}
 		isUltra := ctx.HasActiveLevel && ctx.ActiveLevel.Ultra
 
-		ui.Column(c).FillWidth().Gap(slider.ReasoningBarGap).Children(func() {
-			ui.Row(c).FillWidth().Gap(4).AlignItems(ui.End).Height(slider.ReasoningBarControlHeight).Children(func() {
+		// Each step stacks a bottom-aligned bar lane over a fixed label lane, so
+		// rising bars share one baseline and every label sits on one line.
+		ui.Column(c).FillWidth().Children(func() {
+			ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Start).Height(slider.ReasoningBarTotalHeight).Children(func() {
 				n := len(ctx.Levels)
 				for i, lvl := range ctx.Levels {
 					item := lvl
@@ -604,8 +606,8 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 
 					c.Key("custom-step-" + item.ID)
 					btn := ui.ButtonBase(c).
-						Grow(1).MinWidth(0).Height(slider.ReasoningBarControlHeight).
-						Column().AlignItems(ui.Center).Justify(ui.End).Gap(4).
+						Grow(1).MinWidth(0).Height(slider.ReasoningBarTotalHeight).
+						Column().AlignItems(ui.Center).Justify(ui.Start).Gap(slider.ReasoningBarGap).
 						Radius(6).Background(ui.Transparent).Disabled(ctx.Disabled).AccessSelected(selected).
 						Label(item.Label)
 					if !ctx.Disabled {
@@ -631,7 +633,9 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 								barColor = ui.RGB(14, 143, 255)
 							}
 						}
-						ui.Box(c).FillWidth().Margin(0, 4).Height(barH).Radius(4).Background(barColor).AccessHidden(true)
+						ui.Column(c).FillWidth().Height(slider.ReasoningBarControlHeight).Padding(0, 4, 3, 4).Justify(ui.End).Children(func() {
+							ui.Box(c).FillWidth().Height(barH).Radius(4).Background(barColor).AccessHidden(true)
+						})
 						lbl := item.ShortLabel
 						if lbl == "" {
 							lbl = item.Label
@@ -648,13 +652,11 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 								}
 							}
 						}
-						ui.Text(c, lbl).FontSize(10).FontWeight(weight).TextColor(lblColor).SingleLine().AccessHidden(true)
+						ui.Row(c).Height(slider.ReasoningBarLabelHeight).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, lbl).FontSize(10).FontWeight(weight).TextColor(lblColor).SingleLine().AccessHidden(true)
+						})
 					})
 				}
-			})
-			ui.Row(c).FillWidth().Height(slider.ReasoningBarLabelHeight).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, composerToolbarCopy(locale, "CustomSlotHint")).
-					FontSize(11).TextColor(t.TextMuted.Alpha(0.85)).SingleLine()
 			})
 		})
 	}
@@ -812,8 +814,10 @@ var composerDemoUsageByModel = sync.OnceValue(func() map[string]composerDemoUsag
 	// and brand-family buckets so switching models exercises healthy, warning,
 	// danger, full, exhausted, and unknown perimeter states without encoding
 	// account-tier routing tables.
+	// The first sample stays well apart from the 78% context ring so the
+	// quota border and the ring never read as the same number.
 	samples := [...]composerDemoUsageSample{
-		{76, true},
+		{58, true},
 		{42, true},
 		{68, true},
 		{84, true},

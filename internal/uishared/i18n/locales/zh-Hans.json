@@ -1869,6 +1869,7 @@
   "quotaPoolRefreshDetail": "刷新额度",
   "quotaPoolRefreshing": "正在刷新…",
   "quotaPoolCycleElapsed": "已过周期 {percent}%",
+  "quotaPoolCycleElapsedTip": "周期时间刻度：当前窗口已过 {percent}%",
   "quotaPoolRemainingTip": "剩余 {value}",
   "quotaPoolUsedTip": "已用 {value}",
   "quotaPoolUsed": "已用",

@@ -87,7 +87,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 		state.plusMenuOpen = false
 	}
 	label := i18n.Text(c, "composerPlusMenuLabel", nil)
-	c.Key(composerControlKey{state, "plus-menu"})
+	c.Key(state.key("plus-menu"))
 	plusBtn := button.IconButton(c, label, icons.Plus(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
@@ -119,7 +119,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 	if winW > 0 {
 		panelW = min(panelW, max(float32(180), winW-24))
 	}
-	surface.PopoverWith(c.Key(&state.plusMenuOpen), plusBtn, &state.plusMenuOpen, surface.PopoverOptions{
+	surface.PopoverWith(c.Key(state.key("plus-popover")), plusBtn, &state.plusMenuOpen, surface.PopoverOptions{
 		Placement: surface.PopoverAboveStart,
 		Width:     panelW,
 		MaxHeight: 380,
@@ -145,7 +145,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 							Padding(topPad, 10, 2, 10).SingleLine()
 					}
 				}
-				c.Key(seen.Next(a.ID))
+				c.Key(itemKey("action", seen.Next(a.ID)))
 				renderPlusMenuRow(c, state, o, a, hasPinnable, tok, palette, available)
 			}
 		})
@@ -348,7 +348,7 @@ func renderPinnedActions(c *ui.Context, state *State, o Options, tok theme.Token
 			continue
 		}
 		seen[id] = true
-		c.Key(composerControlKey{state, "pinned-" + id})
+		c.Key(state.key("pinned-" + keyPart(id)))
 		renderPinnedActionButton(c, state, o, a, tok, palette, narrow)
 	}
 }

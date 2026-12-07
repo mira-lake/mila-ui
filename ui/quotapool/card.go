@@ -116,7 +116,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 				} else {
 					gKey = cardGroupKey{explicit: false, occ: gi}
 				}
-				c.Key(gKey)
+				c.Key(gKey.String())
 				ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 					if multiGroup || grp.Title != "" || grp.Subtitle != "" {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
@@ -140,7 +140,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 						} else {
 							wKey = cardWindowKey{explicit: false, occ: wi}
 						}
-						c.Key(wKey)
+						c.Key(wKey.String())
 						renderWindowRow(c, pool, w, o.DisplayMode, rowReduced)
 					}
 				})
@@ -477,18 +477,40 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 			})
 		})
 
-		bar := meter.CapacityBar(c, meter.CapacityBarOptions{
-			Label:        w.Label,
-			Text:         barText,
-			Value:        barValue,
-			Capacity:     100,
-			Unknown:      tier == healthUnknown,
-			Reference:    ref,
-			Color:        barColor,
-			Size:         meter.CapacityBarCompact,
-			ReduceMotion: reduced,
+		ui.Box(c).FillWidth().MinWidth(0).Children(func() {
+			bar := meter.CapacityBar(c, meter.CapacityBarOptions{
+				Label:        w.Label,
+				Text:         barText,
+				Value:        barValue,
+				Capacity:     100,
+				Unknown:      tier == healthUnknown,
+				Reference:    ref,
+				Color:        barColor,
+				Size:         meter.CapacityBarCompact,
+				ReduceMotion: reduced,
+			})
+			bar.Tooltip(barTip)
+			if hasElapsed {
+				tickTip := i18n.Text(c, "quotaPoolCycleElapsedTip", map[string]any{"percent": int(math.Round(elapsedPct))})
+				if w.Meta != "" {
+					tickTip += " · " + w.Meta
+				}
+				const tickHitW float32 = 12
+				barW := bar.LayoutBounds().W
+				if barW <= 0 {
+					barW = bar.Bounds().W
+				}
+				c.Key("elapsed-tick")
+				tick := ui.Box(c).Absolute().Top(0).Bottom(0).Width(tickHitW).
+					Tooltip(tickTip).AccessHidden(true)
+				if barW > 0 {
+					left := min(max(float32(0), barW*float32(*ref/100)-tickHitW/2), max(float32(0), barW-tickHitW))
+					tick.Left(left)
+				} else {
+					tick.LeftPercent(float32(*ref)).Translate(-tickHitW/2, 0)
+				}
+			}
 		})
-		bar.Tooltip(barTip)
 	})
 }
 

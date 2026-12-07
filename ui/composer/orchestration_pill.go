@@ -235,7 +235,7 @@ func renderOrchBlockPill(
 			tray.Children(func() {
 				action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
 					actionCount++
-					renderOrchMicroAction(c, tok, key+blk.ID, icon, label, tone, reduced, &activeHint, onClick)
+					renderOrchMicroAction(c, tok, key+keyPart(blk.ID), icon, label, tone, reduced, &activeHint, onClick)
 				}
 				if access.checkedOut {
 					action("cancel-", icons.CornerUpLeft(),

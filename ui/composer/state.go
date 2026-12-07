@@ -163,6 +163,7 @@ type DockOptions struct {
 
 type editorState struct {
 	draftRevision        uint64 // Advances on draft replacement, including same-text replacements.
+	keyGen               uint64 // Generation of the State mounted at this Composer root.
 	editorHandle         ui.Handle
 	editorLines          ui.TextLines
 	editorScroll         ui.ScrollState
@@ -708,8 +709,10 @@ type Options struct {
 	// card border.
 	UsageBorder UsageBorderOptions
 	// PlanTint scales the green card surface wash and border tint while
-	// State.PlanMode is active (0% disables card tinting and leaves only the
-	// toolbar Plan pill; the zero value keeps full Plan tinting).
+	// State.PlanMode is active. The zero value and 0% leave the card neutral,
+	// since the toolbar Plan pill already marks Plan mode; 100% tints fully.
+	// With UsageBorder enabled, the arc length still traces quota while the
+	// tint takes over its color.
 	PlanTint      theme.Tint
 	Orchestration OrchestrationOptions
 	Disabled      bool

@@ -107,7 +107,7 @@ func buildToolbar(
 				if narrow {
 					execOpts.CompactTrigger = true
 				}
-				c.Key(&state.execState.trigger)
+				c.Key(state.key("execution"))
 				ExecutionPicker(c, &state.execState, execOpts)
 			} else {
 				state.execState.Close()
@@ -130,9 +130,9 @@ func buildToolbar(
 				renderSendModeMenu(c, state, o, tok, mode, narrow, reduced)
 			}
 			if o.Voice.Enabled {
-				renderVoiceButton(c.Key(composerControlKey{state, "voice-recorder"}), o, reduced)
+				renderVoiceButton(c.Key(state.key("voice-recorder")), o, reduced)
 			}
-			renderSendButton(c.Key(&state.SendMode), o, status, mode, draftEmpty, preparing, state.HasActiveCheckout(), reduced, submit)
+			renderSendButton(c.Key(state.key("send")), o, status, mode, draftEmpty, preparing, state.HasActiveCheckout(), reduced, submit)
 		})
 	})
 }
@@ -144,7 +144,7 @@ func renderContextCapacity(c *ui.Context, state *State, o Options, reduced bool)
 	if o.Disabled {
 		o.Toolbar.Context.State.Close()
 	}
-	c.Key(composerControlKey{state, "context-capacity-wrap"})
+	c.Key(state.key("context-capacity-wrap"))
 	ui.Row(c).Shrink(0).AlignItems(ui.Center).Disabled(o.Disabled).Children(func() {
 		meter.ContextCapacityWith(c, o.Toolbar.Context.State, meter.ContextCapacityOptions{
 			Read:            o.Toolbar.Context.Read,
@@ -162,7 +162,7 @@ func renderContextCapacity(c *ui.Context, state *State, o Options, reduced bool)
 }
 
 func renderPlanModePill(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow bool) {
-	c.Key(&state.PlanMode)
+	c.Key(state.key("plan"))
 	tip := i18n.Text(c, "composerPlanModeTooltip", nil)
 	activeLabel := i18n.Text(c, "composerPlanModeActive", nil)
 	b := button.Button(c, i18n.Text(c, "composerPlanMode", nil), button.Options{
@@ -241,7 +241,7 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens
 	}}
 
 	activeLabel := sendModeLabel(c, mode)
-	c.Key(&state.sendMenuOpen)
+	c.Key(state.key("send-mode"))
 	trigger := menu.DropdownMenu(c, &state.sendMenuOpen, groups, menu.Options{
 		Label:     activeLabel,
 		Placement: menu.MenuAboveEnd,
@@ -353,16 +353,25 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 		onStop = o.OnStop
 	}
 	empty := draftEmpty && !preparing
-	btn := button.SendButton(c, button.SendButtonOptions{
-		Status:       sendStatus,
-		Empty:        empty,
-		Disabled:     o.Disabled || (preparing && sendStatus != button.SendStreaming) || (o.ReadOnly && sendStatus != button.SendStreaming),
-		ReduceMotion: reduced,
-		Size:         button.Small,
-		Shape:        button.SendRound,
-		Labels:       labels,
-		OnSend:       onSend,
-		OnStop:       onStop,
+	// The wrapper always exists so the button keeps one identity while the
+	// queued-send cue comes and goes with the draft.
+	var btn ui.Element
+	ui.Box(c).Shrink(0).Children(func() {
+		c.Key("send")
+		btn = button.SendButton(c, button.SendButtonOptions{
+			Status:       sendStatus,
+			Empty:        empty,
+			Disabled:     o.Disabled || (preparing && sendStatus != button.SendStreaming) || (o.ReadOnly && sendStatus != button.SendStreaming),
+			ReduceMotion: reduced,
+			Size:         button.Small,
+			Shape:        button.SendRound,
+			Labels:       labels,
+			OnSend:       onSend,
+			OnStop:       onStop,
+		})
+		if status == StatusStreaming && onSend != nil {
+			renderQueuedSendCue(c, mode)
+		}
 	})
 	if sendStatus == button.SendIdle && !preparing {
 		baseLabel := labels.Send
@@ -374,6 +383,20 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 			"shortcut": submitShortcutHint(o.SubmitShortcut),
 		}))
 	}
+}
+
+// renderQueuedSendCue marks the send arrow with the active send mode's glyph
+// while a run streams, so a non-empty draft reads as queued, steering or
+// interrupting rather than as a fresh send.
+func renderQueuedSendCue(c *ui.Context, mode SendMode) {
+	tok := theme.TokensOf(c)
+	const size = 14
+	ui.Box(c).Absolute().End(-3).Bottom(-3).Size(size, size).Radius(theme.RadiusPill).
+		Background(tok.Surface.Raised).Border(theme.BorderWidthBase, tok.Border.Subtle).
+		AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).IgnoreInput(true).
+		Children(func() {
+			ui.Icon(c, sendModeIcon(mode)).Size(9, 9).TextColor(tok.Text.Secondary)
+		})
 }
 
 func sendModeLabel(c *ui.Context, mode SendMode) string {

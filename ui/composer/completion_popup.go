@@ -1,8 +1,8 @@
 package composer
 
 import (
-	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -115,7 +115,7 @@ func renderCompletionPopup(
 		popoverMaxH = 1
 	}
 
-	c.Key(&state.completionOpen)
+	c.Key(state.key("completion"))
 	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
 		Placement:        placement,
 		MatchAnchorWidth: true,
@@ -267,7 +267,7 @@ func renderCategoryTab(
 	reduced bool,
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
-	c.Key(fmt.Sprintf("cat-%d-%s", tabIdx, catID))
+	c.Key("cat-" + strconv.Itoa(tabIdx) + "-" + keyPart(catID))
 	tab := button.Button(c, label, button.Options{
 		Style: button.Style{
 			Size:         button.Compact,
@@ -510,7 +510,7 @@ func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCat
 	if topSpace {
 		padTop = 7
 	}
-	c.Key("group-" + catKey)
+	c.Key("group-" + keyPart(catKey))
 	ui.Row(c).FillWidth().Padding(padTop, 8, 2, 8).Children(func() {
 		ui.Text(c, title).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
 	})

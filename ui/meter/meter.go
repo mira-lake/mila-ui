@@ -215,7 +215,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			} else {
 				// Invalid estimates stay readable; they cannot select fabricated geometry.
 				for i, segment := range o.Segments {
-					c.Key(usageItemKey{fallback: i + 1})
+					c.Key(usageItemKey{fallback: i + 1}.String())
 					value := i18n.Text(c, "usageUnknown", nil)
 					if contextFinite(segment.Value) && segment.Value >= 0 {
 						value = usageQuantity(segment.Value, o.Unit)

@@ -1713,6 +1713,14 @@
     }
   },
   "quotaPoolCycleElapsed": "{percent}% elapsed",
+  "@quotaPoolCycleElapsedTip": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "quotaPoolCycleElapsedTip": "Elapsed cycle time: {percent}% of window elapsed",
   "@quotaPoolRemainingTip": {
     "placeholders": {
       "value": {

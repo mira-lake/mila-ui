@@ -754,8 +754,8 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 		t.Fatal("missing Plan mode card tint switch on Composer-08")
 	}
 	tt.ClickAt(planTintSwitch.Bounds.X+planTintSwitch.Bounds.W/2, planTintSwitch.Bounds.Y+planTintSwitch.Bounds.H/2)
-	if s.Composers.SettingsForm.PlanCardTint {
-		t.Fatal("PlanCardTint should be false after toggling off")
+	if !s.Composers.SettingsForm.PlanCardTint {
+		t.Fatal("PlanCardTint should be true after toggling on")
 	}
 
 	// Reset all restores defaults cleanly.
@@ -765,7 +765,7 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if !s.Composers.SettingsForm.isDefault() {
 		t.Fatalf("Reset all did not restore default preferences: %+v", s.Composers.SettingsForm)
 	}
-	if s.Composers.SettingsForm.UsageBorderMode != "monochrome" || !s.Composers.SettingsForm.PlanCardTint || s.Composers.SettingsForm.UsageRemaining != 78 {
+	if s.Composers.SettingsForm.UsageBorderMode != "monochrome" || s.Composers.SettingsForm.PlanCardTint || s.Composers.SettingsForm.UsageRemaining != 78 {
 		t.Fatalf("Reset all did not restore usage border defaults: mode=%q tint=%v rem=%.0f",
 			s.Composers.SettingsForm.UsageBorderMode, s.Composers.SettingsForm.PlanCardTint, s.Composers.SettingsForm.UsageRemaining)
 	}

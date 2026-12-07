@@ -122,7 +122,7 @@ func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTra
 				continue
 			}
 			index := row.trackIndex
-			c.Key(row.key)
+			c.Key(row.key.String())
 			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 				var root ui.Element
 				if index >= 0 {
