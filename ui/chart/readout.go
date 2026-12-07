@@ -389,8 +389,8 @@ func placeTrendReadout(
 		}
 		better := anchorPen < bestAnchor ||
 			(anchorPen == bestAnchor && crossPen < bestCross) ||
-			(anchorPen == bestAnchor && crossPen == bestCross && spec.sideRank < bestSide) ||
-			(anchorPen == bestAnchor && crossPen == bestCross && spec.sideRank == bestSide && curvePen < bestCurve)
+			(anchorPen == bestAnchor && crossPen == bestCross && curvePen < bestCurve) ||
+			(anchorPen == bestAnchor && crossPen == bestCross && curvePen == bestCurve && spec.sideRank < bestSide)
 		if better {
 			best, bestAnchor, bestCross, bestSide, bestCurve = cand, anchorPen, crossPen, spec.sideRank, curvePen
 			if bestAnchor == 0 && bestCross == 0 && bestSide == 0 && bestCurve == 0 {

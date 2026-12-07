@@ -175,7 +175,7 @@ func (v *linePaintSeries) reset(n int, area bool) {
 	v.fill, v.pathSettled = nil, false
 }
 
-func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor, baselineColor ui.Color, black bool, drawZero bool, zeroAt float32, crosshairGaps []ui.Rect) {
+func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor, baselineColor ui.Color, black bool, drawZero bool, zeroAt float32, crosshairThresholds []trendThreshold) {
 	q := m.progress(p.Now())
 	// MyGo snaps path masks to quarter pixels and accepts spans up to
 	// 2^22 device pixels. A radius of 2^20 retains sub-quarter-pixel
@@ -292,7 +292,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 		}
 		if selected >= 0 && len(m.series) > 0 && selected < len(m.series[0].to) {
 			x := chart.X(r, m.series[0].to[selected].x)
-			drawDashedVLineAvoiding(p, x, r.Y, r.Y+r.H, 1, 3, 3, cursorColor, crosshairGaps)
+			drawDashedVLineAvoiding(p, x, r, 1, 3, 3, cursorColor, crosshairThresholds)
 		}
 		dimAmount := lineDimFactor(black)
 		for _, v := range m.series {
@@ -331,22 +331,28 @@ func lineMarkerBounds(r ui.Rect) ui.Rect {
 	return ui.Rect{X: r.X - 8, Y: r.Y - 8, W: r.W + 16, H: r.H + 16}
 }
 
-func drawDashedVLineAvoiding(p *ui.Painter, x, y0, y1, width, dash, gap float32, c ui.Color, obstacles []ui.Rect) {
-	if len(obstacles) == 0 {
-		drawDashedVLine(p, x, y0, y1, width, dash, gap, c)
+func drawDashedVLineAvoiding(p *ui.Painter, x float32, r ui.Rect, width, dash, gap float32, c ui.Color, thresholds []trendThreshold) {
+	if len(thresholds) == 0 {
+		drawDashedVLine(p, x, r.Y, r.Y+r.H, width, dash, gap, c)
 		return
 	}
 	const pad = float32(2)
-	cur := y0
-	for _, box := range obstacles {
-		if box.W <= 0 || box.H <= 0 || x < box.X-pad || x > box.X+box.W+pad {
+	cur := r.Y
+	y1 := r.Y + r.H
+	for _, b := range thresholds {
+		if b.width <= 0 || b.height <= 0 {
 			continue
 		}
-		segEnd := min(y1, box.Y-pad)
+		bx := r.X + r.W - thresholdInset - b.width
+		if x < bx-pad || x > bx+b.width+pad {
+			continue
+		}
+		by := r.Y + b.top
+		segEnd := min(y1, by-pad)
 		if segEnd > cur {
 			drawDashedVLine(p, x, cur, segEnd, width, dash, gap, c)
 		}
-		cur = max(cur, box.Y+box.H+pad)
+		cur = max(cur, by+b.height+pad)
 	}
 	if y1 > cur {
 		drawDashedVLine(p, x, cur, y1, width, dash, gap, c)

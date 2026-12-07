@@ -126,6 +126,53 @@ func TestAreaChartSignedZeroBaselineIsSolid(t *testing.T) {
 	}
 }
 
+func TestLineChartTinyPositiveDomainDoesNotTreatNonZeroAsZeroBaseline(t *testing.T) {
+	var s chart.LineChartState
+	if err := s.Replace(chart.LineChartSnapshot{
+		Points: []chart.LineChartPoint{
+			{ID: "p0", Label: "T0", X: 0},
+			{ID: "p1", Label: "T1", X: 1},
+		},
+		Series: []chart.LineChartSeries{
+			{ID: "s0", Label: "Tiny", Values: []float64{1e-13, 5e-13}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := app.Tokens()
+	baseCol := tok.Chart.Baseline
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		chart.LineChart(c, &s, chart.LineChartOptions{
+			Label:        "Tiny Positive",
+			Height:       240,
+			Range:        &chart.LineChartRange{Min: 1e-13, Max: 5e-13},
+			ReduceMotion: true,
+		})
+	}, 560, 360)
+	tt.Frame()
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Tiny Positive")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+	// Interior tick at 3e-13 (middle of 1e-13..5e-13) is nonzero and must remain dashed grid, not solid baseline.
+	midY := int(math.Round(float64(plot.Bounds.Y + plot.Bounds.H*0.5)))
+	img := tt.Image()
+	baseHits := 0
+	startX := int(plot.Bounds.X + plot.Bounds.W*0.15)
+	endX := int(plot.Bounds.X + plot.Bounds.W*0.85)
+	for x := startX; x < endX; x++ {
+		px := img.RGBAAt(x, midY)
+		if px.R == baseCol.R && px.G == baseCol.G && px.B == baseCol.B {
+			baseHits++
+		}
+	}
+	if baseHits > 12 {
+		t.Fatalf("tiny positive interior tick painted %d solid baseline pixels at y=%d", baseHits, midY)
+	}
+}
+
 func TestAreaChartNormalizedAccessibilityUnitOrder(t *testing.T) {
 	var s chart.AreaChartState
 	if err := s.Replace(chart.AreaChartSnapshot{
@@ -454,6 +501,52 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 			if pb.X < anchorBox.X+anchorBox.W && anchorBox.X < pb.X+pb.W && pb.Y < anchorBox.Y+anchorBox.H && anchorBox.Y < pb.Y+pb.H {
 				t.Fatalf("point %s: readout %+v occluded hovered anchor %+v", id, pb, anchorBox)
 			}
+		}
+	})
+
+	t.Run("line-chart-flips-to-clear-opposite-side-when-preferred-side-covered-by-curve", func(t *testing.T) {
+		var s chart.LineChartState
+		// Preferred side for p2 (x≈0.4) is right, where two series span both top (95) and bottom (5),
+		// leaving the right side covered while the left side (p0, p1 at mid ~50) has clean top/bottom space.
+		if err := s.Replace(chart.LineChartSnapshot{
+			Points: []chart.LineChartPoint{
+				{ID: "p0", Label: "08:00", X: 0},
+				{ID: "p1", Label: "09:00", X: 1},
+				{ID: "p2", Label: "10:00", X: 2},
+				{ID: "p3", Label: "11:00", X: 3},
+				{ID: "p4", Label: "12:00", X: 4},
+				{ID: "p5", Label: "13:00", X: 5},
+			},
+			Series: []chart.LineChartSeries{
+				{ID: "high", Label: "High", Values: []float64{50, 50, 50, 95, 95, 95}},
+				{ID: "low", Label: "Low", Values: []float64{50, 50, 50, 5, 5, 5}},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			chart.LineChart(c, &s, chart.LineChartOptions{
+				Label:        "Flip Line",
+				Height:       240,
+				Range:        &chart.LineChartRange{Min: 0, Max: 100},
+				ReduceMotion: true,
+			})
+		}, 680, 360)
+		tt.Frame()
+		// Inspect p2 (x = 0.025 + 0.95*2/5 = 0.405 < 0.5, so default preferred side is right).
+		s.Inspect("p2")
+		tt.Frame()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, "Flip Line")
+		if !ok {
+			t.Fatal("missing plot")
+		}
+		panel, ok := tt.AccessByRole(ui.RoleScroll, "")
+		if !ok {
+			t.Fatal("missing floating readout panel")
+		}
+		anchorX := plot.Bounds.X + float32(0.025+0.95*2.0/5.0)*plot.Bounds.W
+		if panel.Bounds.X+panel.Bounds.W > anchorX {
+			t.Fatalf("expected readout to flip left away from curve-covered right side: panel=%+v anchorX=%.1f plot=%+v", panel.Bounds, anchorX, plot.Bounds)
 		}
 	})
 

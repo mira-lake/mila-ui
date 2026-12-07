@@ -161,19 +161,9 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 					services.Invalidate()
 				}
 				drawAxisGridH(p, r, ticks, baselineColor, gridColor)
-				var crosshairGaps []ui.Rect
-				if !thresholdsBelow && len(thresholds) > 0 {
-					crosshairGaps = make([]ui.Rect, 0, len(thresholds))
-					for _, b := range thresholds {
-						if b.width > 0 && b.height > 0 {
-							crosshairGaps = append(crosshairGaps, ui.Rect{
-								X: r.X + r.W - thresholdInset - b.width,
-								Y: r.Y + b.top,
-								W: b.width,
-								H: b.height,
-							})
-						}
-					}
+				var crosshairThresholds []trendThreshold
+				if selected >= 0 && !thresholdsBelow && len(thresholds) > 0 {
+					crosshairThresholds = thresholds
 				}
 				p.Clip(r, 0, func() {
 					if drawZero && areaOptions == nil && y.Lo < 0 && y.Hi > 0 {
@@ -184,7 +174,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 						yy := chart.Y(r, y.At(threshold.value))
 						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, threshold.rule)
 					}
-					paint.draw(p, interactivePace, r, o, areaOptions, highlighted, selected, cursorColor, canvasColor, baselineColor, black, drawZero, zeroAt, crosshairGaps)
+					paint.draw(p, interactivePace, r, o, areaOptions, highlighted, selected, cursorColor, canvasColor, baselineColor, black, drawZero, zeroAt, crosshairThresholds)
 				})
 				paint.drawMarkers(p, r, o, highlighted, selected, canvasColor, black)
 			})
