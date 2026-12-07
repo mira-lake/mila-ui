@@ -1258,6 +1258,24 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 						info, _ := tt.AccessByRole(ui.RoleTextField, "Endpoint")
 						r := info.Bounds
 						ringArea := ui.Rect{X: r.X + r.W - 24, Y: r.Y - 9, W: 10, H: 8}
+						if face == input.InputUnderlined {
+							if inputContainsColor(tt.Image(), ringArea, tok.Focus.Ring) {
+								t.Fatalf("underlined FloatInput must not draw outer focus ring above %v", r)
+							}
+							underlineArea := ui.Rect{X: r.X + r.W - 24, Y: r.Y + r.H - 2, W: 10, H: 8}
+							if !inputContainsColor(tt.Image(), underlineArea, tok.Focus.Ring) {
+								t.Fatalf("underlined FloatInput missing bottom focus highlight near %v", r)
+							}
+							invalid = true
+							tt.Frame()
+							if inputContainsColor(tt.Image(), ringArea, tok.Focus.InvalidRing) {
+								t.Fatalf("invalid underlined FloatInput must not draw outer focus ring above %v", r)
+							}
+							if !inputContainsColor(tt.Image(), underlineArea, tok.Focus.InvalidRing) {
+								t.Fatalf("invalid underlined FloatInput missing bottom focus highlight near %v", r)
+							}
+							return
+						}
 						if !inputContainsColor(tt.Image(), ringArea, tok.Focus.Ring) {
 							t.Fatalf("missing focus ring above %v", r)
 						}

@@ -1,14 +1,18 @@
 package picker
 
 import (
+	"hash/fnv"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -16,6 +20,48 @@ import (
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+var pickerOwnerGen atomic.Uint64
+
+func nextPickerKey(prefix string) string {
+	return prefix + strconv.FormatUint(pickerOwnerGen.Add(1), 10)
+}
+
+func pickerSafeKey(prefix, raw string) string {
+	clean := len(raw) <= 48 && (prefix != "" || raw != "editor")
+	if clean {
+		for i := 0; i < len(raw); i++ {
+			if raw[i] < 0x20 || raw[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+	}
+	if clean {
+		return prefix + raw
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(raw))
+	return prefix + "id-" + strconv.FormatUint(h.Sum64(), 16)
+}
+
+func hasAnySelectIcon(choices []SelectOption) bool {
+	for i := range choices {
+		if choices[i].Icon != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyTreeIcon(nodes []TreeSelectNode) bool {
+	for i := range nodes {
+		if nodes[i].Icon != nil || hasAnyTreeIcon(nodes[i].Children) {
+			return true
+		}
+	}
+	return false
+}
 
 const (
 	selectPopupPadding        = 4
@@ -245,6 +291,7 @@ func releasePopupFocus(c *ui.Context, ownsFocus bool) {
 
 type selectDraft struct {
 	query *string
+	key   string
 	open  bool
 }
 
@@ -520,28 +567,33 @@ func selectStatus(c *ui.Context, o SelectOptions) bool {
 	return false
 }
 
-// MatchOption reports whether needle occurs in the option's lowercased ID,
-// label, group, description or meta text. The caller must lowercase needle once
-// before matching candidates. An empty needle matches every option, including
-// disabled ones.
+// MatchOption reports whether needle occurs in the option's ID, label, group,
+// description or meta text using case-insensitive substring matching. An empty
+// or whitespace-only needle matches every option, including disabled ones.
 func MatchOption(choice SelectOption, needle string) bool {
-	if needle == "" {
+	return matchOptionQuery(choice, searchmatch.Compile(needle, searchmatch.ModeSubstring))
+}
+
+func matchOptionQuery(choice SelectOption, q searchmatch.Query) bool {
+	if q.Empty() {
 		return true
 	}
 	text := choice.ID + " " + choice.Label + " " + choice.Group + " " + choice.Description
 	if choice.Meta != "" {
 		text += " " + choice.Meta
 	}
-	return strings.Contains(strings.ToLower(text), needle)
+	return q.MatchAll(text)
 }
+
 func selectHeading(c *ui.Context, group string) {
 	ui.Text(c, group).Padding(8, 12, 4).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(theme.TokensOf(c).Text.Muted).Role(ui.RoleHeading)
 }
-func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal bool) {
-	selectOptionFaceState(c, item, choice, selected, multi, minimal, item.Highlighted(), nil, nil)
+
+func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, reserveIcon bool, query searchmatch.Query) {
+	selectOptionFaceState(c, item, choice, selected, multi, minimal, item.Highlighted(), reserveIcon, query, nil, nil)
 }
 
-func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted bool, prefix, suffix func()) {
+func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted, reserveIcon bool, query searchmatch.Query, prefix, suffix func()) {
 	tok := theme.TokensOf(c)
 	padX, radius := float32(12), c.Theme().Radius
 	if minimal {
@@ -559,6 +611,10 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 		AlignItems(ui.Center).Checked(selected).Disabled(choice.Disabled)
 	fill := styleSelectRow(tok, item, selected, highlighted && !choice.Disabled, choice.Disabled, radius)
 	supporting := selectRowSupportingInk(tok, fill)
+	hlStyle := searchmatch.HighlightDefault
+	if selected || highlighted || choice.Disabled {
+		hlStyle = searchmatch.HighlightWeightOnly
+	}
 	item.Children(func() {
 		if prefix != nil {
 			prefix()
@@ -583,15 +639,40 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 		}
 		if choice.Icon != nil {
 			ui.Icon(c, choice.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
+		} else if reserveIcon {
+			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, choice.Label).FontSize(tok.Typography.Body).LineHeight(1.5).AccessHidden(true)
+			searchmatch.TextWithQuery(c, choice.Label, query, searchmatch.Options{
+				Mode:       searchmatch.ModeSubstring,
+				Size:       tok.Typography.Body,
+				Color:      tok.Text.Primary,
+				MatchColor: tok.Text.Primary,
+				Style:      hlStyle,
+				Wrap:       true,
+				LineHeight: 1.5,
+			}).AccessHidden(true)
 			if choice.Description != "" {
-				ui.Text(c, choice.Description).FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(supporting).AccessHidden(true)
+				searchmatch.TextWithQuery(c, choice.Description, query, searchmatch.Options{
+					Mode:       searchmatch.ModeSubstring,
+					Size:       tok.Typography.Caption,
+					Color:      supporting,
+					MatchColor: tok.Text.Primary,
+					Style:      hlStyle,
+					Wrap:       true,
+					LineHeight: 1.5,
+				}).AccessHidden(true)
 			}
 		})
 		if choice.Meta != "" {
-			ui.Text(c, choice.Meta).FontSize(tok.Typography.Caption).TextColor(supporting).MinWidth(0).MaxWidthPercent(35).Shrink(0).SingleLine().Ellipsis("…").AccessHidden(true)
+			searchmatch.TextWithQuery(c, choice.Meta, query, searchmatch.Options{
+				Mode:       searchmatch.ModeSubstring,
+				Size:       tok.Typography.Caption,
+				Color:      supporting,
+				MatchColor: tok.Text.Primary,
+				Style:      hlStyle,
+				Wrap:       false,
+			}).MaxWidthPercent(35).Shrink(0).AccessHidden(true)
 		}
 		if suffix != nil {
 			suffix()

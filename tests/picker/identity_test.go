@@ -24,12 +24,11 @@ func TestMultiSelectRepeatedKeyboardAndTagIdentity(t *testing.T) {
 		if len(ids) != 0 || changes != 1 {
 			t.Fatalf("search=%v ids=%v changes=%d", search, ids, changes)
 		}
-		tt.Key(0, ui.KeyDown)
+		// Enter keeps keyboard highlight on the toggled item rather than resetting.
 		tt.Key(0, ui.KeyEnter)
 		if len(ids) != 1 || ids[0] != "query" || changes != 2 {
 			t.Fatalf("repeat search=%v ids=%v changes=%d", search, ids, changes)
 		}
-		tt.Key(0, ui.KeyDown)
 		tt.Key(0, ui.KeyDown)
 		tt.Key(0, ui.KeyEnter)
 		if len(ids) != 2 || ids[1] != "b" || changes != 3 {

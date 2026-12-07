@@ -1,14 +1,13 @@
 package picker
 
 import (
-	"cmp"
 	"math"
 	"slices"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -56,9 +55,10 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		draft := ui.Local(frame, "search-draft", func() selectDraft { return selectDraft{} })
 		composition := ui.Local(frame, "search-composition", func() comboComposition { return comboComposition{} })
 		panelHandle := handlepool.Local(c, frame, "combo-popup-handle")
-		if draft.query != query {
+		if draft.query != query || draft.key == "" {
 			draft.discard()
 			draft.query = query
+			draft.key = nextPickerKey("picker-combo-")
 			*composition = comboComposition{}
 		}
 		frame.Children(func() {
@@ -95,7 +95,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 						selectedText.MaxWidthPercent(100)
 					}
 				}
-				c.Key(query)
+				c.Key(draft.key)
 				cb = ui.ComboboxBase(c, query)
 				placeholder := selectPlaceholder(c, o)
 				if len(ids) > 0 {
@@ -160,7 +160,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				cb.SetOpen(true)
 			}
 		})
-		submit := composition.prepare(cb, *query)
+		submit := composition.prepare(c, cb, *query, multiple != nil)
 		watchNativePopup(c, frame, cb.Open(), cb.SetOpen)
 		highlighted, firstEnabled := "", ""
 		cb.Popup(func(panel ui.Element) {
@@ -173,7 +173,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				if selectStatus(c, o) {
 					return
 				}
-				renderUnavailableSelectedChips(c, ids, multiple, choices, o, func() bool {
+				renderUnavailableSelectedChips(c, panel, ids, multiple, choices, o, func() bool {
 					return !selectUnavailable(c, frame) && frame.InView() && !o.Loading && o.Error == "" && cb.Open()
 				}, func() {
 					cb.SetOpen(true)
@@ -183,13 +183,15 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				if selectedSet != nil {
 					defer clear(selectedSet)
 				}
+				unique := uniqueChoices(choices, selectOptionID)
+				reserveIcon := hasAnySelectIcon(unique)
 				group, count := "", 0
-				needle := ""
+				var matchQuery searchmatch.Query
 				if cb.Filtering() || composition.filterOnReopen {
-					needle = strings.ToLower(strings.TrimSpace(*query))
+					matchQuery = searchmatch.Compile(*query, searchmatch.ModeSubstring)
 				}
-				for _, choice := range uniqueChoices(choices, selectOptionID) {
-					if !MatchOption(choice, needle) {
+				for _, choice := range unique {
+					if !matchOptionQuery(choice, matchQuery) {
 						continue
 					}
 					if choice.Group != group {
@@ -198,7 +200,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 							selectHeading(c, group)
 						}
 					}
-					c.Key(choice.ID)
+					c.Key(pickerSafeKey("", choice.ID))
 					var item ui.Element
 					if choice.Disabled {
 						item = ui.Row(c).Role(ui.RoleOption)
@@ -211,7 +213,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 					if !choice.Disabled && item.Highlighted() {
 						highlighted = choice.ID
 					}
-					selectOptionFace(c, item, choice, isSelectedID(ids, selectedSet, choice.ID), multiple != nil, o.Variant == SelectMinimal)
+					selectOptionFace(c, item, choice, isSelectedID(ids, selectedSet, choice.ID), multiple != nil, o.Variant == SelectMinimal, reserveIcon, matchQuery)
 					count++
 				}
 				if count == 0 {
@@ -219,12 +221,14 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				}
 			})
 		})
-		id, chosen := submit.chosen(cb, cmp.Or(highlighted, firstEnabled))
+		id, chosen := submit.chosen(cb, highlighted, firstEnabled, multiple != nil)
 		// The native read-only editor does not emit Submitted on Enter. Keep its
 		// navigation/highlight, and confirm that highlighted option via its shortcut.
 		if o.Query == nil && cb.Open() && highlighted != "" && cb.Input.Shortcut(0, ui.KeyEnter) {
 			id, chosen = highlighted, true
-			cb.SetOpen(false)
+			if multiple == nil {
+				cb.SetOpen(false)
+			}
 		}
 		id, chosen = composition.confirmed(c, frame, frame, id, chosen)
 		changed := false
@@ -262,7 +266,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 
 func renderSelectedChips(c *ui.Context, ids []string, tags []selectValueLabel, font, chipHeight float32, onClick func()) {
 	for i, id := range ids {
-		c.Key("tag:" + id)
+		c.Key(pickerSafeKey("tag:", id))
 		label, glyph := tags[i].text, tags[i].icon
 		chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).Padding(0, 8).Radius(theme.TokensOf(c).Radius.Small).AlignItems(ui.Center)
 		if onClick != nil {
@@ -356,10 +360,15 @@ func collectUnavailableSelectedTags(ids []string, choices []SelectOption, missin
 	return out
 }
 
+type unavailSelectedOwner struct {
+	ptr *[]string
+	key string
+}
+
 // renderUnavailableSelectedChips exposes per-ID removal inside the popup for
 // selected IDs that cannot be toggled via option rows (out-of-catalog or
 // disabled choices), independent of active search filtering.
-func renderUnavailableSelectedChips(c *ui.Context, ids []string, multiple *[]string, choices []SelectOption, o SelectOptions, canAct func() bool, onRemoved func()) {
+func renderUnavailableSelectedChips(c *ui.Context, owner ui.Element, ids []string, multiple *[]string, choices []SelectOption, o SelectOptions, canAct func() bool, onRemoved func()) {
 	if multiple == nil {
 		return
 	}
@@ -368,12 +377,17 @@ func renderUnavailableSelectedChips(c *ui.Context, ids []string, multiple *[]str
 		return
 	}
 	tok := theme.TokensOf(c)
-	c.Key(multiple)
+	track := ui.Local(owner, "unavailable-selected-owner", func() unavailSelectedOwner { return unavailSelectedOwner{} })
+	if track.ptr != multiple || track.key == "" {
+		track.ptr = multiple
+		track.key = nextPickerKey("picker-unavail-")
+	}
+	c.Key(track.key)
 	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		c.Key("unavailable-selected-tags")
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(4).Padding(4, 8).AlignItems(ui.Center).Children(func() {
 			for _, item := range tags {
-				c.Key("unavailable:" + item.id)
+				c.Key(pickerSafeKey("unavailable:", item.id))
 				id, label := item.id, item.label
 				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(tok.Radius.Small).AlignItems(ui.Center)
 				styleSelectChip(c, chip).Children(func() {

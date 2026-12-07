@@ -1,19 +1,16 @@
 package picker
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const popupSearchHeaderHeight float32 = 41
-
-type popupSearchOverlayKey uint64
 
 type popupSearchState struct {
 	selectDraft
@@ -85,9 +82,10 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				st.trigger.Focus(c)
 			}
 		}
-		if st.query != query {
+		if st.query != query || st.key == "" {
 			closePopup(false)
 			st.query = query
+			st.key = nextPickerKey("picker-search-")
 		}
 		if st.hadPopupFocus && !st.popup.FocusWithin(c) && !frame.PressedInside() {
 			closePopup(false)
@@ -204,7 +202,8 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 				selectToggle(multiple, choice.ID)
 				*query = ""
 				st.lastQuery = ""
-				st.activeID = popupSearchFirstEnabledID(choices)
+				st.activeID = choice.ID
+				st.scrollToHL = true
 				st.input.Focus(c)
 				selectChanged(o)
 				return
@@ -235,10 +234,10 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 }
 
 func popupSearchInitialHighlightID(choices []SelectOption, single *string, query string) string {
-	needle := strings.ToLower(strings.TrimSpace(query))
+	q := searchmatch.Compile(query, searchmatch.ModeSubstring)
 	first := ""
 	for _, choice := range choices {
-		if !MatchOption(choice, needle) {
+		if !matchOptionQuery(choice, q) {
 			continue
 		}
 		if !choice.Disabled {

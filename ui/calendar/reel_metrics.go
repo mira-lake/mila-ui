@@ -33,10 +33,17 @@ type reelColSpec struct {
 	padR     float32
 }
 
+const (
+	reelColonWidth  float32 = 10
+	reelDateTimeGap float32 = 16
+)
+
 type reelMetricsCache struct {
 	layoutKey   reelLayoutKey
 	specs       []reelColSpec
 	fontSize    float32
+	dateTimeGap float32
+	colonW      float32
 	monthsShort [12]string
 	monthsLong  [12]string
 	dayLabels   [16]reelDayLabel
@@ -141,25 +148,32 @@ type reelLayoutKey struct {
 	twentyFour           bool
 }
 
-func (m *reelMetricsCache) measureColumns(c *ui.Context, p reelDomain, availableWidth, fontSize float32) ([]reelColSpec, float32) {
+func (m *reelMetricsCache) measureColumns(c *ui.Context, p reelDomain, availableWidth, fontSize float32) ([]reelColSpec, float32, float32, float32) {
 	key := reelLayoutKey{
 		locale: reelLocale(c), family: c.Theme().Font, fontSize: fontSize, available: availableWidth,
 		minDay: dateNumber(p.minDay), maxDay: dateNumber(p.maxDay), step: p.minuteStep,
 		layout: p.layout, twentyFour: p.twentyFour,
 	}
 	if m.specs != nil && m.layoutKey == key {
-		return m.specs, m.fontSize
+		return m.specs, m.fontSize, m.dateTimeGap, m.colonW
 	}
 	columns, n := p.columns()
 	specs := columns[:n]
+	hasDateCols := reelDateColumnCount(p.layout) > 0
+	var dateGap, colonW float32
 	for {
 		m.ensure(c, key, fontSize)
-		var total float32
+		dateGap = 0
+		if hasDateCols {
+			dateGap = reelDateTimeGap
+		}
+		colonW = reelColonWidth
+		total := dateGap + colonW
 		for i := range specs {
 			sp := &specs[i]
 			switch sp.kind {
 			case reelColRelativeDay:
-				sp.width, sp.padL, sp.padR = m.relDayW+28, 10, 18
+				sp.width, sp.padL, sp.padR = m.relDayW+24, 10, 14
 			case reelColMonth:
 				sp.width, sp.padL, sp.padR = m.monthW+20, 10, 10
 			case reelColCalendarDay:
@@ -167,9 +181,9 @@ func (m *reelMetricsCache) measureColumns(c *ui.Context, p reelDomain, available
 			case reelColYear:
 				sp.width, sp.padL, sp.padR = m.yearW+22, 11, 11
 			case reelColHour:
-				sp.width, sp.padL, sp.padR = m.num2W+22, 12, 10
+				sp.width, sp.padL, sp.padR = m.num2W+16, 12, 4
 			case reelColMinute:
-				sp.width, sp.padL, sp.padR = m.num2W+22, 10, 12
+				sp.width, sp.padL, sp.padR = m.num2W+16, 4, 12
 			case reelColPeriod:
 				sp.width, sp.padL, sp.padR = m.periodW+22, 10, 12
 			}
@@ -184,6 +198,8 @@ func (m *reelMetricsCache) measureColumns(c *ui.Context, p reelDomain, available
 			continue
 		}
 		scale := availableWidth / total
+		dateGap = float32(math.Floor(float64(dateGap * scale)))
+		colonW = max(float32(6), float32(math.Floor(float64(colonW*scale))))
 		for i := range specs {
 			specs[i].width = float32(math.Floor(float64(specs[i].width * scale)))
 			specs[i].padL *= scale
@@ -194,8 +210,8 @@ func (m *reelMetricsCache) measureColumns(c *ui.Context, p reelDomain, available
 	for i := range specs {
 		specs[i].label = reelText(c, specs[i].label, nil)
 	}
-	m.layoutKey, m.specs = key, specs
-	return specs, fontSize
+	m.layoutKey, m.specs, m.dateTimeGap, m.colonW = key, specs, dateGap, colonW
+	return specs, fontSize, dateGap, colonW
 }
 
 func reelDateColumnCount(layout DateReelLayout) int {

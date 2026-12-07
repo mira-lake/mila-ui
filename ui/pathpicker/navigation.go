@@ -184,7 +184,7 @@ func renderBreadcrumbAndTools(
 							TextColor(tok.Text.Tertiary).Shrink(0).AccessHidden(true)
 					}
 
-					c.Key(placeKey{"crumb", i, segCopy.Path})
+					c.Key(formatPlaceKey("crumb", i, segCopy.Path))
 					var glyph *ui.SVG
 					if segCopy.IsHome {
 						glyph = icons.Home()

@@ -2,6 +2,7 @@ package editabletext
 
 import (
 	"math"
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -44,6 +45,18 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 	windowHidden := c.WindowHidden()
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Disabled(o.Disabled || windowHidden)
 	mount.Bind(c, root, "editable-text-state", s, (*State).retire)
+	type editableOwnerGen struct {
+		state *State
+		gen   uint64
+	}
+	ownerGen := ui.Local(root, "editable-owner-gen", func() editableOwnerGen {
+		return editableOwnerGen{state: s, gen: 1}
+	})
+	if ownerGen.state != s {
+		ownerGen.state = s
+		ownerGen.gen++
+	}
+	gen := ownerGen.gen
 	s.sync(source)
 	unavailable := root.IsDisabled()
 	if s.editing && !unavailable {
@@ -77,14 +90,14 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 		s.epoch++
 		s.editing, s.focus, s.selectAll, s.sawFocus, s.showFocus = true, true, true, false, false
 	}
-	cancel := func() {
+	cancel := func(keyboard bool) {
 		if !current() || !s.editing {
 			return
 		}
 		s.Cancel()
-		s.focus, s.showFocus = true, true
+		s.focus, s.showFocus = true, keyboard
 	}
-	confirm := func(value string) {
+	confirm := func(value string, keyboard bool) {
 		if !current() || !s.editing || !writable {
 			return
 		}
@@ -101,7 +114,10 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			}
 		}
 		s.Cancel()
-		s.focus, s.showFocus = true, true
+		s.focus, s.showFocus = true, keyboard
+	}
+	if !s.editing && !s.focus && !s.editor.Focused(c) {
+		s.showFocus = false
 	}
 	tok := theme.TokensOf(c)
 	fontSize := o.FontSize
@@ -118,14 +134,12 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 	}
 	root.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Bind(&s.group)
-		if !s.editing && row.Hovered() && writable {
+		showReadFocus := !s.editing && !unavailable && (s.showFocus && (s.editor.Focused(c) || s.focus))
+		if !s.editing && !showReadFocus && row.Hovered() && writable {
 			row.Background(tok.Action.GhostHover).Radius(tok.Radius.Control)
 		}
 		row.Children(func() {
-			c.Key(struct {
-				state *State
-				epoch uint64
-			}{s, epoch})
+			c.Key("editable-field-" + strconv.FormatUint(gen, 10) + "-" + strconv.FormatUint(epoch, 10))
 			var editor ui.Element
 			readingName := !s.editing && !o.Multiline
 			if readingName {
@@ -173,20 +187,35 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 					}
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
 						k.SetText(source.Value)
-						cancel()
+						cancel(true)
 						return true
 					}
 					if k.Key == ui.KeyEnter && ((!o.Multiline && k.Mods == 0) || (o.Multiline && (k.Mods == ui.Ctrl || k.Mods == ui.Super))) {
-						confirm(k.Text())
+						confirm(k.Text(), true)
 						return true
 					}
 					return false
 				})
-			if !s.editing && !unavailable && (editor.FocusVisible() || s.showFocus && (s.editor.Focused(c) || s.focus)) {
-				editor.BorderColor(tok.Focus.Ring)
+			readFocused := !s.editing && !unavailable && (editor.FocusVisible() || showReadFocus)
+			if readFocused {
+				row.Background(ui.Transparent)
+				tok.ApplyFocusRing(editor.ZIndex(1), s.errorText != "")
 			}
 			if s.editing {
 				tok.ApplyControl(editor).Radius(tok.Radius.Control).BorderColor(tok.Focus.Ring)
+				if !o.Multiline {
+					mask := tok.Surface.Inset
+					const inlineGutter = float32(5)
+					editor.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						h := r.H - 2
+						w := min(inlineGutter, max(0, (r.W-2)/4))
+						if w <= 0 || h <= 0 {
+							return
+						}
+						p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: w, H: h}, mask, 0)
+						p.Fill(ui.Rect{X: r.X + r.W - 1 - w, Y: r.Y + 1, W: w, H: h}, mask, 0)
+					})
+				}
 			}
 			if s.errorText != "" {
 				editor.BorderColor(tok.Focus.InvalidRing)
@@ -209,16 +238,14 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			// Both modes reserve two 28 DIP action slots so wrapping never changes
 			// simply because the editor was activated.
 			// Key the actions separately so an old press cannot click a new draft's action.
-			c.Key(struct {
-				state       *State
-				actionEpoch uint64
-			}{s, epoch})
+			c.Key("editable-actions-" + strconv.FormatUint(gen, 10) + "-" + strconv.FormatUint(epoch, 10))
 			ui.Row(c).Width(60).Height(max(float32(30), fontSize*1.5+8)).AlignItems(ui.Center).Gap(4).Children(func() {
 				style := button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}
 				if s.editing {
-					apply := button.IconButton(c, actionLabel("editableTextConfirm"), icons.Check(), style).Size(28, 28).OnShortcut(0, ui.KeyEscape, cancel)
-					input.bindConfirm(apply, func() { confirm(s.draft) })
-					button.IconButton(c, actionLabel("editableTextCancel"), icons.X(), style).Size(28, 28).OnClick(cancel).OnShortcut(0, ui.KeyEscape, cancel)
+					apply := button.IconButton(c, actionLabel("editableTextConfirm"), icons.Check(), style).Size(28, 28).OnShortcut(0, ui.KeyEscape, func() { cancel(true) })
+					input.bindConfirm(apply, func() { confirm(s.draft, apply.FocusVisible()) })
+					cancelBtn := button.IconButton(c, actionLabel("editableTextCancel"), icons.X(), style).Size(28, 28)
+					cancelBtn.OnClick(func() { cancel(cancelBtn.FocusVisible()) }).OnShortcut(0, ui.KeyEscape, func() { cancel(true) })
 				} else if writable {
 					button.IconButton(c, actionLabel("editableTextEdit"), icons.Pencil(), style).Size(28, 28).OnClick(begin)
 				}

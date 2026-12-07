@@ -1,6 +1,8 @@
 package dropzone
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -69,8 +71,6 @@ func (v *view) collectFeedback(hadFocus bool) {
 	}
 }
 
-type actionLayerKey uint64
-
 // Hosts may set Disabled after building their children. Once the tree is
 // complete, repaint the prompt with the same palette as an explicit disable.
 func (v *view) watchInheritedDisable(c *ui.Context, zone ui.Element) {
@@ -113,7 +113,7 @@ func (v *view) dispatch(c *ui.Context, root ui.Element) {
 	// after layout, even when the host hides the target's route. Only the
 	// next build invokes host callbacks against the confirmed target.
 	services := c.Services()
-	overlay.Owner(c, actionLayerKey(root.ID())).AccessHidden(true).Draw(func(_ *ui.Painter, _ ui.Rect) {
+	overlay.Owner(c, "dz-action-"+strconv.FormatUint(root.ID(), 10)).AccessHidden(true).Draw(func(_ *ui.Painter, _ ui.Rect) {
 		if len(l.pending) == 0 {
 			return
 		}

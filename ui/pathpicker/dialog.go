@@ -1,6 +1,8 @@
 package pathpicker
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -93,7 +95,18 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 		}
 	}
 
-	panel := ui.DialogBase(c.Key(state), open, func(back, panel ui.Element) {
+	type dialogOwnerGen struct {
+		state *State
+		gen   uint64
+	}
+	dlgOwner := ui.Local(owner, "pathpicker-dlg-owner", func() dialogOwnerGen {
+		return dialogOwnerGen{state: state, gen: 1}
+	})
+	if dlgOwner.state != state {
+		dlgOwner.state = state
+		dlgOwner.gen++
+	}
+	panel := ui.DialogBase(c.Key("pathpicker-dlg-"+strconv.FormatUint(dlgOwner.gen, 10)), open, func(back, panel ui.Element) {
 		back.AttachTo(owner, ui.AnchorTopLeft, ui.AnchorTopLeft).AttachEdgeMargin(0).
 			Size(w, h).Background(tok.Surface.Scrim)
 		panel.Modal()

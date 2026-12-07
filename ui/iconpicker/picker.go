@@ -2,6 +2,7 @@ package iconpicker
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -27,6 +28,11 @@ type Options struct {
 	OnChange                                                                func(string)
 }
 
+type iconPickerOwner struct {
+	state *State
+	gen   uint64
+}
+
 // Picker edits a caller-owned canonical icon name through a native popover and
 // windowed grouped icon list. Key before construction. Arrows move a separate highlight;
 // click or grid Enter confirms. Search Enter never selects (including IME).
@@ -35,14 +41,19 @@ type Options struct {
 func Picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	frame := ui.Row(c).MinWidth(0)
 	mount.Bind(c, frame, "icon-picker", s, (*State).dismiss)
+	owner := ui.Local(frame, "icon-picker-owner", func() iconPickerOwner { return iconPickerOwner{state: s, gen: 1} })
+	if owner.state != s {
+		owner.state = s
+		owner.gen++
+	}
 	if o.IconOnly {
 		frame.Width(36)
 	}
-	frame.Children(func() { picker(c, value, s, o).Grow(1) })
+	frame.Children(func() { picker(c, value, s, o, owner.gen).Grow(1) })
 	return frame
 }
 
-func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
+func picker(c *ui.Context, value *string, s *State, o Options, ownerGen uint64) ui.Element {
 	cat := o.Catalog
 	if cat == nil {
 		cat = DefaultCatalog()
@@ -63,7 +74,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	// The popover trigger hosts both icon-only and labeled dropdown faces.
-	b := ui.ButtonBase(c.Key(s)).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+	b := ui.ButtonBase(c.Key("iconpicker-trigger-" + strconv.FormatUint(ownerGen, 10))).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
 	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
 	// is a focus exit, just like Tab to any other control outside the panel.
@@ -151,7 +162,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	}
 	var p ui.Element
 	if act != nil {
-		c.Key(overlay.AnchorKey(b.ID()))
+		c.Key("iconpicker-popover-" + strconv.FormatUint(b.ID(), 10))
 		p = ui.PopoverBase(c, b, &s.Open, func(panel ui.Element) {
 			const (
 				edgeMargin     = 12

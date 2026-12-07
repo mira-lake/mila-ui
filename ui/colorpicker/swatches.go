@@ -1,6 +1,7 @@
 package colorpicker
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -59,7 +60,7 @@ func swatchesStrip(c *ui.Context, layer ui.Element, state *State, color *ui.Colo
 			ord := ordinals[sw]
 			ordinals[sw] = ord + 1
 			key := swatchItemKey{color: sw, ord: ord}
-			c.Key(key)
+			c.Key(fmt.Sprintf("swatch-%02x%02x%02x%02x-%d", sw.R, sw.G, sw.B, sw.A, ord))
 			projected := sw.SRGB()
 			hexName := FormatColor(projected, FormatHex)
 			selected := projected == current

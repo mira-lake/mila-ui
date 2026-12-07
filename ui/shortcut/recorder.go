@@ -141,6 +141,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		state = ui.Local(outer, "mila-shortcut-default-state", func() RecorderState { return RecorderState{} })
 	}
 	binding := recorderBinding{value: value, state: state, id: o.BindingID, scope: o.Scope}
+	if m.gen == 0 {
+		m.gen = 1
+	}
 	if m.recorderBinding != binding {
 		if m.state != nil && m.state.mount == m && m.state.HasConflict() {
 			// A detached footer may already have built the retiring prompt.
@@ -148,6 +151,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		}
 		m.Close()
 		m.recorderBinding = binding
+		m.gen++
 	}
 	if state.mount == nil {
 		state.mount = m
@@ -200,6 +204,6 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		}
 	}
 
-	renderRecorderView(c, outer, binding, state, o, current, interactive, labelBase, placeholder, recordingPrompt, controlHeight, capSize, commitChange)
+	renderRecorderView(c, outer, binding, m.gen, state, o, current, interactive, labelBase, placeholder, recordingPrompt, controlHeight, capSize, commitChange)
 	return outer
 }

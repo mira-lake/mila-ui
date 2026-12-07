@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -252,12 +253,21 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		if state.popup == (ui.Handle{}) {
 			state.popup = pool.Take()
 		}
+		type treeOverlayOwner struct {
+			state *TreeSelectState
+			key   string
+		}
+		ov := ui.Local(frame, "tree-overlay-owner", func() treeOverlayOwner { return treeOverlayOwner{} })
+		if ov.state != state || ov.key == "" {
+			ov.state = state
+			ov.key = nextPickerKey("tree-select-overlay-")
+		}
 		width, height := c.Size()
 		anchor := trigger.Bounds()
 		// Reserve the window edge, anchor gap and panel padding/border.
 		const inset = treePopupEdge + treePopupGap + 2*(selectPopupPadding+selectPopupBorder)
 		room := max(1, min(selectPopupMaxHeight, max(anchor.Y, height-anchor.Y-anchor.H)-inset))
-		overlay.Owner(c, state).Children(func() {
+		overlay.Owner(c, ov.key).Children(func() {
 			panel = ui.Box(c).Bind(&state.popup).Role(ui.RolePopup).OnClick(func() {})
 			panel.Children(func() {
 				selectPopupViewport(c, panel, frame, options, width, room, func() {
@@ -268,11 +278,14 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 						c.Key("tree")
 						tree := ui.TreeBase(c)
 						trigger.Controls(tree.Root)
+						reserveIcon := hasAnyTreeIcon(nodes)
 						tree.Root.Label(o.Label).Multiselectable(multiple != nil).FillWidth().MinWidth(0).Padding(2, 4, 6, 4).Children(func() {
 							if multiple == nil {
-								treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
+								treeSelectRows(c, tree, nodes, state, *selected, false, reserveIcon, 0, confirm)
 							} else {
-								treeMultiRows(c, tree, nodes, state, treeMultiCounts(nodes, *multiple, cascade), false, 0, confirm)
+								counts := treeMultiCounts(nodes, *multiple, cascade)
+								branchCheckbox := treeMultiHasBranchCheckbox(nodes, counts, false)
+								treeMultiRows(c, tree, nodes, state, counts, false, reserveIcon, branchCheckbox, 0, confirm)
 							}
 						})
 						if len(nodes) == 0 {
@@ -427,7 +440,7 @@ func treeSelectFocus(nodes []TreeSelectNode, s *TreeSelectState, active, selecte
 	return first, false
 }
 
-func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, selected string, disabled bool, depth int, confirm func(string)) {
+func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, selected string, disabled, reserveIcon bool, depth int, confirm func(string)) {
 	for _, n := range nodes {
 		ns := s.node(n.ID)
 		blocked := disabled || n.Disabled
@@ -435,10 +448,10 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 		if len(n.Children) > 0 {
 			open = &ns.open
 		}
-		c.Key(n.ID)
+		c.Key(pickerSafeKey("", n.ID))
 		row, children := treeRowShell(c, tree, ns, open, blocked, depth)
 		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}
-		selectOptionFaceState(c, row, choice, selected == n.ID, false, false, row.Hovered() || row.FocusVisible(), func() {
+		selectOptionFaceState(c, row, choice, selected == n.ID, false, false, row.Hovered() || row.FocusVisible(), reserveIcon, searchmatch.Query{}, func() {
 			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
 			if open != nil {
 				arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
@@ -462,7 +475,7 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 				}
 			}
 		})
-		children(func() { treeSelectRows(c, tree, n.Children, s, selected, blocked, depth+1, confirm) })
+		children(func() { treeSelectRows(c, tree, n.Children, s, selected, blocked, reserveIcon, depth+1, confirm) })
 	}
 }
 

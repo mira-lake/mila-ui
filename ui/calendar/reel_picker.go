@@ -89,7 +89,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 		if o.Label != "" {
 			caption = ui.Text(c, o.Label).FontSize(tok.Typography.Body).FontWeight(500)
 		}
-		showClear := o.Clearable && !current.IsZero()
+		showClear := o.Clearable && !current.IsZero() && !o.Disabled && !root.IsDisabled()
 		clearInset := c.Theme().Space(3) + theme.IconDefault + 4
 		ui.Row(c).AlignSelf(ui.Start).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
@@ -100,8 +100,8 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 				MinWidth(240).
 				MaxWidth(380).
 				Justify(ui.Start)
-			if current.IsZero() {
-				anchor.TextColor(theme.TokensOf(c).Text.Muted)
+			if current.IsZero() && !anchor.IsDisabled() {
+				anchor.TextColor(tok.Text.Muted)
 			}
 			anchor.Children(func() {
 				triggerIcon := icons.Calendar()
@@ -135,12 +135,12 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			}
 		})
 
-		s.popup(c, anchor, value, o, groupLabel)
+		s.popup(c, root, anchor, value, o, groupLabel)
 	})
 	return anchor
 }
 
-func (s *DateReelFieldState) popup(c *ui.Context, anchor ui.Element, value *time.Time, o DateReelPickerOptions, groupLabel string) {
+func (s *DateReelFieldState) popup(c *ui.Context, root, anchor ui.Element, value *time.Time, o DateReelPickerOptions, groupLabel string) {
 	if !s.Open {
 		if s.wasOpen {
 			s.closePopup()
@@ -157,7 +157,7 @@ func (s *DateReelFieldState) popup(c *ui.Context, anchor ui.Element, value *time
 		s.reel = DateReelState{handles: s.reel.handles, metrics: s.reel.metrics, requestFocus: s.reel.requestFocus}
 		s.wasOpen = true
 	}
-	ui.PopoverBase(c.Key(datePopupKey{anchor.ID(), s}), anchor, &s.Open, func(panel ui.Element) {
+	ui.PopoverBase(c.Key(datePopupKey(root, "reel-popup-", anchor.ID(), s)), anchor, &s.Open, func(panel ui.Element) {
 		vw, vh := c.Size()
 		targetW := float32(480)
 		if o.Layout == DateReelTime {
@@ -168,8 +168,12 @@ func (s *DateReelFieldState) popup(c *ui.Context, anchor ui.Element, value *time
 		}
 		panelW := max(260, min(targetW, vw-24))
 		edge := min(float32(12), max(0, min(vw, vh)/4))
-		theme.TokensOf(c).ApplyFloating(panel).Column().MinWidth(0).AttachEdgeMargin(edge).Margin(6, 0, 0, 0).
+		tok := theme.TokensOf(c)
+		tok.ApplyFloating(panel).Column().MinWidth(0).AttachEdgeMargin(edge).Margin(6, 0, 0, 0).
 			Padding(0).Width(panelW).Label(groupLabel)
+		if tok.Mode == theme.AppearanceDark {
+			panel.BorderColor(tok.Border.Control)
+		}
 		r := anchor.Bounds()
 		room := max(r.Y, vh-r.Y-r.H) - 24
 		if room < 180 {

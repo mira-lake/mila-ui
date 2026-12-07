@@ -1,6 +1,7 @@
 package shortcut
 
 import (
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -217,7 +218,7 @@ func Keys(c *ui.Context, chord Chord, o KeysOptions) ui.Element {
 	group.Children(func() {
 		for _, m := range modifierNames {
 			if mods&m.bit != 0 {
-				c.Key(m.bit)
+				c.Key("mod-" + strconv.Itoa(int(m.bit)))
 				renderKbd(c, m.cap(eff), KbdOptions{
 					Size: o.Size, Pressed: o.Pressed || heldMods&m.bit != 0, Muted: o.Muted,
 				}, true)

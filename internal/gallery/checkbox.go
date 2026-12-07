@@ -94,7 +94,7 @@ func renderCheckbox(c *ui.Context, index int, d *checkboxDemo) {
 		o.Description = galleryText(c.Locale(), "checkDescriptionText")
 		checkbox.Checkbox(c, &d.Values[0], o)
 	case 2:
-		ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+		ui.Row(c).Wrap().GapX(theme.SpaceSection).GapY(theme.SpaceTight).Children(func() {
 			for i, color := range checkboxDemoColors {
 				c.Key(i)
 				checkbox.Checkbox(c, &d.Values[i], checkbox.Options{Label: galleryText(c.Locale(), fmt.Sprint("checkColor", i)), Color: ui.Hex(color), Disabled: d.Disabled})
@@ -158,7 +158,7 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 		return b.String()
 	}
 	if index == 2 {
-		b.WriteString("ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {\n")
+		b.WriteString("ui.Row(c).Wrap().GapX(theme.SpaceSection).GapY(theme.SpaceTight).Children(func() {\n")
 		for i, color := range checkboxDemoColors {
 			fmt.Fprintf(&b, "c.Key(%d)\ncheckbox.Checkbox(c, &selection.Values[%d], checkbox.Options{\n    Label: %q, Color: ui.Hex(%q), Disabled: %t,\n})\n", i, i, galleryText(language, fmt.Sprint("checkColor", i)), color, d.Disabled)
 		}

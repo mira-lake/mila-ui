@@ -249,7 +249,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			for _, value := range *values {
 				key := tagKey{value: value, occ: counts[value]}
 				counts[value]++
-				c.Key(key)
+				c.Key(formatTagElementKey(value, key.occ))
 				h := tagHandle(key)
 				chipID := *h
 				if h.Focused(c) {

@@ -3,7 +3,9 @@ package colorpicker
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
@@ -16,7 +18,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type pickerOverlayKey uint64
+type pickerOwnerGen struct {
+	state *State
+	gen   uint64
+}
 
 var panelExpandSpring = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.04},
@@ -121,6 +126,12 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	})
 
 	retired := ui.Local(trigger, "mila-cp-retired", func() bool { return false })
+	ownerGen := ui.Local(trigger, "mila-cp-owner-gen", func() pickerOwnerGen { return pickerOwnerGen{state: state, gen: 1} })
+	if ownerGen.state != state {
+		ownerGen.state = state
+		ownerGen.gen++
+	}
+	stateGen := ownerGen.gen
 	var act func() bool
 	if state.Open {
 		act = overlay.WatchAnchor(c, trigger, &state.Open, func() {
@@ -178,10 +189,10 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 
 		var editor ui.Element
 		scrollMaxH := max(float32(44), maxH-2)
-		c.Key(state)
+		c.Key("cp-scroll-" + strconv.FormatUint(stateGen, 10))
 		ui.Scroll(c).FillWidth().MaxHeight(scrollMaxH).MinHeight(0).Children(func() {
 			// A new binding starts with fresh native capture, focus and text buffers.
-			c.Key(state.binding)
+			c.Key("cp-body-" + strconv.FormatUint(state.bindGen, 10))
 			ui.Column(c).FillWidth().MinWidth(0).Padding(10).Gap(10).Children(func() {
 				spectrumCanvas(c, state, color, o, reduced, &tok, canEdit)
 
@@ -200,7 +211,7 @@ func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Ele
 	}
 
 	if !*retired && !disabled && !c.WindowHidden() {
-		layer := overlay.Owner(c, pickerOverlayKey(trigger.ID()))
+		layer := overlay.Owner(c, "cp-overlay-"+strconv.FormatUint(trigger.ID(), 10))
 		if !state.Open {
 			if state.wasOpen && layer.FocusWithin() {
 				trigger.Focus()
@@ -283,6 +294,11 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 				Size: button.Small, Label: i18n.Text(c, "colorPickerInputLabel", nil),
 				ReadOnly: o.ReadOnly, Disabled: o.Disabled, Invalid: state.invalid, MaxLength: 64,
 			}).FontSize(inputFontSize).FontFeatures("tnum").Padding(0, 7)
+			if state.pendingCaretEnd {
+				n := utf8.RuneCountInString(state.draft)
+				editor.SetTextSelection(n, n)
+				state.pendingCaretEnd = false
+			}
 
 			focused := editor.Focused()
 			if state.editorFocused && !focused && editable && !state.invalid && state.manualDraft {
@@ -330,6 +346,7 @@ func formatAndInputSection(c *ui.Context, state *State, color *ui.Color, o Optio
 					}
 					if !state.invalid {
 						state.normalizeDraftText(*color)
+						state.pendingCaretEnd = true
 					}
 				})
 			}

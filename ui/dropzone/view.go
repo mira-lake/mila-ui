@@ -86,6 +86,7 @@ type Options struct {
 type viewLocal struct {
 	pool            *handlepool.Pool
 	owner           *State
+	ownerGen        uint64
 	fallback        *State
 	scope           ui.Handle
 	trigger         ui.Handle
@@ -127,6 +128,7 @@ func (l *viewLocal) syncRows(s *State) {
 	if l.owner != s {
 		l.resetRows()
 		l.owner = s
+		l.ownerGen++
 		l.pending, l.ready = nil, nil
 		l.hovered, l.focusInside = false, false
 		l.liveAnnounceSeq = 0

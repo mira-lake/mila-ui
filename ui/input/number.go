@@ -85,10 +85,11 @@ type numberInputState struct {
 	lastRollV *big.Int
 	hasRollV  bool
 
-	scrubbing   bool
-	scrubMoved  bool
-	scrubStartX float32
-	scrubBase   *big.Int
+	scrubbing    bool
+	scrubMoved   bool
+	scrubStartX  float32
+	scrubBase    *big.Int
+	displaySlotW float32
 }
 
 func (s *numberInputState) resetScrub() {
@@ -327,7 +328,7 @@ func NumberInput(c *ui.Context, value *string, o NumberOptions) ui.Element {
 		mount.generation++
 	}
 	root.Children(func() {
-		frame := ui.Row(c.Key(mount.generation)).FillWidth().MinWidth(0).
+		frame := ui.Row(c.Key("number-frame-" + strconv.FormatUint(mount.generation, 10))).FillWidth().MinWidth(0).
 			Height(o.Size.Height()).AlignItems(ui.Center).Gap(0)
 		frame.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			// Ancestors can set Disabled after building their children.
@@ -368,8 +369,14 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	case InputBorderless:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0)
 	}
-	if o.ReadOnly {
-		frame.Background(ui.Transparent)
+	if o.ReadOnly && !borderless {
+		filledQuiet = false
+		edge = tok.Disabled.Border
+		if o.Appearance != InputUnderlined {
+			frame.Background(tok.Disabled.Surface)
+		} else {
+			frame.Background(ui.Transparent)
+		}
 	}
 	if invalid {
 		edge = tok.Status.Danger.Mark
@@ -378,7 +385,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	if disabled {
 		ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
 		filledQuiet = false
-		if !o.ReadOnly && o.Appearance != InputUnderlined && !borderless {
+		if o.Appearance != InputUnderlined && !borderless {
 			frame.Background(tok.Disabled.Surface)
 		}
 	}
@@ -407,9 +414,14 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 		}
 
 		if showEditor {
-			c.Key(st.editorGeneration)
+			c.Key("number-editor-" + strconv.FormatUint(st.editorGeneration, 10))
+			editW := st.displaySlotW
+			if editW <= 0 {
+				tw, _ := c.MeasureText(0, ui.Span{Text: st.draft, Font: c.Theme().Font, Size: fontSize, Features: "tnum"})
+				editW = max(float32(56), min(float32(120), float32(math.Ceil(float64(tw)))+24))
+			}
 			ed := ui.TextInputBase(c, &st.draft).
-				Grow(1).MinWidth(0).Height(innerH).
+				Width(editW).Grow(1).MinWidth(0).Height(innerH).
 				Padding(0, 8, 0, 12).
 				FontSize(fontSize).FontFeatures("tnum").TextColor(ink).
 				Label(o.Label).ReadOnly(o.ReadOnly).Invalid(invalid).FocusRing(false)
@@ -504,6 +516,9 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 					}).FontSize(fontSize).TextColor(ink).SingleLine().AccessHidden(true)
 				})
 			})
+			if slotW := slot.Bounds().W; slotW > 0 {
+				st.displaySlotW = slotW
+			}
 			primaryControl = slot
 		}
 
@@ -544,7 +559,11 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	})
 
 	if !disabled && !borderless && frame.FocusWithin() {
-		tok.ApplyFocusRing(frame.ZIndex(1), invalid)
+		if o.Appearance == InputUnderlined {
+			paintUnderlinedFocus(frame.ZIndex(1), tok, invalid)
+		} else {
+			tok.ApplyFocusRing(frame.ZIndex(1), invalid)
+		}
 	}
 
 	if msg := st.faultMessage(c); msg != "" {

@@ -2,7 +2,10 @@ package dropzone
 
 import (
 	"fmt"
+	"hash/fnv"
 	"math"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
@@ -23,12 +26,24 @@ type rowHandles struct {
 	attempt      uint64
 }
 
-type fileRowKey struct {
-	owner *State
-	id    string
+func dzRowKey(ownerGen uint64, itemID string) string {
+	prefix := "dz-row-" + strconv.FormatUint(ownerGen, 10) + "-"
+	if len(itemID) > 0 && len(itemID) <= 48 && !strings.ContainsAny(itemID, "\x00\r\n{}") {
+		clean := true
+		for i := range len(itemID) {
+			if itemID[i] < 0x20 || itemID[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+		if clean {
+			return prefix + itemID
+		}
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(itemID))
+	return fmt.Sprintf("%s%016x", prefix, h.Sum64())
 }
-
-type fileCopyKey struct{ attempt uint64 }
 
 // FileIcon returns the semantic icon SVG corresponding to name and mimeType.
 func FileIcon(name, mimeType string) *ui.SVG {
@@ -90,7 +105,7 @@ func (v *view) renderList(c *ui.Context, tok theme.Tokens) {
 				}
 			}
 
-			c.Key(fileRowKey{s, itemID})
+			c.Key(dzRowKey(local.ownerGen, itemID))
 			v.renderRow(c, item, rh, i, narrowRetry, hideLeading, tok)
 		}
 	})
@@ -171,7 +186,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 
 			// Upload retries get a fresh motion channel without remounting
 			// the row or its focusable actions.
-			fileCopy := ui.Column(c.Key(fileCopyKey{item.attemptSeq})).Grow(1).MinWidth(0).Gap(2)
+			fileCopy := ui.Column(c.Key("dz-copy-" + strconv.FormatUint(item.attemptSeq, 10))).Grow(1).MinWidth(0).Gap(2)
 			phase := item.Status
 			shownPct := clampPercent(item.Progress)
 			if phase == StatusUploading {
@@ -244,7 +259,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 			})
 
 			c.Key("actions")
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 				if canRetry {
 					retryLabel := i18n.Text(c, "dropzoneRetry", nil)
 					retryAria := i18n.Text(c, "dropzoneRetryFile", map[string]any{"name": itemName})

@@ -1,18 +1,21 @@
 package input
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // CodeInputState retains one current set of slots and native focus handles.
 // Keep one per original field/window. No previous drafts or timers are created.
 type CodeInputState struct {
 	Cells     []string
+	prev      []string
 	handles   []ui.Handle
 	focused   int
 	pasteText string
@@ -84,6 +87,12 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 	if len(s.Cells) > len(s.handles) {
 		s.handles = append(s.handles, make([]ui.Handle, len(s.Cells)-len(s.handles))...)
 	}
+	if len(s.prev) != len(s.Cells) {
+		prev := make([]string, len(s.Cells))
+		copy(prev, s.prev)
+		s.prev = prev
+	}
+	tok := theme.TokensOf(c)
 	handles := s.handles[:len(s.Cells)]
 	for i := len(handles); i < len(s.handles); i++ {
 		s.handles[i].CancelFocus(c)
@@ -104,10 +113,20 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 	root := ui.Row(c).Gap(8).MinWidth(0).Role(ui.RoleGroup).Label(o.Label).Disabled(o.Disabled).DimDisabled(false)
 	root.Children(func() {
 		for i := range s.Cells {
-			c.Key(i)
+			prevVal := s.Cells[i]
+			s.prev[i] = prevVal
+			c.Key("code-cell-" + strconv.Itoa(i))
 			label := i18n.Text(c, "codePosition", map[string]any{"label": o.Label, "position": i + 1})
-			input := StyleInput(c, ui.TextInputBase(c, &s.Cells[i])).Width(36).Padding(0, 8).TextAlign(ui.Center).
-				Label(label).MaxLength(1).Bind(&handles[i]).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
+			input := StyleInput(c, ui.TextInputBase(c, &s.Cells[i])).Width(40).Padding(0, 6).TextAlign(ui.Center).
+				FontFeatures("tnum").FocusRing(false).
+				Label(label).Bind(&handles[i]).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
+			cellDisabled := input.IsDisabled()
+			if o.ReadOnly && !cellDisabled {
+				input.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
+			}
+			if !cellDisabled && input.Focused() {
+				tok.ApplyFocusRing(input.ZIndex(1), false)
+			}
 			if newlyFocused && focused == i {
 				input.SetTextSelection(0, len([]rune(s.Cells[i])))
 			}
@@ -124,29 +143,37 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 				s.pasteText, s.pasteAt = code, i
 				return true
 			})
-			s.bindCell(c, input, i, o, towardPrevious, towardNext)
+			s.bindCell(c, input, i, prevVal, o, towardPrevious, towardNext)
 		}
 	})
 	text := s.pasteText
 	s.pasteText = ""
 	if len(s.Cells) > 0 && text != "" && !root.IsDisabled() && !o.ReadOnly {
-		start := min(max(0, s.pasteAt), len(s.Cells)-1)
-		if len(text) >= len(s.Cells) {
-			start = 0
-		}
-		count := min(len(text), len(s.Cells)-start)
-		for j := 0; j < count; j++ {
-			s.Cells[start+j] = text[j : j+1]
-		}
-		target := min(start+count, len(s.Cells)-1)
-		if target == focused {
-			// Select the pasted character after its native editor reloads.
-			s.focused = -1
-		}
-		handles[target].Focus(c)
-		c.After(0)
+		s.distribute(c, text, s.pasteAt, focused)
 	}
 	return root
+}
+
+func (s *CodeInputState) distribute(c *ui.Context, text string, at, focused int) {
+	if len(s.Cells) == 0 || text == "" {
+		return
+	}
+	handles := s.handles[:len(s.Cells)]
+	start := min(max(0, at), len(s.Cells)-1)
+	if len(text) >= len(s.Cells) {
+		start = 0
+	}
+	count := min(len(text), len(s.Cells)-start)
+	for j := 0; j < count; j++ {
+		s.Cells[start+j] = text[j : j+1]
+	}
+	target := min(start+count, len(s.Cells)-1)
+	if target == focused {
+		// Select the pasted character after its native editor reloads.
+		s.focused = -1
+	}
+	handles[target].Focus(c)
+	c.After(0)
 }
 
 type deferredCodeEdit struct {
@@ -154,7 +181,7 @@ type deferredCodeEdit struct {
 	value string
 }
 
-func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, o CodeInputOptions, previous, next ui.Key) {
+func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, prevVal string, o CodeInputOptions, previous, next ui.Key) {
 	handles := s.handles[:len(s.Cells)]
 	cell := &s.Cells[i]
 	marked := editor.Composing()
@@ -211,7 +238,30 @@ func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, o Cod
 			*deferred = deferredCodeEdit{cell: cell, value: *cell}
 			return
 		}
-		normalized, _ := normalizeCode(*cell, o)
+		normalized, ok := normalizeCode(*cell, o)
+		if !ok {
+			if prevVal != "" && len(*cell) > len(prevVal) {
+				*cell = prevVal
+			} else {
+				*cell = ""
+			}
+			return
+		}
+		if len(normalized) > 1 {
+			if i == len(s.Cells)-1 && prevVal != "" && len(normalized) == 2 {
+				if normalized[0:1] == prevVal {
+					*cell = normalized[1:2]
+					return
+				}
+				if normalized[1:2] == prevVal {
+					*cell = normalized[0:1]
+					return
+				}
+			}
+			*cell = ""
+			s.distribute(c, normalized, i, i)
+			return
+		}
 		*cell = normalized
 		if len(normalized) == 1 && i+1 < min(len(handles), len(s.Cells)) && editor.Focused() {
 			handles[i+1].Focus(c)

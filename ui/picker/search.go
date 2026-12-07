@@ -1,12 +1,10 @@
 package picker
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/input"
-
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,9 +29,16 @@ type SearchOptions struct {
 	Detail, BlockedReason map[string]string
 }
 
-type searchEditorKey struct {
-	owner uint64
+type searchEditorOwner struct {
 	query *string
+	key   string
+}
+
+func matchSearchOption(option SearchOption, detail string, q searchmatch.Query) bool {
+	if q.Empty() {
+		return true
+	}
+	return q.MatchAll(option.ID + " " + option.Label + " " + option.Group + " " + detail)
 }
 
 // SearchSelect builds a native combobox editing query, returning an ID only on
@@ -49,15 +54,20 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 		return i18n.Text(c, key, nil)
 	}
 	owner := ui.Box(c).Absolute().Size(0, 0).PassThrough().AccessHidden(true)
-	cb := ui.ComboboxBase(c.Key(searchEditorKey{owner.ID(), query}), query)
+	editorOwner := ui.Local(owner, "search-editor-owner", func() searchEditorOwner { return searchEditorOwner{} })
+	if editorOwner.query != query || editorOwner.key == "" {
+		editorOwner.query = query
+		editorOwner.key = nextPickerKey("search-select-")
+	}
+	cb := ui.ComboboxBase(c.Key(editorOwner.key), query)
 	in := input.StyleInput(c, cb.Input).Label(o.Label).Placeholder(copyOr(o.Placeholder, "searchSelectPlaceholder")).AutoComplete(ui.AutoCompleteList).Disabled(o.Disabled).Busy(o.Loading)
 	composition := ui.Local(in, "search-composition", func() comboComposition { return comboComposition{} })
-	submit := composition.prepare(cb, *query)
+	submit := composition.prepare(c, cb, *query, false)
 	watchNativePopup(c, in, cb.Open(), cb.SetOpen)
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	width, height := c.Size()
-	candidate := ""
+	highlighted, firstEnabled := "", ""
 	cb.Popup(func(panel ui.Element) {
 		theme.TokensOf(c).ApplyFloating(panel).Width(min(480, max(0, width-40))).Padding(4)
 		ui.Scroll(c).MaxHeight(min(280, max(0, height-24))).Children(func() {
@@ -79,12 +89,13 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 			}
 			count, group := 0, ""
 			filtering := cb.Filtering() || composition.filterOnReopen
-			needle := ""
+			var matchQuery searchmatch.Query
 			if filtering {
-				needle = strings.ToLower(*query)
+				matchQuery = searchmatch.Compile(*query, searchmatch.ModeSubstring)
 			}
 			for _, option := range uniqueChoices(options, func(o SearchOption) string { return o.ID }) {
-				if filtering && !strings.Contains(strings.ToLower(option.ID+" "+option.Label+" "+option.Group+" "+o.Detail[option.ID]), needle) {
+				detail := o.Detail[option.ID]
+				if filtering && !matchSearchOption(option, detail, matchQuery) {
 					continue
 				}
 				if option.Group != group {
@@ -93,12 +104,26 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 						ui.Text(c, group).Padding(6, 12).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 					}
 				}
-				c.Key(option.ID)
+				c.Key(pickerSafeKey("", option.ID))
 				if reason := o.BlockedReason[option.ID]; reason != "" {
 					ui.Column(c).Padding(8, 12).Gap(theme.SpaceMicro).Children(func() {
-						ui.Text(c, option.Label).TextColor(tok.Text.Muted)
-						if detail := o.Detail[option.ID]; detail != "" {
-							ui.Text(c, detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+						searchmatch.TextWithQuery(c, option.Label, matchQuery, searchmatch.Options{
+							Mode:       searchmatch.ModeSubstring,
+							Size:       tok.Typography.Body,
+							Color:      tok.Text.Muted,
+							MatchColor: tok.Text.Primary,
+							Style:      searchmatch.HighlightWeightOnly,
+							Wrap:       true,
+						})
+						if detail != "" {
+							searchmatch.TextWithQuery(c, detail, matchQuery, searchmatch.Options{
+								Mode:       searchmatch.ModeSubstring,
+								Size:       tok.Typography.Caption,
+								Color:      tok.Text.Muted,
+								MatchColor: tok.Text.Primary,
+								Style:      searchmatch.HighlightWeightOnly,
+								Wrap:       true,
+							})
 						}
 						ui.Text(c, reason).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 					})
@@ -106,16 +131,39 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					continue
 				}
 				item := cb.Item(option.ID).Padding(8, 12).Radius(t.Radius).Label(option.Label)
-				if candidate == "" || item.Highlighted() {
-					candidate = option.ID
+				if firstEnabled == "" {
+					firstEnabled = option.ID
+				}
+				isHL := item.Highlighted()
+				if isHL {
+					highlighted = option.ID
 				}
 				selected := option.ID == selectedID
-				styleSelectRow(tok, item, selected, item.Highlighted(), false, t.Radius)
+				fill := styleSelectRow(tok, item, selected, isHL, false, t.Radius)
+				supporting := selectRowSupportingInk(tok, fill)
+				hlStyle := searchmatch.HighlightDefault
+				if selected || isHL {
+					hlStyle = searchmatch.HighlightWeightOnly
+				}
 				item.Children(func() {
 					ui.Column(c).MinWidth(0).Grow(1).Gap(theme.SpaceMicro).Children(func() {
-						ui.Text(c, option.Label)
-						if detail := o.Detail[option.ID]; detail != "" {
-							ui.Text(c, detail).FontSize(tok.Typography.Caption)
+						searchmatch.TextWithQuery(c, option.Label, matchQuery, searchmatch.Options{
+							Mode:       searchmatch.ModeSubstring,
+							Size:       tok.Typography.Body,
+							Color:      tok.Text.Primary,
+							MatchColor: tok.Text.Primary,
+							Style:      hlStyle,
+							Wrap:       true,
+						})
+						if detail != "" {
+							searchmatch.TextWithQuery(c, detail, matchQuery, searchmatch.Options{
+								Mode:       searchmatch.ModeSubstring,
+								Size:       tok.Typography.Caption,
+								Color:      supporting,
+								MatchColor: tok.Text.Primary,
+								Style:      hlStyle,
+								Wrap:       true,
+							})
 						}
 					})
 					if selected {
@@ -129,7 +177,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 			}
 		})
 	})
-	id, chosen := submit.chosen(cb, candidate)
+	id, chosen := submit.chosen(cb, highlighted, firstEnabled, false)
 	id, chosen = composition.confirmed(c, owner, in, id, chosen)
 	if chosen {
 		valid := false

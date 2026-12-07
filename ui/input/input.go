@@ -90,6 +90,24 @@ func paintFilledBottomRule(frame ui.Element, color ui.Color, radius float32) {
 	})
 }
 
+func paintUnderlinedFocus(frame ui.Element, tok theme.Tokens, invalid bool) {
+	ring := tok.Focus.Ring
+	if invalid {
+		ring = tok.Focus.InvalidRing
+	}
+	width := tok.Focus.Width
+	if width <= 0 {
+		width = theme.BorderWidthStrong
+	}
+	frame.BorderColor(ring).FocusRingColor(ring).FocusRingOffset(0).DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 {
+			return
+		}
+		bar := ui.Rect{X: r.X, Y: r.Y + r.H - width, W: r.W, H: width}
+		p.Fill(bar, ring, 0)
+	})
+}
+
 // inputControl keeps layout handles local to the current build. The native
 // editor and frame are separate temporary return values, never retained parts.
 func inputControl(c *ui.Context, value *string, o Options, before, after func()) (ui.Element, ui.Element) {
@@ -131,7 +149,13 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		edge = ui.Transparent
 	}
 	if o.ReadOnly && !borderless {
-		frame.Background(ui.Transparent)
+		filledQuiet = false
+		edge = tok.Disabled.Border
+		if o.Appearance != InputUnderlined {
+			frame.Background(tok.Disabled.Surface)
+		} else {
+			frame.Background(ui.Transparent)
+		}
 	}
 	if o.Invalid && !borderless {
 		edge = tok.Status.Danger.Mark
@@ -142,7 +166,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		filledQuiet = false
 		if !borderless {
 			edge = tok.Disabled.Border
-			if !o.ReadOnly && o.Appearance != InputUnderlined {
+			if o.Appearance != InputUnderlined {
 				frame.Background(tok.Disabled.Surface)
 			}
 		}
@@ -182,7 +206,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		if borderless {
 			editorPadX = 0
 		}
-		c.Key("editor")
+		c.Key("input-editor")
 		editor = ui.TextInputBase(c, value).Grow(1).MinWidth(0).Height(editorH).Padding(0, editorPadX).
 			FontSize(fontSize).TextColor(ink).Label(o.Label).Placeholder(o.Placeholder).PlaceholderColor(hint).ReadOnly(o.ReadOnly).
 			Invalid(o.Invalid).FocusRing(false).MaxLength(o.MaxLength)
@@ -229,7 +253,11 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		}
 	})
 	if focusWithin && !borderless {
-		tok.ApplyFocusRing(frame.ZIndex(1), o.Invalid)
+		if o.Appearance == InputUnderlined {
+			paintUnderlinedFocus(frame.ZIndex(1), tok, o.Invalid)
+		} else {
+			tok.ApplyFocusRingRadius(frame.ZIndex(1), radius, o.Invalid)
+		}
 	}
 	return frame, editor
 }

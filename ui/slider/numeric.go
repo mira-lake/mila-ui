@@ -22,6 +22,7 @@ type SliderInputOptions struct {
 
 type sliderInputState struct {
 	source       *float64
+	ownerGen     uint64
 	text         string
 	last         float64
 	focused      bool
@@ -40,10 +41,13 @@ type sliderInputState struct {
 func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	state := ui.Local(root, "number-draft", func() sliderInputState {
-		return sliderInputState{source: value, text: sliderNumber(*value), last: *value}
+		return sliderInputState{source: value, ownerGen: 1, text: sliderNumber(*value), last: *value}
 	})
 	rebound := state.source != value
 	if rebound || state.last != *value {
+		if rebound {
+			state.ownerGen++
+		}
 		state.source = value
 		state.replace(*value)
 	}
@@ -84,7 +88,7 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 			})
 			c.Key("number")
 			ui.Box(c).Width(80).Shrink(0).Children(func() {
-				c.Key(value)
+				c.Key("slider-num-" + strconv.FormatUint(state.ownerGen, 10))
 				input := inputpkg.Input(c, &state.text, inputpkg.Options{Label: o.InputLabel, Disabled: o.Disabled, Invalid: state.bad})
 				if rebound && state.focused && !input.IsDisabled() && !c.WindowHidden() {
 					input.Focus()
@@ -151,9 +155,14 @@ func parseSliderNumber(text string, min, max, step float64) (float64, bool) {
 	}
 	if step > 0 {
 		steps := (v - min) / step
-		if math.Abs(steps-math.Round(steps)) > 1e-8 {
+		nearest := math.Round(steps)
+		if math.Abs(steps-nearest) > 1e-8 {
 			return 0, false
 		}
+		v = snapSliderValue(min+nearest*step, min, max, step)
+	}
+	if v == 0 {
+		v = 0
 	}
 	return v, true
 }

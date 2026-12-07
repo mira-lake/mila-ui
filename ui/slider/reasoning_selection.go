@@ -88,7 +88,7 @@ func (s reasoningSelection) track(c *ui.Context, root ui.Element, label string, 
 			*stepKey = true
 		}
 	})
-	index := min(int(math.Round(*numeric)), last)
+	index := max(0, min(int(math.Round(*numeric)), last))
 	id := s.levels[index].ID
 	if s.index < 0 && !e.IsDisabled() {
 		if (e.Clicked() || *stepKey && e.Focused()) && id != *s.selected {

@@ -1,6 +1,9 @@
 package pathpicker
 
 import (
+	"fmt"
+	"hash/fnv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -9,10 +12,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type placeKey struct {
-	section string
-	index   int
-	path    string
+func formatPlaceKey(section string, index int, path string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(path))
+	return fmt.Sprintf("place-%s-%d-%016x", section, index, h.Sum64())
 }
 
 func hasPlaces(o Options) bool {
@@ -77,7 +80,7 @@ func renderPlacesSection(
 				label = pathcore.BaseName(place.Path, sess.style)
 			}
 			active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
-			c.Key(placeKey{sectionID, i, place.Path})
+			c.Key(formatPlaceKey(sectionID, i, place.Path))
 			glyph := place.Icon
 			if glyph == nil {
 				glyph = defaultIcon
@@ -132,7 +135,7 @@ func renderPlacesStrip(
 					label = pathcore.BaseName(place.Path, sess.style)
 				}
 				active := pathcore.EqualPath(sess.parts.Dir, place.Path, sess.style) && sess.parts.Query == ""
-				c.Key(placeKey{item.section, i, place.Path})
+				c.Key(formatPlaceKey(item.section, i, place.Path))
 				glyph := place.Icon
 				if glyph == nil {
 					glyph = item.icon

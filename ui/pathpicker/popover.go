@@ -1,6 +1,8 @@
 package pathpicker
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -40,19 +42,48 @@ func renderPathCompletionPopover(
 	if hasQuickPlaces {
 		chromeH += 34
 	}
-	listMaxH := max(float32(120), estH-chromeH)
+	winW, winH := c.Size()
+	anchorRect := anchor.Bounds()
+	const (
+		edgeMargin = float32(12)
+		anchorGap  = float32(6)
+		minPanelH  = float32(96)
+	)
+	placement := surface.PopoverBelowStart
+	availH := estH
+	if anchorRect.H > 0 && winH > 0 {
+		above, below := overlay.VerticalRoom(winH, anchorRect, edgeMargin, anchorGap)
+		if below < estH && above > below {
+			placement = surface.PopoverAboveStart
+			availH = min(estH, above)
+		} else {
+			availH = min(estH, below)
+		}
+		availH = max(min(estH, minPanelH), availH)
+	}
+	listMaxH := max(float32(64), availH-chromeH-2)
 
-	popupW := anchor.Bounds().W
+	popupW := anchorRect.W
 	if popupW < popoverMinWidth {
-		winW, _ := c.Size()
 		popupW = min(popoverMinWidth, max(0, winW-24))
 	}
 
-	c.Key(&state.popupOpen)
+	type popoverOwnerGen struct {
+		open *bool
+		gen  uint64
+	}
+	popOwner := ui.Local(anchor, "pathpicker-pop-owner", func() popoverOwnerGen {
+		return popoverOwnerGen{open: &state.popupOpen, gen: 1}
+	})
+	if popOwner.open != &state.popupOpen {
+		popOwner.open = &state.popupOpen
+		popOwner.gen++
+	}
+	c.Key("pathpicker-pop-" + strconv.FormatUint(popOwner.gen, 10))
 	panel := surface.PopoverWith(c, anchor, &state.popupOpen, surface.PopoverOptions{
-		Placement: surface.PopoverAuto,
+		Placement: placement,
 		Width:     popupW,
-		MaxHeight: estH,
+		MaxHeight: availH,
 		NoPadding: true,
 	}, func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
@@ -101,8 +132,6 @@ func renderPathCompletionPopover(
 	}
 }
 
-type inlineHelpLayerKey uint64
-
 func renderInlineKeyboardHelpCard(
 	c *ui.Context,
 	anchor ui.Element,
@@ -122,7 +151,7 @@ func renderInlineKeyboardHelpCard(
 		cardW = min(cardW, max(float32(180), winW-24))
 	}
 
-	layer := overlay.Owner(c, inlineHelpLayerKey(anchor.ID()))
+	layer := overlay.Owner(c, "pathpicker-help-"+strconv.FormatUint(anchor.ID(), 10))
 	layer.Children(func() {
 		card := ui.Scroll(c).
 			Role(ui.RoleTooltip).
@@ -199,7 +228,7 @@ func renderPopoverQuickPlaces(
 					if label == "" {
 						label = pathcore.BaseName(place.Path, sess.style)
 					}
-					c.Key(placeKey{"quick", i, place.Path})
+					c.Key(formatPlaceKey("quick", i, place.Path))
 					glyph := place.Icon
 					if glyph == nil {
 						glyph = icons.Clock()

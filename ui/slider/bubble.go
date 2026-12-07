@@ -47,8 +47,6 @@ var (
 	}
 )
 
-type sliderBubbleOverlayKey uint64
-
 type bubbleMeasureKey struct {
 	text      string
 	font      string
@@ -371,7 +369,7 @@ func renderSliderBubble(c *ui.Context, scope, control ui.Element, bs *sliderBubb
 	bg := p.palette.bubbleBg
 	fg := p.palette.bubbleFg
 
-	layer := overlay.Owner(c, sliderBubbleOverlayKey(scope.ID())).AccessHidden(true)
+	layer := overlay.Owner(c, "slider-bubble-"+strconv.FormatUint(scope.ID(), 10)).AccessHidden(true)
 	layer.Children(func() {
 		bubble := ui.Box(c.Key("bubble")).
 			Absolute().

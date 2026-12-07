@@ -1,6 +1,8 @@
 package input
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -40,7 +42,6 @@ type floatMountKey struct{}
 type floatProgressKey struct{}
 type floatFocusKey struct{}
 type floatLabelHandleKey struct{}
-type floatEditorKey struct{ gen uint64 }
 
 type floatMount struct {
 	owner        *string
@@ -268,8 +269,14 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
 			}
 		}
-		if o.ReadOnly {
-			frame.Background(ui.Transparent)
+		if o.ReadOnly && !borderless {
+			filledQuiet = false
+			edge = tok.Disabled.Border
+			if o.Appearance != InputUnderlined {
+				frame.Background(tok.Disabled.Surface)
+			} else {
+				frame.Background(ui.Transparent)
+			}
 		}
 		if invalid {
 			edge = tok.Status.Danger.Mark
@@ -281,7 +288,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
 			iconRest = tok.Disabled.Icon
 			filledQuiet = false
-			if !o.ReadOnly && o.Appearance != InputUnderlined && !borderless {
+			if o.Appearance != InputUnderlined && !borderless {
 				frame.Background(tok.Disabled.Surface)
 			}
 		}
@@ -323,7 +330,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			c.Key("field")
 			slot := ui.Box(c).Grow(1).MinWidth(0).Height(innerH).Clip()
 			slot.Children(func() {
-				c.Key(floatEditorKey{gen: mount.editorGen})
+				c.Key("float-editor-" + strconv.FormatUint(mount.editorGen, 10))
 				editor = ui.TextInputBase(c, value).FillWidth().MinWidth(0).Height(innerH).
 					FontSize(tok.Typography.Body).TextColor(ink).Label(o.Label).
 					ReadOnly(o.ReadOnly).Invalid(invalid).FocusRing(false).MaxLength(o.MaxLength)
@@ -508,7 +515,9 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			frame.ZIndex(1)
 		}
 		if focusWithin && !borderless {
-			if notched {
+			if o.Appearance == InputUnderlined {
+				paintUnderlinedFocus(frame, tok, invalid)
+			} else if notched {
 				focusStyle := resolveFloatFocusStyle(tok, invalid)
 				frame.FocusRingColor(focusStyle.ring).FocusRingOffset(focusStyle.offset).DrawOver(func(p *ui.Painter, r ui.Rect) {
 					paintFloatNotchedFocusRing(c, p, r, focusStyle, notchSpec, &mount.notchPath)

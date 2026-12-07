@@ -1,6 +1,7 @@
 package shortcut
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -290,6 +291,19 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		state.cancelWithEscape(true)
 	}
 
+	type conflictActionsOwner struct {
+		pending *pendingConflict
+		gen     uint64
+	}
+	actionsOwner := ui.Local(banner, "mila-shortcut-conflict-actions-gen", func() conflictActionsOwner {
+		return conflictActionsOwner{pending: p, gen: 1}
+	})
+	if actionsOwner.pending != p {
+		actionsOwner.pending = p
+		actionsOwner.gen++
+	}
+	actionsGen := actionsOwner.gen
+
 	banner.Children(func() {
 		ui.Column(c).Grow(1).MinWidth(180).MaxWidthPercent(100).Gap(4).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
@@ -298,7 +312,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 			})
 			ui.Text(c, msg).FontSize(tok.Typography.Caption).TextColor(tok.Status.Warning.Text).FillWidth().MinWidth(0)
 		})
-		actions := ui.Row(c.Key(p)).Shrink(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceMicro)
+		actions := ui.Row(c.Key("shortcut-conflict-actions-" + strconv.FormatUint(actionsGen, 10))).Shrink(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceMicro)
 		actions.Children(func() {
 			c.Key("use-anyway")
 			useLabel := i18n.Text(c, "shortcutUseAnyway", nil)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -240,7 +241,7 @@ func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLa
 	scroll.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(treeMultiTagGap).Padding(treeMultiTagPad).AlignItems(ui.Center).Children(func() {
 			for i, id := range *selected {
-				c.Key("tag:" + id)
+				c.Key(pickerSafeKey("tag:", id))
 				label := firstLabel
 				if i > 0 {
 					label = otherLabels[id]
@@ -271,7 +272,22 @@ func treeMultiCollapsedCountText(c *ui.Context, count int) string {
 	})
 }
 
-func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, counts map[string]treeTargetCounts, disabled bool, depth int, confirm func(string)) {
+func treeMultiHasBranchCheckbox(nodes []TreeSelectNode, counts map[string]treeTargetCounts, disabled bool) bool {
+	for _, n := range nodes {
+		blocked := disabled || n.Disabled
+		if len(n.Children) > 0 {
+			if counts[n.ID].total > 0 || blocked {
+				return true
+			}
+			if treeMultiHasBranchCheckbox(n.Children, counts, blocked) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, counts map[string]treeTargetCounts, disabled, reserveIcon, branchCheckbox bool, depth int, confirm func(string)) {
 	tok := theme.TokensOf(c)
 	for _, n := range nodes {
 		ns := s.node(n.ID)
@@ -280,7 +296,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		if len(n.Children) > 0 {
 			open = &ns.open
 		}
-		c.Key(n.ID)
+		c.Key(pickerSafeKey("", n.ID))
 		row, children := treeRowShell(c, tree, ns, open, blocked, depth)
 		count := counts[n.ID]
 		check := count.state()
@@ -315,30 +331,35 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 				})
 			}
 		}
-		selectOptionFaceState(c, row, choice, false, false, false, highlighted, func() {
-			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
-			if open != nil {
-				arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
-				if !blocked && arrow.Hovered() {
-					arrow.Background(tok.Surface.Hover).Radius(tok.Radius.Small)
+		showCheck := count.total > 0 || blocked
+		selectOptionFaceState(c, row, choice, false, false, false, highlighted, reserveIcon, searchmatch.Query{}, func() {
+			if open != nil || branchCheckbox || !showCheck {
+				arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
+				if open != nil {
+					arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
+					if !blocked && arrow.Hovered() {
+						arrow.Background(tok.Surface.Hover).Radius(tok.Radius.Small)
+					}
+					glyph := icons.ChevronRight()
+					if c.Direction() == ui.RightToLeft {
+						glyph = icons.ChevronLeft()
+					}
+					if *open {
+						glyph = icons.ChevronDown()
+					}
+					arrow.Children(func() { ui.Icon(c, glyph).Size(14, 14).AccessHidden(true) })
 				}
-				glyph := icons.ChevronRight()
-				if c.Direction() == ui.RightToLeft {
-					glyph = icons.ChevronLeft()
-				}
-				if *open {
-					glyph = icons.ChevronDown()
-				}
-				arrow.Children(func() { ui.Icon(c, glyph).Size(14, 14).AccessHidden(true) })
 			}
-			if count.total > 0 || blocked {
+			if showCheck {
 				value := check
-				checkbox.CheckboxState(c, &value, checkbox.Options{Label: n.Label, HideLabel: true, Disabled: blocked, Color: tok.Selection.Mark}).TabStop(false).OnClick(func() {
+				checkbox.CheckboxState(c, &value, checkbox.Options{Label: n.Label, HideLabel: true, Disabled: blocked, Color: tok.Selection.Mark}).Size(20, selectRowMinHeight).TabStop(false).OnClick(func() {
 					if !blocked {
 						confirm(n.ID)
 						ns.handle.Focus(c)
 					}
 				})
+			} else if branchCheckbox {
+				ui.Box(c).Size(20, 20).Shrink(0).AccessHidden(true)
 			}
 		}, suffix)
 		if foldedCount > 0 {
@@ -360,6 +381,6 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 				}
 			}
 		})
-		children(func() { treeMultiRows(c, tree, n.Children, s, counts, blocked, depth+1, confirm) })
+		children(func() { treeMultiRows(c, tree, n.Children, s, counts, blocked, reserveIcon, branchCheckbox, depth+1, confirm) })
 	}
 }

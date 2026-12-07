@@ -3,7 +3,10 @@ package enveditor
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -52,10 +55,33 @@ func (d *draftExport) prepare(source *rowRevision, values []Variable) {
 	d.source = source
 }
 
-// Section keys keep edits and held gestures with their mounted state.
-type sectionKey struct {
+// ownerGen tracks State pointer swaps so section keys stay clean strings while
+// still rotating native identity when the caller mounts a different State.
+type envOwnerGen struct {
 	owner *State
-	part  string
+	gen   uint64
+}
+
+func envSectionKey(gen uint64, part string) string {
+	return "env-" + part + "-" + strconv.FormatUint(gen, 10)
+}
+
+func envRowKey(id string) string {
+	if len(id) > 0 && len(id) <= 48 && !strings.ContainsAny(id, "\x00\r\n{}") && id != "editor" {
+		clean := true
+		for i := range len(id) {
+			if id[i] < 0x20 || id[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+		if clean {
+			return "env-row-" + id
+		}
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(id))
+	return fmt.Sprintf("env-row-%016x", h.Sum64())
 }
 
 // Editor builds compact paired native editors with stable row identities.
@@ -70,6 +96,12 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(tok.Radius.Card).Background(tok.Surface.Canvas).Border(1, tok.Border.Base).Disabled(o.Disabled)
 	mount.Bind(c, root, "env-owner", s, (*State).retire)
+	ownerGen := ui.Local(root, "env-owner-gen", func() envOwnerGen { return envOwnerGen{owner: s, gen: 1} })
+	if ownerGen.owner != s {
+		ownerGen.owner = s
+		ownerGen.gen++
+	}
+	gen := ownerGen.gen
 	source := s.sync(c, values)
 	lateDisabled := ui.Local(root, "env-disabled", func() bool { return false })
 	watch := paintutil.BindDisabledWatch(c, root)
@@ -115,7 +147,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		*export = draftExport{}
 	}
 	root.Children(func() {
-		c.Key(sectionKey{s, "header"})
+		c.Key(envSectionKey(gen, "header"))
 		header := ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(12).Padding(12, 16)
 		header.Draw(func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, lateDisabled) }).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
@@ -168,7 +200,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				})
 			}
 		})
-		c.Key(sectionKey{s, "rows"})
+		c.Key(envSectionKey(gen, "rows"))
 		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 			if !idsOK {
 				ui.Text(c, text("IDs")).Padding(12, 16).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
@@ -200,7 +232,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					code = ""
 				}
 				keyInvalid, valueInvalid := code != "" && code != "text", code == "text"
-				c.Key(id)
+				c.Key(envRowKey(id))
 				ui.Column(c).FillWidth().MinWidth(0).Gap(5).Padding(8, 16).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
 						label := fmt.Sprintf("%s %d", text("Key"), i+1)
@@ -220,10 +252,17 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							// Short values stay compact; long or multiline values grow to
 							// three lines, then scroll without changing native identity.
 							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(tok.Typography.Body).LineHeight(1.4).
-								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).Bind(&r.valueHandle).
+								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).FocusRing(false).Bind(&r.valueHandle).
 								OnChange(edit)
-							if valueInvalid && !valueEditor.IsDisabled() {
+							valueDisabled := valueEditor.IsDisabled()
+							if !writable && !valueDisabled {
+								valueEditor.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
+							}
+							if valueInvalid && !valueDisabled {
 								valueEditor.BorderColor(tok.Status.Danger.Mark).FocusRingColor(tok.Focus.InvalidRing)
+							}
+							if !valueDisabled && valueEditor.Focused() {
+								tok.ApplyFocusRing(valueEditor.ZIndex(1), valueInvalid)
 							}
 						})
 						c.Key("remove")
@@ -253,10 +292,10 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			}
 		})
 		if showImport {
-			c.Key(sectionKey{s, "import"})
+			c.Key(envSectionKey(gen, "import"))
 			importPanel(c, s, values, tok, emit)
 		}
-		c.Key(sectionKey{s, "footer"})
+		c.Key(envSectionKey(gen, "footer"))
 		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
 			c.Key("add")
 			button.Button(c, text("Add"), button.Options{Icon: icons.Plus(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.add).OnClick(func() {

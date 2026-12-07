@@ -650,6 +650,38 @@ func findCalendarRangeStep(o Options, d time.Time, direction, maxTries int) (tar
 	return cur, true, true
 }
 
+func calendarMonthIndex(d time.Time) int {
+	return d.Year()*12 + int(d.Month())
+}
+
+func calendarCanStepPage(s *State, o Options, months, delta int) bool {
+	if delta < 0 && !o.Constraints.Min.IsZero() {
+		minDate := civil(o.Constraints.Min)
+		switch {
+		case o.Mode == CalendarYear:
+			return yearGridStart(s.month.Year())-1 >= minDate.Year()
+		case o.Mode >= CalendarMonth || s.zoom:
+			return s.month.Year()-1 >= minDate.Year()
+		default:
+			prev := ShiftMonth(s.month, -1)
+			return calendarMonthIndex(prev) >= calendarMonthIndex(minDate)
+		}
+	}
+	if delta > 0 && !o.Constraints.Max.IsZero() {
+		maxDate := civil(o.Constraints.Max)
+		switch {
+		case o.Mode == CalendarYear:
+			return yearGridStart(s.month.Year())+12 <= maxDate.Year()
+		case o.Mode >= CalendarMonth || s.zoom:
+			return s.month.Year()+1 <= maxDate.Year()
+		default:
+			nextEnd := ShiftMonth(s.month, months)
+			return calendarMonthIndex(nextEnd) <= calendarMonthIndex(maxDate)
+		}
+	}
+	return true
+}
+
 func calendarHeader(c *ui.Context, s *State, o Options, month time.Time, index, months int, pick func(time.Time)) {
 	tok := theme.TokensOf(c)
 	ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
@@ -666,8 +698,12 @@ func calendarHeader(c *ui.Context, s *State, o Options, month time.Time, index, 
 					icon = icons.ChevronLeft()
 				}
 			}
+			disabled := o.Disabled || !calendarCanStepPage(s, o, months, delta)
 			c.Key(key)
-			button.Button(c, label, button.Options{Icon: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Disabled(o.Disabled).OnClick(func() {
+			button.Button(c, label, button.Options{Icon: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: disabled}}).OnClick(func() {
+				if disabled {
+					return
+				}
 				n := delta
 				if o.Mode == CalendarYear {
 					n *= 144

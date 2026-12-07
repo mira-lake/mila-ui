@@ -2,12 +2,20 @@ package slider
 
 import (
 	"math"
+	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+var sliderControlKeyGen atomic.Uint64
+
+func nextSliderControlKeyGen() uint64 {
+	return sliderControlKeyGen.Add(1)
+}
 
 // SliderMark names a position on the numerical scale. Use sparse, short labels
 // that remain distinct at the consuming layout's narrowest width.
@@ -166,7 +174,7 @@ func sliderLayout(c *ui.Context, min, max float64, o Options, build func(ui.Elem
 
 type sliderControlState[T comparable] struct {
 	source         T
-	key            *sliderControlKey
+	keyGen         uint64
 	seen           bool
 	cut            bool
 	pressed        bool
@@ -183,7 +191,9 @@ type sliderControlState[T comparable] struct {
 	observeKey     func(ui.InputEvent)
 }
 
-type sliderControlKey struct{ _ byte }
+func sliderControlKeyString(gen uint64) string {
+	return "slider-ctrl-" + strconv.FormatUint(gen, 10)
+}
 
 func sameSliderFloat(a, b float64) bool {
 	return a == b || (math.IsNaN(a) && math.IsNaN(b))
@@ -202,7 +212,7 @@ func isSliderStepKey(ev ui.InputEvent) bool {
 
 func keySliderControlState[T comparable](c *ui.Context, scope ui.Element, source T, disabled bool) (*sliderControlState[T], bool, bool) {
 	s := ui.Local(scope, "slider-control", func() sliderControlState[T] {
-		return sliderControlState[T]{source: source, key: new(sliderControlKey)}
+		return sliderControlState[T]{source: source, keyGen: nextSliderControlKeyGen()}
 	})
 	visible := scope.InView()
 	s.seen = s.seen || visible
@@ -212,7 +222,7 @@ func keySliderControlState[T comparable](c *ui.Context, scope ui.Element, source
 	if (cut && !s.cut) || rebound {
 		// Native pointer capture belongs to the old control (or range thumb).
 		// Retiring its key ends capture even if the platform sends no release.
-		s.key = new(sliderControlKey)
+		s.keyGen = nextSliderControlKeyGen()
 		s.pressed = false
 		s.pendingKeyStep = false
 		s.keyStepFired = false
@@ -230,7 +240,7 @@ func keySliderControlState[T comparable](c *ui.Context, scope ui.Element, source
 
 func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, disabled bool) bool {
 	s, cut, _ := keySliderControlState(c, scope, source, disabled)
-	c.Key(s.key)
+	c.Key(sliderControlKeyString(s.keyGen))
 	return cut
 }
 
@@ -240,7 +250,7 @@ func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, dis
 		externalWrite := s.hasValue && !sameSliderFloat(*value, s.lastValue)
 		switch {
 		case s.retireNext:
-			s.key = new(sliderControlKey)
+			s.keyGen = nextSliderControlKeyGen()
 			s.pressed = false
 			s.pendingKeyStep = false
 			s.retireNext = false
@@ -249,7 +259,7 @@ func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, dis
 		case s.pressed && externalWrite:
 			// An external host assignment while primary pointer capture is held
 			// supersedes the in-flight drag; rotate key before native input runs.
-			s.key = new(sliderControlKey)
+			s.keyGen = nextSliderControlKeyGen()
 			s.pressed = false
 			s.pendingKeyStep = false
 			s.retireNext = false
@@ -257,7 +267,7 @@ func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, dis
 			rotated = true
 		}
 	}
-	c.Key(s.key)
+	c.Key(sliderControlKeyString(s.keyGen))
 	return s, rotated
 }
 
@@ -300,12 +310,12 @@ func keySliderRangeControl(c *ui.Context, scope ui.Element, low, high *float64, 
 	if !rotated {
 		externalWrite := s.hasPair && (!sameSliderFloat(*low, s.lastLow) || !sameSliderFloat(*high, s.lastHigh))
 		if s.pressed && externalWrite {
-			s.key = new(sliderControlKey)
+			s.keyGen = nextSliderControlKeyGen()
 			s.pressed = false
 			rotated = true
 		}
 	}
-	c.Key(s.key)
+	c.Key(sliderControlKeyString(s.keyGen))
 	return s, rotated
 }
 

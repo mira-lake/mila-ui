@@ -101,7 +101,7 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 			if !slices.Equal(ids, []string{"beta", "alpha"}) || changes != 1 {
 				t.Fatalf("keyboard confirmation returned ids=%v, callbacks=%d", ids, changes)
 			}
-			tt.Key(0, ui.KeyDown) // Confirmation resets the highlight and keeps the popup open.
+			// Confirmation keeps the popup open and preserves highlight on the toggled row.
 			assertMark("checked", true)
 		})
 	}

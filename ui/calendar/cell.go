@@ -163,6 +163,18 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		if cfg.today {
 			todayDot = tok.Disabled.Icon
 		}
+		switch cfg.role {
+		case cellSelectedSingle, cellRangeStart, cellRangeEnd, cellPreviewEnd:
+			bg = tok.Selection.Surface
+			b.Border(1, tok.Disabled.Border)
+		case cellRangeMiddle, cellPreviewMiddle:
+			bg = tok.Selection.Surface
+			if tok.HighContrast {
+				b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
+			} else if tok.Mode == theme.AppearanceBlack {
+				b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
+			}
+		}
 	case cfg.role == cellSelectedSingle || cfg.role == cellRangeStart || cfg.role == cellRangeEnd:
 		solid = true
 		weight = 600

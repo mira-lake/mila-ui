@@ -87,6 +87,7 @@ type recorderBinding struct {
 
 type recorderMount struct {
 	recorderBinding
+	gen uint64
 }
 
 // Close cancels active capture when the native recorder owner is removed.

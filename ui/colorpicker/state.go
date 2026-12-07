@@ -148,10 +148,12 @@ type State struct {
 	opacityInput  railInput
 	lastColor     ui.Color
 	lastFormat    Format
-	draft         string
-	manualDraft   bool
-	invalid       bool
-	gamutClamped  bool
+	draft           string
+	manualDraft     bool
+	invalid         bool
+	gamutClamped    bool
+	pendingCaretEnd bool
+	bindGen         uint64
 }
 
 // Draft returns the current single-line color input text.
@@ -230,6 +232,9 @@ func (s *State) normalizeDraftText(color ui.Color) {
 }
 
 func (s *State) bind(color *ui.Color) {
+	if s.bindGen == 0 {
+		s.bindGen = 1
+	}
 	if s.binding.color != color {
 		if s.binding.color != nil {
 			s.clearInteraction()
@@ -237,6 +242,7 @@ func (s *State) bind(color *ui.Color) {
 			s.manualDraft = false
 		}
 		s.binding.color = color
+		s.bindGen++
 	}
 	s.sync(*color)
 }
@@ -245,7 +251,9 @@ func (s *State) clearInteraction() {
 	// Reopened controls also need fresh native state if a panel was closed
 	// and opened again before the previous frame was pruned.
 	s.binding.revision++
+	s.bindGen++
 	s.editorFocused = false
+	s.pendingCaretEnd = false
 	s.spectrumPress = spectrumPress{}
 	s.hueInput = railInput{}
 	s.opacityInput = railInput{}

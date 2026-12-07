@@ -9,11 +9,11 @@ import (
 
 type reelStage struct {
 	*reelCard
-	focusInk                       ui.Color
-	unavailable                    bool
-	specs                          []reelColSpec
-	rowH, height, radius, fontSize float32
-	rtl                            bool
+	focusInk                                            ui.Color
+	unavailable                                         bool
+	specs                                               []reelColSpec
+	rowH, height, radius, fontSize, dateTimeGap, colonW float32
+	rtl                                                 bool
 }
 
 type reelDrum struct {
@@ -34,7 +34,7 @@ func (p *reelStage) render(c *ui.Context, availableWidth float32, compact, short
 	}
 	p.height = float32(math.Round(float64(p.rowH * rows)))
 	p.radius = p.rowH / float32(math.Sin(reelPitchRad))
-	p.specs, p.fontSize = p.state.metrics.measureColumns(c, p.reelDomain, availableWidth, p.fontSize)
+	p.specs, p.fontSize, p.dateTimeGap, p.colonW = p.state.metrics.measureColumns(c, p.reelDomain, availableWidth, p.fontSize)
 	p.rtl = c.Direction() == ui.RightToLeft
 
 	stage := ui.Box(c).FillWidth().Height(p.height).Clip()
@@ -42,9 +42,23 @@ func (p *reelStage) render(c *ui.Context, availableWidth float32, compact, short
 	stage.Children(func() {
 		ui.Row(c.Key("reels")).Fill().Justify(ui.Center).AlignItems(ui.Center).Gap(0).Children(func() {
 			for i, spec := range p.specs {
+				if spec.kind == reelColHour && i > 0 && p.dateTimeGap > 0 {
+					c.Key("date-time-gap")
+					ui.Box(c).Size(p.dateTimeGap, p.rowH).Shrink(0).AccessHidden(true)
+				}
 				d := reelDrum{reelStage: p, index: i, spec: spec, col: &p.state.cols[i]}
 				if d.build(c.Key(spec.key), tok) {
 					moving = true
+				}
+				if spec.kind == reelColHour && i+1 < len(p.specs) && p.specs[i+1].kind == reelColMinute && p.colonW > 0 {
+					c.Key("time-colon")
+					colonColor := tok.Text.Primary
+					if p.options.Disabled {
+						colonColor = tok.Disabled.Text
+					}
+					ui.Box(c).Size(p.colonW, p.rowH).Shrink(0).Center().AccessHidden(true).Children(func() {
+						ui.Text(c, ":").FontSize(p.fontSize).FontWeight(500).FontFeatures("tnum").TextColor(colonColor).SingleLine()
+					})
 				}
 			}
 		})

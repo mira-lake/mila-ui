@@ -157,7 +157,10 @@ func (v *reelCard) render(c *ui.Context, root ui.Element, width, fixedWidth floa
 		root.Gap(10)
 	}
 	if v.popupAction == nil {
-		root.Radius(tok.Radius.Panel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
+		tok.ApplyPanel(root)
+		if tok.Mode == theme.AppearanceDark {
+			root.BorderColor(tok.Border.Base)
+		}
 	}
 
 	root.Children(func() {

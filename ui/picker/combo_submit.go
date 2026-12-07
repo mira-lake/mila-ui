@@ -1,6 +1,8 @@
 package picker
 
 import (
+	"cmp"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
@@ -19,10 +21,13 @@ const (
 	nativeChoice
 	keepEditing
 	confirmFiltered
+	confirmKeepOpen
 )
 
-func (s *comboComposition) prepare(cb ui.ComboboxParts, query string) comboSubmit {
+func (s *comboComposition) prepare(c *ui.Context, cb ui.ComboboxParts, query string, keepOpen bool) comboSubmit {
 	preedit := overlay.TrackPreedit(cb.Input)
+	wasOpen := cb.Open()
+	svc := c.Services()
 	cb.Input.OnTextKey(func(k ui.TextKey) bool {
 		// A candidate chord such as Ctrl+Enter can follow a submission
 		// before the next build. Keep the earlier Enter pending.
@@ -38,6 +43,13 @@ func (s *comboComposition) prepare(cb ui.ComboboxParts, query string) comboSubmi
 			// The editor is ahead of the rendered rows. Let the edit and any
 			// arrow navigation reach Popup before resolving this Enter.
 			s.pending = confirmFiltered
+			svc.Invalidate()
+			return true
+		case keepOpen && wasOpen:
+			// Keep multi-select open across Enter confirmation so the native
+			// combobox preserves its active keyboard highlight index.
+			s.pending = confirmKeepOpen
+			svc.Invalidate()
 			return true
 		default:
 			s.pending = nativeChoice
@@ -52,16 +64,19 @@ func (s *comboComposition) prepare(cb ui.ComboboxParts, query string) comboSubmi
 	// Before Popup, Chosen can only be a keyboard choice from the previous
 	// rows. The caller may also have replaced the bound query since then.
 	_, chosen := cb.Chosen()
-	if chosen && query != s.lastQuery && submit == nativeChoice {
+	if query != s.lastQuery && (submit == confirmKeepOpen || (chosen && submit == nativeChoice)) {
 		submit = confirmFiltered
 	}
 	s.lastQuery = query
-	if chosen && submit != nativeChoice {
+	if (chosen && submit != nativeChoice) || (submit == confirmFiltered && !cb.Filtering()) {
 		cb.SetOpen(true)
 		s.filterOnReopen = true
 	}
 	if !cb.Open() || cb.Filtering() {
 		s.filterOnReopen = false
+	}
+	if submit == confirmKeepOpen && s.filterOnReopen {
+		submit = confirmFiltered
 	}
 	if submit == nativeChoice && s.filterOnReopen && cb.Input.Submitted() {
 		return confirmFiltered
@@ -69,15 +84,27 @@ func (s *comboComposition) prepare(cb ui.ComboboxParts, query string) comboSubmi
 	return submit
 }
 
-func (submit comboSubmit) chosen(cb ui.ComboboxParts, candidate string) (string, bool) {
+func (submit comboSubmit) chosen(cb ui.ComboboxParts, highlighted, firstEnabled string, keepOpen bool) (string, bool) {
 	switch submit {
 	case keepEditing:
 		return "", false
-	case confirmFiltered:
+	case confirmKeepOpen:
+		candidate := highlighted
+		if candidate == "" && cb.Filtering() {
+			candidate = firstEnabled
+		}
 		if candidate == "" {
 			return "", false
 		}
-		cb.SetOpen(false)
+		return candidate, true
+	case confirmFiltered:
+		candidate := cmp.Or(highlighted, firstEnabled)
+		if candidate == "" {
+			return "", false
+		}
+		if !keepOpen {
+			cb.SetOpen(false)
+		}
 		return candidate, true
 	default:
 		return cb.Chosen()

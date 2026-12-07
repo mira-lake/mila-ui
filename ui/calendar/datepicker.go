@@ -127,7 +127,8 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 	} else {
 		text = dateDisplay(c, value.Start, o.Mode)
 	}
-	if text == "" {
+	isPlaceholder := text == ""
+	if isPlaceholder {
 		text = o.Placeholder
 		if text == "" {
 			text = calendarText(c, "Placeholder")
@@ -141,14 +142,17 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		if o.Label != "" {
 			caption = ui.Text(c, o.Label).FontSize(styleTokens.Typography.Body).FontWeight(500)
 		}
-		showClear := o.Clearable && !value.Start.IsZero()
+		showClear := o.Clearable && !value.Start.IsZero() && !o.Disabled && !root.IsDisabled()
 		clearInset := c.Theme().Space(3) + theme.IconDefault + 4
 		ui.Row(c).AlignSelf(ui.Start).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
 			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).Role(ui.RolePopUpButton).Expanded(false).Label(o.Label).MinWidth(220).MaxWidth(356).Justify(ui.Start)
 			anchor.Children(func() {
 				ui.Icon(c, icons.Calendar()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-				ui.Text(c, text).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+				displayText := ui.Text(c, text).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+				if isPlaceholder && !anchor.IsDisabled() {
+					displayText.TextColor(styleTokens.Text.Muted)
+				}
 				if showClear {
 					ui.Box(c).Size(24, 1).Shrink(0).AccessHidden(true)
 				}
@@ -186,7 +190,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		edit := func() bool { return act() && !o.ReadOnly }
 		anchorRect := anchor.Bounds()
 		_ = overlay.WatchAnchorLayout(c, root, anchor, &anchorRect)
-		ui.PopoverBase(c.Key(datePopupKey{anchor.ID(), s}), anchor, &s.Open, func(panel ui.Element) {
+		ui.PopoverBase(c.Key(datePopupKey(root, "calendar-popup-", anchor.ID(), s)), anchor, &s.Open, func(panel ui.Element) {
 			w, h := c.Size()
 			edge := min(float32(12), max(0, min(w, h)/4))
 			const gap = float32(6)

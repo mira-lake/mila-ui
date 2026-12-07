@@ -1,7 +1,10 @@
 package taginput
 
 import (
+	"fmt"
+	"hash/fnv"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -15,6 +18,34 @@ const (
 	candidatePrefix = "candidate:"
 	createPrefix    = "create:"
 )
+
+func formatSuggestionKey(choice string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(choice))
+	prefix := "tag-sug-"
+	if strings.HasPrefix(choice, createPrefix) {
+		prefix = "tag-create-"
+	}
+	return fmt.Sprintf("%s%016x", prefix, h.Sum64())
+}
+
+func formatTagElementKey(value string, occ int) string {
+	if len(value) > 0 && len(value) <= 32 && !strings.ContainsAny(value, "\x00\r\n{}") {
+		clean := true
+		for i := range len(value) {
+			if value[i] < 0x20 || value[i] == 0x7f {
+				clean = false
+				break
+			}
+		}
+		if clean {
+			return "tag-" + strconv.Itoa(occ) + "-" + value
+		}
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(value))
+	return fmt.Sprintf("tag-%d-%016x", occ, h.Sum64())
+}
 
 // fold returns a representative of each rune's EqualFold class. Using the
 // same fold for substrings and identity keeps the first directory spelling.
@@ -95,7 +126,7 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selec
 			Role(ui.RoleListBox)
 		ui.Scroll(c).FillWidth().MaxHeight(min(float32(280), max(float32(64), height-40))).Children(func() {
 			row := func(choice, label string) {
-				c.Key(choice)
+				c.Key(formatSuggestionKey(choice))
 				item := cb.Item(choice).Role(ui.RoleOption).Label(label).FillWidth().MinWidth(0).Padding(7, 11).Radius(t.Radius).
 					Border(1, ui.Transparent)
 				if item.Highlighted() {

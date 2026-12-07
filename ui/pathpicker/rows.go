@@ -1,6 +1,8 @@
 package pathpicker
 
 import (
+	"fmt"
+	"hash/fnv"
 	"strings"
 	"unicode/utf8"
 
@@ -35,10 +37,13 @@ func renderEntryRow(
 ) bool {
 	entry := item.entry
 	disabled := o.Disabled || !item.selectable
-	rowKey := "entry-" + entry.Path
-	if entry.Path == "" {
-		rowKey = "entry-" + entry.Name
+	rawKey := entry.Path
+	if rawKey == "" {
+		rawKey = entry.Name
 	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(rawKey))
+	rowKey := fmt.Sprintf("entry-%016x", h.Sum64())
 
 	c.Key(rowKey)
 	rowH := entryRowHeight

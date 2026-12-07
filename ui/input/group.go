@@ -244,7 +244,7 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 				btnRadius := theme.NestedRadius(tok.Radius.Control, 2)
 
 				field.Children(func() {
-					c.Key("editor")
+					c.Key("decimal-editor")
 					ed := ui.TextInputBase(c, &st.draft).
 						Width(t.Space(20)).Shrink(1).MinWidth(0).Height(buttonpkg.Medium.Height()-8).
 						Padding(0, 6).FontSize(tok.Typography.Body).FontFeatures("tnum").

@@ -47,27 +47,55 @@ func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 			FocusRing(false).FontSize(tok.Typography.Body).LineHeight(1.5)
 	} else {
 		const gutter, inlinePadding = 8, 12
-		base := ui.TextAreaBase(c, value).Disabled(o.Disabled)
+		base := ui.TextAreaBase(c, value).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
 		disabled := base.IsDisabled()
 		mask := tok.Surface.Inset
-		if disabled {
+		if disabled || o.ReadOnly {
 			mask = tok.Disabled.Surface
 		}
-		editor = input.StyleFace(c, base).Padding(gutter, inlinePadding).MinHeight(0).LineHeight(1.5).
-			DrawOver(func(p *ui.Painter, r ui.Rect) {
-				// MyGo paints scrolled text through the padding up to the border.
-				// Cover that spill while keeping its editor, edge and scrollbar.
-				width := r.W - 2*inlinePadding
-				height := min(float32(gutter), (r.H-2)/2)
-				if width <= 0 || height <= 0 {
-					return
-				}
-				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, mask, 0)
-				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, mask, 0)
-			})
+		editor = input.StyleFace(c, base).Padding(gutter, inlinePadding).MinHeight(0).LineHeight(1.5).FocusRing(false)
+		if o.ReadOnly && !disabled {
+			editor.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
+		}
 		if o.Invalid && !disabled {
 			editor.BorderColor(tok.Status.Danger.Mark).FocusRingColor(tok.Focus.InvalidRing)
 		}
+		focused := !disabled && editor.Focused()
+		ring, halo := tok.Focus.Ring, tok.Focus.Halo
+		if o.Invalid {
+			ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
+		}
+		if tok.Mode == theme.AppearanceBlack {
+			halo = ui.Color{}
+		}
+		ringWidth, ringOffset, ringRadius := tok.Focus.Width, tok.Focus.Offset, tok.Radius.Control
+		if ringWidth <= 0 {
+			ringWidth = theme.BorderWidthStrong
+		}
+		if focused {
+			editor.ZIndex(1).FocusRingColor(ring).FocusRingOffset(ringOffset)
+		}
+		editor.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			// MyGo paints scrolled text through the padding up to the border.
+			// Cover that spill while keeping its editor, edge and scrollbar.
+			width := r.W - 2*inlinePadding
+			height := min(float32(gutter), (r.H-2)/2)
+			if width > 0 && height > 0 {
+				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, mask, 0)
+				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, mask, 0)
+			}
+			if focused {
+				expand := ringOffset + ringWidth
+				outer := ui.Rect{X: r.X - expand, Y: r.Y - expand, W: r.W + 2*expand, H: r.H + 2*expand}
+				outerRadius := max(0, ringRadius+expand)
+				if halo.A > 0 {
+					const haloWidth = float32(2)
+					haloRect := ui.Rect{X: outer.X - haloWidth, Y: outer.Y - haloWidth, W: outer.W + 2*haloWidth, H: outer.H + 2*haloWidth}
+					p.Stroke(haloRect, halo, outerRadius+haloWidth, haloWidth)
+				}
+				p.Stroke(outer, ring, outerRadius, ringWidth)
+			}
+		})
 	}
 	editor.Lines(minLines, maxLines).Label(o.Label).Placeholder(o.Placeholder).
 		Disabled(o.Disabled).ReadOnly(o.ReadOnly).Invalid(o.Invalid)

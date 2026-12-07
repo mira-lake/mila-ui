@@ -1,11 +1,12 @@
 package picker
 
 import (
-	"strings"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -18,7 +19,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 	var panel ui.Element
 	w, h := c.Size()
 	r := frame.Bounds()
-	overlay.Owner(c, popupSearchOverlayKey(frame.ID())).Children(func() {
+	overlay.Owner(c, "picker-search-overlay-"+strconv.FormatUint(frame.ID(), 10)).Children(func() {
 		panel = ui.Box(c).Bind(st.popup).Role(ui.RolePopup).KeepFocus().OnClick(func() {})
 		track := selectPopupTrack{size: [2]float32{w, h}, bounds: r}
 		previous := ui.Local(panel, "select-popup-geometry", func() selectPopupTrack { return selectPopupTrack{} })
@@ -39,12 +40,12 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 		panel.Children(func() {
 			searchInput := renderPopupSearchHeader(c, st, query, choices, o, available)
 
-			needle := strings.ToLower(strings.TrimSpace(*query))
+			matchQuery := searchmatch.Compile(*query, searchmatch.ModeSubstring)
 			filtered := choices
-			if needle != "" {
+			if !matchQuery.Empty() {
 				filtered = nil
 				for _, choice := range choices {
-					if MatchOption(choice, needle) {
+					if matchOptionQuery(choice, matchQuery) {
 						filtered = append(filtered, choice)
 					}
 				}
@@ -88,7 +89,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 				if selectStatus(c, o) {
 					return
 				}
-				renderUnavailableSelectedChips(c, ids, multiple, choices, o, func() bool {
+				renderUnavailableSelectedChips(c, panel, ids, multiple, choices, o, func() bool {
 					return st.open && available() && !o.Loading && o.Error == ""
 				}, func() {
 					st.input.Focus(c)
@@ -97,6 +98,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 				if selectedSet != nil {
 					defer clear(selectedSet)
 				}
+				reserveIcon := hasAnySelectIcon(choices)
 				group := ""
 				for i, choice := range filtered {
 					if choice.Group != group {
@@ -105,7 +107,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 							selectHeading(c, group)
 						}
 					}
-					c.Key(choice.ID)
+					c.Key(pickerSafeKey("", choice.ID))
 					item := ui.Row(c).Role(ui.RoleOption).KeepFocus()
 					if !choice.Disabled {
 						choiceCopy := choice
@@ -119,7 +121,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 					isHL := !choice.Disabled && i == hlIdx
 					selected := isSelectedID(ids, selectedSet, choice.ID)
 					item.AccessSelected(selected)
-					selectOptionFaceState(c, item, choice, selected, multi, o.Variant == SelectMinimal, isHL, nil, nil)
+					selectOptionFaceState(c, item, choice, selected, multi, o.Variant == SelectMinimal, isHL, reserveIcon, matchQuery, nil, nil)
 					if isHL {
 						searchInput.ActiveDescendant(item)
 						if st.scrollToHL {
@@ -156,7 +158,7 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 	overlay.ApplySearchRowFocus(tok, searchRow, tok.Radius.Control)
 	searchRow.Children(func() {
 		// The popup owns Escape dismissal; the separate clear action keeps editor focus.
-		searchInput = input.Input(c.Key(query), query, input.Options{
+		searchInput = input.Input(c.Key(st.key), query, input.Options{
 			Size: button.Small, Appearance: input.InputBorderless,
 			Icon: icons.Search(), Label: placeholder, Placeholder: placeholder,
 		}).Bind(st.input).AutoFocus().FontSize(tok.Typography.Label)

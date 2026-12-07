@@ -243,8 +243,10 @@ func TestInputFilledReadOnlyKeepsVisibleControlBorderAcrossAppearances(t *testin
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := app.Tokens()
-			wantEdge := color.RGBA{R: tok.Border.Control.R, G: tok.Border.Control.G, B: tok.Border.Control.B, A: 255}
-			wantCanvas := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+			compositeFill := theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas)
+			wantFill := color.RGBA{R: compositeFill.R, G: compositeFill.G, B: compositeFill.B, A: 255}
+			compositeEdge := theme.Composite(tok.Disabled.Border, compositeFill)
+			wantEdge := color.RGBA{R: compositeEdge.R, G: compositeEdge.G, B: compositeEdge.B, A: 255}
 
 			vInput := "Alpha"
 			vFloatNotch := "Beta"
@@ -284,8 +286,8 @@ func TestInputFilledReadOnlyKeepsVisibleControlBorderAcrossAppearances(t *testin
 			tt.Frame()
 			img := tt.Image()
 
-			// Each unfocused InputFilled + ReadOnly control keeps a transparent (canvas) interior
-			// AND paints a visible tok.Border.Control bottom border across all 3 appearances.
+			// Each unfocused InputFilled + ReadOnly control reuses the quiet Disabled
+			// box surface and border tokens across all 3 appearances.
 			for _, tc := range []struct {
 				name string
 				rect ui.Rect
@@ -306,13 +308,12 @@ func TestInputFilledReadOnlyKeepsVisibleControlBorderAcrossAppearances(t *testin
 					}
 				}
 				if !foundBorder {
-					t.Fatalf("mode=%s %s (InputFilled+ReadOnly) missing visible border %v near bottom of %+v", mode, tc.name, wantEdge, tc.rect)
+					t.Fatalf("mode=%s %s (InputFilled+ReadOnly) missing quiet border %v near bottom of %+v", mode, tc.name, wantEdge, tc.rect)
 				}
 
-				// Interior trailing space stays transparent over canvas (not filledInputSurface).
 				bg := img.RGBAAt(int(tc.rect.X+tc.rect.W-12), int(tc.rect.Y+tc.rect.H/2))
-				if bg != wantCanvas {
-					t.Fatalf("mode=%s %s (InputFilled+ReadOnly) interior = %v, want canvas %v", mode, tc.name, bg, wantCanvas)
+				if bg != wantFill {
+					t.Fatalf("mode=%s %s (InputFilled+ReadOnly) interior = %v, want quiet disabled surface %v", mode, tc.name, bg, wantFill)
 				}
 			}
 		})

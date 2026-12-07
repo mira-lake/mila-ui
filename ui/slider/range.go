@@ -34,7 +34,13 @@ func (d *rangeDragState) reset() {
 func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Options) ui.Element {
 	checkSliderBounds(minVal, maxVal, o)
 	// Clamp and order both inputs before building so the first frame never
-	// exposes inverted or out-of-range endpoints.
+	// exposes NaN, inverted, or out-of-range endpoints.
+	if math.IsNaN(*low) {
+		*low = minVal
+	}
+	if math.IsNaN(*high) {
+		*high = maxVal
+	}
 	*low = math.Max(minVal, math.Min(maxVal, *low))
 	*high = math.Max(minVal, math.Min(maxVal, *high))
 	if *low > *high {
@@ -84,7 +90,15 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 		}
 
 		setEndpoint := func(v *float64, to, from, until float64) {
-			snapped := math.Max(from, math.Min(until, snapSliderValue(to, minVal, maxVal, o.Step)))
+			if math.IsNaN(to) {
+				return
+			}
+			snapped := snapSliderValue(math.Max(from, math.Min(until, to)), minVal, maxVal, o.Step)
+			if snapped < from {
+				snapped = from
+			} else if snapped > until {
+				snapped = until
+			}
 			if !sameSliderFloat(snapped, *v) {
 				*v = snapped
 				control.SetChanged()

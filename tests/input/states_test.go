@@ -126,6 +126,25 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 					if !tt.Focused("Draft") {
 						t.Fatal("native input did not take keyboard focus")
 					}
+					if face == input.InputUnderlined {
+						topArea := ui.Rect{X: float32(x), Y: r.Y - 9, W: 1, H: 8}
+						if inputContainsColor(tt.Image(), topArea, tok.Focus.Ring) {
+							t.Fatalf("underlined input must not draw outer focus ring above %v", r)
+						}
+						underlineArea := ui.Rect{X: float32(x), Y: r.Y + r.H - 2, W: 1, H: 6}
+						if !inputContainsColor(tt.Image(), underlineArea, tok.Focus.Ring) {
+							t.Fatalf("underlined input missing bottom focus highlight %v near %v", tok.Focus.Ring, r)
+						}
+						invalid = true
+						tt.Frame()
+						if inputContainsColor(tt.Image(), topArea, tok.Focus.InvalidRing) {
+							t.Fatalf("invalid underlined input must not draw outer focus ring above %v", r)
+						}
+						if !inputContainsColor(tt.Image(), underlineArea, tok.Focus.InvalidRing) {
+							t.Fatalf("invalid underlined input missing bottom focus highlight %v near %v", tok.Focus.InvalidRing, r)
+						}
+						return
+					}
 					checkBoundary(activeBoundary)
 					checkRing(tok.Focus.Ring)
 					invalid = true

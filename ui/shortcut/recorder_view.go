@@ -1,6 +1,7 @@
 package shortcut
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -13,12 +14,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding, state *RecorderState, o RecorderOptions, current Chord, interactive bool, labelBase, placeholder, recordingPrompt string, controlHeight float32, capSize CapSize, commitChange func(Chord, ChangeReason, bool)) {
+func renderRecorderView(c *ui.Context, outer ui.Element, binding recorderBinding, bindingGen uint64, state *RecorderState, o RecorderOptions, current Chord, interactive bool, labelBase, placeholder, recordingPrompt string, controlHeight float32, capSize CapSize, commitChange func(Chord, ChangeReason, bool)) {
 	tok := theme.TokensOf(c)
 	small := o.Size == button.Small
 	outer.Children(func() {
 		// Descendant keys inherit the binding, including a press held across builds.
-		bar := ui.Row(c.Key(binding)).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
+		bar := ui.Row(c.Key("shortcut-bar-" + strconv.FormatUint(bindingGen, 10))).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 		if !o.Compact {
 			bar.FillWidth().MinHeight(controlHeight).Padding(0, 4, 0, 10).Radius(tok.Radius.Control).Border(1, tok.Border.Control).Disabled(o.Disabled)
 		} else {

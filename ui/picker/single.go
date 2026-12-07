@@ -3,6 +3,7 @@ package picker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -76,17 +77,19 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 				if selectStatus(c, o) {
 					return
 				}
+				unique := uniqueChoices(choices, selectOptionID)
+				reserveIcon := hasAnySelectIcon(unique)
 				group, count := "", 0
-				for _, choice := range uniqueChoices(choices, selectOptionID) {
+				for _, choice := range unique {
 					if choice.Group != group {
 						group = choice.Group
 						if group != "" {
 							selectHeading(c, group)
 						}
 					}
-					c.Key(choice.ID)
+					c.Key(pickerSafeKey("", choice.ID))
 					item := sel.Item(choice.ID)
-					selectOptionFace(c, item, choice, *selected == choice.ID, false, o.Variant == SelectMinimal)
+					selectOptionFace(c, item, choice, *selected == choice.ID, false, o.Variant == SelectMinimal, reserveIcon, searchmatch.Query{})
 					count++
 				}
 				if count == 0 {

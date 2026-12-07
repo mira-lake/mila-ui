@@ -114,11 +114,11 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		// An external host assignment while primary pointer capture is held
 		// supersedes the in-flight drag; rotate the key before native input
 		// runs so the old capture cannot overwrite the host's new value.
-		ctrlState.key = new(sliderControlKey)
+		ctrlState.keyGen = nextSliderControlKeyGen()
 		ctrlState.pressed = false
 		rotated = true
 	}
-	c.Key(ctrlState.key)
+	c.Key(sliderControlKeyString(ctrlState.keyGen))
 	e := ui.SliderBase(c, value, lo, hi).FillWidth().MinWidth(0).Height(48).
 		Step(o.Step).Label(o.Label).Disabled(o.Disabled).FocusRing(false)
 	scope.AttachTo(e, ui.AnchorCenter, ui.AnchorCenter).AttachEdgeMargin(0)
