@@ -219,13 +219,16 @@ def changed_paths(common, commit, base=None):
 
 
 def classify_fast_scope(paths):
-    """Map changed repo-relative paths to (affected_enhanced_pkgs, run_gallery)."""
+    """Map changed repo-relative paths to (affected_enhanced_pkgs, run_gallery, run_script_tests)."""
     if paths is None:
-        return sorted(ENHANCED_COMPONENT_TESTS.values()), True
+        return sorted(ENHANCED_COMPONENT_TESTS.values()), True, True
     enhanced = set()
     run_gallery = False
+    run_script_tests = False
     for raw in paths:
         path = raw.strip('/')
+        if path.startswith('scripts/') or path.startswith('enhancements/'):
+            run_script_tests = True
         if path in ENHANCED_GLOBAL_FILES or any(path.startswith(prefix) for prefix in GALLERY_RELEVANT_PREFIXES):
             run_gallery = True
         if path in ENHANCED_GLOBAL_FILES or any(path.startswith(prefix) for prefix in ENHANCED_GLOBAL_PREFIXES):
@@ -241,10 +244,10 @@ def classify_fast_scope(paths):
             pkg = ENHANCED_COMPONENT_TESTS.get(parts[1])
             if pkg:
                 enhanced.add(pkg)
-    return sorted(enhanced), run_gallery
+    return sorted(enhanced), run_gallery, run_script_tests
 
 
-def expected_receipt(commit, env, cwd, *, mode='full', enhanced_pkgs=(), run_gallery=True):
+def expected_receipt(commit, env, cwd, *, mode='full', enhanced_pkgs=(), run_gallery=True, run_script_tests=True):
     toolchain = subprocess.check_output(['go', 'env', '-json', 'GOVERSION', 'GOOS', 'GOARCH',
                                          'GOEXPERIMENT', 'GOAMD64', 'GOARM64', 'GOTOOLCHAIN'], env=env, cwd=cwd)
     fingerprint = hashlib.sha256(Path(__file__).read_bytes() + toolchain)
@@ -262,6 +265,7 @@ def expected_receipt(commit, env, cwd, *, mode='full', enhanced_pkgs=(), run_gal
             'mode': 'fast',
             'enhanced_pkgs': list(enhanced_pkgs),
             'run_gallery': bool(run_gallery),
+            'run_script_tests': bool(run_script_tests),
         })
         return base_receipt
     # Use check.sh's lookup. A broken installation must not match a missing one.
@@ -298,6 +302,8 @@ def fast_receipt_covers(previous, expected):
             return False
     if expected['run_gallery'] and not previous.get('run_gallery'):
         return False
+    if expected['run_script_tests'] and not previous.get('run_script_tests'):
+        return False
     prev_pkgs = previous.get('enhanced_pkgs')
     if not isinstance(prev_pkgs, list):
         return False
@@ -322,9 +328,10 @@ def verify_commit(common, commit, result, env, *, full=False, base=None):
                 expected = expected_receipt(commit, env, source, mode='full')
             else:
                 paths = changed_paths(common, commit, base=base)
-                enhanced_pkgs, run_gallery = classify_fast_scope(paths)
+                enhanced_pkgs, run_gallery, run_script_tests = classify_fast_scope(paths)
                 expected = expected_receipt(commit, env, source, mode='fast',
-                                            enhanced_pkgs=enhanced_pkgs, run_gallery=run_gallery)
+                                            enhanced_pkgs=enhanced_pkgs, run_gallery=run_gallery,
+                                            run_script_tests=run_script_tests)
                 expected_full = expected_receipt(commit, env, source, mode='full')
         except (OSError, subprocess.CalledProcessError):
             (full_receipt if full else fast_receipt).unlink(missing_ok=True)
@@ -374,7 +381,9 @@ def verify_commit(common, commit, result, env, *, full=False, base=None):
         print(f'Fast pre-push check for {commit[:12]} ({gallery_note}; {scope_note}). Logs: {result}', flush=True)
         job_env = env.copy()
         job_env.pop('MILA_SKIP_SHARED_CHECKS', None)
-        job_env.setdefault('MILA_GALLERY_SHARDS', str(max(1, os.cpu_count() or 2)))
+        fast_procs = max(2, min(4, os.cpu_count() or 2))
+        job_env['GOFLAGS'] = f'-p={fast_procs}'
+        job_env['MILA_RUN_SCRIPT_TESTS'] = '1' if run_script_tests else '0'
         if not run_gallery:
             job_env['MILA_SKIP_GALLERY_TEST'] = '1'
         else:
@@ -391,7 +400,8 @@ def verify_commit(common, commit, result, env, *, full=False, base=None):
             processes.stop()
             raise
         if expected_receipt(commit, env, source, mode='fast',
-                            enhanced_pkgs=enhanced_pkgs, run_gallery=run_gallery) != expected:
+                            enhanced_pkgs=enhanced_pkgs, run_gallery=run_gallery,
+                            run_script_tests=run_script_tests) != expected:
             raise RuntimeError('Verification environment changed during the fast check. Retry the check.')
         tmp = result/'passed-fast.tmp'
         tmp.write_text(json.dumps(expected)+'\n')

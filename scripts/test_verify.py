@@ -675,16 +675,17 @@ printf '%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_TES
         return self.repo.commit(self.repo.primary, message)
 
     def test_classify_fast_scope_routes_only_affected_dual_track_packages(self):
-        self.assertEqual(verify.classify_fast_scope(['docs/components/button.md']), ([], False))
-        self.assertEqual(verify.classify_fast_scope(['ui/button/button.go']), ([], True))
-        self.assertEqual(verify.classify_fast_scope(['ui/markdown/cjk_breaks.go']), (['./tests/markdown'], True))
-        self.assertEqual(verify.classify_fast_scope(['internal/uikernel/workingcore/core.go']), (['./tests/working'], True))
+        self.assertEqual(verify.classify_fast_scope(['docs/components/button.md']), ([], False, False))
+        self.assertEqual(verify.classify_fast_scope(['scripts/verify.py']), ([], False, True))
+        self.assertEqual(verify.classify_fast_scope(['ui/button/button.go']), ([], True, False))
+        self.assertEqual(verify.classify_fast_scope(['ui/markdown/cjk_breaks.go']), (['./tests/markdown'], True, False))
+        self.assertEqual(verify.classify_fast_scope(['internal/uikernel/workingcore/core.go']), (['./tests/working'], True, False))
         self.assertEqual(verify.classify_fast_scope(['internal/gallery/slider_range_enhanced_test.go']),
-                         (['./tests/slider'], True))
+                         (['./tests/slider'], True, False))
         self.assertEqual(verify.classify_fast_scope(['enhancements/mygo-v0.10.0/build.py']),
-                         (sorted(verify.ENHANCED_COMPONENT_TESTS.values()), True))
+                         (sorted(verify.ENHANCED_COMPONENT_TESTS.values()), True, True))
         self.assertEqual(verify.classify_fast_scope(None),
-                         (sorted(verify.ENHANCED_COMPONENT_TESTS.values()), True))
+                         (sorted(verify.ENHANCED_COMPONENT_TESTS.values()), True, True))
 
     def test_enhanced_component_map_covers_every_repo_enhanced_file(self):
         repo_root = SCRIPTS.parent
@@ -775,6 +776,12 @@ esac
                 '<test><-timeout=20m><example.org/ui/tests/markdown><example.org/ui/tests/button>',
                 '<build><-o><' + next(line for line in trace.read_text().splitlines() if line.startswith('<build>')).split('<')[3].rstrip('>') + '><./cmd/gallery>',
             ])
+            trace.unlink()
+            env_with_gallery = dict(env, MILA_SKIP_GALLERY_TEST='0')
+            res_gal = subprocess.run(['bash', str(scripts/'check.sh'), 'fast'], env=env_with_gallery, capture_output=True, text=True)
+            self.assertEqual(res_gal.returncode, 0, res_gal.stdout + res_gal.stderr)
+            gal_lines = trace.read_text().splitlines()
+            self.assertIn('<test><-timeout=20m><-run><^TestCatalog><./internal/gallery>', gal_lines)
             trace.unlink()
             res2 = subprocess.run(['bash', str(scripts/'check.sh'), 'enhanced-affected', './tests/markdown'],
                                   env=env, capture_output=True, text=True)

@@ -62,7 +62,9 @@ if [[ "$mode" == enhanced-affected ]]; then
   exit 0
 fi
 if [[ "$mode" == official || "$mode" == fast || "${MILA_SKIP_SHARED_CHECKS:-0}" != 1 ]]; then
-  python3 -m unittest discover -s scripts -p 'test_*.py'
+  if [[ "$mode" != fast || "${MILA_RUN_SCRIPT_TESTS:-1}" == 1 ]]; then
+    python3 -m unittest discover -s scripts -p 'test_*.py'
+  fi
   python3 scripts/check-locales.py
   go_files=()
   while IFS= read -r f; do
@@ -114,7 +116,11 @@ elif (( !has_gallery && !${#uncached_pkgs[@]} )); then
   "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" ./...
 fi
 if (( has_gallery )) && [[ "$mode" != fast || "${MILA_SKIP_GALLERY_TEST:-0}" != 1 ]]; then
-  "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" -exec "python3 ../../scripts/shard_test_exec.py" ./internal/gallery
+  if [[ "$mode" == fast ]]; then
+    "${check_go[@]}" test "${count_flags[@]}" -timeout=20m "${coverage_flags[@]}" -run '^TestCatalog' ./internal/gallery
+  else
+    "${check_go[@]}" test -count=1 -timeout=20m "${coverage_flags[@]}" -exec "python3 ../../scripts/shard_test_exec.py" ./internal/gallery
+  fi
 fi
 "${check_go[@]}" tool mygo vet .
 check_output="$(mktemp -d "${TMPDIR:-/tmp}/mila-ui-check.XXXXXX")"
