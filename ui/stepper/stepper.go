@@ -161,19 +161,45 @@ func buildSteps(c *ui.Context, root ui.Element, items []StepItem, o Options) {
 		}
 	})
 }
+type stepTitleMeasurement struct {
+	label, font string
+	size        float32
+	weight      int
+	width       float32
+}
+
+func applyStepTitleTooltip(c *ui.Context, host, text ui.Element, title, font string, fontSize float32, fontWeight int) {
+	avail := text.LayoutBounds().W
+	if avail <= 0 {
+		return
+	}
+	measured := ui.Local(host, "step-title-measurement", func() stepTitleMeasurement { return stepTitleMeasurement{} })
+	if measured.label != title || measured.font != font || measured.size != fontSize || measured.weight != fontWeight {
+		w, _ := c.MeasureText(0, ui.Span{Text: title, Font: font, Size: fontSize, Weight: fontWeight})
+		*measured = stepTitleMeasurement{label: title, font: font, size: fontSize, weight: fontWeight, width: w}
+	}
+	if measured.width > avail+0.5 {
+		host.Tooltip(title)
+	}
+}
+
 func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int, o Options) {
+	tok := theme.TokensOf(c)
+	fontSize := tok.Typography.Body
+	fontWeight := stepTitleWeight(item.State)
 	var header ui.Element
 	if o.OnSelect == nil {
 		header = ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceControl).MinHeight(button.Medium.Height()).MinWidth(0)
 	} else {
-		header = button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).BorderWidth(0).Padding(4, 0).Gap(theme.SpaceControl)
-		stepAction(c, header, item.ID, title, stateName, o).Tooltip(title)
+		header = button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).BorderWidth(0).Padding(0, 4).Gap(theme.SpaceControl)
+		stepAction(c, header, item.ID, title, stateName, o)
 	}
 	header.MaxWidth(240).Children(func() {
 		stepMarker(c, item, index, o)
-		text := ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(stepTitleWeight(item.State)).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
+		text := ui.Text(c, title).FontSize(fontSize).FontWeight(fontWeight).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
 		if o.OnSelect != nil {
-			text.SingleLine()
+			text.SingleLine().Ellipsis("…")
+			applyStepTitleTooltip(c, header, text, title, c.Theme().Font, fontSize, fontWeight)
 		}
 	})
 }
@@ -255,7 +281,7 @@ func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, 
 					ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o))
 				})
 			} else {
-				b := button.Button(c, title, button.Options{Style: button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(4, 0)
+				b := button.Button(c, title, button.Options{Style: button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(0, 6)
 				stepAction(c, b, item.ID, title, stateName, o)
 			}
 			stepDetail(c, item, stateName, 0, ui.Start, o)

@@ -130,8 +130,9 @@ func (d *stepperDemo) advance() {
 	if current == "" {
 		return
 	}
-	d.Model.Update(current, status.StatusDone, "")
-	d.detailKeys[current] = ""
+	doneKey := "Detail" + current
+	d.Model.Update(current, status.StatusDone, stepCopy(d.language, doneKey))
+	d.detailKeys[current] = doneKey
 	next := ""
 	after := false
 	for _, item := range d.Model.Items {

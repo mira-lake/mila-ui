@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/split"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var resizableIDs = []string{"resizable-horizontal", "resizable-vertical", "resizable-percent", "resizable-three", "resizable-nested", "resizable-restore"}
@@ -61,8 +62,24 @@ func layoutCopy(locale, key string) string { return galleryText(locale, "layout"
 func layoutRegion(c *ui.Context, label string) ui.Element {
 	return ui.Column(c).Fill().MinWidth(0).MinHeight(0).Clip().Padding(16).
 		Background(c.Theme().Surface).Children(func() {
-		ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(c.Theme().TextMuted)
+		ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(c.Theme().TextMuted).SingleLine()
 	})
+}
+
+func splitSpecimenTheme(c *ui.Context) *ui.Theme {
+	tok := theme.TokensOf(c)
+	cp := *c.Theme()
+	if tok.Mode == theme.AppearanceLight {
+		cp.Border = tok.Border.Subtle
+	} else {
+		cp.Border = tok.Border.Hairline
+	}
+	if tok.Mode == theme.AppearanceBlack {
+		cp.Accent = tok.Border.Strong
+	} else {
+		cp.Accent = tok.Action.Primary
+	}
+	return &cp
 }
 
 func renderResizable(c *ui.Context, index int, d *resizableDemo, width float32) {
@@ -70,24 +87,30 @@ func renderResizable(c *ui.Context, index int, d *resizableDemo, width float32) 
 	b := func() { layoutRegion(c, "B") }
 	third := func() { layoutRegion(c, "C") }
 	c.Key("split")
-	switch index {
-	case 0:
-		ui.Split(c, &d.First, a, b).SplitReset(180).Fill()
-	case 1:
-		ui.SplitVertical(c, &d.First, a, b).SplitReset(130).Fill()
-	case 2:
-		ui.SplitPercent(c, &d.First, a, b).SplitReset(40).Fill()
-	case 3:
-		ui.Split(c, &d.First, a, func() {
-			ui.Split(c, &d.Second, b, third).SplitReset(180).Fill()
-		}).SplitReset(180).Fill()
-	case 4:
-		ui.Split(c, &d.First, a, func() {
-			ui.SplitVertical(c, &d.Second, b, third).SplitReset(130).Fill()
-		}).SplitReset(180).Fill()
-	case 5:
+	if index == 5 {
 		split.SplitLayout(c, split.Options{Width: width, SideWidth: &d.First, Reset: 180, Mode: d.Mode}, a, b).FillHeight()
+		return
 	}
+	ui.Themed(c, splitSpecimenTheme(c)).Fill().Children(func() {
+		switch index {
+		case 0:
+			ui.Split(c, &d.First, a, b).SplitReset(180).Fill()
+		case 1:
+			ui.SplitVertical(c, &d.First, a, b).SplitReset(130).Fill()
+		case 2:
+			ui.SplitPercent(c, &d.First, a, b).SplitReset(40).Fill()
+		case 3:
+			ui.Split(c, &d.First, a, func() {
+				c.Key("inner-split")
+				ui.Split(c, &d.Second, b, third).SplitReset(180).Fill()
+			}).SplitReset(180).Fill()
+		case 4:
+			ui.Split(c, &d.First, a, func() {
+				c.Key("inner-split")
+				ui.SplitVertical(c, &d.Second, b, third).SplitReset(130).Fill()
+			}).SplitReset(180).Fill()
+		}
+	})
 }
 
 func resizableCode(index int, d *resizableDemo) string {

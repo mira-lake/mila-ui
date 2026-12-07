@@ -295,7 +295,13 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 	c.Key("tabs")
 	tabs.Tabs(c, &d.Selected, items, tabsDemoOptions(c, index, d))
 	if len(d.Pages) == 0 {
-		ui.Text(c, tabsCopy(c.Locale(), "Empty")).TextColor(c.Theme().TextMuted)
+		minH := float32(72)
+		if preview {
+			minH = 24
+		}
+		ui.Box(c).FillWidth().MinWidth(0).MinHeight(minH).AlignItems(ui.Start).Justify(ui.Center).Children(func() {
+			ui.Text(c, tabsCopy(c.Locale(), "Empty")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
+		})
 	}
 	if !preview && index == 6 && len(d.Pages) > 0 {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Margin(8, 0, 0, 0).Children(func() {

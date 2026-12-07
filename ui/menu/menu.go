@@ -26,6 +26,22 @@ const (
 	MenuBefore
 )
 
+// TrailingIconMode controls how decorative trailing source or vendor icons
+// appear on menu items. The zero value renders a quiet hairline watermark at
+// rest that brightens cleanly when the row is hovered or focused.
+type TrailingIconMode uint8
+
+const (
+	// TrailingIconWatermark renders trailing icons as a quiet watermark at rest
+	// and brightens them on row hover or keyboard highlight.
+	TrailingIconWatermark TrailingIconMode = iota
+	// TrailingIconHoverOnly hides trailing icons at rest and reveals them only
+	// when the row is hovered or focused.
+	TrailingIconHoverOnly
+	// TrailingIconOff omits trailing icons completely.
+	TrailingIconOff
+)
+
 // MenuHighlight customizes the pointer and keyboard highlight in light and dark appearances.
 // Supply contrasting text/background colors from the host's semantic palette.
 type MenuHighlight struct{ Background, Text ui.Color }
@@ -105,7 +121,9 @@ type Options struct {
 	Placement                       MenuPlacement
 	Width, MaxHeight                float32
 	Hover                           bool
-	OnAction                        func(string)
+	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
+	TrailingIconMode TrailingIconMode
+	OnAction         func(string)
 }
 
 // DropdownMenu composes native MenuBase parts. It returns the actual menu
@@ -197,7 +215,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 		if !(requestedHeight > 0) {
 			requestedHeight = 360
 		}
-		rootPrefixWidth, commandPanelWidth := menuCommandLayout(c, groups)
+		rootPrefixWidth, commandPanelWidth := menuCommandLayout(c, groups, o.TrailingIconMode)
 		requestedWidth := o.Width
 		if !(requestedWidth > 0) && !simpleMenu(groups, o) {
 			requestedWidth = max(float32(280), commandPanelWidth)
@@ -243,10 +261,10 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				if isControlSubmenu(groups, searchPlaceholder) {
 					prefixWidth = menuPrefixWidth(c, groups)
 					capW := menuPanelWidth(c, 1e6, true)
-					requested = menuControlSubmenuWidth(c, groups, prefixWidth, searchPlaceholder, capW)
+					requested = menuControlSubmenuWidth(c, groups, prefixWidth, searchPlaceholder, capW, o.TrailingIconMode)
 				} else {
 					var commandWidth float32
-					prefixWidth, commandWidth = menuCommandLayout(c, groups)
+					prefixWidth, commandWidth = menuCommandLayout(c, groups, o.TrailingIconMode)
 					requested = o.Width
 					if !(requested > 0) {
 						requested = max(float32(280), commandWidth)
@@ -299,7 +317,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				if entry.KeepOpen || (entry.Checked != nil && entry.Control != MenuControlDefault) {
 					item.KeepOpen()
 				}
-				menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, category, &tok)
+				menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, category, o.TrailingIconMode, &tok)
 				if len(entry.Children) > 0 {
 					if root && item.Highlighted() && !disabled {
 						rootSubmenu = true

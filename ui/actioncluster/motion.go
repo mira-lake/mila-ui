@@ -23,8 +23,9 @@ type clusterState struct {
 	returnFocus   bool
 	hoverDwell    overlay.HoverDwell
 	leaveSince    time.Time
-	hoverSuppress bool
-	pendingGen    uint64
+	hoverSuppress    bool
+	suppressCloseTip bool
+	pendingGen       uint64
 	pendingID     string
 
 	// Reusable per-frame paint buffers to avoid heap allocations in Draw.
@@ -60,6 +61,7 @@ func (s *clusterState) syncMotion(open bool, ids []string, instant bool, now tim
 		if open && !prevOpen {
 			s.openGen++
 			s.pendingID = ""
+			s.suppressCloseTip = true
 		}
 	}
 }

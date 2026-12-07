@@ -335,12 +335,11 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 
 						matchesID := n.ID == o.SelectedID
 						selected := matchesID && n.isDestination()
-						plainSection := topSection && !o.TreeGuides
 						activeBranch := false
 						if matchesID {
 							// All ancestors precede this row in tree order.
 							ancestors = []*SidebarNode{}
-						} else if mayContainSelection && branch && !plainSection {
+						} else if mayContainSelection && branch {
 							if ancestors == nil {
 								ancestors = selectedAncestors(n, o.SelectedID, depth, scratch[:])
 							}
@@ -429,8 +428,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 						}
 
 						hovered := row.Hovered() && !rowDisabled
+						expanded := !collapsible || (open != nil && *open)
 						row.Children(func() {
-							renderSidebarRowLeading(c, n, depth, topSection, branch, selected, activeBranch, hovered, rowDisabled, black, siblingHasLeafIcon, o, tok, rowFill)
+							renderSidebarRowLeading(c, n, depth, topSection, branch, expanded, selected, activeBranch, hovered, rowDisabled, black, siblingHasLeafIcon, o, tok, rowFill)
 							fontSize, fontWeight, textColor := resolveSidebarRowTypography(n, depth, topSection, branch, command, selected, activeBranch, hovered, rowDisabled, black, o, tok)
 							title := ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 							applySidebarTitleTooltip(c, row, title, n.Label, t.Font, fontSize, fontWeight)
@@ -450,8 +450,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 								if !o.TreeGuides {
 									childIndent = plainSidebarChildIndent(n, indent, topSection)
 								}
-								// A plain section defers the search to its visible children.
-								build(n.Children, depth+1, childIndent, rowDisabled, guideIndex, activeBranch || (plainSection && mayContainSelection))
+								build(n.Children, depth+1, childIndent, rowDisabled, guideIndex, activeBranch)
 							}
 							if collapsible && !rowDisabled {
 								group = part.Group(buildChildren)
@@ -595,19 +594,21 @@ func renderSidebarRowLeading(
 	c *ui.Context,
 	n *SidebarNode,
 	depth int,
-	topSection, branch, selected, activeBranch, hovered, rowDisabled, black, siblingHasLeafIcon bool,
+	topSection, branch, expanded, selected, activeBranch, hovered, rowDisabled, black, siblingHasLeafIcon bool,
 	o Options,
 	tok theme.Tokens,
 	rowFill ui.Color,
 ) {
 	if topSection {
-		barColor := tok.Brand.Primary
+		activeSection := !n.Fixed && expanded && (selected || activeBranch || o.SelectedID == "")
+		barColor := tok.Text.Muted
+		if activeSection {
+			barColor = tok.Brand.Primary
+		}
 		height := float32(14)
 		barRadius := float32(1.5)
 		if black && selected && !o.TreeGuides {
 			barColor, height, barRadius = tok.Selection.Mark, 18, 0
-		} else if n.Fixed {
-			barColor = tok.Text.Muted
 		}
 		if rowDisabled {
 			barColor = tok.Disabled.Icon

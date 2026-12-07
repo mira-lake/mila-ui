@@ -50,7 +50,8 @@ type HoldButtonOptions struct {
 func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOptions) ui.Element {
 	style := o.Style
 	done := confirmed != nil && *confirmed
-	style.Disabled = style.Disabled || confirmed == nil || done
+	explicitDisabled := style.Disabled || confirmed == nil
+	style.Disabled = explicitDisabled || done
 	b := ui.ButtonBase(c).AlignSelf(ui.Start).Role(ui.RoleButton)
 	m := ui.Local(b, "mila-hold-motion", func() holdButtonMotion { return holdButtonMotion{binding: confirmed} })
 	if m.binding != confirmed {
@@ -90,6 +91,9 @@ func HoldButton(c *ui.Context, confirmed *bool, label string, o HoldButtonOption
 	}
 
 	StyleButton(c, b, style)
+	if done && !explicitDisabled {
+		applyHoldDoneFace(c, b, style)
+	}
 
 	shown, icon := label, o.Icon
 	if done {
@@ -235,10 +239,21 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 	})
 }
 
+func applyHoldDoneFace(c *ui.Context, b ui.Element, style Style) {
+	tok := theme.TokensOf(c)
+	bg := tok.Status.Success.Surface
+	edge := tok.Status.Success.Border
+	ink := tok.Status.Success.Text
+	if style.Variant == Quiet || style.IconOnly && style.Variant != Primary {
+		bg = tok.Status.Success.Surface
+	}
+	b.Background(bg).TextColor(ink).Border(theme.BorderWidthBase, edge)
+}
+
 func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style) {
 	tok := theme.TokensOf(c)
 	radius := buttonRadius(tok, style)
-	disabledBorder, dangerBorder := tok.Disabled.Border, tok.Action.DangerBorder
+	doneBorder, dangerBorder := tok.Status.Success.Border, tok.Action.DangerBorder
 	confirmStart, fill := m.confirmStart, m.fill
 	if fill.A == 0 {
 		return
@@ -255,7 +270,7 @@ func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, s
 		t := min(max(float32(p.Now().Sub(confirmStart))/float32(holdConfirmSettleDuration), 0), 1)
 		if t >= 1 {
 			if danger {
-				p.Stroke(bounds, disabledBorder, radius, theme.BorderWidthBase)
+				p.Stroke(bounds, doneBorder, radius, theme.BorderWidthBase)
 			}
 			return
 		}
@@ -267,7 +282,7 @@ func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, s
 			})
 		}
 		if danger {
-			p.Stroke(bounds, dangerBorder.Mix(disabledBorder, t), radius, theme.BorderWidthBase)
+			p.Stroke(bounds, dangerBorder.Mix(doneBorder, t), radius, theme.BorderWidthBase)
 		}
 		motion.RequestFrame(p, pace)
 	})

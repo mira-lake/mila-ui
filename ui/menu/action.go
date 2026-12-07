@@ -90,6 +90,8 @@ type ActionMenuOptions struct {
 	Actions                                                     []ActionItem
 	HeaderIcon                                                  *ui.SVG
 	MaxHeight                                                   float32
+	// TrailingIconMode configures how ActionItem.TrailingIcon renders at rest and on highlight.
+	TrailingIconMode TrailingIconMode
 	// ContextOnly omits the inline ⋯ trigger button when contextTarget is valid,
 	// keeping right-click / context activation on the row without trailing chrome.
 	ContextOnly bool
@@ -180,10 +182,10 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 				nested = nested || len(a.Children) > 0
 			}
 			rootLeadingSlot := actionMenuHasLeadingSlot(o.Actions)
-			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions, rootLeadingSlot)
+			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions, rootLeadingSlot, o.TrailingIconMode)
 			width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, rootLeadingSlot), nested)
 			tok := theme.TokensOf(c)
-			stylePopup(c, &tok, panel, width, height).Label(o.TriggerLabel)
+			attachAfter := false
 			if isButton {
 				r := m.Trigger.Bounds()
 				track := ui.Local(panel, "action-menu-track", func() menuPopupTrack { return menuPopupTrack{} })
@@ -197,9 +199,13 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 					capH := min(height, maxPanel)
 					estH := actionMenuEstimatedHeight(o, s.armed != "")
 					if min(estH, capH) > max(up, down) {
-						attachMenu(panel, m.Trigger, width, MenuAfter)
+						attachAfter = true
 					}
 				}
+			}
+			stylePopup(c, &tok, panel, width, height).Label(o.TriggerLabel)
+			if attachAfter {
+				attachMenu(panel, m.Trigger, width, MenuAfter)
 			}
 			menuHeader(c, panel, &tok, o.Title, o.Detail, o.HeaderIcon)
 			var actions func([]ActionItem, ui.Element, float32, theme.Tokens)
@@ -239,11 +245,11 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.dispatched == a.ID)
-						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, leadingSlot, prefixWidth, "", &tok)
+						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, leadingSlot, prefixWidth, "", o.TrailingIconMode, &tok)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
 								subLeadingSlot := actionMenuHasLeadingSlot(a.Children)
-								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children, subLeadingSlot)
+								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children, subLeadingSlot, o.TrailingIconMode)
 								width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, subLeadingSlot), true)
 								subTokens := theme.TokensOf(c)
 								stylePopup(c, &subTokens, p, width, height)
@@ -290,7 +296,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			if s.armed != "" {
 				c.Key(actionMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, rootLeadingSlot, 0, "", &tok)
+				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, rootLeadingSlot, 0, "", o.TrailingIconMode, &tok)
 				item.OnClick(func() { s.armed = "" })
 			}
 			if o.Outcome != "" {
@@ -396,7 +402,7 @@ func actionMenuHasLeadingSlot(actions []ActionItem) bool {
 	return false
 }
 
-func objectMenuCommandLayout(c *ui.Context, actions []ActionItem, leadingSlot bool) (prefixWidth, panelWidth float32) {
+func objectMenuCommandLayout(c *ui.Context, actions []ActionItem, leadingSlot bool, trailingMode TrailingIconMode) (prefixWidth, panelWidth float32) {
 	for _, action := range actions {
 		if action.Section < 0 || action.Section >= actionSectionCount {
 			continue
@@ -417,10 +423,10 @@ func objectMenuCommandLayout(c *ui.Context, actions []ActionItem, leadingSlot bo
 		if len(action.Children) > 0 {
 			e.Children = childMarker[:]
 		}
-		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
+		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot, trailingMode))
 		if action.ConfirmLabel != "" {
 			e.Label = action.ConfirmLabel
-			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
+			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot, trailingMode))
 		}
 	}
 	return

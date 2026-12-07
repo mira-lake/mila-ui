@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -219,11 +220,24 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			if fixedHeight {
 				list.Grow(1)
 			} else {
-				list.Shrink(1).MaxHeight(max(0, panelMaxH-94))
+				list.Shrink(1).MaxHeight(paletteListMaxHeight(items, rows, max(0, panelMaxH-96)))
 			}
 			editor.Controls(list)
+			highlightQuery := s.filter.compiled
+			if o.HostFiltered && s.Query != "" {
+				highlightQuery = searchmatch.Compile(s.Query, searchmatch.ModeTokens)
+			}
+			hasIcons := results.hasIcons
+			if !hasIcons {
+				for _, r := range rows {
+					if r.heading == "" && items[r.index].Icon != nil {
+						hasIcons = true
+						break
+					}
+				}
+			}
 			selection, typography, radius := tok.Selection, tok.Typography, tok.Radius.Control
-			mutedInk, disabledInk, black := tok.Text.Muted, tok.Disabled.Text, tok.Mode == theme.AppearanceBlack
+			primaryInk, mutedInk, disabledInk, black := tok.Text.Primary, tok.Text.Muted, tok.Disabled.Text, tok.Mode == theme.AppearanceBlack
 			canvas, hover, press, hoverEdge := tok.Surface.Canvas, tok.Surface.Hover, tok.Surface.Pressed, tok.Border.Subtle
 			host := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(canvas))
 			list.Rows(func(r ui.ListRow) {
@@ -239,7 +253,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				// The option row couples full-width activation with list semantics.
 				row := ui.ButtonBase(c).Role(ui.RoleOption).Label(item.Label).Description(item.Detail).
 					AccessSelected(selected).TabStop(false).KeepFocus().Disabled(item.Disabled).
-					FillWidth().MinHeight(38).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(radius).Border(1, ui.Transparent).
+					FillWidth().MinHeight(40).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(radius).Border(1, ui.Transparent).
 					OnClick(func() { choose(item.ID) })
 				var fill ui.Color
 				pressed, hovered := row.Pressed(), row.Hovered()
@@ -286,23 +300,70 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 					editor.ActiveDescendant(row)
 				}
 				row.Children(func() {
-					color := muted
-					if item.IconColor != nil {
-						color = *item.IconColor
-					}
-					ui.Box(c).Size(16, 20).Shrink(0).Center().AccessHidden(true).Children(func() {
-						if item.Icon != nil {
-							ui.Icon(c, item.Icon).Size(16, 16).TextColor(color)
+					if hasIcons {
+						color := muted
+						if item.IconColor != nil {
+							color = *item.IconColor
 						}
-					})
+						ui.Box(c).Size(16, 20).Shrink(0).Center().AccessHidden(true).Children(func() {
+							if item.Icon != nil {
+								ui.Icon(c, item.Icon).Size(16, 16).TextColor(color)
+							}
+						})
+					}
+					rowQuery := highlightQuery
+					if item.Disabled {
+						rowQuery = searchmatch.Query{}
+					}
+					labelInk := primaryInk
+					if selected {
+						labelInk = selection.Text
+					}
+					if item.Disabled {
+						labelInk = disabledInk
+					}
+					matchStyle := searchmatch.HighlightDefault
+					if selected || black {
+						matchStyle = searchmatch.HighlightWeightOnly
+					}
+					matchInk := primaryInk
+					if selected {
+						matchInk = selection.Text
+					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-						ui.Text(c, item.Label).SingleLine().FontSize(typography.Body)
+						searchmatch.TextWithQuery(c, item.Label, rowQuery, searchmatch.Options{
+							Mode:        searchmatch.ModeTokens,
+							Size:        typography.Body,
+							Weight:      400,
+							MatchWeight: 600,
+							Color:       labelInk,
+							MatchColor:  matchInk,
+							Style:       matchStyle,
+						})
 						if item.Detail != "" {
-							ui.Text(c, item.Detail).FontSize(typography.Caption).TextColor(muted).LineHeight(1.4)
+							searchmatch.TextWithQuery(c, item.Detail, rowQuery, searchmatch.Options{
+								Mode:        searchmatch.ModeTokens,
+								Size:        typography.Caption,
+								Weight:      400,
+								MatchWeight: 600,
+								Color:       muted,
+								MatchColor:  matchInk,
+								Style:       matchStyle,
+								Wrap:        true,
+								LineHeight:  1.4,
+							})
 						}
 					})
 					if item.Meta != "" {
-						ui.Text(c, item.Meta).SingleLine().MaxWidth(120).Shrink(1).FontSize(typography.Caption).TextColor(muted)
+						searchmatch.TextWithQuery(c, item.Meta, rowQuery, searchmatch.Options{
+							Mode:        searchmatch.ModeTokens,
+							Size:        typography.Caption,
+							Weight:      400,
+							MatchWeight: 600,
+							Color:       muted,
+							MatchColor:  matchInk,
+							Style:       matchStyle,
+						}).MaxWidth(120).Shrink(1)
 					}
 					if len(item.Shortcut) > 0 {
 						ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
@@ -351,4 +412,36 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 
 func keycap(c *ui.Context, label string) {
 	shortcut.Kbd(c, label, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
+}
+
+// paletteListMaxHeight trims overflowing list budgets cleanly onto a whole row
+// boundary so the bottom visible option is not sliced in half at rest.
+func paletteListMaxHeight(items []Item, rows []row, avail float32) float32 {
+	const listPad float32 = 12 // Padding(6) top + bottom
+	inner := avail - listPad
+	if inner <= 0 || len(rows) == 0 {
+		return avail
+	}
+	var sum, snapped float32
+	for _, r := range rows {
+		var rh float32
+		if r.heading != "" {
+			rh = 30
+		} else if items[r.index].Detail != "" {
+			rh = 60
+		} else {
+			rh = 40
+		}
+		if sum+rh > inner {
+			if snapped > 0 {
+				return snapped + listPad
+			}
+			return avail
+		}
+		sum += rh
+		if r.heading == "" {
+			snapped = sum
+		}
+	}
+	return avail
 }

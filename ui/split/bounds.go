@@ -4,8 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
 const (
@@ -241,12 +240,12 @@ func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navW, tool
 	var aDragMin, aDragMax, cDragMin, cDragMax float32
 	if showA {
 		aDragMin = min(aShown, effNavMin)
-		aSpace := max(nativeMin, usable-effConvMin-cShown)
+		aSpace := min(usable-nativeMin-cShown, usable-effConvMin-cShown)
 		aDragMax = max(aDragMin, min(effNavCap, aSpace))
 	}
 	if showC {
 		cDragMin = min(cShown, effToolMin)
-		cSpace := max(nativeMin, usable-effConvMin-aShown)
+		cSpace := min(usable-nativeMin-aShown, usable-effConvMin-aShown)
 		cDragMax = max(cDragMin, min(effToolCap, cSpace))
 	}
 
@@ -291,14 +290,10 @@ type boundedDividersInput struct {
 	navFocus, toolFocus *ui.Handle
 }
 
-func shellSeamColor(tok theme.Tokens) ui.Color {
-	return seamdivider.SeamColor(tok)
-}
-
 func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, toolArmed bool) {
-	navArmed = seamdivider.Render(c, seamdivider.Options{
+	navArmed = renderSplitDivider(c, splitDividerOptions{
 		Key:               "navigation-rail",
-		Label:             "Navigation divider",
+		Label:             i18n.Text(c, "splitNavigationDivider", nil),
 		Visible:           in.showA && in.bAlloc.draggable,
 		HideVisual:        in.hideNavVisual,
 		SeamX:             in.cur.aw,
@@ -316,9 +311,9 @@ func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, to
 		OnCollapse:        in.onNavCollapse,
 		FocusHandle:       in.navFocus,
 	})
-	toolArmed = seamdivider.Render(c, seamdivider.Options{
+	toolArmed = renderSplitDivider(c, splitDividerOptions{
 		Key:               "tool-rail",
-		Label:             "Tool divider",
+		Label:             i18n.Text(c, "splitToolDivider", nil),
 		Visible:           in.showC && in.bAlloc.draggable,
 		HideVisual:        in.hideToolVisual,
 		SeamX:             in.cur.aw + in.cur.aGap + in.cur.bw,

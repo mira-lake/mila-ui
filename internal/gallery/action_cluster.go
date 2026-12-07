@@ -92,6 +92,37 @@ func actionClusterCopy(locale, key string) string {
 	return galleryText(locale, "actionCluster"+key)
 }
 
+func actionClusterItemLabel(locale, id string) string {
+	switch id {
+	case "new-file":
+		return actionClusterCopy(locale, "ActNewFile")
+	case "add-image":
+		return actionClusterCopy(locale, "ActAddImage")
+	case "new-folder":
+		return actionClusterCopy(locale, "ActNewFolder")
+	case "quick-note":
+		return actionClusterCopy(locale, "CornerNote")
+	case "open-terminal":
+		return actionClusterCopy(locale, "CornerTerm")
+	case "add-task":
+		return actionClusterCopy(locale, "CornerTask")
+	case "compact-context":
+		return actionClusterCopy(locale, "HeaderCompact")
+	case "refresh-cache":
+		return actionClusterCopy(locale, "HeaderRefresh")
+	case "auto-keepalive":
+		return actionClusterCopy(locale, "HeaderKeepAlive")
+	case "build-guard":
+		return actionClusterCopy(locale, "BotBuild")
+	case "test-watcher":
+		return actionClusterCopy(locale, "BotTest")
+	case "alert-guard":
+		return actionClusterCopy(locale, "BotAlert")
+	default:
+		return id
+	}
+}
+
 func actionClusterLayoutValue(key string) actioncluster.Layout {
 	switch key {
 	case "auto":
@@ -244,7 +275,7 @@ func renderActionClusterFan(c *ui.Context, d *actionClusterDemo) {
 
 		status := actionClusterCopy(locale, "FanIdle")
 		if d.FanCount > 0 {
-			status = fmt.Sprintf("%s: %s (%d)", actionClusterCopy(locale, "LastAction"), d.FanLast, d.FanCount)
+			status = fmt.Sprintf("%s: %s (%d)", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.FanLast), d.FanCount)
 		}
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().Gap(8).Children(func() {
 			theme.TokensOf(c).Typography.Apply(ui.Text(c, status), theme.TextCaption).TextColor(tok.Text.Secondary)
@@ -329,7 +360,7 @@ func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo) {
 					}
 				})
 				if d.CornerLast != "" {
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.CornerLast)), theme.TextCaption).
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.CornerLast))), theme.TextCaption).
 						TextColor(tok.Text.Muted)
 				}
 			})
@@ -468,7 +499,7 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32)
 				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "ActiveModesLabel")), theme.TextCaption).TextColor(tok.Text.Muted)
 				theme.TokensOf(c).Typography.Apply(ui.Text(c, summary), theme.TextLabel).TextColor(tok.Text.Primary)
 				if d.HeaderLast != "" {
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.HeaderLast)), theme.TextCaption).
+					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.HeaderLast))), theme.TextCaption).
 						TextColor(tok.Text.Tertiary)
 				}
 			})
@@ -497,7 +528,7 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32)
 					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %d / 3", actionClusterCopy(locale, "BotsRunning"), running)), theme.TextCaption).
 						Font(theme.TokensOf(c).Typography.MonoFont).TextColor(tok.Text.Primary)
 					if d.BotLast != "" {
-						theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), d.BotLast)), theme.TextCaption).
+						theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.BotLast))), theme.TextCaption).
 							TextColor(tok.Text.Muted)
 					}
 				})

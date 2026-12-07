@@ -116,6 +116,9 @@ func (s *State) commandPaletteSections() documentDetail {
 				renderCommandPalette(c, d, false)
 			},
 			Settings: func(c *ui.Context) {
+				open := func() { d.Palette.Query = ""; d.Palette.Open = true }
+				c.OnShortcut(ui.Ctrl, ui.KeyK, open)
+				c.OnShortcut(ui.Cmd, ui.KeyK, open)
 				ui.Column(c).Gap(12).Children(func() {
 					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: paletteCopy(c.Locale(), "Loading")})
 					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: paletteCopy(c.Locale(), "Failed")})

@@ -212,3 +212,23 @@ func drawTabOverflow(viewport, list ui.Element, fill ui.Color, deck bool, leftRa
 		}
 	})
 }
+
+// drawTabOverflowSeam paints crisp hairline edge cues on scrolled non-deck
+// strips without stamping an opaque Canvas patch over host surfaces or card edges.
+func drawTabOverflowSeam(viewport, list ui.Element, seam ui.Color) {
+	viewport.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		const tolerance = float32(0.5)
+		bounds := list.LayoutBounds()
+		if r.W <= 0 || r.H <= 8 || bounds.W <= r.W+tolerance {
+			return
+		}
+		y := r.Y + 4
+		h := r.H - 8
+		if bounds.X < r.X-tolerance {
+			p.Fill(ui.Rect{X: r.X, Y: y, W: 1, H: h}, seam, 0)
+		}
+		if bounds.X+bounds.W > r.X+r.W+tolerance {
+			p.Fill(ui.Rect{X: r.X + r.W - 1, Y: y, W: 1, H: h}, seam, 0)
+		}
+	})
+}

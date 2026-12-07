@@ -19,11 +19,14 @@ func buttonProgress(c *ui.Context, button ui.Element, style Style) {
 func buttonProgressRadii(c *ui.Context, button ui.Element, style Style, radii [4]float32) {
 	tok := theme.TokensOf(c)
 	color := tok.Action.InlineText
+	trackColor := tok.Surface.Canvas.Mix(color, 0.24)
 	switch style.Variant {
 	case Primary:
 		color = tok.Action.OnPrimary
+		trackColor = tok.Action.Primary.Mix(color, 0.28)
 	case Danger:
 		color = tok.Action.DangerText
+		trackColor = tok.Action.DangerSurface.Mix(color, 0.28)
 	}
 	disabledColor := tok.Disabled.Icon
 	reduced := motion.Reduced(c, style.ReduceMotion)
@@ -42,7 +45,8 @@ func buttonProgressRadii(c *ui.Context, button ui.Element, style Style, radii [4
 			return
 		}
 		if reduced || c.WindowHidden() || !c.WindowActive() {
-			strokeOutlineRadii(p, bounds, radii, stroke, color)
+			strokeDashedOutlineRadii(p, bounds, radii, stroke, color)
+			paintButtonBusyCue(p, bounds, radii, trackColor, color, 0.32, true)
 			return
 		}
 		// Keep the entire stroke on the existing edge, outside the content's layout.
@@ -57,7 +61,8 @@ func buttonProgressRadii(c *ui.Context, button ui.Element, style Style, radii [4
 			return
 		}
 		const period = 2600 * time.Millisecond
-		head := paintutil.CyclePhase(p.Now(), period) * perimeter
+		phase := paintutil.CyclePhase(p.Now(), period)
+		head := phase * perimeter
 		const segments = 40
 		tail := perimeter * .24
 		previous := buttonOutlinePoint(r, rad, head-tail, perimeter)
@@ -68,8 +73,77 @@ func buttonProgressRadii(c *ui.Context, button ui.Element, style Style, radii [4
 			p.StrokePolyline(points[:], stroke, color.Alpha(float32(fraction*fraction)))
 			previous = next
 		}
+		paintButtonBusyCue(p, bounds, radii, trackColor, color, float32(phase), false)
 		motion.RequestFrame(p, pace)
 	})
+}
+
+// paintButtonBusyCue draws a restrained bottom progress rail inside the button
+// without altering layout or dimming the label/icon, keeping Busy visually
+// distinct from focused and disabled states even under ReduceMotion.
+func paintButtonBusyCue(p *ui.Painter, bounds ui.Rect, radii [4]float32, trackColor, color ui.Color, phase float32, static bool) {
+	if bounds.W < 12 || bounds.H < 12 || color.A == 0 {
+		return
+	}
+	barH := float32(2)
+	sideInset := max(float32(4), min(bounds.W*0.18, max(radii[2], radii[3])*0.65))
+	trackW := bounds.W - 2*sideInset
+	if trackW < 8 {
+		sideInset = 3
+		trackW = bounds.W - 2*sideInset
+	}
+	if trackW <= 2 {
+		return
+	}
+	barY := bounds.Y + bounds.H - barH - 2.5
+	trackRect := ui.Rect{X: bounds.X + sideInset, Y: barY, W: trackW, H: barH}
+	p.Fill(trackRect, trackColor, barH/2)
+
+	segW := max(float32(6), trackW*0.36)
+	if segW > trackW {
+		segW = trackW
+	}
+	var segX float32
+	if static {
+		segX = trackRect.X + (trackW-segW)*phase
+	} else {
+		// Smooth ping-pong glide along the bottom rail in sync with the comet.
+		t := 0.5 - 0.5*float32(math.Cos(float64(phase)*2*math.Pi))
+		segX = trackRect.X + (trackW-segW)*t
+	}
+	segRect := ui.Rect{X: segX, Y: barY, W: segW, H: barH}
+	p.Fill(segRect, color, barH/2)
+}
+
+func strokeDashedOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color ui.Color) {
+	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
+		p.StrokeDashed(bounds, color, radii[0], stroke)
+		return
+	}
+	inset := stroke / 2
+	r := ui.Rect{X: bounds.X + inset, Y: bounds.Y + inset, W: bounds.W - stroke, H: bounds.H - stroke}
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	rad := clampedProgressRadii(r, radii, inset)
+	perimeter := 2*float64(r.W+r.H) + (math.Pi/2-2)*(rad[0]+rad[1]+rad[2]+rad[3])
+	if perimeter <= 0 {
+		return
+	}
+	const dashLen = 6.0
+	const gapLen = 4.0
+	step := dashLen + gapLen
+	for d := 0.0; d < perimeter; d += step {
+		end := min(d+dashLen, perimeter)
+		prev := buttonOutlinePoint(r, rad, d, perimeter)
+		const sub = 4
+		for i := 1; i <= sub; i++ {
+			next := buttonOutlinePoint(r, rad, d+(end-d)*float64(i)/sub, perimeter)
+			pts := [2][2]float32{prev, next}
+			p.StrokePolyline(pts[:], stroke, color)
+			prev = next
+		}
+	}
 }
 
 func clampedProgressRadii(r ui.Rect, radii [4]float32, inset float32) [4]float64 {

@@ -127,7 +127,7 @@ func TestShellLayoutRightWingRecoveryAtExtremeDrag(t *testing.T) {
 			if !d.ToolClosed {
 				t.Fatal("ToggleC did not close C1")
 			}
-			rail, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+			rail, ok := tt.AccessByRole(ui.RoleSplitter, "导航分隔条")
 			if !ok || rail.Offscreen {
 				t.Fatalf("missing A2 divider after closing C1: %+v", rail)
 			}
@@ -201,7 +201,7 @@ func TestShellLayoutCompactToolSelectedAndDragCollapseReset(t *testing.T) {
 	if !s.Layouts.Code.DragCollapse {
 		t.Fatal("DragCollapse checkbox did not enable drag-collapse")
 	}
-	rail, ok := gt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+	rail, ok := gt.AccessByRole(ui.RoleSplitter, "导航分隔条")
 	if !ok || rail.Offscreen {
 		t.Fatalf("missing A2 divider before drag-collapse: %+v", rail)
 	}
@@ -242,7 +242,7 @@ func TestShellLayoutExtremeToolShrinkKeepsActionsClickable(t *testing.T) {
 				}, int(width), 600)
 
 				// Keep C1 open (DragCollapse=false) and slam Tool divider all the way right.
-				rail, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+				rail, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
 				if !ok || rail.Offscreen {
 					t.Fatalf("missing Tool divider: %+v", rail)
 				}

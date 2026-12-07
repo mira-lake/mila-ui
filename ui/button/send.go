@@ -221,7 +221,7 @@ func sendButtonLabel(c *ui.Context, override, key string) string {
 // Each layer fades as the phase changes; a settled zero layer is omitted so an
 // idle spinner cannot keep scheduling repaints.
 func sendButtonFace(c *ui.Context, b ui.Element, tok theme.Tokens, o SendButtonOptions, active, reduced bool) {
-	ink, track := tok.Action.OnPrimary, tok.Action.PrimaryPressed
+	ink, track := tok.Action.OnPrimary, tok.Action.Primary.Mix(tok.Action.OnPrimary, 0.30)
 	if b.IsDisabled() || !active && o.Status == SendIdle {
 		ink, track = tok.Disabled.Icon, tok.Disabled.Border
 	}

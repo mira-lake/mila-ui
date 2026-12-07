@@ -77,11 +77,13 @@ func renderShellPlatformLayout(c *ui.Context, platform shellPlatform, d *codeLay
 	quiet := uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}
 	compactBtn := uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Compact}
 
-	var navMax, toolMin float32
+	var navMin, navMax, convMin, toolMin float32
 	if !compact {
-		// Reserve enough right-wing and C1 width so B1/C1 header recovery
-		// controls stay unclipped at extreme A2 or C1 divider drags.
-		navMax = min(float32(420), max(float32(40), width-52-240))
+		// Reserve safe pane widths so A2/B1/C1 labels and header recovery
+		// controls stay readable and unclipped at extreme divider drags.
+		navMin = 120
+		convMin = 160
+		navMax = min(float32(420), max(navMin, width-52-240))
 		toolMin = 170
 	}
 
@@ -177,7 +179,9 @@ func renderShellPlatformLayout(c *ui.Context, platform shellPlatform, d *codeLay
 		CardsTopInset:        cardsTopInset,
 		NavigationWidth:      &d.Navigation,
 		ToolWidth:            &d.Tool,
+		NavigationMin:        navMin,
 		NavigationMax:        navMax,
+		ConversationMin:      convMin,
 		ToolMin:              toolMin,
 		DragCollapse:         d.DragCollapse,
 		OnNavigationCollapse: func() { d.NavigationClosed = true },

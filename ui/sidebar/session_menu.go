@@ -62,6 +62,8 @@ type SessionMenuOptions struct {
 	ContextOnly bool
 	// MaxHeight optionally caps the menu popup height in DIPs.
 	MaxHeight float32
+	// TrailingIconMode configures how trailing source icons appear on rows.
+	TrailingIconMode menu.TrailingIconMode
 	// HoldDuration overrides [DefaultSessionDeleteHoldDuration] (600ms) for
 	// SessionActionDelete.
 	HoldDuration time.Duration
@@ -174,8 +176,9 @@ func SessionActionMenu(c *ui.Context, state *menu.ActionMenuState, o SessionMenu
 		HeaderIcon:   o.HeaderIcon,
 		TriggerLabel: triggerLabel,
 		Outcome:      o.Outcome,
-		ContextOnly:  o.ContextOnly,
-		MaxHeight:    o.MaxHeight,
-		Actions:      SessionMenuItems(c, o),
+		ContextOnly:      o.ContextOnly,
+		MaxHeight:        o.MaxHeight,
+		TrailingIconMode: o.TrailingIconMode,
+		Actions:          SessionMenuItems(c, o),
 	}, contextTarget)
 }

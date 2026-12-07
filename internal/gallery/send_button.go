@@ -186,7 +186,7 @@ func renderSendButtonVariants(c *ui.Context, d *sendButtonDemo) {
 		})
 		ui.Column(c).Gap(6).Children(func() {
 			ui.Text(c, sendButtonCopy(c.Locale(), "Sizes")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
-			ui.Row(c).Wrap().Gap(10).AlignItems(ui.End).Children(func() {
+			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 					c.Key(size)
 					button.SendButton(c, button.SendButtonOptions{

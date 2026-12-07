@@ -37,7 +37,7 @@ type slidePalette struct {
 	oled          bool
 }
 
-func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) slidePalette {
+func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled, done bool) slidePalette {
 	oled := tok.Mode == theme.AppearanceBlack
 	dark := tok.Mode == theme.AppearanceDark
 
@@ -77,13 +77,16 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 
 	var tone theme.Tone
 	var crestTint ui.Color
-	switch variant {
-	case SlidePrimary:
+	switch {
+	case done:
+		tone = tok.Status.Success
+		crestTint = tone.Mark
+	case variant == SlidePrimary:
 		tone = tok.ToneFromSeed(tok.Action.Primary)
 		tone.Fill, tone.FillHover, tone.FillPressed = tok.Action.Primary, tok.Action.PrimaryHover, tok.Action.PrimaryPressed
 		tone.OnFill = tok.Action.OnPrimary
 		crestTint = tone.Mark
-	case SlideNeutral:
+	case variant == SlideNeutral:
 		tone = theme.Tone{
 			Text:           tok.Text.Primary,
 			Mark:           tok.Progress.Active,

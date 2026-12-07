@@ -13,19 +13,19 @@ import (
 
 const (
 	menuItemGap    float32 = 10
-	menuCommandGap float32 = 12
+	menuCommandGap float32 = 14
 )
 
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
-func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, tok *theme.Tokens) {
+func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, trailingMode TrailingIconMode, tok *theme.Tokens) {
 	disabled := item.IsDisabled()
 	selected := !disabled && e.Checked == nil && e.Selected != nil && *e.Selected
 	fill, cutout := styleMenuItem(c, item, *tok, selected)
 	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(tok.Typography.Body).AlignItems(ui.Center)
 	foreground, secondary := tok.Text.Primary, tok.Text.Muted
 	iconColor := tok.Text.Muted
-	highlighted := !disabled && item.Highlighted()
+	highlighted := !disabled && (item.Highlighted() || item.Hovered())
 	isVisHidden := e.Control == MenuControlVisibility && e.Checked != nil && !*e.Checked
 	if e.Danger {
 		foreground = tok.Action.DangerText
@@ -168,7 +168,9 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			}
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(rowGap).Children(func() {
 				if e.Prefix != "" {
-					ui.Text(c, e.Prefix).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).TextColor(secondary).MinWidth(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
+					ui.Row(c).Width(prefixWidth).Shrink(0).AlignItems(ui.Center).AccessHidden(true).Children(func() {
+						ui.Text(c, e.Prefix).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
+					})
 				}
 				if e.InlineDescription && e.Description != "" {
 					description := e.Description
@@ -254,12 +256,27 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 				chevron = icons.ChevronLeft()
 			}
 			ui.Icon(c, chevron).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconColor).AccessHidden(true)
-		} else if e.TrailingIcon != nil {
-			ink := secondary
-			if highlighted {
-				ink = supportingInk(foreground)
+		} else if e.TrailingIcon != nil && trailingMode != TrailingIconOff {
+			switch trailingMode {
+			case TrailingIconHoverOnly:
+				ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Center().AccessHidden(true).Children(func() {
+					if highlighted && !disabled {
+						menuGlyph(c, e.TrailingIcon, theme.IconSmall, supportingInk(foreground), true)
+					}
+				})
+			default: // TrailingIconWatermark
+				var ink ui.Color
+				switch {
+				case disabled:
+					ink = tok.Surface.Overlay.Mix(tok.Disabled.Icon, 0.45)
+				case highlighted:
+					ink = supportingInk(foreground)
+				default:
+					// Hairline-subtle watermark at rest matching divider quietness.
+					ink = tok.Surface.Overlay.Mix(tok.Text.Muted, 0.34)
+				}
+				menuGlyph(c, e.TrailingIcon, theme.IconSmall, ink, highlighted)
 			}
-			menuGlyph(c, e.TrailingIcon, theme.IconSmall, ink, highlighted)
 		}
 	})
 }
@@ -267,7 +284,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 func menuCommandWidth(c *ui.Context, command string) float32 {
 	tok := theme.TokensOf(c)
 	w, _ := c.MeasureText(0, ui.Span{Text: command, Font: tok.Typography.MonoFont, Size: tok.Typography.Caption})
-	return float32(math.Ceil(float64(w))) + 2
+	return float32(math.Ceil(float64(w))) + 8
 }
 
 func menuBadgeWidth(c *ui.Context, o *badge.Options) float32 {
@@ -303,7 +320,7 @@ func menuCommandMinPanelWidth(prefixWidth float32, leadingSlot bool) float32 {
 	return w
 }
 
-func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlot bool) float32 {
+func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlot bool, trailingMode TrailingIconMode) float32 {
 	tok := theme.TokensOf(c)
 	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: tok.Typography.Body, Weight: 600})
 	// Row padding, optional leading slot, panel padding/border and scrollbar allowance.
@@ -338,7 +355,7 @@ func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlo
 	} else if e.Checked != nil && e.Control == MenuControlVisibility {
 		w += 18 + menuItemGap
 	}
-	if e.TrailingIcon != nil || len(e.Children) > 0 {
+	if len(e.Children) > 0 || (e.TrailingIcon != nil && trailingMode != TrailingIconOff) {
 		w += theme.IconSmall + menuItemGap
 	}
 	if (e.Selected != nil && e.Checked == nil) || (e.Avatar != nil && e.Checked != nil) {
@@ -359,7 +376,7 @@ func menuPrefixWidth(c *ui.Context, groups []MenuGroup) float32 {
 	return prefixWidth
 }
 
-func menuCommandLayout(c *ui.Context, groups []MenuGroup) (prefixWidth, panelWidth float32) {
+func menuCommandLayout(c *ui.Context, groups []MenuGroup, trailingMode TrailingIconMode) (prefixWidth, panelWidth float32) {
 	measure := false
 	for _, group := range groups {
 		for _, e := range group.Items {
@@ -378,7 +395,7 @@ func menuCommandLayout(c *ui.Context, groups []MenuGroup) (prefixWidth, panelWid
 	leadingSlot := menuHasLeadingSlot(groups)
 	for _, group := range groups {
 		for _, e := range group.Items {
-			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
+			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot, trailingMode))
 		}
 	}
 	return

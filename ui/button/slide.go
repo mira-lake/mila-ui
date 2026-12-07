@@ -122,7 +122,7 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 	frame := sampleSlideMotion(track, st, threshold, disabled, o.Busy, done, unavailable, hidden, still, targetSwitched || st.snapToRest, now)
 	st.snapToRest = false
 
-	pal := resolveSlidePalette(tok, o.Variant, disabled)
+	pal := resolveSlidePalette(tok, o.Variant, disabled, done && !o.Busy)
 	configureSlideAccessAndLabels(c, track, tok, pal, label, o, frame, h, rtl, done, reduced, st.keyMode)
 
 	var pace, busyPace motion.FramePace
@@ -136,7 +136,7 @@ func SlideConfirm(c *ui.Context, confirmed *bool, label string, o SlideConfirmOp
 		pal:            pal,
 		pace:           pace,
 		busyPace:       busyPace,
-		isDanger:       o.Variant == SlideDanger,
+		isDanger:       o.Variant == SlideDanger && !(done && !o.Busy && !disabled),
 		rtl:            rtl,
 		disabled:       disabled,
 		busy:           o.Busy,

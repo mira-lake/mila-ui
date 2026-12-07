@@ -348,5 +348,8 @@ func triggerInk(tok theme.Tokens, btn ui.Element, active, disabled bool) ui.Colo
 	if btn.Hovered() || btn.Pressed() || btn.Focused() {
 		return tok.Text.Primary
 	}
+	if tok.Mode == theme.AppearanceBlack {
+		return tok.Text.Secondary
+	}
 	return tok.Text.Muted
 }

@@ -96,43 +96,67 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 		tok := theme.TokensOf(c)
 		var editor ui.Element
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-			c.Key(actions.epoch)
-			if o.Multiline {
-				editor = ui.TextAreaBase(c, &state.draft).Lines(minLines, maxLines)
-			} else {
-				editor = ui.TextInputBase(c, &state.draft)
-			}
-			borderColor := tok.Border.Control
-			if state.errorText != "" {
-				borderColor = tok.Focus.InvalidRing
-			} else if state.open && (state.inputHandle.Focused(c) || state.focusInput) {
-				borderColor = tok.Focus.Ring
-			}
+			focused := state.open && (state.inputHandle.Focused(c) || state.focusInput)
+			ui.Box(c).FillWidth().MinWidth(0).Children(func() {
+				c.Key(actions.epoch)
+				if o.Multiline {
+					editor = ui.TextAreaBase(c, &state.draft).Lines(minLines, maxLines)
+				} else {
+					editor = ui.TextInputBase(c, &state.draft)
+				}
+				borderColor := tok.Border.Control
+				if state.errorText != "" {
+					borderColor = tok.Focus.InvalidRing
+				} else if focused {
+					borderColor = tok.Focus.Ring
+				}
 
-			editor.FillWidth().MinWidth(0).
-				FontSize(tok.Typography.Body).LineHeight(1.5).
-				Label(label).Placeholder(o.Placeholder).
-				ReadOnly(o.Busy).FocusRing(false).
-				Radius(tok.Radius.Control).
-				Background(tok.Surface.Inset).
-				Border(1, borderColor).
-				Invalid(state.errorText != "").
-				OnChange(func() {
-					if state.errorText != "" && actions.current() {
-						state.errorText = ""
+				editor.FillWidth().MinWidth(0).
+					FontSize(tok.Typography.Body).LineHeight(1.5).
+					Label(label).Placeholder(o.Placeholder).
+					ReadOnly(o.Busy).FocusRing(false).
+					Radius(tok.Radius.Control).
+					Background(tok.Surface.Inset).
+					Border(1, borderColor).
+					Invalid(state.errorText != "").
+					OnChange(func() {
+						if state.errorText != "" && actions.current() {
+							state.errorText = ""
+						}
+					})
+				actions.bindEditor(editor)
+
+				if state.open {
+					editor.Bind(&state.inputHandle)
+				}
+
+				if o.Multiline {
+					editor.Padding(9, 11)
+				} else {
+					editor.MinHeight(38).Padding(8, 11)
+				}
+
+				// Offset placeholder slightly right of the focused caret so the
+				// blinking bar never overlaps the first glyph while preserving
+				// the native accessible Placeholder attribute on editor.
+				showShiftedPlaceholder := o.Placeholder != "" && state.draft == "" && !editor.Composing() && focused && !o.Busy
+				if showShiftedPlaceholder {
+					editor.PlaceholderColor(ui.Transparent)
+					padV := float32(9)
+					if o.Multiline {
+						padV = 10
 					}
-				})
-			actions.bindEditor(editor)
-
-			if state.open {
-				editor.Bind(&state.inputHandle)
-			}
-
-			if o.Multiline {
-				editor.Padding(9, 11)
-			} else {
-				editor.MinHeight(38).Padding(8, 11)
-			}
+					phBox := ui.Box(c).Absolute().Fill().PassThrough().IgnoreInput(true).AccessHidden(true).
+						Padding(padV, 12, padV, 12).PaddingStart(17)
+					phBox.Children(func() {
+						ph := ui.Text(c, o.Placeholder).FontSize(tok.Typography.Body).LineHeight(1.5).
+							TextColor(tok.Text.Muted).FillWidth().MinWidth(0)
+						if !o.Multiline {
+							ph.SingleLine()
+						}
+					})
+				}
+			})
 
 			if state.open {
 				if state.focusInput {

@@ -130,7 +130,7 @@ func stepTabDrag(
 	c *ui.Context,
 	local *tabsLocal,
 	list, viewport ui.Element,
-	elements []ui.Element,
+	elements, shells []ui.Element,
 	items []TabItem,
 	selectedID string,
 	o Options,
@@ -186,11 +186,11 @@ func stepTabDrag(
 			for i, item := range items {
 				d.slots[i].id = item.ID
 			}
-			box := el.LayoutBounds()
+			box := shells[cur].LayoutBounds()
 			start := box.X - list.LayoutBounds().X
 			d.grabOffsetX = max(0, min(ptrX-dx-start, box.W))
 		}
-		d.trackPress(list, elements, items, cur, dx, held)
+		d.trackPress(list, shells, items, cur, dx, held)
 		if held {
 			if d.lifted {
 				if list.Shortcut(0, ui.KeyEscape) {
@@ -240,7 +240,7 @@ func stepTabDrag(
 	} else if d.awaitCommitID != "" {
 		activeIdx, targetIdx, slots = d.awaitCommitFrom, d.awaitCommitTo, d.awaitSlots
 	}
-	applyTabPoses(c, list, elements, items, d, activeIdx, targetIdx, slots, rtl, reduced, o)
+	applyTabPoses(c, list, elements, shells, items, d, activeIdx, targetIdx, slots, rtl, reduced, o)
 	return activeIdx, targetIdx
 }
 
@@ -298,7 +298,7 @@ func (d *tabDragState) updatePosition(ptrX float32, from int, rtl bool) {
 func applyTabPoses(
 	c *ui.Context,
 	list ui.Element,
-	elements []ui.Element,
+	elements, shells []ui.Element,
 	items []TabItem,
 	d *tabDragState,
 	activeIdx, targetIdx int,
@@ -316,23 +316,24 @@ func applyTabPoses(
 		if o.Variant == TabsDeck {
 			liftY = -1.5
 		}
-		elements[activeIdx].Translate(dragOffsetX, liftY).ZIndex(10).Cursor(ui.CursorGrabbing)
+		shells[activeIdx].Translate(dragOffsetX, liftY).ZIndex(10)
+		elements[activeIdx].Cursor(ui.CursorGrabbing)
 		tok := theme.TokensOf(c)
 		mark := tabMark(tok, o.Accent)
 		styleDraggedTab(c, elements[activeIdx], o, tok, mark)
 
 		step := slots[activeIdx].w + theme.SpaceMicro
-		for i := range elements {
+		for i := range shells {
 			if i == activeIdx {
 				continue
 			}
 			shift := neighborShiftX(i, activeIdx, targetIdx, step, rtl)
 			if reduced {
 				if shift != 0 {
-					elements[i].Translate(shift, 0)
+					shells[i].Translate(shift, 0)
 				}
 			} else {
-				elements[i].AnimatePose(ui.Pose{X: shift}, tabNeighborSpring)
+				shells[i].AnimatePose(ui.Pose{X: shift}, tabNeighborSpring)
 			}
 		}
 
@@ -385,11 +386,11 @@ func applyTabPoses(
 	for i, item := range items {
 		if d.settleID != "" && item.ID == d.settleID {
 			if !d.settleSeeded {
-				elements[i].ZIndex(5).AnimatePose(ui.Pose{X: d.settleResidualX}, tabSettleSpring)
+				shells[i].ZIndex(5).AnimatePose(ui.Pose{X: d.settleResidualX}, tabSettleSpring)
 				d.settleSeeded = true
 				c.Invalidate()
 			} else {
-				elements[i].AnimatePose(ui.Pose{}, tabSettleSpring)
+				shells[i].AnimatePose(ui.Pose{}, tabSettleSpring)
 				d.settleID = ""
 			}
 			continue
@@ -397,7 +398,7 @@ func applyTabPoses(
 		if d.skipNeighborPose {
 			continue
 		}
-		elements[i].AnimatePose(ui.Pose{}, tabNeighborSpring)
+		shells[i].AnimatePose(ui.Pose{}, tabNeighborSpring)
 	}
 	d.skipNeighborPose = false
 }

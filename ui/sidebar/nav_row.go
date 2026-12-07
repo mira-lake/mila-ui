@@ -25,7 +25,7 @@ func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool)
 func styleNavigationRow(row ui.Element, indent float32, selected bool, tok theme.Tokens) ui.Color {
 	radius := tok.Radius.Control
 	interactive := !row.IsDisabled()
-	row.FillWidth().MinWidth(0).Height(34).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + indent).Gap(sidebarRowGap).Radius(radius).Selected(selected)
+	row.FillWidth().MinWidth(0).Height(34).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + indent).Gap(sidebarRowGap).Radius(radius).Selected(selected).FocusRing(false)
 	fill := navigationRowFill(tok, selected, interactive && row.Hovered(), interactive && row.Pressed())
 	row.Background(fill)
 	if selected {

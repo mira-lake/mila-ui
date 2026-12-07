@@ -27,6 +27,7 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 		Variant:      mapButtonVariant(item),
 		Size:         o.Size,
 		IconOnly:     iconOnly,
+		Selected:     toggled,
 		Disabled:     item.Disabled,
 		Busy:         item.Busy,
 		ReduceMotion: o.ReduceMotion,
@@ -88,12 +89,18 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 
 	if toggled {
 		fill, rim := tok.Selection.Surface, tok.Selection.Border
+		if tok.Mode == theme.AppearanceBlack {
+			fill, rim = tok.Selection.SurfaceHover, tok.Selection.Mark
+		}
 		if !disabled {
 			switch {
 			case elem.Pressed():
 				fill = tok.Selection.SurfacePressed
 			case elem.Hovered():
 				fill = tok.Selection.SurfaceHover
+				if tok.Mode == theme.AppearanceBlack {
+					fill = tok.Selection.SurfacePressed
+				}
 			}
 		}
 		ink := tok.Selection.Text

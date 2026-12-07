@@ -1,6 +1,7 @@
 package toolbar
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -140,6 +141,7 @@ type toolbarGuard struct {
 	lastWinW      float32
 	laidOut       bool
 	host          *State
+	hostGen       uint64
 	closeGen      uint64
 	localMoreOpen bool
 	wasMoreOpen   bool
@@ -150,18 +152,35 @@ type toolbarGuard struct {
 }
 
 type toolbarItemKey struct {
-	host *State
-	id   string
+	hostGen uint64
+	id      string
 	// An unnamed or repeated command uses its source slot and label.
 	slot  int
 	label string
 }
 
-type toolbarMoreKey struct{ host *State }
+func (k toolbarItemKey) elementKey() string {
+	switch {
+	case k.hostGen == 0 && k.slot == 0:
+		return "item:" + k.id
+	case k.slot == 0:
+		return fmt.Sprintf("item:%d:%s", k.hostGen, k.id)
+	case k.hostGen == 0:
+		return fmt.Sprintf("item:%s#%d:%s", k.id, k.slot, k.label)
+	default:
+		return fmt.Sprintf("item:%d:%s#%d:%s", k.hostGen, k.id, k.slot, k.label)
+	}
+}
 
-type toolbarFallbackKey struct {
-	id  string
-	dup int
+func toolbarMoreElementKey(hostGen uint64) string {
+	if hostGen == 0 {
+		return "more"
+	}
+	return fmt.Sprintf("more:%d", hostGen)
+}
+
+func toolbarScopedKey(prefix, id string, seq int) string {
+	return fmt.Sprintf("%s:%s#%d", prefix, id, seq)
 }
 
 // Toolbar renders a single-line native RoleToolbar with horizontal roving
@@ -200,6 +219,9 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	mount.Bind(c, root, "toolbar-state", state, (*State).Close)
 	guard := ui.Local(root, "mila-toolbar-guard", func() toolbarGuard { return toolbarGuard{firstSlots: make(map[string]int)} })
 	if guard.host != state {
+		if guard.host != nil || state != nil {
+			guard.hostGen++
+		}
 		guard.host = state
 		guard.closeGen = 0
 		if state != nil {
@@ -312,7 +334,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 			grp := g.source
 			if g.kept > 0 {
 				if shownGroups > 0 {
-					c.Key(toolbarFallbackKey{id: "sep:" + grp.ID, dup: shownGroups})
+					c.Key(toolbarScopedKey("sep", grp.ID, shownGroups))
 					divH := float32(16)
 					if o.Size != button.Small {
 						divH = 20
@@ -332,7 +354,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 				if !fit.kept && source.ID != focusKey.id {
 					continue
 				}
-				key := toolbarItemKey{host: state, id: source.ID}
+				key := toolbarItemKey{hostGen: guard.hostGen, id: source.ID}
 				if source.ID == "" || firstSlots[source.ID] != index+1 {
 					key.slot, key.label = index+1, source.Label
 				}
@@ -340,7 +362,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 					focusFolded = focusFolded || (focusKey == key && !source.Disabled && !source.Busy)
 					continue
 				}
-				c.Key(key)
+				c.Key(key.elementKey())
 				item := *source
 				item.Disabled = item.Disabled || o.Disabled
 				if fit.compact {
@@ -393,7 +415,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		}
 
 		if hasMore {
-			c.Key(toolbarMoreKey{state})
+			c.Key(toolbarMoreElementKey(guard.hostGen))
 			moreOpenLocal = !o.Disabled && *moreOpenPtr
 			moreParts = renderMoreTrigger(c, &moreOpenLocal, layout, moreW, o)
 			if o.Disabled || moreParts.Trigger.IsDisabled() {

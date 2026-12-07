@@ -205,8 +205,11 @@ func buildHostTrigger(
 			HasPopup(ui.PopupMenu).
 			Expanded(*open).
 			Label(curLabel).
-			Tooltip(curLabel).
+			Description(curLabel).
 			Disabled(unavailable)
+		if !*open {
+			trigger.Tooltip(curLabel)
+		}
 		tok.ConfigureFocusRing(trigger, false)
 
 		// Register arrow-to-open only while collapsed so expanded navigation keys
@@ -423,7 +426,7 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, tok *theme.Toke
 			return
 		}
 
-		if buildOverlayItems(c, tok, cfg, openGen, isAnimating, resolved.Centers, itemR, watch, dismiss, activateItem) {
+		if buildOverlayItems(c, tok, cfg, openGen, isAnimating, resolved.Kind, resolved.Centers, itemR, watch, dismiss, activateItem) {
 			pointerInside = true
 		}
 
@@ -538,6 +541,7 @@ func buildOverlayItems(
 	cfg overlayBuildParams,
 	openGen uint64,
 	isAnimating bool,
+	layoutKind clustercore.Layout,
 	centers []clustercore.Point,
 	itemR float64,
 	watch paintutil.DisabledWatch,
@@ -577,7 +581,13 @@ func buildOverlayItems(
 			Role(ui.RoleMenuButton).
 			Expanded(true).
 			Label(cfg.closeLabel).
-			Tooltip(cfg.closeLabel)
+			Description(cfg.closeLabel)
+		if st.suppressCloseTip && !closeBtn.Hovered() && !closeBtn.Focused() {
+			st.suppressCloseTip = false
+		}
+		if !st.suppressCloseTip {
+			attachClusterTooltip(c, closeBtn, cfg.closeLabel, layoutKind, true)
+		}
 		tok.ConfigureFocusRing(closeBtn, false)
 		closeBtn.OnClick(func() {
 			dismiss(true)
@@ -620,8 +630,9 @@ func buildOverlayItems(
 				Radius(theme.RadiusPill).
 				Role(role).
 				Label(item.Label).
-				Tooltip(item.Label).
+				Description(item.Label).
 				Disabled(item.Disabled)
+			attachClusterTooltip(c, btn, item.Label, layoutKind, false)
 			h := handlepool.Local(c, btn, itemHandleKey{})
 			btn.Bind(h)
 			itemHandles[idx] = h
@@ -719,6 +730,42 @@ func buildOverlayItems(
 	})
 
 	return pointerInside
+}
+
+func attachClusterTooltip(c *ui.Context, anchor ui.Element, label string, kind clustercore.Layout, isTrigger bool) {
+	if label == "" {
+		return
+	}
+	t := c.Theme()
+	tok := theme.TokensOf(c)
+	fill, text := tok.Surface.Inverse, tok.Text.OnInverse
+	primary, fallback := ui.AnchorTop, ui.AnchorBottom
+	var margin [4]float32
+	switch kind {
+	case clustercore.LayoutLineUp, clustercore.LayoutLineDown:
+		// Keep tooltips beside vertical rails so adjacent items are never covered.
+		primary, fallback = ui.AnchorStart, ui.AnchorEnd
+		margin = [4]float32{0, t.Space(1.5), 0, t.Space(1.5)}
+	case clustercore.LayoutLineLeft, clustercore.LayoutLineRight:
+		primary, fallback = ui.AnchorTop, ui.AnchorBottom
+		margin = [4]float32{t.Space(1.5), 0, t.Space(1.5), 0}
+	default:
+		if isTrigger && (kind == clustercore.LayoutFanUp || kind == clustercore.LayoutCornerTopLeft || kind == clustercore.LayoutCornerTopRight) {
+			primary, fallback = ui.AnchorBottom, ui.AnchorStart
+		}
+		margin = [4]float32{t.Space(1.5), 0, t.Space(1.5), 0}
+	}
+	ui.TooltipBase(c, anchor, func(tip ui.Element) {
+		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
+			Background(fill).TextColor(text).FontSize(t.FontSize - 1)
+		if tok.Mode == theme.AppearanceBlack {
+			tip.Border(theme.BorderWidthBase, tok.Border.Control)
+		} else {
+			tok.Shadow.Card.Apply(tip)
+		}
+		tip.Children(func() { ui.Text(c, label) })
+		tip.AttachTo(anchor, primary, fallback).Margin(margin[0], margin[1], margin[2], margin[3])
+	})
 }
 
 func ensureCircles(buf []clustercore.Circle, n int) []clustercore.Circle {

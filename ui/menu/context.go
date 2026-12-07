@@ -14,7 +14,9 @@ type ContextMenuOptions struct {
 	HeaderIcon           *ui.SVG
 	Width, MaxHeight     float32
 	Disabled             bool
-	OnAction             func(string)
+	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
+	TrailingIconMode TrailingIconMode
+	OnAction         func(string)
 }
 
 // ContextMenu attaches the shared action menu to a current-build target. Right
@@ -43,6 +45,6 @@ func ContextMenu(c *ui.Context, target ui.Element, open *bool, groups []MenuGrou
 	m := ui.ContextMenuBase(c, target, open)
 	BuildPopup(c, m, groups, Options{
 		Label: o.Label, Title: o.Title, Detail: o.Detail, HeaderIcon: o.HeaderIcon,
-		Width: o.Width, MaxHeight: o.MaxHeight, OnAction: o.OnAction,
+		Width: o.Width, MaxHeight: o.MaxHeight, TrailingIconMode: o.TrailingIconMode, OnAction: o.OnAction,
 	}, false)
 }

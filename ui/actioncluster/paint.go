@@ -61,6 +61,16 @@ func resolvePalette(c *ui.Context, tok *theme.Tokens) clusterPalette {
 	}
 	badgeBg.A = 255
 
+	accent := tok.ToneFromSeed(tok.Action.Primary)
+	activeFill := accent.Surface
+	activeEdge := accent.Border
+	activeInk := accent.Text
+	if isOLED {
+		activeFill = tok.Surface.Canvas.Mix(tok.Action.Primary, 0.18)
+		activeEdge = accent.Mark
+		activeInk = accent.Text
+	}
+
 	return clusterPalette{
 		triggerPalette: triggerPalette{
 			hoverFill:   tok.Surface.Hover,
@@ -75,9 +85,9 @@ func resolvePalette(c *ui.Context, tok *theme.Tokens) clusterPalette {
 		surface:       surface,
 		border:        border,
 		borderW:       borderW,
-		activeFill:    tok.Brand.Surface,
-		activeEdge:    tok.Brand.Border,
-		activeInk:     tok.Brand.Text,
+		activeFill:    activeFill,
+		activeEdge:    activeEdge,
+		activeInk:     activeInk,
 		dangerHover:   tok.Action.DangerSurfaceHover,
 		dangerEdge:    tok.Action.DangerBorder,
 		dangerInk:     tok.Action.DangerText,
@@ -145,10 +155,23 @@ func paintLiquidCluster(
 	if pal.border.A > 0 && pal.borderW > 0 {
 		scratch.Reset().Circle(float32(trigger.CX), float32(trigger.CY), float32(trigger.R+bw))
 		p.FillPath(scratch, pal.border)
-		for _, ic := range itemCircles {
+		for i, ic := range itemCircles {
 			if ic.R > 0.5 {
+				ringCol := pal.border
+				if i < len(items) && items[i].item.Active && !items[i].item.Disabled {
+					target := pal.activeEdge
+					if items[i].item.Danger {
+						target = pal.dangerEdge
+					}
+					if i < len(itemProgress) {
+						reveal := float32(clustercore.ItemReveal(itemProgress[i]))
+						ringCol = pal.border.Mix(target, reveal)
+					} else {
+						ringCol = target
+					}
+				}
 				scratch.Reset().Circle(float32(ic.CX), float32(ic.CY), float32(ic.R+bw))
-				p.FillPath(scratch, pal.border)
+				p.FillPath(scratch, ringCol)
 			}
 		}
 
@@ -218,11 +241,12 @@ func paintLiquidCluster(
 			}
 			it := items[i].item
 			if it.Active && !it.Disabled {
-				ringCol := pal.activeEdge
+				fillCol := pal.activeFill
 				if reveal < 0.999 {
-					ringCol = ringCol.Alpha(reveal)
+					fillCol = fillCol.Alpha(reveal)
 				}
-				paintCircleRing(p, scratch, float32(ic.CX), float32(ic.CY), float32(ic.R)-1.5, theme.BorderWidthBase, ringCol)
+				scratch.Reset().Circle(float32(ic.CX), float32(ic.CY), float32(ic.R))
+				p.FillPath(scratch, fillCol)
 			}
 			ink := pal.itemInk(it)
 			if reveal < 0.999 {
@@ -380,32 +404,25 @@ func paintSettledItemForeground(
 		return
 	}
 
-	// Interactive tint stays strictly inside the outer contour.
-	innerR := max(float32(0), rad-0.5)
+	// Interactive tint fills cleanly up to the single outer contour with no concentric inner ring.
+	innerR := rad
+	if !item.Disabled && item.Active && !(item.Danger && (hovered || pressed)) {
+		scratch.Reset().Circle(cx, cy, innerR)
+		p.FillPath(scratch, pal.activeFill)
+	}
 	switch {
 	case item.Disabled:
 		// Keep surface quiet; disabled glyph communicates unavailability.
 	case item.Danger && (hovered || pressed):
 		scratch.Reset().Circle(cx, cy, innerR)
 		p.FillPath(scratch, pal.dangerHover)
-		paintCircleRing(p, scratch, cx, cy, innerR-0.5, theme.BorderWidthBase, pal.dangerEdge)
+		paintCircleRing(p, scratch, cx, cy, rad, pal.borderW, pal.dangerEdge)
 	case pressed:
 		scratch.Reset().Circle(cx, cy, innerR)
 		p.FillPath(scratch, pal.pressedFill)
 	case hovered:
 		scratch.Reset().Circle(cx, cy, innerR)
 		p.FillPath(scratch, pal.hoverFill)
-	case item.Active:
-		scratch.Reset().Circle(cx, cy, innerR)
-		p.FillPath(scratch, pal.activeFill)
-	}
-
-	if item.Active && !item.Disabled {
-		ringCol := pal.activeEdge
-		if item.Danger {
-			ringCol = pal.dangerEdge
-		}
-		paintCircleRing(p, scratch, cx, cy, max(float32(0), innerR-1.5), theme.BorderWidthBase, ringCol)
 	}
 
 	scale := float32(1)

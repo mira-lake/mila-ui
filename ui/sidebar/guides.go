@@ -71,7 +71,7 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32,
 	radius := tok.Radius.Control
 	rtl := c.Direction() == ui.RightToLeft
 	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
-		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(connectedRowGap).Radius(radius).Background(ui.Transparent)
+		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(connectedRowGap).Radius(radius).Background(ui.Transparent).FocusRing(false)
 	hovered := interactive && row.Hovered()
 	pressed := interactive && row.Pressed()
 	if tok.Mode == theme.AppearanceBlack {

@@ -145,18 +145,46 @@ var panelRevealItems = []panelRevealItem{
 	{name: "tests/split/workbench_reveal_test.go", meta: "+184"},
 }
 
+func panelRevealOverlayShadow(tok theme.Tokens, edge motion.PanelRevealEdge) theme.ShadowSpec {
+	col := tok.Shadow.Floating.Color
+	if col.A == 0 {
+		return theme.ShadowSpec{}
+	}
+	switch edge {
+	case motion.PanelEdgeLeft:
+		return theme.ShadowSpec{X: 6, Y: 0, Blur: 22, Spread: 0, Color: col}
+	case motion.PanelEdgeTop:
+		return theme.ShadowSpec{X: 0, Y: 6, Blur: 22, Spread: 0, Color: col}
+	case motion.PanelEdgeBottom:
+		return theme.ShadowSpec{X: 0, Y: -6, Blur: 22, Spread: 0, Color: col}
+	default: // PanelEdgeRight
+		return theme.ShadowSpec{X: -6, Y: 0, Blur: 22, Spread: 0, Color: col}
+	}
+}
+
 func panelRevealSurface(c *ui.Context, el ui.Element, tok theme.Tokens, mode motion.PanelRevealMode, edge motion.PanelRevealEdge) {
 	if mode == motion.PanelRevealOverlay {
-		border := tok.Border.Floating
-		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		border := tok.Border.Control
+		if tok.Mode == theme.AppearanceBlack {
+			border = tok.Border.Strong
+		} else if tok.HighContrast {
 			border = tok.Border.Base
 		}
 		el.Background(tok.Surface.Overlay).BorderColor(border)
 		applyPanelEdgeBorder(el, edge)
-		tok.Shadow.Floating.Apply(el)
+		panelRevealOverlayShadow(tok, edge).Apply(el)
 		return
 	}
-	el.Background(tok.Surface.Subtle).BorderColor(tok.Border.Hairline)
+	border := tok.Border.Subtle
+	bg := tok.Surface.Raised
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		border = tok.Border.Control
+		bg = tok.Surface.Canvas
+	case theme.AppearanceDark:
+		bg = tok.Surface.Subtle
+	}
+	el.Background(bg).BorderColor(border)
 	applyPanelEdgeBorder(el, edge)
 }
 

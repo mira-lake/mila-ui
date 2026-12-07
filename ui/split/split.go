@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // SplitMode selects a local presentation without changing pane identity.
@@ -42,7 +43,7 @@ type dividerState struct {
 // stay under their existing parents when the divider loses its input owner.
 // When hideVisual is true, the native Split draws at opacity 0 while rail
 // keeps its opacity-1 disabled watcher and keyboard focusability.
-func nativeDivider(c *ui.Context, rail ui.Element, visible, hideVisual bool, width *float32, reset, minPane, room float32) {
+func nativeDivider(c *ui.Context, rail ui.Element, railKey string, rtl, visible, hideVisual bool, width *float32, reset, minPane, room float32) {
 	state := ui.Local(rail, "divider", func() dividerState { return dividerState{} })
 	inView := rail.InView()
 	present := visible && width != nil && !c.WindowHidden()
@@ -71,15 +72,19 @@ func nativeDivider(c *ui.Context, rail ui.Element, visible, hideVisual bool, wid
 	if math.IsNaN(float64(reset)) || math.IsInf(float64(reset), 0) {
 		reset = minPane
 	}
+	tok := theme.TokensOf(c)
+	seamCol := shellSeamColor(tok)
+	hoverCol := splitDividerHoverColor(tok)
+	shown := fittedWidth(width, minPane, room)
 	rail.Children(func() {
-		c.Key(state.generation)
+		c.Key(splitDividerKey(railKey, state.generation))
 		var sp ui.Element
 		if *width >= minPane && *width <= room {
 			sp = ui.Split(c, width, emptyPane, emptyPane).SplitReset(reset).Fill()
 		} else {
 			// Keep invalid or oversized preferences out of native flex arithmetic.
 			// Only a native user edit can replace the caller's saved value.
-			size := fittedWidth(width, minPane, room)
+			size := shown
 			if *width > room {
 				// Stay just outside the visible range so resetting to the shown
 				// width still delivers a change, even while compressed.
@@ -92,6 +97,22 @@ func nativeDivider(c *ui.Context, rail ui.Element, visible, hideVisual bool, wid
 		}
 		if hideVisual {
 			sp.Opacity(0)
+		} else {
+			activeLine := rail.Hovered() || rail.Pressed() || sp.Hovered() || sp.Pressed()
+			sp.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if r.W <= 0 || r.H <= 0 {
+					return
+				}
+				x := r.X + shown
+				if rtl {
+					x = r.X + r.W - shown - 1
+				}
+				col := seamCol
+				if activeLine {
+					col = hoverCol
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, col, 0)
+			})
 		}
 	})
 }
@@ -149,7 +170,7 @@ func SplitLayout(c *ui.Context, o Options, main, side func()) ui.Element {
 		c.Key("rail")
 		rail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Direction(ui.RightToLeft).
 			Hidden(!showRail)
-		nativeDivider(c, rail, showRail, false, o.SideWidth, o.Reset, minPane, width)
+		nativeDivider(c, rail, "split", true, showRail, false, o.SideWidth, o.Reset, minPane, width)
 		c.Key("panes")
 		ui.Row(c).Fill().ZIndex(1).PassThrough().AlignItems(ui.Stretch).Children(func() {
 			c.Key("main")

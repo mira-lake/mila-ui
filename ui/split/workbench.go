@@ -419,11 +419,11 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 			st.toolArmed = false
 			c.Key("navigation-rail")
 			navigationRail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(toolRoom).Bind(navRailHandle).Hidden(!showA || !target.draggable)
-			nativeDivider(c, navigationRail, showA && target.draggable, hideNavVisual, o.NavigationWidth, o.NavigationReset, minPane, width-toolRoom)
+			nativeDivider(c, navigationRail, "navigation-rail", false, showA && target.draggable, hideNavVisual, o.NavigationWidth, o.NavigationReset, minPane, width-toolRoom)
 
 			c.Key("tool-rail")
 			toolRail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(left).Right(0).Direction(ui.RightToLeft).Bind(toolRailHandle).Hidden(!showC || !target.draggable)
-			nativeDivider(c, toolRail, showC && target.draggable, hideToolVisual, o.ToolWidth, o.ToolReset, minPane, width-left)
+			nativeDivider(c, toolRail, "tool-rail", true, showC && target.draggable, hideToolVisual, o.ToolWidth, o.ToolReset, minPane, width-left)
 		}
 
 		c.Key("slots")

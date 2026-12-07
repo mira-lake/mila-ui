@@ -243,7 +243,7 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, layout toolbarLayout,
 			if grp.ID != "" && gk == 0 {
 				c.Key(grp.ID)
 			} else {
-				c.Key(toolbarFallbackKey{id: "ovf-grp:" + grp.ID, dup: gk + shownGroups})
+				c.Key(toolbarScopedKey("ovf-grp", grp.ID, gk+shownGroups))
 			}
 
 			grpBox := ui.Column(c).FillWidth().MinWidth(0)
@@ -262,7 +262,7 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, layout toolbarLayout,
 					if entry.ID != "" && dupCount == 0 {
 						c.Key(entry.ID)
 					} else {
-						c.Key(toolbarFallbackKey{id: "ovf-item:" + entry.ID, dup: dupCount})
+						c.Key(toolbarScopedKey("ovf-item", entry.ID, dupCount))
 					}
 
 					// Bind this row's input to the entry as built. The host can

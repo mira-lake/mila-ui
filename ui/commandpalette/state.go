@@ -1,9 +1,8 @@
 package commandpalette
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
 
 // State retains one palette's current query, selected scope, highlight, and
@@ -46,10 +45,11 @@ func (r row) choice(items []Item) string {
 // The cache holds filter inputs and row positions. Rendering, navigation and
 // activation read the host's items for this build.
 type filterCache struct {
-	query  string
-	scope  string
-	inputs []filterInput
-	result projection
+	query    string
+	scope    string
+	compiled searchmatch.Query
+	inputs   []filterInput
+	result   projection
 }
 
 type filterInput struct {
@@ -62,8 +62,9 @@ type filterKey struct {
 }
 
 type projection struct {
-	rows []row
-	byID map[string]int // Row index, or -1 if the first item with this ID was filtered out.
+	rows     []row
+	byID     map[string]int // Row index, or -1 if the first item with this ID was filtered out.
+	hasIcons bool
 }
 
 func (f *filterCache) updateInputs(items []Item, query, scope string) bool {
@@ -101,7 +102,8 @@ func (s *State) project(items []Item, prepared bool, scope string) projection {
 	if !s.filter.updateInputs(items, query, scope) {
 		return s.filter.result
 	}
-	words := strings.Fields(strings.ToLower(query))
+	compiled := searchmatch.Compile(query, searchmatch.ModeTokens)
+	s.filter.compiled = compiled
 	p := projection{byID: make(map[string]int, len(items))}
 	group := ""
 	for i := range s.filter.inputs {
@@ -116,7 +118,7 @@ func (s *State) project(items []Item, prepared bool, scope string) projection {
 			p.byID[input.id] = -1
 			continue
 		}
-		if len(words) > 0 && !input.matches(words) {
+		if !compiled.Empty() && !input.matches(compiled) {
 			p.byID[input.id] = -1
 			continue
 		}
@@ -128,21 +130,19 @@ func (s *State) project(items []Item, prepared bool, scope string) projection {
 		}
 		p.byID[input.id] = len(p.rows)
 		p.rows = append(p.rows, row{index: i})
+		if items[i].Icon != nil {
+			p.hasIcons = true
+		}
 	}
 	s.filter.result = p
 	return p
 }
 
-func (input *filterInput) matches(words []string) bool {
+func (input *filterInput) matches(q searchmatch.Query) bool {
 	if input.searchText == "" {
-		input.searchText = strings.ToLower(input.label + " " + input.id + " " + input.detail + " " + input.keywords + " " + input.meta)
+		input.searchText = input.label + " " + input.id + " " + input.detail + " " + input.keywords + " " + input.meta
 	}
-	for _, word := range words {
-		if !strings.Contains(input.searchText, word) {
-			return false
-		}
-	}
-	return true
+	return q.MatchAll(input.searchText)
 }
 
 func (p projection) selectableRow(items []Item, id string) int {

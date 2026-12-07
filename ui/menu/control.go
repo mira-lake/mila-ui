@@ -412,7 +412,7 @@ func isControlSubmenu(groups []MenuGroup, searchPlaceholder string) bool {
 	return false
 }
 
-func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth float32, searchPlaceholder string, maxWidth float32) float32 {
+func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth float32, searchPlaceholder string, maxWidth float32, trailingMode TrailingIconMode) float32 {
 	leadingSlot := menuHasLeadingSlot(groups)
 	minW := float32(160)
 	if searchPlaceholder != "" {
@@ -434,7 +434,7 @@ func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth floa
 			w = max(w, hw)
 		}
 		for _, e := range g.Items {
-			w = max(w, menuCommandRowWidth(c, e, prefixWidth, leadingSlot))
+			w = max(w, menuCommandRowWidth(c, e, prefixWidth, leadingSlot, trailingMode))
 			if maxWidth > 0 && w >= maxWidth {
 				return maxWidth
 			}
@@ -442,7 +442,7 @@ func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth floa
 				if catWidths == nil {
 					catWidths = make(map[string]float32, len(g.Items))
 				}
-				w = max(w, menuDescendantSearchWidth(c, e.Children, e.Label, prefixWidth, maxWidth, catWidths))
+				w = max(w, menuDescendantSearchWidth(c, e.Children, e.Label, prefixWidth, maxWidth, trailingMode, catWidths))
 				if maxWidth > 0 && w >= maxWidth {
 					return maxWidth
 				}
@@ -452,7 +452,7 @@ func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth floa
 	return w
 }
 
-func menuDescendantSearchWidth(c *ui.Context, groups []MenuGroup, category string, prefixWidth, maxWidth float32, catWidths map[string]float32) float32 {
+func menuDescendantSearchWidth(c *ui.Context, groups []MenuGroup, category string, prefixWidth, maxWidth float32, trailingMode TrailingIconMode, catWidths map[string]float32) float32 {
 	var w float32
 	catW := float32(0)
 	if category != "" {
@@ -472,13 +472,13 @@ func menuDescendantSearchWidth(c *ui.Context, groups []MenuGroup, category strin
 				if child.Label != "" {
 					nextCat = child.Label
 				}
-				w = max(w, menuDescendantSearchWidth(c, child.Children, nextCat, prefixWidth, maxWidth, catWidths))
+				w = max(w, menuDescendantSearchWidth(c, child.Children, nextCat, prefixWidth, maxWidth, trailingMode, catWidths))
 				if maxWidth > 0 && w >= maxWidth {
 					return maxWidth
 				}
 				continue
 			}
-			rowW := menuCommandRowWidth(c, child, prefixWidth, menuEntryHasLeadingSlot(child)) + catW
+			rowW := menuCommandRowWidth(c, child, prefixWidth, menuEntryHasLeadingSlot(child), trailingMode) + catW
 			w = max(w, rowW)
 			if maxWidth > 0 && w >= maxWidth {
 				return maxWidth

@@ -566,6 +566,13 @@ func toolbarWidthPresets(locale string, index int) []widthPreset {
 	}
 }
 
+func toolbarBoolLabel(locale string, on bool) string {
+	if on {
+		return toolbarCopy(locale, "StateOn")
+	}
+	return toolbarCopy(locale, "StateOff")
+}
+
 func toolbarReceiptText(locale string, index int, d *toolbarDemo) string {
 	last := d.LastAction
 	if last == "" {
@@ -574,8 +581,8 @@ func toolbarReceiptText(locale string, index int, d *toolbarDemo) string {
 	switch index {
 	case 1:
 		return toolbarCopy(locale, "ReceiptSession", map[string]any{
-			"terminal": d.TerminalOpen,
-			"awake":    d.KeepAwake,
+			"terminal": toolbarBoolLabel(locale, d.TerminalOpen),
+			"awake":    toolbarBoolLabel(locale, d.KeepAwake),
 			"last":     last,
 		})
 	case 2:

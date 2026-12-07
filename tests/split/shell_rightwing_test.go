@@ -680,6 +680,7 @@ func TestShellLateDisabledReenableRestoresDividers(t *testing.T) {
 			parent.Disabled(true)
 		}
 	}, 1200, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
 	tt.Frame()
 
 	for _, name := range []string{"Navigation divider", "Tool divider"} {
@@ -748,6 +749,7 @@ func TestShellFullWidthTitleBarAndWebMode(t *testing.T) {
 			}).FillHeight()
 			bTB, bA1, bA2, bB1, bC1 = tb.Bounds(c), a1.Bounds(c), a2.Bounds(c), b1.Bounds(c), c1.Bounds(c)
 		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
 
@@ -789,6 +791,7 @@ func TestShellFullWidthTitleBarAndWebMode(t *testing.T) {
 			}).FillHeight()
 			bA1, bA2, bB1, bC1 = a1.Bounds(c), a2.Bounds(c), b1.Bounds(c), c1.Bounds(c)
 		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
 
@@ -909,6 +912,8 @@ func TestShellDynamicTitleBarAndToolSwitchTogglePreservesIdentity(t *testing.T) 
 	}
 
 	// Move keyboard focus onto Navigation divider, then toggle TitleBar and ToolSwitch in both directions.
+	tt.SetLocale("en")
+	tt.Frame()
 	navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
 	if !ok {
 		t.Fatal("missing Navigation divider")

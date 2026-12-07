@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,7 +25,7 @@ func menuIndex(id string) int { return slices.Index(menuIDs, id) }
 type menuDemo struct {
 	code                                             exampleCodeCache[menuCodeKey]
 	Open, Disabled, Checked, Custom, Tall, ShowHints bool
-	Placement, Last, BarOpen                         string
+	Placement, Last, BarOpen, TrailingMode           string
 	Object                                           menu.ActionMenuState
 	Rows                                             [2]menu.ActionMenuState
 	Current                                          string
@@ -35,7 +36,29 @@ type menuFamily struct {
 }
 
 func newMenuDemo() menuDemo {
-	return menuDemo{Placement: "below-start", Custom: true, ShowHints: true, Current: "design"}
+	return menuDemo{Placement: "below-start", Custom: true, ShowHints: true, Current: "design", TrailingMode: "watermark"}
+}
+
+func menuTrailingIconModeValue(mode string) menu.TrailingIconMode {
+	switch mode {
+	case "hover":
+		return menu.TrailingIconHoverOnly
+	case "off":
+		return menu.TrailingIconOff
+	default:
+		return menu.TrailingIconWatermark
+	}
+}
+
+func menuTrailingIconModeGoName(mode string) string {
+	switch mode {
+	case "hover":
+		return "menu.TrailingIconHoverOnly"
+	case "off":
+		return "menu.TrailingIconOff"
+	default:
+		return "menu.TrailingIconWatermark"
+	}
 }
 
 func newMenuFamily() menuFamily {
@@ -88,13 +111,14 @@ func menuDemoGroupsForLocale(language string, index int, d *menuDemo, highlight 
 		}
 		return []menu.MenuGroup{{ID: "candidates", Items: items}}
 	case 6:
+		basic[0].Prefix = "/new"
+		basic[0].TrailingIcon = icons.AppWindow()
 		basic[1].Prefix = "/rename"
 		basic[1].Shortcut = menuShortcut("F2", 0, ui.KeyF2)
+		basic[1].TrailingIcon = brands.OpenAI()
 		basic[2].Prefix = "/export"
 		basic[2].Shortcut = menuShortcut("Alt+E", ui.Alt, ui.KeyE)
-		for i := range basic {
-			basic[i].TrailingIcon = brands.OpenAI()
-		}
+		basic[2].TrailingIcon = brands.OpenAI()
 		return []menu.MenuGroup{{ID: "actions", Items: basic}}
 	case 7:
 		move := entry("move", "Move", icons.Folder())
@@ -122,6 +146,9 @@ func menuDemoOptionsForLocale(language string, index int, d *menuDemo) menu.Opti
 		if d.Tall {
 			o.MaxHeight = 320
 		}
+	}
+	if index == 6 {
+		o.TrailingIconMode = menuTrailingIconModeValue(d.TrailingMode)
 	}
 	if index == 7 {
 		o.Width = 224
@@ -250,7 +277,11 @@ func buildMenuCode(language string, index int, d *menuDemo) string {
 		fmt.Fprintf(&b, "%t {\n    c.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n    c.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}\n", d.Disabled)
 	}
 	placement := []string{"menu.MenuBelowStart", "menu.MenuBelowEnd", "menu.MenuAboveStart", "menu.MenuAboveEnd", "menu.MenuAfter", "menu.MenuBefore"}[int(o.Placement)]
-	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.Options{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g,\n    Trigger: button.Options{Style: button.Style{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, d.Disabled)
+	trailingOpt := ""
+	if index == 6 && menuTrailingIconModeValue(d.TrailingMode) != menu.TrailingIconWatermark {
+		trailingOpt = fmt.Sprintf(", TrailingIconMode: %s", menuTrailingIconModeGoName(d.TrailingMode))
+	}
+	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.Options{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g%s,\n    Trigger: button.Options{Style: button.Style{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, trailingOpt, d.Disabled)
 	return b.String()
 }
 func (s *State) menuSections(index int) documentDetail {
@@ -300,6 +331,22 @@ func (s *State) menuSections(index int) documentDetail {
 						ui.Box(c).Width(220).Children(func() {
 							picker.Select(c, &d.Placement, choices, picker.SelectOptions{Label: menuCopy(c.Locale(), "Direction")})
 						})
+					}
+					if index == 6 || index == 8 {
+						prev := d.TrailingMode
+						if prev == "" {
+							d.TrailingMode = "watermark"
+							prev = d.TrailingMode
+						}
+						c.Key("menu-trailing-mode")
+						segmented.Segmented(c, &d.TrailingMode, []segmented.SegmentOption{
+							{ID: "watermark", Label: menuCopy(c.Locale(), "TrailingWatermark")},
+							{ID: "hover", Label: menuCopy(c.Locale(), "TrailingHoverOnly")},
+							{ID: "off", Label: menuCopy(c.Locale(), "TrailingOff")},
+						}, segmented.Options{Label: menuCopy(c.Locale(), "TrailingModeLabel"), Size: button.Small})
+						if d.TrailingMode != prev {
+							d.code = exampleCodeCache[menuCodeKey]{}
+						}
 					}
 					if index == 5 {
 						checkbox.Checkbox(c, &d.Tall, checkbox.Options{Label: menuCopy(c.Locale(), "Taller")})

@@ -163,6 +163,16 @@ func TestStepperClearedDetailSurvivesLocaleAndInspectionDoesNotRegenerateCode(t 
 	d.advance()
 	completed := d.Model.Items[1].ID
 	d.localize("en")
+	wantDetail := stepCopy("en", "Detail"+completed)
+	for _, item := range d.Model.Items {
+		if item.ID == completed && item.Detail != wantDetail {
+			t.Fatalf("advance did not keep localized detail for %q: got %q, want %q", completed, item.Detail, wantDetail)
+		}
+	}
+	// An explicitly cleared detail key stays cleared across locale switches.
+	d.detailKeys[completed] = ""
+	d.Model.Update(completed, status.StatusDone, "")
+	d.localize("zh-Hans")
 	for _, item := range d.Model.Items {
 		if item.ID == completed && item.Detail != "" {
 			t.Fatal("locale restored an explicitly cleared detail")
