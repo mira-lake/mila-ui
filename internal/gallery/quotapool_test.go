@@ -379,7 +379,7 @@ func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
 	if !tt.HasText("Refreshing…") {
 		t.Fatal("clicking Kimi should immediately trigger refresh animation state")
 	}
-	for _, want := range []string{"5-hour window", "Monthly total", "Monthly Coding", "32%", "61%", "48%"} {
+	for _, want := range []string{"5h window", "Monthly total", "Monthly Coding", "32%", "61%", "48%"} {
 		if !tt.HasText(want) {
 			t.Fatalf("QuotaPool-03 Kimi detail card missing 3-bar entry %q", want)
 		}

@@ -64,6 +64,7 @@ func gaugeOptions(index int, d *gaugeDemo, language string) gauge.Options {
 		o.Detail = gaugeCopy(language, "RangeDetail")
 	case 3:
 		o.Compact = true
+		o.Thresholds = gaugeThresholds(language, 0, 70, 90)
 	}
 	return o
 }

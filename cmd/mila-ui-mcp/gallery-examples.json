@@ -680,7 +680,7 @@
     "gauge.Gauge(c, gauge.Options{\n    Label: \"Sensor temperature\", Value: 36,\n    Min: -20, Max: 120,\n    Unit: \"°C\",\n    Detail: \"Range −20 to 120°C\",\n})"
   ],
   "Gauge-04": [
-    "gauge.Gauge(c, gauge.Options{\n    Label: \"Usage percentage\", Value: 67,\n    Compact: true,\n})"
+    "gauge.Gauge(c, gauge.Options{\n    Label: \"Usage percentage\", Value: 67,\n    Compact: true,\n    Thresholds: []gauge.GaugeThreshold{\n        {From: 0, Tone: gauge.GaugeSuccess, Label: \"Plenty of space\"},\n        {From: 70, Tone: gauge.GaugeWarning, Label: \"Near the limit\"},\n        {From: 90, Tone: gauge.GaugeDanger, Label: \"Almost full\"},\n    },\n})"
   ],
   "Gauge-05": [
     "gauge.Gauge(c, gauge.Options{\n    Label: \"Usage percentage\", Value: 0,\n    Unknown: true,\n})"

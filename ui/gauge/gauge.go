@@ -116,9 +116,8 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 		buildDisabled := dial.IsDisabled()
 		animation.Retarget(c.Now(), target, reduced || buildDisabled)
 		colors := [...]ui.Color{gaugeColor(tok, GaugeAccent), gaugeColor(tok, GaugeSuccess), gaugeColor(tok, GaugeWarning), gaugeColor(tok, GaugeDanger)}
-		muted, ink, track, canvas := tok.Text.Muted, tok.Text.Primary, tok.Border.Base, tok.Surface.Canvas
+		muted, ink, track := tok.Text.Muted, tok.Text.Primary, tok.Border.Base
 		bodySize, captionSize := tok.Typography.Body, tok.Typography.Caption
-		thresholdTicks := gaugeThresholdTicks(lo, hi, o.Thresholds)
 		dial.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
@@ -165,30 +164,6 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi, track)
 			if known && fraction > 0 {
 				paintutil.StrokeArc(p, cx, cy, radius, stroke, startAngle, startAngle+2*math.Pi*fraction, color)
-			}
-			if !o.Compact && len(thresholdTicks) > 0 {
-				notchIn := radius - stroke/2 - 0.5
-				notchOut := radius + stroke/2 + 0.5
-				tickIn := radius - stroke/2 - 2.0
-				tickOut := radius + stroke/2 + 1.0
-				for _, tick := range thresholdTicks {
-					angle := startAngle + 2*math.Pi*tick.fraction
-					cosA, sinA := float32(math.Cos(angle)), float32(math.Sin(angle))
-					notchPts := [2][2]float32{
-						{cx + cosA*notchIn, cy + sinA*notchIn},
-						{cx + cosA*notchOut, cy + sinA*notchOut},
-					}
-					p.StrokePolyline(notchPts[:], 3, canvas)
-					tickColor := colors[0]
-					if int(tick.tone) < len(colors) {
-						tickColor = colors[tick.tone]
-					}
-					tickPts := [2][2]float32{
-						{cx + cosA*tickIn, cy + sinA*tickIn},
-						{cx + cosA*tickOut, cy + sinA*tickOut},
-					}
-					p.StrokePolyline(tickPts[:], 1.75, tickColor)
-				}
 			}
 			font := min(float32(32), size*.22)
 			weight := 600
@@ -254,39 +229,6 @@ func gaugeText(value, fraction float64, o Options) string {
 	}
 	return fmt.Sprintf("%.*f%s", min(max(o.Decimals, 0), 2), value, unit)
 }
-
-type gaugeThresholdTick struct {
-	from     float64
-	fraction float64
-	tone     Tone
-}
-
-func gaugeThresholdTicks(lo, hi float64, thresholds []GaugeThreshold) []gaugeThresholdTick {
-	span := hi - lo
-	if len(thresholds) == 0 || !gaugeFinite(span) || span <= 0 {
-		return nil
-	}
-	var ticks []gaugeThresholdTick
-	for _, b := range thresholds {
-		if !gaugeFinite(b.From) || b.From <= lo || b.From >= hi {
-			continue
-		}
-		frac := (b.From - lo) / span
-		replaced := false
-		for i := range ticks {
-			if math.Abs(ticks[i].from-b.From) <= 1e-9*max(1, math.Abs(span)) {
-				ticks[i].tone = b.Tone
-				replaced = true
-				break
-			}
-		}
-		if !replaced {
-			ticks = append(ticks, gaugeThresholdTick{from: b.From, fraction: frac, tone: b.Tone})
-		}
-	}
-	return ticks
-}
-
 func gaugeBand(o Options, reached func(float64) bool) (Tone, string) {
 	tone, label, from := o.Tone, "", math.Inf(-1)
 	for _, b := range o.Thresholds {

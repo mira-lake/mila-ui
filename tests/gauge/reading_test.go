@@ -57,20 +57,7 @@ func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
 						if !ok || fact.Value != tc.fact {
 							t.Fatalf("Gauge fact = %+v, found %t; want %q", fact, ok, tc.fact)
 						}
-						if tc.name == "threshold-round-trip" && !compact {
-							// Non-compact gauges render a subtle threshold tick at From,
-							// so 29% and 28% ticks differ on the ring while the center
-							// readout and band caption below the ring must match exactly.
-							aImg, pImg := actual.Image(), painted.Image()
-							bounds := aImg.Bounds()
-							for y := bounds.Min.Y + 144; y < bounds.Max.Y; y++ {
-								for x := bounds.Min.X; x < bounds.Max.X; x++ {
-									if aImg.RGBAAt(x, y) != pImg.RGBAAt(x, y) {
-										t.Fatalf("settled Gauge band caption differs at (%d,%d)", x, y)
-									}
-								}
-							}
-						} else if !bytes.Equal(actual.Image().Pix, painted.Image().Pix) {
+						if !bytes.Equal(actual.Image().Pix, painted.Image().Pix) {
 							t.Error("settled Gauge paint differs from the exact supplied reading/band")
 						}
 						if actual.FramePending() {

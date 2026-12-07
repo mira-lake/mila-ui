@@ -122,7 +122,7 @@ func TestGaugeCompactIntegerFormatAndContract(t *testing.T) {
 		want string
 	}{
 		{"Gauge-01", "67%"},
-		{"Gauge-04", "67%"},
+		{"Gauge-04", "67% · " + gaugeCopy("en", "Healthy")},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			s := New()
