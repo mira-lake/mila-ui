@@ -730,7 +730,7 @@ func actionClusterCatalogEntry(index int) CatalogEntry {
 		ShortName:        name,
 		Purpose:          galleryText("zh-Hans", purposeKeys[index]),
 		NavigationGroup:  "基础控件",
-		NavigationModule: "液态动作簇",
+		NavigationModule: "液态操作组",
 		Category:         "基础与动作",
 		Topic:            "action-cluster",
 		Guide:            "action-cluster",

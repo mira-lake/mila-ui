@@ -313,9 +313,9 @@ var catalogDiscoveryAliases = map[string][]string{
 	"TextMotion-01":     {"text motion", "blur out up", "text shimmer", "text swap", "numeric rolling", "文本动效", "柔焦上浮", "文字微光", "数字滚动"},
 	"MorphIcon-01":      {"morph icon", "morphing icons", "two state icon", "geometry morph", "双态变形图标", "几何变形图标", "图标变形"},
 	"Backdrop-01":       {"backdrop", "hexagon backdrop", "honeycomb", "interactive background", "surface pattern", "交互底纹", "蜂窝背景", "六边形背景", "首页底纹"},
-	"ActionCluster-01":  {"action cluster", "liquid menu", "metaball menu", "floating action", "fan menu", "液态动作簇", "融球展开菜单", "悬浮快捷按钮", "扇形展开"},
-	"ActionCluster-02":  {"corner action cluster", "bottom right menu", "quadrant menu", "shortcut badges", "右下角动作簇", "直角散开", "快捷数字角标"},
-	"ActionCluster-03":  {"vertical action stack", "bot rail", "guard cluster", "header drop stack", "竖排收纳", "守护助手簇", "右上角下拉收纳"},
+	"ActionCluster-01":  {"action cluster", "liquid menu", "metaball menu", "floating action", "fan menu", "液态操作组", "融球展开菜单", "悬浮快捷按钮", "扇形展开"},
+	"ActionCluster-02":  {"corner action cluster", "bottom right menu", "quadrant menu", "shortcut badges", "右下角操作组", "直角散开", "快捷数字角标"},
+	"ActionCluster-03":  {"vertical action stack", "bot rail", "guard cluster", "header drop stack", "竖排收纳", "守护操作组", "右上角下拉收纳"},
 	"MarkdownEditor-01": {"markdown editor", "rich text editor", "wysiwyg", "slash command", "frontmatter", "Markdown 编辑器", "富文本编辑器", "斜杠命令", "双模编辑"},
 	"MarkdownEditor-02": {"frameless markdown editor", "embedded editor", "inspector notes", "无框编辑器", "嵌入式编辑器"},
 }

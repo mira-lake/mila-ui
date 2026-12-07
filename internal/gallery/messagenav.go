@@ -263,7 +263,7 @@ func messageNavSections(s *State, variant int) documentDetail {
 
 func messageNavCatalogEntry(variant int) CatalogEntry {
 	ids := []string{"message-turn-rail", "message-chapter-rail"}
-	return CatalogEntry{Index: 736 + variant, ID: ids[variant], Name: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), ShortName: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), Purpose: galleryText("zh-Hans", fmt.Sprintf("messageNavPurpose%d", variant)), NavigationGroup: "AI 组件", NavigationModule: "轮次与章节", Category: "会话导航", Topic: "message-navigation", Guide: "message-nav", sourceFile: "messagenav.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return messageNavSections(s, variant) }, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 736 + variant, ID: ids[variant], Name: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), ShortName: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), Purpose: galleryText("zh-Hans", fmt.Sprintf("messageNavPurpose%d", variant)), NavigationGroup: "AI 组件", NavigationModule: "Turn 与章节", Category: "会话导航", Topic: "message-navigation", Guide: "message-nav", sourceFile: "messagenav.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return messageNavSections(s, variant) }, render: func(s *State, c *ui.Context, size demoSize) {
 		root := ui.Column(c).FillWidth().MinWidth(0)
 		d := s.messageNavDemo(variant)
 		if d == nil {

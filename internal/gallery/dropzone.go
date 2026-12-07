@@ -684,7 +684,7 @@ func dropzoneCatalogEntry(index int) CatalogEntry {
 		ShortName:        dropzoneFormCopy("zh-Hans", index, "Title"),
 		Purpose:          dropzoneFormCopy("zh-Hans", index, "Description"),
 		NavigationGroup:  "基础控件",
-		NavigationModule: "文件投放区",
+		NavigationModule: "文件拖放区",
 		Category:         "输入与选择",
 		Topic:            "file-dropzone", Guide: "dropzone",
 		sourceFile:  "dropzone.go",

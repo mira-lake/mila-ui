@@ -127,7 +127,7 @@ func markdownEditorSample(locale string, index int, sample string) string {
 		if en {
 			return "# Weekly Notes\n\nWrite naturally with **bold**, *italic*, ~~strikethrough~~, `inline code`, and [links](https://example.test/docs). Press `/` on a line to open the block menu or `Ctrl+K` / `Cmd+K` to edit a link.\n\n## Checklist\n\n- [x] Verify semantic tokens across Light, Dark, and OLED\n- [ ] Review slash-command keyboard navigation\n- [ ] Save changes with `Cmd+S` / `Ctrl+S`\n\n> Keep toolbar chrome quiet so reading and writing stay the primary focus.\n"
 		}
-		return "# 每周工作笔记\n\n支持 **粗体**、*斜体*、~~删除线~~、`行内代码` 与 [链接](https://example.test/docs)。输入 `/` 可唤起块级插入菜单，按 `Cmd+K` / `Ctrl+K` 可插入或编辑链接。\n\n## 待办清单\n\n- [x] 复核浅色、深色与 OLED 语义令牌对比度\n- [ ] 测试 `/` 命令菜单的键盘筛选与回车应用\n- [ ] 使用 `Cmd+S` / `Ctrl+S` 触发保存意图\n\n> 保持工具栏克制轻量，让阅读与写作始终处于视觉中心。\n"
+		return "# 每周工作笔记\n\n支持 **粗体**、*斜体*、~~删除线~~、`行内代码` 与 [链接](https://example.test/docs)。输入 `/` 可唤起块级插入菜单，按 `Cmd+K` / `Ctrl+K` 可插入或编辑链接。\n\n## 待办清单\n\n- [x] 复核浅色、深色与 OLED 语义 Token 对比度\n- [ ] 测试 `/` 命令菜单的键盘筛选与回车应用\n- [ ] 使用 `Cmd+S` / `Ctrl+S` 触发保存意图\n\n> 保持工具栏克制轻量，让阅读与写作始终处于视觉中心。\n"
 	}
 }
 

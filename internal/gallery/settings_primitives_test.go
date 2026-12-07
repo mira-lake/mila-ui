@@ -16,8 +16,8 @@ func TestSettingsPrimitivesCatalogEntries(t *testing.T) {
 		idx    int
 		module string
 	}{
-		{"Settings-01", "settings-sections", 761, "设置原语"},
-		{"Settings-02", "settings-subnav", 762, "设置原语"},
+		{"Settings-01", "settings-sections", 761, "基础设置项"},
+		{"Settings-02", "settings-subnav", 762, "基础设置项"},
 		{"Settings-03", "settings-appearance", 819, "外观设置"},
 	}
 	for _, w := range want {
@@ -311,7 +311,7 @@ func TestSettingsPrimitivesModuleStageIsolatesDetailState(t *testing.T) {
 	}
 
 	// Navigate to the Settings module view and verify module state is isolated from detail state.
-	s.browserNavigateModule(browserModuleKey("布局、浮层与设置", "设置原语"))
+	s.browserNavigateModule(browserModuleKey("布局、浮层与设置", "基础设置项"))
 	tt.Frame()
 	tt.Frame()
 	if !s.moduleSettingsPrimitives.initialized {

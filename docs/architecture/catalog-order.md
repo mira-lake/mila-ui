@@ -18,7 +18,7 @@ The inventory lists all 544 active forms in display order across three sidebar p
 
 - **按钮**: `Button-01`, `Button-02`, `Button-03`, `Button-04`, `Button-05`, `Button-06`, `Button-07`, `Button-08`, `Button-09`, `Button-10`, `Button-11`, `Button-12`, `Button-13`, `Button-14`, `Button-15`, `Button-16`, `Button-17`, `Button-18`, `Button-19`.
 - **链接**: `Link-01`, `Link-02`, `Link-03`.
-- **液态动作簇**: `ActionCluster-01`, `ActionCluster-02`, `ActionCluster-03`.
+- **液态操作组**: `ActionCluster-01`, `ActionCluster-02`, `ActionCluster-03`.
 - **可撤销操作**: `ReversibleAction-01`.
 - **菜单**: `Menu-01`, `Menu-02`, `Menu-03`, `Menu-04`, `Menu-05`, `Menu-06`, `Menu-07`, `Menu-08`, `Menu-09`, `Menu-10`, `Menu-11`, `Menu-12`, `ContextMenu-01`, `ActionMenu-01`, `ActionMenu-02`.
 - **菜单栏**: `MenuBar-01`, `MenuBar-02`, `MenuBar-03`, `MenuBar-04`.
@@ -40,7 +40,7 @@ The inventory lists all 544 active forms in display order across three sidebar p
 - **数字输入**: `NumberInput-01`.
 - **快捷键**: `ShortcutKeys-01`, `ShortcutRecorder-01`, `ShortcutRecorder-02`, `ShortcutRecorder-03`.
 - **录音**: `Recorder-01`, `Recorder-02`, `Recorder-03`.
-- **文件投放区**: `FileDropzone-01`, `FileDropzone-02`.
+- **文件拖放区**: `FileDropzone-01`, `FileDropzone-02`.
 
 ### 选择与日期
 
@@ -100,7 +100,7 @@ The inventory lists all 544 active forms in display order across three sidebar p
 - **可折叠面板**: `ExpandableCard-01`, `ExpandableCard-02`, `ExpandableCard-03`, `ExpandableCard-04`, `ExpandableCard-05`, `ExpandableCard-06`, `ExpandableCard-07`, `ExpandableCard-08`.
 - **可调分栏**: `Resizable-01`, `Resizable-02`, `Resizable-03`, `Resizable-04`, `Resizable-05`, `Resizable-06`.
 - **默认工作台布局**: `ShellLayout-01`, `ShellLayout-02`, `ShellLayout-03`.
-- **设置原语**: `Settings-01`, `Settings-02`.
+- **基础设置项**: `Settings-01`, `Settings-02`.
 - **外观设置**: `AppearanceCards-01`, `Settings-03`.
 - **设置开关**: `SettingSwitch-01`, `SettingSwitch-02`, `SettingSwitch-03`.
 - **快捷键设置**: `Keybindings-01`.
@@ -144,12 +144,12 @@ The inventory lists all 544 active forms in display order across three sidebar p
 - **模型选择器**: `ModelSelector-01`, `ModelSelector-02`, `ModelSelector-03`.
 - **消息气泡**: `SpeechBubble-01`, `SpeechBubble-02`, `SpeechBubble-03`, `SpeechBubble-04`, `SpeechBubble-05`.
 - **流式回复**: `MarkdownStream-01`, `MarkdownStream-02`, `MarkdownStream-03`, `MarkdownStream-04`.
-- **轮次与章节**: `MessageNavigation-01`, `MessageNavigation-02`.
+- **Turn 与章节**: `MessageNavigation-01`, `MessageNavigation-02`.
 - **AI 行内编辑**: `AIInlineEdit-01`, `AIInlineEdit-02`, `AIInlineEdit-03`, `AIInlineEdit-04`, `AIInlineEdit-05`, `AIInlineEdit-06`.
 - **工具调用**: `ToolCall-01`, `ToolCall-02`, `ToolCall-03`, `ToolCall-04`, `ToolCall-05`, `ToolCall-06`, `ToolCall-07`.
 - **AI 任务清单**: `TodoList-01`.
 - **工作状态**: `Working-01`, `Working-02`, `Working-03`, `Working-04`, `Working-05`, `Working-06`, `Working-07`, `Working-08`, `Working-09`, `Working-10`, `Working-11`.
-- **回合变更**: `TurnChanges-01`.
+- **Turn 变更**: `TurnChanges-01`.
 
 ### AI 协同与编排
 
@@ -163,5 +163,5 @@ The inventory lists all 544 active forms in display order across three sidebar p
 ### AI 观测与装配
 
 - **上下文**: `Context-01`, `Context-02`, `Context-03`.
-- **订阅水池**: `QuotaPool-01`, `QuotaPool-02`, `QuotaPool-03`, `QuotaPool-04`.
+- **额度池**: `QuotaPool-01`, `QuotaPool-02`, `QuotaPool-03`, `QuotaPool-04`.
 - **机器视图**: `MachineView-01`.

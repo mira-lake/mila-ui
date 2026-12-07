@@ -880,7 +880,7 @@ func settingsPrimitivesCatalogEntry(index int) CatalogEntry {
 		ShortName:        name,
 		Purpose:          purpose,
 		NavigationGroup:  "基础控件",
-		NavigationModule: "设置原语",
+		NavigationModule: "基础设置项",
 		Category:         "容器与布局",
 		Topic:            "settings",
 		Guide:            "settings",

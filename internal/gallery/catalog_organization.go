@@ -74,7 +74,7 @@ var catalogModules = []catalogModule{
 	// 基础界面 · 操作与导航
 	{"操作与导航", "按钮", "button", strings.Fields("Button-01 Button-02 Button-03 Button-04 Button-05 Button-06 Button-07 Button-08 Button-09 Button-10 Button-11 Button-12 Button-13 Button-14 Button-15 Button-16 Button-17 Button-18 Button-19")},
 	{"操作与导航", "链接", "link", strings.Fields("Link-01 Link-02 Link-03")},
-	{"操作与导航", "液态动作簇", "action-cluster", strings.Fields("ActionCluster-01 ActionCluster-02 ActionCluster-03")},
+	{"操作与导航", "液态操作组", "action-cluster", strings.Fields("ActionCluster-01 ActionCluster-02 ActionCluster-03")},
 	{"操作与导航", "可撤销操作", "reversible-actions", strings.Fields("ReversibleAction-01")},
 	{"操作与导航", "菜单", "menu", strings.Fields("Menu-01 Menu-02 Menu-03 Menu-04 Menu-05 Menu-06 Menu-07 Menu-08 Menu-09 Menu-10 Menu-11 Menu-12 ContextMenu-01 ActionMenu-01 ActionMenu-02")},
 	{"操作与导航", "菜单栏", "menu-bar", strings.Fields("MenuBar-01 MenuBar-02 MenuBar-03 MenuBar-04")},
@@ -95,7 +95,7 @@ var catalogModules = []catalogModule{
 	{"输入与编辑", "数字输入", "number-input", strings.Fields("NumberInput-01")},
 	{"输入与编辑", "快捷键", "shortcuts", strings.Fields("ShortcutKeys-01 ShortcutRecorder-01 ShortcutRecorder-02 ShortcutRecorder-03")},
 	{"输入与编辑", "录音", "recorder", strings.Fields("Recorder-01 Recorder-02 Recorder-03")},
-	{"输入与编辑", "文件投放区", "file-dropzone", strings.Fields("FileDropzone-01 FileDropzone-02")},
+	{"输入与编辑", "文件拖放区", "file-dropzone", strings.Fields("FileDropzone-01 FileDropzone-02")},
 
 	// 基础界面 · 选择与日期
 	{"选择与日期", "复选框", "checkbox", strings.Fields("Checkbox-01 Checkbox-02 Checkbox-03 Checkbox-04 CheckboxGroup-01 CheckboxGroup-02")},
@@ -151,7 +151,7 @@ var catalogModules = []catalogModule{
 	{"布局、浮层与设置", "可折叠面板", "collapsible-panels", strings.Fields("ExpandableCard-01 ExpandableCard-02 ExpandableCard-03 ExpandableCard-04 ExpandableCard-05 ExpandableCard-06 ExpandableCard-07 ExpandableCard-08")},
 	{"布局、浮层与设置", "可调分栏", "resizable", strings.Fields("Resizable-01 Resizable-02 Resizable-03 Resizable-04 Resizable-05 Resizable-06")},
 	{"布局、浮层与设置", "默认工作台布局", "workbench-layout", strings.Fields("ShellLayout-01 ShellLayout-02 ShellLayout-03")},
-	{"布局、浮层与设置", "设置原语", "settings-primitives", strings.Fields("Settings-01 Settings-02")},
+	{"布局、浮层与设置", "基础设置项", "settings-primitives", strings.Fields("Settings-01 Settings-02")},
 	{"布局、浮层与设置", "外观设置", "appearance-settings", strings.Fields("AppearanceCards-01 Settings-03")},
 	{"布局、浮层与设置", "设置开关", "setting-switch", strings.Fields("SettingSwitch-01 SettingSwitch-02 SettingSwitch-03")},
 	{"布局、浮层与设置", "快捷键设置", "keybindings-settings", strings.Fields("Keybindings-01")},
@@ -185,12 +185,12 @@ var catalogModules = []catalogModule{
 	{"AI 对话与执行", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02 ModelSelector-03")},
 	{"AI 对话与执行", "消息气泡", "speech-bubbles", strings.Fields("SpeechBubble-01 SpeechBubble-02 SpeechBubble-03 SpeechBubble-04 SpeechBubble-05")},
 	{"AI 对话与执行", "流式回复", "streaming-replies", strings.Fields("MarkdownStream-01 MarkdownStream-02 MarkdownStream-03 MarkdownStream-04")},
-	{"AI 对话与执行", "轮次与章节", "message-navigation", strings.Fields("MessageNavigation-01 MessageNavigation-02")},
+	{"AI 对话与执行", "Turn 与章节", "message-navigation", strings.Fields("MessageNavigation-01 MessageNavigation-02")},
 	{"AI 对话与执行", "AI 行内编辑", "ai-inline-edit", strings.Fields("AIInlineEdit-01 AIInlineEdit-02 AIInlineEdit-03 AIInlineEdit-04 AIInlineEdit-05 AIInlineEdit-06")},
 	{"AI 对话与执行", "工具调用", "tool-calls", strings.Fields("ToolCall-01 ToolCall-02 ToolCall-03 ToolCall-04 ToolCall-05 ToolCall-06 ToolCall-07")},
 	{"AI 对话与执行", "AI 任务清单", "ai-todo", strings.Fields("TodoList-01")},
 	{"AI 对话与执行", "工作状态", "working-state", strings.Fields("Working-01 Working-02 Working-03 Working-04 Working-05 Working-06 Working-07 Working-08 Working-09 Working-10 Working-11")},
-	{"AI 对话与执行", "回合变更", "turn-changes", strings.Fields("TurnChanges-01")},
+	{"AI 对话与执行", "Turn 变更", "turn-changes", strings.Fields("TurnChanges-01")},
 
 	// AI 工作台 · AI 协同与编排
 	{"AI 协同与编排", "项目与会话导航", "projects-sessions", strings.Fields("ProjectNavigation-01 ProjectNavigation-02 ProjectNavigation-03 ProjectNavigation-04 ProjectNavigation-05")},
@@ -202,7 +202,7 @@ var catalogModules = []catalogModule{
 
 	// AI 工作台 · AI 观测与装配
 	{"AI 观测与装配", "上下文", "context", strings.Fields("Context-01 Context-02 Context-03")},
-	{"AI 观测与装配", "订阅水池", "quota-pool", strings.Fields("QuotaPool-01 QuotaPool-02 QuotaPool-03 QuotaPool-04")},
+	{"AI 观测与装配", "额度池", "quota-pool", strings.Fields("QuotaPool-01 QuotaPool-02 QuotaPool-03 QuotaPool-04")},
 	{"AI 观测与装配", "机器视图", "machine-view", strings.Fields("MachineView-01")},
 }
 

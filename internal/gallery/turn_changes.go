@@ -675,7 +675,7 @@ func turnChangesCatalogEntry() CatalogEntry {
 		Purpose:          turnChangesCopy("zh-Hans", "Purpose"),
 		PurposeKey:       "turnChangesPurpose",
 		NavigationGroup:  "AI 组件",
-		NavigationModule: "回合变更",
+		NavigationModule: "Turn 变更",
 		Category:         "Mila 专用组合",
 		Topic:            "turn-changes", Guide: "turn-changes",
 		sourceFile:  "turn_changes.go",

@@ -18,6 +18,8 @@ GALLERY = Path('internal/gallery/locales')
 SHARED = Path('internal/uishared/i18n/locales')
 GLOSSARY = Path('scripts/locale_glossary.json')
 CATALOGS = {'gallery': GALLERY, 'shared': SHARED}
+GO_SCAN_DIRS = (Path('ui'), Path('internal/gallery'))
+CJK_PATTERN = re.compile(r'[\u4e00-\u9fff]')
 
 # NewCatalog parses messages lazily. Resolve every key in both languages before
 # comparing names so fallback cannot hide a malformed English message.
@@ -118,6 +120,7 @@ class TermRule(NamedTuple):
     en_pattern: Optional[re.Pattern]
     reason: str
     allow_keys: dict[str, set[str]]
+    examples: tuple[dict[str, str], ...]
 
 
 def object_fields(value, required, optional=()):
@@ -144,8 +147,43 @@ def compile_pattern(value, flags=0):
         raise ValueError(f'invalid regex {value!r}: {error}') from error
 
 
+def load_examples(value, conditional):
+    if not isinstance(value, list) or not value:
+        raise ValueError('examples must be a non-empty list')
+    fields = ('en', 'bad', 'good') if conditional else ('bad', 'good')
+    loaded = []
+    for index, item in enumerate(value):
+        try:
+            object_fields(item, fields)
+            if not all(nonempty_string(item[field]) for field in fields):
+                raise ValueError(f'{", ".join(fields)} must be non-empty strings')
+        except ValueError as error:
+            raise ValueError(f'examples[{index}]: {error}') from error
+        loaded.append(dict(item))
+    return tuple(loaded)
+
+
+def load_approved_terms(value):
+    if not isinstance(value, list) or not value:
+        raise ValueError('approved_terms must be a non-empty list')
+    terms = []
+    seen = set()
+    for index, entry in enumerate(value):
+        try:
+            object_fields(entry, ('term', 'en', 'reason'))
+            if not all(nonempty_string(entry[field]) for field in ('term', 'en', 'reason')):
+                raise ValueError('term, en, and reason must be non-empty strings')
+            if entry['term'] in seen:
+                raise ValueError(f'duplicate approved term {entry["term"]!r}')
+            seen.add(entry['term'])
+        except ValueError as error:
+            raise ValueError(f'approved_terms[{index}]: {error}') from error
+        terms.append(dict(entry))
+    return tuple(terms)
+
+
 def load_term_rule(value, seen_ids, zh_field, conditional):
-    required = ('id', zh_field, 'reason')
+    required = ('id', zh_field, 'reason', 'examples')
     if conditional:
         required += ('en_pattern',)
     object_fields(value, required, ('allow_keys',))
@@ -162,9 +200,10 @@ def load_term_rule(value, seen_ids, zh_field, conditional):
                 or not all(nonempty_string(key) and not key.startswith('@') for key in keys)
                 or len(set(keys)) != len(keys)):
             raise ValueError(f'allow_keys.{role} must list unique message keys')
+    examples = load_examples(value['examples'], conditional)
     en_pattern = compile_pattern(value['en_pattern'], re.IGNORECASE) if conditional else None
     return TermRule(rule_id, compile_pattern(value[zh_field]), en_pattern, value['reason'],
-                    {role: set(keys) for role, keys in allow_keys.items()})
+                    {role: set(keys) for role, keys in allow_keys.items()}, examples)
 
 
 def load_glossary(path):
@@ -172,7 +211,9 @@ def load_glossary(path):
     term_sections = {'forbidden_zh_patterns': 'pattern',
                      'conditional_zh_rules': 'forbidden_zh_pattern'}
     try:
-        object_fields(data, (*term_sections, 'preserved_format_tokens', 'required_verbatim_keys'))
+        object_fields(data, ('approved_terms', *term_sections,
+                             'preserved_format_tokens', 'required_verbatim_keys'))
+        load_approved_terms(data['approved_terms'])
         rules = []
         seen_ids = {'preserved_format_tokens', 'required_verbatim_keys'}
         for section, zh_field in term_sections.items():
@@ -249,7 +290,88 @@ def check_sdk(directory):
         return result.returncode
 
 
-def main(gallery=GALLERY, shared=SHARED):
+def iter_go_string_literals(source):
+    """Yield (line_number, decoded_text) for Go string literals, skipping comments."""
+    index, length, line = 0, len(source), 1
+    while index < length:
+        ch = source[index]
+        if ch == '\n':
+            line += 1
+            index += 1
+        elif ch == '/' and index + 1 < length and source[index + 1] == '/':
+            index += 2
+            while index < length and source[index] != '\n':
+                index += 1
+        elif ch == '/' and index + 1 < length and source[index + 1] == '*':
+            index += 2
+            while index + 1 < length and not (source[index] == '*' and source[index + 1] == '/'):
+                if source[index] == '\n':
+                    line += 1
+                index += 1
+            index += 2
+        elif ch == '"':
+            start_line = line
+            index += 1
+            chars = []
+            while index < length and source[index] != '"':
+                if source[index] == '\\' and index + 1 < length:
+                    nxt = source[index + 1]
+                    chars.append({'n': '\n', 't': '\t', 'r': '\r', '"': '"', '\\': '\\'}.get(nxt, nxt))
+                    index += 2
+                else:
+                    if source[index] == '\n':
+                        line += 1
+                    chars.append(source[index])
+                    index += 1
+            index += 1
+            yield start_line, ''.join(chars)
+        elif ch == '`':
+            start_line = line
+            index += 1
+            chars = []
+            while index < length and source[index] != '`':
+                if source[index] == '\n':
+                    line += 1
+                chars.append(source[index])
+                index += 1
+            index += 1
+            yield start_line, ''.join(chars)
+        elif ch == "'":
+            index += 1
+            while index < length and source[index] != "'":
+                if source[index] == '\\' and index + 1 < length:
+                    index += 2
+                else:
+                    index += 1
+            index += 1
+        else:
+            index += 1
+
+
+def go_source_violations(glossary, go_dirs):
+    rules, _, _ = glossary
+    unconditional = [rule for rule in rules if rule.en_pattern is None]
+    for directory in go_dirs:
+        base = directory if directory.is_absolute() else ROOT / directory
+        if not base.exists():
+            continue
+        for path in sorted(base.rglob('*.go')):
+            if path.name.endswith('_test.go'):
+                continue
+            try:
+                display = path.relative_to(ROOT)
+            except ValueError:
+                display = path
+            text = path.read_text(encoding='utf-8')
+            for line, literal in iter_go_string_literals(text):
+                if not CJK_PATTERN.search(literal):
+                    continue
+                for rule in unconditional:
+                    if rule.zh_pattern.search(literal):
+                        yield display, line, rule.id, rule.reason
+
+
+def main(gallery=GALLERY, shared=SHARED, go_dirs=GO_SCAN_DIRS):
     try:
         glossary = load_glossary(GLOSSARY)
     except ValueError as error:
@@ -277,6 +399,10 @@ def main(gallery=GALLERY, shared=SHARED):
             valid = False
             print(f'{directory}/{language}.json: {key} violates glossary rule {rule_id!r}: {reason}',
                   file=sys.stderr)
+    for path, line, rule_id, reason in go_source_violations(glossary, go_dirs):
+        valid = False
+        print(f'{path}:{line}: hardcoded Chinese literal violates glossary rule {rule_id!r}: {reason}',
+              file=sys.stderr)
     if not valid:
         return 1
     status = 0

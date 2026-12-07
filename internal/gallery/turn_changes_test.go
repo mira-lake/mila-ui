@@ -9,7 +9,7 @@ import (
 
 func TestTurnChangesGalleryFormAndInteractions(t *testing.T) {
 	entry, ok := LookupCatalogCode("TurnChanges-01")
-	if !ok || entry.ID != turnChangesID || entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "回合变更" {
+	if !ok || entry.ID != turnChangesID || entry.NavigationGroup != "AI 对话与执行" || entry.NavigationModule != "Turn 变更" {
 		t.Fatalf("unexpected TurnChanges-01 catalog registration: %+v", entry)
 	}
 

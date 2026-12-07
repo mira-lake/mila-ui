@@ -304,7 +304,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 						switch j {
 						case 0:
 							local.Streaming = false
-							uimarkdown.MarkdownReader(c, &d.Messages[0], "**问题**\n\n如何把组件拼成一个工作区？", local).Bind(&d.Handles[0])
+							uimarkdown.MarkdownReader(c, &d.Messages[0], "**问题**\n\n如何把组件拼成一个 Workspace？", local).Bind(&d.Handles[0])
 						case 1:
 							local.Streaming = false
 							uimarkdown.MarkdownReader(c, &d.Messages[1], "**已有上下文**\n\n文件树、编辑器与差异对比已经准备好。", local).Bind(&d.Handles[1])

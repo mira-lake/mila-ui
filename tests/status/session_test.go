@@ -400,8 +400,8 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 		wtBranch      string
 		wtPlain       string
 	}{
-		{"zh-Hans", "运行类型：", "120 个活跃后台子任务", "家族累计 12 个子任务", "2 个运行中会话", "1 个活跃终端", "Worktree：feat/nav", "独立 Worktree 会话"},
-		{"en", "Runtime: ", "120 active background workers", "12 total family workers", "2 running sessions", "1 active shells", "Worktree: feat/nav", "Standalone worktree session"},
+		{"zh-Hans", "运行类型：", "120 个活跃后台子任务", "累计 12 个关联子任务", "2 个运行中会话", "1 个活跃终端", "Worktree：feat/nav", "独立 Worktree 会话"},
+		{"en", "Runtime: ", "120 active background workers", "12 total related workers", "2 running sessions", "1 active shells", "Worktree: feat/nav", "Standalone worktree session"},
 	} {
 		t.Run(locale.tag, func(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -503,7 +503,7 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 					}
 				}
 				activeInfo, okA := tt.AccessByRole(ui.RoleGroup, "4 active background workers")
-				familyInfo, okF := tt.AccessByRole(ui.RoleGroup, "4 total family workers")
+				familyInfo, okF := tt.AccessByRole(ui.RoleGroup, "4 total related workers")
 				if !okA || !okF {
 					t.Fatal("missing dual-tone worker badges")
 				}

@@ -109,7 +109,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	if scope.ActiveID() != "sess-1" {
 		t.Fatalf("session hover card active = %q, want sess-1", scope.ActiveID())
 	}
-	for _, want := range []string{"node-west-01", "Sol · medium", "Review diff", "+1 more workers", "Open family task panel"} {
+	for _, want := range []string{"node-west-01", "Sol · medium", "Review diff", "+1 more workers", "Open related tasks panel"} {
 		if !tt.HasText(want) {
 			t.Errorf("session hover card missing %q", want)
 		}
@@ -128,9 +128,9 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	}
 
 	// 3. Click sole interactive action button inside SessionHoverCard.
-	openBtn, ok := tt.Find("Open family task panel")
+	openBtn, ok := tt.Find("Open related tasks panel")
 	if !ok {
-		t.Fatal("missing Open family task panel button")
+		t.Fatal("missing Open related tasks panel button")
 	}
 	tt.ClickAt(openBtn.X+openBtn.W/2, openBtn.Y+openBtn.H/2)
 	tt.Frame()
@@ -173,7 +173,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 					})
 				}, 720, 420)
 				snap.SetLocale("en")
-				if !snap.HasText("Open family task panel") || !snap.HasText("Working tree clean") {
+				if !snap.HasText("Open related tasks panel") || !snap.HasText("Working tree clean") {
 					t.Fatal("static hover card content failed to render")
 				}
 				if mode == theme.AppearanceBlack {

@@ -1,19 +1,77 @@
 {
+  "approved_terms": [
+    {
+      "term": "会话",
+      "en": "Session",
+      "reason": "Natural, compact Chinese UI term for interactive AI conversations; keep rather than replacing with English Session."
+    },
+    {
+      "term": "额度",
+      "en": "Quota",
+      "reason": "Preferred Chinese UI term for usage and subscription limits instead of 配额."
+    },
+    {
+      "term": "筛选",
+      "en": "Filter",
+      "reason": "Preferred Chinese UI term for filtering lists and tables instead of 过滤."
+    },
+    {
+      "term": "徽标",
+      "en": "Badge",
+      "reason": "Standard Chinese UI term for badges and count indicators instead of 微标."
+    },
+    {
+      "term": "组件",
+      "en": "Component",
+      "reason": "Standard Chinese UI term for library components instead of 部件."
+    },
+    {
+      "term": "工作台",
+      "en": "Workbench",
+      "reason": "Standard Chinese UI term for the multi-pane workspace showcase."
+    }
+  ],
   "forbidden_zh_patterns": [
     {
       "id": "worktree",
       "pattern": "工作树",
-      "reason": "Use Worktree verbatim."
+      "reason": "Use Worktree verbatim.",
+      "examples": [
+        {
+          "bad": "展开全部工作树",
+          "good": "展开全部 Worktree"
+        }
+      ]
     },
     {
       "id": "workspace",
       "pattern": "工作区|工作空间",
-      "reason": "Use Workspace verbatim."
+      "reason": "Use Workspace verbatim.",
+      "examples": [
+        {
+          "bad": "当前工作区会话",
+          "good": "当前 Workspace 会话"
+        },
+        {
+          "bad": "切换工作空间",
+          "good": "切换 Workspace"
+        }
+      ]
     },
     {
       "id": "agent",
       "pattern": "智能体|子代理|特工",
-      "reason": "Use Agent or 子 Agent."
+      "reason": "Use Agent or 子 Agent.",
+      "examples": [
+        {
+          "bad": "子代理正在运行",
+          "good": "子 Agent 正在运行"
+        },
+        {
+          "bad": "派出智能体处理",
+          "good": "派出 Agent 处理"
+        }
+      ]
     },
     {
       "id": "agent_proxy_disambiguation",
@@ -26,104 +84,467 @@
           "settingsDemoSecConnDesc",
           "settingsDemoStreamKeepaliveDesc"
         ]
-      }
+      },
+      "examples": [
+        {
+          "bad": "后台代理正在执行",
+          "good": "后台 Agent 正在执行"
+        }
+      ]
     },
     {
       "id": "token",
       "pattern": "词元|令牌",
-      "reason": "Use Token verbatim."
+      "reason": "Use Token verbatim.",
+      "examples": [
+        {
+          "bad": "访问令牌已过期",
+          "good": "Access Token 已过期"
+        },
+        {
+          "bad": "复核语义令牌对比度",
+          "good": "复核语义 Token 对比度"
+        },
+        {
+          "bad": "已消耗 12k 词元",
+          "good": "已消耗 12k Token"
+        }
+      ]
+    },
+    {
+      "id": "lowercase_token",
+      "pattern": "(?<![A-Za-z{])token(?![A-Za-z}])",
+      "reason": "Capitalize Token consistently in Chinese UI copy.",
+      "examples": [
+        {
+          "bad": "年度 token",
+          "good": "年度 Token"
+        }
+      ]
     },
     {
       "id": "skill",
       "pattern": "技能",
-      "reason": "Use Skill verbatim."
+      "reason": "Use Skill verbatim.",
+      "examples": [
+        {
+          "bad": "已启用 3 项技能",
+          "good": "已启用 3 项 Skill"
+        }
+      ]
     },
     {
       "id": "pin_mistranslation",
       "pattern": "钉选",
-      "reason": "Use Pin or 取消 Pin."
+      "reason": "Use Pin or 取消 Pin.",
+      "examples": [
+        {
+          "bad": "钉选到顶部",
+          "good": "Pin 到顶部"
+        }
+      ]
     },
     {
       "id": "markdown",
       "pattern": "标记语言",
-      "reason": "Use Markdown verbatim."
+      "reason": "Use Markdown verbatim.",
+      "examples": [
+        {
+          "bad": "标记语言编辑器",
+          "good": "Markdown 编辑器"
+        }
+      ]
     },
     {
       "id": "dip",
       "pattern": "设备无关像素",
-      "reason": "Use DIP verbatim."
+      "reason": "Use DIP verbatim.",
+      "examples": [
+        {
+          "bad": "高度 36 设备无关像素",
+          "good": "高度 36 DIP"
+        }
+      ]
     },
     {
       "id": "quota",
       "pattern": "配额",
-      "reason": "Use 额度."
+      "reason": "Use 额度.",
+      "examples": [
+        {
+          "bad": "订阅配额详情",
+          "good": "订阅额度详情"
+        }
+      ]
+    },
+    {
+      "id": "quota_pool_water",
+      "pattern": "水池",
+      "reason": "Use 额度池 instead of colloquial 水池.",
+      "examples": [
+        {
+          "bad": "订阅额度水池",
+          "good": "订阅额度池"
+        },
+        {
+          "bad": "角标水池",
+          "good": "角标额度池"
+        }
+      ]
     },
     {
       "id": "filter",
       "pattern": "过滤",
-      "reason": "Use 筛选."
+      "reason": "Use 筛选.",
+      "examples": [
+        {
+          "bad": "按状态过滤列表",
+          "good": "按状态筛选列表"
+        }
+      ]
+    },
+    {
+      "id": "badge_typo",
+      "pattern": "微标",
+      "reason": "Use 徽标 consistently instead of 微标.",
+      "examples": [
+        {
+          "bad": "紫色后台任务微标",
+          "good": "紫色后台任务徽标"
+        }
+      ]
+    },
+    {
+      "id": "ui_chip_mistranslation",
+      "pattern": "(?:底栏|行内|标签)芯片",
+      "reason": "Use 标签 or 胶囊 for UI chips instead of 芯片.",
+      "examples": [
+        {
+          "bad": "与底栏芯片双向联动删除",
+          "good": "与底栏标签双向联动删除"
+        }
+      ]
+    },
+    {
+      "id": "git_stash_rebase",
+      "pattern": "贮藏|变基",
+      "reason": "Use Stash and Rebase verbatim for Git operations.",
+      "examples": [
+        {
+          "bad": "贮藏变更",
+          "good": "Stash 变更"
+        },
+        {
+          "bad": "继续变基",
+          "good": "继续 Rebase"
+        }
+      ]
+    },
+    {
+      "id": "fork_mistranslation",
+      "pattern": "分叉会话|分叉新对话",
+      "reason": "Use Fork verbatim instead of literal 分叉会话/分叉新对话.",
+      "examples": [
+        {
+          "bad": "分叉会话",
+          "good": "Fork 会话"
+        },
+        {
+          "bad": "已从第 4 轮分叉新对话",
+          "good": "已从第 4 轮 Fork 新对话"
+        }
+      ]
+    },
+    {
+      "id": "dropzone_mistranslation",
+      "pattern": "投放区|投放框",
+      "reason": "Use 拖放区 or 拖放框 instead of 投放区/投放框.",
+      "examples": [
+        {
+          "bad": "文件上传投放区",
+          "good": "文件上传拖放区"
+        },
+        {
+          "bad": "投放框下方",
+          "good": "拖放框下方"
+        }
+      ]
+    },
+    {
+      "id": "stiff_tech_terms",
+      "pattern": "设置原语|监控遥测|引用载荷|表格护栏|寻找部件|磁盘观察",
+      "reason": "Use plain, idiomatic Chinese UI terminology instead of literal technical translations.",
+      "examples": [
+        {
+          "bad": "设置原语",
+          "good": "基础设置项"
+        },
+        {
+          "bad": "监控遥测",
+          "good": "监控观测"
+        },
+        {
+          "bad": "结构化引用载荷",
+          "good": "结构化引用数据"
+        },
+        {
+          "bad": "表格护栏提示",
+          "good": "表格兼容提示"
+        },
+        {
+          "bad": "从用途寻找部件",
+          "good": "从用途寻找组件"
+        },
+        {
+          "bad": "磁盘观察已变化；本地稿保留，请核对",
+          "good": "磁盘文件已变化；本地草稿已保留，请核对"
+        }
+      ]
+    },
+    {
+      "id": "action_cluster_stiff",
+      "pattern": "动作簇|助手簇",
+      "reason": "Use 操作组 instead of 动作簇/助手簇.",
+      "examples": [
+        {
+          "bad": "液态动作簇",
+          "good": "液态操作组"
+        },
+        {
+          "bad": "角落竖排收纳与守护助手簇",
+          "good": "角落竖排收纳与守护操作组"
+        }
+      ]
+    },
+    {
+      "id": "destination_nav",
+      "pattern": "目的地",
+      "reason": "Use 导航项 or 页面 instead of literal 目的地.",
+      "examples": [
+        {
+          "bad": "15 个目的地",
+          "good": "15 个导航项"
+        }
+      ]
+    },
+    {
+      "id": "round_mistranslation",
+      "pattern": "回合变更|回合读数",
+      "reason": "Use Turn 变更 or Turn 读数 instead of 回合.",
+      "examples": [
+        {
+          "bad": "回合变更",
+          "good": "Turn 变更"
+        },
+        {
+          "bad": "回合读数底栏",
+          "good": "Turn 读数底栏"
+        }
+      ]
+    },
+    {
+      "id": "entity_live_stiff",
+      "pattern": "活实体",
+      "reason": "Use 实体 instead of literal 活实体.",
+      "examples": [
+        {
+          "bad": "触发补全与活实体引用",
+          "good": "触发补全与实体引用"
+        }
+      ]
+    },
+    {
+      "id": "shell_body_stiff",
+      "pattern": "基础壳体",
+      "reason": "Use 基础形态 instead of 基础壳体.",
+      "examples": [
+        {
+          "bad": "AI 输入框基础壳体",
+          "good": "AI 输入框基础形态"
+        }
+      ]
+    },
+    {
+      "id": "family_colloquial",
+      "pattern": "家族任务|会话家族|家族累计",
+      "reason": "Use 关联任务/关联会话/累计 instead of colloquial 家族.",
+      "examples": [
+        {
+          "bad": "查看家族任务大面板",
+          "good": "查看关联任务面板"
+        },
+        {
+          "bad": "家族累计 12 个子任务",
+          "good": "累计 12 个关联子任务"
+        }
+      ]
+    },
+    {
+      "id": "translationese_open_to_view",
+      "pattern": "打开以查看",
+      "reason": "Use natural Chinese 点开查看 instead of translationese 打开以查看.",
+      "examples": [
+        {
+          "bad": "还有 3 项更深层协同，打开以查看",
+          "good": "还有 3 项更深层协同，点开查看"
+        }
+      ]
     },
     {
       "id": "date_format_tokens",
       "pattern": "年年年年|年年[-/.]月月|月月[-/.]日日",
-      "reason": "Preserve date format tokens such as YYYY-MM-DD and yyyyMMdd."
+      "reason": "Preserve date format tokens such as YYYY-MM-DD and yyyyMMdd.",
+      "examples": [
+        {
+          "bad": "使用 年年年年-月月-日日",
+          "good": "使用 YYYY-MM-DD"
+        }
+      ]
     },
     {
       "id": "redundant_card_names",
       "pattern": "情报卡|聚光灯",
-      "reason": "Use 悬浮卡 or 快捷跳转提示 as appropriate."
+      "reason": "Use 悬浮卡 or 快捷跳转提示 as appropriate.",
+      "examples": [
+        {
+          "bad": "打开悬浮情报卡",
+          "good": "打开悬浮卡"
+        }
+      ]
     },
     {
       "id": "internal_variant_labels",
       "pattern": "变种\\s*[A-Z]",
-      "reason": "Use public component names."
+      "reason": "Use public component names.",
+      "examples": [
+        {
+          "bad": "选择变种 A",
+          "good": "选择标准样式"
+        }
+      ]
     },
     {
       "id": "pr_verbatim",
       "pattern": "拉取请求|合并请求",
-      "reason": "Use PR verbatim."
+      "reason": "Use PR verbatim.",
+      "examples": [
+        {
+          "bad": "查看拉取请求",
+          "good": "查看 PR"
+        },
+        {
+          "bad": "创建合并请求",
+          "good": "创建 PR"
+        }
+      ]
     },
     {
       "id": "ms_verbatim",
       "pattern": "毫秒",
-      "reason": "Use ms verbatim."
+      "reason": "Use ms verbatim.",
+      "examples": [
+        {
+          "bad": "延迟 120 毫秒",
+          "good": "延迟 120ms"
+        }
+      ]
     },
     {
       "id": "verbose_relative_time",
       "pattern": "\\d+\\s*(?:分钟前|小时前|天前|周前)",
-      "reason": "Use compact m/h/d/w relative time notation (e.g. 3m, 2h, 90d 前)."
+      "reason": "Use compact m/h/d/w relative time notation (e.g. 3m, 2h, 90d 前).",
+      "examples": [
+        {
+          "bad": "6 分钟前",
+          "good": "6m 前"
+        },
+        {
+          "bad": "2 小时前",
+          "good": "2h 前"
+        }
+      ]
     }
   ],
   "conditional_zh_rules": [
     {
       "id": "turn_verbatim",
       "en_pattern": "\\bturns?\\b",
-      "forbidden_zh_pattern": "轮次|回合",
-      "reason": "Use Turn verbatim."
+      "forbidden_zh_pattern": "轮次|回合|第\\s*(?:\\d+|\\{[^}]+\\})\\s*轮",
+      "reason": "Use Turn verbatim.",
+      "examples": [
+        {
+          "en": "Close turn directory",
+          "bad": "关闭轮次目录",
+          "good": "关闭 Turn 目录"
+        },
+        {
+          "en": "Reverted · Turn 5",
+          "bad": "已回退 · 第 5 轮",
+          "good": "已回退 · Turn 5"
+        }
+      ]
     },
     {
       "id": "pin_verbatim",
       "en_pattern": "\\b(?:pin|pinned|unpin|pinning)\\b",
       "forbidden_zh_pattern": "固定|置顶|钉选",
-      "reason": "Use Pin, 已 Pin, or 取消 Pin."
+      "reason": "Use Pin, 已 Pin, or 取消 Pin.",
+      "examples": [
+        {
+          "en": "Pin preview",
+          "bad": "固定预览",
+          "good": "Pin 预览"
+        },
+        {
+          "en": "Pinned preview",
+          "bad": "置顶预览",
+          "good": "已 Pin 预览"
+        }
+      ]
     },
     {
       "id": "diff_verbatim",
       "en_pattern": "\\bdiffs?\\b",
       "forbidden_zh_pattern": "差异",
-      "reason": "Use Diff verbatim."
+      "reason": "Use Diff verbatim.",
+      "examples": [
+        {
+          "en": "View all diffs",
+          "bad": "查看全部差异",
+          "good": "查看全部 Diff"
+        }
+      ]
     },
     {
       "id": "cli_verbatim",
       "en_pattern": "\\bCLI\\b",
       "forbidden_zh_pattern": "命令行",
-      "reason": "Use CLI verbatim."
+      "reason": "Use CLI verbatim.",
+      "examples": [
+        {
+          "en": "Configure CLI",
+          "bad": "配置命令行",
+          "good": "配置 CLI"
+        }
+      ]
     },
     {
       "id": "compact_time_units",
       "en_pattern": "(?:^|\\s)(?:\\{n\\}|\\d+(?:\\.\\d+)?)\\s*(?:ms|s|m|h|d|w)\\b",
       "forbidden_zh_pattern": "(?:分钟|小时|天前|天后|周前|周后|毫秒)",
-      "reason": "Preserve compact ms/s/m/h/d/w units in zh-Hans instead of expanding them into verbose Chinese."
+      "reason": "Preserve compact ms/s/m/h/d/w units in zh-Hans instead of expanding them into verbose Chinese.",
+      "examples": [
+        {
+          "en": "5h window · 2h 54m",
+          "bad": "5 小时窗口 · 2 小时 54 分钟",
+          "good": "5h 窗口 · 2h 54m"
+        },
+        {
+          "en": "{n}m",
+          "bad": "{n}分钟",
+          "good": "{n}m"
+        }
+      ]
     }
   ],
   "preserved_format_tokens": {

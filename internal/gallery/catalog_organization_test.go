@@ -84,8 +84,8 @@ func TestCatalogFormCountAndCodeSequence(t *testing.T) {
 
 	t.Run("rejects-other-settings-split", func(t *testing.T) {
 		synthetic := []CatalogEntry{
-			{Code: "Settings-01", NavigationGroup: "布局、浮层与设置", NavigationModule: "设置原语"},
-			{Code: "Settings-02", NavigationGroup: "布局、浮层与设置", NavigationModule: "设置原语"},
+			{Code: "Settings-01", NavigationGroup: "布局、浮层与设置", NavigationModule: "基础设置项"},
+			{Code: "Settings-02", NavigationGroup: "布局、浮层与设置", NavigationModule: "基础设置项"},
 			{Code: "Settings-03", NavigationGroup: "布局、浮层与设置", NavigationModule: "外观设置"},
 			{Code: "Settings-04", NavigationGroup: "布局、浮层与设置", NavigationModule: "外观设置"},
 		}

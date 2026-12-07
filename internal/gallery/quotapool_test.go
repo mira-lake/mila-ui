@@ -40,7 +40,7 @@ func TestQuotaPoolCatalogRegistrationAndRoutes(t *testing.T) {
 		if entry.ID != tc.slug || entry.Index != tc.idx {
 			t.Fatalf("%s identity mismatch: got id=%q index=%d, want id=%q index=%d", tc.code, entry.ID, entry.Index, tc.slug, tc.idx)
 		}
-		if entry.NavigationGroup != "AI 观测与装配" || entry.NavigationModule != "订阅水池" {
+		if entry.NavigationGroup != "AI 观测与装配" || entry.NavigationModule != "额度池" {
 			t.Fatalf("%s unexpected navigation: %s / %s", tc.code, entry.NavigationGroup, entry.NavigationModule)
 		}
 	}

@@ -502,7 +502,7 @@ func TestCodeEditorDocumentMessagesFollowWindowLocale(t *testing.T) {
 	}
 	for _, locale := range []string{"zh-Hans", "en", "zh-Hans"} {
 		tt.SetLocale(locale)
-		want := []string{"源码", "当前文件为只读，不可写入", "磁盘观察已变化；本地稿保留，请核对", "已定位 mark"}
+		want := []string{"源码", "当前文件为只读，不可写入", "磁盘文件已变化；本地草稿已保留，请核对", "已定位 mark"}
 		if locale == "en" {
 			want = []string{"Source", "This file is read-only.", "The file changed on disk. Review the changes before saving your draft.", "Located mark"}
 		}

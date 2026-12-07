@@ -31,7 +31,7 @@ class CheckLocalesTest(unittest.TestCase):
             filename = directory / f'{language}.json'
             filename.write_text(json.dumps(messages), encoding='utf-8')
 
-    def run_checker(self):
+    def run_checker(self, go_dirs=()):
         # Keep Python and SDK diagnostics together for assertions.
         return subprocess.run(
             [
@@ -40,8 +40,10 @@ class CheckLocalesTest(unittest.TestCase):
                 'from runpy import run_path\n'
                 'from sys import argv, path\n'
                 'path.insert(0, str(Path(argv[1]).resolve().parent))\n'
-                'raise SystemExit(run_path(argv[1])["main"](*map(Path, argv[2:])))',
+                'go_dirs = tuple(Path(item) for item in argv[4:])\n'
+                'raise SystemExit(run_path(argv[1])["main"](Path(argv[2]), Path(argv[3]), go_dirs=go_dirs))',
                 str(CHECKER), str(self.gallery), str(self.shared),
+                *(str(directory) for directory in go_dirs),
             ],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
@@ -152,12 +154,27 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
             'agent': '智能体',
             'agent_proxy_disambiguation': '代理',
             'token': '设计令牌',
+            'lowercase_token': '年度 token',
             'skill': '技能',
             'pin_mistranslation': '钉选',
             'markdown': '标记语言',
             'dip': '设备无关像素',
             'quota': '配额',
+            'quota_pool_water': '订阅额度水池',
             'filter': '过滤',
+            'badge_typo': '紫色后台任务微标',
+            'ui_chip_mistranslation': '底栏芯片',
+            'git_stash_rebase': '贮藏变更',
+            'fork_mistranslation': '分叉会话',
+            'dropzone_mistranslation': '文件投放区',
+            'stiff_tech_terms': '设置原语',
+            'action_cluster_stiff': '液态动作簇',
+            'destination_nav': '当前目的地',
+            'round_mistranslation': '回合变更',
+            'entity_live_stiff': '活实体引用',
+            'shell_body_stiff': '基础壳体',
+            'family_colloquial': '查看家族任务大面板',
+            'translationese_open_to_view': '打开以查看',
             'date_format_tokens': '年年年年-月月-日日',
             'redundant_card_names': '悬浮情报卡',
             'internal_variant_labels': '变种 A',
@@ -193,6 +210,7 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
         for rule, en, zh in (
             ('turn_verbatim', 'Close turn directory', '关闭轮次目录'),
             ('turn_verbatim', 'Close all TURNS', '关闭所有回合'),
+            ('turn_verbatim', 'Reverted · Turn 5', '已回退 · 第 5 轮'),
             ('pin_verbatim', 'Pin preview', '固定预览'),
             ('pin_verbatim', 'Pinned preview', '置顶预览'),
             ('diff_verbatim', 'View all diffs', '查看全部差异'),
@@ -251,14 +269,90 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_glossary_examples_self_check(self):
+        module = run_path(str(CHECKER))
+        glossary = module['load_glossary'](GLOSSARY)
+        rules, _, _ = glossary
+        unconditional = [rule for rule in rules if rule.en_pattern is None]
+        data = json.loads(GLOSSARY.read_text(encoding='utf-8'))
+
+        for approved in data['approved_terms']:
+            term = approved['term']
+            for rule in unconditional:
+                self.assertIsNone(
+                    rule.zh_pattern.search(term),
+                    f"approved term {term!r} violated forbidden rule {rule.id!r}",
+                )
+
+        for rule in rules:
+            self.assertTrue(rule.examples, f'rule {rule.id!r} must provide examples')
+            for example in rule.examples:
+                with self.subTest(rule=rule.id, bad=example['bad']):
+                    if rule.en_pattern is not None:
+                        self.assertIsNotNone(
+                            rule.en_pattern.search(example['en']),
+                            f"conditional rule {rule.id!r} en_pattern missed {example['en']!r}",
+                        )
+                    self.assertIsNotNone(
+                        rule.zh_pattern.search(example['bad']),
+                        f"rule {rule.id!r} missed bad example {example['bad']!r}",
+                    )
+                    for other in unconditional:
+                        self.assertIsNone(
+                            other.zh_pattern.search(example['good']),
+                            f"good example {example['good']!r} violated forbidden rule {other.id!r}",
+                        )
+                    if rule.en_pattern is not None and rule.en_pattern.search(example['en']):
+                        self.assertIsNone(
+                            rule.zh_pattern.search(example['good']),
+                            f"good example {example['good']!r} still violated {rule.id!r}",
+                        )
+
+    def test_go_source_scanner_catches_hardcoded_terms(self):
+        go_dir = self.gallery.parent / 'gosrc'
+        go_dir.mkdir()
+        (go_dir / 'sample.go').write_text(
+            'package sample\n'
+            '// 工作区 注释不报错\n'
+            '/* 语义令牌 块注释也不报错 */\n'
+            'const (\n'
+            '\tok = "Workspace 正常"\n'
+            '\tbadQuoted = "复核语义令牌对比度"\n'
+            '\tbadRaw = `当前工作区会话`\n'
+            ')\n',
+            encoding='utf-8',
+        )
+        (go_dir / 'sample_test.go').write_text(
+            'package sample\nconst ignoredInTests = "工作区"\n',
+            encoding='utf-8',
+        )
+        result = self.run_checker(go_dirs=(go_dir,))
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("sample.go:6: hardcoded Chinese literal violates glossary rule 'token':", result.stdout)
+        self.assertIn("sample.go:7: hardcoded Chinese literal violates glossary rule 'workspace':", result.stdout)
+        self.assertNotIn('sample_test.go', result.stdout)
+        self.assertNotIn('Checking ', result.stdout)
+
+        (go_dir / 'sample.go').write_text(
+            'package sample\nconst ok = "Workspace 与语义 Token 正常"\n',
+            encoding='utf-8',
+        )
+        clean = self.run_checker(go_dirs=(go_dir,))
+        self.assertEqual(clean.returncode, 0, clean.stdout)
+
     def test_malformed_glossary_fails(self):
         load_glossary = run_path(str(CHECKER))['load_glossary']
         filename = self.gallery.parent / 'glossary.json'
+        good_examples = [{'bad': '示例', 'good': '正例'}]
         for changes, message in (
+            ({'approved_terms': []}, 'approved_terms must be a non-empty list'),
             ({'conditional_zh_rules': None}, 'conditional_zh_rules must be a non-empty list'),
-            ({'forbidden_zh_patterns': [{'id': 'term', 'pattern': '(', 'reason': 'Example'}]},
+            ({'forbidden_zh_patterns': [{'id': 'term', 'pattern': '(', 'reason': 'Example', 'examples': good_examples}]},
              'invalid regex'),
+            ({'forbidden_zh_patterns': [{'id': 'term', 'pattern': '示例', 'reason': 'Example'}]},
+             'missing fields examples'),
             ({'forbidden_zh_patterns': [{'id': 'term', 'pattern': '示例', 'reason': 'Example',
+                                         'examples': good_examples,
                                          'allow_keys': {'examples': ['label']}}]},
              'unknown fields examples'),
             ({'required_verbatim_keys': {'gallery': {'label': False}, 'shared': {'label': 'Label'}}},
@@ -280,7 +374,7 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
         filename.write_text(json.dumps(data), encoding='utf-8')
         stderr = io.StringIO()
         with patch.dict(main.__globals__, GLOSSARY=filename), redirect_stderr(stderr):
-            self.assertEqual(main(shared=self.shared), 1)
+            self.assertEqual(main(shared=self.shared, go_dirs=()), 1)
         self.assertIn(
             "internal/gallery/locales/zh-Hans.json: nonexistentProxyMessage "
             "violates glossary rule 'agent_proxy_disambiguation': Remove this allowlist entry for a missing message.",

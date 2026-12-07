@@ -99,6 +99,16 @@ define responsibility layers, allowed peer dependencies, public naming and examp
 - **Engineering docs & consumer Skill guides**: `docs/components/<name>.md` (repository engineering reference docs) and `.agents/skills/mila-ui/references/components/<slug>.md` (portable English consumer Skill guides) serve distinct purposes and coexist permanently. Write both strictly from the current implementation under the [public documentation rules](#public-documentation). Automated agents must never modify `licenses/`; hand any third-party license question to maintainers for manual editing.
 - **Generated indexes & embeds**: Synchronize `README.md` and `.agents/skills/mila-ui/SKILL.md`, then run `python3 scripts/generate-agent-guides.py` (embeds component guides into Gallery), `python3 scripts/generate-skill-index.py` (updates `.agents/skills/mila-ui/references/catalog-index.md`), and `python3 scripts/generate-gallery-examples.py` (updates `cmd/mila-ui-mcp/gallery-examples.json`).
 
+## Localization & UI Terminology
+
+`scripts/locale_glossary.json` is the single source of truth for UI terminology across `zh-Hans` and `en`. It defines:
+
+- **`approved_terms`**: intentionally kept Chinese UI terms (such as `会话`, `额度`, `筛选`, `徽标`, `组件`, `工作台`) so consistent wording is preserved across refactors.
+- **`forbidden_zh_patterns`** and **`conditional_zh_rules`**: disallowed over-translations, colloquialisms, and verbose unit expansions, each paired with concrete `bad` / `good` examples that `scripts/test_check_locales.py` self-verifies.
+- **`preserved_format_tokens`** and **`required_verbatim_keys`**: exact tokens and labels kept verbatim in both languages.
+
+Before adding or revising UI copy, check `scripts/locale_glossary.json` and run `python3 scripts/check-locales.py`. The checker validates both locale catalogs (`internal/uishared/i18n/locales` and `internal/gallery/locales`) and hardcoded Chinese string literals in non-test Go files under `ui/` and `internal/gallery/`. Whenever a new awkward translation is corrected, add a rule and its `bad` / `good` example to `scripts/locale_glossary.json` and re-run `python3 scripts/check-locales.py` to sweep the repository.
+
 ## Pre-Merge & Stage-Review Verification
 
 Run `scripts/check.sh` for a fast native Gallery build. For a changed behavior,
