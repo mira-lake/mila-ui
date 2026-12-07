@@ -313,6 +313,9 @@ func TestSessionStatusSemanticPaintAcrossAppearances(t *testing.T) {
 					}
 					b := node.Bounds
 					mark := tc.mark
+					if tc.session == status.SessionIdle && mode != theme.AppearanceLight {
+						mark = tok.Text.Tertiary
+					}
 					if got := img.RGBAAt(int(b.X+b.W/2), int(b.Y+b.H/2)); got != (color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: 255}) {
 						t.Errorf("%s mark = %v, want %v", tc.session, got, mark)
 					}
@@ -615,10 +618,15 @@ func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
 				t.Fatalf("%s: SessionUnreadInk did not differentiate saturation modes", mode)
 			}
 
-			// Monochrome + ReduceMotion must keep all 10 primary tones pairwise visually distinct.
+			legacy, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionInterrupting, Saturation: status.SessionDotMonochrome})
+			active, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, Saturation: status.SessionDotMonochrome})
+			if !bytes.Equal(legacy, active) {
+				t.Fatal("interrupting must use the active visual phase")
+			}
+			// Each supported primary phase retains its own monochrome appearance.
 			allTones := []status.SessionTone{
 				status.SessionIdle, status.SessionRunning, status.SessionWaiting,
-				status.SessionInterrupting, status.SessionAgents, status.SessionUnread,
+				status.SessionAgents, status.SessionUnread,
 				status.SessionHibernated, status.SessionOffline, status.SessionUnknown,
 				status.SessionError,
 			}

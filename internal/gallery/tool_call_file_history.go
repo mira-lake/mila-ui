@@ -109,16 +109,21 @@ func (d *fileHistoryReader) render(c *ui.Context, prefs *toolCallIconSettings) {
 		ui.Text(c, text("callFileScope", map[string]any{"files": len(menuFiles.paths), "reads": menuFiles.readCalls, "edits": menuFiles.editCalls})).FontSize(12).TextColor(c.Theme().TextMuted)
 		picker.Select(c.Key("file"), &d.path, menuFiles.paths, picker.SelectOptions{Label: text("callFileSelect"), Query: &d.query})
 		indices := menuFiles.byPath[d.path]
+		var totals groupCounts
 		var edits int
 		for _, n := range indices {
-			if _, ok := menuFiles.events[n].Changes[d.path]; ok {
+			event := menuFiles.events[n]
+			totals.add(&sessionItem{Type: "CommandExecution", Status: event.Status, Exit: event.Exit})
+			if _, ok := event.Changes[d.path]; ok {
 				edits++
 			}
 		}
 		filters := []card.ToolGroupFilter{{ID: "read", Label: text("callGroupFilter_read"), Count: len(indices) - edits}, {ID: "edit", Label: text("callGroupFilter_edit"), Count: edits}}
+		head, failures := totals.header(c, true, prefs)
+		head.Name, head.Icon, head.IconColor = text("callFileTimeline"), icons.History(), prefs.colorForCategory(c, "read")
 		card.ToolGroup(c.Key("history"), &d.group, card.ToolGroupOptions{
-			Style:   prefs.selectedGroupStyle(),
-			Header:  card.ToolCallOptions{Name: text("callFileTimeline"), Icon: icons.History(), IconColor: prefs.colorForCategory(c, "read"), Summary: text("callGroupCount", map[string]any{"count": len(indices)}), Status: text("callDone"), HideStatusText: true, Succeeded: true},
+			Style:  prefs.selectedGroupStyle(),
+			Header: head, FailureText: failures,
 			Filters: filters, FilterLabel: text("callGroupCategories"), MoreLabel: text("callGroupMore"), Rows: func() {
 				width := sessionToolNameWidth(c)
 				for _, n := range indices {

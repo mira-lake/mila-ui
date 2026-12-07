@@ -168,22 +168,25 @@ func (s *barTooltipState) render(
 		resolved := table.lookup(seg.Status)
 		periodLabel := barSegmentLabel(c, seg, active)
 
-		anchorX := barTooltipAnchorX(geom, plot.LayoutBounds().W, active, len(segments), c.Direction() == ui.RightToLeft)
+		bounds := plot.LayoutBounds()
+		panelW := min(float32(260), bounds.W)
+		anchorX := barTooltipAnchorX(geom, bounds.W, active, len(segments), c.Direction() == ui.RightToLeft)
+		anchorX = max(panelW/2, min(bounds.W-panelW/2, anchorX))
 		var anchor ui.Element
 		plot.Children(func() {
-			anchor = ui.Box(c.Key("bar-tooltip-anchor")).Absolute().Size(0, 0).Left(anchorX).Top(0).IgnoreInput(true).AccessHidden(true)
+			anchor = ui.Box(c.Key("bar-tooltip-anchor")).Absolute().Size(0, 0).Left(anchorX).Bottom(0).IgnoreInput(true).AccessHidden(true)
 		})
 
 		layer := overlay.Owner(c, ownerKey)
 		layer.Children(func() {
 			c.Key("bar-tooltip-panel")
 			panel := ui.Column(c).Role(ui.RoleTooltip).PassThrough().
-				MinWidth(136).MaxWidth(260).
+				Width(panelW).
 				Padding(theme.SpaceTight, theme.SpaceControl).Gap(theme.SpaceMicro)
 			tok.ApplyFloating(panel)
-			panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).
+			panel.AttachTo(anchor, ui.AnchorBottom, ui.AnchorTop).
 				AttachEdgeMargin(theme.SpaceTight).
-				Margin(0, 0, theme.SpaceInline, 0)
+				Margin(theme.SpaceInline, 0, 0, 0)
 			if !reduced {
 				panel.Transition(ui.ElementTransition{
 					Position:     true,

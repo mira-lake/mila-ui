@@ -114,7 +114,7 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 			t.Fatal("public summary became a prose boundary")
 		}
 		tt.Advance(1600 * time.Millisecond)
-		const head = "Execution Calls · 4 · 1 failed Done"
+		const head = "Execution Calls · 4 · 1 failed Failed"
 		mark, ok := tt.AccessByRole(ui.RoleDisclosure, head)
 		if !ok || mark.Expanded != keep {
 			t.Fatalf("following prose: group found=%v expanded=%v want %v", ok, mark.Expanded, keep)

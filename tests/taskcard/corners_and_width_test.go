@@ -139,3 +139,66 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 		}
 	})
 }
+
+func TestSentToolCallColumnAlignment(t *testing.T) {
+	for _, observation := range []taskcard.Observation{{Phase: taskcard.Returned}, {Phase: taskcard.Returned, Unread: true}, {Phase: taskcard.Returned, Unread: true, Attention: true}} {
+		var state taskcard.State
+		var open bool
+		var got taskcard.Intent
+		var rows [2]ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+				rows[0] = card.ToolCall(c.Key("read"), &open, card.ToolCallOptions{Name: "Read", Status: "Done", Succeeded: true, Style: card.ToolCallOutlined, ReduceMotion: true, Detail: func() { ui.Text(c, "File") }}).Bounds()
+				rows[1] = taskcard.Card(c.Key("dispatch"), &state, taskcard.Options{ToolName: "Dispatch", Style: card.ToolCallOutlined, ReduceMotion: true, Attempt: taskcard.Attempt{ID: "attempt", TaskID: "task", TargetID: "target", Title: "Review"}, Observation: observation, Actions: taskcard.Actions{Session: "Open session", OnIntent: func(intent taskcard.Intent) { got = intent }}}).Bounds()
+			})
+		}, 580, 170)
+		tt.Frame()
+		jump, ok := tt.AccessByRole(ui.RoleButton, "Open session")
+		if !ok || rows[0].W == 0 || rows[0].X != rows[1].X || rows[0].W != rows[1].W {
+			t.Fatalf("row bounds %v, action %v", rows, jump)
+		}
+		// Decorative glyphs are hidden from accessibility. Measure their painted
+		// bounds in the final two columns against the unpainted row background.
+		img := tt.Image()
+		inkBounds := func(r ui.Rect, left, right int) image.Rectangle {
+			var bounds image.Rectangle
+			cy := int(r.Y + r.H/2)
+			for x := left; x < right; x++ {
+				for y := cy - 7; y <= cy+7; y++ {
+					if img.RGBAAt(x, y) != img.RGBAAt(x, cy-9) {
+						bounds = bounds.Union(image.Rect(x, y, x+1, y+1))
+					}
+				}
+			}
+			return bounds
+		}
+		left := int(jump.Bounds.X)
+		split := int(jump.Bounds.X + jump.Bounds.W)
+		for _, col := range [][2]int{{left, split}, {split, int(rows[0].X+rows[0].W) - 5}} {
+			a, b := inkBounds(rows[0], col[0], col[1]), inkBounds(rows[1], col[0], col[1])
+			if a.Empty() || b.Empty() || math.Abs(float64(a.Min.X+a.Max.X-b.Min.X-b.Max.X))/2 > .5 {
+				t.Fatalf("observation %+v: glyph bounds %v and %v", observation, a, b)
+			}
+		}
+		y := int(jump.Bounds.Y + 3)
+		// Compare glyph silhouettes so a background-only hover cannot pass.
+		silhouette := func(img *image.RGBA) [256]bool {
+			var mask [256]bool
+			for dy := range 16 {
+				for dx := range 16 {
+					mask[dy*16+dx] = img.RGBAAt(left+3+dx, y+dy) != img.RGBAAt(left+3+dx, y-2)
+				}
+			}
+			return mask
+		}
+		before := silhouette(img)
+		tt.Move(rows[1].X+60, rows[1].Y+12)
+		if before == silhouette(tt.Image()) {
+			t.Fatal("hover did not reveal the session action")
+		}
+		tt.ClickAt(jump.Bounds.X+jump.Bounds.W/2, jump.Bounds.Y+jump.Bounds.H/2)
+		if got != (taskcard.Intent{TaskID: "task", AttemptID: "attempt", Kind: taskcard.OpenSession}) || state.Expanded {
+			t.Fatalf("action emitted %+v, expanded %v", got, state.Expanded)
+		}
+	}
+}

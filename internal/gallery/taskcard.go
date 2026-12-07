@@ -36,6 +36,7 @@ type dispatchHost struct {
 	Session, Selected, Detail, Location string
 	Reveal, Narrow                      bool
 	PhaseChoice                         string
+	streamOpen                          [2]bool
 }
 
 func taskCopy(language, key string) string { return galleryText(language, "tc"+key) }
@@ -155,6 +156,12 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 					speechbubble.Bubble(c, speechbubble.Options{Text: text("Message"), Metadata: "14:31", MaxWidth: 520})
 					ui.Text(c, text("Reply")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
 				}
+				streamCall := func(index int, name string, icon *ui.SVG, summary, detail string) {
+					card.ToolCall(c.Key(name), &h.streamOpen[index], card.ToolCallOptions{Style: card.ToolCallOutlined, Name: galleryText(c.Locale(), name), Icon: icon, Summary: summary, Status: galleryText(c.Locale(), "callDone"), Succeeded: true, Detail: func() { ui.Text(c, detail).Selectable() }}).MaxWidth(cardWidth)
+				}
+				if session.ID == planningSession {
+					streamCall(0, "callTraceRead", icons.FileText(), "navigation.go", "func Navigate(target string)")
+				}
 				for i := range h.Records {
 					r := &h.Records[i]
 					if !inDispatchSession(r, session.ID) {
@@ -178,6 +185,9 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 						c.Key("task-card")
 						taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Style: card.ToolCallOutlined, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidth: cardWidth, ToolName: galleryText(c.Locale(), "callHeadTaskName")})
 					})
+				}
+				if session.ID == planningSession {
+					streamCall(1, "callCommand", icons.Terminal(), "go test ./navigation", "ok   navigation")
 				}
 				if session.ID != planningSession {
 					reply := text("ReceivedReply")

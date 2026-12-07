@@ -28,7 +28,7 @@ func applyToolCallOutcome(c *ui.Context, o *card.ToolCallOptions, outcome string
 	case "approved":
 		o.StatusColor = c.Theme().Success.Mix(c.Theme().TextMuted, .18)
 	case "denied":
-		o.StatusIcon = icons.CircleSlash()
+		o.StatusIcon = icons.ShieldBan()
 	case "failed":
 		o.Failed = true
 	default:
@@ -163,10 +163,29 @@ func renderToolCallStates(c *ui.Context, prefs *toolCallIconSettings) {
 		for _, group := range toolCallStateGroups {
 			owner := ui.Column(c.Key(group.title)).FillWidth().MinWidth(0)
 			state := ui.Local(owner, "group", func() card.ToolGroupState { return card.ToolGroupState{} })
+			count := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": len(group.rows)})
+			header := card.ToolCallOptions{Name: text(group.title), Summary: count, Icon: icons.Layers(), HideStatusText: true}
+			failures := 0
+			for _, r := range group.rows {
+				switch r.outcome {
+				case "failed":
+					failures++
+				case "waiting":
+					header.Attention = true
+				case "running":
+					header.Busy = true
+				}
+			}
+			failureText := ""
+			if failures > 0 {
+				header.Failed = true
+				header.Status = text("callSessionFailure")
+				failureText = galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": failures})
+			}
 			owner.Children(func() {
 				card.ToolGroup(c.Key("states"), state, card.ToolGroupOptions{
 					Style:  prefs.selectedGroupStyle(),
-					Header: card.ToolCallOptions{Name: text(group.title), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
+					Header: header, FailureText: failureText,
 					Rows: func() {
 						for _, row := range group.rows {
 							ui.Row(c.Key(row.outcome)).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(6).Padding(3, 0).AlignItems(ui.Center).Children(func() {

@@ -24,7 +24,7 @@ func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 	tok := theme.TokensOf(c)
 	f.base = tok.Text.Tertiary
 	f.lit, f.radius = f.base, tok.Radius.Control
-	still := motion.Reduced(c, reduceMotion) || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
+	still := motion.Reduced(c, reduceMotion) || c.WindowHidden() || !c.WindowActive()
 	var pace motion.FramePace
 	if !still {
 		pace = motion.PaceOf(c, motion.CadenceAmbient).Cap(24)

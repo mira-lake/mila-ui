@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
-	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -27,106 +26,48 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 	if state != nil {
 		expanded = &state.Expanded
 	}
-	open := expanded == nil || *expanded
 	phase := o.Observation.Phase
-	failed := phase == Failed
-	attention := o.Observation.Attention
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	busy := phase == Running && !reduced
-	var fill, edge ui.Color
-	switch o.Style {
-	case card.ToolCallSoft:
-		fill, edge = tok.Surface.Subtle, tok.Border.Hairline
-	case card.ToolCallOutlined:
-		edge = tok.Border.Subtle
+	heading := card.ToolCallOptions{
+		Name:         o.ToolName,
+		NameWidth:    o.NameWidth,
+		Summary:      o.Attempt.Title,
+		Icon:         icons.Send(),
+		IconColor:    o.IconColor,
+		Status:       phaseLabel(o.Observation, l),
+		ReduceMotion: reduced,
 	}
-	if busy {
-		edge = tok.Selection.Border
+	if o.Attempt.Target != "" {
+		heading.ExpandedSummary = l.To + " " + o.Attempt.Target
 	}
-	if open {
-		fill, edge = tok.Surface.Base, tok.Border.Base
-	}
-	switch {
-	case failed:
-		edge = tok.Status.Danger.Border
-		fill = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
-		if open {
-			fill = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
+	switch phase {
+	case Dispatched:
+		heading.StatusIcon = icons.Circle()
+	case Queued:
+		heading.StatusIcon = icons.Clock()
+	case Running:
+		heading.HideStatusText = true
+		if reduced {
+			heading.StatusIcon = icons.LoaderCircle()
+			heading.StatusColor = tok.Status.Info.Mark
+		} else {
+			heading.Busy = true
 		}
-	case attention:
-		edge = tok.Status.Warning.Border
-		fill = theme.Composite(tok.Status.Warning.Surface, tok.Surface.Canvas)
-		if open {
-			fill = theme.Composite(tok.Status.Warning.Surface, tok.Surface.Base)
-		}
+	case Returned:
+		heading.Succeeded = true
+	case Failed:
+		heading.Failed = true
+	case Interrupted:
+		heading.StatusIcon = icons.CirclePause()
+	case Canceled:
+		heading.StatusIcon = icons.CircleSlash()
+	default:
+		heading.StatusIcon = icons.CircleDashed()
 	}
-	if tok.Mode == theme.AppearanceBlack {
-		fill = tok.Surface.Canvas
-	}
-	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start).Radius(tok.Radius.Card).Role(ui.RoleGroup)
-	if !open && !failed && !attention && !busy && expanded != nil && root.Hovered() {
-		switch o.Style {
-		case card.ToolCallQuiet:
-			edge = tok.Border.Subtle
-		case card.ToolCallSoft:
-			edge = tok.Border.Base
-		case card.ToolCallOutlined:
-			edge = tok.Border.Strong
-		}
-	}
-	root.Background(fill).Border(1, edge)
-	if open {
-		tok.Shadow.Subtle.Apply(root)
-	}
-	if o.MaxWidth > 0 && !math.IsNaN(float64(o.MaxWidth)) && !math.IsInf(float64(o.MaxWidth), 0) {
-		root.MaxWidth(o.MaxWidth)
-	}
-	return root.Children(func() {
-		row := ui.Row(c.Key("head")).FillWidth().MinWidth(0).AlignItems(ui.Center)
-		if state != nil {
-			state.signal.paint(c, row, o, tok.Status.Info.Mark)
-		}
-		row.Children(func() {
-			heading := card.ToolCallOptions{
-				Name:         o.ToolName,
-				NameWidth:    o.NameWidth,
-				Summary:      o.Attempt.Title,
-				Icon:         icons.Send(),
-				IconColor:    o.IconColor,
-				Status:       phaseLabel(o.Observation, l),
-				ReduceMotion: reduced,
-			}
-			if o.Attempt.Target != "" {
-				heading.ExpandedSummary = l.To + " " + o.Attempt.Target
-			}
-			switch phase {
-			case Dispatched:
-				heading.StatusIcon = icons.Circle()
-			case Queued:
-				heading.StatusIcon = icons.Clock()
-			case Running:
-				heading.HideStatusText = true
-				if reduced {
-					heading.StatusIcon = icons.LoaderCircle()
-					heading.StatusColor = tok.Status.Info.Mark
-				} else {
-					heading.Busy = true
-				}
-			case Returned:
-				heading.Succeeded = true
-			case Failed:
-				heading.Failed = true
-			case Interrupted:
-				heading.StatusIcon = icons.CirclePause()
-			case Canceled:
-				heading.StatusIcon = icons.CircleSlash()
-			default:
-				heading.StatusIcon = icons.CircleDashed()
-			}
-			head := card.ToolCallHeader(c.Key("disclosure"), expanded, heading).Basis(0).Grow(1)
-			if state != nil {
-				head.Bind(&state.trigger)
-			}
+	heading.Style = o.Style
+	heading.Attention = o.Observation.Attention && !heading.Failed
+	if o.Observation.Attention || o.Observation.Unread {
+		heading.HeaderMetadata = func() {
 			if o.Observation.Attention {
 				renderAttentionChip(c.Key("attention"), l.Waiting, tok).MarginEnd(4)
 			}
@@ -135,37 +76,32 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 					ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(status.SessionUnreadColor(t))
 				})
 			}
-			if o.Attempt.TargetID != "" && o.Actions.Session != "" && o.Actions.OnIntent != nil {
-				divider.Divider(c.Key("divider"), divider.Options{
-					Orientation: ui.Vertical, Hairline: true, Length: 12, Decorative: true,
-				})
-				ui.Row(c.Key("dest-wrap")).Padding(0, 4, 0, 2).Shrink(0).AlignItems(ui.Center).Children(func() {
-					button.IconButton(c.Key("destination"), l.To+" "+o.Attempt.Target, icons.ArrowUpRight(), button.Style{
-						Size: button.Compact, Variant: button.Quiet, ReduceMotion: reduced,
-					}).Size(26, 26).Label(o.Actions.Session).Description(o.Attempt.Target).
-						FocusRingOffset(-2).OnClick(func() {
-						o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
-					})
-				})
-			}
-		})
-		innerRadius := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
-		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Background(tok.Surface.Inset).Radius(0, 0, innerRadius, innerRadius).
-			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Padding(10, 12, 10).Gap(8).Children(func() {
-			if o.Attempt.Title != "" {
-				ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(tok.Typography.Body).FontWeight(500)
-			}
-			dispatchBody(c, state, o, l, tok.Text.Muted)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-				button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.Style{ReduceMotion: o.ReduceMotion, Size: button.Small, Variant: button.Quiet, IconOnly: true}})
-				action(c, o, OpenDetails, o.Actions.Details)
-			})
-		})
-		if open && state != nil {
-			c.OnShortcut(0, ui.KeyEscape, func() { state.Expanded = false; state.trigger.Focus(c) })
 		}
-	})
+	}
+	if o.Attempt.TargetID != "" && o.Actions.Session != "" && o.Actions.OnIntent != nil {
+		heading.TrailingAction = &card.ToolCallAction{Icon: icons.ArrowUpRight(), Label: o.Actions.Session, Description: o.Attempt.Target, OnClick: func() {
+			o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
+		}}
+	}
+	heading.Detail = func() {
+		if o.Attempt.Title != "" {
+			ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(tok.Typography.Body).FontWeight(500)
+		}
+		dispatchBody(c, state, o, l, tok.Text.Muted)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+			button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.Style{ReduceMotion: o.ReduceMotion, Size: button.Small, Variant: button.Quiet, IconOnly: true}})
+			action(c, o, OpenDetails, o.Actions.Details)
+		})
+	}
+	root := card.ToolCall(c, expanded, heading).AlignSelf(ui.Start)
+	if o.MaxWidth > 0 && !math.IsInf(float64(o.MaxWidth), 0) {
+		root.MaxWidth(o.MaxWidth)
+	}
+	if state != nil {
+		state.signal.paint(c, root, o, tok.Status.Info.Mark)
+	}
+	return root
 }
 
 // A single short trace travels away from the dispatch icon when delivery is

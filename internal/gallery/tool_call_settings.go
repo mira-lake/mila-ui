@@ -131,7 +131,6 @@ type toolCallIconSettings struct {
 	tint           theme.Tint
 	cardStyle      string // "quiet" | "soft" | "outlined"
 	groupStyle     string // "contained" | "separated"
-	previewPinned  bool
 	previewGroup   card.ToolGroupState
 	fileDrawer     toolCallFileDrawer
 	tones          [len(toolSemanticCategories)]card.ToolIconTone
@@ -153,7 +152,6 @@ func (s *toolCallIconSettings) ensureInit() {
 	if s.initialized {
 		return
 	}
-	s.previewPinned = true
 	s.resetState()
 	if raw, ok := loadToolCallPrefsRaw(); ok && raw != "" {
 		s.applySnapshot([]byte(raw))
@@ -445,12 +443,6 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 			"intensity": pct,
 		})
 	}
-	_, winH := c.Size()
-	viewportH := float32(560)
-	if winH > 0 {
-		viewportH = max(float32(360), winH-250)
-	}
-
 	settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 20}, func() {
 		settings.PageHeader(c.Key("page-head"), settings.PageHeaderOptions{
 			Title:       text("callIconSettingsTitle"),
@@ -467,11 +459,10 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 			},
 		})
 
-		settings.PinnedStage(c.Key("live-stage"), &s.previewPinned, settings.PinnedStageOptions{
-			Title:          text("callIconPreviewLabel"),
-			Status:         statusText,
-			ViewportHeight: viewportH,
-			Gap:            22,
+		settings.PinnedStage(c.Key("live-stage"), nil, settings.PinnedStageOptions{
+			Title:  text("callIconPreviewLabel"),
+			Status: statusText,
+			Gap:    22,
 		}, func() {
 			s.renderLivePreviewBody(c)
 		}, func() {

@@ -79,7 +79,7 @@ func SummaryField(c *ui.Context, target ui.Element, running bool) {
 
 // SummaryFieldWithMotion paints the same field as SummaryField and also honors an instance-level reduced-motion preference.
 func SummaryFieldWithMotion(c *ui.Context, target ui.Element, running, reduceMotion bool) {
-	still := motion.Reduced(c, reduceMotion) || target.IsDisabled() || c.WindowHidden() || !c.WindowActive()
+	still := motion.Reduced(c, reduceMotion) || c.WindowHidden() || !c.WindowActive()
 	paintPixelField(c, target, PixelButtonOptions{SummaryGlyph: true, Style: Style{Busy: running}}, still, watchButton(c, target))
 }
 

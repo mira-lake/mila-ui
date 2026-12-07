@@ -134,44 +134,55 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 }
 
 func groupHeader(c *ui.Context, events []sessionEntry, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
-	count, thoughts, failures, running := 0, 0, 0, 0
-	for _, e := range events {
-		if sessionRunning(e.Item.Status) {
-			running++
-		}
-		if e.Item.Type == "Reasoning" {
-			thoughts++
-			continue
-		}
-		if e.Item.Type == "ApprovalRequest" {
-			continue
-		}
-		count++
-		stopped, _ := stoppedToolOutcome(e.Item.Status)
-		if e.Item.Status == "failed" || (e.Item.Exit != nil && *e.Item.Exit != 0 && stopped == "") {
-			failures++
-		}
+	var totals groupCounts
+	for i := range events {
+		totals.add(&events[i].Item)
 	}
-	countText := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": count})
-	if count == 0 && thoughts > 0 {
-		countText = galleryText(c.Locale(), "callGroupThoughts", map[string]any{"count": thoughts})
+	return totals.header(c, settled, prefs)
+}
+
+type groupCounts struct{ calls, thoughts, failures, running int }
+
+func (g *groupCounts) add(item *sessionItem) {
+	if sessionRunning(item.Status) {
+		g.running++
 	}
-	if running > 0 {
-		countText = galleryText(c.Locale(), "callGroupRunning", map[string]any{"count": running}) + " · " + countText
+	if item.Type == "Reasoning" {
+		g.thoughts++
+		return
+	}
+	if item.Type == "ApprovalRequest" {
+		return
+	}
+	g.calls++
+	if item.groupFilterPriority() == card.ToolGroupFilterFailed {
+		g.failures++
+	}
+}
+
+func (g groupCounts) header(c *ui.Context, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
+	countText := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": g.calls})
+	if g.calls == 0 && g.thoughts > 0 {
+		countText = galleryText(c.Locale(), "callGroupThoughts", map[string]any{"count": g.thoughts})
+	}
+	if g.running > 0 {
+		countText = galleryText(c.Locale(), "callGroupRunning", map[string]any{"count": g.running}) + " · " + countText
 	}
 	var failureText string
-	if failures > 0 {
-		failureText = galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": failures})
+	if g.failures > 0 {
+		failureText = galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": g.failures})
 	}
 	status := "callInventoryRecorded"
-	if running > 0 {
+	if g.failures > 0 {
+		status = "callSessionFailure"
+	} else if g.running > 0 {
 		status = "callBusy"
 	} else if settled {
 		status = "callDone"
 	}
 	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c, "system"), BusyIconAccent: prefs.busyIconAccentEnabled(),
 		Summary: countText, ExpandedSummary: countText, Status: galleryText(c.Locale(), status),
-		Succeeded: settled && running == 0, HideStatusText: true, Busy: running > 0}, failureText
+		Failed: g.failures > 0, Succeeded: settled && g.running == 0 && g.failures == 0, HideStatusText: true, Busy: g.running > 0}, failureText
 }
 
 const groupArrivalStep = 1600 * time.Millisecond

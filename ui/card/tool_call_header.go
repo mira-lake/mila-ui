@@ -65,8 +65,8 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	// Inside ToolCall (stateOwner != zero) or whenever a standalone header uses
 	// ResultMark, keep disclosable headers split-layered so adding OnOpenSummary
 	// or TrailingAction mid-handoff never reparents status-slot or remounts
-	// ResultMark. Plain standalone ToolCallHeader stays unsplit so callers (such
-	// as ui/taskcard) can bind focus directly to the returned trigger.
+	// ResultMark. Plain standalone headers stay unsplit so callers can bind focus
+	// directly to the returned trigger.
 	splitLayer := filters != nil || (disclose && (stateOwner != (ui.Element{}) || interactiveSummary || hasTrailing || o.ResultMark != nil))
 	box, face, head := toolHeaderElements(c, expanded, splitLayer)
 	if stateOwner == (ui.Element{}) {
@@ -324,6 +324,9 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				elapsedText.MinWidth(0)
 			}
 		}
+		if o.HeaderMetadata != nil {
+			ui.Row(c.Key("metadata")).IgnoreInput(true).Shrink(0).Gap(4).AlignItems(ui.Center).Children(o.HeaderMetadata)
+		}
 		renderSettledMark := func() { renderToolSettledMark(c, o, tok, tone, success, failureText) }
 
 		slot := ui.Box(c.Key("status-slot")).Size(16, 16).Shrink(0).Center()
@@ -353,7 +356,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 
 				actActive := !act.IsDisabled() && (act.Hovered() || act.Focused() || act.Pressed())
 				rowHovered := !box.IsDisabled() && (head.Hovered() || box.Hovered())
-				wantReveal := (!visualBusy && rowHovered) || actActive
+				wantReveal := rowHovered || head.FocusVisible() || actActive
 				target := float32(0)
 				if wantReveal {
 					target = 1

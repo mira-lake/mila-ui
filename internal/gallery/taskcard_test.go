@@ -209,8 +209,10 @@ func TestToolCallDispatchOpensRecordedReceiverAndReturnsToOriginal(t *testing.T)
 			jump := taskCopy(locale, "OpenTarget") + " · " + a.Target
 			link, ok := tt.Find(jump)
 			summary, found := tt.Find(head)
-			if !ok || !found || link.X < summary.X+summary.W-1 || link.X+link.W > 361 || link.H < 26 {
-				t.Fatal("overlapping or clipped target", summary, link)
+			tt.Move(summary.X+12, summary.Y+summary.H/2)
+			tt.Advance(200 * time.Millisecond)
+			if !ok || !found || link.X < summary.X || link.X+link.W > summary.X+summary.W || link.H < 22 {
+				t.Fatal("session target outside disclosure", summary, link)
 			}
 			mustClick(t, tt, jump)
 			if d.dispatch.Session != a.TargetID || d.dispatch.Location != a.ID || !r.Reading[taskcard.Sent].Expanded || r.Reading[taskcard.Received].Expanded {

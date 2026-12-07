@@ -198,7 +198,9 @@ type ToolCallOptions struct {
 	// settled status-dot slot, revealed on header hover or keyboard focus while
 	// keeping resting rows aligned as a single quiet column of status dots
 	// without shifting layout.
-	TrailingAction         *ToolCallAction
+	TrailingAction *ToolCallAction
+	// HeaderMetadata renders passive information before the fixed status and disclosure slots.
+	HeaderMetadata         func()
 	NameWidth              float32
 	Icon, StatusIcon       *ui.SVG
 	IconColor, StatusColor ui.Color
@@ -273,6 +275,13 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			}
 		}
 	}
+	if o.Attention || o.Failed {
+		surface := tok.Surface.Canvas
+		if showingDetail {
+			surface = tok.Surface.Base
+		}
+		fill = theme.Composite(fill, surface)
+	}
 	if tok.Mode == theme.AppearanceBlack {
 		fill = tok.Surface.Canvas
 	}
@@ -303,6 +312,10 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			disclosure = expanded
 		}
 		row, triggerEl := toolCallHeader(c.Key("head"), root, ui.Element{}, disclosure, o, -1, toolHeadLayout{}, tok, activity)
+		// Keep the pixel field’s paint callback on the header.
+		if o.RetryField || o.CompactionField {
+			row = ui.Element{}
+		}
 		activity.observe(c, root, row)
 		if disclosure != nil {
 			triggerEl.Bind(trigger)

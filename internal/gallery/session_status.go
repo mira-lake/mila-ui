@@ -15,7 +15,7 @@ import (
 const sessionStatusID = "session-status-standard"
 
 var sessionStatusTones = []status.SessionTone{
-	status.SessionRunning, status.SessionWaiting, status.SessionInterrupting,
+	status.SessionRunning, status.SessionWaiting,
 	status.SessionAgents, status.SessionUnread, status.SessionIdle,
 	status.SessionHibernated, status.SessionOffline, status.SessionError, status.SessionUnknown,
 }

@@ -25,6 +25,8 @@ const (
 	// SessionWaiting means a question or approval needs attention; execution may continue.
 	SessionWaiting SessionTone = "waiting"
 	// SessionInterrupting means an interruption request is awaiting confirmation.
+	//
+	// Deprecated: Use SessionRunning until the interruption is confirmed. Both use the active visual phase.
 	SessionInterrupting SessionTone = "interrupting"
 	// SessionAgents means the main session is idle while known subtasks are running.
 	SessionAgents SessionTone = "agents"
@@ -43,14 +45,14 @@ const (
 
 // SessionDotSemantics controls how many session tones keep distinct visual
 // emphasis on a [SessionStatusDot]. The zero value is [SessionDotFull], which
-// preserves all ten observations with distinct glyphs. [SessionDotFocused]
+// preserves the full visual vocabulary. [SessionDotFocused]
 // keeps active, attention, and reconnecting states visually distinct while
 // quieting resting idle and hibernated rows to a uniform faint dot; accessible
 // labels and tooltips always report the exact observation.
 type SessionDotSemantics uint8
 
 const (
-	// SessionDotFull renders all ten session tones with full glyph distinction.
+	// SessionDotFull renders the full set of session glyphs.
 	SessionDotFull SessionDotSemantics = iota
 	// SessionDotFocused emphasizes active, attention, unread, error, and
 	// reconnecting signals while quieting idle and hibernated states.
@@ -155,10 +157,10 @@ func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
 
 const sessionPulsePeriod = 2200 * time.Millisecond
 
-// SessionStatusDot presents the shared ten-tone conversation standard in a
+// SessionStatusDot presents the primary conversation status in a
 // stable 12-by-14 DIP slot (or 28-by-14 DIP when QueuePaused or
 // ReservePauseSlot is set, keeping the center mark horizontally locked while
-// amber pause bars appear beside it). Running, interrupt-pending and unknown
+// amber pause bars appear beside it). Running and unknown
 // motion are paint-only. Marks schedule no animation in inactive or hidden
 // windows, offscreen, while disabled, or under reduced motion. Hibernated uses
 // a dashed circle, confirmed released/not-started uses a complete hollow circle,
@@ -177,6 +179,9 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		label = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": label})
 	}
 	tok := theme.TokensOf(c)
+	if tone == SessionInterrupting {
+		tone = SessionRunning
+	}
 	color, pauseColor := sessionDotColors(tok, tone, o.Saturation)
 	focusedQuiet := o.Semantics == SessionDotFocused && (tone == SessionIdle || tone == SessionHibernated || tone == SessionOffline)
 	rtl := c.Direction() == ui.RightToLeft
@@ -186,7 +191,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		slotW = 28
 	}
 	dot := ui.Box(c).Size(slotW, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
-	moving := !reduced && !focusedQuiet && !dot.IsDisabled() && (tone == SessionRunning || tone == SessionInterrupting || tone == SessionUnknown)
+	moving := !reduced && !focusedQuiet && !dot.IsDisabled() && (tone == SessionRunning || tone == SessionUnknown)
 	var watch paintutil.DisabledWatch
 	var pace motion.FramePace
 	if moving {
@@ -194,6 +199,9 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		pace = motion.PaceOf(c, motion.CadenceAmbient)
 	}
 	subtle, control, primary := tok.Border.Subtle, tok.Border.Control, tok.Text.Primary
+	if tok.Mode != theme.AppearanceLight {
+		subtle, control = tok.Text.Tertiary, tok.Text.Secondary
+	}
 	dot.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx := r.X + r.W/2
 		cy := r.Y + r.H/2
@@ -256,28 +264,19 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			ink = primary
 		}
 		if animate {
-			paintSessionPulse(p, tone, box, animRect, ink, pace)
+			paintSessionPulse(p, box, animRect, ink, pace)
 			return
 		}
-		paintSessionCore(p, tone, box, ink)
+		p.Fill(box, ink, 3.5)
 	})
 	return dot
 }
 
-func paintSessionPulse(p *ui.Painter, tone SessionTone, box, halo ui.Rect, color ui.Color, pace motion.FramePace) {
+func paintSessionPulse(p *ui.Painter, box, halo ui.Rect, color ui.Color, pace motion.FramePace) {
 	wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
 	p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
-	paintSessionCore(p, tone, box, color.Alpha(.72+.28*wave))
+	p.Fill(box, color.Alpha(.72+.28*wave), 3.5)
 	motion.RequestFrame(p, pace)
-}
-
-func paintSessionCore(p *ui.Painter, tone SessionTone, box ui.Rect, ink ui.Color) {
-	if tone == SessionInterrupting {
-		p.Stroke(box, ink, 3.5, 1)
-		p.Fill(ui.Rect{X: box.X + 2, Y: box.Y + 2, W: 3, H: 3}, ink, 1.5)
-		return
-	}
-	p.Fill(box, ink, 3.5)
 }
 
 // paintMonochromeSessionDot distinguishes every non-hollow/non-arc tone through
@@ -297,11 +296,9 @@ func paintMonochromeSessionDot(p *ui.Painter, control, primary ui.Color, tone Se
 		p.Fill(box, primary, 3.5)
 	case SessionIdle:
 		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, control, 2.5)
-	case SessionInterrupting:
-		paintSessionCore(p, tone, box, primary)
 	case SessionRunning:
 		// Under monochrome + reduced motion, draw a crisp outer halo ring around
-		// the active core so Running stays distinct from Unread and Interrupting.
+		// the active core so Running stays distinct from Unread.
 		p.Stroke(ui.Rect{X: cx - 4.5, Y: cy - 4.5, W: 9, H: 9}, control, 4.5, 1)
 		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, primary, 2.5)
 	default:
@@ -319,7 +316,7 @@ func sessionDotColors(tok theme.Tokens, tone SessionTone, sat SessionDotSaturati
 	case SessionRunning:
 		base = tok.Status.Info.Mark
 		chromatic = true
-	case SessionWaiting, SessionInterrupting:
+	case SessionWaiting:
 		base = tok.Status.Warning.Mark
 		chromatic = true
 		urgent = true
@@ -333,6 +330,9 @@ func sessionDotColors(tok theme.Tokens, tone SessionTone, sat SessionDotSaturati
 		base = tok.Status.Danger.Mark
 		chromatic = true
 		urgent = true
+	}
+	if !chromatic && tok.Mode != theme.AppearanceLight {
+		base = tok.Text.Tertiary
 	}
 	pause := tok.Status.Warning.Mark
 	switch sat {

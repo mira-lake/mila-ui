@@ -16,8 +16,8 @@ import (
 
 func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	entry, ok := LookupCatalogCode("SessionStatus-01")
-	if !ok || entry.Index != 251 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" || len(sessionStatusTones) != 10 {
-		t.Fatal("the ten-tone standard is not discoverable")
+	if !ok || entry.Index != 251 || entry.Legacy || entry.NavigationGroup != "AI 协同与编排" || entry.NavigationModule != "会话状态" || len(sessionStatusTones) != 9 {
+		t.Fatal("the session status standard is not discoverable")
 	}
 	s := New()
 	defer s.Close()

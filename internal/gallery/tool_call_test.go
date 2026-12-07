@@ -423,7 +423,7 @@ func TestToolCallIndexJumpsToCases(t *testing.T) {
 	tt.Advance(400 * time.Millisecond)
 	count := galleryText("zh-Hans", "callGroupCount", map[string]any{"count": 5})
 	failures := galleryText("zh-Hans", "callGroupFailures", map[string]any{"count": 1})
-	group := strings.Join([]string{text("callGroupName"), count + " · " + failures, text("callDone")}, " ")
+	group := strings.Join([]string{text("callGroupName"), count + " · " + failures, text("callSessionFailure")}, " ")
 	if heading, ok := tt.AccessByRole(ui.RoleDisclosure, group); !ok || !heading.Expanded {
 		t.Fatalf("directory regression lost its group failure summary: %q", group)
 	}

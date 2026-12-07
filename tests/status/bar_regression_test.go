@@ -157,6 +157,9 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 	}
 	tipCenterX := tip.Bounds.X + tip.Bounds.W/2
 	plotMidX := plot.Bounds.X + plot.Bounds.W/2
+	if tip.Bounds.X < plot.Bounds.X || tip.Bounds.X+tip.Bounds.W > plot.Bounds.X+plot.Bounds.W+.5 || tip.Bounds.Y < plot.Bounds.Y+plot.Bounds.H {
+		t.Fatalf("tooltip outside plot column or above bar: plot=%v tooltip=%v", plot.Bounds, tip.Bounds)
+	}
 	if tipCenterX <= plotMidX {
 		t.Fatalf("tooltip for segment 9 anchored too far left: tipCenterX=%.1f plotMidX=%.1f", tipCenterX, plotMidX)
 	}
@@ -300,6 +303,8 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 				Inspection:   curInsp,
 				ReduceMotion: true,
 			})
+			// Leave room for the floating tooltip when sampling legend pixels.
+			ui.Box(c).Height(140).Shrink(0)
 			c.Key("legA")
 			status.BarLegend(c, status.BarLegendOptions{
 				Inspection:   &inspA,
@@ -311,7 +316,7 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 				ReduceMotion: true,
 			})
 		})
-	}, 520, 320)
+	}, 520, 480)
 	tt.SetLocale("en")
 	tt.Move(2, 2)
 	tt.Frame()

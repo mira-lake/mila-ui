@@ -133,17 +133,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("core section Reset (1) did not restore Thinking: count=%d", s.sectionModifiedCount(toolSectionCore))
 	}
 
-	// Live preview is pinned by default and releases into scroll flow in one click without altering persisted defaults.
-	if !s.previewPinned {
-		t.Fatal("expected ToolCall-07 preview stage to start pinned")
-	}
-	unpinBtn, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview")
-	if !ok {
-		t.Fatal("missing Unpin preview toggle on ToolCall-07 PinnedStage")
-	}
-	tt.ClickAt(unpinBtn.Bounds.X+unpinBtn.Bounds.W/2, unpinBtn.Bounds.Y+unpinBtn.Bounds.H/2)
-	if s.previewPinned {
-		t.Fatal("clicking Unpin preview should release preview into scroll flow")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
+		t.Fatal("an unbounded preview must flow with the settings")
 	}
 
 	// Busy icon accent toggle defaults off (preserve category tint) and toggles cleanly.
