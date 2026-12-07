@@ -222,7 +222,7 @@ func buildMoonAccents(p palette, mode AppearanceMode, highContrast bool, white u
 				OnFill:         white,
 			},
 			Amber: mkTone(rgbF0CC86, rgbDFAE54, rgb8C5800, rgb7A4C00, rgb694100),
-			Rose:  mkTone(rgbFAA4B7, rgbEB7891, rgbA83150, rgb942845, rgb80203A),
+			Rose:  mkTone(rgbCFA0B4, rgbA87088, rgbA83150, rgb942845, rgb80203A),
 		}
 	default:
 		bAlpha := float32(.36)
@@ -290,12 +290,12 @@ func buildStatusTokens(t *ui.Theme, p palette, accent AccentTokens, mode Appeara
 				OnFill:         white,
 			},
 			Danger: Tone{
-				Text:           rgbE8A5AB,
-				Mark:           rgbD47A82,
+				Text:           rgbED938E,
+				Mark:           rgbC95B58,
 				Surface:        t.Background,
 				SurfaceHover:   rgb1F1113,
 				SurfacePressed: rgb2C171A,
-				Border:         rgbBA6C73,
+				Border:         rgbC95B58,
 				Fill:           p.DestructiveFill,
 				FillHover:      rgb8B373F,
 				FillPressed:    rgb782E35,
@@ -308,7 +308,7 @@ func buildStatusTokens(t *ui.Theme, p palette, accent AccentTokens, mode Appeara
 			bAlpha = .72
 		}
 		warnMark := rgbD9A954
-		dangerMark := rgbD47A82
+		dangerMark := rgbC95B58
 		status = StatusTokens{
 			Neutral: Tone{
 				Text:           rgbC2BFB6,
@@ -337,7 +337,7 @@ func buildStatusTokens(t *ui.Theme, p palette, accent AccentTokens, mode Appeara
 				OnFill:         white,
 			},
 			Danger: Tone{
-				Text:           rgbE8A5AB,
+				Text:           rgbED938E,
 				Mark:           dangerMark,
 				Surface:        dangerMark.Alpha(.10),
 				SurfaceHover:   dangerMark.Alpha(.15),

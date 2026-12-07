@@ -12,7 +12,7 @@ func TestNativeTooltipAndToastOnBlack(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(a.Theme)
-		ui.Column(c).Fill().Padding(40).Background(ui.RGB(64, 64, 64)).Children(func() {
+		ui.Column(c).Fill().Padding(40).Background(a.Theme.Background).Children(func() {
 			if ui.Button(c, "Save").Tooltip("Save the note").Clicked() {
 				c.Toast("Saved")
 			}
@@ -26,17 +26,17 @@ func TestNativeTooltipAndToastOnBlack(t *testing.T) {
 		}
 		img := tt.Image()
 		face := img.RGBAAt(int(r.X)-3, int(r.Y+r.H/2))
-		if face.R != 0 || face.G != 0 || face.B != 0 {
-			t.Errorf("%q face = %v, want black", label, face)
+		if face != rgbaOf(a.Theme.Inverse) {
+			t.Errorf("%q face = %v, want %v", label, face, a.Theme.Inverse)
 		}
-		var ink uint8
+		ink := uint8(255)
 		for y := int(r.Y); y < int(r.Y+r.H); y++ {
 			for x := int(r.X); x < int(r.X+r.W); x++ {
-				ink = max(ink, img.RGBAAt(x, y).R)
+				ink = min(ink, img.RGBAAt(x, y).R)
 			}
 		}
-		if ink < 160 {
-			t.Errorf("%q has no legible light text (peak %d)", label, ink)
+		if ink > 60 {
+			t.Errorf("%q has no legible dark text (minimum %d)", label, ink)
 		}
 	}
 	r, ok := tt.Find("Save")
@@ -170,14 +170,14 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 			t.Errorf("non-neutral or transparent black appearance role: %v", col)
 		}
 	}
-	for _, face := range []ui.Color{b.Background, b.Surface, black.Overlay, p.Surface.Inset, black.Editor.Background, b.Inverse} {
+	for _, face := range []ui.Color{b.Background, b.Surface, black.Overlay, p.Surface.Inset, black.Editor.Background} {
 		if face != ui.RGB(0, 0, 0) {
 			t.Errorf("ordinary surface = %v, want opaque black", face)
 		}
 	}
 	for _, highContrast := range []bool{false, true} {
 		window := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast}).Theme
-		if window.Inverse != window.Background || window.InverseText != window.Text {
+		if theme.ContrastRatio(window.Inverse, window.Background) < theme.ContrastNonText || theme.ContrastRatio(window.InverseText, window.Inverse) < theme.ContrastNormalText {
 			t.Errorf("tooltip and toast colors are %v on %v in high contrast=%v", window.InverseText, window.Inverse, highContrast)
 		}
 	}

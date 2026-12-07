@@ -195,7 +195,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 											})
 										})
 									if row.Hovered() && !row.Pressed() {
-										row.BorderColor(tok.Focus.Ring)
+										row.Background(tok.Surface.Hover)
 									}
 									row.Children(func() {
 										ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
@@ -204,7 +204,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 												if spec.IsStroke {
 													swatch.Background(tok.Surface.Canvas).Border(uitheme.BorderWidthStrong, spec.Color)
 												} else {
-													swatch.Background(spec.Color).Border(uitheme.BorderWidthBase, tok.Border.Subtle)
+													swatch.Background(spec.Color).Border(uitheme.BorderWidthBase, tok.Border.Control)
 												}
 												ui.Column(c).Gap(uitheme.SpaceHairline).AlignItems(ui.Start).Children(func() {
 													uitheme.TokensOf(c).Typography.Apply(ui.Text(c, spec.Name), uitheme.TextLabel).TextColor(tok.Text.Primary)

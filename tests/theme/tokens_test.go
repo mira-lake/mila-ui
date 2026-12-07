@@ -1235,6 +1235,9 @@ func checkInteractiveMark(t *testing.T, app *theme.Appearance, window, dir ui.Di
 	left, right, y := int(row.X)+4, int(row.X+row.W)-5, int(row.Y+row.H/2)
 	before := tt.Image()
 	mark, face := before.RGBAAt(left, y), before.RGBAAt(right, y)
+	if edge := before.RGBAAt(int(row.X+row.W/2), int(row.Y)); edge != face {
+		t.Fatalf("selected row perimeter = %v, want row face %v", edge, face)
+	}
 	if mark != rgbaOf(tok.Selection.Mark) || mark == face {
 		t.Fatalf("legacy mark and face = %v and %v", mark, face)
 	}
@@ -1435,7 +1438,6 @@ func checkBlackFaces(t *testing.T, tok theme.Tokens, black ui.Color) {
 		"Surface.Inset":          tok.Surface.Inset,
 		"Surface.Raised":         tok.Surface.Raised,
 		"Surface.Overlay":        tok.Surface.Overlay,
-		"Surface.Inverse":        tok.Surface.Inverse,
 		"Disabled.Surface":       tok.Disabled.Surface,
 		"Brand.Surface":          tok.Brand.Surface,
 		"Status.Neutral.Surface": tok.Status.Neutral.Surface,

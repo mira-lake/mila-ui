@@ -328,11 +328,7 @@ func (tok Tokens) ApplyInteractiveIn(c *ui.Context, el ui.Element, selected, hov
 }
 
 func (tok Tokens) applyInteractive(el ui.Element, selected, hovered, pressed bool, dir ui.Direction) ui.Element {
-	boundary := ui.Transparent
-	if selected {
-		boundary = tok.Selection.Border
-	}
-	el.Radius(tok.Radius.Control).Background(tok.InteractiveSurface(selected, hovered, pressed)).Border(BorderWidthBase, boundary)
+	el.Radius(tok.Radius.Control).Background(tok.InteractiveSurface(selected, hovered, pressed)).Border(BorderWidthBase, ui.Transparent)
 	if selected {
 		mark := tok.Selection.Mark
 		el.Draw(func(p *ui.Painter, r ui.Rect) {

@@ -256,7 +256,7 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeFloatingDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 							})
 							tok.ApplyInteractiveIn(c, ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro), true, false, false).Children(func() {
-								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "Tokens.ApplyInteractiveIn"), uitheme.TextMono).TextColor(tok.Brand.Text)
+								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "tok.ApplyInteractiveIn"), uitheme.TextMono).TextColor(tok.Brand.Text)
 								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "RecipeInteractiveDesc")), uitheme.TextCaption).TextColor(tok.Text.Secondary)
 							})
 							tok.ApplyDisabled(ui.Column(c).Grow(1).MinWidth(180).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {

@@ -96,7 +96,6 @@ func (s *State) designFoundationSections() []documentReadingSection {
 					Preview: func() {
 						t := c.Theme()
 						tok := uitheme.TokensOf(c)
-						black := tok.Mode == uitheme.AppearanceBlack
 						ui.Column(c).FillWidth().Gap(20).Children(func() {
 							// Live surface and boundary hierarchy specimen.
 							ui.Column(c).FillWidth().Padding(16).Gap(12).Radius(tok.Radius.Panel).
@@ -135,14 +134,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 										ui.Text(c, foundationCopy(c.Locale(), "SurfaceOverlay")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
 										// Selected row specimen
 										selRow := ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), tok.Radius.Control-2)).AlignItems(ui.Center).Gap(8)
-										if black {
-											selBarColor := tok.Text.Primary
-											selRow.Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base).Draw(func(painter *ui.Painter, r ui.Rect) {
-												painter.Fill(ui.Rect{X: r.X + 4, Y: r.Y + 5, W: 2, H: max(float32(4), r.H-10)}, selBarColor, 0)
-											})
-										} else {
-											selRow.Background(tok.Selection.TextSurface)
-										}
+										tok.ApplyInteractiveIn(c, selRow, true, false, false)
 										selRow.Children(func() {
 											ui.Text(c, foundationCopy(c.Locale(), "SurfaceSelectedItem")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Primary)
 										})
@@ -164,7 +156,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 								})
 							})
 							// Token swatch grid
-							ui.Row(c).FillWidth().Wrap().Gap(10).Children(func() {
+							ui.Grid(c).FillWidth().Columns(3).Gap(10).Children(func() {
 								for _, item := range []foundationTokenSwatch{
 									{key: "TokenBackground", token: "t.Background", color: t.Background},
 									{key: "TokenSurface", token: "t.Surface", color: t.Surface},
@@ -176,7 +168,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 									{key: "TokenFloatingBorder", token: "tok.Border.Floating", color: tok.Border.Floating, ring: true},
 									{key: "TokenFocus", token: "tok.Focus.Ring", color: tok.Focus.Ring, ring: true},
 									{key: "TokenSelection", token: "t.Selection", color: t.Selection},
-									{key: "TokenInverse", token: "t.Inverse", color: t.Inverse},
+									{key: "TokenInverse", token: "tok.Surface.Inverse", color: tok.Surface.Inverse},
 								} {
 									foundationSwatchCard(c, item, copied)
 								}
@@ -212,7 +204,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 				s.documentExample(c, documentExampleOptions{ID: "foundation-colors", Label: foundationCopy(c.Locale(), "Colors"), Code: foundationColorsCode, Preview: func() {
 					palette, t := uitheme.TokensOf(c), c.Theme()
 					ui.Column(c).FillWidth().Gap(20).Children(func() {
-						ui.Row(c).FillWidth().Wrap().Gap(10).Children(func() {
+						ui.Grid(c).FillWidth().Columns(3).Gap(10).Children(func() {
 							for _, item := range []foundationTokenSwatch{
 								{key: "Brand", token: "p.Brand.Primary", color: palette.Brand.Primary},
 								{key: "Accent", token: "t.Accent", color: t.Accent},

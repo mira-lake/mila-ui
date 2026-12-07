@@ -56,7 +56,7 @@ var darkInks = [8]inkSeed{
 	{ui.Hex("#3AA99F"), ui.Hex("#6CC6B6"), ui.Hex("#1C6C66")},
 	{ui.Hex("#5CA86E"), ui.Hex("#74C385"), ui.Hex("#387246")},
 	{ui.Hex("#D0A215"), ui.Hex("#DFB431"), ui.Hex("#8E6B01")},
-	{ui.Hex("#CE5D97"), ui.Hex("#EC91B6"), ui.Hex("#A02F6F")},
+	{rgbA87088, rgbCFA0B4, ui.Hex("#A02F6F")},
 }
 
 func inkTones(seeds [8]inkSeed, dark, hc bool) AccentTokens {
@@ -98,7 +98,7 @@ func blackInks(hc bool) AccentTokens {
 func inkDanger(mode AppearanceMode, hc bool) Tone {
 	mark, text, fill := ui.Hex("#AF3029"), ui.Hex("#942822"), ui.Hex("#AF3029")
 	if mode == AppearanceDark {
-		mark, text, fill = ui.Hex("#D14D41"), ui.Hex("#F28778"), ui.Hex("#942822")
+		mark, text, fill = rgbC95B58, rgbED938E, ui.Hex("#942822")
 	}
 	return inkTone(inkSeed{mark, text, fill}, mode != AppearanceLight, hc)
 }

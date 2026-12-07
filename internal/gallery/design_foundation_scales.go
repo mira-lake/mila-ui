@@ -182,7 +182,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 						{"Shadow.Floating", tok.Surface.Overlay, tok.Border.Floating, tok.Shadow.Floating},
 						{"Shadow.Modal", tok.Surface.Overlay, tok.Border.Floating, tok.Shadow.Modal},
 					}
-					ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceGroup).Children(func() {
+					ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).Children(func() {
 						for _, lv := range levels {
 							c.Key(lv.name)
 							spec := "0 (OLED line)"
@@ -191,11 +191,11 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 							} else if lv.name == "Shadow.None" {
 								spec = "y:0 blur:0"
 							}
-							card := ui.Column(c).MinWidth(148).Grow(1).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceMicro).
+							card := ui.Column(c).MinWidth(156).Grow(1).Padding(uitheme.SpaceControl, uitheme.SpaceTight).Gap(uitheme.SpaceMicro).
 								Radius(uitheme.TokensOf(c).Radius.Card).Background(lv.surface).Border(uitheme.BorderWidthBase, lv.border)
 							lv.shadow.Apply(card).Children(func() {
 								tok.Typography.Apply(ui.Text(c, lv.name), uitheme.TextMono).TextColor(tok.Text.Primary)
-								tok.Typography.Apply(ui.Text(c, spec), uitheme.TextMono).TextColor(tok.Text.Tertiary)
+								tok.Typography.Apply(ui.Text(c, spec).SingleLine(), uitheme.TextMono).TextColor(tok.Text.Tertiary)
 							})
 						}
 					})

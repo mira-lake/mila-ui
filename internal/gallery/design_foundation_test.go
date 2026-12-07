@@ -421,7 +421,7 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				shot(t, tt, fmt.Sprintf("f04-selection-markers-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "StyleRecipesTitle")}))
 				tt.Frame()
-				if !tt.HasText("tok.ApplyPanel") || !tt.HasText("tok.ApplyControl") || !tt.HasText("tok.ApplyFloating") || !tt.HasText("Tokens.ApplyInteractiveIn") || !tt.HasText("tok.ApplyDisabled") {
+				if !tt.HasText("tok.ApplyPanel") || !tt.HasText("tok.ApplyControl") || !tt.HasText("tok.ApplyFloating") || !tt.HasText("tok.ApplyInteractiveIn") || !tt.HasText("tok.ApplyDisabled") {
 					t.Fatal("missing style recipe cards (including ApplyControl) on DesignFoundation-04")
 				}
 				shot(t, tt, fmt.Sprintf("f04-recipes-%s-%s", mode, lang))

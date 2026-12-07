@@ -136,10 +136,6 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 		t.FocusRingWidth = 3
 		spec.highContrastAction.apply(t)
 	}
-	if o.Mode == AppearanceBlack {
-		// Native tooltips and toasts otherwise invert the window text and canvas.
-		t.Inverse, t.InverseText = t.Background, t.Text
-	}
 	alpha := float32(1)
 	if mode != AppearanceBlack && o.PanelMaterial == PanelTranslucent {
 		alpha = spec.translucentAlpha

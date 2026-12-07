@@ -34,7 +34,7 @@ func (p *paletteSpec) initialize() {
 		// Limit bright content bleeding through a dark panel. Text and washes
 		// are also fitted to the brightest effective tint.
 		p.scrim, p.scrimSubtle, p.translucentAlpha = rgb000000.Alpha(.58), rgb000000.Alpha(.22), .93
-		t.Danger, t.Success, t.Warning = rgbEE9DA2, rgb86B99C, rgbE0B773
+		t.Danger, t.Success, t.Warning = rgbED938E, rgb86B99C, rgbE0B773
 		if p.ID == PresetMoon {
 			t.SurfaceHover, t.SurfacePressed, t.Border = rgb32322F, rgb3B3B37, rgb41413B
 			t.TextMuted = rgbA19E95
@@ -57,7 +57,7 @@ func (p *paletteSpec) initialize() {
 		p.scrim, p.scrimSubtle, p.translucentAlpha = rgb000000.Alpha(.72), rgb000000.Alpha(.16), 1
 		t.SurfaceHover, t.SurfacePressed, t.Border, t.TextMuted = rgb232323, rgb303030, rgb6B6B6B, rgbA8A8A8
 		t.Selection = t.Focus.Alpha(.32)
-		t.Inverse, t.InverseText = t.Background, t.Text
+		t.Inverse, t.InverseText = t.Text, t.Background
 	}
 	t.InactiveAccent = t.Accent
 	t.FocusRingWidth, t.FocusRingOffset = 2, 2
@@ -69,7 +69,10 @@ func (p *paletteSpec) initialize() {
 		p.inlineText = adjustContrast(p.focus, surfaces.contrastReference(dark), 4.75, dark)
 		p.inlineHover = p.inlineText.Mix(end, .2)
 		families := p.accents.forMode(p.Mode, false)
-		t.Success, t.Warning, t.Danger = families.Green.Mark, families.Amber.Mark, p.invalidRing
+		t.Success, t.Warning = families.Green.Mark, families.Amber.Mark
+		if !dark {
+			t.Danger = p.invalidRing
+		}
 	}
 	if p.actionShades[0].A != 0 {
 		// The authored ramp pairs with a perimeter when its fill alone

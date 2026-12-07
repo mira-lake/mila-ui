@@ -80,14 +80,19 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64, inset
 	const pieces = 32
 	const sweep = 1.35 * math.Pi
 	var points [2][2]float32
-	for _, layer := range [...]struct {
+	layers := [...]struct {
 		width, alpha float32
 		lag          float64
 	}{
 		{outerWidth, .045, .18},
 		{stroke * 2, .15, .09},
 		{coreWidth, 1, 0},
-	} {
+	}
+	visible := layers[:]
+	if !p.Theme().Dark {
+		visible = layers[2:]
+	}
+	for _, layer := range visible {
 		start := head - layer.lag - sweep
 		points[0] = [2]float32{float32(cx + radius*math.Cos(start)), float32(cy + radius*math.Sin(start))}
 		for i := range pieces {
