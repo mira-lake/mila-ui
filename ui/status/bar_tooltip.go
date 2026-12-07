@@ -1,6 +1,7 @@
 package status
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -9,9 +10,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type barTooltipOwnerKey struct {
-	id      uint64
-	reduced bool
+func barTooltipOwnerKey(id uint64, reduced bool) string {
+	if reduced {
+		return "bar-tooltip-" + strconv.FormatUint(id, 10) + "-reduced"
+	}
+	return "bar-tooltip-" + strconv.FormatUint(id, 10) + "-anim"
 }
 
 type barTooltipState struct {
@@ -162,7 +165,7 @@ func (s *barTooltipState) render(
 		}
 	}
 
-	ownerKey := barTooltipOwnerKey{id: ownerID, reduced: reduced}
+	ownerKey := barTooltipOwnerKey(ownerID, reduced)
 	if show {
 		seg := segments[active]
 		resolved := table.lookup(seg.Status)

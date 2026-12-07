@@ -16,7 +16,7 @@ import (
 const (
 	appearanceSettingsID    = "settings-appearance"
 	appearanceSettingsIndex = 819
-	appearanceDrawerWidth   = float32(552)
+	appearanceDrawerWidth   = float32(672)
 )
 
 func (s *State) appearanceSettingsOptions(width float32, hidePreview, hideHeader bool) appearance.SettingsOptions {

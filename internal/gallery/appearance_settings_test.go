@@ -416,8 +416,36 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if !ok {
 			t.Fatal("missing Appearance & Display right drawer dialog")
 		}
-		if dlg.Bounds.W < 540 || dlg.Bounds.W > 560 || dlg.Bounds.H < 898 || dlg.Bounds.X+dlg.Bounds.W < 1358 {
+		if dlg.Bounds.W < 664 || dlg.Bounds.W > 680 || dlg.Bounds.H < 898 || dlg.Bounds.X+dlg.Bounds.W < 1358 {
 			t.Fatalf("unexpected right drawer geometry at 1360x900: %+v", dlg.Bounds)
+		}
+		// All 3 Mode cards sit on a single 3-up row and all 4 Dark Preset cards sit on a single 4-up row.
+		modeNames := []string{"Moon bright", "Moon dark", "Pure Black OLED"}
+		var modeRowY float32
+		for i, name := range modeNames {
+			node, ok := tt.AccessByRole(ui.RoleRadio, name)
+			if !ok {
+				t.Fatalf("missing mode radio %q in Appearance Drawer", name)
+			}
+			if i == 0 {
+				modeRowY = node.Bounds.Y
+			} else if math.Abs(float64(node.Bounds.Y-modeRowY)) > 2 {
+				t.Fatalf("mode card %q wrapped to Y=%.1f (row 0 Y=%.1f)", name, node.Bounds.Y, modeRowY)
+			}
+		}
+		darkPresets := theme.PresetsFor(theme.AppearanceDark)
+		var presetRowY float32
+		for i, info := range darkPresets {
+			label := foundationPresetLabel("en", info)
+			node, ok := tt.AccessByRole(ui.RoleRadio, label)
+			if !ok {
+				t.Fatalf("missing dark preset radio %q in Appearance Drawer", label)
+			}
+			if i == 0 {
+				presetRowY = node.Bounds.Y
+			} else if math.Abs(float64(node.Bounds.Y-presetRowY)) > 2 {
+				t.Fatalf("preset card %q wrapped to Y=%.1f (row 0 Y=%.1f)", label, node.Bounds.Y, presetRowY)
+			}
 		}
 		// Drawer hides the live workbench preview and owns the single scroll container.
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Show"); ok {

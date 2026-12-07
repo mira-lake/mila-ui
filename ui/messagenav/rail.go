@@ -1,14 +1,14 @@
 package messagenav
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
+	"strconv"
 	"time"
-	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -368,8 +368,12 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		s.previewShowing = false
 		s.lastPreviewAt = now
 	}
-	key := railPreviewLayerKey{id: root.ID(), state: weak.Make(s), reduced: reduced}
-	layer := overlay.Owner(c, key)
+	motionFlag := "anim"
+	if reduced {
+		motionFlag = "reduced"
+	}
+	layerKey := "messagenav-preview-" + strconv.FormatUint(root.ID(), 10) + "-" + strconv.FormatUint(s.previewKeyToken(), 10) + "-" + motionFlag
+	layer := overlay.Owner(c, layerKey)
 	layer.AttachTo(root, ui.AnchorStart, ui.AnchorStart).AttachEdgeMargin(0)
 	layer.Children(func() {
 		if previewAnchor.Valid() && railPreview(c, previewAnchor, previewEntry, o.ActiveID, reduced) {
@@ -380,12 +384,6 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		}
 	})
 	return root
-}
-
-type railPreviewLayerKey struct {
-	id      uint64
-	state   weak.Pointer[State]
-	reduced bool
 }
 
 func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string, reduced bool) bool {

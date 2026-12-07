@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -137,9 +138,19 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o Options) ui.E
 		root.Hidden(true)
 		return ui.Element{}
 	}
+	type menuAnchorBinding struct {
+		open  *bool
+		epoch uint64
+	}
+	binding := ui.Local(root, "menu-anchor-binding", func() menuAnchorBinding { return menuAnchorBinding{open: open} })
+	if binding.open != open {
+		binding.open = open
+		binding.epoch++
+	}
+	anchorKey := "menu-anchor-" + strconv.FormatUint(binding.epoch, 10)
 	var trigger ui.Element
 	root.Children(func() {
-		anchor := ui.Box(c.Key(open)).MinWidth(0)
+		anchor := ui.Box(c.Key(anchorKey)).MinWidth(0)
 		unavailable := menuAnchorUnavailable(anchor)
 		if unavailable {
 			*open = false

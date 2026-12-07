@@ -1,6 +1,7 @@
 package menubar
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -89,10 +90,20 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.E
 	} else {
 		parts, opened = make([]ui.MenuParts, n), make([]bool, n)
 	}
+	type menubarOpenBinding struct {
+		openID *string
+		epoch  uint64
+	}
+	openBinding := ui.Local(bar, "menubar-open-binding", func() menubarOpenBinding { return menubarOpenBinding{openID: openID} })
+	if openBinding.openID != openID {
+		openBinding.openID = openID
+		openBinding.epoch++
+	}
+	itemsKey := "menubar-items-" + strconv.FormatUint(openBinding.epoch, 10)
 	previous := *openID
 	active, hovered := -1, ""
 	bar.Children(func() {
-		ui.Row(c.Key(openID)).Gap(2).Children(func() {
+		ui.Row(c.Key(itemsKey)).Gap(2).Children(func() {
 			for i, menu := range menus {
 				c.Key(menu.ID)
 				opened[i] = !unavailable && !menu.Disabled && menu.ID == previous

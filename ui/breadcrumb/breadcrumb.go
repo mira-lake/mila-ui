@@ -40,6 +40,13 @@ type breadcrumbKey struct {
 	Fold bool
 }
 
+func (k breadcrumbKey) keyString() string {
+	if k.Fold {
+		return "bc:fold:" + k.ID
+	}
+	return "bc:item:" + k.ID
+}
+
 type breadcrumbPopup struct {
 	key  breadcrumbKey
 	item Item
@@ -75,7 +82,7 @@ func Breadcrumb(c *ui.Context, items []Item, o Options) ui.Element {
 			}
 			// The role prefix keeps the synthetic fold key separate from host IDs.
 			key := breadcrumbKey{item.ID, fold}
-			c.Key(key)
+			c.Key(key.keyString())
 			row := ui.Row(c).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center)
 			row.Children(func() {
 				if i > 0 {

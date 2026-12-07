@@ -3,6 +3,7 @@ package machineview
 import (
 	"hash/fnv"
 	"slices"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
@@ -256,6 +257,13 @@ type serviceRowKey struct {
 	positional bool
 }
 
+func (k serviceRowKey) keyString() string {
+	if k.positional {
+		return "svc-pos:" + strconv.Itoa(k.occurrence) + ":" + k.id
+	}
+	return "svc:" + strconv.Itoa(k.occurrence) + ":" + k.id
+}
+
 func renderMachineGroup(
 	c *ui.Context,
 	tok theme.Tokens,
@@ -427,7 +435,7 @@ func renderMachineGroup(
 						} else {
 							rk = serviceRowKey{id: serviceDisplayName(svc, sIdx), occurrence: sIdx, positional: true}
 						}
-						c.Key(rk)
+						c.Key(rk.keyString())
 						renderServiceRow(c, tok, state, svc, sIdx, padH, o, dict, disabled || !open)
 					}
 				})

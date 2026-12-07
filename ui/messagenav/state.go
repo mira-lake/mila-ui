@@ -2,11 +2,14 @@ package messagenav
 
 import (
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
+
+var nextMessageNavKeyToken atomic.Uint64
 
 // Kind distinguishes ordinary turns from independently anchored chapters.
 type Kind uint8
@@ -56,6 +59,14 @@ type State struct {
 	previewEntry   Entry
 	leaveGrace     overlay.LeaveGrace
 	directory      directoryProjection
+	keyToken       uint64
+}
+
+func (s *State) previewKeyToken() uint64 {
+	if s.keyToken == 0 {
+		s.keyToken = nextMessageNavKeyToken.Add(1)
+	}
+	return s.keyToken
 }
 
 // Options configures a bounded navigator. ActiveID and PendingID describe
