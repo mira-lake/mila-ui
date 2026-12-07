@@ -42,20 +42,13 @@ func renderChangesStream(
 		// Keep stream-content and file section columns unclipped so MyGo Sticky headers work.
 		ui.Column(c.Key("stream-content")).FillWidth().MinWidth(0).Children(func() {
 			renderedCount := 0
-			normalIdx := 0
 			for i := range normalFiles {
 				file := normalFiles[i]
 				if file.Path == "" {
 					continue
 				}
-				fileIsNoise := isNoiseChangeFile(file)
-				idxForDefault := -1
-				if !fileIsNoise {
-					idxForDefault = normalIdx
-					normalIdx++
-				}
 				fileKey := changeFileKey(file, data.AllowStaging, dupPaths)
-				renderChangeFileSection(c, state, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, fileIsNoise, idxForDefault, renderedCount == 0, headerBg, palette, diffLayout, reduced)
+				renderChangeFileSection(c, state, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, renderedCount == 0, headerBg, palette, diffLayout, reduced)
 				renderedCount++
 			}
 
@@ -107,7 +100,7 @@ func renderNoiseGroupSection(
 					ui.Text(c, groupLabel).FontSize(tok.Typography.Caption).FontWeight(500).
 						TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 				},
-			}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0, theme.SpaceHairline).
+			}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0, theme.SpaceTight).
 				Expanded(state.NoiseGroupOpen).OnClick(func() {
 				state.NoiseGroupOpen = !state.NoiseGroupOpen
 			})
@@ -116,7 +109,7 @@ func renderNoiseGroupSection(
 			for i := range noiseFiles {
 				file := noiseFiles[i]
 				fileKey := changeFileKey(file, data.AllowStaging, dupPaths)
-				renderChangeFileSection(c, state, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, true, -1, false, headerBg, palette, diffLayout, reduced)
+				renderChangeFileSection(c, state, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, false, headerBg, palette, diffLayout, reduced)
 			}
 		}
 	})
@@ -131,8 +124,6 @@ func renderChangeFileSection(
 	fileKey string,
 	fileNotes []indexedChangeNote,
 	activeExpanded map[string]bool,
-	isNoise bool,
-	normalIdx int,
 	isFirst bool,
 	headerBg ui.Color,
 	palette icons.FileTypePalette,
@@ -140,7 +131,7 @@ func renderChangeFileSection(
 	reduced bool,
 ) {
 	viewed := state.isFileViewed(file)
-	expanded := state.resolveEntryExpanded(file, fileKey, isNoise, normalIdx)
+	expanded := state.resolveEntryExpanded(file, fileKey)
 
 	sec := ui.Column(c.Key("file:" + fileKey)).FillWidth().MinWidth(0)
 	sec.Bind(handlepool.Local(c, sec, "section-handle"))
@@ -242,11 +233,30 @@ func renderStickyFileHeader(
 
 	capturedFile := file
 	capturedKey := fileKey
+	viewedTip := panelText(c, "threadPanelChangesMarkViewed", nil)
+	viewedIcon := icons.Check()
+	if viewed {
+		viewedTip = panelText(c, "threadPanelChangesMarkUnviewed", nil)
+		viewedIcon = icons.CircleCheck()
+	}
+	toggleViewed := func() {
+		next := !viewed
+		state.setFileViewed(capturedFile, next)
+		if next {
+			state.setEntryExpanded(capturedKey, capturedFile.Path, false, true)
+		} else {
+			state.setEntryExpanded(capturedKey, capturedFile.Path, true, false)
+		}
+		if o.OnViewedChange != nil {
+			o.OnViewedChange(capturedFile.Path, capturedFile.Revision, next)
+		}
+	}
 
-	ui.Row(c.Key("header")).Sticky().Top(0).ZIndex(1).FillWidth().Height(changesFileHeaderHeight).MinWidth(0).
+	headerRow := ui.Row(c.Key("header")).Sticky().Top(0).ZIndex(1).FillWidth().Height(changesFileHeaderHeight).MinWidth(0).
 		Padding(0, theme.SpaceTight).Gap(theme.SpaceMicro).AlignItems(ui.Center).
 		Background(headerBg).
-		BorderWidth(topBorder, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
+		BorderWidth(topBorder, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok))
+	headerRow.Children(func() {
 		button.Button(c.Key("toggle"), file.Path, button.Options{
 			Style: button.Style{
 				Variant:      button.Quiet,
@@ -263,7 +273,7 @@ func renderStickyFileHeader(
 						TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 				}
 			},
-		}).Grow(1).MinWidth(0).Justify(ui.Start).Padding(0, theme.SpaceHairline).
+		}).Grow(1).MinWidth(0).Justify(ui.Start).Padding(0, theme.SpaceTight).
 			Tooltip(pathTooltip).Expanded(expanded).OnClick(func() {
 			next := !expanded
 			state.setEntryExpanded(capturedKey, capturedFile.Path, next, false)
@@ -277,24 +287,6 @@ func renderStickyFileHeader(
 		ui.Row(c.Key("controls")).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
 			diffviewer.DiffStats(c.Key("stats"), changeFileStatsOptions(capturedFile)).Shrink(0)
 
-			viewedTip := panelText(c, "threadPanelChangesMarkViewed", nil)
-			viewedIcon := icons.Check()
-			if viewed {
-				viewedTip = panelText(c, "threadPanelChangesMarkUnviewed", nil)
-				viewedIcon = icons.CircleCheck()
-			}
-			toggleViewed := func() {
-				next := !viewed
-				state.setFileViewed(capturedFile, next)
-				if next {
-					state.setEntryExpanded(capturedKey, capturedFile.Path, false, true)
-				} else {
-					state.setEntryExpanded(capturedKey, capturedFile.Path, true, false)
-				}
-				if o.OnViewedChange != nil {
-					o.OnViewedChange(capturedFile.Path, capturedFile.Revision, next)
-				}
-			}
 			button.IconButton(c.Key("viewed"), viewedTip+": "+capturedFile.Path, viewedIcon, button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
@@ -304,31 +296,50 @@ func renderStickyFileHeader(
 
 			if onOpen := changesOpenFileCallback(o); onOpen != nil {
 				openTip := panelText(c, "threadPanelOpenInWorkspace", nil)
-				button.IconButton(c.Key("open-file"), openTip+": "+capturedFile.Path, icons.ArrowUpRight(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
-				}).Tooltip(openTip).OnClick(func() {
+				isSelectedFile := state.SelectedPath == capturedFile.Path
+				renderPromoteTabIconButton(c, "open-file", openTip+": "+capturedFile.Path, openTip, isSelectedFile, reduced, func() {
 					onOpen(capturedFile.Path)
 				})
 			}
 
-			renderFileActionsMenu(c, state, data, o, capturedFile, capturedKey, viewedTip, toggleViewed, reduced)
+			groups, onAction := buildChangeFileMenu(c, state, data, o, capturedFile, viewedTip, toggleViewed)
+			renderFileActionsMenu(c, state, capturedFile, capturedKey, groups, onAction, reduced)
 		})
+	})
+
+	ctxGroups, ctxOnAction := buildChangeFileMenu(c, state, data, o, capturedFile, viewedTip, toggleViewed)
+	menu.ContextMenu(c.Key("file-ctx"), headerRow, state.fileCtxMenuFlag(capturedKey), ctxGroups, menu.ContextMenuOptions{
+		Title:    name,
+		Label:    panelText(c, "threadPanelChangesFileMenu", nil) + ": " + capturedFile.Path,
+		OnAction: ctxOnAction,
 	})
 }
 
-func renderFileActionsMenu(
+func buildChangeFileMenu(
 	c *ui.Context,
 	state *ChangesState,
 	data ChangesData,
 	o ChangesOptions,
 	file ChangeFile,
-	fileKey string,
 	viewedTip string,
 	toggleViewed func(),
-	reduced bool,
-) {
+) ([]menu.MenuGroup, func(string)) {
+	var openItems []menu.Entry
+	if o.OnOpenInWorkspace != nil || o.OnOpenFileInTab != nil {
+		openItems = append(openItems, menu.Entry{
+			ID:    "open-file",
+			Label: panelText(c, "threadPanelOpenInWorkspace", nil),
+			Icon:  icons.SquareArrowOutUpLeft(),
+		})
+	}
+	if o.OnOpenExternal != nil {
+		openItems = append(openItems, menu.Entry{
+			ID:    "open-external",
+			Label: panelText(c, "threadPanelChangesOpenExternal", nil),
+			Icon:  icons.FolderOpen(),
+		})
+	}
+
 	var contextItems []menu.Entry
 	if o.OnAttachToChat != nil {
 		contextItems = append(contextItems, menu.Entry{
@@ -337,11 +348,7 @@ func renderFileActionsMenu(
 			Icon:  icons.Paperclip(),
 		})
 	}
-	contextItems = append(contextItems, menu.Entry{
-		ID:    "copy-path",
-		Label: panelText(c, "threadPanelCopyPath", nil),
-		Icon:  icons.Copy(),
-	})
+	contextItems = append(contextItems, copyPathMenuEntry(c, file.Path, false))
 
 	showFull := state.ShowFullFile[file.Path]
 	viewItems := []menu.Entry{
@@ -360,20 +367,6 @@ func renderFileActionsMenu(
 	}
 
 	var actionItems []menu.Entry
-	if o.OnOpenInWorkspace != nil || o.OnOpenFileInTab != nil {
-		actionItems = append(actionItems, menu.Entry{
-			ID:    "open-file",
-			Label: panelText(c, "threadPanelOpenInWorkspace", nil),
-			Icon:  icons.ArrowUpRight(),
-		})
-	}
-	if o.OnOpenExternal != nil {
-		actionItems = append(actionItems, menu.Entry{
-			ID:    "open-external",
-			Label: panelText(c, "threadPanelChangesOpenExternal", nil),
-			Icon:  icons.FolderOpen(),
-		})
-	}
 	if data.AllowStaging {
 		if file.Staged && o.OnUnstageFile != nil {
 			actionItems = append(actionItems, menu.Entry{
@@ -398,12 +391,69 @@ func renderFileActionsMenu(
 		})
 	}
 
-	groups := []menu.MenuGroup{
-		{ID: "context", Items: contextItems},
-		{ID: "view", Items: viewItems},
-		{ID: "actions", Items: actionItems},
+	var groups []menu.MenuGroup
+	if len(openItems) > 0 {
+		groups = append(groups, menu.MenuGroup{ID: "open", Items: openItems})
 	}
+	groups = append(groups,
+		menu.MenuGroup{ID: "context", Items: contextItems},
+		menu.MenuGroup{ID: "view", Items: viewItems},
+	)
+	if len(actionItems) > 0 {
+		groups = append(groups, menu.MenuGroup{ID: "actions", Items: actionItems})
+	}
+
 	services := c.Services()
+	onAction := func(id string) {
+		if handleCopyPathAction(services, id, data.RootPath, file.Path, nil) {
+			return
+		}
+		switch id {
+		case "attach-chat":
+			if o.OnAttachToChat != nil {
+				o.OnAttachToChat(ChangeSelectionRef{
+					Path: file.Path,
+					Side: editor.DiffNew,
+				})
+			}
+		case "show-whole":
+			state.setShowFullFile(file.Path, showFull)
+		case "toggle-viewed":
+			toggleViewed()
+		case "open-file":
+			if onOpen := changesOpenFileCallback(o); onOpen != nil {
+				onOpen(file.Path)
+			}
+		case "open-external":
+			if o.OnOpenExternal != nil {
+				o.OnOpenExternal(file.Path)
+			}
+		case "stage":
+			if o.OnStageFile != nil {
+				o.OnStageFile(file.Path)
+			}
+		case "unstage":
+			if o.OnUnstageFile != nil {
+				o.OnUnstageFile(file.Path)
+			}
+		case "revert":
+			if o.OnRevertFile != nil {
+				o.OnRevertFile(file.Path)
+			}
+		}
+	}
+	return groups, onAction
+}
+
+func renderFileActionsMenu(
+	c *ui.Context,
+	state *ChangesState,
+	file ChangeFile,
+	fileKey string,
+	groups []menu.MenuGroup,
+	onAction func(string),
+	reduced bool,
+) {
 	menuTip := panelText(c, "threadPanelChangesFileMenu", nil)
 	openFlag := state.fileMenuFlag(fileKey)
 
@@ -420,43 +470,7 @@ func renderFileActionsMenu(
 				ReduceMotion: reduced,
 			},
 		},
-		OnAction: func(id string) {
-			switch id {
-			case "attach-chat":
-				if o.OnAttachToChat != nil {
-					o.OnAttachToChat(ChangeSelectionRef{
-						Path: file.Path,
-						Side: editor.DiffNew,
-					})
-				}
-			case "copy-path":
-				services.WriteClipboard(file.Path)
-			case "show-whole":
-				state.setShowFullFile(file.Path, showFull)
-			case "toggle-viewed":
-				toggleViewed()
-			case "open-file":
-				if onOpen := changesOpenFileCallback(o); onOpen != nil {
-					onOpen(file.Path)
-				}
-			case "open-external":
-				if o.OnOpenExternal != nil {
-					o.OnOpenExternal(file.Path)
-				}
-			case "stage":
-				if o.OnStageFile != nil {
-					o.OnStageFile(file.Path)
-				}
-			case "unstage":
-				if o.OnUnstageFile != nil {
-					o.OnUnstageFile(file.Path)
-				}
-			case "revert":
-				if o.OnRevertFile != nil {
-					o.OnRevertFile(file.Path)
-				}
-			}
-		},
+		OnAction: onAction,
 	}).Tooltip(menuTip)
 }
 
@@ -470,14 +484,14 @@ func changesOpenFileCallback(o ChangesOptions) func(string) {
 func renderFileNoticeRow(c *ui.Context, message, filePath string, onOpen func(string), reduced bool) {
 	tok := theme.TokensOf(c)
 	ui.Row(c.Key("notice")).FillWidth().Height(changesNoticeRowHeight).MinWidth(0).
-		Padding(0, theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).
+		Padding(0, theme.SpaceGroup).Gap(theme.SpaceInline).AlignItems(ui.Center).
 		Background(tok.Surface.Canvas).Children(func() {
 		ui.Text(c, message).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).
 			SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 		if onOpen != nil {
 			openLabel := panelText(c, "threadPanelOpenInWorkspace", nil)
 			button.Button(c.Key("notice-open"), openLabel, button.Options{
-				Icon: icons.ArrowUpRight(),
+				Icon: icons.SquareArrowOutUpLeft(),
 				Style: button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Mini,

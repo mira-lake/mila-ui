@@ -82,6 +82,9 @@ type Options struct {
 	Frameless bool
 	// HideToolbar suppresses the top formatting and mode toolbar.
 	HideToolbar bool
+	// FormattingDefaultOpen expands the inline formatting controls on first
+	// mount. Zero value starts collapsed behind the Format toggle button.
+	FormattingDefaultOpen bool
 	// HideStatus suppresses the bottom status bar.
 	HideStatus bool
 	// ReduceMotion disables optional control animations, converging with the
@@ -91,9 +94,30 @@ type Options struct {
 	CodeStyle codeblock.CodeStyle
 	// ColorMode pins light or dark syntax styling in ModeSource when non-zero.
 	ColorMode codeblock.CodeColorMode
+	// Leading renders optional host-supplied identity content at the start of
+	// the 36-DIP header row (such as a file icon, name, directory, and dirty dot).
+	// When set, Undo, Redo, and the Format toggle move into the trailing group
+	// before Actions, Save, and the mode switch.
+	Leading func(*ui.Context)
+	// LeadingActions renders optional compact controls immediately after Leading
+	// and the YAML frontmatter trigger button.
+	LeadingActions func(*ui.Context)
 	// Actions renders optional host-supplied trailing toolbar controls before
 	// the Save button and mode switch.
 	Actions func(*ui.Context)
+	// TrailingActions renders optional host-supplied controls at the far trailing
+	// end of the header row after the mode switch.
+	TrailingActions func(*ui.Context)
+	// CompactModeToggle forces the single-icon Rich/Source mode toggle in place
+	// of the segmented switch. When Leading is set and the measured header width
+	// is narrower than 420 DIPs, the mode toggle compacts automatically.
+	CompactModeToggle bool
+	// HideSaveWhenClean omits the disabled Save icon button while the document
+	// is clean and AutoSave is false. Cmd+S / Ctrl+S remains active.
+	HideSaveWhenClean bool
+	// AutoSave suppresses the manual Save header button and shows a subtle
+	// auto-save indicator in the status bar instead of an unsaved badge.
+	AutoSave bool
 	// OnChange runs after user edits in either ModeRich or ModeSource with the
 	// current serialized Markdown string.
 	OnChange func(markdown string)
@@ -130,6 +154,7 @@ type State struct {
 	blockLangs              map[string]string
 
 	sourceState        editor.State
+	sourcePrefsInited  bool
 	sourceLoaded       bool
 	sourceSnapshotRaw  string
 	sourceSnapshotVer  uint64
@@ -152,8 +177,11 @@ type State struct {
 	countsMode    Mode
 	countsVersion uint64
 
-	toolbarState toolbar.State
-	modeSel      Mode
+	toolbarState      toolbar.State
+	formattingOpen    bool
+	formattingInited  bool
+	wasFormattingOpen bool
+	modeSel           Mode
 
 	fmtBold      bool
 	fmtItalic    bool
@@ -180,6 +208,12 @@ type State struct {
 	slashLabelsLocale string
 	slashLabelsReady  bool
 
-	richHandle   ui.Handle
-	sourceHandle ui.Handle
+	richHandle         ui.Handle
+	richHostHandle     ui.Handle
+	lastRichHostW      float32
+	sourceHandle       ui.Handle
+	toolbarHandle      ui.Handle
+	lastToolbarW       float32
+	formatToggleHandle ui.Handle
+	fmtToolbarHandle   ui.Handle
 }

@@ -61,6 +61,8 @@ func (m *fileTreeModel) suspend(keepRename bool) bool {
 	m.clearPointerInput()
 	m.available = false
 	m.clearHover()
+	m.clearHoverTrailing()
+	m.clearRevealSweep()
 	if !keepRename && m.Edit != (Item{}) {
 		m.clearEdit()
 		m.errorText = ""

@@ -1,0 +1,490 @@
+package threadpanel_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+)
+
+func TestPanelHeaderExpandingTabsAndCollapse(t *testing.T) {
+	active := "overview"
+	collapsed := false
+	tabs := []threadpanel.PanelTab{
+		{ID: "overview", Label: "Overview", Icon: icons.Info()},
+		{ID: "files", Label: "Files", Icon: icons.FolderOpen()},
+		{ID: "git", Label: "Git", Icon: icons.GitBranch()},
+	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		c.Key("hdr")
+		threadpanel.PanelHeader(c, active, tabs, threadpanel.PanelHeaderOptions{
+			ReduceMotion: true,
+			OnSelect:     func(id string) { active = id },
+			OnCollapse:   func() { collapsed = true },
+		})
+	}, 420, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	ovBtn, ok := tt.AccessByRole(ui.RoleButton, "Overview")
+	if !ok || !ovBtn.Checked {
+		t.Fatalf("expected Overview selected: ok=%v checked=%v", ok, ovBtn.Checked)
+	}
+	filesBtn, ok := tt.AccessByRole(ui.RoleButton, "Files")
+	if !ok || filesBtn.Checked {
+		t.Fatalf("expected Files unselected: ok=%v checked=%v", ok, filesBtn.Checked)
+	}
+	if ovBtn.Bounds.W <= filesBtn.Bounds.W {
+		t.Fatalf("selected ExpandingIconButton should stay expanded wider than collapsed sibling: overview=%.1f files=%.1f", ovBtn.Bounds.W, filesBtn.Bounds.W)
+	}
+
+	if err := tt.Click("Files"); err != nil {
+		t.Fatalf("click Files tab: %v", err)
+	}
+	tt.Frame()
+	if active != "files" {
+		t.Fatalf("active=%q, want files", active)
+	}
+	ovAfter, _ := tt.AccessByRole(ui.RoleButton, "Overview")
+	filesAfter, _ := tt.AccessByRole(ui.RoleButton, "Files")
+	if filesAfter.Bounds.W <= ovAfter.Bounds.W {
+		t.Fatalf("after switching to Files, Files should be wider than collapsed Overview: files=%.1f overview=%.1f", filesAfter.Bounds.W, ovAfter.Bounds.W)
+	}
+
+	if err := tt.Click("Collapse tool panel"); err != nil {
+		t.Fatalf("click collapse button: %v", err)
+	}
+	if !collapsed {
+		t.Fatal("OnCollapse did not fire")
+	}
+}
+
+func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
+	t.Run("FileView markdown edit save and missing", func(t *testing.T) {
+		var st threadpanel.FileViewState
+		defer st.Close()
+		doc := &threadpanel.FileDocument{
+			Path:     "docs/guide.md",
+			Revision: "rev-1",
+			Content:  "# Guide\n\nBody text.\n",
+		}
+		var savedPath, savedBody string
+		saveCalls := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			c.Key("fv")
+			threadpanel.FileView(c, &st, doc, threadpanel.FileViewOptions{
+				RootPath:     "/repo",
+				MissingPath:  "docs/guide.md",
+				ReduceMotion: true,
+				OnSave: func(path, body string) {
+					saveCalls++
+					savedPath = path
+					savedBody = body
+				},
+			})
+		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		if !tt.HasText("guide.md") || !tt.HasText("docs") {
+			t.Fatalf("expected file identity in unified header, texts=%v", tt.Texts())
+		}
+		if err := tt.Click("File view options"); err != nil {
+			t.Fatalf("open FileView options menu: %v", err)
+		}
+		tt.Frame()
+		if !tt.HasText("Auto save") || !tt.HasText("Word wrap") {
+			t.Fatalf("missing shared editor preference entries, texts=%v", tt.Texts())
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+
+		st.Markdown.Document().InsertText("Updated ")
+		tt.Frame()
+		if !st.Markdown.Dirty() {
+			t.Fatal("expected Markdown draft to be dirty after edit")
+		}
+		if err := tt.Click("Save"); err != nil {
+			t.Fatalf("click Save on Markdown FileView: %v", err)
+		}
+		tt.Frame()
+		if saveCalls != 1 || savedPath != "docs/guide.md" || !strings.Contains(savedBody, "Updated ") {
+			t.Fatalf("OnSave = (%d, %q, %q), want 1 call on docs/guide.md containing Updated", saveCalls, savedPath, savedBody)
+		}
+		if st.Markdown.Dirty() {
+			t.Fatal("expected Markdown draft clean after OnSave")
+		}
+
+		doc = nil
+		tt.Frame()
+		if !tt.HasText("File not found") {
+			t.Fatal("nil doc should show File not found state")
+		}
+	})
+
+	t.Run("FileView stale markdown draft does not auto-save over newer revision", func(t *testing.T) {
+		var st threadpanel.FileViewState
+		st.AutoSave = true
+		defer st.Close()
+
+		doc := &threadpanel.FileDocument{
+			Path:     "docs/spec.md",
+			Revision: "rev-1",
+			Content:  "initial text\n",
+		}
+		saveCalls := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			c.Key("fv-stale")
+			threadpanel.FileView(c, &st, doc, threadpanel.FileViewOptions{
+				ReduceMotion: true,
+				OnSave:       func(_, _ string) { saveCalls++ },
+			})
+		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		// Focus the Markdown editor body and type to exercise the real OnChange -> AutoSave path.
+		tt.ClickAt(240, 120)
+		tt.Frame()
+
+		// Positive control: AutoSave genuinely fires when revision stays unchanged.
+		tt.Type("v1 ")
+		tt.Frame()
+		tt.Advance(1200 * time.Millisecond)
+		tt.Frame()
+		if saveCalls != 1 {
+			t.Fatalf("positive control: expected Markdown AutoSave to fire once on matching revision, got %d", saveCalls)
+		}
+
+		// Now type again on rev-1 to arm debounce, then push rev-2 before debounce elapses.
+		tt.Type("draft ")
+		tt.Frame()
+		doc = &threadpanel.FileDocument{
+			Path:     "docs/spec.md",
+			Revision: "rev-2",
+			Content:  "server newer text\n",
+		}
+		tt.Advance(400 * time.Millisecond)
+		tt.Advance(1200 * time.Millisecond)
+		tt.Frame()
+
+		if saveCalls != 1 {
+			t.Fatalf("stale draft auto-saved over newer revision: saveCalls=%d, want 1", saveCalls)
+		}
+		if !st.Markdown.Dirty() || !strings.Contains(st.Markdown.Markdown(), "draft ") {
+			t.Fatalf("expected user draft preserved intact, dirty=%v md=%q", st.Markdown.Dirty(), st.Markdown.Markdown())
+		}
+	})
+
+	t.Run("FileView HTML without RenderHTML falls back to source with content", func(t *testing.T) {
+		var st threadpanel.FileViewState
+		defer st.Close()
+		doc := &threadpanel.FileDocument{
+			Path:     "public/index.html",
+			Revision: "h1",
+			Content:  "<h1>Hello</h1>\n",
+		}
+		changeCalls := 0
+		var savedBody string
+		saveCalls := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			c.Key("fv-html")
+			threadpanel.FileView(c, &st, doc, threadpanel.FileViewOptions{
+				ReduceMotion: true,
+				OnChange:     func(_, _ string) { changeCalls++ },
+				OnSave: func(_, body string) {
+					saveCalls++
+					savedBody = body
+				},
+			})
+		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if st.Code.Buffer == nil || st.Code.Buffer.String() != "<h1>Hello</h1>\n" {
+			t.Fatalf("HTML fallback buffer = %v, want %q", st.Code.Buffer, "<h1>Hello</h1>\n")
+		}
+		if changeCalls != 0 {
+			t.Fatalf("initial HTML fallback emitted spurious OnChange=%d", changeCalls)
+		}
+		st.Code.Buffer.Set("<!-- ok -->" + st.Code.Buffer.String())
+		tt.Frame()
+		if changeCalls != 1 {
+			t.Fatalf("expected 1 OnChange after editing HTML source, got %d", changeCalls)
+		}
+		if err := tt.Click("Save"); err != nil {
+			t.Fatalf("click Save on HTML fallback: %v", err)
+		}
+		tt.Frame()
+		if saveCalls != 1 || savedBody != "<!-- ok --><h1>Hello</h1>\n" {
+			t.Fatalf("HTML fallback save = (%d, %q)", saveCalls, savedBody)
+		}
+
+		// Image with nil Image and empty Content renders unavailable notice without allocating a buffer.
+		var imgSt threadpanel.FileViewState
+		defer imgSt.Close()
+		imgDoc := &threadpanel.FileDocument{
+			Path:     "assets/missing.png",
+			Revision: "i1",
+		}
+		imgTT := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			c.Key("fv-img")
+			threadpanel.FileView(c, &imgSt, imgDoc, threadpanel.FileViewOptions{ReduceMotion: true})
+		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		imgTT.SetLocale("en")
+		imgTT.Frame()
+		if imgSt.Code.Buffer != nil {
+			t.Fatal("undecoded empty image unexpectedly allocated Code.Buffer")
+		}
+	})
+
+	t.Run("FileView guards Loading Error and TooLarge", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			doc      *threadpanel.FileDocument
+			wantText string
+		}{
+			{
+				name: "loading",
+				doc:  &threadpanel.FileDocument{Path: "pkg/a.go", Loading: true, Content: "ignored"},
+			},
+			{
+				name:     "error",
+				doc:      &threadpanel.FileDocument{Path: "pkg/a.go", Error: "permission denied", Content: "ignored"},
+				wantText: "permission denied",
+			},
+			{
+				name:     "too-large",
+				doc:      &threadpanel.FileDocument{Path: "pkg/big.log", TooLarge: true, SizeLabel: "18 MB", Content: "ignored"},
+				wantText: "18 MB",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				var st threadpanel.FileViewState
+				st.AutoSave = true
+				defer st.Close()
+				saveCalls := 0
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					c.Key("fv-guard")
+					threadpanel.FileView(c, &st, tc.doc, threadpanel.FileViewOptions{
+						ReduceMotion: true,
+						OnSave:       func(_, _ string) { saveCalls++ },
+					})
+				}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.SetLocale("en")
+				tt.Frame()
+				tt.Advance(1200 * time.Millisecond)
+				if st.Code.Buffer != nil {
+					t.Fatalf("%s state unexpectedly allocated Code.Buffer", tc.name)
+				}
+				if saveCalls != 0 {
+					t.Fatalf("%s state unexpectedly invoked OnSave %d times", tc.name, saveCalls)
+				}
+				if tc.wantText != "" && !tt.HasText(tc.wantText) {
+					t.Fatalf("%s state missing expected text %q; texts=%v", tc.name, tc.wantText, tt.Texts())
+				}
+			})
+		}
+	})
+
+	t.Run("FileView without OnSave keeps draft dirty on save shortcut", func(t *testing.T) {
+		var mdSt threadpanel.FileViewState
+		defer mdSt.Close()
+		mdDoc := &threadpanel.FileDocument{Path: "docs/note.md", Revision: "r1", Content: "hello\n"}
+		mdTT := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			c.Key("fv-nowriter-md")
+			threadpanel.FileView(c, &mdSt, mdDoc, threadpanel.FileViewOptions{ReduceMotion: true})
+		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		mdTT.SetLocale("en")
+		mdTT.Frame()
+		mdSt.Markdown.Document().InsertText("edit ")
+		mdTT.Frame()
+		mdTT.Key(ui.Cmd, ui.KeyS)
+		mdTT.Frame()
+		if !mdSt.Markdown.Dirty() {
+			t.Fatal("Markdown draft cleared dirty flag despite nil OnSave")
+		}
+		if _, hasSave := mdTT.AccessByRole(ui.RoleButton, "Save"); hasSave {
+			t.Fatal("Save button should not appear when OnSave is nil")
+		}
+
+		var codeSt threadpanel.FileViewState
+		defer codeSt.Close()
+		codeDoc := &threadpanel.FileDocument{Path: "cmd/main.go", Revision: "r1", Content: "package main\n"}
+		codeTT := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			c.Key("fv-nowriter-code")
+			threadpanel.FileView(c, &codeSt, codeDoc, threadpanel.FileViewOptions{ReduceMotion: true})
+		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		codeTT.SetLocale("en")
+		codeTT.Frame()
+		codeSt.Code.Buffer.Set("// note\n" + codeSt.Code.Buffer.String())
+		codeTT.Frame()
+		codeTT.Key(ui.Cmd, ui.KeyS)
+		codeTT.Frame()
+		if !codeSt.Code.Buffer.Modified() {
+			t.Fatal("Code buffer cleared Modified flag despite nil OnSave")
+		}
+		if _, hasSave := codeTT.AccessByRole(ui.RoleButton, "Save"); hasSave {
+			t.Fatal("Code Save button should not appear when OnSave is nil")
+		}
+	})
+
+	t.Run("FileView code AutoSave debounces rapid edits and exposes options menu", func(t *testing.T) {
+		var st threadpanel.FileViewState
+		st.AutoSave = true
+		defer st.Close()
+		doc := &threadpanel.FileDocument{
+			Path:     "cmd/main.go",
+			Revision: "r1",
+			Content:  "package main\n",
+		}
+		saveCalls := 0
+		var savedPath, savedBody string
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			c.Key("fv-code-auto")
+			threadpanel.FileView(c, &st, doc, threadpanel.FileViewOptions{
+				ReduceMotion: true,
+				OnSave: func(path, body string) {
+					saveCalls++
+					savedPath = path
+					savedBody = body
+				},
+			})
+		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleMenuButton, "File view options"); !ok {
+			t.Fatal("expected File view options menu trigger on standard code FileView header")
+		}
+
+		// Rapid edits within the debounce window should flush only once with the latest text.
+		st.Code.Buffer.Set("package main\nfunc a() {}\n")
+		tt.Frame()
+		tt.Advance(400 * time.Millisecond)
+		if saveCalls != 0 {
+			t.Fatalf("auto-save fired early after 400ms: saveCalls=%d", saveCalls)
+		}
+		st.Code.Buffer.Set("package main\nfunc a() {}\nfunc b() {}\n")
+		tt.Frame()
+		tt.Advance(500 * time.Millisecond)
+		if saveCalls != 0 {
+			t.Fatalf("auto-save did not reset debounce on second edit: saveCalls=%d", saveCalls)
+		}
+		tt.Advance(450 * time.Millisecond)
+		tt.Frame()
+
+		wantBody := "package main\nfunc a() {}\nfunc b() {}\n"
+		if saveCalls != 1 || savedPath != "cmd/main.go" || savedBody != wantBody {
+			t.Fatalf("code AutoSave = (%d, %q, %q), want (1, %q, %q)", saveCalls, savedPath, savedBody, "cmd/main.go", wantBody)
+		}
+		if st.Code.Buffer.Modified() {
+			t.Fatal("expected code buffer clean after debounced AutoSave")
+		}
+	})
+
+	t.Run("DiffView split vs unified equal-length refresh and missing", func(t *testing.T) {
+		var st threadpanel.DiffViewState
+		file := &threadpanel.ChangeFile{
+			Path:     "pkg/app.go",
+			Revision: "",
+			Added:    1,
+			Deleted:  1,
+			Language: "go",
+			OldText:  "package pkg\nconst v = \"alpha\"\n",
+			NewText:  "package pkg\nconst v = \"bravo\"\n",
+		}
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			c.Key("dv")
+			threadpanel.DiffView(c, &st, file, threadpanel.DiffViewOptions{
+				ScopeKey:     "uncommitted",
+				MissingPath:  "pkg/app.go",
+				ReduceMotion: true,
+			})
+		}, 900, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("pkg/app.go") {
+			t.Fatal("missing DiffView path header")
+		}
+		if st.Diff.Layout != editor.DiffSplit {
+			t.Fatalf("wide DiffView Layout = %v, want DiffSplit", st.Diff.Layout)
+		}
+
+		// Resize below default SplitThreshold (760 DIP) -> switches to Unified.
+		tt.SetSize(640, 520)
+		tt.Frame()
+		tt.Frame()
+		if st.Diff.Layout != editor.DiffUnified {
+			t.Fatalf("narrow DiffView Layout = %v, want DiffUnified", st.Diff.Layout)
+		}
+
+		// Equal-length replacement with empty Revision must rebuild Diff.New buffer.
+		file = &threadpanel.ChangeFile{
+			Path:     "pkg/app.go",
+			Revision: "",
+			Added:    1,
+			Deleted:  1,
+			Language: "go",
+			OldText:  "package pkg\nconst v = \"alpha\"\n",
+			NewText:  "package pkg\nconst v = \"omega\"\n",
+		}
+		tt.Frame()
+		if st.Diff.New == nil || !strings.Contains(st.Diff.New.String(), "omega") {
+			t.Fatalf("equal-length replacement with empty Revision left stale Diff.New = %q", st.Diff.New.String())
+		}
+
+		file = nil
+		tt.Frame()
+		if !tt.HasText("No diff available for this file") {
+			t.Fatal("nil file should show No diff available state")
+		}
+	})
+
+	t.Run("ArtifactView doc and missing", func(t *testing.T) {
+		var st threadpanel.ArtifactViewState
+		art := &threadpanel.Artifact{
+			ID:    "spec",
+			Title: "Design Spec",
+			Kind:  threadpanel.ArtifactKindDoc,
+			Revisions: []threadpanel.ArtifactRevision{
+				{ID: "2", Path: "/out/spec-v2.md", Content: "# Spec\n\nDetails.\n"},
+			},
+		}
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+			c.Key("av")
+			threadpanel.ArtifactView(c, &st, art, threadpanel.ArtifactViewOptions{ReduceMotion: true})
+		}, 900, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		if !tt.HasText("Design Spec") || !tt.HasText("v2") || !tt.HasText("/out/spec-v2.md") {
+			t.Fatalf("missing ArtifactView header elements, texts=%v", tt.Texts())
+		}
+		art = nil
+		tt.Frame()
+		if !tt.HasText("Artifact not found") {
+			t.Fatal("nil artifact should show Artifact not found state")
+		}
+	})
+}

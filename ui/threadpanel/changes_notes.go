@@ -732,7 +732,7 @@ func jumpToReviewNote(state *ChangesState, data ChangesData, dupPaths map[string
 	if !ok {
 		return
 	}
-	jumpToChangeFile(state, file, data.AllowStaging, dupPaths, true, onSelect)
+	jumpToChangeFile(state, file, data.AllowStaging, dupPaths, onSelect)
 	if note.Line > 0 {
 		state.pendingScrollFileKey = changeFileKey(file, data.AllowStaging, dupPaths)
 		state.pendingScrollLine = note.Line

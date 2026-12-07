@@ -32,10 +32,16 @@ type ArchivedSession struct {
 	ArchivedAtOrder int64
 }
 
+const (
+	defaultArchivedMaxWidth float32 = 1040
+)
+
 // ArchivedSessionsOptions configures ArchivedSessionsView presentation and host
 // callbacks. The host owns persistence, restore placement, and deletion.
 type ArchivedSessionsOptions struct {
-	Title        string
+	Title string
+	// MaxWidth caps the centered content width in DIPs (defaults to 1040 when
+	// zero; pass a negative value to expand across the available width).
 	MaxWidth     float32
 	RestoreUndo  time.Duration
 	DeleteHold   time.Duration
@@ -593,6 +599,13 @@ func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []Arc
 	deleteHoldLabel := i18n.Text(c, "archivedSessionsDeleteHold", nil)
 	deletedLabel := i18n.Text(c, "archivedSessionsDeleted", nil)
 
+	maxWidth := o.MaxWidth
+	if maxWidth == 0 {
+		maxWidth = defaultArchivedMaxWidth
+	} else if maxWidth < 0 {
+		maxWidth = 0
+	}
+
 	view := treetable.CollectionView(c, s.tree, columns, func(id string, col int) {
 		meta, ok := s.rows[id]
 		if !ok {
@@ -618,7 +631,7 @@ func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []Arc
 	}, treetable.CollectionOptions{
 		Title:             title,
 		Subtitle:          subtitle,
-		MaxWidth:          o.MaxWidth,
+		MaxWidth:          maxWidth,
 		Query:             &s.Query,
 		SearchPlaceholder: i18n.Text(c, "archivedSessionsSearchPlaceholder", nil),
 		SearchLabel:       i18n.Text(c, "archivedSessionsSearchPlaceholder", nil),

@@ -15,6 +15,7 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 	if m.drag != nil {
 		// A pending native press refers to row positions in the old projection.
 		m.drag.pressed = false
+		m.drag.active = false
 	}
 	// Selection and other state queries can prepare several projections
 	// before the native outline rebuilds with the remapped cursor.

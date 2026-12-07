@@ -1,18 +1,39 @@
 package tabs
 
 import (
+	"unicode"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	compressMinTabWidth       float32 = 32
+	compressDefaultMaxWidth   float32 = 220
+	compressCompactMaxWidth   float32 = 200
+	compressCloseAllWidth     float32 = 110
+	compressLabelMinWidth     float32 = 56
+	compressActiveCloseMinW   float32 = 48
+	compressMiniCloseMaxWidth float32 = 72
 )
 
 // Measure against the whole rail, so the arrows cannot keep themselves visible
-// by making an otherwise fitting list overflow.
+// by making an otherwise fitting list overflow. In compression mode, budget
+// derives solely from stripRow and fixed accessory bounds (never listWidth).
 type tabOverflow struct {
-	list                                           *ui.Handle
-	width, viewportWidth, listWidth, trailingWidth float32
+	list                                                                   *ui.Handle
+	width, viewportWidth, listWidth, leadingWidth, addWidth, trailingWidth float32
+}
+
+func reserveWithGap(w float32) float32 {
+	if w > 0 {
+		return w + theme.SpaceMicro
+	}
+	return 0
 }
 
 func tabAddReserve(compact bool) float32 {
@@ -22,8 +43,106 @@ func tabAddReserve(compact bool) float32 {
 	return 40 // 28 DIP add target, 8 DIP margins and 4 DIP rail gap.
 }
 
+func tabStripInsetH(o Options) float32 {
+	if o.Compact {
+		return 2 * theme.SpaceTight
+	}
+	if o.Variant == TabsDeck {
+		return 2 * theme.BorderWidthBase
+	}
+	return 0
+}
+
+func tabListInsetH(o Options) float32 {
+	if o.Variant == TabsDeck && !o.Compact {
+		return 6
+	}
+	return 0
+}
+
+func tabLeadingMarginH(o Options) float32 {
+	if o.Compact {
+		return 0
+	}
+	return 4
+}
+
+func tabAddMarginH(o Options) float32 {
+	if o.Variant == TabsDeck {
+		return 4
+	}
+	return 8
+}
+
+func compressMaxTabWidth(o Options) float32 {
+	if o.MaxTabWidth > 0 {
+		return o.MaxTabWidth
+	}
+	if o.Compact {
+		return compressCompactMaxWidth
+	}
+	return compressDefaultMaxWidth
+}
+
+func (s *tabOverflow) compressBudget(o Options, hasLeading, hasAdd, hasTrailing bool) (availViewportW, availTabW float32, measured bool) {
+	if s.width <= 0 {
+		return 0, 0, false
+	}
+	childCount := 2 // scroll viewport and trailing flexible spacer
+	used := tabStripInsetH(o)
+	if hasLeading {
+		childCount++
+		used += s.leadingWidth
+	}
+	if hasAdd {
+		childCount++
+		used += s.addWidth
+	}
+	if hasTrailing {
+		childCount++
+		used += s.trailingWidth
+	}
+	used += float32(childCount-1) * theme.SpaceMicro
+	availViewportW = max(float32(0), s.width-used)
+	availTabW = max(float32(0), availViewportW-tabListInsetH(o))
+	return availViewportW, availTabW, true
+}
+
+func compressTabWidth(availTabW float32, count int, o Options, measured bool) float32 {
+	maxW := compressMaxTabWidth(o)
+	if !measured || count <= 0 {
+		return maxW
+	}
+	slotW := min(maxW, (availTabW-float32(count-1)*theme.SpaceMicro)/float32(count))
+	return max(compressMinTabWidth, slotW)
+}
+
+func tabCloseButtonSize(o Options, compress bool, tabW float32) button.Size {
+	if compress {
+		if tabW < compressMiniCloseMaxWidth {
+			return button.Mini
+		}
+		if tabW < compressCloseAllWidth {
+			return button.Compact
+		}
+	}
+	if o.Compact {
+		return button.Compact
+	}
+	return button.Small
+}
+
+func firstVisibleRune(s string) string {
+	for _, r := range []rune(s) {
+		if !unicode.IsSpace(r) {
+			return string(r)
+		}
+	}
+	return "\u2022"
+}
+
 func (s *tabOverflow) needsNavigation(hasAdd, compact bool) bool {
-	width := s.width - s.trailingWidth
+	width := s.width - reserveWithGap(s.leadingWidth) - reserveWithGap(s.trailingWidth)
 	if hasAdd {
 		width -= tabAddReserve(compact)
 	}

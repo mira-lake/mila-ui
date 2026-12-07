@@ -5,10 +5,38 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type promoteSheenDisabledKey struct{}
+
+var (
+	panelDisclosureTransition = ui.ElementTransition{
+		Duration:     theme.DurationNormal,
+		ExitDuration: theme.DurationFast,
+		Ease:         overlay.EnterEase,
+		ExitEase:     ui.EaseIn,
+		Enter:        &ui.Motion{Collapse: true, Opacity: 1},
+		Exit:         &ui.Motion{Collapse: true, Opacity: 0},
+	}
+	panelImmediateTransition = ui.ElementTransition{
+		Duration:     -1,
+		ExitDuration: -1,
+	}
+)
+
+func panelGroupTransition(c *ui.Context, reduced bool) ui.ElementTransition {
+	if reduced || c.WindowHidden() {
+		return panelImmediateTransition
+	}
+	return panelDisclosureTransition
+}
 
 func saturatingAddUint64(a, b uint64) uint64 {
 	if math.MaxUint64-a < b {
@@ -25,10 +53,7 @@ const (
 )
 
 func seamColor(tok theme.Tokens) ui.Color {
-	if tok.Mode == theme.AppearanceLight {
-		return tok.Border.Subtle
-	}
-	return tok.Border.Hairline
+	return seamdivider.SeamColor(tok)
 }
 
 func panelText(c *ui.Context, key string, args map[string]any) string {
@@ -80,4 +105,53 @@ func renderEmptyPanelState(c *ui.Context, icon *ui.SVG, title, detail string) {
 			ui.Text(c, detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		}
 	})
+}
+
+func renderPromoteTabIconButton(
+	c *ui.Context,
+	key, label, tooltip string,
+	sheen, reduced bool,
+	onClick func(),
+) ui.Element {
+	icon := icons.SquareArrowOutUpLeft()
+	if !sheen || motion.Reduced(c, reduced) {
+		return button.IconButton(c.Key(key), label, icon, button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Compact,
+			ReduceMotion: reduced,
+		}).KeepFocus().Shrink(0).Tooltip(tooltip).OnClick(onClick)
+	}
+	tok := theme.TokensOf(c)
+	baseInk, hiInk := paintutil.IconSheenColors(tok)
+	iconSize := button.Compact.IconSize()
+	pace := motion.PaceOf(c, motion.CadenceAmbient)
+	rtl := c.Direction() == ui.RightToLeft
+
+	var btn ui.Element
+	btn = button.Button(c.Key(key), label, button.Options{
+		Style: button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Compact,
+			IconOnly:     true,
+			ReduceMotion: reduced,
+		},
+		Content: func() {
+			glyph := ui.Box(c.Key("glyph")).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
+			watch := paintutil.BindDisabledWatch(c, glyph)
+			disabled := ui.Local(glyph, promoteSheenDisabledKey{}, func() bool { return false })
+			glyph.Draw(func(p *ui.Painter, r ui.Rect) {
+				if off, _ := watch.Sample(c, disabled); off || !paintutil.PaintActive(c, r, p.Visible()) {
+					p.Icon(icon, r, baseInk)
+					return
+				}
+				active, nextWake := paintutil.PaintIconSheen(p, icon, r, p.Now(), baseInk, hiInk, rtl)
+				if active {
+					motion.RequestFrame(p, pace)
+				} else if nextWake > 0 {
+					p.After(nextWake)
+				}
+			})
+		},
+	}).KeepFocus().Shrink(0).Tooltip(tooltip).OnClick(onClick)
+	return btn
 }

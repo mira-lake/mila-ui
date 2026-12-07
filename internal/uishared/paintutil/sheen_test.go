@@ -1,0 +1,93 @@
+package paintutil
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestPaintIconSheenStrokeOnlyCadenceAndThemes(t *testing.T) {
+	base := time.Unix(0, 0)
+	svg, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 21h6a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6"/><path d="M9 15 3 9"/><path d="M3 15V9h6"/></svg>`))
+	if err != nil {
+		t.Fatalf("parse test svg: %v", err)
+	}
+	modes := []theme.AppearanceMode{
+		theme.AppearanceLight,
+		theme.AppearanceDark,
+		theme.AppearanceBlack,
+	}
+
+	for _, mode := range modes {
+		tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
+		baseInk, hiInk := IconSheenColors(tok)
+		bg := ui.RGB(18, 18, 20)
+		if mode == theme.AppearanceLight {
+			bg = ui.RGB(242, 242, 240)
+		} else if mode == theme.AppearanceBlack {
+			bg = ui.RGB(0, 0, 0)
+		}
+
+		var activeRest bool
+		var wakeRest time.Duration
+		ttRest := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Box(c).Size(32, 32).Background(bg).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+				activeRest, wakeRest = PaintIconSheen(p, svg, ui.Rect{X: 9, Y: 9, W: 14, H: 14}, base.Add(IconSheenSweepDuration+time.Second), baseInk, hiInk, false)
+			})
+		}, 32, 32, ui.TesterOptions{})
+		ttRest.Frame()
+		if activeRest {
+			t.Fatalf("mode=%v rest phase reported active=true", mode)
+		}
+		wantWake := IconSheenRestDuration - time.Second
+		if wakeRest < wantWake-5*time.Millisecond || wakeRest > wantWake+5*time.Millisecond {
+			t.Fatalf("mode=%v rest wake=%v, want ~%v", mode, wakeRest, wantWake)
+		}
+		imgRest := ttRest.Image()
+
+		var activeMid bool
+		var wakeMid time.Duration
+		ttMid := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Box(c).Size(32, 32).Background(bg).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+				activeMid, wakeMid = PaintIconSheen(p, svg, ui.Rect{X: 9, Y: 9, W: 14, H: 14}, base.Add(IconSheenSweepDuration/2), baseInk, hiInk, false)
+			})
+		}, 32, 32, ui.TesterOptions{})
+		ttMid.Frame()
+		if !activeMid || wakeMid != 0 {
+			t.Fatalf("mode=%v mid-sweep: active=%v wake=%v, want true/0", mode, activeMid, wakeMid)
+		}
+		imgMid := ttMid.Image()
+
+		// Only icon stroke pixels change between rest and mid-sweep; surrounding background stays identical.
+		sameBG := func(px interface {
+			RGBA() (uint32, uint32, uint32, uint32)
+		}) bool {
+			r, g, b, _ := px.RGBA()
+			return uint8(r>>8) == bg.R && uint8(g>>8) == bg.G && uint8(b>>8) == bg.B
+		}
+		strokeChanged := false
+		for y := 9; y < 23; y++ {
+			for x := 9; x < 23; x++ {
+				pr := imgRest.RGBAAt(x, y)
+				pm := imgMid.RGBAAt(x, y)
+				if sameBG(pr) {
+					if !sameBG(pm) {
+						t.Fatalf("mode=%v background pixel (%d,%d) was painted during icon-only sheen: %v", mode, x, y, pm)
+					}
+					continue
+				}
+				if pm != pr {
+					strokeChanged = true
+				}
+			}
+		}
+		if !strokeChanged {
+			t.Fatalf("mode=%v mid-sweep did not illuminate icon strokes", mode)
+		}
+		if out := imgMid.RGBAAt(2, 2); !sameBG(out) {
+			t.Fatalf("mode=%v sheen bled outside icon rect: got %v want %v", mode, out, bg)
+		}
+	}
+}

@@ -3371,6 +3371,9 @@
   "@tabsCompareLine": {
     "description": "Toggle between plucked underline and standard TabsLine in the plucked tabs demo."
   },
+  "@tabsCompressOverflow": {
+    "description": "Toggle uniform TabOverflowCompress with tab search popover and recently closed restore in Tabs-05."
+  },
   "@tabsConsole": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
   },
@@ -9819,6 +9822,7 @@
   "tabsChanges": "变更",
   "tabsClearNotice": "清除提示",
   "tabsCompareLine": "对比原版底色下划线 (TabsLine)",
+  "tabsCompressOverflow": "等宽压缩并启用搜索弹窗",
   "tabsConsole": "控制台",
   "tabsContract": "方向键与 Home/End 切页（跳过禁用）；OnReorder 可拖拽或 Alt+Shift+←/→ 换序，Esc 取消；点叉/Delete 关闭。",
   "tabsContractTitle": "交互约定",
@@ -10254,6 +10258,13 @@
   "threadInfoCollabCurrentSummary": "当前正在集成检查器套件的焦点会话。",
   "threadInfoCollabSiblingTitle": "代码评审与回归检查",
   "threadInfoCollabSiblingSummary": "同级兄弟会话，悬停可切换订阅状态。",
+  "threadInfoCollabSiblingForkTitle": "token 对齐",
+  "threadInfoCollabSiblingForkSummary": "同级 Fork 会话且已订阅，保持单行平铺显示。",
+  "threadInfoCollabSiblingCLITitle": "全仓构建缓存清理与增量回归终端会话",
+  "threadInfoCollabContrastLongTitle": "采样三主题语义 Token 映射与边框对比度",
+  "threadInfoCollabOLEDAuditTitle": "OLED 复核",
+  "threadInfoCollabFocusShortTitle": "焦点回归",
+  "threadInfoCollabScrollLongTitle": "全量三主题对比度与滚动条裁剪边界抽查",
   "threadInfoCollabWorktreeSummary": "已订阅的子 Worktree，负责界面实现与回归测试。",
   "threadInfoCollabSubArchTitle": "检索架构约束",
   "threadInfoCollabSubArchSummary": "正在核对层级 DAG 与 Token 棘轮。",

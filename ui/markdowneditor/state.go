@@ -3,6 +3,7 @@ package markdowneditor
 import (
 	"strings"
 
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
 )
@@ -200,6 +201,30 @@ func (s *State) SetMode(mode Mode) {
 	s.ensureCounts()
 }
 
+// FormattingOpen reports whether the inline formatting toolbar controls are
+// currently expanded.
+func (s *State) FormattingOpen() bool {
+	if s == nil {
+		return false
+	}
+	return s.formattingOpen
+}
+
+// SetFormattingOpen expands or collapses the inline formatting toolbar
+// controls. Calling SetFormattingOpen before first mount pins the initial state
+// so Options.FormattingDefaultOpen does not overwrite caller intent. Collapsing
+// immediately dismisses any open formatting dropdown or overflow menu.
+func (s *State) SetFormattingOpen(open bool) {
+	if s == nil {
+		return
+	}
+	s.formattingInited = true
+	if s.formattingOpen && !open {
+		s.toolbarState.Close()
+	}
+	s.formattingOpen = open
+}
+
 // CanUndo reports whether the active mode has an edit step available to undo.
 func (s *State) CanUndo() bool {
 	if s == nil {
@@ -324,6 +349,32 @@ func (s *State) Document() *richtext.Document {
 	}
 	s.ensureRichLoaded()
 	return s.doc
+}
+
+// SourceState returns the retained MyGo editor.State used in ModeSource,
+// initializing default source preferences (SoftWrap enabled) once on first use.
+// Subsequent mode switches and SetMarkdown reloads preserve caller-adjusted
+// preferences. Returns nil when s is nil.
+func (s *State) SourceState() *editor.State {
+	if s == nil {
+		return nil
+	}
+	s.ensureSourcePrefs()
+	return &s.sourceState
+}
+
+// Frontmatter returns the leading YAML frontmatter block for the active
+// document, or an empty string when none is present.
+func (s *State) Frontmatter() string {
+	if s == nil {
+		return ""
+	}
+	s.flushPendingDocInSource()
+	if normalizeMode(s.mode) == ModeSource && s.isSourceModified() {
+		fm, _ := mdroundtrip.SplitFrontmatter(s.sourceMarkdown())
+		return fm
+	}
+	return s.frontmatter
 }
 
 // Close dismisses open toolbar overflow and inline dropdown menus, the link

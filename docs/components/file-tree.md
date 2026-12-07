@@ -96,7 +96,15 @@ The host's `Active` document is independent of that cursor. The toolbar can
 reveal it; `AutoReveal` follows changes and waits for host-loaded data when
 necessary. A manual collapse remains closed until the active document changes
 or following is enabled again. Following a visible search result keeps its
-filter. These viewing commands do not open a second document.
+filter. These viewing commands do not open a second document. For explicit
+cross-pane reveals without clearing `Query` or triggering remote reads, advance
+`Options.RevealSeq` (nonzero `uint64`): loaded collapsed ancestors expand when
+`Query` is empty, visible filtered items open their outline parents, and the
+`Active` row scrolls into view without overwriting `Selected` or stealing focus.
+Pair with `Options.RevealHighlight: true` to play a one-shot 520 ms soft reveal
+sweep across the revealed `Active` row (paint-only, automatically suppressed
+under reduced motion, disabled state, inactive/hidden windows, or absent/filtered
+targets).
 
 `Search` exposes `Query`, matching only loaded names/paths and revealing matching
 ancestry. Filter expansion does not overwrite saved normal expansion. `Reveal`
@@ -196,6 +204,18 @@ the name first, followed by these facts. Trailing status letters use plain
 retry/loading glyphs share centered 24px trailing slots, aligned with the
 toolbar's last action and its 8px edge inset. No status is inferred from icon color.
 
+`HoverTrailing` optionally builds per-row quick actions revealed on pointer
+hover, keyboard focus on the current row, or focus inside the overlay. Use
+`State.IsDirectory(item)` inside the callback to differentiate directories from
+files: return `true` when content was rendered so `Modified` and `Status`
+accessories fade in place (while keeping link, loading, retry, and read-only
+indicators visible), or `false` (for example on directories) to leave all
+accessories intact. Pointer clicks or drags starting on `HoverTrailing` stay
+isolated from row selection and tree drag-and-drop; `Tab` reaches the overlay
+from the focused outline and `Shift+Tab` / `Escape` return focus cleanly.
+`HoverTrailing` is automatically omitted on docked rename rows, inline rename
+targets, disabled trees, and active drag gestures.
+
 `Trailing` optionally builds host-supplied metadata or independent controls for
 each original `filetree.Item`, after the built-in accessories. It executes during
 row construction; retain neither the Context nor elements. `TrailingWidth`
@@ -222,8 +242,12 @@ expansion/selection through the normal snapshot APIs.
 ## Object actions and results
 
 Rows have a shared context menu; the header offers the same commands for the
-keyboard cursor. Right-click does not choose a different file. Copy Path writes
-the supplied literal path to the native clipboard. F2 starts a name draft when
+keyboard cursor. Right-click does not choose a different file. When
+`Options.OpenInTab` is provided, file rows prepend an `Open in tab` entry at
+the top of the menu (omitted for directories). The `Copy`
+submenu copies the item's Absolute Path, Relative Path (formatted against
+`Options.RootPath` when provided, falling back to the literal path), or File
+Name to the native clipboard. F2 starts a name draft when
 structural actions are enabled. Shift+F10 opens the cursor's object menu.
 Rename selects the filename stem, leaving its extension; dotfiles and folders
 select their complete name. Rename uses an inline native input; creation

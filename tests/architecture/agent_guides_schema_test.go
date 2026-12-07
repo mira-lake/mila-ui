@@ -33,6 +33,7 @@ var extendedAgentGuides = map[string]bool{
 	"menu":              true,
 	"picker":            true,
 	"table":             true,
+	"thread-info":       true,
 	"working":           true,
 }
 

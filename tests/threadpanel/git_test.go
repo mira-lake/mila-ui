@@ -895,3 +895,62 @@ func TestGitPanelCommitDetailOpenDiffAndInlineQuickPreview(t *testing.T) {
 		t.Fatal("inline quick preview remained mounted after closing")
 	}
 }
+
+func TestGitPanelFitViewport(t *testing.T) {
+	var state threadpanel.GitState
+	data := sampleGitData()
+	data.Commits = make([]threadpanel.GitCommit, 40)
+	for i := range data.Commits {
+		data.Commits[i] = threadpanel.GitCommit{
+			SHA:       fmt.Sprintf("%040x", i+1),
+			ShortSHA:  fmt.Sprintf("%07x", i+1),
+			Subject:   fmt.Sprintf("Commit #%02d", i+1),
+			Author:    "Dev-01",
+			Timestamp: data.Now.Add(-time.Duration(i+1) * time.Minute),
+		}
+	}
+
+	tt := newGitPanelTester(theme.AppearanceDark, "en", 360, 900, func(c *ui.Context) {
+		threadpanel.GitPanel(c, &state, data, threadpanel.GitOptions{
+			Width:         360,
+			FitViewport:   true,
+			ReduceMotion:  true,
+			OnOpenChanges: func() {},
+		})
+	})
+	tt.Frame()
+
+	lim900 := state.GitAutoCommitLimit()
+	if lim900 <= 5 || lim900 >= len(data.Commits) {
+		t.Fatalf("expected FitViewport limit > 5 and < %d at 900 DIP, got %d", len(data.Commits), lim900)
+	}
+	if state.Scroll.MaxY > 1 {
+		t.Fatalf("expected zero scroll overflow at 900 DIP before expanding, got MaxY=%.1f", state.Scroll.MaxY)
+	}
+
+	// Growing the viewport height reveals more commits automatically before folding.
+	tt.SetSize(360, 1200)
+	tt.Frame()
+	tt.Frame()
+	lim1200 := state.GitAutoCommitLimit()
+	if lim1200 <= lim900 || lim1200 >= len(data.Commits) {
+		t.Fatalf("expected taller viewport to fit more commits while still folding: lim900=%d lim1200=%d", lim900, lim1200)
+	}
+
+	// Clicking Show N more expands all commits and preserves quota stability while scrolled.
+	moreLabel := fmt.Sprintf("Show %d more", len(data.Commits)-lim1200)
+	if err := tt.Click(moreLabel); err != nil {
+		t.Fatalf("click %q: %v", moreLabel, err)
+	}
+	tt.Frame()
+	if !state.CommitsExpanded || !tt.HasText("Commit #40") || !tt.HasText("Show less") {
+		t.Fatalf("expected expanded commits with Commit #40 and Show less, expanded=%v", state.CommitsExpanded)
+	}
+
+	// Scrolling down while expanded must not drift the baseline FitViewport limit.
+	state.Scroll.Y = 120
+	tt.Frame()
+	if got := state.GitAutoCommitLimit(); got != lim1200 {
+		t.Fatalf("scrolling must not drift FitViewport limit: got %d want %d", got, lim1200)
+	}
+}

@@ -63,6 +63,7 @@ type navState struct {
 	showWorkerBadges   bool
 	showRuntimeTag     bool
 	hoverEnabled       bool
+	revealHighlight    bool
 
 	filter sidebar.WorkspaceFilterState
 
@@ -93,6 +94,7 @@ func (d *navState) init(locale string) {
 		d.showWorkerBadges = true
 		d.showRuntimeTag = true
 		d.hoverEnabled = true
+		d.revealHighlight = true
 		d.filter.Reset()
 		d.worktreeMenus = make(map[string]*menu.ActionMenuState)
 		d.sessionMenus = make(map[string]*menu.ActionMenuState)
@@ -193,7 +195,7 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 			ID: "wb-proj-ui", Label: "studio-app", Expanded: true,
 			Worktrees: []sidebar.WorkspaceWorktree{
 				{
-					ID: "wb-wt-ui-main", Branch: "main", Node: "node-a", Primary: true, Expanded: true,
+					ID: "wb-wt-ui-main", Branch: "main", Node: "usw1", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-shell", Title: wbText(locale, "桌面壳层与侧栏装配", "Desktop shell and sidebar wiring"),
@@ -208,7 +210,7 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 					},
 				},
 				{
-					ID: "wb-wt-ui-nav", Branch: "feat/nav-bar", Node: "desk", Expanded: true, ActiveShells: 1,
+					ID: "wb-wt-ui-nav", Branch: "feat/nav-bar", Node: "L-PC", Expanded: true, ActiveShells: 1,
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-review", Title: wbText(locale, "异源审阅与回归检查", "Cross-review and regression check"),
@@ -223,7 +225,7 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 					},
 				},
 				{
-					ID: "wb-wt-ui-scroll", Branch: "fix/scroll-clip", Node: "node-b", Expanded: false,
+					ID: "wb-wt-ui-scroll", Branch: "fix/scroll-clip", Node: "sfo3", Expanded: false,
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-clip", Title: wbText(locale, "滚动裁剪与虚拟化边界", "Scroll clip and virtualization edge"),
@@ -233,7 +235,7 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 					},
 				},
 				{
-					ID: "wb-wt-ui-empty", Branch: "chore/sandbox", Node: "node-a", Expanded: false,
+					ID: "wb-wt-ui-empty", Branch: "chore/sandbox", Node: "usw1", Expanded: false,
 				},
 			},
 		},
@@ -241,7 +243,7 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 			ID: "wb-proj-code", Label: "docs-site", Expanded: true,
 			Worktrees: []sidebar.WorkspaceWorktree{
 				{
-					ID: "wb-wt-code-main", Branch: "main", Node: "node-a", Primary: true, Expanded: true,
+					ID: "wb-wt-code-main", Branch: "main", Node: "usw1", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "wb-sess-pty", Title: wbText(locale, "终端会话流重连排查", "Terminal session reconnect check"),
@@ -274,25 +276,25 @@ func initialWorktreeMeta() map[string]*worktreeMeta {
 	return map[string]*worktreeMeta{
 		"wb-wt-ui-main": {
 			baseRef: "origin/main", ahead: 1, hasRemote: true, hasUpstream: true,
-			node: "node-a", path: "~/workspaces/studio-app",
+			node: "usw1", path: "~/workspaces/studio-app",
 		},
 		"wb-wt-ui-nav": {
 			baseRef: "main", ahead: 3, behind: 1, dirtyFiles: 4, unmergedCommits: 3,
 			hasRemote: true, hasUpstream: true,
-			node: "desk", path: "~/worktrees/studio-app/nav-bar",
+			node: "L-PC", path: "~/worktrees/studio-app/nav-bar",
 			activeShells: []string{"zsh"}, prURL: "PR #142",
 		},
 		"wb-wt-ui-scroll": {
 			baseRef: "main", ahead: 2, unmergedCommits: 2, hasRemote: true, hasUpstream: false,
-			node: "node-b", path: "~/worktrees/studio-app/scroll-clip",
+			node: "sfo3", path: "~/worktrees/studio-app/scroll-clip",
 		},
 		"wb-wt-ui-empty": {
 			baseRef: "main", hasRemote: true, hasUpstream: true,
-			node: "node-a", path: "~/worktrees/studio-app/sandbox",
+			node: "usw1", path: "~/worktrees/studio-app/sandbox",
 		},
 		"wb-wt-code-main": {
 			baseRef: "origin/main", hasRemote: true, hasUpstream: true,
-			node: "node-a", path: "~/workspaces/docs-site",
+			node: "usw1", path: "~/workspaces/docs-site",
 		},
 	}
 }
@@ -307,7 +309,7 @@ func initialSessionMeta(locale string) map[string]*sessionMeta {
 			program:       "Codex",
 			familyWorkers: 4,
 			fields: []sidebar.SessionHoverField{
-				{Label: lblNode, Value: "node-a"},
+				{Label: lblNode, Value: "usw1"},
 				{Label: lblBranch, Value: "main"},
 				{Label: lblGit, Value: wbText(locale, "3 个文件已修改", "3 modified files")},
 			},
@@ -320,7 +322,7 @@ func initialSessionMeta(locale string) map[string]*sessionMeta {
 			program:       "Claude",
 			familyWorkers: 2,
 			fields: []sidebar.SessionHoverField{
-				{Label: lblNode, Value: "desk"},
+				{Label: lblNode, Value: "L-PC"},
 				{Label: lblBranch, Value: "feat/nav-bar"},
 				{Label: lblGit, Value: wbText(locale, "4 处未提交改动", "4 uncommitted changes")},
 				{Label: lblQueue, Value: wbText(locale, "已暂停 · 2 条待发送", "Paused · 2 queued")},
@@ -332,7 +334,7 @@ func initialSessionMeta(locale string) map[string]*sessionMeta {
 		"wb-sess-pty": {
 			program: "Claude",
 			fields: []sidebar.SessionHoverField{
-				{Label: lblNode, Value: "node-a"},
+				{Label: lblNode, Value: "usw1"},
 				{Label: lblBranch, Value: "main"},
 				{Label: lblGit, Value: wbText(locale, "干净", "Clean")},
 			},
@@ -424,9 +426,9 @@ func initialArchivedRecords(locale string) []archivedSessionRecord {
 		}
 	}
 	return []archivedSessionRecord{
-		makeRec("wb-arch-palette-focus", "命令面板焦点回退排查", "Command palette focus return check", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-main", "main", "node-a", "2 小时前", "2h ago", 40, brands.OpenAI(), status.RuntimeAgent),
-		makeRec("wb-arch-split-drag", "分栏最小宽度钳制验证", "Split pane min-width clamp verification", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-nav", "feat/nav-bar", "desk", "昨天", "Yesterday", 30, brands.Claude(), status.RuntimeAgent),
-		makeRec("wb-arch-stream-eof", "流式 SSE 断线重试日志", "Streaming SSE reconnect logs", "wb-proj-code", "docs-site", "docs-site", "wb-wt-code-main", "main", "node-a", "3 天前", "3d ago", 20, brands.Gemini(), status.RuntimeCLI),
+		makeRec("wb-arch-palette-focus", "命令面板焦点回退排查", "Command palette focus return check", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-main", "main", "usw1", "2 小时前", "2h ago", 40, brands.OpenAI(), status.RuntimeAgent),
+		makeRec("wb-arch-split-drag", "分栏最小宽度钳制验证", "Split pane min-width clamp verification", "wb-proj-ui", "studio-app", "studio-app", "wb-wt-ui-nav", "feat/nav-bar", "L-PC", "昨天", "Yesterday", 30, brands.Claude(), status.RuntimeAgent),
+		makeRec("wb-arch-stream-eof", "流式 SSE 断线重试日志", "Streaming SSE reconnect logs", "wb-proj-code", "docs-site", "docs-site", "wb-wt-code-main", "main", "usw1", "3 天前", "3d ago", 20, brands.Gemini(), status.RuntimeCLI),
 		makeRec("wb-arch-release-draft", "首版桌面壳层交互备忘", "Desktop shell layout draft notes", "wb-proj-notes", "日常笔记", "Notes", "", "", "", "1 周前", "1w ago", 10, brands.OpenAI(), status.RuntimeAgent),
 	}
 }
@@ -679,7 +681,7 @@ func (d *navState) ensureWorktreeMeta(wt sidebar.WorkspaceWorktree) *worktreeMet
 	}
 	node := wt.Node
 	if node == "" {
-		node = "node-a"
+		node = "usw1"
 	}
 	m := &worktreeMeta{
 		baseRef:     "main",
@@ -699,7 +701,7 @@ func (d *navState) ensureSessionMeta(locale string, sess sidebar.WorkspaceSessio
 	if m := d.sessionMeta[sess.ID]; m != nil {
 		return m
 	}
-	node, branch := "node-a", "main"
+	node, branch := "usw1", "main"
 	if wt != nil {
 		if wt.Node != "" {
 			node = wt.Node
@@ -789,7 +791,7 @@ func (d *navState) createProject(locale string) {
 		ID: projID, Label: label, Expanded: true,
 		Worktrees: []sidebar.WorkspaceWorktree{
 			{
-				ID: wtID, Branch: "main", Node: "node-a", Primary: true, Expanded: true,
+				ID: wtID, Branch: "main", Node: "usw1", Primary: true, Expanded: true,
 				Sessions: []sidebar.WorkspaceSession{
 					{
 						ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
@@ -804,6 +806,10 @@ func (d *navState) createProject(locale string) {
 }
 
 func (d *navState) createSessionInTarget(locale, projectID, worktreeID string) {
+	d.createSessionInWorktree(locale, projectID, worktreeID, true)
+}
+
+func (d *navState) createSessionInWorktree(locale, projectID, worktreeID string, selectCreated bool) string {
 	d.filter.AttentionOnly = false
 	for pi := range d.projects {
 		p := &d.projects[pi]
@@ -822,11 +828,11 @@ func (d *navState) createSessionInTarget(locale, projectID, worktreeID string) {
 					}
 				}
 				if wtIdx < 0 {
-					return
+					return ""
 				}
 			}
 		} else if worktreeID != "" {
-			return
+			return ""
 		}
 
 		d.nextSeq++
@@ -850,10 +856,13 @@ func (d *navState) createSessionInTarget(locale, projectID, worktreeID string) {
 		} else {
 			p.Sessions = append([]sidebar.WorkspaceSession{sess}, p.Sessions...)
 		}
-		d.selectID(id)
+		if selectCreated {
+			d.selectID(id)
+		}
 		d.reveal(id)
-		return
+		return id
 	}
+	return ""
 }
 
 func (d *navState) expandAllWorktrees() {

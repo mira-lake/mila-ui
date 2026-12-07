@@ -166,6 +166,7 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 				func() { d.ReduceMotion = !d.ReduceMotion },
 				func() { d.CompareLine = !d.CompareLine },
 				func() { d.CustomAccent = !d.CustomAccent },
+				func() { d.CompressOverflow = !d.CompressOverflow },
 			} {
 				change()
 				code := tabsCode(index, &d, language)
@@ -212,7 +213,7 @@ func TestTabsMessagesHaveBothLanguages(t *testing.T) {
 		"tabsVersions", "tabsBranches", "tabsChanges", "tabsConsole", "tabsNewPage", "tabsNavigation",
 		"tabsBody", "tabsPreviewBody", "tabsDraft", "tabsDraftHint", "tabsPlanNotice", "tabsEmpty",
 		"tabsUsage", "tabsDisabled", "tabsDisableLast", "tabsMarkPlan", "tabsOpenPlan",
-		"tabsClearNotice", "tabsCompareLine", "tabsCustomAccent", "tabsOrderSummary", "tabsPluckedHint",
+		"tabsClearNotice", "tabsCompareLine", "tabsCompressOverflow", "tabsCustomAccent", "tabsOrderSummary", "tabsPluckedHint",
 		"tabsPluckedIntegrations", "tabsPluckedReleaseNotes", "tabsReorderHint", "tabsReduceMotion",
 		"tabsResetOrder", "tabsContractTitle", "tabsContract",
 	} {

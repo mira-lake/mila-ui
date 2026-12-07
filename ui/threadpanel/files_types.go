@@ -3,6 +3,7 @@ package threadpanel
 import (
 	"path"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -11,19 +12,59 @@ import (
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
-	filesTopBarHeight      float32 = 36
+	filesHeaderRowHeight   float32 = 34
 	filesDockedTreeWidth   float32 = 220
-	filesDrawerMaxWidth    float32 = 260
-	filesDrawerMinWidth    float32 = 160
-	filesDrawerMargin      float32 = 24
+	filesTreeMinWidth      float32 = 168
+	filesTreeMaxWidth      float32 = 360
+	filesViewerMinWidth    float32 = 240
+	filesTabMinWidth       float32 = 64
+	filesTabMaxWidth       float32 = 168
+	filesTabGap            float32 = 2
+	filesTabOverflowBtnW   float32 = 26
+	filesCompactSwitchW    float32 = 420
 	filesDefaultViewerH    float32 = 420
 	filesMinViewerH        float32 = 120
+	filesAutoSaveDelay             = 3 * theme.DurationSlow
 	filesFilterModeAll             = "all"
 	filesFilterModeChanged         = "changed"
 )
+
+// FilesTreePosition selects which side of FilesPanel (or ChangesPanel) hosts
+// the docked directory tree or file index. The zero value is FilesTreeRight.
+type FilesTreePosition uint8
+
+const (
+	// FilesTreeRight places the directory tree on the right side of the viewer.
+	FilesTreeRight FilesTreePosition = 0
+	// FilesTreeLeft places the directory tree on the left side of the viewer.
+	FilesTreeLeft FilesTreePosition = 1
+)
+
+// FilesEditorPrefs stores live presentation preferences shared by the embedded
+// CodeEditor and MarkdownEditor source view inside FilesPanel. On first build
+// of a zero-value FilesState, defaults initialize to SoftWrap: true,
+// LineNumbers: true, IndentGuides: true, ShowWhitespace: false, and TabSize: 0
+// (automatic language default).
+type FilesEditorPrefs struct {
+	// SoftWrap wraps long lines at the viewport width.
+	SoftWrap bool
+	// LineNumbers toggles gutter line numbers.
+	LineNumbers bool
+	// IndentGuides toggles vertical indentation guide hairlines.
+	IndentGuides bool
+	// ShowWhitespace renders spaces and tabs across the entire buffer instead of
+	// only inside selections.
+	ShowWhitespace bool
+	// TabSize overrides tab/indentation width (0 selects language default;
+	// supported explicit values are 2, 4, and 8).
+	TabSize int
+
+	inited bool
+}
 
 // FileKind classifies how FilesPanel presents a FileDocument inside its viewer
 // or editor pane. The zero value (FileKindAuto) infers the kind from the file
@@ -145,6 +186,10 @@ type FilesData struct {
 	// ChangedCount optionally overrides the changed-file count displayed in the
 	// directory tree filter. When <= 0, FilesPanel counts unique changed file leaves in Tree.
 	ChangedCount int
+	// OpenFiles optionally lists open workspace-relative file paths displayed as
+	// Row 1 tabs. When empty and Document is non-nil, [Document.Path] is treated
+	// as the single open tab so existing callers keep working seamlessly.
+	OpenFiles []string
 	// Document holds the active file snapshot, or nil when no file is open.
 	Document *FileDocument
 }
@@ -157,10 +202,32 @@ type FilesState struct {
 	Tree filetree.State
 	// SelectedPath records the literal path of the most recently selected file.
 	SelectedPath string
-	// TreeOpen controls whether the right-side file tree (docked when wide, overlay
-	// drawer when narrow) is visible. When nil, it lazily initializes to true at
-	// widths >= WideSplitThreshold and false below WideSplitThreshold.
+	// TreeOpen reflects whether the directory tree (docked when wide, full-pane
+	// inline swap when narrow) is currently visible. When nil, wide layouts
+	// default to true and narrow layouts default to false; dragging wide ->
+	// narrow -> wide preserves the user's wide docked preference.
 	TreeOpen *bool
+	// TreeWidth stores the preferred docked directory tree width in DIPs. Zero
+	// defaults to 220 DIPs, clamped to [168, min(360, panelWidth-240)].
+	TreeWidth float32
+	// TreePosition places the docked directory tree on FilesTreeRight (default)
+	// or FilesTreeLeft.
+	TreePosition FilesTreePosition
+	// PreviewTab enables single-slot preview tab reuse when true. The zero value
+	// is false (single-clicking a file in the tree opens a normal persistent tab).
+	// When true, single-clicking a tree file replaces the single italic preview
+	// slot until pinned by double-clicking, pressing Enter, or editing the file.
+	PreviewTab bool
+	// PreviewPath identifies the currently unpinned preview tab path when
+	// PreviewTab is true. Cleared automatically when pinned, closed, or when
+	// PreviewTab is turned off.
+	PreviewPath string
+	// AutoSave schedules a debounced OnSave callback after edits when true, the
+	// active document is writable, and FilesOptions.OnSave is non-nil.
+	AutoSave bool
+	// EditorPrefs retains live source/code editor view preferences applied to
+	// both Code and Markdown.SourceState() on every build.
+	EditorPrefs FilesEditorPrefs
 	// FilterChangedOnly limits the projected directory tree to nodes carrying
 	// Modified or ContainsChanges without mutating FilesData.Tree.
 	FilterChangedOnly bool
@@ -177,18 +244,43 @@ type FilesState struct {
 	// Scroll retains scroll position for non-editor preview surfaces.
 	Scroll ui.ScrollState
 
-	rootHandle         ui.Handle
-	viewerHandle       ui.Handle
-	treeToggleHandle   ui.Handle
-	drawerSearchHandle ui.Handle
-	lastViewerH        float32
-	lastViewerW        float32
+	rootHandle        ui.Handle
+	viewerHandle      ui.Handle
+	dockedTreeHandle  ui.Handle
+	treeToggleHandle  ui.Handle
+	treeDividerHandle ui.Handle
+	searchHandle      ui.Handle
+	tabStripHandle    ui.Handle
+	lastPanelW        float32
+	lastViewerH       float32
+	lastViewerW       float32
+	lastTabStripW     float32
 
-	lastWide         bool
-	hasLastWide      bool
-	userToggledTree  bool
-	drawerJustOpened bool
-	treeFocusPending bool
+	lastWide             bool
+	hasLastWide          bool
+	userWantsTree        bool
+	hasUserWantsTree     bool
+	narrowTreeView       bool
+	lastSyncedTreeOpen   bool
+	narrowTreeJustOpened bool
+	wasEmptyDoc          bool
+	hasWasEmptyDoc       bool
+	treeFocusPending     bool
+	focusSearchPending   bool
+	optionsMenuOpen      bool
+	overflowMenuOpen     bool
+	pathMenuOpen         bool
+	tabMenuOpen          map[string]*bool
+	treeMenuChecked      bool
+	mdModeSel            string
+	dualModeSel          string
+
+	autoSavePending     bool
+	autoSavePath        string
+	autoSaveKind        FileKind
+	autoSaveReadOnly    bool
+	autoSaveDue         time.Time
+	lastAutoSaveEnabled bool
 
 	treeFilterMode     string
 	syncedRootPath     string
@@ -199,25 +291,27 @@ type FilesState struct {
 	savedExpanded      map[string]bool
 	hasSyncedTree      bool
 
-	lastDocPath     string
-	hasLastDocPath  bool
-	mdSyncedKey     filesDocSyncKey
-	hasMDSynced     bool
-	codeSyncedKey   filesDocSyncKey
-	hasCodeSynced   bool
-	lastCodeBuf     *editor.Buffer
-	lastCodeVer     uint64
-	lastImagePath   string
-	hasLastImageRev bool
+	lastDocPath      string
+	hasLastDocPath   bool
+	mdSyncedKey      filesDocSyncKey
+	hasMDSynced      bool
+	codeSyncedKey    filesDocSyncKey
+	hasCodeSynced    bool
+	lastCodeBuf      *editor.Buffer
+	lastCodeVer      uint64
+	lastImagePath    string
+	hasLastImageRev  bool
+	seenRevealSeq    uint64
+	appliedRevealSeq uint64
 }
 
 // FilesOptions configures layout width, read-only behavior, syntax styling,
 // motion reduction, and host callbacks for FilesPanel.
 type FilesOptions struct {
 	// Width overrides the measured panel width in DIPs when finite and positive.
-	// Widths >= WideSplitThreshold render a wide 2-column layout (viewer + docked
-	// 220-DIP right tree); narrower widths render a full-width viewer with a
-	// dismissible right overlay drawer.
+	// Widths >= WideSplitThreshold render a wide 2-column split (viewer + docked
+	// 220-DIP tree) below the 2-row header; narrower widths show the viewer and
+	// swap the body to a full-width inline tree when toggled.
 	Width float32
 	// Label overrides the accessible group label; defaults to the localized Files title.
 	Label string
@@ -225,12 +319,33 @@ type FilesOptions struct {
 	ReadOnly bool
 	// ReduceMotion disables optional animations in addition to system reduced motion.
 	ReduceMotion bool
+	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
+	// active file row in the embedded FileTree whenever RevealSeq advances while
+	// the tree pane is visible. The zero value is false.
+	RevealHighlight bool
+	// RevealSeq advances to expand loaded collapsed ancestors and scroll the
+	// active file row into view inside the embedded FileTree when the tree pane
+	// is visible. It never opens a closed overlay drawer, clears user filters, or
+	// steals keyboard focus.
+	RevealSeq uint64
 	// CodeStyle selects the syntax palette shared by embedded MarkdownEditor and CodeEditor.
 	CodeStyle codeblock.CodeStyle
 	// ColorMode pins light or dark syntax styling when non-zero.
 	ColorMode codeblock.CodeColorMode
-	// OnSelectFile reports when the user activates a non-directory file in the tree.
+	// OnSelectFile reports when the user activates a non-directory file in the
+	// tree or selects an open file tab.
 	OnSelectFile func(path string)
+	// OnCloseFile reports when the user closes a single open file tab (via its
+	// close button, middle-click, Ctrl/Cmd+W, tab context menu, or preview-slot
+	// replacement).
+	OnCloseFile func(path string)
+	// OnCloseFiles optionally handles batch tab close actions (Close Others,
+	// Close to Right, Close All). When nil, FilesPanel falls back to looping
+	// OnCloseFile.
+	OnCloseFiles func(paths []string)
+	// OnCopyPath optionally runs after FilesPanel copies a path or file name to
+	// the clipboard via menu action or keyboard shortcut.
+	OnCopyPath func(value string)
 	// OnOpenInTab renders the compact header promote button when non-nil and reports
 	// a user request to open path in a main workspace tab.
 	OnOpenInTab func(path string)
@@ -284,49 +399,236 @@ func (s *FilesState) Close() {
 	s.Tree.CancelReads()
 	s.Markdown.Close()
 	s.ImageViewer.Close()
-	s.drawerJustOpened = false
+	s.narrowTreeView = false
+	s.narrowTreeJustOpened = false
 	s.treeFocusPending = false
+	s.focusSearchPending = false
+	s.optionsMenuOpen = false
+	s.overflowMenuOpen = false
+	s.pathMenuOpen = false
+	clear(s.tabMenuOpen)
+	s.cancelAutoSave()
 	if s.hasLastWide && !s.lastWide && s.TreeOpen != nil {
 		*s.TreeOpen = false
+		s.lastSyncedTreeOpen = false
 	}
+}
+
+func (s *FilesState) tabMenuFlag(filePath string) *bool {
+	if s.tabMenuOpen == nil {
+		s.tabMenuOpen = make(map[string]*bool)
+	}
+	flag := s.tabMenuOpen[filePath]
+	if flag == nil {
+		b := false
+		flag = &b
+		s.tabMenuOpen[filePath] = flag
+	}
+	return flag
+}
+
+func (s *FilesState) pruneTabMenus(openFiles []string) {
+	if len(s.tabMenuOpen) == 0 {
+		return
+	}
+	if len(openFiles) == 0 {
+		clear(s.tabMenuOpen)
+		return
+	}
+	live := make(map[string]bool, len(openFiles))
+	for _, p := range openFiles {
+		live[p] = true
+	}
+	for p := range s.tabMenuOpen {
+		if !live[p] {
+			delete(s.tabMenuOpen, p)
+		}
+	}
+}
+
+func normalizeFilesTabSize(size int) int {
+	switch size {
+	case 2, 4, 8:
+		return size
+	default:
+		return 0
+	}
+}
+
+func (s *FilesState) ensureEditorPrefs() {
+	if s.EditorPrefs.inited {
+		return
+	}
+	if !s.EditorPrefs.SoftWrap && !s.EditorPrefs.LineNumbers && !s.EditorPrefs.IndentGuides {
+		s.EditorPrefs.SoftWrap = true
+		s.EditorPrefs.LineNumbers = true
+		s.EditorPrefs.IndentGuides = true
+	}
+	s.EditorPrefs.TabSize = normalizeFilesTabSize(s.EditorPrefs.TabSize)
+	s.EditorPrefs.inited = true
+}
+
+func (s *FilesState) applyEditorPrefs() {
+	s.ensureEditorPrefs()
+	applyEditorStatePrefs(&s.Code, s.EditorPrefs)
+	applyEditorStatePrefs(s.Markdown.SourceState(), s.EditorPrefs)
+}
+
+func applyEditorStatePrefs(ed *editor.State, p FilesEditorPrefs) {
+	if ed == nil {
+		return
+	}
+	ed.SoftWrap = p.SoftWrap
+	if p.LineNumbers {
+		ed.LineNumbers = editor.LineNumbersOn
+	} else {
+		ed.LineNumbers = editor.LineNumbersOff
+	}
+	ed.NoIndentGuides = !p.IndentGuides
+	if p.ShowWhitespace {
+		ed.Whitespace = editor.WhitespaceAll
+	} else {
+		ed.Whitespace = editor.WhitespaceSelection
+	}
+	ed.TabSize = normalizeFilesTabSize(p.TabSize)
+}
+
+func (s *FilesState) cancelAutoSave() {
+	s.autoSavePending = false
+	s.autoSavePath = ""
+	s.autoSaveKind = FileKindAuto
+	s.autoSaveReadOnly = false
+	s.autoSaveDue = time.Time{}
+}
+
+func (s *FilesState) scheduleAutoSave(c *ui.Context, docPath string, kind FileKind, dirty, readOnly bool) {
+	if !s.AutoSave || readOnly || docPath == "" || !dirty {
+		s.cancelAutoSave()
+		return
+	}
+	s.autoSavePending = true
+	s.autoSavePath = docPath
+	s.autoSaveKind = kind
+	s.autoSaveReadOnly = false
+	s.autoSaveDue = c.Now().Add(filesAutoSaveDelay)
+	c.After(filesAutoSaveDelay)
+}
+
+func (s *FilesState) pendingAutoSaveContent() (string, bool) {
+	if !s.autoSavePending || s.autoSavePath == "" || s.autoSaveReadOnly {
+		return "", false
+	}
+	if s.autoSaveKind == FileKindMarkdown {
+		if s.hasMDSynced && s.mdSyncedKey.path == s.autoSavePath && s.Markdown.Dirty() {
+			return s.Markdown.Markdown(), true
+		}
+		return "", false
+	}
+	if s.hasCodeSynced && s.codeSyncedKey.path == s.autoSavePath && s.Code.Buffer != nil && s.Code.Buffer.Modified() {
+		return s.Code.Buffer.String(), true
+	}
+	return "", false
+}
+
+func resolveDockedTreeWidth(state *FilesState, panelWidth float32) (shown, minW, maxW float32) {
+	minW = filesTreeMinWidth
+	maxW = min(filesTreeMaxWidth, panelWidth-filesViewerMinWidth)
+	if maxW < minW {
+		maxW = minW
+	}
+	pref := state.TreeWidth
+	if !isFinitePositive(pref) {
+		pref = filesDockedTreeWidth
+	}
+	shown = min(maxW, max(minW, pref))
+	return shown, minW, maxW
+}
+
+func (s *FilesState) effectiveTreeOpen(wide bool) bool {
+	if wide {
+		if !s.hasUserWantsTree {
+			return true
+		}
+		return s.userWantsTree
+	}
+	return s.narrowTreeView
 }
 
 func (s *FilesState) syncTreeOpen(wide bool) bool {
 	if s.TreeOpen == nil {
-		open := wide
+		if !s.hasUserWantsTree {
+			s.userWantsTree = true
+			s.hasUserWantsTree = true
+		}
+		if !wide {
+			s.narrowTreeView = false
+		}
+		open := s.effectiveTreeOpen(wide)
 		s.TreeOpen = &open
+		s.lastSyncedTreeOpen = open
 		s.lastWide = wide
 		s.hasLastWide = true
 		return open
 	}
 	if !s.hasLastWide {
-		s.userToggledTree = true
+		if wide {
+			s.userWantsTree = *s.TreeOpen
+			s.hasUserWantsTree = true
+			s.narrowTreeView = false
+		} else {
+			if !s.hasUserWantsTree {
+				s.userWantsTree = true
+				s.hasUserWantsTree = true
+			}
+			s.narrowTreeView = *s.TreeOpen
+		}
+		s.lastSyncedTreeOpen = *s.TreeOpen
 		s.lastWide = wide
 		s.hasLastWide = true
 		return *s.TreeOpen
 	}
+	if *s.TreeOpen != s.lastSyncedTreeOpen {
+		if wide {
+			s.userWantsTree = *s.TreeOpen
+			s.hasUserWantsTree = true
+			s.narrowTreeView = false
+		} else {
+			s.narrowTreeView = *s.TreeOpen
+		}
+		s.lastSyncedTreeOpen = *s.TreeOpen
+		s.lastWide = wide
+		return *s.TreeOpen
+	}
 	if s.lastWide != wide {
 		s.lastWide = wide
-		s.drawerJustOpened = false
-		if !s.userToggledTree {
-			*s.TreeOpen = wide
-		} else if !wide {
-			*s.TreeOpen = false
-		}
+		s.narrowTreeView = false
+		s.narrowTreeJustOpened = false
+		open := s.effectiveTreeOpen(wide)
+		*s.TreeOpen = open
+		s.lastSyncedTreeOpen = open
+		return open
 	}
-	return *s.TreeOpen
+	open := s.effectiveTreeOpen(wide)
+	*s.TreeOpen = open
+	s.lastSyncedTreeOpen = open
+	return open
 }
 
-func (s *FilesState) setTreeOpen(open bool, user bool) {
+func (s *FilesState) setTreeOpen(open, wide bool) {
+	if wide {
+		s.userWantsTree = open
+		s.hasUserWantsTree = true
+		s.narrowTreeView = false
+	} else {
+		s.narrowTreeView = open
+	}
 	if s.TreeOpen == nil {
 		v := open
 		s.TreeOpen = &v
 	} else {
 		*s.TreeOpen = open
 	}
-	if user {
-		s.userToggledTree = true
-	}
+	s.lastSyncedTreeOpen = open
 }
 
 func syncFilesDocument(state *FilesState, doc *FileDocument) FileKind {

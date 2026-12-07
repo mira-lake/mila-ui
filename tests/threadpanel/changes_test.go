@@ -183,7 +183,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 		t.Fatalf("expected OmitZero stats without '−0', got texts: %v", tt.Texts())
 	}
 
-	// Narrow (360) and medium (540): continuous stream immediately visible, NO Back drill-down bar, no docked index.
+	// Narrow (360) and medium (540): continuous collapsed list, NO Back bar, NO docked index, and NO [☰] index toggle.
 	for _, w := range []int{360, 540} {
 		opts.Width = float32(w)
 		tt.SetSize(w, 760)
@@ -192,14 +192,19 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Back"); ok {
 			t.Fatalf("at %d DIP must not render drill-down Back bar", w)
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go"); !ok {
-			t.Fatalf("at %d DIP expected engine.go sticky file header visible", w)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Toggle file list"); ok {
+			t.Fatalf("at %d DIP (< 620) must hide [☰] index toggle button", w)
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, "ui/app/panel.go"); !ok {
-			t.Fatalf("at %d DIP expected panel.go sticky file header visible", w)
+		hdrEngine, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go")
+		if !ok || hdrEngine.Expanded {
+			t.Fatalf("at %d DIP expected engine.go header collapsed by default: ok=%v expanded=%v", w, ok, hdrEngine.Expanded)
+		}
+		hdrPanel, ok := tt.AccessByRole(ui.RoleButton, "ui/app/panel.go")
+		if !ok || hdrPanel.Expanded {
+			t.Fatalf("at %d DIP expected panel.go header collapsed by default: ok=%v expanded=%v", w, ok, hdrPanel.Expanded)
 		}
 		if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
-			t.Fatalf("at %d DIP docked index should not be mounted by default", w)
+			t.Fatalf("at %d DIP docked index should not be mounted", w)
 		}
 		if state.DiffState.Layout != editor.DiffUnified {
 			t.Fatalf("at %d DIP expected DiffUnified, got %v", w, state.DiffState.Layout)
@@ -212,7 +217,6 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	tt.Frame()
 	openOptionsMenu(t, tt)
 	if splitItem, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Split"); !ok || !splitItem.Disabled {
-		// Fall back to RoleMenuItem if menu exposes plain item role.
 		if splitAlt, okAlt := tt.AccessByRole(ui.RoleMenuItem, "Split"); !okAlt || !splitAlt.Disabled {
 			t.Fatalf("expected Split disabled at 360 DIP; access=%v", formatAccess(tt))
 		}
@@ -220,55 +224,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
-	// Open overlay index drawer via [☰] at 540 DIP, then dismiss with Escape.
-	opts.Width = 540
-	tt.SetSize(540, 760)
-	tt.Frame()
-	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	if !state.IndexDrawerOpen {
-		t.Fatal("expected IndexDrawerOpen=true below 620 DIP")
-	}
-	drawer, ok := tt.AccessByRole(ui.RoleGroup, "Changed files")
-	if !ok || drawer.Bounds.X < 250 {
-		t.Fatalf("expected right-anchored overlay drawer, got ok=%v bounds=%+v", ok, drawer.Bounds)
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if state.IndexDrawerOpen {
-		t.Fatal("expected Escape to dismiss narrow index drawer")
-	}
-
-	// Reopen drawer and dismiss via backdrop click.
-	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	if !state.IndexDrawerOpen {
-		t.Fatal("expected drawer reopened")
-	}
-	tt.ClickAt(20, 200)
-	tt.Frame()
-	if state.IndexDrawerOpen {
-		t.Fatal("expected backdrop click to dismiss narrow index drawer")
-	}
-
-	// Reopen drawer, click a collapsed file in tree -> expands, jumps, closes drawer.
-	state.SetExpanded("ui/app/panel.go", false)
-	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	row, ok := tt.AccessByRole(ui.RoleTreeItem, "panel.go · +24 −9")
-	if !ok {
-		t.Fatalf("missing panel.go tree item in overlay drawer; access=%v", formatAccess(tt))
-	}
-	tt.ClickAt(row.Bounds.X+12, row.Bounds.Y+row.Bounds.H/2)
-	tt.Frame()
-	if state.IndexDrawerOpen {
-		t.Fatal("selecting a file in overlay drawer should close drawer")
-	}
-	if state.SelectedPath != "ui/app/panel.go" || !state.IsExpanded("ui/app/panel.go") {
-		t.Fatalf("expected panel.go selected and expanded, got selected=%q expanded=%v", state.SelectedPath, state.IsExpanded("ui/app/panel.go"))
-	}
-	if len(selectedPaths) != 1 || selectedPaths[0] != "ui/app/panel.go" {
-		t.Fatalf("OnSelectFile = %v, want [ui/app/panel.go]", selectedPaths)
-	}
-
-	// Wide (780 DIP): right-side 220 DIP index docked open by default (streamWidth=560 -> Unified auto).
+	// Wide (780 DIP): right-side 220 DIP index docked open by default (Unified by default).
 	opts.Width = 780
 	opts.OnToggleExpand = func() {
 		expandToggles++
@@ -289,10 +245,33 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 		t.Fatalf("expected docked index strictly to the right of stream: stream=%+v index=%+v", streamHdr.Bounds, treeRow.Bounds)
 	}
 	if state.DiffState.Layout != editor.DiffUnified {
-		t.Fatalf("at 780 DIP (stream=560) expected auto DiffUnified, got %v", state.DiffState.Layout)
+		t.Fatalf("at 780 DIP expected default DiffUnified, got %v", state.DiffState.Layout)
 	}
 
-	// Override to Split at 780 DIP (streamWidth=560 >= 520).
+	// Selecting a collapsed file in docked index expands and jumps to it.
+	panelRow, ok := tt.AccessByRole(ui.RoleTreeItem, "panel.go · +24 −9")
+	if !ok {
+		t.Fatalf("missing panel.go tree item in docked index; access=%v", formatAccess(tt))
+	}
+	tt.ClickAt(panelRow.Bounds.X+12, panelRow.Bounds.Y+panelRow.Bounds.H/2)
+	tt.Frame()
+	if state.SelectedPath != "ui/app/panel.go" || !state.IsExpanded("ui/app/panel.go") {
+		t.Fatalf("expected panel.go selected and expanded, got selected=%q expanded=%v", state.SelectedPath, state.IsExpanded("ui/app/panel.go"))
+	}
+	if len(selectedPaths) != 1 || selectedPaths[0] != "ui/app/panel.go" {
+		t.Fatalf("OnSelectFile = %v, want [ui/app/panel.go]", selectedPaths)
+	}
+
+	// Wide (1000 DIP): NO automatic Split when SplitModeOverride == 0 (stays DiffUnified!).
+	opts.Width = 1000
+	tt.SetSize(1000, 760)
+	tt.Frame()
+	tt.Frame()
+	if state.DiffState.Layout != editor.DiffUnified {
+		t.Fatalf("at 1000 DIP default (SplitModeOverride=0) must remain DiffUnified, got %v", state.DiffState.Layout)
+	}
+
+	// Explicit manual Split selection switches to DiffSplit; dragging narrower temporarily falls back to Unified without erasing override!
 	openOptionsMenu(t, tt)
 	if err := tt.Click("Split"); err != nil {
 		t.Fatalf("click Split option: %v", err)
@@ -301,16 +280,20 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	if state.DiffState.Layout != editor.DiffSplit || state.SplitModeOverride != 2 {
 		t.Fatalf("expected Split override active, got layout=%v override=%d", state.DiffState.Layout, state.SplitModeOverride)
 	}
-	state.SplitModeOverride = 0
-
-	// Wide (1000 DIP): streamWidth=780 >= 760 -> auto DiffSplit.
+	opts.Width = 420
+	tt.SetSize(420, 760)
+	tt.Frame()
+	if state.DiffState.Layout != editor.DiffUnified || state.SplitModeOverride != 2 {
+		t.Fatalf("expected temporary Unified fallback preserving SplitModeOverride=2 at 420 DIP, got layout=%v override=%d", state.DiffState.Layout, state.SplitModeOverride)
+	}
 	opts.Width = 1000
 	tt.SetSize(1000, 760)
 	tt.Frame()
-	tt.Frame()
 	if state.DiffState.Layout != editor.DiffSplit {
-		t.Fatalf("at 1000 DIP (stream=780) expected auto DiffSplit, got %v", state.DiffState.Layout)
+		t.Fatalf("expected Split restored after returning wide, got %v", state.DiffState.Layout)
 	}
+	state.SplitModeOverride = 0
+	tt.Frame()
 
 	// Close and reopen docked right-side index via [☰].
 	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
@@ -432,10 +415,14 @@ func TestChangesPanelOrthogonalViewedAndRevisionLifecycle(t *testing.T) {
 	}
 	tt := newChangesTester(state, &data, &opts, 900, 720, theme.AppearanceLight, "en")
 
-	// Collapsing via sticky header toggle does NOT mark file Viewed.
+	// Changed files start collapsed by default; expanding/collapsing header does NOT mark file Viewed.
 	hdr, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go")
-	if !ok || !hdr.Expanded {
-		t.Fatalf("expected engine.go expanded by default, got ok=%v expanded=%v", ok, hdr.Expanded)
+	if !ok || hdr.Expanded {
+		t.Fatalf("expected engine.go collapsed by default, got ok=%v expanded=%v", ok, hdr.Expanded)
+	}
+	clickCenter(t, tt, ui.RoleButton, "internal/core/engine.go")
+	if !state.IsExpanded("internal/core/engine.go") {
+		t.Fatal("expected header toggle to expand engine.go")
 	}
 	clickCenter(t, tt, ui.RoleButton, "internal/core/engine.go")
 	if state.IsExpanded("internal/core/engine.go") {
@@ -573,12 +560,12 @@ func TestChangesPanelNoiseGroupLargeAndBinaryFiles(t *testing.T) {
 	}
 	tt := newChangesTester(state, &data, &opts, 860, 1200, theme.AppearanceDark, "en")
 
-	// First 10 normal files start expanded; 11th starts collapsed.
-	if btn, ok := tt.AccessByRole(ui.RoleButton, "pkg/file_00.go"); !ok || !btn.Expanded {
-		t.Fatalf("expected pkg/file_00.go expanded by default: ok=%v expanded=%v", ok, btn.Expanded)
+	// All normal and large files start collapsed by default.
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "pkg/file_00.go"); !ok || btn.Expanded {
+		t.Fatalf("expected pkg/file_00.go collapsed by default: ok=%v expanded=%v", ok, btn.Expanded)
 	}
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "pkg/file_10.go"); !ok || btn.Expanded {
-		t.Fatalf("expected 11th normal file pkg/file_10.go collapsed by default: ok=%v expanded=%v", ok, btn.Expanded)
+		t.Fatalf("expected pkg/file_10.go collapsed by default: ok=%v expanded=%v", ok, btn.Expanded)
 	}
 	// Large file (> 500 lines) defaults to collapsed; expanding renders cleanly without panic.
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "pkg/huge.go"); !ok || btn.Expanded {
@@ -645,6 +632,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	longNew = append(longNew, "}")
 
 	data := sampleChangesData()
+	data.RootPath = "/workspace/atlas"
 	data.Files = append(data.Files, threadpanel.ChangeFile{
 		Path:     "ws.go",
 		Revision: "rev-ws-1",
@@ -655,6 +643,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 		Language: "go",
 	})
 	state := &threadpanel.ChangesState{}
+	state.SetExpanded("ws.go", true)
 	var staged, unstaged, reverted, opened, external []string
 	var attached []threadpanel.ChangeSelectionRef
 	opts := threadpanel.ChangesOptions{
@@ -673,9 +662,9 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 		t.Fatalf("expected folded unmodified-lines separator in ws.go before IgnoreWhitespace/ShowWholeFile, got %v", tt.Texts())
 	}
 
-	// Panel options switches: IgnoreWhitespace, WrapLines, HideTests, Flat list view.
+	// Panel options switches: IgnoreWhitespace, WrapLines, HideTests, Group by folder (toggling off sets ListMode=true).
 	openOptionsMenu(t, tt)
-	for _, item := range []string{"Ignore whitespace", "Wrap lines", "Hide tests", "Flat list view"} {
+	for _, item := range []string{"Ignore whitespace", "Wrap lines", "Hide tests", "Group by folder"} {
 		if err := tt.Click(item); err != nil {
 			t.Fatalf("toggle option %q: %v", item, err)
 		}
@@ -754,9 +743,27 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	if len(attached) != 1 || attached[0].Path != "internal/core/engine.go" || attached[0].StartLine != 0 || attached[0].EndLine != 0 {
 		t.Fatalf("file-level attach = %+v", attached)
 	}
-	runFileAction("internal/core/engine.go", "Copy path")
-	if tt.Clipboard() != "internal/core/engine.go" {
-		t.Fatalf("clipboard = %q, want internal/core/engine.go", tt.Clipboard())
+	runCopySubmenu := func(path, sub string) string {
+		t.Helper()
+		clickNamed(t, tt, "File actions: "+path)
+		if err := tt.Click("Copy"); err != nil {
+			t.Fatalf("open Copy submenu for %s: %v", path, err)
+		}
+		tt.Frame()
+		if err := tt.Click(sub); err != nil {
+			t.Fatalf("click %q in Copy submenu for %s: %v", sub, path, err)
+		}
+		tt.Frame()
+		return tt.Clipboard()
+	}
+	if got := runCopySubmenu("internal/core/engine.go", "Absolute Path"); got != "/workspace/atlas/internal/core/engine.go" {
+		t.Fatalf("abs clipboard = %q", got)
+	}
+	if got := runCopySubmenu("internal/core/engine.go", "Relative Path"); got != "internal/core/engine.go" {
+		t.Fatalf("rel clipboard = %q", got)
+	}
+	if got := runCopySubmenu("internal/core/engine.go", "File Name"); got != "engine.go" {
+		t.Fatalf("name clipboard = %q", got)
 	}
 	runFileAction("internal/core/engine.go", "Reveal in file manager")
 	if len(external) != 1 || external[0] != "internal/core/engine.go" {
@@ -817,6 +824,7 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 		},
 	}
 	state := &threadpanel.ChangesState{SplitModeOverride: 1} // Unified layout
+	state.ExpandAll(data.Files)
 	var attached []threadpanel.ChangeSelectionRef
 	var addedNotes, sentNow, sentBatch []threadpanel.ChangeReviewNote
 	var deletedIDs []string
@@ -1275,6 +1283,7 @@ func TestChangesPanelInlineNotesSkipFileLevelAndEmptyBuffer(t *testing.T) {
 		},
 	}
 	state := &threadpanel.ChangesState{NotesOpen: false}
+	state.ExpandAll(data.Files)
 	var sent []threadpanel.ChangeReviewNote
 	opts := threadpanel.ChangesOptions{
 		Width:       760,
@@ -1345,6 +1354,7 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 			}},
 		}
 		state := &threadpanel.ChangesState{}
+		state.ExpandAll(data.Files)
 		var added []threadpanel.ChangeReviewNote
 		opts := threadpanel.ChangesOptions{
 			Width:     760,
@@ -1372,6 +1382,7 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 			}},
 		}
 		state := &threadpanel.ChangesState{}
+		state.ExpandAll(data.Files)
 		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
 		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 		openDraftWithText(t, tt, "var v = 2", "scope draft")
@@ -1399,6 +1410,7 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 			Files: []threadpanel.ChangeFile{orig},
 		}
 		state := &threadpanel.ChangesState{}
+		state.ExpandAll(data.Files)
 		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
 		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 		openDraftWithText(t, tt, "var v = 2", "deleted draft")
@@ -1421,6 +1433,7 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 			}},
 		}
 		state := &threadpanel.ChangesState{}
+		state.ExpandAll(data.Files)
 		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
 		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 		openDraftWithText(t, tt, "var v = 2", "empty rev draft")
@@ -1529,6 +1542,7 @@ func TestChangesPanelDeduplicatesSameStageDuplicatePaths(t *testing.T) {
 		Files:        files,
 	}
 	state := &threadpanel.ChangesState{}
+	state.ExpandAll(data.Files)
 	opts := threadpanel.ChangesOptions{Width: 780}
 	tt := newChangesTester(state, &data, &opts, 780, 720, theme.AppearanceDark, "en")
 
@@ -1553,47 +1567,95 @@ func TestChangesPanelDeduplicatesSameStageDuplicatePaths(t *testing.T) {
 	}
 }
 
-func TestChangesPanelNarrowDrawerFocusIsolationAndRestore(t *testing.T) {
+func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	data := sampleChangesData()
 	state := &threadpanel.ChangesState{}
-	opts := threadpanel.ChangesOptions{Width: 480}
-	tt := newChangesTester(state, &data, &opts, 480, 640, theme.AppearanceDark, "en")
+	opts := threadpanel.ChangesOptions{Width: 820, ReduceMotion: true}
+	tt := newChangesTester(state, &data, &opts, 820, 640, theme.AppearanceDark, "en")
 
-	// Open narrow right-side overlay drawer.
-	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	if !state.IndexDrawerOpen {
-		t.Fatal("expected narrow index drawer to open")
+	// Wide (>= 620 DIP): docked index visible with draggable splitter.
+	splitter, ok := tt.AccessByRole(ui.RoleSplitter, "File index divider")
+	if !ok {
+		t.Fatal("missing File index divider splitter in wide ChangesPanel")
 	}
-	filterNode, ok := tt.AccessByRole(ui.RoleTextField, "Filter files…")
-	if !ok || !filterNode.Focused {
-		t.Fatalf("expected drawer filter input to receive one-shot focus, got ok=%v focused=%v", ok, filterNode.Focused)
-	}
-
-	// Underlying stream controls must be isolated (AccessHidden + Disabled) while drawer is open.
-	if _, leaked := tt.AccessByRole(ui.RoleButton, "Mark as viewed: internal/core/engine.go"); leaked {
-		t.Fatal("background stream control leaked into accessibility tree while drawer is open")
-	}
-
-	// Tab / Shift+Tab must never move focus into any background stream header/button.
-	for _, mods := range []ui.Modifiers{0, 0, 0, ui.Shift, ui.Shift, ui.Shift} {
-		tt.Key(mods, ui.KeyTab)
-		for _, n := range tt.AccessAll() {
-			if n.Focused && strings.Contains(n.Name, "Mark as viewed:") {
-				t.Fatalf("Tab leaked focus into background stream button %q", n.Name)
-			}
-		}
-	}
-
-	// Refocus filter input (empty) and press Escape: closes drawer and restores focus to toggle button.
-	clickCenter(t, tt, ui.RoleTextField, "Filter files…")
-	tt.Key(0, ui.KeyEscape)
+	sx := splitter.Bounds.X + splitter.Bounds.W/2
+	sy := splitter.Bounds.Y + 120
+	tt.Press(sx, sy)
+	tt.Move(sx-60, sy)
 	tt.Frame()
-	if state.IndexDrawerOpen {
-		t.Fatal("Escape did not close narrow index drawer")
+	tt.Release(sx-60, sy)
+	tt.Frame()
+	if state.IndexWidth < 276 || state.IndexWidth > 284 {
+		t.Fatalf("IndexWidth after drag = %.1f, want ~280", state.IndexWidth)
 	}
-	toggleBtn, ok := tt.AccessByRole(ui.RoleButton, "Toggle file list")
-	if !ok || !toggleBtn.Focused {
-		t.Fatalf("expected focus restored to Toggle file list after Escape, got ok=%v focused=%v", ok, toggleBtn.Focused)
+	// Double-click splitter resets IndexWidth to 220 DIP.
+	splitter, _ = tt.AccessByRole(ui.RoleSplitter, "File index divider")
+	sx = splitter.Bounds.X + splitter.Bounds.W/2
+	tt.ClickAt(sx, sy)
+	tt.ClickAt(sx, sy)
+	tt.Frame()
+	if state.IndexWidth < 219 || state.IndexWidth > 221 {
+		t.Fatalf("IndexWidth after double-click reset = %.1f, want 220", state.IndexWidth)
+	}
+
+	// Switch IndexPosition to FilesTreeLeft via ··· menu.
+	openOptionsMenu(t, tt)
+	if err := tt.Click("Index position"); err != nil {
+		t.Fatalf("open Index position submenu: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Left"); err != nil {
+		t.Fatalf("select Left index position: %v", err)
+	}
+	tt.Frame()
+	if state.IndexPosition != threadpanel.FilesTreeLeft {
+		t.Fatalf("IndexPosition = %v, want FilesTreeLeft", state.IndexPosition)
+	}
+	treeRow, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4")
+	if !ok {
+		t.Fatal("missing docked index row on left")
+	}
+	streamHdr, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go")
+	if !ok {
+		t.Fatal("missing stream header")
+	}
+	if treeRow.Bounds.X+treeRow.Bounds.W > streamHdr.Bounds.X+1 {
+		t.Fatalf("expected index left of stream under FilesTreeLeft: tree=%+v stream=%+v", treeRow.Bounds, streamHdr.Bounds)
+	}
+
+	// Wide (open) -> narrow (480): hides docked index AND hides [☰] button; back wide restores open.
+	opts.Width = 480
+	tt.SetSize(480, 640)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Toggle file list"); ok {
+		t.Fatal("expected Toggle file list hidden at narrow width (< 620)")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
+		t.Fatal("expected docked index hidden at narrow width")
+	}
+	opts.Width = 820
+	tt.SetSize(820, 640)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); !ok {
+		t.Fatal("expected docked index restored after narrow -> wide resize")
+	}
+
+	// Wide (closed via [☰]) -> narrow -> wide: keeps IndexDockedClosed=true.
+	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
+	if !state.IndexDockedClosed {
+		t.Fatal("expected IndexDockedClosed=true")
+	}
+	opts.Width = 480
+	tt.SetSize(480, 640)
+	tt.Frame()
+	opts.Width = 820
+	tt.SetSize(820, 640)
+	tt.Frame()
+	if !state.IndexDockedClosed {
+		t.Fatal("expected IndexDockedClosed preserved across narrow -> wide resize")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
+		t.Fatal("docked index must remain closed after returning wide")
 	}
 }
 
@@ -1655,9 +1717,7 @@ func TestChangesPanelQuickJumpCleanupLifecycle(t *testing.T) {
 		t.Fatal("quick-jump must close when window hides")
 	}
 
-	// 4. Open drawer & quick-jump -> unmount -> remount resets both cleanly.
-	state.IndexDrawerOpen = true
-	tt.Frame()
+	// 4. Open quick-jump -> unmount -> remount resets cleanly.
 	openAndCheck("before-unmount")
 	mounted = false
 	tt.Frame()
@@ -1665,9 +1725,6 @@ func TestChangesPanelQuickJumpCleanupLifecycle(t *testing.T) {
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
 		t.Fatal("quick-jump must reset on panel unmount")
-	}
-	if state.IndexDrawerOpen {
-		t.Fatal("IndexDrawerOpen must reset on panel unmount")
 	}
 }
 
@@ -1748,5 +1805,19 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 	tt.Frame()
 	if len(tabOpened) != 0 || len(wsOpened) != 1 || wsOpened[0] != firstPath {
 		t.Fatalf("expected fallback to OnOpenInWorkspace: tab=%v ws=%v", tabOpened, wsOpened)
+	}
+
+	// Right-clicking the file header row opens the same action menu with Open in main tab.
+	wsOpened = nil
+	rowBtn, ok := tt.AccessByRole(ui.RoleButton, firstPath)
+	if !ok {
+		t.Fatalf("missing file header button %q", firstPath)
+	}
+	tt.RightClickAt(rowBtn.Bounds.X+40, rowBtn.Bounds.Y+rowBtn.Bounds.H/2)
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleMenuItem, "Open in main tab")
+	tt.Frame()
+	if len(wsOpened) != 1 || wsOpened[0] != firstPath {
+		t.Fatalf("expected header right-click Open in main tab: ws=%v", wsOpened)
 	}
 }

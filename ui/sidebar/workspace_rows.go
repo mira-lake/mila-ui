@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -324,7 +326,7 @@ func renderWorkspaceWorktreeRow(
 	c *ui.Context,
 	tree ui.TreeParts,
 	rb *workspaceRowBuild,
-	motion *workspaceMotionState,
+	animation *workspaceMotionState,
 	spotlight *workspaceSpotlightFrame,
 	tok theme.Tokens,
 	black, rtl bool,
@@ -338,9 +340,9 @@ func renderWorkspaceWorktreeRow(
 	hasSessions = len(wt.Sessions) > 0
 	wtOpen = workspaceWorktreeOpen(wt)
 	wtKey := workspaceWorktreeKey(wt.ID)
-	wtWasOpen = motion.initialized && motion.openGroups[wtKey]
+	wtWasOpen = animation.initialized && animation.openGroups[wtKey]
 	if hasSessions && *wtOpen {
-		motion.nextOpen[wtKey] = true
+		animation.nextOpen[wtKey] = true
 	}
 	wtHero := spotlight.mode == workspaceSpotlightWorktree
 	wtDimmed := spotlight.mode == workspaceSpotlightJump
@@ -543,6 +545,9 @@ func renderWorkspaceWorktreeRow(
 				o.OnWorktreeTail(c, *proj, *wt, row)
 			})
 		}
+		if !wtDisabled {
+			attachWorkspaceRevealSweep(c, row, wt.ID, animation, tok, reduced, rtl)
+		}
 	})
 	if o.OnWorktreeRow != nil {
 		o.OnWorktreeRow(c, *proj, *wt, row)
@@ -555,7 +560,7 @@ func renderWorkspaceWorktree(
 	tree ui.TreeParts,
 	rb *workspaceRowBuild,
 	rowIdx *int,
-	motion *workspaceMotionState,
+	animation *workspaceMotionState,
 	spotlight *workspaceSpotlightFrame,
 	tok theme.Tokens,
 	black, rtl bool,
@@ -569,7 +574,7 @@ func renderWorkspaceWorktree(
 	rb.parentKey = workspaceProjectKey(proj.ID)
 	*rowIdx++
 	part, row, wtDisabled, hasSessions, wtOpen, wtWasOpen := renderWorkspaceWorktreeRow(
-		c, tree, rb, motion, spotlight, tok, black, rtl, proj, wt, hasTopGap, showNodeColumn, parentDisabled, o, rowAnimate, reduced, shouldReveal,
+		c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, hasTopGap, showNodeColumn, parentDisabled, o, rowAnimate, reduced, shouldReveal,
 	)
 
 	if !hasSessions {
@@ -583,7 +588,7 @@ func renderWorkspaceWorktree(
 			rb.rowIdx = *rowIdx
 			rb.parentKey = wtKey
 			*rowIdx++
-			renderWorkspaceSession(c, tree, rb, spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], wtDisabled, 3, workspaceSessionIndent, -1, workspaceGuideNone, o, sessAnimate, reduced, shouldReveal)
+			renderWorkspaceSession(c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], wtDisabled, 3, workspaceSessionIndent, -1, workspaceGuideNone, o, sessAnimate, reduced, shouldReveal)
 		}
 	}
 
@@ -622,6 +627,7 @@ func renderWorkspaceSession(
 	c *ui.Context,
 	tree ui.TreeParts,
 	rb *workspaceRowBuild,
+	animation *workspaceMotionState,
 	spotlight *workspaceSpotlightFrame,
 	tok theme.Tokens,
 	black, rtl bool,
@@ -875,10 +881,62 @@ func renderWorkspaceSession(
 				dotLayer.Opacity(0).IgnoreInput(true)
 			}
 		})
+		if !sessDisabled && !sess.Exiting {
+			attachWorkspaceRevealSweep(c, row, sess.ID, animation, tok, reduced, rtl)
+		}
 	})
 	if o.OnSessionRow != nil {
 		o.OnSessionRow(c, *proj, wt, sess, row)
 	}
+}
+
+func workspaceRevealPeakAlpha(mode theme.AppearanceMode) float32 {
+	switch mode {
+	case theme.AppearanceBlack:
+		return 0.22
+	case theme.AppearanceDark:
+		return 0.18
+	default:
+		return 0.14
+	}
+}
+
+// attachWorkspaceRevealSweep mounts a paint-only overlay child inside row when
+// a reveal sweep is armed for rowID, preserving row.Draw guides and row.DrawOver
+// focus/selection strokes.
+func attachWorkspaceRevealSweep(
+	c *ui.Context,
+	row ui.Element,
+	rowID string,
+	animation *workspaceMotionState,
+	tok theme.Tokens,
+	reduced, rtl bool,
+) {
+	if reduced || animation == nil || rowID == "" || row.IsDisabled() {
+		return
+	}
+	if _, ok := animation.revealSweep.ActiveFor(rowID, c.Now(), paintutil.RevealSweepDuration); !ok {
+		return
+	}
+	sweep := ui.Box(c.Key("reveal-sweep")).Absolute().Left(0).Right(0).Top(0).Bottom(0).
+		IgnoreInput(true).AccessHidden(true)
+	watch := paintutil.BindDisabledWatch(c, sweep)
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
+	ink := tok.Selection.Mark
+	peakAlpha := workspaceRevealPeakAlpha(tok.Mode)
+	radius := tok.Radius.Control
+	sweep.Draw(func(p *ui.Painter, r ui.Rect) {
+		if watch.Disabled(c) || !paintutil.PaintActive(c, r, p.Visible()) {
+			return
+		}
+		elapsed, ok := animation.revealSweep.ActiveFor(rowID, p.Now(), paintutil.RevealSweepDuration)
+		if !ok {
+			return
+		}
+		if paintutil.PaintRevealSweep(p, r, radius, elapsed, paintutil.RevealSweepDuration, ink, peakAlpha, rtl) {
+			motion.RequestFrame(p, pace)
+		}
+	})
 }
 
 func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, black, selected, containedSelected, interactive, focusVisible bool) {

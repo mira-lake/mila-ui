@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -15,14 +16,21 @@ import (
 // API. Activate distinguishes preview (false) from Enter/double-click (true).
 // Without Action, structural commands are unavailable, including drag/move.
 type Options struct {
-	Read        func(FileTreeRead)
-	Open        func(FileRef)
+	Read func(FileTreeRead)
+	Open func(FileRef)
+	// OpenInTab optionally adds an "Open in tab" entry at the top of file
+	// context menus (omitted for directories) and reports the chosen item.
+	OpenInTab   func(Item)
 	Activate    func(Item, bool)
 	Action      func(FileTreeActionRequest)
 	OnSelection func([]Item)
 	CanMove     func([]Item, Item) bool
 	Label       string
-	Height      float32
+	// RootPath optionally supplies the literal workspace root path used by the
+	// Copy submenu when formatting absolute and relative paths. Empty falls
+	// back to each item's literal path.
+	RootPath string
+	Height   float32
 	// FitContent lets the native outline size the tree up to Height (default 340).
 	// Taller content keeps its native scrolling and viewport rendering.
 	FitContent bool
@@ -47,10 +55,18 @@ type Options struct {
 	// Active is the document shown by the host, independently of selection.
 	Active     Item
 	AutoReveal bool
-	Refresh    func(FileRef)
-	Refreshing bool
-	Density    FileTreeDensity
-	Sort       FileTreeSort
+	// RevealSeq expands loaded collapsed ancestors and scrolls Active into view
+	// once whenever RevealSeq advances, preserving Query and triggering zero
+	// remote reads. Requests for filtered-out or absent items are skipped.
+	RevealSeq uint64
+	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
+	// Active row when RevealSeq advances (zero value is false). Suppressed when
+	// reduced motion, disabled state, or a hidden window applies.
+	RevealHighlight bool
+	Refresh         func(FileRef)
+	Refreshing      bool
+	Density         FileTreeDensity
+	Sort            FileTreeSort
 	// FolderClick controls how plain primary clicks on directory rows behave.
 	// The zero value (FileTreeFolderClickToggle) toggles directory expansion on
 	// row click; FileTreeFolderClickSelectOnly restricts disclosure to the arrow
@@ -69,6 +85,14 @@ type Options struct {
 	// uses 76 DIP. Built-in status accessories remain before this slot.
 	Trailing      func(*ui.Context, Item)
 	TrailingWidth float32
+	// HoverTrailing optionally builds row-level quick actions revealed on row
+	// hover or while the current row has outline keyboard focus (or focus inside
+	// the action overlay). Return true when content was rendered so modified and
+	// status accessories fade in place while keeping link, loading, retry, and
+	// read-only indicators visible; return false (for example on directories) to
+	// leave all accessories intact. Excluded for docked rename rows, disabled
+	// trees, inline rename on the row, and active drag gestures.
+	HoverTrailing func(c *ui.Context, item Item) bool
 }
 
 type treeView struct {
@@ -80,6 +104,7 @@ type treeView struct {
 	editor      *ui.Handle
 	builtDraft  uint64
 	hoverSeen   bool
+	reduced     bool
 }
 
 type treePartKey struct {
@@ -94,11 +119,25 @@ func fileTreeText(c *ui.Context, key string) string {
 // FileTree composes a virtualized native Outline and original-object actions.
 // Retain State and use Replace/Apply/Invalidate when host snapshots change.
 func FileTree(c *ui.Context, s *State, o Options) ui.Element {
-	m := s.prepareView(o)
+	m, revealedItem, didReveal := s.prepareView(o)
 	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Clip().Gap(0)
 	if !o.Frameless {
 		root.Border(1, tok.Border.Base).Radius(tok.Radius.Card)
+	}
+	reduced := motion.Reduced(c, false)
+	if !o.RevealHighlight || reduced || root.IsDisabled() || c.WindowHidden() || o.RevealSeq == 0 {
+		m.clearRevealSweep()
+	} else if didReveal {
+		if revealedItem != (Item{}) {
+			m.revealSweepKey = revealedItem
+			m.revealSweepActive = o.Active
+			m.revealSweep.Trigger(revealedItem.ID, c.Now())
+		} else {
+			m.clearRevealSweep()
+		}
+	} else if m.revealSweepKey != (Item{}) && (o.Active != m.revealSweepActive || m.aliases[m.revealSweepKey] == (Item{})) {
+		m.clearRevealSweep()
 	}
 	v := treeView{
 		s:           s,
@@ -107,6 +146,7 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 		tok:         tok,
 		iconPalette: icons.NewFileTypePalette(tok, tok.Text.Muted),
 		editor:      handlepool.Local(c, root, "editor"),
+		reduced:     reduced,
 	}
 	v.bind(c, root)
 	actions := ui.Local(root, "actions", func() fileTreeMenu { return fileTreeMenu{} })
@@ -171,7 +211,7 @@ func positiveSize(value, fallback float32) float32 {
 	return value
 }
 
-func (s *State) prepareView(o Options) *fileTreeModel {
+func (s *State) prepareView(o Options) (*fileTreeModel, Item, bool) {
 	m := s.model()
 	if m.sort != o.Sort || m.hideIgnored != o.HideIgnored || m.hideDotFiles != o.HideDotFiles {
 		m.sort, m.hideIgnored, m.hideDotFiles = o.Sort, o.HideIgnored, o.HideDotFiles
@@ -194,8 +234,36 @@ func (s *State) prepareView(o Options) *fileTreeModel {
 		}
 		m.followPending = Item{}
 	}
+	var revealedItem Item
+	didReveal := false
+	if o.RevealSeq != 0 && o.RevealSeq != m.lastRevealSeq {
+		m.lastRevealSeq = o.RevealSeq
+		didReveal = true
+		if target := o.Active; target != (Item{}) && m.revealable(target) {
+			if m.query == "" {
+				expandedAny := false
+				for p := m.parent(target); p != (Item{}); p = m.parent(p) {
+					if pn := m.index[p]; pn != nil && !pn.Expanded {
+						pn.Expanded = true
+						expandedAny = true
+					}
+				}
+				if expandedAny {
+					m.projectionDirty = true
+					m = s.prepare(o.Compact)
+				}
+			}
+			if alias, visible := m.aliases[target]; visible {
+				for p := m.Rows[alias].parent; p != (Item{}); p = m.Rows[p].parent {
+					m.Outline.Open.Add(p)
+				}
+				m.scrollReveal = alias
+				revealedItem = alias
+			}
+		}
+	}
 	m.activeDir = m.directory(o.Active)
-	return m
+	return m, revealedItem, didReveal
 }
 
 func (v *treeView) canAct() bool {

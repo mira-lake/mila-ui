@@ -44,7 +44,9 @@ const (
 	changesEmptyRevisionSentinel         = "*"
 	changesDockedIndexThreshold  float32 = 620
 	changesIndexWidth            float32 = 220
-	changesSplitDiffThreshold    float32 = 760
+	changesIndexMinWidth         float32 = 180
+	changesIndexMaxWidth         float32 = 360
+	changesStreamMinWidth        float32 = 220
 	changesSplitMinStreamWidth   float32 = 520
 	changesTopBarHeight          float32 = 36
 	changesFileHeaderHeight      float32 = 34
@@ -60,7 +62,6 @@ const (
 	changesJumpStatsSlotWidth    float32 = 64
 	changesSavedNoteAnnHeight    float32 = 64
 	changesDraftAnnHeight        float32 = 116
-	changesDefaultExpandedLimit          = 10
 	changesLargeFileLines                = 500
 	changesLargeFileBytes                = 128 * 1024
 	changesCollapsedDiffPoolCap          = 8
@@ -152,6 +153,9 @@ type ChangesData struct {
 	BaseLabel string
 	// HeadLabel is the optional comparison target reference label (for example "worktree").
 	HeadLabel string
+	// RootPath optionally records the literal workspace root path used by the
+	// Copy submenu when formatting absolute and relative file paths.
+	RootPath string
 	// Files lists all changed file entries in the current scope. Each (Path, Staged)
 	// pair (or each Path when AllowStaging is false) must be unique within a snapshot;
 	// empty paths and later duplicate entries in the same group are ignored (first
@@ -180,12 +184,19 @@ type ChangesState struct {
 	IgnoreWhitespace bool
 	// WrapLines toggles soft line wrapping on embedded diff viewers.
 	WrapLines bool
-	// SplitModeOverride overrides diff layout: 0 is auto (Unified below 760 DIP, Split at 760 DIP and above), 1 forces Unified, and 2 forces Split when stream width >= 520 DIP.
+	// SplitModeOverride selects diff layout: 0 (default) and 1 render Unified
+	// regardless of width; 2 renders Split when stream width >= 520 DIP (falling
+	// back temporarily to Unified while narrower without overwriting this field).
 	SplitModeOverride int
-	// IndexDockedClosed hides the docked right-side file index when panel width >= 620 DIP.
+	// IndexDockedClosed hides the docked file index when panel width >= 620 DIP.
+	// This preference is preserved across wide and narrow resizes.
 	IndexDockedClosed bool
-	// IndexDrawerOpen shows the right-side overlay file index drawer when panel width < 620 DIP.
-	IndexDrawerOpen bool
+	// IndexWidth stores the preferred docked file index width in DIPs. Zero
+	// defaults to 220 DIPs, clamped to [180, min(360, panelWidth-220)].
+	IndexWidth float32
+	// IndexPosition places the docked file index on FilesTreeRight (default) or
+	// FilesTreeLeft.
+	IndexPosition FilesTreePosition
 	// NoiseGroupOpen controls whether the bottom generated and lock files group is expanded (default false).
 	NoiseGroupOpen bool
 	// Expanded stores explicit per-file expand/collapse overrides keyed by file path.
@@ -223,6 +234,7 @@ type ChangesState struct {
 	scopeMenuOpen         bool
 	optionsMenuOpen       bool
 	fileMenuOpen          map[string]*bool
+	fileCtxMenuOpen       map[string]*bool
 	jumpOpen              bool
 	jumpJustOpened        bool
 	jumpQuery             string
@@ -230,9 +242,9 @@ type ChangesState struct {
 	jumpList              list.State
 	jumpInputHandle       ui.Handle
 	indexToggleHandle     ui.Handle
-	drawerFilterHandle    ui.Handle
-	drawerJustOpened      bool
-	indexFocusPending     bool
+	indexDividerHandle    ui.Handle
+	groupByFolderChecked  bool
+	lastPanelW            float32
 	stagedTree            changesFileTree
 	unstagedTree          changesFileTree
 	noiseTree             changesFileTree
@@ -287,7 +299,7 @@ type ChangesOptions struct {
 	// OnOpenInWorkspace reports a user request to open a file in the main workspace tab.
 	OnOpenInWorkspace func(path string)
 	// OnOpenFileInTab reports a user request to promote a changed file's diff into
-	// a main workspace tab. When non-nil, it renders and handles the compact [↗]
+	// a main workspace tab. When non-nil, it renders and handles the compact [↖]
 	// button on each sticky file header row (taking precedence over OnOpenInWorkspace
 	// for that button).
 	OnOpenFileInTab func(path string)
@@ -427,8 +439,8 @@ func (s *ChangesState) ReviewedCount(files []ChangeFile) int {
 }
 
 // IsExpanded reports the explicit expand/collapse override recorded for path,
-// returning false when no override is stored yet. The continuous stream applies
-// smart default expansion on first encounter when no override exists.
+// returning false when no override is stored yet. Changed files start collapsed
+// by default until expanded by the user, jumped to, or via ExpandAll.
 func (s *ChangesState) IsExpanded(path string) bool {
 	if s == nil || path == "" || s.Expanded == nil {
 		return false
@@ -578,7 +590,21 @@ func (s *ChangesState) setEntryExpanded(fileKey, filePath string, expanded, byVi
 	}
 }
 
-func (s *ChangesState) resolveEntryExpanded(file ChangeFile, fileKey string, isNoise bool, normalIdx int) bool {
+func resolveChangesIndexWidth(state *ChangesState, panelWidth float32) (shown, minW, maxW float32) {
+	minW = changesIndexMinWidth
+	maxW = min(changesIndexMaxWidth, panelWidth-changesStreamMinWidth)
+	if maxW < minW {
+		maxW = minW
+	}
+	pref := state.IndexWidth
+	if !isFinitePositive(pref) {
+		pref = changesIndexWidth
+	}
+	shown = min(maxW, max(minW, pref))
+	return shown, minW, maxW
+}
+
+func (s *ChangesState) resolveEntryExpanded(file ChangeFile, fileKey string) bool {
 	if fileKey != file.Path {
 		if s.expandedStaged != nil {
 			if v, ok := s.expandedStaged[fileKey]; ok {
@@ -590,16 +616,6 @@ func (s *ChangesState) resolveEntryExpanded(file ChangeFile, fileKey string, isN
 		if v, ok := s.Expanded[file.Path]; ok {
 			return v
 		}
-	}
-	if s.isFileViewed(file) {
-		s.setEntryExpanded(fileKey, file.Path, false, true)
-		return false
-	}
-	if s.isEntryLarge(fileKey, file) {
-		return false
-	}
-	if !isNoise && normalIdx >= 0 && normalIdx < changesDefaultExpandedLimit {
-		return true
 	}
 	return false
 }
@@ -655,6 +671,19 @@ func (s *ChangesState) fileMenuFlag(key string) *bool {
 		b := false
 		flag = &b
 		s.fileMenuOpen[key] = flag
+	}
+	return flag
+}
+
+func (s *ChangesState) fileCtxMenuFlag(key string) *bool {
+	if s.fileCtxMenuOpen == nil {
+		s.fileCtxMenuOpen = make(map[string]*bool)
+	}
+	flag := s.fileCtxMenuOpen[key]
+	if flag == nil {
+		b := false
+		flag = &b
+		s.fileCtxMenuOpen[key] = flag
 	}
 	return flag
 }

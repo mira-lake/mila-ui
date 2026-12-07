@@ -189,7 +189,7 @@ func TestFileTreeVisualStates(t *testing.T) {
 						}
 						if state == "menu" {
 							tt.Click("文件操作")
-							copy, ok := tt.Find("复制路径")
+							copy, ok := tt.Find("复制")
 							if !ok || copy.X < 0 || copy.X+copy.W > float32(width) {
 								t.Fatal("toolbar popup exceeds the narrow window")
 							}

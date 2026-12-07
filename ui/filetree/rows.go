@@ -14,7 +14,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dirRowHook, indentClicked, indentDouble bool) {
+func (v *treeView) fileRow(
+	c *ui.Context,
+	key Item,
+	docked bool,
+	indentHook *dirRowHook,
+	indentClicked, indentDouble bool,
+	recordHover func(key Item, bounds ui.Rect, hovered, focused bool, mod, changed, st ui.Element),
+) {
 	m, o, tok := v.m, v.o, v.tok
 	n, row := m.index[key], m.Rows[key]
 	missing := n == nil
@@ -45,7 +52,13 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 			fill = c.Theme().InactiveAccent
 		}
 	}
+	dragActive := (m.drag != nil && m.drag.active) || m.hover != (Item{})
+	allowHoverTrailing := o.HoverTrailing != nil && !docked && m.available && !content.IsDisabled() && m.Edit != key && !dragActive
+	if allowHoverTrailing && !selected && m.hoverOverlayHovered == key {
+		content.Background(tok.Surface.Hover)
+	}
 	supporting := fileTreeSupportingInk(tok, fill)
+	var modSlot, changedSlot, statusSlot ui.Element
 	content.Children(func() {
 		fileTreeDrawGlyph(c, v.iconPalette, n, m.Outline.Open.Has(key), fileTreeIconTint(o, n.Ignored), supporting)
 		if m.Edit == key && m.editAction == FileTreeRename {
@@ -85,7 +98,7 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 				}
 			})
 		}
-		v.accessories(c, key, n, supporting)
+		modSlot, changedSlot, statusSlot = v.accessories(c, key, n, supporting)
 		if o.Trailing != nil {
 			width := positiveSize(o.TrailingWidth, 76)
 			ui.Row(c.Key("host-trailing")).Width(width).MinWidth(0).Shrink(0).AlignItems(ui.Center).Justify(ui.End).
@@ -96,6 +109,13 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 				}).Children(func() { o.Trailing(c, key) })
 		}
 	})
+	if allowHoverTrailing && recordHover != nil {
+		hovered := content.Hovered()
+		focused := current && m.Outline.List.Focused(c)
+		if hovered || focused || m.hoverOverlayKey == key || m.focusOverlayKey == key {
+			recordHover(key, content.LayoutBounds(), hovered, focused, modSlot, changedSlot, statusSlot)
+		}
+	}
 	if docked {
 		return
 	}
@@ -146,9 +166,143 @@ func (v *treeView) fileRow(c *ui.Context, key Item, docked bool, indentHook *dir
 			ring = color
 		}
 	}
+	v.attachRevealSweep(c, key, rtl)
 	if ring.A != 0 {
 		fileTreeRowRing(c, ring)
 	}
+}
+
+// buildHoverTrailingOverlays mounts revealed HoverTrailing action overlays as
+// clipped siblings right after the native Outline so pointer presses/drags stay
+// isolated from row hit-testing and focused action buttons receive native Enter
+// and Space activation without being shadowed by the Outline's Enter shortcut.
+func (v *treeView) buildHoverTrailingOverlays(
+	c *ui.Context,
+	hostBounds ui.Rect,
+	keys []Item,
+	bounds []ui.Rect,
+	hovered, focused []bool,
+	modSlots, changedSlots, statusSlots []ui.Element,
+) {
+	m, o := v.m, v.o
+	var nextHover, nextHoverHovered, nextFocus Item
+	rtl := c.Direction() == ui.RightToLeft
+	endInset := fileTreeEdge
+	if o.Trailing != nil {
+		endInset += positiveSize(o.TrailingWidth, 76) + 6
+	}
+	needsBoundsCommit := false
+	for i, key := range keys {
+		b := bounds[i]
+		if hostBounds.W <= 0 || hostBounds.H <= 0 || b.W <= 0 || b.H <= 0 {
+			if hovered[i] {
+				nextHover = key
+				needsBoundsCommit = true
+			}
+			if focused[i] {
+				nextFocus = key
+				needsBoundsCommit = true
+			}
+			continue
+		}
+		if b.Y+b.H <= hostBounds.Y || b.Y >= hostBounds.Y+hostBounds.H {
+			continue
+		}
+		ov := ui.Row(c.Key(treeHoverKey{m, key})).Absolute().
+			Top(b.Y - hostBounds.Y).Height(b.H).
+			Shrink(0).AlignItems(ui.Center).Justify(ui.End).Role(ui.RoleNone)
+		if rtl {
+			left := max(float32(0), (b.X-hostBounds.X)+endInset)
+			ov.Left(left)
+		} else {
+			right := max(float32(0), (hostBounds.X+hostBounds.W)-(b.X+b.W)+endInset)
+			ov.Right(right)
+		}
+		ovHovered := ov.Hovered()
+		ovFocused := ov.FocusWithin()
+		revealed := hovered[i] || ovHovered || focused[i] || ovFocused
+		hasAction := false
+		if revealed {
+			ov.Children(func() {
+				hasAction = o.HoverTrailing(c, key)
+			})
+		}
+		if hasAction {
+			ov.OnClick(func() {})
+			if ovFocused {
+				ov.OnShortcut(0, ui.KeyEscape, func() {
+					m.Outline.List.Focus(c)
+				})
+			}
+			if modSlots[i].Valid() {
+				modSlots[i].Opacity(0)
+			}
+			if changedSlots[i].Valid() {
+				changedSlots[i].Opacity(0)
+			}
+			if statusSlots[i].Valid() {
+				statusSlots[i].Opacity(0)
+			}
+			if hovered[i] || ovHovered {
+				nextHover = key
+			}
+			if ovHovered {
+				nextHoverHovered = key
+			}
+			if focused[i] || ovFocused {
+				nextFocus = key
+			}
+		} else {
+			ov.Opacity(0).IgnoreInput(true).AccessHidden(true)
+		}
+	}
+	hoverTintChanged := nextHoverHovered != m.hoverOverlayHovered
+	m.hoverOverlayKey = nextHover
+	m.hoverOverlayHovered = nextHoverHovered
+	m.focusOverlayKey = nextFocus
+	if needsBoundsCommit || hoverTintChanged {
+		c.Invalidate()
+	}
+}
+
+func fileTreeRevealPeakAlpha(mode theme.AppearanceMode) float32 {
+	switch mode {
+	case theme.AppearanceBlack:
+		return 0.22
+	case theme.AppearanceDark:
+		return 0.18
+	default:
+		return 0.14
+	}
+}
+
+func (v *treeView) attachRevealSweep(c *ui.Context, key Item, rtl bool) {
+	m, o, tok := v.m, v.o, v.tok
+	if v.reduced || !o.RevealHighlight || key == (Item{}) || m.revealSweepKey != key {
+		return
+	}
+	if _, ok := m.revealSweep.ActiveFor(key.ID, c.Now(), paintutil.RevealSweepDuration); !ok {
+		return
+	}
+	sweep := ui.Box(c.Key("reveal-sweep")).Absolute().Left(0).Right(0).Top(0).Bottom(0).
+		IgnoreInput(true).AccessHidden(true)
+	watch := paintutil.BindDisabledWatch(c, sweep)
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
+	ink := tok.Selection.Mark
+	peakAlpha := fileTreeRevealPeakAlpha(tok.Mode)
+	radius := tok.Radius.Small
+	sweep.Draw(func(p *ui.Painter, r ui.Rect) {
+		if watch.Disabled(c) || !paintutil.PaintActive(c, r, p.Visible()) {
+			return
+		}
+		elapsed, ok := m.revealSweep.ActiveFor(key.ID, p.Now(), paintutil.RevealSweepDuration)
+		if !ok {
+			return
+		}
+		if paintutil.PaintRevealSweep(p, r, radius, elapsed, paintutil.RevealSweepDuration, ink, peakAlpha, rtl) {
+			motion.RequestFrame(p, pace)
+		}
+	})
 }
 
 func fileTreeSupportingInk(tok theme.Tokens, fill ui.Color) ui.Color {
@@ -159,16 +313,18 @@ func fileTreeSupportingInk(tok theme.Tokens, fill ui.Color) ui.Color {
 	return paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
 }
 
-func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting ui.Color) {
+func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting ui.Color) (modified, containsChanges, status ui.Element) {
 	o, tok := v.o, v.tok
 	retry := n.Directory && n.Error != "" && o.Read != nil
 	readState := n.Loading || retry || n.Directory && (!n.Loaded || n.Partial)
 	if n.LinkTarget == "" && !n.Modified && !(n.Directory && n.ContainsChanges) && !readState && !n.ReadOnly && n.Status == "" {
-		return
+		return modified, containsChanges, status
 	}
 	ui.Row(c).Shrink(0).Gap(0).AlignItems(ui.Center).Children(func() {
-		slot := func(draw func()) {
-			ui.Box(c).MinWidth(fileTreeSlot).MinHeight(16).Shrink(0).Center().Children(draw)
+		slot := func(draw func()) ui.Element {
+			el := ui.Box(c).MinWidth(fileTreeSlot).MinHeight(16).Shrink(0).Center()
+			el.Children(draw)
+			return el
 		}
 		if n.LinkTarget != "" {
 			slot(func() {
@@ -176,12 +332,12 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting 
 			})
 		}
 		if n.Modified {
-			slot(func() {
+			modified = slot(func() {
 				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(supporting).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified"))
 			})
 		}
 		if n.Directory && n.ContainsChanges {
-			slot(func() {
+			containsChanges = slot(func() {
 				ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark).Tooltip(fileTreeText(c, "ContainsChanges")).Label(fileTreeText(c, "ContainsChanges"))
 			})
 		}
@@ -229,10 +385,11 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting 
 			slot(func() { ui.Icon(c, icons.Lock()).Size(12, 12).Label(fileTreeText(c, "ReadOnly")) })
 		}
 		if n.Status != "" {
-			slot(func() {
+			status = slot(func() {
 				ui.Text(c, n.Status).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(500).
 					TextColor(fileTreeTone(tok, n.StatusTone)).SingleLine().Tooltip(n.StatusLabel).Label(n.StatusLabel)
 			})
 		}
 	})
+	return modified, containsChanges, status
 }

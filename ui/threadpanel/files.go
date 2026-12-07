@@ -1,22 +1,32 @@
 package threadpanel
 
 import (
+	"math"
+	"runtime"
+	"slices"
+
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // FilesPanel renders a responsive workspace file browser and editor panel with
-// a 36-DIP header bar, embedded Markdown/Code/Image/HTML/Binary viewer on the
-// leading side, and a collapsible 220-DIP directory tree on the trailing side.
-// At widths >= WideSplitThreshold (520 DIP), the tree docks beside the viewer;
-// below WideSplitThreshold, it opens as a dismissible overlay drawer (or inline
-// full-width when no file is open yet). All state is caller-owned via state;
-// FilesPanel panics if state is nil.
+// a 2-row 34-DIP full-width slim header: Row 1 hosts open multi-file tabs (with
+// overflow dropdown, optional single-slot PreviewTab mode, close actions, and
+// right-click context menu) plus trailing tree/options triggers; Row 2 (hidden
+// when no file is open or while browsing the narrow full-pane tree) hosts the
+// leading promote button, file type icon, full path with Copy submenu, optional
+// Markdown YAML frontmatter HoverCard trigger, and active editor controls.
+// At widths >= WideSplitThreshold (520 DIP), the directory tree docks beside
+// the viewer with a draggable flush-seam splitter; below WideSplitThreshold,
+// toggling the tree swaps the body to a full-width inline file tree while
+// preserving the user's wide docked preference across resizes. All state is
+// caller-owned via state; FilesPanel panics if state is nil.
 func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: a retained FilesState is required")
@@ -26,23 +36,121 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	panelWidth := resolveFilesWidth(c, state, o.Width)
 	wide := panelWidth >= WideSplitThreshold
+	hadExplicitTreeOpen := state.TreeOpen != nil && !state.hasLastWide
 	treeOpen := state.syncTreeOpen(wide)
+
+	openFiles := resolveOpenFiles(data)
+	state.pruneTabMenus(openFiles)
+	if !state.PreviewTab || (state.PreviewPath != "" && !slices.Contains(openFiles, state.PreviewPath)) {
+		state.PreviewPath = ""
+	}
+
+	isEmpty := data.Document == nil && len(openFiles) == 0
+	if isEmpty && (!state.hasWasEmptyDoc || !state.wasEmptyDoc) {
+		if state.hasWasEmptyDoc {
+			if wide && !treeOpen {
+				state.setTreeOpen(true, true)
+				treeOpen = true
+			}
+			if len(data.Tree) > 0 {
+				state.focusSearchPending = true
+			}
+		} else {
+			if wide && !treeOpen && !hadExplicitTreeOpen {
+				state.setTreeOpen(true, true)
+				treeOpen = true
+			}
+			if len(data.Tree) > 0 && (treeOpen || !wide) {
+				state.focusSearchPending = true
+			}
+		}
+	}
+	state.wasEmptyDoc = isEmpty
+	state.hasWasEmptyDoc = true
 
 	if data.Document != nil && data.Document.Path != "" {
 		state.SelectedPath = data.Document.Path
 	}
 
+	// Flush pending debounced auto-save before switching away from a dirty file,
+	// or cancel immediately when auto-save / writer eligibility drops.
+	if !state.AutoSave || o.OnSave == nil || o.ReadOnly {
+		state.cancelAutoSave()
+	} else if state.autoSavePending {
+		if data.Document == nil || data.Document.Path != state.autoSavePath {
+			prevPath := state.autoSavePath
+			if content, ok := state.pendingAutoSaveContent(); ok {
+				state.cancelAutoSave()
+				o.OnSave(prevPath, content)
+			} else {
+				state.cancelAutoSave()
+			}
+		} else if data.Document.ReadOnly || data.Document.Loading || data.Document.Error != "" || data.Document.TooLarge {
+			state.cancelAutoSave()
+		} else {
+			// Cancel stale timer if the host replaced this path's revision.
+			if state.autoSaveKind == FileKindMarkdown && state.hasMDSynced && state.mdSyncedKey.revision != data.Document.Revision {
+				state.cancelAutoSave()
+			} else if state.autoSaveKind != FileKindMarkdown && state.hasCodeSynced && state.codeSyncedKey.revision != data.Document.Revision {
+				state.cancelAutoSave()
+			}
+		}
+	}
+
 	kind := syncFilesDocument(state, data.Document)
 	readOnly := o.ReadOnly || (data.Document != nil && data.Document.ReadOnly)
+	state.applyEditorPrefs()
+
+	dirtyNow := filesDocDirty(state, data.Document, kind, readOnly)
+	if dirtyNow && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {
+		state.PreviewPath = ""
+	}
+
+	// Schedule or execute debounced auto-save on the active document.
+	if !state.AutoSave || readOnly || o.OnSave == nil || data.Document == nil {
+		state.cancelAutoSave()
+	} else {
+		if !state.lastAutoSaveEnabled && dirtyNow && !state.autoSavePending {
+			state.scheduleAutoSave(c, data.Document.Path, kind, dirtyNow, readOnly)
+		} else if state.autoSavePending && state.autoSavePath == data.Document.Path {
+			if !dirtyNow {
+				state.cancelAutoSave()
+			} else {
+				now := c.Now()
+				if !now.Before(state.autoSaveDue) {
+					savePath := state.autoSavePath
+					content, ok := state.pendingAutoSaveContent()
+					state.cancelAutoSave()
+					if ok {
+						o.OnSave(savePath, content)
+					}
+				} else {
+					c.After(state.autoSaveDue.Sub(now))
+				}
+			}
+		}
+	}
+	state.lastAutoSaveEnabled = state.AutoSave
 
 	inlineNarrowTree := !wide && data.Document == nil && len(data.Tree) > 0
+	narrowTreeSwap := !wide && data.Document != nil && treeOpen
 	showDockedTree := wide && treeOpen
-	showDrawer := !wide && !inlineNarrowTree && treeOpen
+	treeVisible := showDockedTree || narrowTreeSwap || inlineNarrowTree
 
-	if c.WindowHidden() && showDrawer {
-		state.setTreeOpen(false, false)
-		state.drawerJustOpened = false
-		showDrawer = false
+	if c.WindowHidden() {
+		state.overflowMenuOpen = false
+		state.pathMenuOpen = false
+		state.optionsMenuOpen = false
+		if narrowTreeSwap {
+			state.setTreeOpen(false, false)
+			state.narrowTreeJustOpened = false
+			narrowTreeSwap = false
+			treeVisible = false
+		}
+	}
+	showRow2 := data.Document != nil && !narrowTreeSwap
+	if !showRow2 {
+		state.pathMenuOpen = false
 	}
 
 	label := o.Label
@@ -55,46 +163,153 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 	mount.Bind(c, root, "files-panel-mount", state, (*FilesState).Close)
 	if isFinitePositive(o.Width) {
 		root.Width(o.Width)
+	} else {
+		root.Draw(func(_ *ui.Painter, r ui.Rect) {
+			if isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastPanelW)) > 0.5 {
+				state.lastPanelW = r.W
+				c.Invalidate()
+			}
+		})
 	}
-	if showDrawer {
+
+	openSearch := func() {
+		requestFilesSearchFocus(c, state, wide, inlineNarrowTree, treeVisible)
+	}
+	root.OnShortcut(ui.Cmd, ui.KeyP, openSearch)
+	if ui.Ctrl != ui.Cmd {
+		root.OnShortcut(ui.Ctrl, ui.KeyP, openSearch)
+	}
+	if !inlineNarrowTree {
+		toggleTree := func() {
+			toggleFilesTree(c, state, wide, treeVisible)
+		}
+		root.OnShortcut(ui.Cmd|ui.Shift, ui.KeyY, toggleTree)
+		if ui.Ctrl != ui.Cmd {
+			root.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyY, toggleTree)
+		}
+	}
+	if data.Document != nil && data.Document.Path != "" {
+		docPath := data.Document.Path
+		rootPath := data.RootPath
+		services := c.Services()
+		onCopy := o.OnCopyPath
+		copyAbs := func() {
+			copyPathValue(services, joinRootPath(rootPath, docPath), onCopy)
+		}
+		copyRel := func() {
+			copyPathValue(services, relativeToRootPath(rootPath, docPath), onCopy)
+		}
+		root.OnShortcut(ui.Cmd|ui.Alt, ui.KeyC, copyAbs)
+		root.OnShortcut(ui.Cmd|ui.Shift|ui.Alt, ui.KeyC, copyRel)
+		if ui.Ctrl != ui.Cmd {
+			root.OnShortcut(ui.Ctrl|ui.Alt, ui.KeyC, copyAbs)
+			root.OnShortcut(ui.Ctrl|ui.Shift|ui.Alt, ui.KeyC, copyRel)
+		}
+		if canCloseFiles(o) {
+			closeActive := func() {
+				closeFilesBatch(state, o, []string{docPath})
+			}
+			root.OnShortcut(ui.Cmd, ui.KeyW, closeActive)
+			if ui.Ctrl != ui.Cmd {
+				root.OnShortcut(ui.Ctrl, ui.KeyW, closeActive)
+			}
+		}
+	}
+	if narrowTreeSwap && !state.optionsMenuOpen && !state.overflowMenuOpen {
 		root.OnShortcut(0, ui.KeyEscape, func() {
-			closeFilesTreeDrawer(c, state, true)
+			closeNarrowFilesTree(c, state, true)
 		})
 	}
 
 	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
+	parentDir := c.Direction()
+	autoSaveActive := state.AutoSave && !readOnly && o.OnSave != nil
 
-	return root.Children(func() {
-		renderFilesTopBar(c, state, data, o, label, kind, readOnly, palette, panelWidth, wide, inlineNarrowTree, showDockedTree || showDrawer, reduced)
+	el := root.Children(func() {
+		renderFilesRow1Header(c, state, data, o, openFiles, label, dirtyNow, autoSaveActive, readOnly, wide, inlineNarrowTree, treeVisible, reduced, palette, panelWidth)
+		if showRow2 {
+			renderFilesRow2Header(c, state, data, o, kind, readOnly, palette, panelWidth, reduced)
+		}
 
 		ui.Box(c.Key("body-stage")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
-			if inlineNarrowTree {
+			if inlineNarrowTree || narrowTreeSwap {
 				ui.Column(c.Key("tree-inline")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-					renderFilesTreePane(c, state, data, o, false, reduced)
+					renderFilesTreePane(c, state, data, o, openFiles, narrowTreeSwap, reduced)
 				})
 				return
 			}
 
-			bodyRow := ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0)
-			if showDrawer {
-				bodyRow.Disabled(true).DimDisabled(false).AccessHidden(true)
-			}
-			bodyRow.Children(func() {
-				renderFilesViewerPane(c, state, data.Document, o, kind, readOnly, reduced)
-				if showDockedTree {
-					docked := ui.Column(c.Key("tree-docked")).Width(filesDockedTreeWidth).FillHeight().Shrink(0).
-						MinWidth(0).MinHeight(0).Background(tok.Surface.Canvas)
-					applyTrailingPaneDivider(c, tok, docked).Children(func() {
-						renderFilesTreePane(c, state, data, o, false, reduced)
-					})
-				}
-			})
+			if showDockedTree {
+				shownTreeW, minTreeW, maxTreeW := resolveDockedTreeWidth(state, panelWidth)
+				treeOnLeft := state.TreePosition == FilesTreeLeft
 
-			if showDrawer {
-				renderFilesTreeDrawer(c, state, data, o, panelWidth, reduced)
+				ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Direction(ui.LeftToRight).Children(func() {
+					renderTreeCol := func() {
+						ui.Column(c.Key("tree-docked")).Width(shownTreeW).FillHeight().Shrink(0).
+							MinWidth(0).MinHeight(0).Direction(parentDir).Background(tok.Surface.Canvas).
+							Bind(&state.dockedTreeHandle).Children(func() {
+							renderFilesTreePane(c, state, data, o, openFiles, false, reduced)
+						})
+					}
+					renderViewerCol := func() {
+						ui.Column(c.Key("viewer-column")).Grow(1).FillHeight().MinWidth(0).MinHeight(0).Direction(parentDir).Clip().Children(func() {
+							renderFilesViewerPane(c, state, data, o, kind, readOnly, showRow2, reduced)
+						})
+					}
+					if treeOnLeft {
+						renderTreeCol()
+						renderViewerCol()
+					} else {
+						renderViewerCol()
+						renderTreeCol()
+					}
+				})
+
+				seamX := panelWidth - shownTreeW
+				sign := float32(-1)
+				if treeOnLeft {
+					seamX = shownTreeW
+					sign = 1
+				}
+				seamdivider.Render(c, seamdivider.Options{
+					Key:         "files-tree-splitter",
+					Label:       panelText(c, "threadPanelFilesSplitterLabel", nil),
+					Visible:     true,
+					SeamX:       seamX,
+					TopInset:    0,
+					Sign:        sign,
+					Width:       &state.TreeWidth,
+					Shown:       shownTreeW,
+					Reset:       filesDockedTreeWidth,
+					DragMin:     minTreeW,
+					DragMax:     maxTreeW,
+					MinBound:    minTreeW,
+					StaticMax:   filesTreeMaxWidth,
+					FocusHandle: &state.treeDividerHandle,
+				})
+				return
 			}
+
+			ui.Column(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Children(func() {
+				renderFilesViewerPane(c, state, data, o, kind, readOnly, showRow2, reduced)
+			})
 		})
 	})
+
+	// Always consume RevealSeq after building so bumps while the tree is hidden
+	// never replay a stale reveal sweep when opened later.
+	if o.RevealSeq == 0 {
+		state.appliedRevealSeq = 0
+	}
+	state.seenRevealSeq = o.RevealSeq
+	return el
+}
+
+func filesShortcutHint(macHint, otherHint string) string {
+	if runtime.GOOS == "darwin" {
+		return macHint
+	}
+	return otherHint
 }
 
 func resolveFilesWidth(c *ui.Context, state *FilesState, explicit float32) float32 {
@@ -104,15 +319,34 @@ func resolveFilesWidth(c *ui.Context, state *FilesState, explicit float32) float
 	if b := state.rootHandle.Bounds(c); isFinitePositive(b.W) {
 		return b.W
 	}
+	if isFinitePositive(state.lastPanelW) {
+		return state.lastPanelW
+	}
 	if winW, _ := c.Size(); isFinitePositive(winW) {
 		return winW
 	}
 	return 0
 }
 
-func closeFilesTreeDrawer(c *ui.Context, state *FilesState, restoreFocus bool) {
-	state.setTreeOpen(false, true)
-	state.drawerJustOpened = false
+func toggleFilesTree(c *ui.Context, state *FilesState, wide, treeVisible bool) {
+	if wide {
+		if treeVisible && c != nil && (state.dockedTreeHandle.FocusWithin(c) || state.treeDividerHandle.FocusWithin(c)) {
+			state.treeFocusPending = true
+		}
+		state.setTreeOpen(!treeVisible, true)
+		return
+	}
+	if !treeVisible {
+		state.setTreeOpen(true, false)
+		state.narrowTreeJustOpened = true
+	} else {
+		closeNarrowFilesTree(c, state, true)
+	}
+}
+
+func closeNarrowFilesTree(c *ui.Context, state *FilesState, restoreFocus bool) {
+	state.setTreeOpen(false, false)
+	state.narrowTreeJustOpened = false
 	if restoreFocus {
 		state.treeFocusPending = true
 		if c != nil {
@@ -121,139 +355,42 @@ func closeFilesTreeDrawer(c *ui.Context, state *FilesState, restoreFocus bool) {
 	}
 }
 
-func renderFilesTopBar(
-	c *ui.Context,
-	state *FilesState,
-	data FilesData,
-	o FilesOptions,
-	panelLabel string,
-	kind FileKind,
-	readOnly bool,
-	palette icons.FileTypePalette,
-	panelWidth float32,
-	wide, inlineNarrowTree, treeVisible, reduced bool,
-) {
-	tok := theme.TokensOf(c)
-	doc := data.Document
-	dirty := filesDocDirty(state, doc, kind, readOnly)
-	showDualToggle := supportsDualPreviewSource(doc, kind)
-	showCodeSave := showsCodeEditor(doc, kind, state.PreviewMode) && !readOnly && o.OnSave != nil &&
-		state.Code.Buffer != nil && state.Code.Buffer.Modified()
-
-	ui.Row(c.Key("top-bar")).FillWidth().Height(filesTopBarHeight).Shrink(0).MinWidth(0).
-		Padding(0, theme.SpaceTight).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		left := ui.Row(c.Key("header-path")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
-		if doc != nil && doc.Path != "" {
-			left.Tooltip(doc.Path)
-			left.Children(func() {
-				palette.DrawFile(c, doc.Path, theme.IconSmall, theme.Tint{})
-				name, dir := pathcore.SplitDisplayPath(doc.Path)
-				if name == "" {
-					name = doc.Path
-				}
-				ui.Text(c, name).FontSize(tok.Typography.Caption).FontWeight(600).
-					TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0).Shrink(0)
-				if dir != "" {
-					dirBudget := max(float32(48), panelWidth*0.36)
-					fontFamily := c.Theme().Font
-					compactDir := pathcore.CompactDirectory(dir, dirBudget, func(s string) float32 {
-						w, _ := c.MeasureText(0, ui.Span{Text: s, Font: fontFamily, Size: tok.Typography.Caption, Weight: 400})
-						return w
-					})
-					ui.Text(c, compactDir).FontSize(tok.Typography.Caption).
-						TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-				}
-				if dirty {
-					unsavedLabel := panelText(c, "threadPanelFilesUnsaved", nil)
-					ui.Box(c.Key("dirty-dot")).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).
-						Background(tok.Status.Warning.Mark).Tooltip(unsavedLabel).Label(unsavedLabel)
-				}
-			})
-		} else {
-			left.Children(func() {
-				ui.Icon(c, icons.FolderOpen()).Size(theme.IconSmall, theme.IconSmall).
-					TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-				ui.Text(c, panelLabel).FontSize(tok.Typography.Caption).FontWeight(600).
-					TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…").MinWidth(0)
-			})
-		}
-
-		ui.Row(c.Key("header-actions")).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
-			if showDualToggle {
-				toggleLabel := panelText(c, "threadPanelFilesViewSource", nil)
-				toggleIcon := icons.Code()
-				if !state.PreviewMode {
-					toggleLabel = panelText(c, "threadPanelFilesViewPreview", nil)
-					toggleIcon = icons.Eye()
-				}
-				button.IconButton(c.Key("preview-toggle"), toggleLabel, toggleIcon, button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					Selected:     !state.PreviewMode,
-					ReduceMotion: reduced,
-				}).Tooltip(toggleLabel).OnClick(func() {
-					state.PreviewMode = !state.PreviewMode
-				})
-			}
-
-			if showCodeSave {
-				docPath := doc.Path
-				onSave := o.OnSave
-				saveLabel := panelText(c, "threadPanelFilesSave", nil)
-				button.Button(c.Key("save-file"), saveLabel, button.Options{
-					Icon: icons.Save(),
-					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-					},
-				}).OnClick(func() {
-					if state.Code.Buffer != nil {
-						onSave(docPath, state.Code.Buffer.String())
-					}
-				})
-			}
-
-			if o.OnOpenInTab != nil && doc != nil && doc.Path != "" {
-				docPath := doc.Path
-				onOpen := o.OnOpenInTab
-				openLabel := panelText(c, "threadPanelOpenInWorkspace", nil)
-				button.IconButton(c.Key("open-in-tab"), openLabel, icons.ArrowUpRight(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
-				}).Tooltip(openLabel).OnClick(func() {
-					onOpen(docPath)
-				})
-			}
-
-			treeLabel := panelText(c, "threadPanelFilesToggleTree", nil)
-			toggleSelected := treeVisible || inlineNarrowTree
-			toggleBtn := button.IconButton(c.Key("tree-toggle"), treeLabel, icons.PanelRight(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				Selected:     toggleSelected,
-				Disabled:     inlineNarrowTree,
-				ReduceMotion: reduced,
-			}).Bind(&state.treeToggleHandle).Expanded(toggleSelected).Tooltip(treeLabel).OnClick(func() {
-				if wide {
-					state.setTreeOpen(!treeVisible, true)
-					return
-				}
-				if !treeVisible {
-					state.setTreeOpen(true, true)
-					state.drawerJustOpened = true
-				} else {
-					closeFilesTreeDrawer(c, state, true)
-				}
-			})
-			if state.treeFocusPending {
-				state.treeFocusPending = false
-				if !inlineNarrowTree {
-					toggleBtn.Focus(ui.FocusOptions{PreventScroll: true})
-				}
-			}
-		})
+func renderFilesOpenInTabButton(c *ui.Context, doc *FileDocument, onOpen func(string), reduced bool) {
+	if onOpen == nil || doc == nil || doc.Path == "" {
+		return
+	}
+	docPath := doc.Path
+	openLabel := panelText(c, "threadPanelFilesOpenInTab", nil)
+	renderPromoteTabIconButton(c, "open-in-tab", openLabel, openLabel, true, reduced, func() {
+		onOpen(docPath)
 	})
+}
+
+func renderFilesTreeToggleButton(c *ui.Context, state *FilesState, wide, inlineNarrowTree, treeVisible, reduced bool) {
+	treeLabel := panelText(c, "threadPanelFilesToggleTree", nil)
+	toggleBtn := button.IconButton(c.Key("tree-toggle"), treeLabel, icons.FolderTree(), button.Style{
+		Variant:      button.Quiet,
+		Size:         button.Compact,
+		Selected:     treeVisible,
+		Disabled:     inlineNarrowTree,
+		ReduceMotion: reduced,
+	}).Bind(&state.treeToggleHandle).Expanded(treeVisible).Tooltip(treeLabel).OnClick(func() {
+		if !inlineNarrowTree {
+			toggleFilesTree(c, state, wide, treeVisible)
+		}
+	})
+	if state.treeFocusPending {
+		state.treeFocusPending = false
+		toggleBtn.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+func renderFilesHeaderDivider(c *ui.Context, key string) {
+	c.Key(key)
+	divider.Divider(c, divider.Options{
+		Orientation: ui.Vertical,
+		Hairline:    true,
+		Length:      16,
+		Decorative:  true,
+	}).Margin(0, theme.SpaceHairline)
 }

@@ -1,10 +1,21 @@
 package filetree
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+)
+
+const (
+	fileTreeOpenInTabID = "open-in-tab"
+	fileTreeCopyMenuID  = "copy-menu"
+	fileTreeCopyAbsID   = "copy-abs-path"
+	fileTreeCopyRelID   = "copy-rel-path"
+	fileTreeCopyNameID  = "copy-file-name"
 )
 
 func (s *State) fileName(key Item) string {
@@ -44,13 +55,38 @@ func (v *treeView) fileMenu(c *ui.Context, key Item) []menu.MenuGroup {
 	writable := n != nil && !n.ReadOnly && !o.ReadOnly && o.Action != nil && m.pending == nil
 	parent := m.index[m.directory(key)]
 	create := parent != nil && !parent.ReadOnly && !o.ReadOnly && o.Action != nil && m.pending == nil
-	return []menu.MenuGroup{{ID: "files", Items: []menu.Entry{
+	var groups []menu.MenuGroup
+	if o.OpenInTab != nil && n != nil && !n.Directory {
+		groups = append(groups, menu.MenuGroup{
+			ID: "open",
+			Items: []menu.Entry{
+				{ID: fileTreeOpenInTabID, Label: fileTreeText(c, "OpenInTab"), Icon: icons.SquareArrowOutUpLeft()},
+			},
+		})
+	}
+	groups = append(groups, menu.MenuGroup{ID: "files", Items: []menu.Entry{
 		{ID: string(FileTreeNewFile), Label: fileTreeText(c, "NewFile"), Icon: icons.FilePlus(), Disabled: !create},
 		{ID: string(FileTreeNewDirectory), Label: fileTreeText(c, "NewDirectory"), Icon: icons.FolderPlus(), Disabled: !create},
 		{ID: string(FileTreeRename), Label: fileTreeText(c, "Rename"), Icon: icons.Pencil(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}, Disabled: !writable},
-		{ID: "copy-path", Label: fileTreeText(c, "CopyPath"), Icon: icons.Copy(), Disabled: n == nil},
+		{
+			ID:       fileTreeCopyMenuID,
+			Label:    fileTreeText(c, "Copy"),
+			Icon:     icons.Copy(),
+			Disabled: n == nil,
+			Children: []menu.MenuGroup{
+				{
+					ID: "copy-path-options",
+					Items: []menu.Entry{
+						{ID: fileTreeCopyAbsID, Label: fileTreeText(c, "CopyAbsPath")},
+						{ID: fileTreeCopyRelID, Label: fileTreeText(c, "CopyRelPath")},
+						{ID: fileTreeCopyNameID, Label: fileTreeText(c, "CopyFileName")},
+					},
+				},
+			},
+		},
 		{ID: string(FileTreeDelete), Label: fileTreeText(c, "Delete"), Icon: icons.Trash2(), Danger: true, Disabled: !writable},
-	}}}
+	}})
+	return groups
 }
 
 func (v *treeView) fileAction(services ui.Services, key Item, action string) {
@@ -62,7 +98,24 @@ func (v *treeView) applyMenuAction(services ui.Services, key Item, action string
 	if !v.canAct() || s.prepare(o.Compact).index[key] == nil {
 		return
 	}
-	if action == "copy-path" {
+	switch action {
+	case fileTreeOpenInTabID:
+		if o.OpenInTab != nil && !s.IsDirectory(key) {
+			o.OpenInTab(key)
+		}
+		return
+	case fileTreeCopyAbsID:
+		services.WriteClipboard(joinFileTreeRootPath(o.RootPath, key.Ref.Path))
+		return
+	case fileTreeCopyRelID:
+		services.WriteClipboard(relativeFileTreePath(o.RootPath, key.Ref.Path))
+		return
+	case fileTreeCopyNameID:
+		if key.Ref.Path != "" {
+			services.WriteClipboard(pathcore.LiteralBase(key.Ref.Path))
+		}
+		return
+	case "copy-path":
 		services.WriteClipboard(key.Ref.Path)
 		return
 	}
@@ -83,4 +136,37 @@ func (v *treeView) applyMenuAction(services ui.Services, key Item, action string
 	if q, ok := s.Request(FileTreeDelete, key, items, ""); ok {
 		o.Action(q)
 	}
+}
+
+func joinFileTreeRootPath(rootPath, rawPath string) string {
+	if rawPath == "" || rootPath == "" || pathcore.IsAbsolute(rawPath, pathcore.StyleAuto) {
+		return rawPath
+	}
+	return pathcore.Join(rootPath, rawPath, pathcore.StyleAuto)
+}
+
+func relativeFileTreePath(rootPath, rawPath string) string {
+	if rawPath == "" || rootPath == "" || !pathcore.IsAbsolute(rawPath, pathcore.StyleAuto) {
+		return rawPath
+	}
+	style := pathcore.ResolveStyle(pathcore.StyleAuto, rootPath, rawPath)
+	normRoot := pathcore.Normalize(rootPath, style)
+	normRaw := pathcore.Normalize(rawPath, style)
+	if normRoot == "" || normRaw == "" {
+		return rawPath
+	}
+	prefix := pathcore.WithTrailingSep(normRoot, style)
+	if len(normRaw) <= len(prefix) {
+		return rawPath
+	}
+	if style == pathcore.StyleWindows {
+		if strings.EqualFold(normRaw[:len(prefix)], prefix) {
+			return normRaw[len(prefix):]
+		}
+		return rawPath
+	}
+	if strings.HasPrefix(normRaw, prefix) {
+		return normRaw[len(prefix):]
+	}
+	return rawPath
 }

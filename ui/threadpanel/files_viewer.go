@@ -17,12 +17,13 @@ import (
 func renderFilesViewerPane(
 	c *ui.Context,
 	state *FilesState,
-	doc *FileDocument,
+	data FilesData,
 	o FilesOptions,
 	kind FileKind,
-	readOnly, reduced bool,
+	readOnly, hasRow2, reduced bool,
 ) {
-	viewer := ui.Column(c.Key("viewer-pane")).Grow(1).FillHeight().MinWidth(0).MinHeight(0).Clip().Bind(&state.viewerHandle)
+	doc := data.Document
+	viewer := ui.Column(c.Key("viewer-pane")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Bind(&state.viewerHandle)
 	viewer.Draw(func(_ *ui.Painter, r ui.Rect) {
 		hChanged := isFinitePositive(r.H) && math.Abs(float64(r.H-state.lastViewerH)) > 0.5
 		wChanged := isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastViewerW)) > 0.5
@@ -37,7 +38,7 @@ func renderFilesViewerPane(
 		}
 	})
 
-	viewerH := resolveFilesViewerHeight(c, state)
+	viewerH := resolveFilesViewerHeight(c, state, hasRow2)
 	viewerW := resolveFilesViewerWidth(c, state)
 
 	viewer.Children(func() {
@@ -74,7 +75,7 @@ func renderFilesViewerPane(
 
 		switch kind {
 		case FileKindMarkdown:
-			renderFilesMarkdownViewer(c, state, doc, o, viewerH, readOnly, reduced)
+			renderFilesMarkdownViewer(c, state, data, o, viewerH, readOnly, reduced)
 		case FileKindImage:
 			if state.PreviewMode || doc.Content == "" {
 				renderFilesImageViewer(c, state, doc, viewerW, viewerH, reduced)
@@ -93,18 +94,22 @@ func renderFilesViewerPane(
 	})
 }
 
-func resolveFilesViewerHeight(c *ui.Context, state *FilesState) float32 {
+func resolveFilesViewerHeight(c *ui.Context, state *FilesState, hasRow2 bool) float32 {
 	if b := state.viewerHandle.Bounds(c); isFinitePositive(b.H) {
 		return max(filesMinViewerH, b.H)
 	}
 	if isFinitePositive(state.lastViewerH) {
 		return max(filesMinViewerH, state.lastViewerH)
 	}
-	if rb := state.rootHandle.Bounds(c); isFinitePositive(rb.H) && rb.H > filesTopBarHeight {
-		return max(filesMinViewerH, rb.H-filesTopBarHeight)
+	inset := filesHeaderRowHeight
+	if hasRow2 {
+		inset += filesHeaderRowHeight
 	}
-	if _, winH := c.Size(); isFinitePositive(winH) && winH > filesTopBarHeight {
-		return max(filesMinViewerH, winH-filesTopBarHeight)
+	if rb := state.rootHandle.Bounds(c); isFinitePositive(rb.H) && rb.H > inset {
+		return max(filesMinViewerH, rb.H-inset)
+	}
+	if _, winH := c.Size(); isFinitePositive(winH) && winH > inset {
+		return max(filesMinViewerH, winH-inset)
 	}
 	return filesDefaultViewerH
 }
@@ -126,30 +131,47 @@ func resolveFilesViewerWidth(c *ui.Context, state *FilesState) float32 {
 func renderFilesMarkdownViewer(
 	c *ui.Context,
 	state *FilesState,
-	doc *FileDocument,
+	data FilesData,
 	o FilesOptions,
 	viewerH float32,
 	readOnly, reduced bool,
 ) {
-	var onChange, onSave func(string)
+	doc := data.Document
 	docPath := doc.Path
-	if !readOnly && o.OnChange != nil {
+	var onChange, onSave func(string)
+	if !readOnly && (o.OnChange != nil || (state.AutoSave && o.OnSave != nil) || (state.PreviewTab && state.PreviewPath == docPath)) {
 		cb := o.OnChange
-		onChange = func(md string) { cb(docPath, md) }
+		onChange = func(md string) {
+			if state.PreviewPath == docPath {
+				state.PreviewPath = ""
+			}
+			if state.AutoSave && o.OnSave != nil {
+				state.scheduleAutoSave(c, docPath, FileKindMarkdown, state.Markdown.Dirty(), readOnly)
+			}
+			if cb != nil {
+				cb(docPath, md)
+			}
+		}
 	}
 	if !readOnly && o.OnSave != nil {
 		cb := o.OnSave
-		onSave = func(md string) { cb(docPath, md) }
+		onSave = func(md string) {
+			state.cancelAutoSave()
+			cb(docPath, md)
+		}
 	}
+
 	markdowneditor.MarkdownEditor(c.Key("file-md"), &state.Markdown, markdowneditor.Options{
 		Label:        docPath,
 		Frameless:    true,
+		HideToolbar:  true,
 		HideStatus:   false,
 		Height:       viewerH,
 		ReadOnly:     readOnly,
 		CodeStyle:    o.CodeStyle,
 		ColorMode:    o.ColorMode,
 		ReduceMotion: reduced,
+		AutoSave:     state.AutoSave && !readOnly && o.OnSave != nil,
 		OnChange:     onChange,
 		OnSave:       onSave,
 	})
@@ -178,6 +200,7 @@ func renderFilesCodeViewer(
 		onSave := o.OnSave
 		saveFn = func() {
 			if state.Code.Buffer != nil {
+				state.cancelAutoSave()
 				onSave(docPath, state.Code.Buffer.String())
 			}
 		}
@@ -197,8 +220,16 @@ func renderFilesCodeViewer(
 	if state.Code.Buffer != nil && (state.Code.Buffer != state.lastCodeBuf || state.Code.Buffer.Version() != state.lastCodeVer) {
 		state.lastCodeBuf = state.Code.Buffer
 		state.lastCodeVer = state.Code.Buffer.Version()
-		if !readOnly && o.OnChange != nil {
-			o.OnChange(doc.Path, state.Code.Buffer.String())
+		if !readOnly {
+			if state.PreviewPath == doc.Path {
+				state.PreviewPath = ""
+			}
+			if state.AutoSave && o.OnSave != nil {
+				state.scheduleAutoSave(c, doc.Path, kind, state.Code.Buffer.Modified(), readOnly)
+			}
+			if o.OnChange != nil {
+				o.OnChange(doc.Path, state.Code.Buffer.String())
+			}
 		}
 	}
 }
@@ -376,7 +407,7 @@ func renderFilesNoticeCard(
 						target := docPath
 						cb := onOpenInTab
 						button.Button(c.Key("notice-open-tab"), panelText(c, "threadPanelOpenInWorkspace", nil), button.Options{
-							Icon: icons.ArrowUpRight(),
+							Icon: icons.SquareArrowOutUpLeft(),
 							Style: button.Style{
 								Variant:      button.Quiet,
 								Size:         button.Small,

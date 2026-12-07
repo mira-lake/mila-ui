@@ -85,6 +85,7 @@ func (s *State) Replace(nodes []*FileNode) {
 		s.view.drag = nil
 		s.view.clearPointerInput()
 		s.view.clearHover()
+		s.view.clearHoverTrailing()
 	}
 	s.Invalidate()
 }

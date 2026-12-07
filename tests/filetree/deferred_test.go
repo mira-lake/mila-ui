@@ -75,9 +75,12 @@ func TestMenuReleaseChecksCurrentAncestor(t *testing.T) {
 					clickFileControl(t, tt, "one.go")
 					tt.Key(ui.Shift, ui.KeyF10)
 				}
-				item, ok := tt.Find("Copy path")
+				if err := tt.Click("Copy"); err != nil {
+					t.Fatalf("open Copy submenu: %v", err)
+				}
+				item, ok := tt.Find("Absolute Path")
 				if !ok {
-					t.Fatal("menu did not open")
+					t.Fatal("Copy submenu did not open")
 				}
 				x, y := item.X+item.W/2, item.Y+item.H/2
 				tt.Press(x, y)

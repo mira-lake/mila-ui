@@ -1,10 +1,12 @@
 package markdowneditor_test
 
 import (
+	"math"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,6 +27,16 @@ func settleFrames(tt *ui.Tester, limit int) {
 	}
 }
 
+func focusedNames(tt *ui.Tester) []string {
+	var out []string
+	for _, info := range tt.AccessAll() {
+		if info.Focused {
+			out = append(out, info.Name)
+		}
+	}
+	return out
+}
+
 func mountEditor(t *testing.T, mode theme.AppearanceMode, state *markdowneditor.State, opts markdowneditor.Options, w, h int) *ui.Tester {
 	t.Helper()
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
@@ -42,6 +54,7 @@ func mountEditor(t *testing.T, mode theme.AppearanceMode, state *markdowneditor.
 func TestNilStatePanicsAndZeroValueSafe(t *testing.T) {
 	var nilState *markdowneditor.State
 	if nilState.Markdown() != "" || nilState.Dirty() || nilState.Mode() != markdowneditor.ModeRich ||
+		nilState.FormattingOpen() ||
 		nilState.CanUndo() || nilState.CanRedo() || nilState.WordCount() != 0 || nilState.CharCount() != 0 ||
 		nilState.Info().HasLossyBlocks() || nilState.Document() != nil {
 		t.Fatal("nil State accessors returned unexpected non-zero values")
@@ -49,13 +62,14 @@ func TestNilStatePanicsAndZeroValueSafe(t *testing.T) {
 	nilState.SetMarkdown("ignored")
 	nilState.MarkSaved()
 	nilState.SetMode(markdowneditor.ModeSource)
+	nilState.SetFormattingOpen(true)
 	nilState.Undo()
 	nilState.Redo()
 	nilState.Close()
 
 	var zero markdowneditor.State
-	if zero.Markdown() != "" || zero.Dirty() || zero.Mode() != markdowneditor.ModeRich {
-		t.Fatalf("unexpected zero State initial values: md=%q dirty=%v mode=%q", zero.Markdown(), zero.Dirty(), zero.Mode())
+	if zero.Markdown() != "" || zero.Dirty() || zero.Mode() != markdowneditor.ModeRich || zero.FormattingOpen() {
+		t.Fatalf("unexpected zero State initial values: md=%q dirty=%v mode=%q fmtOpen=%v", zero.Markdown(), zero.Dirty(), zero.Mode(), zero.FormattingOpen())
 	}
 	zero.Close()
 
@@ -231,7 +245,11 @@ func TestModeSwitchSyncDirtySaveAndShortcuts(t *testing.T) {
 		t.Fatalf("OnSave fired while clean: %v", saved)
 	}
 
-	// Select "Hello" and toggle bold via toolbar button.
+	// Expand formatting strip, select "Hello", and toggle bold via toolbar button.
+	if err := tt.Click("Format"); err != nil {
+		t.Fatalf("failed to click Format toggle button: %v", err)
+	}
+	settleFrames(tt, 4)
 	state.Document().SetSelection(0, 5)
 	tt.Frame()
 	if err := tt.Click("Bold"); err != nil {
@@ -302,12 +320,39 @@ func TestLossyNoticeAndFrontmatterPill(t *testing.T) {
 	state.SetMarkdown(raw)
 	tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{}, 960, 500)
 
-	if !tt.HasText("YAML frontmatter · 3 lines") {
-		t.Fatalf("frontmatter pill missing; texts=%v", tt.Texts())
+	fmBtn, ok := tt.AccessByRole(ui.RoleButton, "YAML frontmatter · 3 lines")
+	if !ok {
+		t.Fatalf("compact header frontmatter trigger missing; all=%+v", tt.AccessAll())
+	}
+	undoBtn, ok := tt.AccessByRole(ui.RoleButton, "Undo")
+	if !ok {
+		t.Fatal("missing Undo button in header")
+	}
+	// Frontmatter trigger sits inside the single 36-DIP header row (no separate frontmatter-strip).
+	if fmBtn.Bounds.W > 30 || math.Abs(float64(fmBtn.Bounds.Y-undoBtn.Bounds.Y)) > 1 {
+		t.Fatalf("expected compact frontmatter trigger aligned inside header row: fm=%+v undo=%+v", fmBtn.Bounds, undoBtn.Bounds)
 	}
 	if !tt.HasText("Switch to Source") {
 		t.Fatalf("lossy-block notice missing; texts=%v", tt.Texts())
 	}
+
+	// Hovering the {} trigger shows the read-only YAML HoverCard without stealing editor focus.
+	edAcc, ok := tt.Access("Markdown editor")
+	if !ok {
+		t.Fatal("missing Markdown editor")
+	}
+	tt.ClickAt(edAcc.Bounds.X+16, edAcc.Bounds.Y+16)
+	tt.Frame()
+	tt.Move(fmBtn.Bounds.X+fmBtn.Bounds.W/2, fmBtn.Bounds.Y+fmBtn.Bounds.H/2)
+	tt.Advance(2 * theme.DurationSlow)
+	if !tt.HasText("title: Report") || !tt.HasText("Click to edit in Source") {
+		t.Fatalf("expected YAML HoverCard preview on hover; texts=%v", tt.Texts())
+	}
+	if edAfter, ok := tt.Access("Markdown editor"); !ok || !edAfter.Focused {
+		t.Fatalf("hovering YAML HoverCard stole focus from Markdown editor: ok=%v focused=%v", ok, edAfter.Focused)
+	}
+	tt.Move(1, 1)
+	tt.Advance(2 * theme.DurationSlow)
 
 	// Clicking Switch to Source moves to ModeSource.
 	if err := tt.Click("Switch to Source"); err != nil {
@@ -433,7 +478,11 @@ func TestLinkPopoverApplyRemoveAndEscape(t *testing.T) {
 		t.Fatalf("applied link markdown = %q", got)
 	}
 
-	// Re-open on linked range via toolbar Link button and remove link.
+	// Expand formatting strip, re-open on linked range via toolbar Link button, and remove link.
+	if err := tt.Click("Format"); err != nil {
+		t.Fatalf("failed to click Format toggle button: %v", err)
+	}
+	settleFrames(tt, 4)
 	state.Document().SetSelection(6, 10)
 	tt.Frame()
 	if err := tt.Click("Link"); err != nil {
@@ -529,7 +578,11 @@ func TestUnmountCleanupAndCloseDismissesOverlays(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// Open link popover, then unmount.
+	// Expand formatting strip, open link popover, then unmount.
+	if err := tt.Click("Format"); err != nil {
+		t.Fatalf("failed to expand formatting strip: %v", err)
+	}
+	settleFrames(tt, 4)
 	state.Document().SetSelection(0, 5)
 	tt.Frame()
 	if err := tt.Click("Link"); err != nil {
@@ -547,6 +600,9 @@ func TestUnmountCleanupAndCloseDismissesOverlays(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("Insert link") {
 		t.Fatal("unmounting did not dismiss open Link popover via mount.Bind")
+	}
+	if !state.FormattingOpen() {
+		t.Fatal("unmounting should preserve FormattingOpen preference via State.Close")
 	}
 
 	// Open slash popover, then call Close() explicitly.
@@ -795,6 +851,10 @@ func TestSetMarkdownAndCloseDismissMountedHeadingMenu(t *testing.T) {
 	const docB = "# Other\n\nParagraph\n"
 	state.SetMarkdown(docA)
 	tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{}, 960, 480)
+	if err := tt.Click("Format"); err != nil {
+		t.Fatalf("failed to click Format toggle button: %v", err)
+	}
+	settleFrames(tt, 4)
 
 	openHeading := func() {
 		t.Helper()
@@ -949,4 +1009,759 @@ func TestSourceMarkdownCacheAndLazySlashLocaleRefresh(t *testing.T) {
 	if !tt.HasText("一级标题") {
 		t.Fatalf("expected localized slash label after locale change; texts=%v", tt.Texts())
 	}
+}
+
+func TestMinimalToolbarCollapsedByDefault(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("# Title\n\nBody copy\n")
+	opts := markdowneditor.Options{
+		OnSave: func(string) {},
+		Actions: func(c *ui.Context) {
+			ui.Text(c, "HostAction")
+		},
+	}
+	tt := mountEditor(t, theme.AppearanceLight, &state, opts, 960, 460)
+
+	if state.FormattingOpen() {
+		t.Fatal("expected zero-value editor to mount with FormattingOpen() == false")
+	}
+	for _, hidden := range []string{"H1", "Body", "Bold", "Italic", "Bullet list", "Code block", "Close formatting controls"} {
+		if _, ok := tt.Access(hidden); ok {
+			t.Fatalf("expected formatting control %q to be absent when collapsed", hidden)
+		}
+	}
+	undo, ok := tt.Access("Undo")
+	if !ok {
+		t.Fatal("missing Undo button in default collapsed toolbar")
+	}
+	if !undo.Disabled {
+		t.Fatal("expected Undo button to be disabled on clean document")
+	}
+	redo, ok := tt.Access("Redo")
+	if !ok {
+		t.Fatal("missing paired Redo button in default collapsed toolbar")
+	}
+	if !redo.Disabled {
+		t.Fatal("expected Redo button to be disabled on clean document")
+	}
+	if redo.Bounds.X <= undo.Bounds.X || math.Abs(float64(redo.Bounds.Y-undo.Bounds.Y)) > 1 {
+		t.Fatalf("expected Redo beside Undo in header: undo=%+v redo=%+v", undo.Bounds, redo.Bounds)
+	}
+	toggle, ok := tt.Access("Format")
+	if !ok {
+		t.Fatal("missing Format toggle button in default collapsed toolbar")
+	}
+	if toggle.Expanded || toggle.Checked {
+		t.Fatalf("expected Format toggle collapsed & unselected, got expanded=%v checked=%v", toggle.Expanded, toggle.Checked)
+	}
+	if _, ok := tt.Access("Save"); !ok {
+		t.Fatal("missing Save button in default collapsed toolbar")
+	}
+	if _, ok := tt.Access("Rich"); !ok {
+		t.Fatal("missing Rich segment in default collapsed toolbar")
+	}
+	if _, ok := tt.Access("Source"); !ok {
+		t.Fatal("missing Source segment in default collapsed toolbar")
+	}
+	if !tt.HasText("HostAction") {
+		t.Fatal("expected Options.Actions to remain rendered in trailing toolbar slot")
+	}
+
+	// Localized zh-Hans label.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if _, ok := tt.Access("格式"); !ok {
+		t.Fatalf("expected localized Format toggle label in zh-Hans; texts=%v", tt.Texts())
+	}
+
+	// HideToolbar suppresses the entire toolbar including Undo and Format.
+	var hiddenState markdowneditor.State
+	hiddenState.SetMarkdown("Plain")
+	ttHidden := mountEditor(t, theme.AppearanceDark, &hiddenState, markdowneditor.Options{
+		HideToolbar: true,
+		OnSave:      func(string) {},
+	}, 900, 420)
+	for _, label := range []string{"Undo", "Format", "Save", "Editor mode", "Source"} {
+		if _, ok := ttHidden.Access(label); ok {
+			t.Fatalf("HideToolbar=true unexpectedly rendered %q", label)
+		}
+	}
+	if _, ok := ttHidden.AccessByRole(ui.RoleRadio, "Rich"); ok {
+		t.Fatal("HideToolbar=true unexpectedly rendered Rich mode segment")
+	}
+}
+
+func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("# Title\n\nBody text\n")
+	tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
+		OnSave: func(string) {},
+	}, 1100, 480)
+
+	// Record rich-editor Y before opening floating format pill so we verify zero downward text shift.
+	edBefore, ok := tt.Access("Markdown editor")
+	if !ok {
+		t.Fatal("missing Markdown editor before expanding formatting pill")
+	}
+
+	// Clicking Format expands the top-right floating formatting pill without shifting body text.
+	if err := tt.Click("Format"); err != nil {
+		t.Fatalf("failed to click Format toggle: %v", err)
+	}
+	settleFrames(tt, 4)
+	if !state.FormattingOpen() {
+		t.Fatal("expected FormattingOpen() == true after clicking Format")
+	}
+	edExpanded, ok := tt.Access("Markdown editor")
+	if !ok {
+		t.Fatal("missing Markdown editor after expanding formatting pill")
+	}
+	if math.Abs(float64(edExpanded.Bounds.Y-edBefore.Bounds.Y)) > 0.5 {
+		t.Fatalf("floating format pill shifted rich editor vertically: before=%.2f after=%.2f", edBefore.Bounds.Y, edExpanded.Bounds.Y)
+	}
+	toggle, ok := tt.Access("Format")
+	if !ok || !toggle.Expanded || !toggle.Checked {
+		t.Fatalf("expected Format toggle expanded & active, got ok=%v expanded=%v checked=%v", ok, toggle.Expanded, toggle.Checked)
+	}
+	// Exactly one Undo and one Redo button (no duplicate Redo inside fmt-toolbar).
+	redoCount := 0
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleButton && info.Name == "Redo" {
+			redoCount++
+		}
+	}
+	if redoCount != 1 {
+		t.Fatalf("expected exactly 1 Redo button (header only, none in fmt-toolbar), got %d", redoCount)
+	}
+	for _, shown := range []string{
+		"H1", "Bold", "Italic", "Strikethrough", "Inline code", "Link",
+		"Bullet list", "Numbered list", "Close formatting controls",
+	} {
+		if _, ok := tt.Access(shown); !ok {
+			t.Fatalf("expected expanded formatting control %q to be present", shown)
+		}
+	}
+
+	// Clicking fmt-close dismisses the floating pill cleanly.
+	if err := tt.Click("Close formatting controls"); err != nil {
+		t.Fatalf("failed to click fmt-close: %v", err)
+	}
+	settleFrames(tt, 4)
+	if state.FormattingOpen() {
+		t.Fatal("expected FormattingOpen() == false after clicking fmt-close")
+	}
+	for _, hidden := range []string{"H1", "Bold", "Bullet list", "Close formatting controls"} {
+		if _, ok := tt.Access(hidden); ok {
+			t.Fatalf("expected %q absent after closing floating pill", hidden)
+		}
+	}
+	// Paired Redo stays mounted in the header after collapsing.
+	if _, ok := tt.Access("Redo"); !ok {
+		t.Fatal("expected header Redo to stay mounted when floating pill closes")
+	}
+
+	// Pressing Escape while editor is focused collapses the floating pill and keeps focus on editor.
+	tt.ClickAt(edBefore.Bounds.X+16, edBefore.Bounds.Y+16)
+	tt.Frame()
+	if err := tt.Click("Format"); err != nil {
+		t.Fatalf("failed to re-expand floating pill: %v", err)
+	}
+	settleFrames(tt, 4)
+	if edFocused, ok := tt.Access("Markdown editor"); !ok || !edFocused.Focused {
+		t.Fatalf("clicking Format with KeepFocus stole focus from Markdown editor (ok=%v focused=%v)", ok, edFocused.Focused)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	settleFrames(tt, 4)
+	if state.FormattingOpen() {
+		t.Fatal("expected Escape in focused rich editor to close floating format pill")
+	}
+	if edAfterEsc, ok := tt.Access("Markdown editor"); !ok || !edAfterEsc.Focused {
+		t.Fatalf("Escape closing floating pill lost editor focus (ok=%v focused=%v)", ok, edAfterEsc.Focused)
+	}
+
+	// Collapsing while keyboard focus sits inside the floating formatting pill restores focus to Format toggle.
+	state.SetFormattingOpen(true)
+	tt.Frame()
+	settleFrames(tt, 4)
+	tabIntoPill := func() {
+		for range 12 {
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			if h1, ok := tt.Access("H1"); ok && h1.Focused {
+				return
+			}
+		}
+		t.Fatalf("could not Tab focus onto H1 inside floating pill; focused=%v", focusedNames(tt))
+	}
+	tabIntoPill()
+	state.SetFormattingOpen(false)
+	tt.Frame()
+	tt.Frame()
+	if toggle, ok := tt.Access("Format"); !ok || !toggle.Focused {
+		t.Fatalf("expected collapsing while focus was inside formatting toolbar to restore focus to Format toggle (ok=%v focused=%v)", ok, toggle.Focused)
+	}
+
+	// Collapsing while an inline heading dropdown is open dismisses the menu cleanly.
+	state.SetFormattingOpen(true)
+	tt.Frame()
+	settleFrames(tt, 4)
+	if err := tt.Click("H1"); err != nil {
+		t.Fatalf("failed to open H1 heading dropdown: %v", err)
+	}
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleMenu, "H1"); !open {
+		t.Fatal("expected H1 heading menu to be open")
+	}
+	state.SetFormattingOpen(false)
+	tt.Frame()
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleMenu, "H1"); open {
+		t.Fatal("collapsing formatting toolbar left H1 heading menu orphaned")
+	}
+	if _, ok := tt.Access("Bold"); ok {
+		t.Fatal("expected Bold absent after collapsing with heading menu open")
+	}
+
+	// ModeSource disables Format toggle and hides floating formatting pill.
+	state.SetFormattingOpen(true)
+	state.SetMode(markdowneditor.ModeSource)
+	tt.Frame()
+	if fmtBtn, ok := tt.Access("Format"); !ok || !fmtBtn.Disabled {
+		t.Fatalf("expected Format toggle disabled in ModeSource (ok=%v disabled=%v)", ok, fmtBtn.Disabled)
+	}
+	if _, ok := tt.Access("Bold"); ok {
+		t.Fatal("expected floating format pill hidden in ModeSource")
+	}
+	state.SetMode(markdowneditor.ModeRich)
+	tt.Frame()
+
+	// Collapsing while a keyboard-opened heading dropdown holds overlay focus
+	// also dismisses the menu and restores focus to Format toggle.
+	settleFrames(tt, 4)
+	tabIntoPill()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleMenu, "H1"); !open {
+		t.Fatalf("expected keyboard Enter on H1 to open heading menu (focused=%v)", focusedNames(tt))
+	}
+	state.SetFormattingOpen(false)
+	tt.Frame()
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleMenu, "H1"); open {
+		t.Fatal("collapsing formatting toolbar left keyboard-opened H1 menu orphaned")
+	}
+	if toggle, ok := tt.Access("Format"); !ok || !toggle.Focused {
+		t.Fatalf("expected collapsing keyboard-opened H1 menu to restore focus to Format toggle (ok=%v focused=%v allFocused=%v)", ok, toggle.Focused, focusedNames(tt))
+	}
+
+	// Collapsing while focus is on the editor canvas must NOT steal focus away.
+	state.SetFormattingOpen(true)
+	tt.Frame()
+	settleFrames(tt, 4)
+	ed, ok := tt.Access("Markdown editor")
+	if !ok {
+		t.Fatal("missing Markdown editor accessibility node")
+	}
+	tt.ClickAt(ed.Bounds.X+16, ed.Bounds.Y+16)
+	tt.Frame()
+	state.SetFormattingOpen(false)
+	tt.Frame()
+	tt.Frame()
+	if edAfter, ok := tt.Access("Markdown editor"); !ok || !edAfter.Focused {
+		t.Fatalf("collapsing formatting stole focus from Markdown editor (ok=%v focused=%v)", ok, edAfter.Focused)
+	}
+
+	// Narrow width: collapsing while overflow menu is open dismisses the overflow menu cleanly.
+	var narrowState markdowneditor.State
+	narrowState.SetMarkdown("# Title\n\nBody\n")
+	ttNarrow := mountEditor(t, theme.AppearanceLight, &narrowState, markdowneditor.Options{
+		FormattingDefaultOpen: true,
+		OnSave:                func(string) {},
+	}, 420, 420)
+	settleFrames(ttNarrow, 6)
+	var moreName string
+	for _, info := range ttNarrow.AccessAll() {
+		if info.Role == ui.RoleMenuButton && info.Name != "H1" {
+			moreName = info.Name
+			break
+		}
+	}
+	if moreName == "" {
+		t.Fatal("expected narrow expanded formatting toolbar to expose an overflow menu button")
+	}
+	if err := ttNarrow.Click(moreName); err != nil {
+		t.Fatalf("failed to open overflow menu %q: %v", moreName, err)
+	}
+	ttNarrow.Frame()
+	hasOpenMenu := false
+	for _, info := range ttNarrow.AccessAll() {
+		if info.Role == ui.RoleMenu {
+			hasOpenMenu = true
+			break
+		}
+	}
+	if !hasOpenMenu {
+		t.Fatal("expected overflow RoleMenu to be open")
+	}
+	narrowState.SetFormattingOpen(false)
+	ttNarrow.Frame()
+	ttNarrow.Frame()
+	for _, info := range ttNarrow.AccessAll() {
+		if info.Role == ui.RoleMenu {
+			t.Fatalf("collapsing narrow toolbar left orphaned overflow menu: %+v", info)
+		}
+	}
+}
+
+func TestFormattingDefaultOpenAndPreMountPrecedence(t *testing.T) {
+	// (a) FormattingDefaultOpen: true starts expanded, and user collapse sticks across frames.
+	var sDefault markdowneditor.State
+	sDefault.SetMarkdown("# Heading\n")
+	ttDefault := mountEditor(t, theme.AppearanceLight, &sDefault, markdowneditor.Options{
+		FormattingDefaultOpen: true,
+	}, 1000, 440)
+	settleFrames(ttDefault, 4)
+	if !sDefault.FormattingOpen() {
+		t.Fatal("expected FormattingDefaultOpen=true to start expanded")
+	}
+	if _, ok := ttDefault.Access("Bold"); !ok {
+		t.Fatal("expected Bold visible when FormattingDefaultOpen=true")
+	}
+	if err := ttDefault.Click("Format"); err != nil {
+		t.Fatalf("failed to collapse FormattingDefaultOpen editor: %v", err)
+	}
+	ttDefault.Frame()
+	if sDefault.FormattingOpen() {
+		t.Fatal("FormattingDefaultOpen=true re-opened formatting after user collapsed it")
+	}
+
+	// (b) SetFormattingOpen(true) before first mount overrides zero FormattingDefaultOpen.
+	var sPreOpen markdowneditor.State
+	sPreOpen.SetMarkdown("Hello")
+	sPreOpen.SetFormattingOpen(true)
+	ttPreOpen := mountEditor(t, theme.AppearanceDark, &sPreOpen, markdowneditor.Options{}, 1000, 440)
+	settleFrames(ttPreOpen, 4)
+	if !sPreOpen.FormattingOpen() {
+		t.Fatal("first mount overwrote caller SetFormattingOpen(true)")
+	}
+	if _, ok := ttPreOpen.Access("Bold"); !ok {
+		t.Fatal("expected Bold visible when SetFormattingOpen(true) called before first mount")
+	}
+
+	// (c) SetFormattingOpen(false) before first mount overrides FormattingDefaultOpen: true.
+	var sPreClosed markdowneditor.State
+	sPreClosed.SetMarkdown("Hello")
+	sPreClosed.SetFormattingOpen(false)
+	ttPreClosed := mountEditor(t, theme.AppearanceBlack, &sPreClosed, markdowneditor.Options{
+		FormattingDefaultOpen: true,
+	}, 1000, 440)
+	settleFrames(ttPreClosed, 4)
+	if sPreClosed.FormattingOpen() {
+		t.Fatal("first mount overwrote caller SetFormattingOpen(false)")
+	}
+	if _, ok := ttPreClosed.Access("Bold"); ok {
+		t.Fatal("expected Bold hidden when SetFormattingOpen(false) called before first mount")
+	}
+
+	// (d) Close() preserves FormattingOpen while dismissing open toolbar menus.
+	sPreOpen.SetMarkdown("# One\n")
+	ttPreOpen.Frame()
+	if err := ttPreOpen.Click("H1"); err != nil {
+		t.Fatalf("failed to open H1 menu: %v", err)
+	}
+	ttPreOpen.Frame()
+	sPreOpen.Close()
+	ttPreOpen.Frame()
+	if !sPreOpen.FormattingOpen() {
+		t.Fatal("Close() reset FormattingOpen() preference")
+	}
+	if _, open := ttPreOpen.AccessByRole(ui.RoleMenu, "H1"); open {
+		t.Fatal("Close() did not dismiss open H1 menu")
+	}
+}
+
+func TestUndoRedoKeyboardShortcutsWhileCollapsed(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("Alpha")
+	readOnly := false
+	outerUndo := 0
+	outerRedo := 0
+	var changes []string
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		c.OnWindowShortcut(ui.Cmd, ui.KeyZ, func() { outerUndo++ })
+		c.OnWindowShortcut(ui.Cmd|ui.Shift, ui.KeyZ, func() { outerRedo++ })
+		shell := ui.Column(c.Key("host")).Fill()
+		shell.OnShortcut(ui.Cmd, ui.KeyZ, func() { outerUndo++ }).
+			OnShortcut(ui.Cmd|ui.Shift, ui.KeyZ, func() { outerRedo++ })
+		shell.Children(func() {
+			c.Key("ed")
+			markdowneditor.MarkdownEditor(c, &state, markdowneditor.Options{
+				Height:   400,
+				ReadOnly: readOnly,
+				OnChange: func(md string) { changes = append(changes, md) },
+			})
+		})
+	}, 960, 480, testOpts())
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	if state.FormattingOpen() {
+		t.Fatal("expected formatting pill to start collapsed")
+	}
+	if redoBtn, ok := tt.Access("Redo"); !ok || !redoBtn.Disabled {
+		t.Fatalf("expected paired Redo button present and disabled before undo (ok=%v disabled=%v)", ok, redoBtn.Disabled)
+	}
+
+	// Focus rich canvas and make two distinct undo steps.
+	ed, ok := tt.Access("Markdown editor")
+	if !ok {
+		t.Fatal("missing Markdown editor")
+	}
+	tt.ClickAt(ed.Bounds.X+80, ed.Bounds.Y+16)
+	tt.Type(" one")
+	tt.Frame()
+	state.Document().BreakUndoCoalescing()
+	tt.Type(" two")
+	tt.Frame()
+	if got := state.Markdown(); got != "Alpha one two" {
+		t.Fatalf("setup markdown = %q, want %q", got, "Alpha one two")
+	}
+
+	// Single Cmd+Z undoes exactly one step (no double-undo) and fires OnChange once.
+	beforeChanges := len(changes)
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if got := state.Markdown(); got != "Alpha one" {
+		t.Fatalf("after Cmd+Z markdown = %q, want %q", got, "Alpha one")
+	}
+	if len(changes) != beforeChanges+1 {
+		t.Fatalf("OnChange count delta after Cmd+Z = %d, want 1", len(changes)-beforeChanges)
+	}
+	if outerUndo != 0 || outerRedo != 0 {
+		t.Fatalf("outer host undo/redo fired while editor focused: undo=%d redo=%d", outerUndo, outerRedo)
+	}
+
+	// Cmd+Shift+Z redoes while formatting strip (and Redo button) is unmounted.
+	beforeChanges = len(changes)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	tt.Frame()
+	if got := state.Markdown(); got != "Alpha one two" {
+		t.Fatalf("after Cmd+Shift+Z markdown = %q, want %q", got, "Alpha one two")
+	}
+	if len(changes) != beforeChanges+1 {
+		t.Fatalf("OnChange count delta after Cmd+Shift+Z = %d, want 1", len(changes)-beforeChanges)
+	}
+
+	// Undo/Redo via Ctrl+Z / Ctrl+Shift+Z also work when focus sits on a toolbar button (Undo).
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatalf("failed to click Undo button: %v", err)
+	}
+	tt.Frame()
+	if got := state.Markdown(); got != "Alpha one" {
+		t.Fatalf("after clicking Undo button markdown = %q, want %q", got, "Alpha one")
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+	tt.Frame()
+	if got := state.Markdown(); got != "Alpha one two" {
+		t.Fatalf("after Ctrl+Shift+Z with toolbar focus markdown = %q, want %q", got, "Alpha one two")
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Frame()
+	if got := state.Markdown(); got != "Alpha one" {
+		t.Fatalf("after Ctrl+Z with toolbar focus markdown = %q, want %q", got, "Alpha one")
+	}
+
+	// While Link popover is open, Cmd+Z must NOT undo the underlying document.
+	tt.ClickAt(ed.Bounds.X+16, ed.Bounds.Y+16)
+	state.Document().SetSelection(0, 5)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	if !tt.HasText("Insert link") {
+		t.Fatal("expected Link popover to open on Cmd+K while collapsed")
+	}
+	tt.Type("https://example.test")
+	tt.Frame()
+	beforeLinkMD := state.Markdown()
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if state.Markdown() != beforeLinkMD {
+		t.Fatalf("Cmd+Z inside link popover altered document: got %q, want %q", state.Markdown(), beforeLinkMD)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+
+	// ModeSource undo & redo while formatting strip stays collapsed.
+	state.SetMode(markdowneditor.ModeSource)
+	tt.Frame()
+	src, ok := tt.Access("Markdown source editor")
+	if !ok {
+		t.Fatal("missing source editor")
+	}
+	tt.ClickAt(src.Bounds.X+80, src.Bounds.Y+16)
+	tt.Type(" src")
+	tt.Frame()
+	withSrc := state.Markdown()
+	if !strings.Contains(withSrc, "src") {
+		t.Fatalf("source edit missing: %q", withSrc)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if state.Markdown() == withSrc {
+		t.Fatalf("Cmd+Z in ModeSource did not undo while collapsed: %q", state.Markdown())
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	tt.Frame()
+	if state.Markdown() != withSrc {
+		t.Fatalf("Cmd+Shift+Z in ModeSource did not redo while collapsed: got %q, want %q", state.Markdown(), withSrc)
+	}
+
+	// In ReadOnly mode, editor must not hijack outer host undo shortcut.
+	state.SetMode(markdowneditor.ModeRich)
+	readOnly = true
+	tt.Frame()
+	tt.ClickAt(ed.Bounds.X+16, ed.Bounds.Y+16)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if outerUndo != 1 {
+		t.Fatalf("expected outer host Cmd+Z to fire in ReadOnly mode, outerUndo=%d", outerUndo)
+	}
+}
+
+func TestCompactIconSaveButtonSemantics(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("Clean note\n")
+	readOnly := false
+	var saved []string
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		c.Key("ed")
+		markdowneditor.MarkdownEditor(c, &state, markdowneditor.Options{
+			ReadOnly: readOnly,
+			OnSave:   func(md string) { saved = append(saved, md) },
+		})
+	}, 900, 420, testOpts())
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	saveInfo, ok := tt.Access("Save")
+	if !ok {
+		t.Fatal("missing accessible Save icon button")
+	}
+	if !saveInfo.Disabled {
+		t.Fatal("expected Save icon button disabled when document is clean")
+	}
+	if saveInfo.Bounds.W != theme.ControlHeightCompact || saveInfo.Bounds.H != theme.ControlHeightCompact {
+		t.Fatalf("expected compact square Save icon button bounds (%.0fx%.0f), got %+v",
+			theme.ControlHeightCompact, theme.ControlHeightCompact, saveInfo.Bounds)
+	}
+	if !strings.Contains(saveInfo.Description, "Save (") || !strings.Contains(saveInfo.Description, "S)") {
+		t.Fatalf("expected Save tooltip shortcut hint in description, got %q", saveInfo.Description)
+	}
+
+	// Clicking clean disabled Save must not fire OnSave.
+	_ = tt.Click("Save")
+	tt.Frame()
+	if len(saved) != 0 {
+		t.Fatalf("disabled Save fired OnSave: %v", saved)
+	}
+
+	// Dirty document enables Save and fires OnSave on click.
+	state.Document().Edit(func(e *richtext.Edit) {
+		e.ReplaceString(0, 0, "Updated ", richtext.Attributes{})
+	})
+	tt.Frame()
+	saveInfo, ok = tt.Access("Save")
+	if !ok || saveInfo.Disabled {
+		t.Fatalf("expected Save icon button enabled when dirty (ok=%v disabled=%v)", ok, saveInfo.Disabled)
+	}
+	if err := tt.Click("Save"); err != nil {
+		t.Fatalf("failed to click enabled Save icon button: %v", err)
+	}
+	if len(saved) != 1 || !strings.HasPrefix(saved[0], "Updated Clean note") {
+		t.Fatalf("unexpected OnSave payload: %v", saved)
+	}
+
+	// ReadOnly disables Save even while dirty.
+	readOnly = true
+	tt.Frame()
+	if roInfo, ok := tt.Access("Save"); !ok || !roInfo.Disabled {
+		t.Fatalf("expected Save disabled in ReadOnly mode while dirty (ok=%v disabled=%v)", ok, roInfo.Disabled)
+	}
+
+	// Localized zh-Hans accessible name and tooltip.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	zhSave, ok := tt.Access("保存")
+	if !ok {
+		t.Fatal("missing zh-Hans accessible label for Save icon button")
+	}
+	if !strings.Contains(zhSave.Description, "保存 (") {
+		t.Fatalf("expected zh-Hans Save tooltip shortcut hint, got %q", zhSave.Description)
+	}
+}
+
+func TestExpandedAndCollapsedZeroIdleFramesAcrossAppearances(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"oled", theme.AppearanceBlack},
+	}
+	for _, tc := range modes {
+		t.Run(tc.name, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMarkdown("# Title\n\nBody paragraph.\n")
+			tt := mountEditor(t, tc.mode, &state, markdowneditor.Options{
+				Height: 420,
+				OnSave: func(string) {},
+			}, 1020, 500)
+			settleFrames(tt, 8)
+			if tt.FramePending() {
+				t.Fatalf("%s collapsed toolbar left idle animation frame pending", tc.name)
+			}
+
+			if err := tt.Click("Format"); err != nil {
+				t.Fatalf("%s: failed to expand toolbar: %v", tc.name, err)
+			}
+			settleFrames(tt, 8)
+			if tt.FramePending() {
+				t.Fatalf("%s expanded toolbar left idle animation frame pending", tc.name)
+			}
+
+			if err := tt.Click("Format"); err != nil {
+				t.Fatalf("%s: failed to collapse toolbar: %v", tc.name, err)
+			}
+			settleFrames(tt, 8)
+			if tt.FramePending() {
+				t.Fatalf("%s re-collapsed toolbar left idle animation frame pending", tc.name)
+			}
+		})
+	}
+}
+
+func TestUnifiedHeaderOptionsAndSourcePrefsPreservation(t *testing.T) {
+	var state markdowneditor.State
+	raw := "---\nauthor: dev\n---\n\nHello world\n"
+	state.SetMarkdown(raw)
+	if !strings.Contains(state.Frontmatter(), "author: dev") {
+		t.Fatalf("Frontmatter() = %q, want author: dev", state.Frontmatter())
+	}
+
+	// SourceState initializes SoftWrap: true once and preserves caller edits across mode switches and SetMarkdown.
+	src := state.SourceState()
+	if src == nil || !src.SoftWrap {
+		t.Fatalf("expected SourceState() initialized with SoftWrap=true, got %+v", src)
+	}
+	src.SoftWrap = false
+	src.LineNumbers = editor.LineNumbersOff
+	src.NoIndentGuides = true
+	src.Whitespace = editor.WhitespaceAll
+	src.TabSize = 2
+
+	state.SetMode(markdowneditor.ModeSource)
+	state.SetMode(markdowneditor.ModeRich)
+	state.SetMarkdown("---\ntitle: Reloaded\n---\n\nBody\n")
+	state.SetMode(markdowneditor.ModeSource)
+	srcAfter := state.SourceState()
+	if srcAfter.SoftWrap || srcAfter.LineNumbers != editor.LineNumbersOff || !srcAfter.NoIndentGuides || srcAfter.Whitespace != editor.WhitespaceAll || srcAfter.TabSize != 2 {
+		t.Fatalf("source editor preferences were overwritten across mode switch / SetMarkdown: %+v", srcAfter)
+	}
+	state.SetMode(markdowneditor.ModeRich)
+
+	autoSave := false
+	hideClean := true
+	savedCount := 0
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		c.Key("embedded-md")
+		markdowneditor.MarkdownEditor(c, &state, markdowneditor.Options{
+			Frameless:         true,
+			HideSaveWhenClean: hideClean,
+			AutoSave:          autoSave,
+			Leading: func(c *ui.Context) {
+				ui.Text(c, "doc.md")
+			},
+			LeadingActions: func(c *ui.Context) {
+				ui.Text(c, "LeadAct")
+			},
+			TrailingActions: func(c *ui.Context) {
+				ui.Text(c, "TrailAct")
+			},
+			OnSave: func(string) { savedCount++ },
+		})
+	}, 640, 420, testOpts())
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	for _, want := range []string{"doc.md", "LeadAct", "TrailAct"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing host slot text %q; texts=%v", want, tt.Texts())
+		}
+	}
+	// HideSaveWhenClean omits disabled Save icon while clean.
+	if _, ok := tt.Access("Save"); ok {
+		t.Fatal("expected Save hidden while clean with HideSaveWhenClean=true")
+	}
+	// Make dirty: Save appears and status shows Unsaved.
+	state.Document().Edit(func(e *richtext.Edit) {
+		e.ReplaceString(0, 0, "Edit ", richtext.Attributes{})
+	})
+	tt.Frame()
+	if saveBtn, ok := tt.Access("Save"); !ok || saveBtn.Disabled {
+		t.Fatalf("expected enabled Save when dirty (ok=%v disabled=%v)", ok, saveBtn.Disabled)
+	}
+	if !tt.HasText("Unsaved") {
+		t.Fatal("expected Unsaved indicator in status bar when AutoSave=false")
+	}
+
+	// AutoSave suppresses Save button and shows Auto-save in status bar instead of Unsaved.
+	autoSave = true
+	tt.Frame()
+	if _, ok := tt.Access("Save"); ok {
+		t.Fatal("expected Save button suppressed when AutoSave=true")
+	}
+	if !tt.HasText("Auto-save") || tt.HasText("Unsaved") {
+		t.Fatalf("expected Auto-save indicator instead of Unsaved; texts=%v", tt.Texts())
+	}
+
+	// Narrow header (< 420 DIP) with Leading auto-compacts mode switch to single icon toggle.
+	ttNarrow := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
+		Frameless: true,
+		Leading: func(c *ui.Context) {
+			ui.Text(c, "narrow.md")
+		},
+	}, 360, 420)
+	settleFrames(ttNarrow, 4)
+	if _, ok := ttNarrow.AccessByRole(ui.RoleRadio, "Rich"); ok {
+		t.Fatal("expected segmented mode switch auto-compacted below 420 DIP when Leading != nil")
+	}
+	compactToggle, ok := ttNarrow.AccessByRole(ui.RoleButton, "Switch to Source")
+	if !ok || compactToggle.Bounds.W > 30 {
+		t.Fatalf("expected single compact Switch to Source icon button below 420 DIP, got ok=%v bounds=%+v", ok, compactToggle.Bounds)
+	}
+	if err := ttNarrow.Click("Switch to Source"); err != nil {
+		t.Fatalf("click compact mode toggle: %v", err)
+	}
+	ttNarrow.Frame()
+	if state.Mode() != markdowneditor.ModeSource {
+		t.Fatalf("mode = %q after compact toggle click, want source", state.Mode())
+	}
+	if _, ok := ttNarrow.AccessByRole(ui.RoleButton, "Switch to Rich"); !ok {
+		t.Fatal("expected compact toggle label Switch to Rich in ModeSource")
+	}
+	_ = savedCount
 }

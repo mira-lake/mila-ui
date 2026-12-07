@@ -73,7 +73,7 @@ func TestUnavailableMenuReturnsEscape(t *testing.T) {
 						clickFileControl(t, tt, "one.go")
 						tt.Key(ui.Shift, ui.KeyF10)
 					}
-					if !tt.HasText("Copy path") {
+					if !tt.HasText("Copy") {
 						t.Fatal("menu did not open")
 					}
 				}
@@ -86,11 +86,12 @@ func TestUnavailableMenuReturnsEscape(t *testing.T) {
 					}
 				}
 				route.set(tt, false)
-				if tt.HasText("Copy path") {
+				if tt.HasText("Copy") {
 					t.Fatal("menu returned with the tree")
 				}
 				open()
-				clickFileControl(t, tt, "Copy path")
+				clickFileControl(t, tt, "Copy")
+				clickFileControl(t, tt, "Absolute Path")
 				if got := tt.Clipboard(); got != "/src/one.go" {
 					t.Fatalf("reopened menu copied %q", got)
 				}

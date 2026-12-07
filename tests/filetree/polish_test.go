@@ -176,7 +176,7 @@ func TestFileTreeToolbarOriginalSourceAndKeyboardMenu(t *testing.T) {
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(ui.Shift, ui.KeyF10)
-	if !tt.HasText("复制路径") {
+	if !tt.HasText("复制") {
 		t.Fatal("native tree keyboard menu did not open")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -731,4 +731,39 @@ func TestFileTreeFolderClickReleaseIndentAndMultiSelectEnter(t *testing.T) {
 			t.Fatalf("Enter on unselected cursor directory should emit one OnSelection([src]): got %v", callbacks)
 		}
 	})
+}
+
+func TestFileTreeContextMenuOpenInTabFilesOnly(t *testing.T) {
+	s := outlineTestTree()
+	var opened []filetree.Item
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.Options{
+			ReadOnly:  true,
+			OpenInTab: func(item filetree.Item) { opened = append(opened, item) },
+		})
+	}, 480, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Right-clicking a file exposes "Open in tab" and fires OpenInTab.
+	if err := tt.RightClick("one.go"); err != nil {
+		t.Fatalf("right-click one.go: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Open in tab"); err != nil {
+		t.Fatalf("click Open in tab on file context menu: %v", err)
+	}
+	tt.Frame()
+	if len(opened) != 1 || opened[0].Ref.Path != "/src/one.go" {
+		t.Fatalf("OpenInTab = %+v, want [/src/one.go]", opened)
+	}
+
+	// Right-clicking a directory omits "Open in tab".
+	if err := tt.RightClick("docs"); err != nil {
+		t.Fatalf("right-click docs: %v", err)
+	}
+	tt.Frame()
+	if tt.HasText("Open in tab") {
+		t.Fatal("directory context menu must not show Open in tab")
+	}
 }

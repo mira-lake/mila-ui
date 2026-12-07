@@ -80,6 +80,10 @@ type CollabMember struct {
 	ParentID string
 	// Title is the single-line display name shown for the row. When empty, ID is shown.
 	Title string
+	// ProviderIcon supplies an optional leading brand or provider icon rendered
+	// at theme.IconSmall beside the row's leading alignment slot. When nil, a
+	// semantic fallback icon matching Relation and Runtime is rendered instead.
+	ProviderIcon *ui.SVG
 	// Relation selects the member's lineage role. When empty, a member matching
 	// CollaborationData.CurrentID defaults to CollabRelationCurrent and all other
 	// members default to CollabRelationChildSession.
@@ -151,6 +155,10 @@ type CollaborationData struct {
 type CollaborationState struct {
 	// Filter selects Active (default when empty) or All items.
 	Filter CollabFilter
+	// HideSubscriptionBadges hides inline subscription badges (Watched / Unwatched)
+	// in row trailing metadata when true. The zero value (false) shows them by
+	// default and matches the header bell toggle button's selected state.
+	HideSubscriptionBadges bool
 	// SearchOpen toggles the inline search strip directly below the panel header.
 	SearchOpen bool
 	// Query holds the case-insensitive substring applied to Title, Worktree, and Summary.
@@ -163,9 +171,16 @@ type CollaborationState struct {
 	// CompletedOpen controls disclosure of the bottom Completed section. When nil,
 	// CollaborationPanel lazily initializes it to false (collapsed).
 	CompletedOpen *bool
+	// SectionExpanded records whether bounded sections ("context", "child-sessions",
+	// "subagents") have been explicitly expanded past their FitViewport row quota.
+	SectionExpanded map[string]bool
 	// Scroll retains the vertical and horizontal scroll position of the panel body.
 	Scroll ui.ScrollState
 
+	viewportHandle      ui.Handle
+	autoContextLimit    int
+	autoChildLimit      int
+	autoSubagentLimit   int
 	filterExpanded      map[string]*bool
 	filterCompletedOpen *bool
 	filterKey           string
@@ -177,9 +192,9 @@ type CollaborationState struct {
 }
 
 // Close resets transient search, hold-to-stop, and pointer-hover order-hold
-// state while preserving caller-owned Filter, Expanded, and CompletedOpen
-// preferences. It is safe to call on a nil receiver or repeatedly, and is also
-// invoked automatically when the panel unmounts.
+// state while preserving caller-owned Filter, HideSubscriptionBadges, Expanded,
+// and CompletedOpen preferences. It is safe to call on a nil receiver or
+// repeatedly, and is also invoked automatically when the panel unmounts.
 func (s *CollaborationState) Close() {
 	if s == nil {
 		return
@@ -229,11 +244,23 @@ func (s *CollaborationState) pruneStopHolds(plan collabPlan) {
 	}
 }
 
+// CollaborationAutoLimits reports the active FitViewport per-section visible
+// row quotas (0 means no automatic truncation for that section).
+func (s *CollaborationState) CollaborationAutoLimits() (contextLimit, childLimit, subagentLimit int) {
+	if s == nil {
+		return 0, 0, 0
+	}
+	return s.autoContextLimit, s.autoChildLimit, s.autoSubagentLimit
+}
+
 func (s *CollaborationState) ensureDefaults() {
 	s.Filter = normalizeCollabFilter(s.Filter)
 	if s.CompletedOpen == nil {
 		open := false
 		s.CompletedOpen = &open
+	}
+	if s.SectionExpanded == nil {
+		s.SectionExpanded = make(map[string]bool)
 	}
 }
 
@@ -283,11 +310,15 @@ type CollaborationOptions struct {
 	// Label overrides the accessible region label. When empty, the localized
 	// collaboration panel title is used.
 	Label string
+	// FitViewport balances visible row quotas evenly across Context, Child Sessions,
+	// and Subagents so all present sections fit together within one viewport height
+	// until the user explicitly expands a section or searches.
+	FitViewport bool
 	// ReduceMotion disables local transitions and status dot motion in addition
 	// to system reduced-motion preferences.
 	ReduceMotion bool
 	// Actions optionally renders extra trailing controls in the 36-DIP header
-	// before the search toggle button.
+	// before the subscription-badge and search toggle buttons.
 	Actions func(*ui.Context)
 	// OnOpen reports row activation (pointer click, Enter, or Space) for id.
 	OnOpen func(id string)

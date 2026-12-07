@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
 const (
@@ -253,10 +254,10 @@ func (s *State) View(c *ui.Context, host Host) {
 				s.renderNavRail(c, locale, chrome, leftBg, reduced)
 			},
 			Navigation: func() {
-				s.renderNavSidebar(c, locale, leftBg, reduced)
+				s.renderNavSidebar(c, locale, leftBg, reduced, host)
 			},
 			Conversation: func() {
-				s.renderB1Workspace(c, locale, chrome, canvasBg, reduced, host)
+				s.renderB1Workspace(c, locale, canvasBg, reduced)
 			},
 			Tool: func() {
 				s.renderC1Pane(c, locale, w, canvasBg, reduced)
@@ -308,19 +309,6 @@ func (s *State) renderTitleBar(c *ui.Context, locale string, chrome ChromeStyle,
 				OnToggleMaximize: host.OnToggleMaximize,
 				OnClose:          host.OnExit,
 			})
-		} else if host.OnExit != nil {
-			exitLabel := wbText(locale, "返回展厅", "Back to gallery")
-			ui.Box(c).Padding(0, theme.SpaceTight, 0, 0).Shrink(0).Center().Children(func() {
-				c.Key("wb-exit-showcase")
-				button.Button(c, exitLabel, button.Options{
-					Icon: icons.ArrowLeft(),
-					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-					},
-				}).OnClick(host.OnExit)
-			})
 		}
 	})
 }
@@ -333,66 +321,47 @@ func wbSeamColor(tok theme.Tokens) ui.Color {
 }
 
 func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canvasBg ui.Color, reduced bool) {
-	tok := theme.TokensOf(c)
-	seam := wbSeamColor(tok)
+	s.c1.init()
 	effectiveW := s.c1EffectiveWidth(totalW)
+	order := s.c1.panelOrder
+	if len(order) == 0 {
+		order = defaultC1PanelOrder()
+	}
+
+	panelTabs := make([]threadpanel.PanelTab, 0, len(order))
+	panelByID := make(map[string]c1Panel, len(order))
+	activeKey, _, _ := c1PanelMeta(s.c1Panel, locale)
+	for _, panel := range order {
+		key, label, icon := c1PanelMeta(panel, locale)
+		panelByID[key] = panel
+		panelTabs = append(panelTabs, threadpanel.PanelTab{
+			ID:    key,
+			Key:   key,
+			Label: label,
+			Icon:  icon,
+		})
+	}
 
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
 		Label(wbText(locale, "右侧面板", "Tool Panel")).Children(func() {
-		// 36-DIP C1 header: active tab shows icon + label; unselected tabs reveal their label on hover/focus.
-		ui.Row(c).FillWidth().Height(shellHeaderHeight).Shrink(0).
-			Padding(0, theme.SpaceMicro).AlignItems(ui.Center).Gap(theme.SpaceHairline).
-			BorderWidth(0, 0, 1, 0).BorderColor(seam).Children(func() {
-			ui.Row(c.Key("wb-c1-tabs")).Grow(1).MinWidth(0).ClipX().AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
-				s.renderC1SwitchButton(c, "wb-c1-thread", c1PanelThreadInfo, wbText(locale, "会话信息", "Overview"), icons.Info(), reduced)
-				s.renderC1SwitchButton(c, "wb-c1-collab", c1PanelCollaboration, wbText(locale, "协作", "Collaboration"), icons.Users(), reduced)
-				s.renderC1SwitchButton(c, "wb-c1-git", c1PanelGit, "Git", icons.GitBranch(), reduced)
-				s.renderC1SwitchButton(c, "wb-c1-changes", c1PanelChanges, wbText(locale, "变更", "Changes"), icons.FileDiff(), reduced)
-				s.renderC1SwitchButton(c, "wb-c1-artifacts", c1PanelArtifacts, wbText(locale, "产物", "Artifacts"), icons.Layers(), reduced)
-				s.renderC1SwitchButton(c, "wb-c1-files", c1PanelFiles, wbText(locale, "文件", "Files"), icons.FolderOpen(), reduced)
-			})
-
-			collapseLabel := wbText(locale, "收起右侧面板", "Collapse tool panel")
-			c.Key("wb-c1-collapse")
-			button.IconButton(c, collapseLabel, icons.PanelRight(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				Selected:     true,
-				ReduceMotion: reduced,
-			}).Tooltip(collapseLabel).OnClick(func() {
+		c.Key("wb-c1-header")
+		threadpanel.PanelHeader(c, activeKey, panelTabs, threadpanel.PanelHeaderOptions{
+			ReduceMotion:  reduced,
+			CollapseKey:   "wb-c1-collapse",
+			CollapseLabel: wbText(locale, "收起右侧面板", "Collapse tool panel"),
+			OnSelect: func(id string) {
+				if target, ok := panelByID[id]; ok {
+					s.c1Panel = target
+				}
+			},
+			OnCollapse: func() {
 				s.toolClosed = true
-			})
+			},
 		})
 
 		// Body below the 36-DIP header.
 		ui.Column(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
 			s.renderC1Body(c, locale, effectiveW, reduced)
 		})
-	})
-}
-
-func (s *State) renderC1SwitchButton(c *ui.Context, key string, target c1Panel, label string, icon *ui.SVG, reduced bool) {
-	selected := s.c1Panel == target
-	c.Key(key)
-	if selected {
-		button.Button(c, label, button.Options{
-			Icon: icon,
-			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				Selected:     true,
-				ReduceMotion: reduced,
-			},
-		}).OnClick(func() {
-			s.c1Panel = target
-		})
-		return
-	}
-	button.ExpandingIconButton(c, label, icon, button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Compact,
-		ReduceMotion: reduced,
-	}).AlignSelf(ui.Center).Shrink(0).OnClick(func() {
-		s.c1Panel = target
 	})
 }

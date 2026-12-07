@@ -28,6 +28,10 @@ func MarkdownEditor(c *ui.Context, state *State, o Options) ui.Element {
 		panic("markdowneditor: a retained State is required")
 	}
 	state.ensureReady()
+	if !state.formattingInited {
+		state.formattingOpen = !o.HideToolbar && o.FormattingDefaultOpen
+		state.formattingInited = true
+	}
 	tok := theme.TokensOf(c)
 
 	height := o.Height
@@ -42,6 +46,17 @@ func MarkdownEditor(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	mount.Bind(c, root, "markdowneditor-state", state, (*State).Close)
 
+	if !o.ReadOnly && !state.linkOpen {
+		undo := func() { triggerUndo(state, o) }
+		redo := func() { triggerRedo(state, o) }
+		root.OnShortcut(ui.Cmd, ui.KeyZ, undo).
+			OnShortcut(ui.Cmd|ui.Shift, ui.KeyZ, redo)
+		if ui.Ctrl != ui.Cmd {
+			root.OnShortcut(ui.Ctrl, ui.KeyZ, undo).
+				OnShortcut(ui.Ctrl|ui.Shift, ui.KeyZ, redo)
+		}
+	}
+
 	if o.OnSave != nil {
 		save := func() {
 			if !o.ReadOnly && state.Dirty() {
@@ -51,9 +66,23 @@ func MarkdownEditor(c *ui.Context, state *State, o Options) ui.Element {
 		root.OnShortcut(ui.Cmd, ui.KeyS, save).OnShortcut(ui.Ctrl, ui.KeyS, save)
 	}
 
+	if state.formattingOpen && state.Mode() == ModeRich && !state.linkOpen && !state.slashOpen && !state.toolbarState.MoreOpen {
+		root.OnShortcut(0, ui.KeyEscape, func() {
+			wasInToolbar := state.fmtToolbarHandle.FocusWithin(c)
+			state.SetFormattingOpen(false)
+			if wasInToolbar && !o.HideToolbar {
+				state.formatToggleHandle.Focus(c)
+			} else {
+				state.richHandle.Focus(c)
+			}
+		})
+	}
+
 	root.Children(func() {
 		if !o.HideToolbar {
 			renderToolbar(c, state, tok, o, dirty)
+		} else {
+			state.wasFormattingOpen = false
 		}
 
 		body := ui.Column(c.Key("body")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip()
@@ -81,29 +110,6 @@ func renderRichBody(c *ui.Context, state *State, tok theme.Tokens, o Options) {
 				o.OnModeChange(ModeSource)
 			}
 		}
-	}
-
-	if state.frontmatter != "" {
-		pillLabel := i18n.Text(c, "markdownEditorFrontmatterPill", map[string]any{"count": info.FrontmatterLines})
-		pillTip := i18n.Text(c, "markdownEditorFrontmatterTip", nil)
-		strip := ui.Row(c.Key("frontmatter-strip")).FillWidth().MinWidth(0).Shrink(0).
-			Padding(theme.SpaceMicro, theme.SpaceControl).AlignItems(ui.Center).
-			BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Hairline)
-		if !o.Frameless && tok.Mode != theme.AppearanceBlack {
-			strip.Background(tok.Surface.Subtle)
-		}
-		strip.Children(func() {
-			c.Key("frontmatter-pill")
-			button.Button(c, pillLabel, button.Options{
-				Icon: icons.Braces(),
-				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					Pill:         true,
-					ReduceMotion: o.ReduceMotion,
-				},
-			}).Tooltip(pillTip).OnClick(switchToSource)
-		})
 	}
 
 	if info.HasLossyBlocks() && !state.lossyNoticeDismissed {
@@ -172,6 +178,10 @@ func renderRichBody(c *ui.Context, state *State, tok theme.Tokens, o Options) {
 				}
 				return true
 			}
+			if key == ui.KeyEscape && mods == 0 && !state.slashOpen && !state.linkOpen && state.formattingOpen {
+				state.SetFormattingOpen(false)
+				return true
+			}
 			if !state.slashOpen || o.ReadOnly {
 				return false
 			}
@@ -233,10 +243,17 @@ func renderRichBody(c *ui.Context, state *State, tok theme.Tokens, o Options) {
 	}
 
 	richHost := ui.Row(c.Key("rich-host")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-		AlignItems(ui.Stretch).Justify(ui.Center).Clip()
+		AlignItems(ui.Stretch).Justify(ui.Center).Clip().Bind(&state.richHostHandle)
 	if !o.Frameless && tok.Mode == theme.AppearanceLight {
 		richHost.Background(tok.Surface.Raised)
 	}
+	richHost.Draw(func(_ *ui.Painter, r ui.Rect) {
+		if r.W > 0 && math.Abs(float64(r.W-state.lastRichHostW)) > 0.5 {
+			state.lastRichHostW = r.W
+			c.Invalidate()
+		}
+	})
+	hostW := resolveRichHostWidth(c, state)
 	richHost.Children(func() {
 		col := ui.Column(c.Key("rich-column")).Grow(1).MinWidth(0).MinHeight(0).Padding(padV, padH).Clip()
 		if maxW > 0 {
@@ -275,7 +292,28 @@ func renderRichBody(c *ui.Context, state *State, tok theme.Tokens, o Options) {
 				renderOverlays(c, state, canvas, tok, state.slashLabels, o)
 			})
 		})
+
+		if state.formattingOpen {
+			renderFloatingFormatBar(c, state, tok, hostW, o)
+		}
 	})
+}
+
+func resolveRichHostWidth(c *ui.Context, state *State) float32 {
+	if b := state.richHostHandle.Bounds(c); b.W > 0 && !math.IsInf(float64(b.W), 0) {
+		return b.W
+	}
+	if state.lastRichHostW > 0 {
+		return state.lastRichHostW
+	}
+	if b := state.toolbarHandle.Bounds(c); b.W > 0 && !math.IsInf(float64(b.W), 0) {
+		return b.W
+	}
+	if state.lastToolbarW > 0 {
+		return state.lastToolbarW
+	}
+	winW, _ := c.Size()
+	return winW
 }
 
 func renderSourceBody(c *ui.Context, state *State, body ui.Element, outerHeight float32, o Options) {
@@ -351,6 +389,10 @@ func renderStatusBar(c *ui.Context, state *State, tok theme.Tokens, o Options, d
 		if o.ReadOnly {
 			ui.Text(c, "·").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).AccessHidden(true)
 			ui.Text(c, i18n.Text(c, "markdownEditorReadOnly", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
+		} else if o.AutoSave {
+			ui.Text(c, "·").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Text(c.Key("autosave-indicator"), i18n.Text(c, "markdownEditorAutoSave", nil)).
+				FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
 		} else if dirty {
 			ui.Row(c.Key("dirty-indicator")).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark).AccessHidden(true)

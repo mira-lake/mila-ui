@@ -840,7 +840,7 @@ func renderWorkspaceVirtualTree(
 			} else {
 				sess = proj.Sessions[r.si]
 			}
-			renderWorkspaceSession(c, noTree, &rb, spotlight, tok, black, rtl, proj, wt, sess, r.parentDisabled, r.level, r.indent, r.jumpSlot, r.guide, o, false, reduced, shouldReveal)
+			renderWorkspaceSession(c, noTree, &rb, animation, spotlight, tok, black, rtl, proj, wt, sess, r.parentDisabled, r.level, r.indent, r.jumpSlot, r.guide, o, false, reduced, shouldReveal)
 		}
 	}
 

@@ -14,6 +14,7 @@ type rowDragSource struct {
 	owner   *State
 	ref     FileRef
 	pressed bool
+	active  bool
 }
 
 func (d *rowDragSource) observe(ev ui.InputEvent) {
@@ -21,8 +22,10 @@ func (d *rowDragSource) observe(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			d.pressed = true
+			d.active = false
 		case ui.InputPointerUp:
 			d.pressed = false
+			d.active = false
 		}
 	}
 }
@@ -75,6 +78,7 @@ func (d *rowDragSource) payload(rows []int) any {
 		}
 		entries[i] = filedrag.Entry{ID: item.ID, Name: name, Directory: n.Directory, Ref: filedrag.SourceRef(item.Ref)}
 	}
+	d.active = true
 	return filedrag.Payload{
 		Owner: d.owner, Internal: top, Ref: filedrag.SourceRef(d.ref), Items: entries,
 		Valid: func() bool {

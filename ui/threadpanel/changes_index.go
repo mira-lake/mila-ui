@@ -77,7 +77,7 @@ func renderChangesJumpPopover(
 		jumpTo := func(id string) {
 			if file, ok := fileByID[id]; ok {
 				state.jumpOpen = false
-				jumpToChangeFile(state, file, data.AllowStaging, dupPaths, true, o.OnSelectFile)
+				jumpToChangeFile(state, file, data.AllowStaging, dupPaths, o.OnSelectFile)
 			}
 		}
 
@@ -122,42 +122,6 @@ func renderChangesJumpPopover(
 	})
 }
 
-func renderChangesIndexDrawer(
-	c *ui.Context,
-	state *ChangesState,
-	data ChangesData,
-	o ChangesOptions,
-	filtered []ChangeFile,
-	dupPaths map[string]bool,
-	palette icons.FileTypePalette,
-	panelWidth float32,
-	reduced bool,
-) {
-	tok := theme.TokensOf(c)
-	drawerW := min(changesIndexWidth, max(float32(160), panelWidth-48))
-
-	ui.Box(c.Key("index-backdrop")).Absolute().Fill().ZIndex(3).
-		Background(tok.Surface.Scrim).AccessHidden(true).
-		HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputPointerDown {
-				closeIndexDrawer(c, state, true)
-			}
-			return true
-		})
-
-	drawer := ui.Column(c.Key("index-drawer")).Absolute().Top(0).Bottom(0).Width(drawerW).ZIndex(4).
-		MinWidth(0).MinHeight(0).Background(tok.Surface.Raised).
-		Role(ui.RoleGroup).Label(panelText(c, "threadPanelChangesIndexLabel", nil))
-	if c.Direction() == ui.RightToLeft {
-		drawer.Left(0)
-	} else {
-		drawer.Right(0)
-	}
-	applyTrailingPaneDivider(c, tok, drawer).Children(func() {
-		renderChangesIndexPane(c, state, data, o, filtered, dupPaths, palette, true, reduced)
-	})
-}
-
 func renderChangesIndexPane(
 	c *ui.Context,
 	state *ChangesState,
@@ -166,7 +130,6 @@ func renderChangesIndexPane(
 	filtered []ChangeFile,
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
-	isDrawer bool,
 	reduced bool,
 ) {
 	tok := theme.TokensOf(c)
@@ -181,24 +144,17 @@ func renderChangesIndexPane(
 	ui.Row(c.Key("index-header")).FillWidth().Height(changesIndexHeaderHeight).Shrink(0).MinWidth(0).
 		Padding(0, theme.SpaceMicro).Gap(theme.SpaceHairline).AlignItems(ui.Center).
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		filterEl := input.SearchInput(c.Key("index-filter"), &state.FilterQuery, input.SearchOptions{
+		input.SearchInput(c.Key("index-filter"), &state.FilterQuery, input.SearchOptions{
 			Label:        filterLabel,
 			Placeholder:  filterLabel,
 			Size:         button.Compact,
 			ReduceMotion: reduced,
 		}).Grow(1).MinWidth(0)
-		if isDrawer {
-			filterEl.Bind(&state.drawerFilterHandle)
-			if state.drawerJustOpened {
-				filterEl.Focus(ui.FocusOptions{PreventScroll: true})
-				state.drawerJustOpened = false
-			}
-		}
 		button.IconButton(c.Key("index-mode"), modeLabel, modeIcon, button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Compact,
 			ReduceMotion: reduced,
-		}).OnClick(func() {
+		}).Tooltip(modeLabel).OnClick(func() {
 			state.ListMode = !state.ListMode
 		})
 	})
@@ -220,10 +176,10 @@ func renderChangesIndexPane(
 		ui.Column(c.Key("index-content")).FillWidth().MinWidth(0).Padding(theme.SpaceMicro, 0).Children(func() {
 			if data.AllowStaging && len(staged) > 0 {
 				renderIndexGroup(c, state, data, o, "staged", panelText(c, "threadPanelChangesStaged", nil),
-					state.StagedOpen, staged, &state.stagedTree, &state.stagedList, dupPaths, palette, isDrawer, len(unstaged) == 0 && !hasNoise)
+					state.StagedOpen, staged, &state.stagedTree, &state.stagedList, dupPaths, palette, len(unstaged) == 0 && !hasNoise)
 				if len(unstaged) > 0 {
 					renderIndexGroup(c, state, data, o, "unstaged", panelText(c, "threadPanelChangesUnstaged", nil),
-						state.UnstagedOpen, unstaged, &state.unstagedTree, &state.unstagedList, dupPaths, palette, isDrawer, !hasNoise)
+						state.UnstagedOpen, unstaged, &state.unstagedTree, &state.unstagedList, dupPaths, palette, !hasNoise)
 				}
 			} else {
 				if state.stagedTree.initialized && len(state.stagedTree.snapshot) > 0 {
@@ -231,14 +187,14 @@ func renderChangesIndexPane(
 				}
 				if len(normalFiles) > 0 {
 					renderIndexCollection(c, state, data, o, "unstaged", panelText(c, "threadPanelChangesIndexLabel", nil),
-						normalFiles, &state.unstagedTree, &state.unstagedList, dupPaths, palette, isDrawer, false)
+						normalFiles, &state.unstagedTree, &state.unstagedList, dupPaths, palette, false)
 				}
 			}
 
 			if hasNoise {
 				noiseTitle := panelText(c, "threadPanelChangesNoiseGroup", map[string]any{"count": len(noiseFiles)})
 				renderIndexGroup(c, state, data, o, "noise", noiseTitle,
-					&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, palette, isDrawer, true)
+					&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, palette, true)
 			} else if state.noiseTree.initialized && len(state.noiseTree.snapshot) > 0 {
 				state.noiseTree.sync("noise", nil)
 			}
@@ -258,7 +214,7 @@ func renderIndexGroup(
 	listState *list.State,
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
-	isDrawer, isLast bool,
+	isLast bool,
 ) {
 	tok := theme.TokensOf(c)
 	countText := strconv.Itoa(len(files))
@@ -273,7 +229,7 @@ func renderIndexGroup(
 		},
 	}, func() {
 		ui.Column(c).MinWidth(0).Margin(0, -theme.SpaceTight).Children(func() {
-			renderIndexCollection(c, state, data, o, groupID, title, files, tree, listState, dupPaths, palette, isDrawer, true)
+			renderIndexCollection(c, state, data, o, groupID, title, files, tree, listState, dupPaths, palette, true)
 		})
 	})
 	if isLast {
@@ -292,13 +248,13 @@ func renderIndexCollection(
 	listState *list.State,
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
-	isDrawer, inGroup bool,
+	inGroup bool,
 ) {
 	if state.ListMode {
-		renderIndexFlatList(c, state, data, o, groupID, label, files, listState, dupPaths, palette, isDrawer, inGroup)
+		renderIndexFlatList(c, state, data, o, groupID, label, files, listState, dupPaths, palette, inGroup)
 		return
 	}
-	renderIndexTree(c, state, data, o, groupID, label, files, tree, dupPaths, isDrawer)
+	renderIndexTree(c, state, data, o, groupID, label, files, tree, dupPaths)
 }
 
 func renderIndexTrailing(c *ui.Context, file ChangeFile, viewed bool) {
@@ -321,7 +277,6 @@ func renderIndexTree(
 	files []ChangeFile,
 	tree *changesFileTree,
 	dupPaths map[string]bool,
-	isDrawer bool,
 ) {
 	tree.sync(groupID, files)
 	var activeItem filetree.Item
@@ -330,17 +285,23 @@ func renderIndexTree(
 			Ref: filetree.FileRef{Source: "changes", Window: groupID, Path: file.Path},
 			ID:  file.Path,
 		}
-		if isDrawer {
-			tree.state.Selected = ""
-		} else {
-			tree.state.Selected = file.Path
-		}
+		tree.state.Selected = file.Path
 	} else {
 		tree.state.Selected = ""
 	}
 
+	var openInTab func(filetree.Item)
+	if onOpen := changesOpenFileCallback(o); onOpen != nil {
+		openInTab = func(item filetree.Item) {
+			if file, ok := tree.files[item.ID]; ok {
+				onOpen(file.Path)
+			}
+		}
+	}
+
 	filetree.FileTree(c.Key("tree-"+groupID), &tree.state, filetree.Options{
 		Label:         label,
+		RootPath:      data.RootPath,
 		HideHeader:    true,
 		FitContent:    true,
 		Height:        changesTreeFitMaxHeight,
@@ -348,9 +309,10 @@ func renderIndexTree(
 		ReadOnly:      true,
 		Active:        activeItem,
 		TrailingWidth: changesIndexStatsSlotWidth,
+		OpenInTab:     openInTab,
 		Activate: func(item filetree.Item, _ bool) {
 			if file, ok := tree.files[item.ID]; ok {
-				jumpToChangeFile(state, file, data.AllowStaging, dupPaths, isDrawer, o.OnSelectFile)
+				jumpToChangeFile(state, file, data.AllowStaging, dupPaths, o.OnSelectFile)
 			}
 		},
 		Trailing: func(c *ui.Context, item filetree.Item) {
@@ -377,7 +339,7 @@ func renderIndexFlatList(
 	listState *list.State,
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
-	isDrawer, inGroup bool,
+	inGroup bool,
 ) {
 	items := make([]list.Item, 0, len(files))
 	seen := make(map[string]bool, len(files))
@@ -424,12 +386,12 @@ func renderIndexFlatList(
 			TrailingWidth: changesIndexStatsSlotWidth,
 			OnSelect: func(id string) {
 				if f, ok := fileByPath[id]; ok {
-					jumpToChangeFile(state, f, data.AllowStaging, dupPaths, false, o.OnSelectFile)
+					jumpToChangeFile(state, f, data.AllowStaging, dupPaths, o.OnSelectFile)
 				}
 			},
 			OnActivate: func(id string) {
 				if f, ok := fileByPath[id]; ok {
-					jumpToChangeFile(state, f, data.AllowStaging, dupPaths, isDrawer, o.OnSelectFile)
+					jumpToChangeFile(state, f, data.AllowStaging, dupPaths, o.OnSelectFile)
 				}
 			},
 		})

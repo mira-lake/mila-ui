@@ -984,6 +984,9 @@
   "@tabsCompareLine": {
     "description": "Toggle between plucked underline and standard TabsLine in the plucked tabs demo."
   },
+  "@tabsCompressOverflow": {
+    "description": "Toggle uniform TabOverflowCompress with tab search popover and recently closed restore in Tabs-05."
+  },
   "@tabsConsole": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
   },
@@ -7269,6 +7272,7 @@
   "tabsChanges": "Changes",
   "tabsClearNotice": "Clear notice",
   "tabsCompareLine": "Compare standard underline (TabsLine)",
+  "tabsCompressOverflow": "Compress tabs & show search popover",
   "tabsConsole": "Console",
   "tabsContract": "Arrows, Home, and End switch tabs, skipping disabled items. With OnReorder, drag or press Alt+Shift+Left/Right to reorder (Esc cancels). Close buttons or Delete request closing; plus asks to add a tab.",
   "tabsContractTitle": "Interaction contract",
@@ -7704,6 +7708,13 @@
   "threadInfoCollabCurrentSummary": "Active focal session integrating the inspector suite.",
   "threadInfoCollabSiblingTitle": "Code review & regression check",
   "threadInfoCollabSiblingSummary": "Peer session in the same parent scope; toggle watch on hover.",
+  "threadInfoCollabSiblingForkTitle": "Token sync",
+  "threadInfoCollabSiblingForkSummary": "Subscribed peer fork kept flat in Context.",
+  "threadInfoCollabSiblingCLITitle": "Workspace cache prune and incremental regression terminal",
+  "threadInfoCollabContrastLongTitle": "Sample semantic token mapping and three-theme border contrast",
+  "threadInfoCollabOLEDAuditTitle": "OLED audit",
+  "threadInfoCollabFocusShortTitle": "Focus check",
+  "threadInfoCollabScrollLongTitle": "Audit three-theme contrast and scrollbar clipping bounds",
   "threadInfoCollabWorktreeSummary": "Subscribed child worktree executing UI implementation and tests.",
   "threadInfoCollabSubArchTitle": "Inspect architecture constraints",
   "threadInfoCollabSubArchSummary": "Checking layer DAG and token ratchets.",

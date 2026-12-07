@@ -8,6 +8,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type treeHoverKey struct {
+	model *fileTreeModel
+	item  Item
+}
+
 type dirRowHook struct {
 	m   *fileTreeModel
 	key Item
@@ -91,33 +96,60 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 			}
 		}).Center()
 	}
-	// Retain native row selection and focus, with a quiet selection fill
-	// that leaves language glyphs and status colors readable.
-	quiet := *t
-	quiet.Accent, quiet.AccentText = tok.Selection.Surface.Over(tok.Surface.Canvas), tok.Selection.Text
-	quiet.InactiveAccent = tok.Surface.Hover
-	if tok.Mode == theme.AppearanceBlack {
-		quiet.InactiveAccent = tok.Selection.Surface
+	var candKeys []Item
+	var candBounds []ui.Rect
+	var candHovered, candFocused []bool
+	var candMod, candChanged, candStatus []ui.Element
+	recordHover := func(key Item, bounds ui.Rect, hovered, focused bool, mod, changed, st ui.Element) {
+		candKeys = append(candKeys, key)
+		candBounds = append(candBounds, bounds)
+		candHovered = append(candHovered, hovered)
+		candFocused = append(candFocused, focused)
+		candMod = append(candMod, mod)
+		candChanged = append(candChanged, changed)
+		candStatus = append(candStatus, st)
 	}
-	c.SetTheme(&quiet)
-	// The native outline flattens before its row builders handle disclosure
-	// and hover. Synchronize only rows made for this exact set of open items.
-	syncOpen := v.canAct() && m.query == "" && m.expansionChanged()
-	if syncOpen {
-		m.rememberOpen()
-	}
-	out := ui.Outline(c.Key(m), m.Outline, roots, func(key Item) []Item {
-		if docked && key == m.Edit {
-			return nil
+	var out ui.Element
+	var syncOpen bool
+	host := ui.Column(c.Key(treePartKey{m, "outline-host"})).Grow(1).MinHeight(0).FillWidth().Clip()
+	host.Children(func() {
+		// Retain native row selection and focus, with a quiet selection fill
+		// that leaves language glyphs and status colors readable.
+		quiet := *t
+		quiet.Accent, quiet.AccentText = tok.Selection.Surface.Over(tok.Surface.Canvas), tok.Selection.Text
+		quiet.InactiveAccent = tok.Surface.Hover
+		if tok.Mode == theme.AppearanceBlack {
+			quiet.InactiveAccent = tok.Selection.Surface
 		}
-		return m.Rows[key].children
-	}, func(key Item) {
-		v.fileRow(c, key, docked && key == m.Edit, indentHook, indentClicked, indentDouble)
-	}).Grow(1).MinHeight(0).FillWidth().Label(label)
-	c.SetTheme(t)
+		c.SetTheme(&quiet)
+		// The native outline flattens before its row builders handle disclosure
+		// and hover. Synchronize only rows made for this exact set of open items.
+		syncOpen = v.canAct() && m.query == "" && m.expansionChanged()
+		if syncOpen {
+			m.rememberOpen()
+		}
+		out = ui.Outline(c.Key(m), m.Outline, roots, func(key Item) []Item {
+			if docked && key == m.Edit {
+				return nil
+			}
+			return m.Rows[key].children
+		}, func(key Item) {
+			v.fileRow(c, key, docked && key == m.Edit, indentHook, indentClicked, indentDouble, recordHover)
+		}).Grow(1).MinHeight(0).FillWidth().Label(label)
+		c.SetTheme(t)
+
+		if o.HoverTrailing == nil || !m.available {
+			m.clearHoverTrailing()
+		} else {
+			v.buildHoverTrailingOverlays(c, host.LayoutBounds(), candKeys, candBounds, candHovered, candFocused, candMod, candChanged, candStatus)
+		}
+	})
 	m.dirRelease = nil
 	if !c.WindowActive() || out.PressedOutside() {
 		m.dirPress = nil
+		if m.drag != nil {
+			m.drag.active = false
+		}
 	}
 	out.ObserveInput(func(ev ui.InputEvent) {
 		if m.drag != nil {
@@ -128,6 +160,9 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 			m.enterSubmitted = ev.Key == ui.KeyEnter && ev.Mods == 0
 			if ev.Key == ui.KeyEscape {
 				m.dirPress, m.dirRelease = nil, nil
+				if m.drag != nil {
+					m.drag.active = false
+				}
 			}
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -269,6 +304,21 @@ func (v *treeView) restoreCursor(c *ui.Context, docked, inView bool) {
 	}
 	if s.Selected != m.selected || m.reveal != (Item{}) {
 		m.selectRequested(c, s, docked)
+	}
+	if m.scrollReveal != (Item{}) {
+		target := m.scrollReveal
+		m.scrollReveal = Item{}
+		start := 0
+		if docked {
+			start = 1
+		}
+		for i := start; i < m.Outline.Rows(); i++ {
+			if m.Outline.Item(i) == target {
+				m.Outline.List.ScrollIntoView(i)
+				c.Invalidate()
+				break
+			}
+		}
 	}
 	if m.available && inView && m.focusEdit && m.editAction == FileTreeRename && m.scrolledDraft != m.editGen {
 		for i := range m.Outline.Rows() {

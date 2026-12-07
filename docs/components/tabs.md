@@ -60,7 +60,7 @@ dark appearances). Supply contrasting custom colors for both appearances. A
 leading `Icon` is decorative and keeps the text label meaningful. Native focus
 rings remain independent of selection color.
 
-The strip scrolls horizontally; add stays beside it. `TabsLine`, `TabsCard`, and `TabsPlucked`
+The strip scrolls horizontally by default (`Overflow: tabs.TabOverflowScroll`); add stays beside it. `TabsLine`, `TabsCard`, and `TabsPlucked`
 hide the native scrollbar. Only overflowing strips show a pair of quiet paging
 arrows; both keep their places, with the unavailable direction disabled at an
 edge. A 24 DIP edge fade hints at clipped labels. Paging moves by roughly 70%
@@ -69,23 +69,51 @@ keyboard users retain native tab-list arrows/Home/End. A resize reveals the
 selected tab again; ordinary manual scrolling keeps its position. `TabsDeck`
 retains its existing rail, scrollbar and drag presentation. The scrollable gallery
 example supplies 20 named pages so its bounded strip overflows in wide windows
-as well as narrow ones. Shift+wheel or horizontal touchpad input scrolls it.
+as well as narrow ones (with an interactive toggle to compare `TabOverflowCompress`
+and the leading tab search popover). Shift+wheel or horizontal touchpad input scrolls it.
 Native keyboard focus and selection changes reveal the selected tab. An
 unchanged selection does not continually reset manual scrolling. Long labels
-ellipsize with a full accessible name and tooltip. Fully visible labels omit the
-title tooltip. `MaxTabWidth` defaults to 260
-DIP. Set `Compact: true` to render a 36 DIP desktop strip with a flush bottom
+ellipsize with a full accessible name and tooltip. Fully visible labels without
+`Subtitle` or `Attention` omit the title tooltip. `MaxTabWidth` defaults to 260
+DIP (200 DIP compact / 220 DIP standard under `TabOverflowCompress`). Set `Compact: true` to render a 36 DIP desktop strip with a flush bottom
 hairline border, zero vertical gap before the panel body, `Compact`-sized tabs
 and close/add controls, and `Caption` typography. Set `FillContent: true` so the
 root column and panel region fill their host pane horizontally and vertically.
 Supply `Trailing` to mount non-shrinking, vertically centered host controls at
-the trailing edge of the strip row (paging overflow and `MaxTabWidth` caps
+the trailing edge of the strip row (paging overflow, compression budgets, and `MaxTabWidth` caps
 account for the trailing slot automatically). Line, Card, and Plucked additionally cap labels to the host rail, reserving room for
 paging controls in multipage strips and for add when present. The cap remains
 stable when paging controls appear/disappear, avoiding fit/overflow oscillation.
 For Deck, pass a smaller value when the host's strip is narrower, leaving room
 for any adjacent add button. This is a finite tab strip, not a virtualized
 document directory.
+
+### Uniform width compression and tab search
+
+Set `Options.Overflow` (`TabOverflowMode`) to `TabOverflowCompress` to distribute
+the available rail width uniformly across all tabs down to a 32 DIP minimum
+without horizontal scrollbars or paging arrow buttons. The add button (`+`) hugs
+the last tab and a flexible spacer separates it from `Options.Trailing`. As tabs
+narrow, secondary chrome sheds progressively: below 110 DIP only the active tab
+retains its close (`×`) button; below 56 DIP text labels collapse to the tab's
+icon (or first visible rune) while preserving full accessible labels and tooltips;
+below 48 DIP the active close button also hides.
+
+Set `Options.Search` (`*TabSearchOptions`) to mount a leading chevron button that
+opens an anchored search popover listing open tabs and optional
+`RecentlyClosed` entries (`[]TabSearchEntry`, each carrying `ID`, `Label`,
+`Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. `EnableShortcut: true` binds
+`Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`). Supply
+`TabItem.Subtitle` for secondary disambiguating metadata (such as owning session
+or file path): it matches case-insensitive search queries and appears in the
+popover row and tab tooltip without affecting horizontal tab strip width.
+
+Supply optional `Options.OnSelect(id)` when the host needs explicit user
+activation events (pointer click, tab-strip arrow/Home/End navigation, or
+choosing an open tab in the search popover—including re-clicking the
+already-selected tab). `OnSelect` does not fire on normal re-renders,
+programmatic `*selectedID` changes, drag-reorder releases, or fallback
+reconciliation after a tab is removed or disabled.
 
 ## Same-strip drag and keyboard reordering
 

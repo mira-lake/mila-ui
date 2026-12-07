@@ -16,10 +16,10 @@ Hybrid rich-text and raw-source Markdown editor combining MyGo `github.com/egois
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/markdowneditor`.
-- Primary call: `markdowneditor.MarkdownEditor(c, &state, o)` with `markdowneditor.Options`, returning the outer container `ui.Element`. Panics when `state` is nil.
+- Primary call: `markdowneditor.MarkdownEditor(c, &state, o)` with `markdowneditor.Options` (`Leading`, `LeadingActions`, `Actions`, `TrailingActions`, `CompactModeToggle`, `HideSaveWhenClean`, `AutoSave`), returning the outer container `ui.Element`. Panics when `state` is nil.
 - Modes & metadata: `markdowneditor.Mode` (`markdowneditor.ModeRich`, `markdowneditor.ModeSource`), `markdowneditor.RoundTripInfo` (`RoundTripInfo.HasLossyBlocks`).
-- State methods: `State.SetMarkdown`, `State.Markdown`, `State.Dirty`, `State.MarkSaved`, `State.Mode`, `State.SetMode`, `State.CanUndo`, `State.CanRedo`, `State.Undo`, `State.Redo`, `State.Info`, `State.WordCount`, `State.CharCount`, `State.Document`, `State.Close`.
-- Forms: `MarkdownEditor-01` (framed rich/source editor with adaptive 38 DIP toolbar, sample switcher, read-only and hide-toolbar toggles, live save receipt), `MarkdownEditor-02` (frameless embedded surface with trailing host action slot).
+- State methods: `State.SetMarkdown`, `State.Markdown`, `State.Dirty`, `State.MarkSaved`, `State.Mode`, `State.SetMode`, `State.FormattingOpen`, `State.SetFormattingOpen`, `State.CanUndo`, `State.CanRedo`, `State.Undo`, `State.Redo`, `State.Info`, `State.WordCount`, `State.CharCount`, `State.Document`, `State.SourceState`, `State.Frontmatter`, `State.Close`.
+- Forms: `MarkdownEditor-01` (framed rich/source editor with 36 DIP header, sample switcher, read-only and hide-toolbar toggles, live save receipt), `MarkdownEditor-02` (frameless embedded surface with host action slots).
 
 ## State, Identity & Host Ownership
 
@@ -30,11 +30,12 @@ Hybrid rich-text and raw-source Markdown editor combining MyGo `github.com/egois
 
 ## Key Contracts & Pitfalls
 
-- **Byte-exact until edited**: Before any edit (and after undoing back to the loaded snapshot), `State.Markdown` returns the original input bytes verbatim without rewriting tables, YAML frontmatter, or code fences. Switching `Rich` ↔ `Source` without editing never triggers a lossy rewrite or discards rich undo history.
-- **Frontmatter & fence preservation**: Leading YAML frontmatter (`---` closed by `---` or `...`) displays as a compact pill in `ModeRich` (click to switch to `ModeSource`) and rejoins on export. Fenced code-block info strings map to stable paragraph IDs so inserting paragraphs above a code block preserves its language tag.
-- **Lossy-block guardrail**: Documents containing GFM pipe tables, standalone HTML blocks, or Mermaid fences show a dismissible single-line info notice in `ModeRich` with a one-click switch to `ModeSource`.
-- **Overlays & shortcuts**: `Cmd+K` / `Ctrl+K` or the toolbar link button opens an anchored URL popover (`Apply`, `Remove link`, `Cancel`, restoring editor focus on close). Typing `/` at paragraph start or after whitespace opens an 8-command block menu at the caret (`Up`/`Down`/`Enter`/`Tab`/`Escape`).
-- **Layout & sizing**: `Options.Height` defaults to `420` DIPs; `Options.MaxWidth` centers the `ModeRich` reading column at `720` DIPs (`< 0` fills width); `Options.BodySize` defaults to `theme.TokensOf(c).Typography.ReadingSize`. Set `Options.Frameless: true` to omit outer panel chrome inside parent cards or inspectors.
+- **Byte-exact until edited**: Before any edit (and after undoing back to the loaded snapshot), `State.Markdown` returns original bytes verbatim without rewriting tables, YAML frontmatter, or code fences. Mode switches without edits never incur lossy rewrites or discard rich undo history.
+- **Header `{}` YAML HoverCard & fence preservation**: Leading YAML frontmatter (`State.Frontmatter`) renders as a compact `{}` button inside the 36-DIP header with a read-only `hovercard.HoverCard` preview (`KeepFocus`, never steals selection); clicking switches to `ModeSource`. Fence info strings bind to paragraph IDs across edits.
+- **Unified 36-DIP header & host slots**: Pairs `Undo` and `Redo` with `Format` (`KeepFocus`, disabled in `ModeSource`). Setting `Options.Leading` embeds host identity inline (`LeadingActions` follows `{}`; `TrailingActions` follows the mode switch; `< 420` DIP or `CompactModeToggle` compacts mode switch to a single icon). `HideSaveWhenClean` omits disabled Save; `AutoSave` suppresses manual Save and shows status-bar `Auto-save`.
+- **Floating top-right format pill**: Expanding `Format` (`FormattingDefaultOpen` or `State.SetFormattingOpen`) floats a width-bounded `toolbar.Toolbar` + `×` button over `rich-host` with `KeepFocus` (zero downward text shift, automatic overflow `···`). `Escape` collapses it when no link or slash popover is open.
+- **Preserved source preferences**: `State.SourceState()` returns the `*editor.State` for `ModeSource`, initializing `SoftWrap: true` once so caller edits to wrap, line numbers, indent guides, whitespace, and tab size survive mode switches and `SetMarkdown`.
+- **Overlays, guardrails & sizing**: Lossy blocks show a dismissible `ModeRich` notice. `Cmd+K`/`Ctrl+K` opens the link URL popover; `/` opens the 8-command block menu at the caret. `Height` defaults to `420`, `MaxWidth` to `720` (`< 0` full width), and `Frameless: true` omits outer chrome.
 
 ## Related & Next Hop
 

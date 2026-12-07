@@ -137,3 +137,38 @@ func TestToggleGroupOLEDSelectedUsesBorderedCapsuleWithoutBottomBar(t *testing.T
 		t.Fatalf("adjacent active ToggleGroup items painted interior seam pixel %v at (%d,%d), want seamless %v", got, seamX, midY, wantBlack)
 	}
 }
+
+func TestExpandingIconButtonSelectedStaysExpanded(t *testing.T) {
+	selected := true
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
+			c.Key("tab-files")
+			button.ExpandingIconButton(c, "Files", icons.FolderOpen(), button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Compact,
+				Selected:     selected,
+				ReduceMotion: true,
+			})
+		})
+	}, 360, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	expandedBtn, ok := tt.AccessByRole(ui.RoleButton, "Files")
+	if !ok || !expandedBtn.Checked {
+		t.Fatalf("expected checked selected ExpandingIconButton: ok=%v checked=%v", ok, expandedBtn.Checked)
+	}
+	if expandedBtn.Bounds.W <= button.Compact.Height() {
+		t.Fatalf("selected ExpandingIconButton did not stay expanded: width=%.1f height=%.1f", expandedBtn.Bounds.W, button.Compact.Height())
+	}
+
+	selected = false
+	tt.Frame()
+	collapsedBtn, ok := tt.AccessByRole(ui.RoleButton, "Files")
+	if !ok || collapsedBtn.Checked {
+		t.Fatalf("expected unchecked ExpandingIconButton after deselection: ok=%v checked=%v", ok, collapsedBtn.Checked)
+	}
+	if collapsedBtn.Bounds.W >= expandedBtn.Bounds.W {
+		t.Fatalf("deselected ExpandingIconButton did not collapse: collapsed=%.1f expanded=%.1f", collapsedBtn.Bounds.W, expandedBtn.Bounds.W)
+	}
+}

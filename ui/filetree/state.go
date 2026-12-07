@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 // Item freezes a host ID and its original source/path, independently of
@@ -114,13 +115,21 @@ type fileTreeModel struct {
 	cursor                  int
 	selected                string
 	reveal                  Item
+	scrollReveal            Item
 	restore                 Item
+	lastRevealSeq           uint64
+	revealSweep             paintutil.RevealSweep
+	revealSweepKey          Item
+	revealSweepActive       Item
 	lastActive              Item
 	followPending           Item
 	autoReveal              bool
 	activeDir               Item
 	hover                   Item
 	hoverDue                time.Time
+	hoverOverlayKey         Item
+	hoverOverlayHovered     Item
+	focusOverlayKey         Item
 	Edit                    Item
 	editAction              FileTreeAction
 	Name                    string
@@ -146,6 +155,29 @@ func (m *fileTreeModel) clearPointerInput() {
 	m.enterSubmitted = false
 	m.dirPress = nil
 	m.dirRelease = nil
+}
+
+func (m *fileTreeModel) clearRevealSweep() {
+	m.revealSweep.Clear()
+	m.revealSweepKey = Item{}
+	m.revealSweepActive = Item{}
+}
+
+func (m *fileTreeModel) clearHoverTrailing() {
+	m.hoverOverlayKey = Item{}
+	m.hoverOverlayHovered = Item{}
+	m.focusOverlayKey = Item{}
+}
+
+// IsDirectory reports whether item refers to a directory in the current
+// snapshot. A nil receiver or unknown item returns false.
+func (s *State) IsDirectory(item Item) bool {
+	if s == nil || item == (Item{}) {
+		return false
+	}
+	m := s.prepare(s.model().compact)
+	n := m.index[item]
+	return n != nil && n.Directory
 }
 
 // Item returns a node's original source, stable ID and literal path. A zero node

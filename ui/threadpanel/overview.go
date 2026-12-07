@@ -63,7 +63,7 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 
 	if o.FitViewport {
 		detectOverviewUserToggles(state)
-		applyOverviewViewportFit(c, state, data)
+		applyOverviewViewportFit(c, state, data, len(data.Artifacts) > 0 || o.OnOpenArtifacts != nil)
 		recordOverviewOpenSnapshot(state)
 	}
 
@@ -78,7 +78,9 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 				}
 				renderOverviewCollaboration(c, state, data, o, reduced)
 				renderOverviewGit(c, state, data, o, reduced)
-				renderOverviewArtifacts(c, state, data, o, reduced)
+				if len(data.Artifacts) > 0 || o.OnOpenArtifacts != nil {
+					renderOverviewArtifacts(c, state, data, o, reduced)
+				}
 			})
 		})
 	})
@@ -1331,7 +1333,7 @@ func overviewMetadataRowCount(state *OverviewState, data OverviewData) int {
 	return rows
 }
 
-func applyOverviewViewportFit(c *ui.Context, state *OverviewState, data OverviewData) {
+func applyOverviewViewportFit(c *ui.Context, state *OverviewState, data OverviewData, includeArtifacts bool) {
 	availH := state.viewportHandle.Bounds(c).H
 	if availH <= 0 {
 		// On the first frame before container bounds commit, fall back to the
@@ -1407,11 +1409,16 @@ func applyOverviewViewportFit(c *ui.Context, state *OverviewState, data Overview
 	}
 
 	// Reserve collapsed headers for the synchronized secondary group
-	// (Commits, Files changed, Artifacts) so every section header stays visible.
+	// (Commits, Files changed, and Artifacts when present) so every section header stays visible.
 	commitsOpen := state.ensureOpenFlag("commits", false)
 	filesOpen := state.ensureOpenFlag("files", false)
-	artifactsOpen := state.ensureOpenFlag("artifacts", false)
-	used += 3 * sectionHeadH
+	var artifactsOpen *bool
+	if includeArtifacts {
+		artifactsOpen = state.ensureOpenFlag("artifacts", false)
+		used += 3 * sectionHeadH
+	} else {
+		used += 2 * sectionHeadH
+	}
 
 	remaining := availH - used
 	state.autoCommitsLimit = 0
@@ -1472,7 +1479,9 @@ func applyOverviewViewportFit(c *ui.Context, state *OverviewState, data Overview
 	allSecondary := []secEntry{
 		{"commits", commitsOpen, len(data.Commits), &state.autoCommitsLimit},
 		{"files", filesOpen, len(data.CommittedFiles), &state.autoFilesLimit},
-		{"artifacts", artifactsOpen, len(data.Artifacts), &state.autoArtifactsLimit},
+	}
+	if includeArtifacts {
+		allSecondary = append(allSecondary, secEntry{"artifacts", artifactsOpen, len(data.Artifacts), &state.autoArtifactsLimit})
 	}
 	var autoGroup []secEntry
 	for _, sec := range allSecondary {

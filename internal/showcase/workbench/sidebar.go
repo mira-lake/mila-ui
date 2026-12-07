@@ -14,7 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, reduced bool) {
+func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, reduced bool, host Host) {
 	d := &s.nav
 	projects, filtering := d.filter.FilterProjects(d.projects, d.showWorktrees)
 	attnCount := sidebar.AttentionCount(d.projects)
@@ -22,8 +22,8 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(bg).
 		Label(wbText(locale, "左侧栏", "Navigation Sidebar")).
 		Children(func() {
-			// Row 1 (38 DIP): Brand heading aligned with right-wing header + Attention bell + Quick search.
-			s.renderSidebarTopRow(c, locale, attnCount, reduced)
+			// Row 1 (36 DIP): Brand entry aligned with right-wing header + Attention bell + Quick search.
+			s.renderSidebarTopRow(c, locale, attnCount, reduced, host)
 
 			// Row 2: Direct "New session" row aligned on the 16-DIP optical left edge.
 			s.renderSidebarNewSessionRow(c, locale)
@@ -43,6 +43,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						ShowWorkerBadges:   &d.showWorkerBadges,
 						ShowRuntimeTag:     &d.showRuntimeTag,
 						HoverEnabled:       &d.hoverEnabled,
+						RevealHighlight:    &d.revealHighlight,
 					},
 					ReduceMotion: reduced,
 					OnNewProject: func() {
@@ -81,6 +82,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 				Scroll:             &d.scroll,
 				RevealID:           d.revealID,
 				RevealSeq:          d.revealSeq,
+				RevealHighlight:    d.revealHighlight,
 				Header:             headerFn,
 				Footer:             footerFn,
 				OnSelectWorktree: func(_, wtID string) {
@@ -223,10 +225,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						ContextOnly:      true,
 						OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
 							if removed, sessIDs := d.handleWorktreeAction(c, locale, proj.ID, origWT.ID, action); removed {
-								s.retireB1Scope("wt:" + origWT.ID)
-								for _, sid := range sessIDs {
-									s.retireB1Scope("session:" + sid)
-								}
+								s.retireB1Worktree(origWT.ID, sessIDs)
 							}
 						},
 					}
@@ -307,7 +306,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						ContextOnly: true,
 						OnAction: func(_ string, action sidebar.SessionMenuActionID) {
 							if d.handleSessionAction(locale, proj.ID, wtID, sess, action) {
-								s.retireB1Scope("session:" + sess.ID)
+								s.retireB1Session(sess.ID)
 							}
 						},
 					}, row)
@@ -350,16 +349,29 @@ func (s *State) renderSidebarArchivedRow(c *ui.Context, locale string) {
 	})
 }
 
-func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int, reduced bool) {
+func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int, reduced bool, host Host) {
 	tok := theme.TokensOf(c)
 	d := &s.nav
 
 	ui.Row(c).FillWidth().Height(shellHeaderHeight).Shrink(0).
-		Padding(0, theme.SpaceTight, 0, theme.SpaceGroup).
+		Padding(0, theme.SpaceTight).
 		AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-		ui.Text(c, wbText(locale, "工作台", "Workspace")).
-			FontSize(tok.Typography.Body).FontWeight(600).
-			TextColor(tok.Text.Primary).SingleLine()
+		brandBtn := button.Button(c.Key("wb-brand-logo"), "MilaCode", button.Options{
+			Style: button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Compact,
+				ReduceMotion: reduced,
+			},
+			Content: func() {
+				ui.Text(c, "MilaCode").
+					FontSize(tok.Typography.Body).FontWeight(700).
+					TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
+			},
+		})
+		if host.OnExit != nil {
+			brandBtn.Tooltip(wbText(locale, "返回 Mila UI 展厅", "Back to Mila UI gallery")).
+				OnClick(host.OnExit)
+		}
 
 		// Open titlebar space remains draggable for native desktop windows.
 		ui.Box(c).Grow(1).MinWidth(0).FillHeight().DragWindow()

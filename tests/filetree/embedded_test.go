@@ -39,7 +39,10 @@ func TestEmbeddedTreeFitsAndKeepsNativeCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Shift, ui.KeyF10)
-	if err := tt.Click("复制路径"); err != nil {
+	if err := tt.Click("复制"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("绝对路径"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.Clipboard() != "/src/one.go" {
@@ -151,5 +154,76 @@ func TestFramelessAndFillHeightEmbedding(t *testing.T) {
 	fitOutline, _ := ttFit.AccessByRole(ui.RoleTree, "Fitted files")
 	if fitOutline.Bounds.H > 60 {
 		t.Fatalf("FitContent should take precedence over FillHeight, got H=%.1f", fitOutline.Bounds.H)
+	}
+}
+
+func TestFileTreeCopySubmenuWithRootPath(t *testing.T) {
+	s := filetree.State{
+		Ref: filetree.FileRef{Source: "local", Window: "w1", Root: "/workspace/atlas"},
+		Nodes: []*filetree.FileNode{
+			{
+				ID: "dir-src", Name: "src", Path: "src", Directory: true, Loaded: true, Expanded: true,
+				Children: []*filetree.FileNode{
+					{ID: "f-main", Name: "main.go", Path: "src/main.go"},
+				},
+			},
+			{ID: "f-abs", Name: "abs.go", Path: "/workspace/atlas/pkg/abs.go"},
+		},
+	}
+	opts := filetree.Options{
+		Label:      "Project",
+		RootPath:   "/workspace/atlas",
+		HideHeader: true,
+		Height:     240,
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, opts)
+	}, 420, 320)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	copyItem := func(rowLabel, subLabel string) string {
+		t.Helper()
+		if err := tt.RightClick(rowLabel); err != nil {
+			t.Fatalf("right-click %s: %v", rowLabel, err)
+		}
+		tt.Frame()
+		if err := tt.Click("Copy"); err != nil {
+			t.Fatalf("open Copy submenu on %s: %v", rowLabel, err)
+		}
+		tt.Frame()
+		if err := tt.Click(subLabel); err != nil {
+			t.Fatalf("click %s on %s: %v", subLabel, rowLabel, err)
+		}
+		tt.Frame()
+		return tt.Clipboard()
+	}
+
+	if got := copyItem("main.go", "Absolute Path"); got != "/workspace/atlas/src/main.go" {
+		t.Fatalf("abs relative node = %q", got)
+	}
+	if got := copyItem("main.go", "Relative Path"); got != "src/main.go" {
+		t.Fatalf("rel relative node = %q", got)
+	}
+	if got := copyItem("main.go", "File Name"); got != "main.go" {
+		t.Fatalf("name relative node = %q", got)
+	}
+
+	// Already-absolute node path strips RootPath for Relative Path.
+	if got := copyItem("abs.go", "Absolute Path"); got != "/workspace/atlas/pkg/abs.go" {
+		t.Fatalf("abs absolute node = %q", got)
+	}
+	if got := copyItem("abs.go", "Relative Path"); got != "pkg/abs.go" {
+		t.Fatalf("rel absolute node = %q", got)
+	}
+	if got := copyItem("abs.go", "File Name"); got != "abs.go" {
+		t.Fatalf("name absolute node = %q", got)
+	}
+
+	// Empty RootPath falls back gracefully to the literal path.
+	opts.RootPath = ""
+	tt.Frame()
+	if got := copyItem("main.go", "Absolute Path"); got != "src/main.go" {
+		t.Fatalf("abs without RootPath = %q, want src/main.go", got)
 	}
 }

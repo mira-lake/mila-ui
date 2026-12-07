@@ -118,7 +118,7 @@ func renderGitMasterScroll(c *ui.Context, state *GitState, data GitData, o GitOp
 	}
 	showChanges := data.ChangedCount > 0 && o.OnOpenChanges != nil
 
-	ui.Scroll(c.Key("master-scroll")).TrackScroll(&state.Scroll).Fill().MinWidth(0).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key("master-scroll")).TrackScroll(&state.Scroll).Bind(&state.viewportHandle).Fill().MinWidth(0).MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, theme.SpaceControl).Children(func() {
 			renderGitSummary(c, state, data, o, reduced)
 			if showChanges {
@@ -127,7 +127,7 @@ func renderGitMasterScroll(c *ui.Context, state *GitState, data GitData, o GitOp
 			if showActions {
 				renderGitActions(c, state, data, menuActions, o, reduced)
 			}
-			renderGitCommits(c, state, data, o, wide, reduced)
+			renderGitCommits(c, state, data, o, showChanges, showActions, wide, reduced)
 		})
 	})
 }
@@ -174,7 +174,7 @@ func renderGitSummary(c *ui.Context, state *GitState, data GitData, o GitOptions
 	}
 
 	ui.Column(c.Key("summary")).FillWidth().MinWidth(0).
-		Padding(theme.SpaceTight, theme.SpaceControl).
+		Padding(theme.SpaceTight, theme.SpaceGroup).
 		Gap(theme.SpaceHairline).
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam).
 		Children(func() {
@@ -281,7 +281,7 @@ func renderGitActions(c *ui.Context, state *GitState, data GitData, menuActions 
 	hasSecondary := data.SecondaryAction != nil && data.SecondaryAction.Label != ""
 
 	ui.Column(c.Key("actions")).FillWidth().MinWidth(0).
-		Padding(theme.SpaceTight, theme.SpaceControl, theme.SpaceControl).
+		Padding(theme.SpaceTight, theme.SpaceGroup, theme.SpaceControl).
 		Gap(theme.SpaceTight).
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam).
 		Children(func() {
@@ -512,7 +512,7 @@ func renderGitChangesBridge(c *ui.Context, data GitData, o GitOptions) {
 	statsWidth := measureDiffStatsWidth(c, tok, data.AddedLines, data.DeletedLines, 0) + theme.SpaceMicro + theme.IconSmall
 
 	ui.Column(c.Key("changes-bridge")).FillWidth().MinWidth(0).
-		Padding(theme.SpaceInline, theme.SpaceControl).
+		Padding(theme.SpaceInline, theme.SpaceGroup).
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam).
 		Children(func() {
 			// Omit FillWidth so the stretched column absorbs both negative horizontal
@@ -548,7 +548,7 @@ func renderGitChangesBridge(c *ui.Context, data GitData, o GitOptions) {
 		})
 }
 
-func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions, wide, reduced bool) {
+func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions, showChanges, showActions, wide, reduced bool) {
 	tok := theme.TokensOf(c)
 	uiFont := tok.Typography.UIFont
 	captionSize := tok.Typography.Caption
@@ -558,7 +558,7 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 	copySHALabel := panelText(c, "threadPanelCopySHA", nil)
 
 	ui.Column(c.Key("commits-section")).FillWidth().MinWidth(0).
-		Padding(theme.SpaceControl, theme.SpaceControl, 0).
+		Padding(theme.SpaceControl, theme.SpaceGroup, 0).
 		Gap(theme.SpaceMicro).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
 			ui.Text(c, commitsTitle).FontSize(captionSize).FontWeight(600).
@@ -570,6 +570,7 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 		})
 
 		if len(data.Commits) == 0 {
+			state.autoCommitsLimit = 0
 			ui.Column(c.Key("commits-empty")).FillWidth().MinWidth(0).MinHeight(gitEmptyStateMinHeight).Children(func() {
 				renderEmptyPanelState(
 					c,
@@ -641,9 +642,18 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 
 		limit := 0
 		moreLabel := ""
-		if len(items) > gitCommitPreviewThreshold {
-			limit = gitCommitPreviewLimit
-			moreLabel = panelText(c, "threadPanelMoreItems", map[string]any{"count": len(items) - limit})
+		if o.FitViewport {
+			applyGitViewportFit(c, state, len(items), data, showChanges, showActions)
+			if state.autoCommitsLimit > 0 && state.autoCommitsLimit < len(items) {
+				limit = state.autoCommitsLimit
+				moreLabel = panelText(c, "threadPanelMoreItems", map[string]any{"count": len(items) - limit})
+			}
+		} else {
+			state.autoCommitsLimit = 0
+			if len(items) > gitCommitPreviewThreshold {
+				limit = gitCommitPreviewLimit
+				moreLabel = panelText(c, "threadPanelMoreItems", map[string]any{"count": len(items) - limit})
+			}
 		}
 		actionsWidth := float32(0)
 		if hasCopy {
@@ -651,7 +661,7 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 		}
 		onSelectCommit := o.OnSelectCommit
 
-		ui.Column(c).MinWidth(0).Margin(0, -theme.SpaceInline).Children(func() {
+		ui.Column(c).MinWidth(0).Margin(0, -theme.SpaceInline).Bind(&state.commitsListHandle).Children(func() {
 			list.List(c.Key("commits"), &state.List, items, list.Options{
 				Label:         commitsTitle,
 				SelectedID:    selectedItemID,
@@ -688,6 +698,65 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 			})
 		})
 	})
+}
+
+func applyGitViewportFit(c *ui.Context, state *GitState, total int, data GitData, showChanges, showActions bool) {
+	state.autoCommitsLimit = 0
+	if total <= 0 {
+		return
+	}
+
+	const (
+		rowH       float32 = 28
+		moreRowH   float32 = 28
+		bottomPadH float32 = theme.SpaceControl + theme.SpaceMicro
+	)
+
+	vpRect := state.viewportHandle.Bounds(c)
+	listRect := state.commitsListHandle.Bounds(c)
+
+	var remaining float32
+	if vpRect.H > 0 && listRect.H > 0 {
+		// Reconstruct the unscrolled list top so scrolling down never drifts the quota.
+		unscrolledTop := listRect.Y + state.Scroll.Y
+		remaining = (vpRect.Y + vpRect.H) - unscrolledTop - bottomPadH
+	} else {
+		availH := vpRect.H
+		if availH <= 0 {
+			_, availH = c.Size()
+		}
+		if availH <= 0 {
+			return
+		}
+		used := float32(62) + bottomPadH + theme.SpaceControl + 24
+		if data.SyncWarning != "" {
+			used += 38
+		}
+		if showChanges {
+			used += 42
+		}
+		if showActions {
+			if data.ShowCommitBox {
+				used += 156
+			} else {
+				used += 56
+			}
+		}
+		remaining = availH - used
+	}
+
+	// Tier 0: all commits fit within one viewport without folding.
+	if float32(total)*rowH <= remaining {
+		return
+	}
+
+	fit := int((remaining - moreRowH) / rowH)
+	if fit < 2 {
+		fit = 2
+	}
+	if fit < total {
+		state.autoCommitsLimit = fit
+	}
 }
 
 func gitCopyButton(c *ui.Context, label, value string, reduced bool) ui.Element {

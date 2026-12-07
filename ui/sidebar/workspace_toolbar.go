@@ -33,6 +33,12 @@ type WorkspaceDisplayPrefs struct {
 	ShowWorkerBadges   *bool
 	ShowRuntimeTag     *bool
 	HoverEnabled       *bool
+	// RevealHighlight optionally binds a top-level View Options switch toggling
+	// one-shot reveal sweep highlights ("Link reveal highlight"). Leave nil to
+	// omit the menu entry. When non-nil, its default for modified detection and
+	// reset-to-defaults is true (matching ShowWorktrees and visibility toggles),
+	// and it is not counted in the Visibility submenu badge.
+	RevealHighlight *bool
 }
 
 func (p WorkspaceDisplayPrefs) showWorktrees() bool {
@@ -62,6 +68,9 @@ func (p WorkspaceDisplayPrefs) showAllDisplayProps() {
 
 func (p WorkspaceDisplayPrefs) isModified() bool {
 	if p.ShowWorktrees != nil && !*p.ShowWorktrees {
+		return true
+	}
+	if p.RevealHighlight != nil && !*p.RevealHighlight {
 		return true
 	}
 	total, visible := p.displayProps()
@@ -415,6 +424,9 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 			if o.Display.ShowWorktrees != nil {
 				*o.Display.ShowWorktrees = true
 			}
+			if o.Display.RevealHighlight != nil {
+				*o.Display.RevealHighlight = true
+			}
 			o.Display.showAllDisplayProps()
 			state.ResetFacets()
 			if o.OnViewReset != nil {
@@ -595,6 +607,15 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 			Disabled: !showWT,
 		},
 	)
+	if o.Display.RevealHighlight != nil {
+		viewItems = append(viewItems, menu.Entry{
+			ID:      "sw-reveal-highlight",
+			Label:   i18n.Text(c, "workspaceNavRevealHighlight", nil),
+			Icon:    icons.Sparkles(),
+			Checked: o.Display.RevealHighlight,
+			Control: menu.MenuControlSwitch,
+		})
+	}
 
 	groups := []menu.MenuGroup{{
 		ID:          "view-props",

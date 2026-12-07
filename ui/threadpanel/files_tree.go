@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -12,46 +13,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderFilesTreeDrawer(
-	c *ui.Context,
-	state *FilesState,
-	data FilesData,
-	o FilesOptions,
-	panelWidth float32,
-	reduced bool,
-) {
-	tok := theme.TokensOf(c)
-	drawerW := min(filesDrawerMaxWidth, max(filesDrawerMinWidth, panelWidth-filesDrawerMargin))
-
-	ui.Box(c.Key("tree-backdrop")).Absolute().Fill().ZIndex(3).
-		Background(tok.Surface.Scrim).AccessHidden(true).
-		HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputPointerDown {
-				closeFilesTreeDrawer(c, state, true)
-			}
-			return true
-		})
-
-	drawer := ui.Column(c.Key("tree-drawer")).Absolute().Top(0).Bottom(0).Width(drawerW).ZIndex(4).
-		MinWidth(0).MinHeight(0).Background(tok.Surface.Raised).
-		Role(ui.RoleGroup).Label(panelText(c, "threadPanelFilesTreeLabel", nil))
-	if c.Direction() == ui.RightToLeft {
-		drawer.Left(0)
-	} else {
-		drawer.Right(0)
-	}
-	tok.Shadow.Floating.Apply(drawer)
-	applyTrailingPaneDivider(c, tok, drawer).Children(func() {
-		renderFilesTreePane(c, state, data, o, true, reduced)
-	})
-}
-
 func renderFilesTreePane(
 	c *ui.Context,
 	state *FilesState,
 	data FilesData,
 	o FilesOptions,
-	isDrawer, reduced bool,
+	openFiles []string,
+	isNarrowSwap, reduced bool,
 ) {
 	syncFilesTree(state, data)
 	changedCount := data.ChangedCount
@@ -77,13 +45,11 @@ func renderFilesTreePane(
 			Placeholder:  searchLabel,
 			Size:         button.Small,
 			ReduceMotion: reduced,
-		}).FillWidth().MinWidth(0)
-		if isDrawer {
-			searchEl.Bind(&state.drawerSearchHandle)
-			if state.drawerJustOpened {
-				searchEl.Focus(ui.FocusOptions{PreventScroll: true})
-				state.drawerJustOpened = false
-			}
+		}).FillWidth().MinWidth(0).Bind(&state.searchHandle)
+		if (isNarrowSwap && state.narrowTreeJustOpened) || state.focusSearchPending {
+			searchEl.Focus(ui.FocusOptions{PreventScroll: true})
+			state.narrowTreeJustOpened = false
+			state.focusSearchPending = false
 		}
 
 		allLabel := panelText(c, "threadPanelFilesFilterAll", nil)
@@ -117,7 +83,7 @@ func renderFilesTreePane(
 	var activeItem filetree.Item
 	if node := lookupFilesTreeNode(state, activePath); node != nil {
 		activeItem = state.Tree.Item(node)
-		if isDrawer {
+		if isNarrowSwap {
 			state.Tree.Selected = ""
 		} else {
 			state.Tree.Selected = node.ID
@@ -126,25 +92,76 @@ func renderFilesTreePane(
 		state.Tree.Selected = ""
 	}
 
+	var hoverTrailing func(*ui.Context, filetree.Item) bool
+	var openInTab func(filetree.Item)
+	if o.OnOpenInTab != nil {
+		onOpen := o.OnOpenInTab
+		openInTab = func(item filetree.Item) {
+			if item.Ref.Path != "" && !state.Tree.IsDirectory(item) {
+				onOpen(item.Ref.Path)
+			}
+		}
+		hoverTrailing = func(c *ui.Context, item filetree.Item) bool {
+			if item.Ref.Path == "" || state.Tree.IsDirectory(item) {
+				return false
+			}
+			filePath := item.Ref.Path
+			openLabel := panelText(c, "threadPanelFilesOpenInTab", nil)
+			button.IconButton(c.Key("row-open-in-tab"), openLabel+": "+pathcore.LiteralBase(filePath), icons.SquareArrowOutUpLeft(), button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Mini,
+				ReduceMotion: reduced,
+			}).Tooltip(openLabel).OnClick(func() {
+				onOpen(filePath)
+			})
+			return true
+		}
+	}
+
+	if o.RevealSeq == 0 {
+		state.appliedRevealSeq = 0
+	} else if o.RevealSeq != state.seenRevealSeq {
+		state.appliedRevealSeq = o.RevealSeq
+	}
+
 	filetree.FileTree(c.Key("files-tree"), &state.Tree, filetree.Options{
-		Label:       panelText(c, "threadPanelFilesTreeLabel", nil),
-		Frameless:   true,
-		FillHeight:  true,
-		HideHeader:  true,
-		Compact:     true,
-		FolderClick: filetree.FileTreeFolderClickToggle,
-		Active:      activeItem,
-		ReadOnly:    o.ReadOnly || o.OnTreeAction == nil,
-		Activate: func(item filetree.Item, _ bool) {
+		Label:           panelText(c, "threadPanelFilesTreeLabel", nil),
+		RootPath:        data.RootPath,
+		Frameless:       true,
+		FillHeight:      true,
+		HideHeader:      true,
+		Compact:         true,
+		FolderClick:     filetree.FileTreeFolderClickToggle,
+		Active:          activeItem,
+		RevealHighlight: o.RevealHighlight && !reduced,
+		RevealSeq:       state.appliedRevealSeq,
+		ReadOnly:        o.ReadOnly || o.OnTreeAction == nil,
+		OpenInTab:       openInTab,
+		HoverTrailing:   hoverTrailing,
+		Activate: func(item filetree.Item, open bool) {
 			if item.Ref.Path == "" {
 				return
 			}
-			state.SelectedPath = item.Ref.Path
-			if isDrawer {
-				closeFilesTreeDrawer(c, state, true)
+			target := item.Ref.Path
+			state.SelectedPath = target
+			if isNarrowSwap {
+				closeNarrowFilesTree(c, state, false)
+			}
+			if state.PreviewTab {
+				if open {
+					if state.PreviewPath == target {
+						state.PreviewPath = ""
+					}
+				} else if !slices.Contains(openFiles, target) {
+					prev := state.PreviewPath
+					if prev != "" && prev != target && slices.Contains(openFiles, prev) {
+						closeFilesBatch(state, o, []string{prev})
+					}
+					state.PreviewPath = target
+				}
 			}
 			if o.OnSelectFile != nil {
-				o.OnSelectFile(item.Ref.Path)
+				o.OnSelectFile(target)
 			}
 		},
 		Read:    o.OnReadDir,

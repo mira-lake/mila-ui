@@ -249,8 +249,8 @@ func buildCollabPlan(data CollaborationData) collabPlan {
 			continue
 		}
 		if isCollabContextRelation(parent.relation) {
-			// Parent and Sibling rows are strictly flat and unwatched; never expand
-			// their descendants or promote them into the current session's tree.
+			// Parent and Sibling rows stay strictly flat; never expand their
+			// descendants or promote them into the current session's tree.
 			continue
 		}
 		childrenByParent[pid] = append(childrenByParent[pid], entry)

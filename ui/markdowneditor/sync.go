@@ -66,13 +66,21 @@ func (s *State) loadRichBody(body, snapshotRaw string) {
 	s.richLoaded = true
 }
 
-func (s *State) loadSource(raw string) {
-	buf := editor.NewBuffer(raw)
-	buf.SetLanguage(editor.LanguageNamed("markdown"))
-	s.sourceState.Buffer = buf
+func (s *State) ensureSourcePrefs() {
+	if s.sourcePrefsInited {
+		return
+	}
 	s.sourceState.SoftWrap = true
 	s.sourceState.KeepScrollbars = true
 	s.sourceState.NoScrollPastEnd = true
+	s.sourcePrefsInited = true
+}
+
+func (s *State) loadSource(raw string) {
+	s.ensureSourcePrefs()
+	buf := editor.NewBuffer(raw)
+	buf.SetLanguage(editor.LanguageNamed("markdown"))
+	s.sourceState.Buffer = buf
 	s.sourceSnapshotRaw = raw
 	s.sourceSnapshotVer = buf.Version()
 	s.lastSourceVersion = s.sourceSnapshotVer

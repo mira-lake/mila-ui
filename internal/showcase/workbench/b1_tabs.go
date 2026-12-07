@@ -1,24 +1,18 @@
 package workbench
 
 import (
+	"cmp"
 	"fmt"
-	"math"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/codeblock"
-	"github.com/mira-lake/mila-ui/ui/codeeditor"
-	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/imageviewer"
-	"github.com/mira-lake/mila-ui/ui/markdown"
-	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -35,202 +29,323 @@ const (
 )
 
 const (
-	b1SubHeaderHeight float32 = 32
-	b1DefaultBodyH    float32 = 520
-	b1MinBodyH        float32 = 120
-	b1DiffSplitMinW   float32 = 720
+	b1MaxRecentlyClosed         = 16
+	b1CompressMaxTabW   float32 = 200
 )
 
-type b1ScopeContext struct {
+type b1ViewContext struct {
 	key          string
 	isWorktree   bool
 	projectID    string
 	projectLabel string
 	worktreeID   string
 	branch       string
+	node         string
 	sessionID    string
 	sessions     []sidebar.WorkspaceSession
 }
 
-type b1Tab struct {
-	id         string
-	kind       b1TabKind
-	label      string
-	closable   bool
-	sessionID  string // bound A2 nav session ID, empty for local tabs added via '+'
-	localSeq   int
-	filePath   string
-	diffScope  threadpanel.ChangeScope
-	diffSHA    string
-	artifactID string
+// b1ClosedTab stores lightweight metadata only for restoring recently closed
+// child tabs without retaining closed editor buffers or viewer state.
+type b1ClosedTab struct {
+	id             string
+	kind           b1TabKind
+	label          string
+	ownerSessionID string
+	collabMemberID string
+	localSeq       int
+	filePath       string
+	diffScope      threadpanel.ChangeScope
+	diffSHA        string
+	artifactID     string
+	closedSeq      uint64
+}
 
-	// Per-tab retained UI states (cleaned up on close and workbench Close).
-	previewMode bool
-	previewInit bool
-	md          markdowneditor.State
-	mdRev       int
-	hasMDRev    bool
-	code        editor.State
-	codeRev     int
-	hasCodeRev  bool
-	imageViewer imageviewer.State
-	diff        editor.DiffState
-	diffSig     string
-	artMarkdown markdown.State
-	artCode     codeblock.State
-	scroll      ui.ScrollState
-	bodyHandle  ui.Handle
-	lastBodyH   float32
-	lastBodyW   float32
+type b1Tab struct {
+	id             string
+	kind           b1TabKind
+	label          string
+	closable       bool
+	sessionID      string // bound sidebar anchor session ID; empty for child/local/collab/empty tabs
+	ownerSessionID string // owning sidebar session ID; empty only for empty-worktree placeholder
+	collabMemberID string // collaborator member ID for collab aux tabs
+	localSeq       int
+	filePath       string
+	diffScope      threadpanel.ChangeScope
+	diffSHA        string
+	artifactID     string
+
+	// Per-tab retained component states (cleaned up on close and workbench Close).
+	fileView     threadpanel.FileViewState
+	diffView     threadpanel.DiffViewState
+	artifactView threadpanel.ArtifactViewState
 }
 
 func (t *b1Tab) close() {
 	if t == nil {
 		return
 	}
-	t.md.Close()
-	t.imageViewer.Close()
+	t.fileView.Close()
 }
 
-type b1TabScope struct {
-	key                     string
-	activeTabID             string
-	lastRenderedActiveTabID string
-	tabs                    []*b1Tab
-	nextSeq                 int
-	seeded                  bool
+type b1SessionBucket struct {
+	sessionID      string
+	anchor         *b1Tab
+	children       []*b1Tab
+	recentlyClosed []b1ClosedTab // newest first, deduplicated by id, capped at b1MaxRecentlyClosed
+	nextSeq        int
 }
 
-func (sc *b1TabScope) close() {
-	if sc == nil {
+func (bk *b1SessionBucket) close() {
+	if bk == nil {
 		return
 	}
-	for _, tab := range sc.tabs {
+	bk.anchor.close()
+	bk.anchor = nil
+	for _, tab := range bk.children {
 		tab.close()
 	}
-	sc.tabs = nil
+	bk.children = nil
+	bk.recentlyClosed = nil
 }
 
-func (sc *b1TabScope) findTab(id string) (*b1Tab, int) {
-	for i, t := range sc.tabs {
+func (bk *b1SessionBucket) findTab(id string) (*b1Tab, int) {
+	if bk == nil || id == "" {
+		return nil, -1
+	}
+	if bk.anchor != nil && bk.anchor.id == id {
+		return bk.anchor, 0
+	}
+	for i, t := range bk.children {
 		if t.id == id {
-			return t, i
+			return t, i + 1
 		}
 	}
 	return nil, -1
 }
 
+func (bk *b1SessionBucket) recordClosed(entry b1ClosedTab) {
+	if bk == nil || entry.id == "" {
+		return
+	}
+	bk.recentlyClosed = slices.DeleteFunc(bk.recentlyClosed, func(e b1ClosedTab) bool {
+		return e.id == entry.id
+	})
+	next := make([]b1ClosedTab, 0, min(b1MaxRecentlyClosed, 1+len(bk.recentlyClosed)))
+	next = append(next, entry)
+	limit := min(len(bk.recentlyClosed), b1MaxRecentlyClosed-1)
+	next = append(next, bk.recentlyClosed[:limit]...)
+	bk.recentlyClosed = next
+}
+
+func (bk *b1SessionBucket) removeClosed(id string) (b1ClosedTab, bool) {
+	if bk == nil || id == "" {
+		return b1ClosedTab{}, false
+	}
+	for i, e := range bk.recentlyClosed {
+		if e.id == id {
+			bk.recentlyClosed = slices.Delete(bk.recentlyClosed, i, i+1)
+			return e, true
+		}
+	}
+	return b1ClosedTab{}, false
+}
+
 type b1TabsState struct {
-	scopes            map[string]*b1TabScope
-	activeScopeKey    string
-	lastNavSelectedID string
-	lastNavSelectGen  uint64
-	lastLocale        string
+	sessions                map[string]*b1SessionBucket
+	emptyTabs               map[string]*b1Tab
+	viewActiveTab           map[string]string
+	wtLastOwner             map[string]string
+	closedSeq               uint64
+	activeViewKey           string
+	lastRenderedViewKey     string
+	lastRenderedActiveTabID string
+	lastNavSelectedID       string
+	lastNavSelectGen        uint64
+	lastLocale              string
+}
+
+func (b *b1TabsState) ensureInit() {
+	if b.sessions == nil {
+		b.sessions = make(map[string]*b1SessionBucket)
+	}
+	if b.emptyTabs == nil {
+		b.emptyTabs = make(map[string]*b1Tab)
+	}
+	if b.viewActiveTab == nil {
+		b.viewActiveTab = make(map[string]string)
+	}
+	if b.wtLastOwner == nil {
+		b.wtLastOwner = make(map[string]string)
+	}
 }
 
 func (b *b1TabsState) close() {
 	if b == nil {
 		return
 	}
-	for _, sc := range b.scopes {
-		sc.close()
+	for _, bk := range b.sessions {
+		bk.close()
 	}
-	clear(b.scopes)
-	b.activeScopeKey = ""
+	clear(b.sessions)
+	for _, tab := range b.emptyTabs {
+		tab.close()
+	}
+	clear(b.emptyTabs)
+	clear(b.viewActiveTab)
+	clear(b.wtLastOwner)
+	b.activeViewKey = ""
+	b.lastRenderedViewKey = ""
+	b.lastRenderedActiveTabID = ""
 	b.lastNavSelectedID = ""
 	b.lastNavSelectGen = 0
 }
 
-func setActiveB1Tab(sc *b1TabScope, nextID string) {
-	if sc == nil || sc.activeTabID == nextID {
-		return
+func (s *State) findB1Tab(id string) *b1Tab {
+	if s == nil || id == "" {
+		return nil
 	}
-	if prev, idx := sc.findTab(sc.activeTabID); idx >= 0 {
-		prev.imageViewer.Close()
+	for _, bk := range s.b1.sessions {
+		if t, idx := bk.findTab(id); idx >= 0 {
+			return t
+		}
 	}
-	sc.activeTabID = nextID
+	for _, t := range s.b1.emptyTabs {
+		if t != nil && t.id == id {
+			return t
+		}
+	}
+	return nil
 }
 
-func (s *State) retireB1Scope(key string) {
-	if s == nil || key == "" || s.b1.scopes == nil {
-		return
-	}
-	if sc := s.b1.scopes[key]; sc != nil {
-		sc.close()
-		delete(s.b1.scopes, key)
-	}
-	if s.b1.activeScopeKey == key {
-		s.b1.activeScopeKey = ""
+func (s *State) closeB1ImageViewer(tabID string) {
+	if tab := s.findB1Tab(tabID); tab != nil {
+		tab.fileView.ImageViewer.Close()
 	}
 }
 
-func makeEmptyB1Tab(locale string, ctx b1ScopeContext) *b1Tab {
+func (s *State) setViewActiveTab(viewKey, nextID string) {
+	if s == nil || viewKey == "" {
+		return
+	}
+	s.b1.ensureInit()
+	prev := s.b1.viewActiveTab[viewKey]
+	if prev == nextID {
+		return
+	}
+	if prev != "" {
+		s.closeB1ImageViewer(prev)
+	}
+	if nextID == "" {
+		delete(s.b1.viewActiveTab, viewKey)
+		return
+	}
+	s.b1.viewActiveTab[viewKey] = nextID
+}
+
+// retireB1Session permanently closes and removes one session's tab bucket and
+// view references. Archiving keeps the bucket stashed so Undo/Restore recovers
+// its tabs cleanly; only permanent deletion or worktree removal calls this.
+func (s *State) retireB1Session(sessID string) {
+	if s == nil || sessID == "" {
+		return
+	}
+	if bk := s.b1.sessions[sessID]; bk != nil {
+		bk.close()
+		delete(s.b1.sessions, sessID)
+	}
+	viewKey := "session:" + sessID
+	delete(s.b1.viewActiveTab, viewKey)
+	for wtID, owner := range s.b1.wtLastOwner {
+		if owner == sessID {
+			delete(s.b1.wtLastOwner, wtID)
+		}
+	}
+	if s.b1.activeViewKey == viewKey {
+		s.b1.activeViewKey = ""
+	}
+	if s.b1.lastRenderedViewKey == viewKey {
+		s.b1.lastRenderedViewKey = ""
+		s.b1.lastRenderedActiveTabID = ""
+	}
+}
+
+// retireB1Worktree removes view state for a deleted worktree and permanently
+// retires the tab buckets of its live sessions removed along with it.
+func (s *State) retireB1Worktree(wtID string, removedSessionIDs []string) {
+	if s == nil {
+		return
+	}
+	if wtID != "" {
+		viewKey := "wt:" + wtID
+		if empty := s.b1.emptyTabs[viewKey]; empty != nil {
+			empty.close()
+			delete(s.b1.emptyTabs, viewKey)
+		}
+		delete(s.b1.viewActiveTab, viewKey)
+		delete(s.b1.wtLastOwner, wtID)
+		if s.b1.activeViewKey == viewKey {
+			s.b1.activeViewKey = ""
+		}
+		if s.b1.lastRenderedViewKey == viewKey {
+			s.b1.lastRenderedViewKey = ""
+			s.b1.lastRenderedActiveTabID = ""
+		}
+	}
+	for _, sid := range removedSessionIDs {
+		s.retireB1Session(sid)
+	}
+}
+
+func (s *State) ensureSessionBucket(sess sidebar.WorkspaceSession) *b1SessionBucket {
+	s.b1.ensureInit()
+	bk := s.b1.sessions[sess.ID]
+	if bk == nil {
+		bk = &b1SessionBucket{sessionID: sess.ID}
+		s.b1.sessions[sess.ID] = bk
+	}
+	title := sess.Title
+	if title == "" {
+		title = sess.ID
+	}
+	if bk.anchor == nil {
+		bk.anchor = &b1Tab{
+			id:             "sess:" + sess.ID,
+			kind:           b1TabSession,
+			label:          title,
+			closable:       false,
+			sessionID:      sess.ID,
+			ownerSessionID: sess.ID,
+		}
+	} else {
+		bk.anchor.label = title
+		bk.anchor.closable = false
+		bk.anchor.sessionID = sess.ID
+		bk.anchor.ownerSessionID = sess.ID
+	}
+	return bk
+}
+
+func (s *State) ensureEmptyB1Tab(locale string, ctx b1ViewContext) *b1Tab {
+	s.b1.ensureInit()
 	label := ctx.branch
 	if label == "" {
 		label = wbText(locale, "工作区", "Workspace")
 	}
-	return &b1Tab{
-		id:       "sess-empty:" + ctx.key,
-		kind:     b1TabSession,
-		label:    label,
-		closable: false,
-	}
-}
-
-func (s *State) resolveActiveB1Scope() b1ScopeContext {
-	d := &s.nav
-	sel := d.selectedID
-
-	var firstFallback *b1ScopeContext
-	for pi := range d.projects {
-		proj := &d.projects[pi]
-		for wi := range proj.Worktrees {
-			wt := &proj.Worktrees[wi]
-			live := liveWorktreeSessions(wt.Sessions, d.archived)
-			if firstFallback == nil && len(live) > 0 {
-				fb := makeScopeContext(proj, wt, live[0].ID, live)
-				firstFallback = &fb
-			}
-			if wt.ID == sel {
-				if !wt.Primary {
-					sid := ""
-					if len(live) > 0 {
-						sid = live[0].ID
-					}
-					return makeScopeContext(proj, wt, sid, live)
-				}
-				if len(live) > 0 {
-					return makeScopeContext(proj, wt, live[0].ID, live)
-				}
-				return b1ScopeContext{
-					key:          "wt:" + wt.ID,
-					projectID:    proj.ID,
-					projectLabel: proj.Label,
-					worktreeID:   wt.ID,
-					branch:       wt.Branch,
-				}
-			}
-			for _, sess := range live {
-				if sess.ID == sel {
-					return makeScopeContext(proj, wt, sess.ID, live)
-				}
-			}
+	tab := s.b1.emptyTabs[ctx.key]
+	if tab == nil {
+		tab = &b1Tab{
+			id:       "sess-empty:" + ctx.key,
+			kind:     b1TabSession,
+			label:    label,
+			closable: false,
 		}
-		liveProj := liveWorktreeSessions(proj.Sessions, d.archived)
-		if firstFallback == nil && len(liveProj) > 0 {
-			fb := makeScopeContext(proj, nil, liveProj[0].ID, liveProj)
-			firstFallback = &fb
-		}
-		for _, sess := range liveProj {
-			if sess.ID == sel {
-				return makeScopeContext(proj, nil, sess.ID, liveProj)
-			}
-		}
+		s.b1.emptyTabs[ctx.key] = tab
+	} else {
+		tab.label = label
+		tab.closable = false
 	}
-	if firstFallback != nil {
-		return *firstFallback
-	}
-	return b1ScopeContext{key: "session:default"}
+	return tab
 }
 
 func liveWorktreeSessions(in []sidebar.WorkspaceSession, archived map[string]bool) []sidebar.WorkspaceSession {
@@ -243,183 +358,272 @@ func liveWorktreeSessions(in []sidebar.WorkspaceSession, archived map[string]boo
 	return out
 }
 
-func makeScopeContext(proj *sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sessionID string, live []sidebar.WorkspaceSession) b1ScopeContext {
-	ctx := b1ScopeContext{
+func (s *State) isLiveSession(sessID string) bool {
+	if s == nil || sessID == "" || s.nav.archived[sessID] {
+		return false
+	}
+	for pi := range s.nav.projects {
+		proj := &s.nav.projects[pi]
+		for wi := range proj.Worktrees {
+			for _, sess := range proj.Worktrees[wi].Sessions {
+				if sess.ID == sessID {
+					return !sess.Exiting
+				}
+			}
+		}
+		for _, sess := range proj.Sessions {
+			if sess.ID == sessID {
+				return !sess.Exiting
+			}
+		}
+	}
+	return false
+}
+
+func makeSessionViewContext(proj *sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession) b1ViewContext {
+	ctx := b1ViewContext{
+		key:          "session:" + sess.ID,
+		isWorktree:   false,
 		projectID:    proj.ID,
 		projectLabel: proj.Label,
-		sessionID:    sessionID,
+		sessionID:    sess.ID,
+		sessions:     []sidebar.WorkspaceSession{sess},
 	}
 	if wt != nil {
 		ctx.worktreeID = wt.ID
 		ctx.branch = wt.Branch
-		if !wt.Primary {
-			// Independent worktrees share one B1 tab strip across all sibling sessions.
-			ctx.key = "wt:" + wt.ID
-			ctx.isWorktree = true
-			ctx.sessions = live
-			return ctx
-		}
-	}
-	// Main checkout and non-git project sessions each keep an isolated B1 tab strip.
-	ctx.key = "session:" + sessionID
-	for _, sess := range live {
-		if sess.ID == sessionID {
-			ctx.sessions = []sidebar.WorkspaceSession{sess}
-			break
-		}
+		ctx.node = wt.Node
 	}
 	return ctx
 }
 
-func (s *State) syncB1Scope(locale string) (*b1TabScope, b1ScopeContext) {
-	ctx := s.resolveActiveB1Scope()
-	if s.b1.scopes == nil {
-		s.b1.scopes = make(map[string]*b1TabScope)
+func makeWorktreeViewContext(proj *sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, live []sidebar.WorkspaceSession) b1ViewContext {
+	return b1ViewContext{
+		key:          "wt:" + wt.ID,
+		isWorktree:   true,
+		projectID:    proj.ID,
+		projectLabel: proj.Label,
+		worktreeID:   wt.ID,
+		branch:       wt.Branch,
+		node:         wt.Node,
+		sessions:     live,
 	}
-	if s.b1.activeScopeKey != "" && s.b1.activeScopeKey != ctx.key {
-		if prevScope := s.b1.scopes[s.b1.activeScopeKey]; prevScope != nil {
-			if prevTab, idx := prevScope.findTab(prevScope.activeTabID); idx >= 0 {
-				prevTab.imageViewer.Close()
+}
+
+// resolveActiveB1View projects strictly from sidebar selection:
+//   - Selecting any worktree row (primary or independent) opens its live union view.
+//   - Selecting any session row (primary checkout, independent worktree, or non-git project)
+//     opens that single session's isolated view.
+func (s *State) resolveActiveB1View() b1ViewContext {
+	d := &s.nav
+	sel := d.selectedID
+
+	var firstFallback *b1ViewContext
+	for pi := range d.projects {
+		proj := &d.projects[pi]
+		for wi := range proj.Worktrees {
+			wt := &proj.Worktrees[wi]
+			live := liveWorktreeSessions(wt.Sessions, d.archived)
+			if firstFallback == nil && len(live) > 0 {
+				fb := makeSessionViewContext(proj, wt, live[0])
+				firstFallback = &fb
+			}
+			if wt.ID == sel {
+				return makeWorktreeViewContext(proj, wt, live)
+			}
+			for _, sess := range live {
+				if sess.ID == sel {
+					return makeSessionViewContext(proj, wt, sess)
+				}
+			}
+		}
+		liveProj := liveWorktreeSessions(proj.Sessions, d.archived)
+		if firstFallback == nil && len(liveProj) > 0 {
+			fb := makeSessionViewContext(proj, nil, liveProj[0])
+			firstFallback = &fb
+		}
+		for _, sess := range liveProj {
+			if sess.ID == sel {
+				return makeSessionViewContext(proj, nil, sess)
 			}
 		}
 	}
-	sc := s.b1.scopes[ctx.key]
-	if sc == nil {
-		sc = &b1TabScope{key: ctx.key}
-		s.b1.scopes[ctx.key] = sc
+	if firstFallback != nil {
+		return *firstFallback
 	}
-	if !sc.seeded {
-		sc.seeded = true
-		if len(ctx.sessions) > 0 {
-			for i, sess := range ctx.sessions {
-				sc.tabs = append(sc.tabs, &b1Tab{
-					id:        "sess:" + sess.ID,
-					kind:      b1TabSession,
-					label:     sess.Title,
-					closable:  i > 0,
-					sessionID: sess.ID,
-				})
+	return b1ViewContext{key: "session:default"}
+}
+
+func hasLiveSessionID(sessions []sidebar.WorkspaceSession, id string) bool {
+	if id == "" {
+		return false
+	}
+	for _, sess := range sessions {
+		if sess.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func findProjectedTab(projected []*b1Tab, id string) (*b1Tab, int) {
+	if id == "" {
+		return nil, -1
+	}
+	for i, t := range projected {
+		if t.id == id {
+			return t, i
+		}
+	}
+	return nil, -1
+}
+
+// resolveEffectiveOwner resolves the owning live session for inspector routing,
+// promotions, and '+' tab creation:
+//  1. Session view -> that session (when live).
+//  2. Worktree union view -> active tab's ownerSessionID (if live in wt) ->
+//     wtLastOwner[wtID] (if live in wt) -> first live session in wt -> "".
+func (s *State) resolveEffectiveOwner(ctx b1ViewContext) string {
+	if len(ctx.sessions) == 0 {
+		return ""
+	}
+	if !ctx.isWorktree {
+		if hasLiveSessionID(ctx.sessions, ctx.sessionID) {
+			return ctx.sessionID
+		}
+		return ctx.sessions[0].ID
+	}
+	if activeID := s.b1.viewActiveTab[ctx.key]; activeID != "" {
+		if tab := s.findB1Tab(activeID); tab != nil && hasLiveSessionID(ctx.sessions, tab.ownerSessionID) {
+			return tab.ownerSessionID
+		}
+	}
+	if last := s.b1.wtLastOwner[ctx.worktreeID]; hasLiveSessionID(ctx.sessions, last) {
+		return last
+	}
+	return ctx.sessions[0].ID
+}
+
+func (s *State) relabelAllB1Buckets(locale string, ctx b1ViewContext) {
+	collabTitle := func(ownerID, memberID string) string {
+		for _, m := range s.collaborationDataForOwner(locale, ctx, ownerID).Members {
+			if m.ID == memberID && m.Title != "" {
+				return m.Title
 			}
-		} else {
-			sc.tabs = append(sc.tabs, makeEmptyB1Tab(locale, ctx))
 		}
-		if ctx.sessionID != "" {
-			sc.activeTabID = "sess:" + ctx.sessionID
-		} else if len(sc.tabs) > 0 {
-			sc.activeTabID = sc.tabs[0].id
+		return ""
+	}
+	for _, bk := range s.b1.sessions {
+		if bk == nil {
+			continue
 		}
+		for _, tab := range bk.children {
+			if tab.kind == b1TabSession && tab.localSeq > 0 {
+				tab.label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), tab.localSeq)
+			} else if tab.kind == b1TabArtifact {
+				if art, ok := s.c1.findArtifact(locale, tab.artifactID); ok && art.Title != "" {
+					tab.label = art.Title
+				}
+			} else if tab.collabMemberID != "" {
+				if title := collabTitle(bk.sessionID, tab.collabMemberID); title != "" {
+					tab.label = title
+				}
+			}
+		}
+		for i := range bk.recentlyClosed {
+			rec := &bk.recentlyClosed[i]
+			if rec.kind == b1TabSession && rec.localSeq > 0 {
+				rec.label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), rec.localSeq)
+			} else if rec.kind == b1TabArtifact {
+				if art, ok := s.c1.findArtifact(locale, rec.artifactID); ok && art.Title != "" {
+					rec.label = art.Title
+				}
+			} else if rec.collabMemberID != "" {
+				if title := collabTitle(bk.sessionID, rec.collabMemberID); title != "" {
+					rec.label = title
+				}
+			}
+		}
+	}
+}
+
+func (s *State) syncB1View(locale string) ([]*b1Tab, b1ViewContext, string) {
+	s.b1.ensureInit()
+	ctx := s.resolveActiveB1View()
+
+	if s.b1.activeViewKey != "" && s.b1.activeViewKey != ctx.key {
+		s.closeB1ImageViewer(s.b1.viewActiveTab[s.b1.activeViewKey])
+	}
+	if s.b1.lastRenderedViewKey != "" && s.b1.lastRenderedViewKey != ctx.key && s.b1.lastRenderedActiveTabID != "" {
+		s.closeB1ImageViewer(s.b1.lastRenderedActiveTabID)
 	}
 
-	// Reconcile bound session tabs against live sessions and retire empty placeholders once real sessions arrive.
-	liveSet := make(map[string]bool, len(ctx.sessions))
-	titleBySess := make(map[string]string, len(ctx.sessions))
+	if s.b1.lastLocale != "" && s.b1.lastLocale != locale {
+		s.relabelAllB1Buckets(locale, ctx)
+	}
+
+	var projected []*b1Tab
 	for _, sess := range ctx.sessions {
-		liveSet[sess.ID] = true
-		titleBySess[sess.ID] = sess.Title
-	}
-	hasLiveSessions := len(ctx.sessions) > 0
-	droppedEmpty := false
-	kept := sc.tabs[:0]
-	for _, tab := range sc.tabs {
-		if tab.kind == b1TabSession && tab.sessionID != "" && !liveSet[tab.sessionID] {
-			tab.close()
-			continue
-		}
-		if hasLiveSessions && strings.HasPrefix(tab.id, "sess-empty:") {
-			tab.close()
-			droppedEmpty = true
-			continue
-		}
-		kept = append(kept, tab)
-	}
-	clear(sc.tabs[len(kept):])
-	sc.tabs = kept
-
-	// Keep bound session titles synced with nav renames and locale toggles.
-	for _, tab := range sc.tabs {
-		if tab.kind == b1TabSession && tab.sessionID != "" {
-			if title, ok := titleBySess[tab.sessionID]; ok {
-				tab.label = title
-			}
-		} else if strings.HasPrefix(tab.id, "sess-empty:") && ctx.branch == "" && s.b1.lastLocale != locale {
-			tab.label = wbText(locale, "工作区", "Workspace")
-		} else if tab.kind == b1TabSession && tab.localSeq > 0 && s.b1.lastLocale != locale {
-			tab.label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), tab.localSeq)
-		} else if tab.kind == b1TabArtifact && s.b1.lastLocale != locale {
-			if art, ok := s.c1.findArtifact(locale, tab.artifactID); ok && art.Title != "" {
-				tab.label = art.Title
-			}
-		} else if memberID, ok := strings.CutPrefix(tab.id, "collab:"); ok && s.b1.lastLocale != locale {
-			for _, m := range s.collaborationData(locale).Members {
-				if m.ID == memberID && m.Title != "" {
-					tab.label = m.Title
-					break
-				}
-			}
-		}
+		bk := s.ensureSessionBucket(sess)
+		projected = append(projected, bk.anchor)
+		projected = append(projected, bk.children...)
 	}
 
-	// Ensure newly selected, re-selected, or newly created A2 sessions appear and activate cleanly.
+	if len(projected) == 0 {
+		projected = []*b1Tab{s.ensureEmptyB1Tab(locale, ctx)}
+	} else if empty := s.b1.emptyTabs[ctx.key]; empty != nil {
+		empty.close()
+		delete(s.b1.emptyTabs, ctx.key)
+	}
+
 	navChanged := s.nav.selectedID != s.b1.lastNavSelectedID || s.nav.selectGen != s.b1.lastNavSelectGen
-	if ctx.sessionID != "" {
-		wantID := "sess:" + ctx.sessionID
-		if _, idx := sc.findTab(wantID); idx < 0 {
-			if navChanged || len(sc.tabs) == 0 || droppedEmpty {
-				title := titleBySess[ctx.sessionID]
-				if title == "" {
-					title = ctx.sessionID
-				}
-				sc.tabs = append(sc.tabs, &b1Tab{
-					id:        wantID,
-					kind:      b1TabSession,
-					label:     title,
-					closable:  len(sc.tabs) > 0,
-					sessionID: ctx.sessionID,
-				})
-			}
+	activeID := s.b1.viewActiveTab[ctx.key]
+
+	if !ctx.isWorktree {
+		if ctx.worktreeID != "" && ctx.sessionID != "" && hasLiveSessionID(ctx.sessions, ctx.sessionID) {
+			s.b1.wtLastOwner[ctx.worktreeID] = ctx.sessionID
 		}
-		if navChanged {
-			setActiveB1Tab(sc, wantID)
+		if navChanged && ctx.sessionID != "" {
+			wantID := "sess:" + ctx.sessionID
+			if _, idx := findProjectedTab(projected, wantID); idx >= 0 {
+				activeID = wantID
+			}
 		}
 	}
 
-	if len(sc.tabs) == 0 {
-		emptyTab := makeEmptyB1Tab(locale, ctx)
-		sc.tabs = append(sc.tabs, emptyTab)
-		sc.activeTabID = emptyTab.id
-	} else if _, idx := sc.findTab(sc.activeTabID); idx < 0 {
-		nextID := sc.tabs[0].id
-		if ctx.sessionID != "" {
-			if _, sidx := sc.findTab("sess:" + ctx.sessionID); sidx >= 0 {
+	if _, idx := findProjectedTab(projected, activeID); idx < 0 {
+		nextID := projected[0].id
+		if ctx.isWorktree {
+			if last := s.b1.wtLastOwner[ctx.worktreeID]; last != "" {
+				if _, sidx := findProjectedTab(projected, "sess:"+last); sidx >= 0 {
+					nextID = "sess:" + last
+				}
+			}
+		} else if ctx.sessionID != "" {
+			if _, sidx := findProjectedTab(projected, "sess:"+ctx.sessionID); sidx >= 0 {
 				nextID = "sess:" + ctx.sessionID
 			}
 		}
-		setActiveB1Tab(sc, nextID)
+		activeID = nextID
 	}
-	ensurePrimarySessionProtected(sc)
 
-	s.b1.activeScopeKey = ctx.key
+	s.setViewActiveTab(ctx.key, activeID)
+	if ctx.isWorktree {
+		if activeTab, idx := findProjectedTab(projected, activeID); idx >= 0 && hasLiveSessionID(ctx.sessions, activeTab.ownerSessionID) {
+			if _, has := s.b1.wtLastOwner[ctx.worktreeID]; !has || !hasLiveSessionID(ctx.sessions, s.b1.wtLastOwner[ctx.worktreeID]) {
+				s.b1.wtLastOwner[ctx.worktreeID] = activeTab.ownerSessionID
+			}
+		}
+	}
+
+	s.b1.activeViewKey = ctx.key
 	s.b1.lastNavSelectedID = s.nav.selectedID
 	s.b1.lastNavSelectGen = s.nav.selectGen
 	s.b1.lastLocale = locale
-	return sc, ctx
+	return projected, ctx, activeID
 }
 
-func ensurePrimarySessionProtected(sc *b1TabScope) {
-	sessionIndices := 0
-	onlyIdx := -1
-	for i, t := range sc.tabs {
-		if t.kind == b1TabSession {
-			sessionIndices++
-			onlyIdx = i
-		}
-	}
-	if sessionIndices == 1 && onlyIdx >= 0 {
-		sc.tabs[onlyIdx].closable = false
-	}
-}
-
-func (s *State) sameScopeSiblingSessions(ctx b1ScopeContext) []sidebar.WorkspaceSession {
+func (s *State) sameViewSiblingSessions(ctx b1ViewContext, currentID string) []sidebar.WorkspaceSession {
 	for pi := range s.nav.projects {
 		proj := &s.nav.projects[pi]
 		if proj.ID != ctx.projectID {
@@ -438,7 +642,7 @@ func (s *State) sameScopeSiblingSessions(ctx b1ScopeContext) []sidebar.Workspace
 		}
 		var out []sidebar.WorkspaceSession
 		for _, sess := range pool {
-			if sess.ID != ctx.sessionID {
+			if sess.ID != currentID {
 				out = append(out, sess)
 			}
 		}
@@ -447,45 +651,79 @@ func (s *State) sameScopeSiblingSessions(ctx b1ScopeContext) []sidebar.Workspace
 	return nil
 }
 
+func (s *State) resolveOwnerBucket(locale string) (*b1SessionBucket, b1ViewContext, []*b1Tab) {
+	projected, ctx, _ := s.syncB1View(locale)
+	ownerID := s.resolveEffectiveOwner(ctx)
+	if ownerID == "" {
+		return nil, ctx, projected
+	}
+	for _, sess := range ctx.sessions {
+		if sess.ID == ownerID {
+			bk := s.ensureSessionBucket(sess)
+			if ctx.isWorktree && ctx.worktreeID != "" {
+				s.b1.wtLastOwner[ctx.worktreeID] = ownerID
+			}
+			return bk, ctx, projected
+		}
+	}
+	return nil, ctx, projected
+}
+
 func (s *State) openCollabMemberInB1Tab(locale, memberID string) {
 	if memberID == "" {
 		return
 	}
 	s.c1.init()
 	s.showArchived = false
-	sc, _ := s.syncB1Scope(locale)
+	projected, ctx, _ := s.syncB1View(locale)
 
-	// If memberID corresponds to an existing session tab inside the active scope, activate it.
+	// In Worktree union view, activating a live sibling session selects its anchor tab
+	// without tearing down the union view.
 	sessTabID := "sess:" + memberID
-	if _, idx := sc.findTab(sessTabID); idx >= 0 {
-		setActiveB1Tab(sc, sessTabID)
-		s.nav.selectedID = memberID
+	if ctx.isWorktree {
+		if _, idx := findProjectedTab(projected, sessTabID); idx >= 0 {
+			s.setViewActiveTab(ctx.key, sessTabID)
+			s.b1.wtLastOwner[ctx.worktreeID] = memberID
+			s.nav.markSessionRead(memberID)
+			s.nav.reveal(memberID)
+			return
+		}
+	} else if s.isLiveSession(memberID) {
+		if memberID == ctx.sessionID {
+			s.setViewActiveTab(ctx.key, sessTabID)
+			return
+		}
+		s.nav.selectID(memberID)
 		s.nav.markSessionRead(memberID)
-		s.b1.lastNavSelectedID = memberID
-		s.b1.lastNavSelectGen = s.nav.selectGen
 		return
 	}
 
-	// Otherwise open or reuse a closable session/subagent tab inside the active B1 tab bar.
-	tabID := "collab:" + memberID
-	if _, idx := sc.findTab(tabID); idx >= 0 {
-		setActiveB1Tab(sc, tabID)
+	bk, ctx, _ := s.resolveOwnerBucket(locale)
+	if bk == nil {
+		return
+	}
+	tabID := "collab:" + bk.sessionID + ":" + memberID
+	bk.removeClosed(tabID)
+	if _, idx := bk.findTab(tabID); idx >= 0 {
+		s.setViewActiveTab(ctx.key, tabID)
 		return
 	}
 	label := memberID
-	for _, m := range s.collaborationData(locale).Members {
+	for _, m := range s.collaborationDataForOwner(locale, ctx, bk.sessionID).Members {
 		if m.ID == memberID && m.Title != "" {
 			label = m.Title
 			break
 		}
 	}
-	sc.tabs = append(sc.tabs, &b1Tab{
-		id:       tabID,
-		kind:     b1TabSession,
-		label:    label,
-		closable: true,
+	bk.children = append(bk.children, &b1Tab{
+		id:             tabID,
+		kind:           b1TabSession,
+		label:          label,
+		closable:       true,
+		ownerSessionID: bk.sessionID,
+		collabMemberID: memberID,
 	})
-	setActiveB1Tab(sc, tabID)
+	s.setViewActiveTab(ctx.key, tabID)
 }
 
 func (s *State) openFileInB1Tab(locale, filePath string) {
@@ -494,21 +732,26 @@ func (s *State) openFileInB1Tab(locale, filePath string) {
 	}
 	s.c1.init()
 	s.showArchived = false
-	sc, _ := s.syncB1Scope(locale)
-	tabID := "file:" + filePath
-	if _, idx := sc.findTab(tabID); idx >= 0 {
-		setActiveB1Tab(sc, tabID)
+	bk, ctx, _ := s.resolveOwnerBucket(locale)
+	if bk == nil {
+		return
+	}
+	tabID := "file:" + bk.sessionID + ":" + filePath
+	bk.removeClosed(tabID)
+	if _, idx := bk.findTab(tabID); idx >= 0 {
+		s.setViewActiveTab(ctx.key, tabID)
 		return
 	}
 	base := path.Base(strings.ReplaceAll(filePath, `\`, "/"))
-	sc.tabs = append(sc.tabs, &b1Tab{
-		id:       tabID,
-		kind:     b1TabFile,
-		label:    base,
-		closable: true,
-		filePath: filePath,
+	bk.children = append(bk.children, &b1Tab{
+		id:             tabID,
+		kind:           b1TabFile,
+		label:          base,
+		closable:       true,
+		ownerSessionID: bk.sessionID,
+		filePath:       filePath,
 	})
-	setActiveB1Tab(sc, tabID)
+	s.setViewActiveTab(ctx.key, tabID)
 }
 
 func (s *State) openDiffInB1Tab(locale, filePath string) {
@@ -517,18 +760,19 @@ func (s *State) openDiffInB1Tab(locale, filePath string) {
 	}
 	s.c1.init()
 	s.showArchived = false
-	sc, _ := s.syncB1Scope(locale)
+	bk, ctx, _ := s.resolveOwnerBucket(locale)
+	if bk == nil {
+		return
+	}
 	scope := s.c1.changesScope
 	if scope == "" {
 		scope = threadpanel.ChangeScopeUncommitted
 	}
 	sha := ""
-	tabID := "diff:" + string(scope) + ":" + filePath
 	base := path.Base(strings.ReplaceAll(filePath, `\`, "/"))
 	label := base + " · Diff"
 	if scope == threadpanel.ChangeScopeCommit {
 		sha = s.c1.resolvedCommitSHA(locale, "")
-		tabID = "diff:commit:" + sha + ":" + filePath
 		if sha != "" {
 			short := sha
 			if len(short) > 7 {
@@ -537,20 +781,23 @@ func (s *State) openDiffInB1Tab(locale, filePath string) {
 			label = base + " · Diff (" + short + ")"
 		}
 	}
-	if _, idx := sc.findTab(tabID); idx >= 0 {
-		setActiveB1Tab(sc, tabID)
+	tabID := "diff:" + bk.sessionID + ":" + string(scope) + ":" + sha + ":" + filePath
+	bk.removeClosed(tabID)
+	if _, idx := bk.findTab(tabID); idx >= 0 {
+		s.setViewActiveTab(ctx.key, tabID)
 		return
 	}
-	sc.tabs = append(sc.tabs, &b1Tab{
-		id:        tabID,
-		kind:      b1TabDiff,
-		label:     label,
-		closable:  true,
-		filePath:  filePath,
-		diffScope: scope,
-		diffSHA:   sha,
+	bk.children = append(bk.children, &b1Tab{
+		id:             tabID,
+		kind:           b1TabDiff,
+		label:          label,
+		closable:       true,
+		ownerSessionID: bk.sessionID,
+		filePath:       filePath,
+		diffScope:      scope,
+		diffSHA:        sha,
 	})
-	setActiveB1Tab(sc, tabID)
+	s.setViewActiveTab(ctx.key, tabID)
 }
 
 func (s *State) openArtifactInB1Tab(locale, artifactID, filePath string) {
@@ -559,10 +806,14 @@ func (s *State) openArtifactInB1Tab(locale, artifactID, filePath string) {
 	}
 	s.c1.init()
 	s.showArchived = false
-	sc, _ := s.syncB1Scope(locale)
-	tabID := "artifact:" + artifactID
-	if _, idx := sc.findTab(tabID); idx >= 0 {
-		setActiveB1Tab(sc, tabID)
+	bk, ctx, _ := s.resolveOwnerBucket(locale)
+	if bk == nil {
+		return
+	}
+	tabID := "artifact:" + bk.sessionID + ":" + artifactID
+	bk.removeClosed(tabID)
+	if _, idx := bk.findTab(tabID); idx >= 0 {
+		s.setViewActiveTab(ctx.key, tabID)
 		return
 	}
 	label := artifactID
@@ -571,65 +822,281 @@ func (s *State) openArtifactInB1Tab(locale, artifactID, filePath string) {
 	} else if filePath != "" {
 		label = path.Base(strings.ReplaceAll(filePath, `\`, "/"))
 	}
-	sc.tabs = append(sc.tabs, &b1Tab{
-		id:         tabID,
-		kind:       b1TabArtifact,
-		label:      label,
-		closable:   true,
-		filePath:   filePath,
-		artifactID: artifactID,
+	bk.children = append(bk.children, &b1Tab{
+		id:             tabID,
+		kind:           b1TabArtifact,
+		label:          label,
+		closable:       true,
+		ownerSessionID: bk.sessionID,
+		filePath:       filePath,
+		artifactID:     artifactID,
 	})
-	setActiveB1Tab(sc, tabID)
+	s.setViewActiveTab(ctx.key, tabID)
 }
 
-func (s *State) addLocalSessionTab(sc *b1TabScope, locale string) {
-	sc.nextSeq++
-	id := fmt.Sprintf("sess-local:%s:%d", sc.key, sc.nextSeq)
-	tab := &b1Tab{
-		id:       id,
-		kind:     b1TabSession,
-		label:    fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), sc.nextSeq),
-		closable: true,
-		localSeq: sc.nextSeq,
-	}
-	sc.tabs = append(sc.tabs, tab)
-	setActiveB1Tab(sc, id)
+func (s *State) addB1Tab(locale string, ctx b1ViewContext) {
 	s.showArchived = false
-}
-
-func (s *State) closeB1Tab(sc *b1TabScope, id string) {
-	tab, idx := sc.findTab(id)
-	if idx < 0 || !tab.closable {
+	ownerID := s.resolveEffectiveOwner(ctx)
+	if ownerID == "" {
+		if ctx.isWorktree && ctx.worktreeID != "" {
+			if newSessID := s.nav.createSessionInWorktree(locale, ctx.projectID, ctx.worktreeID, false); newSessID != "" {
+				s.b1.ensureInit()
+				s.b1.wtLastOwner[ctx.worktreeID] = newSessID
+				s.setViewActiveTab(ctx.key, "sess:"+newSessID)
+			}
+		}
 		return
 	}
+	bk := s.b1.sessions[ownerID]
+	if bk == nil {
+		return
+	}
+	bk.nextSeq++
+	id := fmt.Sprintf("local:%s:%d", ownerID, bk.nextSeq)
+	tab := &b1Tab{
+		id:             id,
+		kind:           b1TabSession,
+		label:          fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), bk.nextSeq),
+		closable:       true,
+		ownerSessionID: ownerID,
+		localSeq:       bk.nextSeq,
+	}
+	bk.children = append(bk.children, tab)
+	if ctx.isWorktree && ctx.worktreeID != "" {
+		s.b1.wtLastOwner[ctx.worktreeID] = ownerID
+	}
+	s.setViewActiveTab(ctx.key, id)
+}
+
+func (s *State) closeB1Tab(ctx b1ViewContext, projected []*b1Tab, id string) {
+	tab, projIdx := findProjectedTab(projected, id)
+	if projIdx < 0 || !tab.closable || tab.sessionID != "" {
+		return
+	}
+	bk := s.b1.sessions[tab.ownerSessionID]
+	if bk == nil {
+		return
+	}
+	childIdx := slices.IndexFunc(bk.children, func(t *b1Tab) bool { return t.id == id })
+	if childIdx < 0 {
+		return
+	}
+	s.b1.closedSeq++
+	bk.recordClosed(b1ClosedTab{
+		id:             tab.id,
+		kind:           tab.kind,
+		label:          tab.label,
+		ownerSessionID: tab.ownerSessionID,
+		collabMemberID: tab.collabMemberID,
+		localSeq:       tab.localSeq,
+		filePath:       tab.filePath,
+		diffScope:      tab.diffScope,
+		diffSHA:        tab.diffSHA,
+		artifactID:     tab.artifactID,
+		closedSeq:      s.b1.closedSeq,
+	})
 	tab.close()
-	sc.tabs = slices.Delete(sc.tabs, idx, idx+1)
-	ensurePrimarySessionProtected(sc)
-	if sc.activeTabID == id {
-		if idx < len(sc.tabs) {
-			sc.activeTabID = sc.tabs[idx].id
-		} else if len(sc.tabs) > 0 {
-			sc.activeTabID = sc.tabs[len(sc.tabs)-1].id
-		} else {
-			sc.activeTabID = ""
+	bk.children = slices.Delete(bk.children, childIdx, childIdx+1)
+
+	// Reconcile the current view's active tab to an adjacent remaining tab.
+	if s.b1.viewActiveTab[ctx.key] == id {
+		nextID := ""
+		if projIdx+1 < len(projected) {
+			nextID = projected[projIdx+1].id
+		} else if projIdx-1 >= 0 {
+			nextID = projected[projIdx-1].id
+		}
+		s.b1.viewActiveTab[ctx.key] = nextID
+		if ctx.isWorktree && ctx.worktreeID != "" {
+			if nt, nidx := findProjectedTab(projected, nextID); nidx >= 0 && hasLiveSessionID(ctx.sessions, nt.ownerSessionID) {
+				s.b1.wtLastOwner[ctx.worktreeID] = nt.ownerSessionID
+			}
 		}
 	}
+	// If closed while in Worktree union view and the owner's single-session view pointed at it, fall back to anchor.
+	ownerViewKey := "session:" + bk.sessionID
+	if ownerViewKey != ctx.key && s.b1.viewActiveTab[ownerViewKey] == id && bk.anchor != nil {
+		s.b1.viewActiveTab[ownerViewKey] = bk.anchor.id
+	}
 }
 
-func (s *State) moveB1Tab(sc *b1TabScope, id string, toIndex int) {
-	_, from := sc.findTab(id)
-	if from < 0 || toIndex < 0 || toIndex >= len(sc.tabs) || from == toIndex {
+func (s *State) moveB1SessionTab(bk *b1SessionBucket, id string, toIndex int) {
+	if bk == nil || len(bk.children) < 2 {
 		return
 	}
-	moved := sc.tabs[from]
-	sc.tabs = slices.Delete(sc.tabs, from, from+1)
-	sc.tabs = slices.Insert(sc.tabs, toIndex, moved)
+	// Anchor tab stays permanently pinned at slot 0.
+	if bk.anchor != nil && bk.anchor.id == id {
+		return
+	}
+	_, from := bk.findTab(id)
+	if from <= 0 {
+		return
+	}
+	clampedTo := max(1, min(toIndex, len(bk.children)))
+	if from == clampedTo {
+		return
+	}
+	fromChild := from - 1
+	toChild := clampedTo - 1
+	moved := bk.children[fromChild]
+	bk.children = slices.Delete(bk.children, fromChild, fromChild+1)
+	bk.children = slices.Insert(bk.children, toChild, moved)
 }
 
-func b1TabIcon(tab *b1Tab) *ui.SVG {
-	switch tab.kind {
+func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID string) {
+	if closedID == "" {
+		return
+	}
+	var targetBucket *b1SessionBucket
+	var rec b1ClosedTab
+	found := false
+	for _, sess := range ctx.sessions {
+		bk := s.b1.sessions[sess.ID]
+		if bk == nil {
+			continue
+		}
+		if r, ok := bk.removeClosed(closedID); ok {
+			targetBucket = bk
+			rec = r
+			found = true
+			break
+		}
+	}
+	if !found || targetBucket == nil {
+		return
+	}
+	if !s.isLiveSession(rec.ownerSessionID) {
+		return
+	}
+	s.showArchived = false
+	if existing, idx := targetBucket.findTab(rec.id); idx >= 0 {
+		s.setViewActiveTab(ctx.key, existing.id)
+		if ctx.isWorktree && ctx.worktreeID != "" {
+			s.b1.wtLastOwner[ctx.worktreeID] = rec.ownerSessionID
+			s.nav.reveal(rec.ownerSessionID)
+		}
+		if existing.kind == b1TabFile {
+			s.syncC1FileReveal(existing.filePath)
+		}
+		return
+	}
+	label := rec.label
+	if rec.kind == b1TabSession && rec.localSeq > 0 {
+		label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), rec.localSeq)
+	} else if rec.kind == b1TabArtifact {
+		if art, ok := s.c1.findArtifact(locale, rec.artifactID); ok && art.Title != "" {
+			label = art.Title
+		}
+	} else if rec.collabMemberID != "" {
+		for _, m := range s.collaborationDataForOwner(locale, ctx, rec.ownerSessionID).Members {
+			if m.ID == rec.collabMemberID && m.Title != "" {
+				label = m.Title
+				break
+			}
+		}
+	}
+	restored := &b1Tab{
+		id:             rec.id,
+		kind:           rec.kind,
+		label:          label,
+		closable:       true,
+		ownerSessionID: rec.ownerSessionID,
+		collabMemberID: rec.collabMemberID,
+		localSeq:       rec.localSeq,
+		filePath:       rec.filePath,
+		diffScope:      rec.diffScope,
+		diffSHA:        rec.diffSHA,
+		artifactID:     rec.artifactID,
+	}
+	targetBucket.children = append(targetBucket.children, restored)
+	s.setViewActiveTab(ctx.key, restored.id)
+	if ctx.isWorktree && ctx.worktreeID != "" {
+		s.b1.wtLastOwner[ctx.worktreeID] = rec.ownerSessionID
+		s.nav.reveal(rec.ownerSessionID)
+	}
+	if restored.kind == b1TabFile {
+		s.syncC1FileReveal(restored.filePath)
+	}
+}
+
+func (s *State) recentlyClosedEntries(ctx b1ViewContext, titleBySess map[string]string) []tabs.TabSearchEntry {
+	if len(ctx.sessions) == 0 {
+		return nil
+	}
+	var merged []b1ClosedTab
+	for _, sess := range ctx.sessions {
+		if bk := s.b1.sessions[sess.ID]; bk != nil && len(bk.recentlyClosed) > 0 {
+			merged = append(merged, bk.recentlyClosed...)
+		}
+	}
+	if len(merged) == 0 {
+		return nil
+	}
+	if len(ctx.sessions) > 1 {
+		slices.SortFunc(merged, func(a, b b1ClosedTab) int {
+			return cmp.Compare(b.closedSeq, a.closedSeq)
+		})
+	}
+	if len(merged) > b1MaxRecentlyClosed {
+		merged = merged[:b1MaxRecentlyClosed]
+	}
+	out := make([]tabs.TabSearchEntry, len(merged))
+	for i, rec := range merged {
+		out[i] = tabs.TabSearchEntry{
+			ID:       rec.id,
+			Label:    rec.label,
+			Subtitle: b1ItemSubtitle(rec.kind, false, rec.label, titleBySess[rec.ownerSessionID], rec.filePath, ctx.isWorktree),
+			Icon:     b1KindIcon(rec.kind, rec.filePath),
+		}
+	}
+	return out
+}
+
+func (s *State) syncC1FileReveal(filePath string) {
+	if filePath == "" || s.toolClosed || s.c1Panel != c1PanelFiles {
+		return
+	}
+	if !s.c1.openFile(filePath) {
+		return
+	}
+	s.c1.filesRevealSeq++
+}
+
+func (s *State) onB1TabSelected(ctx b1ViewContext, projected []*b1Tab, nextID string) {
+	prevID := s.b1.viewActiveTab[ctx.key]
+	if prevID != "" && prevID != nextID {
+		s.closeB1ImageViewer(prevID)
+	}
+	s.b1.viewActiveTab[ctx.key] = nextID
+
+	tab, idx := findProjectedTab(projected, nextID)
+	if idx < 0 {
+		return
+	}
+	if ctx.isWorktree {
+		// Never overwrite s.nav.selectedID inside a Worktree union view.
+		if tab.ownerSessionID != "" && hasLiveSessionID(ctx.sessions, tab.ownerSessionID) {
+			s.b1.wtLastOwner[ctx.worktreeID] = tab.ownerSessionID
+			if tab.kind == b1TabSession && tab.sessionID != "" {
+				s.nav.markSessionRead(tab.sessionID)
+			}
+			s.nav.reveal(tab.ownerSessionID)
+		}
+		if tab.kind == b1TabFile {
+			s.syncC1FileReveal(tab.filePath)
+		}
+		return
+	}
+	// Session view: avoid redundant sidebar reveal sweep on the already-selected session.
+	if tab.kind == b1TabFile {
+		s.syncC1FileReveal(tab.filePath)
+	}
+}
+
+func b1KindIcon(kind b1TabKind, filePath string) *ui.SVG {
+	switch kind {
 	case b1TabFile:
-		switch threadpanel.ResolveFileKind(tab.filePath, threadpanel.FileKindAuto) {
+		switch threadpanel.ResolveFileKind(filePath, threadpanel.FileKindAuto) {
 		case threadpanel.FileKindMarkdown:
 			return icons.FileText()
 		case threadpanel.FileKindImage:
@@ -650,47 +1117,72 @@ func b1TabIcon(tab *b1Tab) *ui.SVG {
 	}
 }
 
-func (s *State) renderB1Workspace(c *ui.Context, locale string, chrome ChromeStyle, canvasBg ui.Color, reduced bool, host Host) {
+func b1ItemSubtitle(kind b1TabKind, isAnchor bool, label, ownerTitle, filePath string, isWorktree bool) string {
+	if isWorktree {
+		if isAnchor {
+			return ""
+		}
+		if kind == b1TabFile || kind == b1TabDiff {
+			if ownerTitle != "" && filePath != "" {
+				return ownerTitle + " · " + filePath
+			}
+			if ownerTitle != "" {
+				return ownerTitle
+			}
+			return filePath
+		}
+		return ownerTitle
+	}
+	if (kind == b1TabFile || kind == b1TabDiff) && filePath != "" && filePath != label {
+		return filePath
+	}
+	return ""
+}
+
+func wbShortcutHint(macHint, otherHint string) string {
+	if runtime.GOOS == "darwin" {
+		return macHint
+	}
+	return otherHint
+}
+
+func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Color, reduced bool) {
 	s.c1.init()
-	sc, ctx := s.syncB1Scope(locale)
-	showWebExit := chrome == ChromeWeb && host.OnExit != nil
+	projected, ctx, activeID := s.syncB1View(locale)
+
+	// Close any lightbox left open by a between-frame direct viewActiveTab change.
+	if s.b1.lastRenderedViewKey == ctx.key && s.b1.lastRenderedActiveTabID != "" && s.b1.lastRenderedActiveTabID != activeID {
+		s.closeB1ImageViewer(s.b1.lastRenderedActiveTabID)
+	}
 
 	var trailingFn func(*ui.Context)
-	if showWebExit || s.toolClosed {
+	if s.toolClosed {
 		trailingFn = func(c *ui.Context) {
-			if showWebExit {
-				exitLabel := wbText(locale, "返回展厅", "Back to gallery")
-				c.Key("wb-exit-showcase")
-				button.Button(c, exitLabel, button.Options{
-					Icon: icons.ArrowLeft(),
-					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-					},
-				}).OnClick(host.OnExit)
-			}
-			if s.toolClosed {
-				openLabel := wbText(locale, "展开右侧面板", "Expand tool panel")
-				c.Key("wb-open-tool")
-				button.IconButton(c, openLabel, icons.PanelRight(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
-				}).Tooltip(openLabel).OnClick(func() {
-					s.toolClosed = false
-				})
-			}
+			openLabel := wbText(locale, "展开右侧面板", "Expand tool panel")
+			c.Key("wb-open-tool")
+			button.IconButton(c, openLabel, icons.PanelRight(), button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Compact,
+				ReduceMotion: reduced,
+			}).Tooltip(openLabel).OnClick(func() {
+				s.toolClosed = false
+			})
 		}
 	}
 
-	items := make([]tabs.TabItem, len(sc.tabs))
-	for i, tab := range sc.tabs {
+	titleBySess := make(map[string]string, len(ctx.sessions))
+	for _, sess := range ctx.sessions {
+		titleBySess[sess.ID] = sess.Title
+	}
+
+	items := make([]tabs.TabItem, len(projected))
+	for i, tab := range projected {
 		captured := tab
 		items[i] = tabs.TabItem{
 			ID:       captured.id,
 			Label:    captured.label,
-			Icon:     b1TabIcon(captured),
+			Subtitle: b1ItemSubtitle(captured.kind, captured.sessionID != "", captured.label, titleBySess[captured.ownerSessionID], captured.filePath, ctx.isWorktree),
+			Icon:     b1KindIcon(captured.kind, captured.filePath),
 			Closable: captured.closable,
 			Content: func(c *ui.Context) {
 				s.renderB1TabContent(c, locale, ctx, captured, reduced)
@@ -698,53 +1190,62 @@ func (s *State) renderB1Workspace(c *ui.Context, locale string, chrome ChromeSty
 		}
 	}
 
-	if sc.lastRenderedActiveTabID != "" && sc.lastRenderedActiveTabID != sc.activeTabID {
-		s.onB1ActiveTabChanged(sc, sc.lastRenderedActiveTabID)
+	var onReorder func(id string, toIndex int)
+	if !ctx.isWorktree && ctx.sessionID != "" {
+		if ownerBucket := s.b1.sessions[ctx.sessionID]; ownerBucket != nil {
+			onReorder = func(id string, toIndex int) {
+				s.moveB1SessionTab(ownerBucket, id, toIndex)
+			}
+		}
 	}
 
-	prevActive := sc.activeTabID
+	recentEntries := s.recentlyClosedEntries(ctx, titleBySess)
+	shortcutHint := wbShortcutHint("⇧⌘A", "Ctrl+Shift+A")
+
+	viewBefore := activeID
+	selected := activeID
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
 		Label(wbText(locale, "主工作区", "Main Workspace")).Children(func() {
-		tabs.Tabs(c.Key("wb-b1-tabs-"+sc.key), &sc.activeTabID, items, tabs.Options{
+		tabs.Tabs(c.Key("wb-b1-tabs-"+ctx.key), &selected, items, tabs.Options{
 			Label:           wbText(locale, "工作区标签页", "Workspace tabs"),
 			Variant:         tabs.TabsDeck,
+			Overflow:        tabs.TabOverflowCompress,
 			Compact:         true,
 			FillContent:     true,
 			MountActiveOnly: true,
-			MaxTabWidth:     220,
+			MaxTabWidth:     b1CompressMaxTabW,
 			ReduceMotion:    reduced,
+			Search: &tabs.TabSearchOptions{
+				EnableShortcut: true,
+				ShortcutHint:   shortcutHint,
+				RecentlyClosed: recentEntries,
+				OnRestoreClosed: func(id string) {
+					s.restoreClosedB1Tab(locale, ctx, id)
+				},
+			},
+			OnSelect: func(id string) {
+				s.onB1TabSelected(ctx, projected, id)
+			},
 			OnClose: func(id string) {
-				s.closeB1Tab(sc, id)
+				s.closeB1Tab(ctx, projected, id)
 			},
 			OnAdd: func() {
-				s.addLocalSessionTab(sc, locale)
+				s.addB1Tab(locale, ctx)
 			},
-			OnReorder: func(id string, toIndex int) {
-				s.moveB1Tab(sc, id, toIndex)
-			},
-			Trailing: trailingFn,
+			OnReorder: onReorder,
+			Trailing:  trailingFn,
 		})
 	})
 
-	if sc.activeTabID != prevActive {
-		s.onB1ActiveTabChanged(sc, prevActive)
+	// Apply fallback tab adjustments only when no callback already updated viewActiveTab.
+	if s.b1.viewActiveTab[ctx.key] == viewBefore && selected != viewBefore {
+		s.setViewActiveTab(ctx.key, selected)
 	}
-	sc.lastRenderedActiveTabID = sc.activeTabID
+	s.b1.lastRenderedViewKey = ctx.key
+	s.b1.lastRenderedActiveTabID = s.b1.viewActiveTab[ctx.key]
 }
 
-func (s *State) onB1ActiveTabChanged(sc *b1TabScope, prevID string) {
-	if prevTab, idx := sc.findTab(prevID); idx >= 0 {
-		prevTab.imageViewer.Close()
-	}
-	if activeTab, idx := sc.findTab(sc.activeTabID); idx >= 0 && activeTab.kind == b1TabSession && activeTab.sessionID != "" {
-		s.nav.selectedID = activeTab.sessionID
-		s.nav.markSessionRead(activeTab.sessionID)
-		s.b1.lastNavSelectedID = activeTab.sessionID
-		s.b1.lastNavSelectGen = s.nav.selectGen
-	}
-}
-
-func (s *State) renderB1TabContent(c *ui.Context, locale string, ctx b1ScopeContext, tab *b1Tab, reduced bool) {
+func (s *State) renderB1TabContent(c *ui.Context, locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
 	if s.showArchived {
 		c.Key("wb-workspace-archived")
 		sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
@@ -755,7 +1256,7 @@ func (s *State) renderB1TabContent(c *ui.Context, locale string, ctx b1ScopeCont
 			OnDelete: func(ids []string) {
 				s.nav.deleteArchivedSessions(ids)
 				for _, id := range ids {
-					s.retireB1Scope("session:" + id)
+					s.retireB1Session(id)
 				}
 			},
 			OnClose: func() {
@@ -777,12 +1278,12 @@ func (s *State) renderB1TabContent(c *ui.Context, locale string, ctx b1ScopeCont
 	}
 }
 
-func (s *State) renderB1SessionTab(c *ui.Context, locale string, ctx b1ScopeContext, tab *b1Tab, reduced bool) {
+func (s *State) renderB1SessionTab(c *ui.Context, locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
 	tok := theme.TokensOf(c)
-	scopeBadge := wbText(locale, "独立会话标签", "Session-scoped tabs")
+	scopeBadge := wbText(locale, "独立会话标签", "Session tabs")
 	scopeTone := badge.BadgeNeutral
 	if ctx.isWorktree {
-		scopeBadge = wbText(locale, "Worktree 共享标签", "Shared worktree tabs")
+		scopeBadge = wbText(locale, "Worktree 汇总标签", "Worktree union tabs")
 		scopeTone = badge.BadgeAccent
 	}
 
@@ -802,369 +1303,92 @@ func (s *State) renderB1SessionTab(c *ui.Context, locale string, ctx b1ScopeCont
 			badge.Badge(c.Key("scope"), badge.Options{Text: scopeBadge, Tone: scopeTone, Size: badge.BadgeSmall, ReduceMotion: reduced})
 		})
 		tip := wbText(locale,
-			"从右侧文件、变更或产物面板点击 ↗ 可在此打开文档、Diff 或产物标签页。",
-			"Use ↗ in the right Files, Changes, or Artifacts panel to open files, diffs, or artifacts in this tab bar.")
+			"从右侧文件或变更面板点击 ↖ 可在此打开文档或 Diff 标签页。",
+			"Use ↖ in the right Files or Changes panel to open files or diffs in this tab bar.")
 		ui.Text(c, tip).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).
 			MaxWidth(420).TextAlign(ui.Center)
-	})
-}
-
-func observeB1TabBody(c *ui.Context, tab *b1Tab, body ui.Element) (float32, float32) {
-	body.Bind(&tab.bodyHandle)
-	body.Draw(func(_ *ui.Painter, r ui.Rect) {
-		hDiff := r.H > 0 && math.Abs(float64(r.H-tab.lastBodyH)) > 0.5
-		wDiff := r.W > 0 && math.Abs(float64(r.W-tab.lastBodyW)) > 0.5
-		if hDiff || wDiff {
-			if r.H > 0 {
-				tab.lastBodyH = r.H
-			}
-			if r.W > 0 {
-				tab.lastBodyW = r.W
-			}
-			c.Invalidate()
-		}
-	})
-	h := tab.bodyHandle.Bounds(c).H
-	if !(h > 0) {
-		h = tab.lastBodyH
-	}
-	if !(h > 0) {
-		if _, winH := c.Size(); winH > shellHeaderHeight+b1SubHeaderHeight+shellTitleBarHeight {
-			h = winH - shellHeaderHeight - b1SubHeaderHeight - shellTitleBarHeight
-		} else {
-			h = b1DefaultBodyH
-		}
-	}
-	w := tab.bodyHandle.Bounds(c).W
-	if !(w > 0) {
-		w = tab.lastBodyW
-	}
-	return max(b1MinBodyH, h), w
-}
-
-func (s *State) renderB1FileTab(c *ui.Context, locale string, tab *b1Tab, reduced bool) {
-	tok := theme.TokensOf(c)
-	rec := s.c1.files[tab.filePath]
-	if rec == nil {
-		ui.Column(c.Key("b1-file-missing")).Fill().Center().Padding(theme.SpaceSection).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, wbText(locale, "未找到文件", "File not found")).FontSize(tok.Typography.Body).TextColor(tok.Text.Secondary)
-			ui.Text(c, tab.filePath).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-		})
-		return
-	}
-
-	kind := threadpanel.ResolveFileKind(rec.path, rec.kind)
-	if rec.binary {
-		kind = threadpanel.FileKindBinary
-	}
-	if !tab.previewInit {
-		tab.previewInit = true
-		tab.previewMode = kind == threadpanel.FileKindImage || kind == threadpanel.FileKindHTML
-	}
-
-	if kind == threadpanel.FileKindMarkdown && (!tab.hasMDRev || tab.mdRev != rec.revision) {
-		tab.md.SetMarkdown(rec.content)
-		tab.mdRev = rec.revision
-		tab.hasMDRev = true
-	}
-	showCode := kind == threadpanel.FileKindCode || ((kind == threadpanel.FileKindHTML || kind == threadpanel.FileKindImage) && !tab.previewMode && rec.content != "")
-	if showCode && (!tab.hasCodeRev || tab.codeRev != rec.revision || tab.code.Buffer == nil) {
-		buf := editor.NewBuffer(rec.content)
-		if lang := wbCodeLanguage(rec.path, rec.language); lang != nil {
-			buf.SetLanguage(lang)
-		}
-		buf.MarkSaved()
-		tab.code.Buffer = buf
-		tab.codeRev = rec.revision
-		tab.hasCodeRev = true
-	}
-
-	dualToggle := (kind == threadpanel.FileKindHTML || kind == threadpanel.FileKindImage) && rec.content != ""
-	dirty := (kind == threadpanel.FileKindMarkdown && tab.md.Dirty()) ||
-		(showCode && tab.code.Buffer != nil && tab.code.Buffer.Modified())
-
-	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-
-	ui.Column(c.Key("b1-file-tab")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		ui.Row(c.Key("b1-file-bar")).FillWidth().Height(b1SubHeaderHeight).Shrink(0).MinWidth(0).
-			Padding(0, theme.SpaceControl).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-			Background(tok.Surface.Subtle).
-			BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(wbSeamColor(tok)).Children(func() {
-			palette.DrawFile(c, rec.path, theme.IconSmall, theme.Tint{})
-			ui.Text(c, rec.path).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).
-				SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(rec.path)
-			if dirty {
-				ui.Box(c.Key("dirty")).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).
-					Background(tok.Status.Warning.Mark).Label(wbText(locale, "有未保存的更改", "Unsaved changes"))
-			}
-			ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
-			if dualToggle {
-				lbl := wbText(locale, "查看源码", "View source")
-				ic := icons.Code()
-				if !tab.previewMode {
-					lbl = wbText(locale, "预览", "Preview")
-					ic = icons.Eye()
-				}
-				button.IconButton(c.Key("toggle-preview"), lbl, ic, button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					Selected:     !tab.previewMode,
-					ReduceMotion: reduced,
-				}).Tooltip(lbl).OnClick(func() {
-					tab.previewMode = !tab.previewMode
-				})
-			}
-			if showCode && !rec.readOnly && tab.code.Buffer != nil && tab.code.Buffer.Modified() {
-				button.Button(c.Key("save-code"), wbText(locale, "保存", "Save"), button.Options{
-					Icon: icons.Save(),
+		palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
+		ui.Row(c.Key("b1-session-file-links")).Wrap().Center().Gap(theme.SpaceMicro).Children(func() {
+			for _, refPath := range []string{"docs/review.md", "internal/review/view.go"} {
+				target := refPath
+				button.Button(c.Key("ref-"+target), target, button.Options{
 					Style: button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Compact,
 						ReduceMotion: reduced,
 					},
-				}).OnClick(func() {
-					if tab.code.Buffer != nil {
-						s.c1.saveFile(rec.path, tab.code.Buffer.String())
-						tab.code.Buffer.MarkSaved()
-						tab.codeRev = rec.revision
-					}
-				})
-			}
-		})
-
-		body := ui.Column(c.Key("b1-file-body")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip()
-		bodyH, bodyW := observeB1TabBody(c, tab, body)
-		body.Children(func() {
-			switch kind {
-			case threadpanel.FileKindBinary:
-				ui.Column(c.Key("b1-bin")).Fill().Center().Padding(theme.SpaceSection).Gap(theme.SpaceMicro).Children(func() {
-					ui.Icon(c, icons.Binary()).Size(theme.IconDefault, theme.IconDefault).TextColor(tok.Text.Muted).AccessHidden(true)
-					ui.Text(c, wbText(locale, "二进制文件", "Binary file")).FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary)
-					if rec.sizeLabel != "" {
-						ui.Text(c, rec.sizeLabel).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).FontFeatures("tnum")
-					}
-				})
-			case threadpanel.FileKindMarkdown:
-				markdowneditor.MarkdownEditor(c.Key("b1-md"), &tab.md, markdowneditor.Options{
-					Label:        rec.path,
-					Frameless:    true,
-					Height:       bodyH,
-					ReadOnly:     rec.readOnly,
-					ReduceMotion: reduced,
-					OnSave: func(md string) {
-						s.c1.saveFile(rec.path, md)
-						tab.md.MarkSaved()
-						tab.mdRev = rec.revision
+					Content: func() {
+						palette.DrawFile(c, target, theme.IconSmall, theme.Tint{})
+						ui.Text(c, target).FontSize(tok.Typography.Caption).
+							TextColor(tok.Action.InlineText).SingleLine()
 					},
+				}).Tooltip(wbText(locale, "在右侧文件面板打开", "Open in Files panel")).OnClick(func() {
+					s.openFileInC1Files(target)
 				})
-			case threadpanel.FileKindImage:
-				if tab.previewMode && rec.image != nil {
-					thumbW := min(float32(640), max(float32(200), bodyW-2*theme.SpaceSection))
-					thumbH := min(float32(460), max(float32(160), bodyH-112))
-					ui.Scroll(c.Key("b1-img-scroll")).TrackScroll(&tab.scroll).Fill().MinWidth(0).MinHeight(0).Children(func() {
-						ui.Column(c.Key("b1-img-stage")).FillWidth().MinHeight(bodyH).Center().
-							Padding(theme.SpaceSection).Gap(theme.SpaceTight).Children(func() {
-							imageviewer.Thumbnail(c.Key("b1-img-thumb"), &tab.imageViewer, imageviewer.Item{
-								Origin:   imageviewer.Origin{Source: "wb-b1-tab", Item: tab.id},
-								Image:    rec.image,
-								Title:    tab.label,
-								Caption:  rec.imageCaption,
-								Metadata: rec.imageMetadata,
-							}, imageviewer.ThumbnailOptions{
-								Width:        thumbW,
-								Height:       thumbH,
-								Fit:          ui.Contain,
-								ReduceMotion: reduced,
-							})
-							if rec.imageCaption != "" {
-								ui.Text(c, rec.imageCaption).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
-							}
-						})
-					})
-					imageviewer.Viewer(c.Key("b1-img-viewer"), &tab.imageViewer, imageviewer.Options{ReduceMotion: reduced})
-					return
-				}
-				renderB1CodeEditor(c, s, tab, rec, bodyH)
-			case threadpanel.FileKindHTML:
-				if tab.previewMode {
-					s.c1.renderSampleHTMLPreview(c, locale, rec)
-					return
-				}
-				renderB1CodeEditor(c, s, tab, rec, bodyH)
-			default:
-				renderB1CodeEditor(c, s, tab, rec, bodyH)
 			}
 		})
 	})
 }
 
-func renderB1CodeEditor(c *ui.Context, s *State, tab *b1Tab, rec *wbFileRecord, bodyH float32) {
-	tab.code.ReadOnly = rec.readOnly
-	codeeditor.CodeEditor(c.Key("b1-code"), &tab.code, codeeditor.Options{
-		Label:      rec.path,
-		Frameless:  true,
-		HideHeader: true,
-		HideStatus: true,
-		Height:     bodyH,
-		Save: func() {
-			if !rec.readOnly && tab.code.Buffer != nil {
-				s.c1.saveFile(rec.path, tab.code.Buffer.String())
-				tab.code.Buffer.MarkSaved()
-				tab.codeRev = rec.revision
+func (s *State) renderB1FileTab(c *ui.Context, locale string, tab *b1Tab, reduced bool) {
+	var doc *threadpanel.FileDocument
+	rec := s.c1.files[tab.filePath]
+	if rec != nil {
+		doc = &threadpanel.FileDocument{
+			Path:          rec.path,
+			Revision:      fmt.Sprintf("rev-%d", rec.revision),
+			Content:       rec.content,
+			Language:      rec.language,
+			SizeLabel:     rec.sizeLabel,
+			Image:         rec.image,
+			ImageCaption:  rec.imageCaption,
+			ImageMetadata: rec.imageMetadata,
+			Kind:          rec.kind,
+			Binary:        rec.binary,
+			ReadOnly:      rec.readOnly,
+		}
+	}
+	c.Key("b1-file-tab")
+	threadpanel.FileView(c, &tab.fileView, doc, threadpanel.FileViewOptions{
+		RootPath:     "/workspace/atlas",
+		MissingPath:  tab.filePath,
+		OriginSource: "wb-b1-tab",
+		OriginItem:   tab.id,
+		ReduceMotion: reduced,
+		OnSave: func(filePath, content string) {
+			s.c1.saveFile(filePath, content)
+		},
+		RenderHTML: func(c *ui.Context, _ threadpanel.FileDocument) {
+			if rec != nil {
+				s.c1.renderSampleHTMLPreview(c, locale, rec)
 			}
 		},
 	})
 }
 
-func (s *State) renderB1DiffTab(c *ui.Context, locale string, tab *b1Tab, _ bool) {
-	tok := theme.TokensOf(c)
-	file, ok := s.c1.findChangeFileForScope(locale, tab.diffScope, tab.diffSHA, tab.filePath)
-	if !ok {
-		ui.Column(c.Key("b1-diff-missing")).Fill().Center().Padding(theme.SpaceSection).Gap(theme.SpaceMicro).Children(func() {
-			ui.Icon(c, icons.FileDiff()).Size(theme.IconDefault, theme.IconDefault).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, wbText(locale, "该文件当前没有可展示的 Diff", "No diff available for this file")).
-				FontSize(tok.Typography.Body).TextColor(tok.Text.Secondary)
-			ui.Text(c, tab.filePath).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-		})
-		return
+func (s *State) renderB1DiffTab(c *ui.Context, locale string, tab *b1Tab, reduced bool) {
+	var filePtr *threadpanel.ChangeFile
+	if file, ok := s.c1.findChangeFileForScope(locale, tab.diffScope, tab.diffSHA, tab.filePath); ok {
+		filePtr = &file
 	}
-
-	sig := fmt.Sprintf("%s|%s|%s|%s|%d|%d", tab.diffScope, tab.diffSHA, file.Path, file.Revision, len(file.OldText), len(file.NewText))
-	if tab.diffSig != sig || tab.diff.Old == nil || tab.diff.New == nil {
-		oldBuf := editor.NewBuffer(file.OldText)
-		newBuf := editor.NewBuffer(file.NewText)
-		if lang := wbCodeLanguage(file.Path, file.Language); lang != nil {
-			oldBuf.SetLanguage(lang)
-			newBuf.SetLanguage(lang)
-		}
-		tab.diff.Old = oldBuf
-		tab.diff.New = newBuf
-		tab.diff.Editable = false
-		tab.diff.SetScrollY(0)
-		tab.diffSig = sig
-	}
-
-	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-	ui.Column(c.Key("b1-diff-tab")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		ui.Row(c.Key("b1-diff-bar")).FillWidth().Height(b1SubHeaderHeight).Shrink(0).MinWidth(0).
-			Padding(0, theme.SpaceControl).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-			Background(tok.Surface.Subtle).
-			BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(wbSeamColor(tok)).Children(func() {
-			palette.DrawFile(c, file.Path, theme.IconSmall, theme.Tint{})
-			ui.Text(c, file.Path).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).
-				SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(file.Path)
-			diffviewer.DiffStats(c.Key("stats"), diffviewer.DiffStatsOptions{
-				Added:    file.Added,
-				Deleted:  file.Deleted,
-				Status:   diffviewer.StatsComplete,
-				Variant:  diffviewer.StatsNumbers,
-				OmitZero: true,
-			}).Shrink(0)
-		})
-
-		body := ui.Column(c.Key("b1-diff-body")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip()
-		bodyH, bodyW := observeB1TabBody(c, tab, body)
-		if bodyW >= b1DiffSplitMinW {
-			tab.diff.Layout = editor.DiffSplit
-		} else {
-			tab.diff.Layout = editor.DiffUnified
-		}
-		body.Children(func() {
-			diffviewer.DiffViewer(c.Key("b1-diff-view"), &tab.diff, diffviewer.Options{
-				Title:            file.Path,
-				Height:           bodyH,
-				HideHeader:       true,
-				HideStatus:       true,
-				Frameless:        true,
-				ShowScopeContext: true,
-			})
-		})
+	c.Key("b1-diff-tab")
+	threadpanel.DiffView(c, &tab.diffView, filePtr, threadpanel.DiffViewOptions{
+		ScopeKey:     fmt.Sprintf("%s|%s", tab.diffScope, tab.diffSHA),
+		MissingPath:  tab.filePath,
+		ReduceMotion: reduced,
 	})
 }
 
 func (s *State) renderB1ArtifactTab(c *ui.Context, locale string, tab *b1Tab, reduced bool) {
-	tok := theme.TokensOf(c)
-	art, ok := s.c1.findArtifact(locale, tab.artifactID)
-	if !ok {
-		ui.Column(c.Key("b1-art-missing")).Fill().Center().Padding(theme.SpaceSection).Children(func() {
-			ui.Text(c, wbText(locale, "未找到产物", "Artifact not found")).
-				FontSize(tok.Typography.Body).TextColor(tok.Text.Secondary)
-		})
-		return
+	var artPtr *threadpanel.Artifact
+	var rev threadpanel.ArtifactRevision
+	if art, ok := s.c1.findArtifact(locale, tab.artifactID); ok {
+		artPtr = &art
+		rev, _ = s.c1.artifacts.ActiveRevision(art)
 	}
-	rev, _ := s.c1.artifacts.ActiveRevision(art)
-	revLabel := "v1"
-	if rev.ID != "" {
-		revLabel = "v" + strings.TrimPrefix(strings.TrimPrefix(rev.ID, "v"), "V")
-	}
-
-	ui.Column(c.Key("b1-artifact-tab")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		ui.Row(c.Key("b1-art-bar")).FillWidth().Height(b1SubHeaderHeight).Shrink(0).MinWidth(0).
-			Padding(0, theme.SpaceControl).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-			Background(tok.Surface.Subtle).
-			BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(wbSeamColor(tok)).Children(func() {
-			ui.Icon(c, icons.Layers()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			ui.Text(c, art.Title).FontSize(tok.Typography.Caption).FontWeight(600).
-				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Shrink(0)
-			badge.Badge(c.Key("rev"), badge.Options{Text: revLabel, Tone: badge.BadgeNeutral, Size: badge.BadgeSmall, ReduceMotion: reduced})
-			if rev.Path != "" {
-				ui.Text(c, rev.Path).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).
-					SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(rev.Path)
-			}
-		})
-
-		ui.Scroll(c.Key("b1-art-scroll")).TrackScroll(&tab.scroll).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-			ui.Column(c.Key("b1-art-content")).FillWidth().MaxWidth(780).MinWidth(0).
-				Padding(theme.SpacePanel, theme.SpaceSection).Gap(theme.SpaceControl).AlignSelf(ui.Center).Children(func() {
-				switch art.Kind {
-				case threadpanel.ArtifactKindDoc:
-					markdown.MarkdownReader(c.Key("b1-art-md"), &tab.artMarkdown, rev.Content, markdown.MarkdownReaderOptions{
-						Label:        art.Title,
-						HideHeader:   true,
-						CopyCode:     true,
-						ReduceMotion: reduced,
-					})
-				case threadpanel.ArtifactKindData:
-					codeblock.CodeBlock(c.Key("b1-art-code"), &tab.artCode, rev.Content, codeblock.Options{
-						Title:    path.Base(rev.Path),
-						Language: rev.Language,
-						Label:    art.Title,
-						Copy:     true,
-					})
-				default:
-					ui.Column(c.Key("b1-art-summary")).FillWidth().Padding(theme.SpacePanel).Gap(theme.SpaceMicro).
-						Radius(tok.Radius.Card).Border(theme.BorderWidthBase, tok.Border.Subtle).
-						Background(tok.Surface.Subtle).Children(func() {
-						ui.Text(c, art.Title).FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary)
-						if rev.Summary != "" {
-							ui.Text(c, rev.Summary).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
-						}
-						if rev.SizeLabel != "" {
-							ui.Text(c, rev.SizeLabel).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).FontFeatures("tnum")
-						}
-					})
-				}
-			})
-		})
+	c.Key("b1-artifact-tab")
+	threadpanel.ArtifactView(c, &tab.artifactView, artPtr, threadpanel.ArtifactViewOptions{
+		Revision:     rev,
+		ReduceMotion: reduced,
 	})
-}
-
-func wbCodeLanguage(filePath, explicit string) *editor.Language {
-	if explicit != "" {
-		if lang := editor.LanguageNamed(explicit); lang != nil {
-			return lang
-		}
-	}
-	if filePath != "" {
-		if lang := editor.LanguageFor(filePath); lang != nil {
-			return lang
-		}
-		if strings.EqualFold(path.Ext(filePath), ".svg") {
-			if lang := editor.LanguageNamed("xml"); lang != nil {
-				return lang
-			}
-			return editor.LanguageNamed("html")
-		}
-	}
-	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -16,10 +17,15 @@ import (
 )
 
 // ChangesPanel renders the continuous multi-file diff review inspector panel.
-// It always presents a scrollable accordion diff stream with sticky 34-DIP file
-// headers (no narrow drill-down mode). At widths >= 620 DIP, a 220-DIP file
-// index docks on the trailing side unless closed via ChangesState.IndexDockedClosed;
-// below 620 DIP, the index opens as a dismissible in-panel overlay drawer.
+// Changed files start collapsed as a compact single-line list with sticky
+// 34-DIP file headers; clicking a row or jumping via the index or Quick Jump
+// expands its diff inline. Diff layout defaults to Unified at all widths and
+// switches to Split only when the user explicitly selects Split (falling back
+// temporarily to Unified while narrower than 520 DIP without losing the choice).
+// At widths >= 620 DIP, a resizable file index (default 220 DIP, right or left
+// via ChangesState.IndexPosition) docks beside the stream unless closed via
+// ChangesState.IndexDockedClosed; below 620 DIP, the docked index and its toggle
+// button hide while the collapsed list and Quick Jump popover handle navigation.
 // Embedded diff viewers support dual-track zero-footprint annotations: 1-click
 // attach-to-chat from file menus or line selections, plus optional inline review
 // notes via gutter '+' buttons and a bottom tray that occupies 0 px when empty.
@@ -40,23 +46,16 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 	if len(data.Files) == 0 || c.WindowHidden() {
 		closeQuickJump(state)
 	}
-	if len(data.Files) == 0 {
-		state.IndexDrawerOpen = false
-		state.drawerJustOpened = false
-	}
 
 	tok := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	panelWidth := resolveChangesWidth(c, state, o.Width)
 	canDockIndex := panelWidth >= changesDockedIndexThreshold
-	if canDockIndex {
-		state.drawerJustOpened = false
-	}
 	indexDocked := canDockIndex && !state.IndexDockedClosed
-	indexDrawer := !canDockIndex && state.IndexDrawerOpen
+	shownIndexW, minIndexW, maxIndexW := resolveChangesIndexWidth(state, panelWidth)
 	streamWidth := panelWidth
 	if indexDocked {
-		streamWidth = max(0, panelWidth-changesIndexWidth)
+		streamWidth = max(0, panelWidth-shownIndexW)
 	}
 	diffLayout := resolveChangesDiffLayout(streamWidth, state.SplitModeOverride)
 	state.DiffState.Layout = diffLayout
@@ -75,12 +74,18 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 	mount.Bind(c, root, "changes-panel-mount", state, func(s *ChangesState) {
 		s.jumpOpen = false
 		s.jumpJustOpened = false
-		s.IndexDrawerOpen = false
-		s.drawerJustOpened = false
-		s.indexFocusPending = false
+		s.scopeMenuOpen = false
+		s.optionsMenuOpen = false
 	})
 	if isFinitePositive(o.Width) {
 		root.Width(o.Width)
+	} else {
+		root.Draw(func(_ *ui.Painter, r ui.Rect) {
+			if isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastPanelW)) > 0.5 {
+				state.lastPanelW = r.W
+				c.Invalidate()
+			}
+		})
 	}
 	if len(data.Files) > 0 {
 		openJump := func() {
@@ -91,17 +96,13 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 			root.OnShortcut(ui.Ctrl, ui.KeyP, openJump)
 		}
 	}
-	if indexDrawer && !state.jumpOpen && !state.scopeMenuOpen && !state.optionsMenuOpen {
-		root.OnShortcut(0, ui.KeyEscape, func() {
-			closeIndexDrawer(c, state, true)
-		})
-	}
 
 	filtered := filterChangeFiles(data.Files, state.HideTests, state.FilterQuery)
 	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
+	parentDir := c.Direction()
 
 	return root.Children(func() {
-		renderChangesTopBar(c, state, data, o, filtered, dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked || indexDrawer, diffLayout, reduced)
+		renderChangesTopBar(c, state, data, o, filtered, dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
 
 		if len(data.Files) == 0 {
 			state.pruneSnapshotState(nil, data.AllowStaging, nil, nil)
@@ -114,26 +115,60 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 			return
 		}
 
-		// Continuous stream with wide docked trailing index or narrow overlay drawer.
+		// Continuous collapsed-by-default stream with optional wide draggable index.
 		activeExpanded := make(map[string]bool)
-		ui.Box(c.Key("body-stage")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-			bodyRow := ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0)
-			if indexDrawer {
-				bodyRow.Disabled(true).DimDisabled(false).AccessHidden(true)
+		ui.Box(c.Key("body-stage")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
+			if !indexDocked {
+				ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Children(func() {
+					renderChangesStream(c, state, data, o, filtered, dupPaths, activeExpanded, palette, diffLayout, reduced)
+				})
+				return
 			}
-			bodyRow.Children(func() {
-				renderChangesStream(c, state, data, o, filtered, dupPaths, activeExpanded, palette, diffLayout, reduced)
-				if indexDocked {
-					docked := ui.Column(c.Key("index-docked")).Width(changesIndexWidth).FillHeight().Shrink(0).MinWidth(0).MinHeight(0).
-						Background(tok.Surface.Canvas)
-					applyTrailingPaneDivider(c, tok, docked).Children(func() {
-						renderChangesIndexPane(c, state, data, o, filtered, dupPaths, palette, false, reduced)
+
+			indexOnLeft := state.IndexPosition == FilesTreeLeft
+			ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Direction(ui.LeftToRight).Children(func() {
+				renderStreamCol := func() {
+					ui.Row(c.Key("stream-column")).Grow(1).FillHeight().MinWidth(0).MinHeight(0).Direction(parentDir).Children(func() {
+						renderChangesStream(c, state, data, o, filtered, dupPaths, activeExpanded, palette, diffLayout, reduced)
 					})
 				}
+				renderIndexCol := func() {
+					ui.Column(c.Key("index-docked")).Width(shownIndexW).FillHeight().Shrink(0).
+						MinWidth(0).MinHeight(0).Direction(parentDir).Background(tok.Surface.Canvas).Children(func() {
+						renderChangesIndexPane(c, state, data, o, filtered, dupPaths, palette, reduced)
+					})
+				}
+				if indexOnLeft {
+					renderIndexCol()
+					renderStreamCol()
+				} else {
+					renderStreamCol()
+					renderIndexCol()
+				}
 			})
-			if indexDrawer {
-				renderChangesIndexDrawer(c, state, data, o, filtered, dupPaths, palette, panelWidth, reduced)
+
+			seamX := panelWidth - shownIndexW
+			sign := float32(-1)
+			if indexOnLeft {
+				seamX = shownIndexW
+				sign = 1
 			}
+			seamdivider.Render(c, seamdivider.Options{
+				Key:         "changes-index-splitter",
+				Label:       panelText(c, "threadPanelChangesSplitterLabel", nil),
+				Visible:     true,
+				SeamX:       seamX,
+				TopInset:    0,
+				Sign:        sign,
+				Width:       &state.IndexWidth,
+				Shown:       shownIndexW,
+				Reset:       changesIndexWidth,
+				DragMin:     minIndexW,
+				DragMax:     maxIndexW,
+				MinBound:    minIndexW,
+				StaticMax:   changesIndexMaxWidth,
+				FocusHandle: &state.indexDividerHandle,
+			})
 		})
 		state.pruneSnapshotState(data.Files, data.AllowStaging, dupPaths, activeExpanded)
 
@@ -148,24 +183,11 @@ func openQuickJump(state *ChangesState) {
 	state.jumpQuery = ""
 	state.jumpSelectedID = ""
 	state.jumpJustOpened = true
-	state.IndexDrawerOpen = false
-	state.drawerJustOpened = false
 }
 
 func closeQuickJump(state *ChangesState) {
 	state.jumpOpen = false
 	state.jumpJustOpened = false
-}
-
-func closeIndexDrawer(c *ui.Context, state *ChangesState, restoreFocus bool) {
-	state.IndexDrawerOpen = false
-	state.drawerJustOpened = false
-	if restoreFocus {
-		state.indexFocusPending = true
-		if c != nil {
-			state.indexToggleHandle.Focus(c)
-		}
-	}
 }
 
 func isFinitePositive(v float32) bool {
@@ -179,6 +201,9 @@ func resolveChangesWidth(c *ui.Context, state *ChangesState, explicit float32) f
 	if b := state.rootHandle.Bounds(c); isFinitePositive(b.W) {
 		return b.W
 	}
+	if isFinitePositive(state.lastPanelW) {
+		return state.lastPanelW
+	}
 	if winW, _ := c.Size(); isFinitePositive(winW) {
 		return winW
 	}
@@ -186,27 +211,10 @@ func resolveChangesWidth(c *ui.Context, state *ChangesState, explicit float32) f
 }
 
 func resolveChangesDiffLayout(streamWidth float32, override int) editor.DiffLayout {
-	switch override {
-	case 1:
-		return editor.DiffUnified
-	case 2:
-		if streamWidth >= changesSplitMinStreamWidth {
-			return editor.DiffSplit
-		}
-		return editor.DiffUnified
-	default:
-		if streamWidth >= changesSplitDiffThreshold {
-			return editor.DiffSplit
-		}
-		return editor.DiffUnified
+	if override == 2 && streamWidth >= changesSplitMinStreamWidth {
+		return editor.DiffSplit
 	}
-}
-
-func applyTrailingPaneDivider(c *ui.Context, tok theme.Tokens, el ui.Element) ui.Element {
-	if c.Direction() == ui.RightToLeft {
-		return el.BorderWidth(0, theme.BorderWidthBase, 0, 0).BorderColor(seamColor(tok))
-	}
-	return el.BorderWidth(0, 0, 0, theme.BorderWidthBase).BorderColor(seamColor(tok))
+	return editor.DiffUnified
 }
 
 func renderChangesTopBar(
@@ -254,6 +262,14 @@ func renderChangesTopBar(
 	isUnified := diffLayout == editor.DiffUnified
 	isSplit := diffLayout == editor.DiffSplit
 	splitDisabled := streamWidth < changesSplitMinStreamWidth
+
+	state.groupByFolderChecked = !state.ListMode
+	idxPosRight := state.IndexPosition != FilesTreeLeft
+	idxPosLeft := state.IndexPosition == FilesTreeLeft
+	idxPosValue := panelText(c, "threadPanelFilesMenuPosRight", nil)
+	if idxPosLeft {
+		idxPosValue = panelText(c, "threadPanelFilesMenuPosLeft", nil)
+	}
 
 	optionGroups := []menu.MenuGroup{
 		{
@@ -318,10 +334,32 @@ func renderChangesTopBar(
 			Label: panelText(c, "threadPanelChangesGroupIndex", nil),
 			Items: []menu.Entry{
 				{
-					ID:      "flat-list",
-					Label:   panelText(c, "threadPanelChangesFlatList", nil),
+					ID:    "index-position",
+					Label: panelText(c, "threadPanelChangesIndexPosition", nil),
+					Value: idxPosValue,
+					Children: []menu.MenuGroup{
+						{
+							ID: "index-position-options",
+							Items: []menu.Entry{
+								{
+									ID:       "index-pos-right",
+									Label:    panelText(c, "threadPanelFilesMenuPosRight", nil),
+									Selected: &idxPosRight,
+								},
+								{
+									ID:       "index-pos-left",
+									Label:    panelText(c, "threadPanelFilesMenuPosLeft", nil),
+									Selected: &idxPosLeft,
+								},
+							},
+						},
+					},
+				},
+				{
+					ID:      "group-by-folder",
+					Label:   panelText(c, "threadPanelChangesGroupByFolder", nil),
 					Control: menu.MenuControlSwitch,
-					Checked: &state.ListMode,
+					Checked: &state.groupByFolderChecked,
 				},
 			},
 		},
@@ -374,29 +412,17 @@ func renderChangesTopBar(
 		})
 		renderChangesJumpPopover(c, searchBtn, state, data, o, dupPaths, palette, panelWidth, reduced)
 
-		indexLabel := panelText(c, "threadPanelChangesToggleTree", nil)
-		indexBtn := button.IconButton(c.Key("index-toggle"), indexLabel, icons.ListTree(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Selected:     indexVisible,
-			Disabled:     total == 0,
-			ReduceMotion: reduced,
-		}).Bind(&state.indexToggleHandle).Expanded(indexVisible).OnClick(func() {
-			if canDockIndex {
+		if canDockIndex {
+			indexLabel := panelText(c, "threadPanelChangesToggleTree", nil)
+			button.IconButton(c.Key("index-toggle"), indexLabel, icons.ListTree(), button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Compact,
+				Selected:     indexVisible,
+				Disabled:     total == 0,
+				ReduceMotion: reduced,
+			}).Bind(&state.indexToggleHandle).Expanded(indexVisible).Tooltip(indexLabel).OnClick(func() {
 				state.IndexDockedClosed = !state.IndexDockedClosed
-			} else if !state.IndexDrawerOpen {
-				state.IndexDrawerOpen = true
-				state.drawerJustOpened = true
-				closeQuickJump(state)
-			} else {
-				closeIndexDrawer(c, state, true)
-			}
-		})
-		if state.indexFocusPending {
-			state.indexFocusPending = false
-			if total > 0 {
-				indexBtn.Focus(ui.FocusOptions{PreventScroll: true})
-			}
+			})
 		}
 
 		menu.DropdownMenu(c.Key("options-menu"), &state.optionsMenuOpen, optionGroups, menu.Options{
@@ -424,6 +450,12 @@ func renderChangesTopBar(
 					state.ExpandAll(filtered)
 				case "collapse-all":
 					state.CollapseAll(filtered)
+				case "index-pos-right":
+					state.IndexPosition = FilesTreeRight
+				case "index-pos-left":
+					state.IndexPosition = FilesTreeLeft
+				case "group-by-folder":
+					state.ListMode = !state.groupByFolderChecked
 				}
 			},
 		})
@@ -566,7 +598,7 @@ func findChangeFile(files []ChangeFile, targetPath string, preferStaged, hasPref
 	return fallback, hasFallback
 }
 
-func jumpToChangeFile(state *ChangesState, file ChangeFile, allowStaging bool, dupPaths map[string]bool, closeDrawer bool, onSelect func(string)) {
+func jumpToChangeFile(state *ChangesState, file ChangeFile, allowStaging bool, dupPaths map[string]bool, onSelect func(string)) {
 	if file.Path == "" {
 		return
 	}
@@ -582,10 +614,6 @@ func jumpToChangeFile(state *ChangesState, file ChangeFile, allowStaging bool, d
 	}
 	state.setEntryExpanded(fileKey, file.Path, true, false)
 	state.pendingJumpKey = fileKey
-	if closeDrawer {
-		state.IndexDrawerOpen = false
-		state.drawerJustOpened = false
-	}
 	if onSelect != nil {
 		onSelect(file.Path)
 	}

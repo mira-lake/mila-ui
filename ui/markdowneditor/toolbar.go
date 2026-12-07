@@ -1,12 +1,17 @@
 package markdowneditor
 
 import (
+	"math"
 	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -14,7 +19,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
-const toolbarHeight float32 = 38
+const (
+	toolbarHeight          float32 = 36
+	compactModeToggleWidth float32 = 420
+	floatingFormatMaxW     float32 = 340
+	floatingFormatMinW     float32 = 120
+	floatingFormatChromeW  float32 = 32
+)
 
 func shortcutHint(macHint, otherHint string) string {
 	if runtime.GOOS == "darwin" {
@@ -23,12 +34,398 @@ func shortcutHint(macHint, otherHint string) string {
 	return otherHint
 }
 
+func triggerUndo(state *State, o Options) {
+	if o.ReadOnly || !state.CanUndo() {
+		return
+	}
+	state.Undo()
+	if state.Mode() == ModeRich {
+		state.validateOpenSlash(o.ReadOnly)
+	}
+	if o.OnChange != nil {
+		o.OnChange(state.Markdown())
+	}
+}
+
+func triggerRedo(state *State, o Options) {
+	if o.ReadOnly || !state.CanRedo() {
+		return
+	}
+	state.Redo()
+	if state.Mode() == ModeRich {
+		state.validateOpenSlash(o.ReadOnly)
+	}
+	if o.OnChange != nil {
+		o.OnChange(state.Markdown())
+	}
+}
+
+func resolveToolbarWidth(c *ui.Context, state *State) float32 {
+	if b := state.toolbarHandle.Bounds(c); b.W > 0 && !math.IsInf(float64(b.W), 0) {
+		return b.W
+	}
+	return state.lastToolbarW
+}
+
 func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dirty bool) {
 	isRich := state.Mode() == ModeRich
-	richEditable := isRich && !o.ReadOnly
+	fmtVisible := isRich && state.formattingOpen
+	restoreToggleFocus := state.wasFormattingOpen && !fmtVisible && isRich && state.fmtToolbarHandle.FocusWithin(c)
+	state.wasFormattingOpen = fmtVisible
+
+	barGap := theme.SpaceTight
+	borderCol := tok.Border.Hairline
+	if o.Leading != nil {
+		barGap = theme.SpaceMicro
+		borderCol = seamdivider.SeamColor(tok)
+	}
+
+	bar := ui.Row(c.Key("toolbar")).FillWidth().MinWidth(0).Height(toolbarHeight).Shrink(0).
+		Padding(0, theme.SpaceTight).Gap(barGap).AlignItems(ui.Center).
+		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(borderCol).
+		Bind(&state.toolbarHandle)
+	if !o.Frameless && tok.Mode != theme.AppearanceBlack {
+		bar.Background(tok.Surface.Subtle)
+	}
+	bar.Draw(func(_ *ui.Painter, r ui.Rect) {
+		if r.W > 0 && math.Abs(float64(r.W-state.lastToolbarW)) > 0.5 {
+			state.lastToolbarW = r.W
+			c.Invalidate()
+		}
+	})
+
+	barW := resolveToolbarWidth(c, state)
+	compactMode := o.CompactModeToggle || (o.Leading != nil && barW > 0 && barW < compactModeToggleWidth)
+
+	bar.Children(func() {
+		ui.Row(c.Key("toolbar-slot")).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+			if o.Leading != nil {
+				o.Leading(c)
+			} else {
+				renderEditControls(c, state, o, isRich, fmtVisible, false, restoreToggleFocus)
+			}
+			renderFrontmatterTrigger(c, state, o)
+			if o.LeadingActions != nil {
+				o.LeadingActions(c)
+			}
+		})
+
+		trailingGap := theme.SpaceInline
+		if o.Leading != nil {
+			trailingGap = theme.SpaceHairline
+		}
+		ui.Row(c.Key("toolbar-trailing")).Shrink(0).Gap(trailingGap).AlignItems(ui.Center).Children(func() {
+			if o.Leading != nil {
+				renderEditControls(c, state, o, isRich, fmtVisible, true, restoreToggleFocus)
+				c.Key("toolbar-edit-divider")
+				divider.Divider(c, divider.Options{
+					Orientation: ui.Vertical,
+					Hairline:    true,
+					Length:      16,
+					Decorative:  true,
+				}).Margin(0, theme.SpaceHairline)
+			}
+			if o.Actions != nil {
+				ui.Row(c.Key("toolbar-host-actions")).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+					o.Actions(c)
+				})
+			}
+			if o.OnSave != nil && !o.AutoSave && (!o.HideSaveWhenClean || dirty) {
+				saveLabel := i18n.Text(c, "markdownEditorSave", nil)
+				saveTip := saveLabel + " (" + shortcutHint("⌘S", "Ctrl+S") + ")"
+				saveVariant := button.Quiet
+				canSave := !o.ReadOnly && dirty
+				if canSave {
+					saveVariant = button.Primary
+				}
+				c.Key("save")
+				button.IconButton(c, saveLabel, icons.Save(), button.Style{
+					Variant:      saveVariant,
+					Size:         button.Compact,
+					Disabled:     !canSave,
+					ReduceMotion: o.ReduceMotion,
+				}).KeepFocus().Tooltip(saveTip).Description(saveTip).
+					KeyShortcuts(ui.Cmd, ui.KeyS).
+					OnClick(func() {
+						if !o.ReadOnly && state.Dirty() {
+							o.OnSave(state.Markdown())
+						}
+					})
+			}
+
+			renderModeSwitch(c, state, o, compactMode)
+
+			if o.TrailingActions != nil {
+				ui.Row(c.Key("toolbar-trailing-actions")).Shrink(0).Gap(theme.SpaceHairline).AlignItems(ui.Center).Children(func() {
+					o.TrailingActions(c)
+				})
+			}
+		})
+	})
+}
+
+func renderEditControls(c *ui.Context, state *State, o Options, isRich, fmtVisible, iconOnlyFormat, restoreToggleFocus bool) {
 	canUndo := !o.ReadOnly && state.CanUndo()
 	canRedo := !o.ReadOnly && state.CanRedo()
 
+	undoLabel := i18n.Text(c, "markdownEditorUndo", nil)
+	undoTip := undoLabel + " (" + shortcutHint("⌘Z", "Ctrl+Z") + ")"
+	c.Key("undo")
+	button.IconButton(c, undoLabel, icons.Undo2(), button.Style{
+		Variant:      button.Quiet,
+		Size:         button.Compact,
+		Disabled:     !canUndo,
+		ReduceMotion: o.ReduceMotion,
+	}).KeepFocus().Tooltip(undoTip).Description(undoTip).
+		KeyShortcuts(ui.Cmd, ui.KeyZ).
+		OnClick(func() {
+			triggerUndo(state, o)
+		})
+
+	redoLabel := i18n.Text(c, "markdownEditorRedo", nil)
+	redoTip := redoLabel + " (" + shortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")"
+	c.Key("redo")
+	button.IconButton(c, redoLabel, icons.Redo2(), button.Style{
+		Variant:      button.Quiet,
+		Size:         button.Compact,
+		Disabled:     !canRedo,
+		ReduceMotion: o.ReduceMotion,
+	}).KeepFocus().Tooltip(redoTip).Description(redoTip).
+		KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ).
+		OnClick(func() {
+			triggerRedo(state, o)
+		})
+
+	formatLabel := i18n.Text(c, "markdownEditorFormatToggle", nil)
+	formatTip := i18n.Text(c, "markdownEditorFormatToggleTip", nil)
+	fmtStyle := button.Style{
+		Variant:      button.Quiet,
+		Size:         button.Compact,
+		Selected:     fmtVisible,
+		Disabled:     !isRich,
+		ReduceMotion: o.ReduceMotion,
+	}
+	c.Key("format-toggle")
+	var toggleBtn ui.Element
+	if iconOnlyFormat {
+		toggleBtn = button.IconButton(c, formatLabel, icons.Type(), fmtStyle)
+	} else {
+		toggleBtn = button.Button(c, formatLabel, button.Options{
+			Icon:  icons.Type(),
+			Style: fmtStyle,
+		})
+	}
+	toggleBtn.KeepFocus().Tooltip(formatTip).
+		Expanded(fmtVisible).
+		Bind(&state.formatToggleHandle).
+		OnClick(func() {
+			if state.Mode() == ModeRich {
+				state.SetFormattingOpen(!state.formattingOpen)
+			}
+		})
+
+	if restoreToggleFocus {
+		state.formatToggleHandle.Focus(c)
+	}
+}
+
+func renderFrontmatterTrigger(c *ui.Context, state *State, o Options) {
+	fm := state.Frontmatter()
+	if fm == "" {
+		return
+	}
+	lines := state.Info().FrontmatterLines
+	trimmed := strings.TrimSpace(fm)
+	if lines <= 0 && trimmed != "" {
+		lines = strings.Count(trimmed, "\n") + 1
+	}
+	pillLabel := i18n.Text(c, "markdownEditorFrontmatterPill", map[string]any{"count": lines})
+	hintLabel := i18n.Text(c, "markdownEditorFrontmatterClickHint", nil)
+
+	c.Key("frontmatter-trigger")
+	sz := button.Compact.Height()
+	btn := button.Button(c, pillLabel, button.Options{
+		Style: button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Compact,
+			ReduceMotion: o.ReduceMotion,
+		},
+		Content: func() {
+			ui.Icon(c, icons.Braces()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
+		},
+	}).Size(sz, sz).Padding(0).KeepFocus().Shrink(0).OnClick(func() {
+		if state.Mode() != ModeSource {
+			state.SetMode(ModeSource)
+			if o.OnModeChange != nil {
+				o.OnModeChange(ModeSource)
+			}
+		}
+	})
+
+	hovercard.HoverCard(c, btn, hovercard.Options{
+		Placement:    hovercard.BottomStart,
+		Width:        280,
+		MaxHeight:    240,
+		Interactive:  false,
+		ReduceMotion: o.ReduceMotion,
+	}, func() {
+		ctok := theme.TokensOf(c)
+		previewBg := ctok.Surface.Inset
+		if ctok.Mode == theme.AppearanceBlack {
+			previewBg = ctok.Surface.Canvas
+		}
+		ui.Column(c.Key("frontmatter-card")).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
+			ui.Row(c.Key("frontmatter-card-header")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+				ui.Icon(c, icons.Braces()).Size(theme.IconSmall, theme.IconSmall).
+					TextColor(ctok.Text.Muted).Shrink(0).AccessHidden(true)
+				ui.Text(c, pillLabel).FontSize(ctok.Typography.Caption).FontWeight(600).
+					TextColor(ctok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0)
+			})
+			ui.Box(c.Key("frontmatter-card-body")).FillWidth().MinWidth(0).
+				Padding(theme.SpaceTight).Background(previewBg).
+				Border(theme.BorderWidthBase, ctok.Border.Hairline).
+				Radius(ctok.Radius.Control).Children(func() {
+				ui.Text(c, trimmed).Font(ctok.Typography.MonoFont).
+					FontSize(ctok.Typography.Micro).TextColor(ctok.Text.Secondary)
+			})
+			ui.Text(c, hintLabel).FontSize(ctok.Typography.Micro).
+				TextColor(ctok.Text.Muted).SingleLine()
+		})
+	})
+}
+
+func renderModeSwitch(c *ui.Context, state *State, o Options, compact bool) {
+	if compact {
+		isSource := state.Mode() == ModeSource
+		icon := icons.CodeXml()
+		label := i18n.Text(c, "markdownEditorSwitchToSource", nil)
+		nextMode := ModeSource
+		if isSource {
+			icon = icons.BookOpen()
+			label = i18n.Text(c, "markdownEditorSwitchToRich", nil)
+			nextMode = ModeRich
+		}
+		c.Key("mode-switch")
+		button.IconButton(c, label, icon, button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Compact,
+			Selected:     isSource,
+			ReduceMotion: o.ReduceMotion,
+		}).KeepFocus().Shrink(0).Tooltip(label).OnClick(func() {
+			if nextMode != state.Mode() {
+				state.SetMode(nextMode)
+				if o.OnModeChange != nil {
+					o.OnModeChange(nextMode)
+				}
+			}
+		})
+		return
+	}
+
+	state.modeSel = state.Mode()
+	c.Key("mode-switch")
+	segmented.Segmented(c, &state.modeSel, []segmented.SegmentOption{
+		{ID: string(ModeRich), Label: i18n.Text(c, "markdownEditorModeRich", nil)},
+		{ID: string(ModeSource), Label: i18n.Text(c, "markdownEditorModeSource", nil)},
+	}, segmented.Options{
+		Label:        i18n.Text(c, "markdownEditorModeLabel", nil),
+		Size:         button.Compact,
+		ReduceMotion: o.ReduceMotion,
+		OnChange: func(id string) {
+			next := normalizeMode(Mode(id))
+			if next != state.Mode() {
+				state.SetMode(next)
+				if o.OnModeChange != nil {
+					o.OnModeChange(next)
+				}
+			}
+		},
+	}).Shrink(0)
+}
+
+func renderFloatingFormatBar(c *ui.Context, state *State, tok theme.Tokens, hostW float32, o Options) {
+	richEditable := !o.ReadOnly
+	runRich := func(fn func(doc *richtext.Document)) {
+		if o.ReadOnly || state.Mode() != ModeRich || state.doc == nil {
+			return
+		}
+		before := state.doc.Version()
+		fn(state.doc)
+		state.commitRichEdit(before, o.OnChange)
+		if !state.richHandle.Focused(c) {
+			state.richHandle.Focus(c)
+		}
+	}
+	groups := buildFormattingGroups(c, state, true, richEditable, runRich)
+
+	tbW := min(floatingFormatMaxW, max(floatingFormatMinW, hostW-2*theme.SpaceControl-floatingFormatChromeW))
+
+	pill := ui.Row(c.Key("fmt-floating-pill")).
+		Absolute().Top(theme.SpaceTight).Right(theme.SpaceControl).ZIndex(2).
+		Padding(theme.SpaceHairline, theme.SpaceMicro).Gap(theme.SpaceHairline).
+		AlignItems(ui.Center).KeepFocus().Role(ui.RoleToolbar).
+		Bind(&state.fmtToolbarHandle)
+	tok.ApplyFloating(pill)
+	pill.OnShortcut(0, ui.KeyEscape, func() {
+		state.SetFormattingOpen(false)
+		if o.HideToolbar {
+			state.richHandle.Focus(c)
+		} else {
+			state.formatToggleHandle.Focus(c)
+		}
+	})
+
+	pill.Children(func() {
+		ui.Box(c.Key("fmt-toolbar-slot")).Width(tbW).Shrink(0).MinWidth(0).Children(func() {
+			toolbar.Toolbar(c.Key("fmt-toolbar"), &state.toolbarState, groups, toolbar.Options{
+				Label:        i18n.Text(c, "markdownEditorToolbarLabel", nil),
+				Size:         button.Compact,
+				Width:        tbW,
+				ReduceMotion: o.ReduceMotion,
+				OnAction: func(id string) {
+					switch id {
+					case "heading-0":
+						runRich(func(d *richtext.Document) { d.SetHeading(0) })
+					case "heading-1":
+						runRich(func(d *richtext.Document) { d.SetHeading(1) })
+					case "heading-2":
+						runRich(func(d *richtext.Document) { d.SetHeading(2) })
+					case "heading-3":
+						runRich(func(d *richtext.Document) { d.SetHeading(3) })
+					}
+				},
+			})
+		})
+
+		c.Key("fmt-close-divider")
+		divider.Divider(c, divider.Options{
+			Orientation: ui.Vertical,
+			Hairline:    true,
+			Length:      14,
+			Decorative:  true,
+		})
+
+		closeLabel := i18n.Text(c, "markdownEditorCloseFormatBar", nil)
+		c.Key("fmt-close")
+		button.IconButton(c, closeLabel, icons.X(), button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Compact,
+			ReduceMotion: o.ReduceMotion,
+		}).KeepFocus().Tooltip(closeLabel).OnClick(func() {
+			wasInToolbar := state.fmtToolbarHandle.FocusWithin(c)
+			state.SetFormattingOpen(false)
+			if wasInToolbar {
+				if o.HideToolbar {
+					state.richHandle.Focus(c)
+				} else {
+					state.formatToggleHandle.Focus(c)
+				}
+			}
+		})
+	})
+}
+
+func buildFormattingGroups(c *ui.Context, state *State, isRich, richEditable bool, runRich func(func(*richtext.Document))) []toolbar.Group {
 	var fmtState richtext.Formatting
 	if isRich && state.doc != nil {
 		fmtState = state.doc.Formatting()
@@ -49,16 +446,6 @@ func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dir
 	}
 	headingLabel, headingIcon := headingSummary(c, headingLevel)
 
-	runRich := func(fn func(doc *richtext.Document)) {
-		if o.ReadOnly || state.Mode() != ModeRich || state.doc == nil {
-			return
-		}
-		before := state.doc.Version()
-		fn(state.doc)
-		state.commitRichEdit(before, o.OnChange)
-		state.richHandle.Focus(c)
-	}
-
 	selBody := headingLevel == 0 && !fmtState.ParagraphsMixed
 	selH1 := headingLevel == 1
 	selH2 := headingLevel == 2
@@ -74,45 +461,7 @@ func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dir
 		linkVariant = toolbar.VariantSubtle
 	}
 
-	groups := []toolbar.Group{
-		{
-			ID:    "history",
-			Label: i18n.Text(c, "markdownEditorGroupHistory", nil),
-			Items: []toolbar.Item{
-				{
-					ID:       "undo",
-					Label:    i18n.Text(c, "markdownEditorUndo", nil),
-					Icon:     icons.Undo2(),
-					Shortcut: &menu.MenuShortcut{Hint: shortcutHint("⌘Z", "Ctrl+Z"), Modifiers: ui.Cmd, Key: ui.KeyZ},
-					Disabled: !canUndo,
-					OnClick: func() {
-						if o.ReadOnly || !state.CanUndo() {
-							return
-						}
-						state.Undo()
-						if o.OnChange != nil {
-							o.OnChange(state.Markdown())
-						}
-					},
-				},
-				{
-					ID:       "redo",
-					Label:    i18n.Text(c, "markdownEditorRedo", nil),
-					Icon:     icons.Redo2(),
-					Shortcut: &menu.MenuShortcut{Hint: shortcutHint("⇧⌘Z", "Ctrl+Shift+Z"), Modifiers: ui.Cmd | ui.Shift, Key: ui.KeyZ},
-					Disabled: !canRedo,
-					OnClick: func() {
-						if o.ReadOnly || !state.CanRedo() {
-							return
-						}
-						state.Redo()
-						if o.OnChange != nil {
-							o.OnChange(state.Markdown())
-						}
-					},
-				},
-			},
-		},
+	return []toolbar.Group{
 		{
 			ID:    "heading",
 			Label: i18n.Text(c, "markdownEditorGroupHeading", nil),
@@ -267,84 +616,6 @@ func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dir
 			},
 		},
 	}
-
-	bar := ui.Row(c.Key("toolbar")).FillWidth().MinWidth(0).Height(toolbarHeight).Shrink(0).
-		Padding(0, theme.SpaceTight).Gap(theme.SpaceTight).AlignItems(ui.Center).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Hairline)
-	if !o.Frameless && tok.Mode != theme.AppearanceBlack {
-		bar.Background(tok.Surface.Subtle)
-	}
-	bar.Children(func() {
-		ui.Box(c.Key("toolbar-slot")).Grow(1).MinWidth(0).Children(func() {
-			toolbar.Toolbar(c.Key("fmt-toolbar"), &state.toolbarState, groups, toolbar.Options{
-				Label:        i18n.Text(c, "markdownEditorToolbarLabel", nil),
-				Size:         button.Small,
-				ReduceMotion: o.ReduceMotion,
-				OnAction: func(id string) {
-					switch id {
-					case "heading-0":
-						runRich(func(d *richtext.Document) { d.SetHeading(0) })
-					case "heading-1":
-						runRich(func(d *richtext.Document) { d.SetHeading(1) })
-					case "heading-2":
-						runRich(func(d *richtext.Document) { d.SetHeading(2) })
-					case "heading-3":
-						runRich(func(d *richtext.Document) { d.SetHeading(3) })
-					}
-				},
-			})
-		})
-
-		ui.Row(c.Key("toolbar-trailing")).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-			if o.Actions != nil {
-				ui.Row(c.Key("toolbar-host-actions")).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-					o.Actions(c)
-				})
-			}
-			if o.OnSave != nil {
-				saveLabel := i18n.Text(c, "markdownEditorSave", nil)
-				saveVariant := button.Neutral
-				canSave := !o.ReadOnly && dirty
-				if canSave {
-					saveVariant = button.Primary
-				}
-				c.Key("save")
-				button.Button(c, saveLabel, button.Options{
-					Icon: icons.Save(),
-					Style: button.Style{
-						Variant:      saveVariant,
-						Size:         button.Compact,
-						Disabled:     !canSave,
-						ReduceMotion: o.ReduceMotion,
-					},
-				}).Tooltip(saveLabel + " (" + shortcutHint("⌘S", "Ctrl+S") + ")").OnClick(func() {
-					if !o.ReadOnly && state.Dirty() {
-						o.OnSave(state.Markdown())
-					}
-				})
-			}
-
-			state.modeSel = state.Mode()
-			c.Key("mode-switch")
-			segmented.Segmented(c, &state.modeSel, []segmented.SegmentOption{
-				{ID: string(ModeRich), Label: i18n.Text(c, "markdownEditorModeRich", nil)},
-				{ID: string(ModeSource), Label: i18n.Text(c, "markdownEditorModeSource", nil)},
-			}, segmented.Options{
-				Label:        i18n.Text(c, "markdownEditorModeLabel", nil),
-				Size:         button.Compact,
-				ReduceMotion: o.ReduceMotion,
-				OnChange: func(id string) {
-					next := normalizeMode(Mode(id))
-					if next != state.Mode() {
-						state.SetMode(next)
-						if o.OnModeChange != nil {
-							o.OnModeChange(next)
-						}
-					}
-				},
-			}).Shrink(0)
-		})
-	})
 }
 
 func headingSummary(c *ui.Context, level int) (string, *ui.SVG) {

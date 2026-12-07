@@ -18,7 +18,8 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 - Import `github.com/mira-lake/mila-ui/ui/tabs`.
 - Primary call: `tabs.Tabs(c, selectedID, items, o)` with `*string`, `[]tabs.TabItem`, and `tabs.Options`.
 - Variants (`tabs.Variant`): `tabs.TabsLine` (default), `tabs.TabsCard`, `tabs.TabsDeck`, `tabs.TabsPlucked`.
-- Forms: `Tabs-01..08` (basic line tabs, icons, custom `Accent`, closable `TabsCard`, 20-tab horizontal overflow with paging arrows, programmatic `selectedID` + `Attention` dots, draggable `TabsDeck` with `OnReorder`, `TabsPlucked` elastic hover/selection underline).
+- Overflow & search: `tabs.TabOverflowMode` (`tabs.TabOverflowScroll` default, `tabs.TabOverflowCompress` uniform compression down to 32 DIP), `tabs.TabSearchOptions` (`Label`, `Placeholder`, `ShortcutHint`, `EnableShortcut`, `RecentlyClosed`, `OnRestoreClosed`), `tabs.TabSearchEntry` (`ID`, `Label`, `Subtitle`, `Icon`).
+- Forms: `Tabs-01..08` (basic line tabs, icons, custom `Accent`, closable `TabsCard`, 20-tab horizontal overflow with scroll/compress + search toggle, programmatic `selectedID` + `Attention` dots, draggable `TabsDeck` with `OnReorder`, `TabsPlucked` elastic hover/selection underline).
 
 ## State, Identity & Host Ownership
 
@@ -33,7 +34,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 - Supply `Options.OnClose` when setting `TabItem.Closable: true` (omitting `OnClose` disables close controls); omitting `Options.OnAdd` hides the add button.
 - Supply `Options.OnReorder` to enable drag-and-drop (past a 5-DIP threshold) and `Alt+Shift+Left` / `Alt+Shift+Right` keyboard reordering; pressing `Escape`, losing capture, or host rejection glides tabs back without stealing `*selectedID`.
 - Cap `Options.MaxTabWidth` (defaults to 260 DIP) explicitly for narrow `TabsDeck` strips so adjacent add buttons stay visible; `TabItem.Attention` shows a status dot and tooltip notice without selecting or focusing the tab.
-- Workspace strip modifiers on `tabs.Options`: `Compact` (36 DIP strip height, flush bottom hairline, zero gap, `Compact` tabs/close/add controls, `Caption` typography), `FillContent` (root and panels fill the host pane), and `Trailing` (non-shrinking right-edge strip slot factored into overflow sizing).
+- Workspace strip modifiers on `tabs.Options`: `Overflow` (`TabOverflowCompress` sheds inactive close buttons `< 110` DIP, labels `< 56` DIP, and active close `< 48` DIP, pinning `+` after the last tab without scrollbars/arrows), `Search` (leading chevron search popover; `TabItem.Subtitle` disambiguates duplicates in search and tooltips without affecting strip width; `EnableShortcut` binds `Ctrl+Shift+A`/`Cmd+Shift+A`), `OnSelect(id)` (explicit click/arrow/search activation including re-click on active tab; never fires on re-render, programmatic select, or drag-reorder release), `Compact` (36 DIP strip), `FillContent`, and `Trailing`.
 
 ## Related & Next Hop
 

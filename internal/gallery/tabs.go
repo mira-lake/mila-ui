@@ -56,13 +56,16 @@ type tabsCodeKey struct {
 	reduceMotion           bool
 	compareLine            bool
 	customAccent           bool
+	compressOverflow       bool
 }
 
 type tabsDemo struct {
 	Pages                                       []*tabsPage
+	Closed                                      []*tabsPage
 	Selected                                    string
 	Disabled, DisableLast, Notice, ReduceMotion bool
 	CompareLine, CustomAccent                   bool
+	CompressOverflow                            bool
 	next                                        int
 	code                                        exampleCodeCache[tabsCodeKey]
 }
@@ -128,6 +131,29 @@ func (d *tabsDemo) close(id string) {
 	for i, p := range d.Pages {
 		if p.ID == id {
 			d.Pages = slices.Delete(d.Pages, i, i+1)
+			d.Closed = slices.DeleteFunc(d.Closed, func(c *tabsPage) bool { return c.ID == id })
+			closedMeta := &tabsPage{ID: p.ID, Key: p.Key, Number: p.Number}
+			d.Closed = append([]*tabsPage{closedMeta}, d.Closed...)
+			if len(d.Closed) > 16 {
+				d.Closed = d.Closed[:16]
+			}
+			return
+		}
+	}
+}
+
+func (d *tabsDemo) restoreClosed(id string) {
+	for i, p := range d.Closed {
+		if p.ID == id {
+			d.Closed = slices.Delete(d.Closed, i, i+1)
+			for _, open := range d.Pages {
+				if open.ID == id {
+					d.Selected = id
+					return
+				}
+			}
+			d.Pages = append(d.Pages, &tabsPage{ID: p.ID, Key: p.Key, Number: p.Number})
+			d.Selected = id
 			return
 		}
 	}
@@ -184,6 +210,30 @@ func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
 		o.Variant = tabs.TabsCard
 		o.OnClose = d.close
 		o.OnAdd = d.add
+	case 4:
+		if d.CompressOverflow {
+			o.Variant = tabs.TabsDeck
+			o.Overflow = tabs.TabOverflowCompress
+			o.Compact = true
+			o.MaxTabWidth = 200
+			o.OnClose = d.close
+			o.OnAdd = d.add
+			recent := make([]tabs.TabSearchEntry, len(d.Closed))
+			for i, p := range d.Closed {
+				recent[i] = tabs.TabSearchEntry{
+					ID:       p.ID,
+					Label:    tabsPageLabel(p, c.Locale()),
+					Subtitle: "workspace/" + p.ID,
+					Icon:     tabsPageIcon(p.ID),
+				}
+			}
+			o.Search = &tabs.TabSearchOptions{
+				EnableShortcut:  true,
+				ShortcutHint:    "Ctrl+Shift+A",
+				RecentlyClosed:  recent,
+				OnRestoreClosed: d.restoreClosed,
+			}
+		}
 	case 6:
 		o.Variant = tabs.TabsDeck
 		o.ReduceMotion = d.ReduceMotion
@@ -213,7 +263,7 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 			ID:       p.ID,
 			Label:    label,
 			Disabled: d.DisableLast && i == len(d.Pages)-1,
-			Closable: index == 3 || index == 6,
+			Closable: index == 3 || index == 6 || (index == 4 && d.CompressOverflow),
 			Content: func(c *ui.Context) {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 					bodyKey := "Body"
@@ -230,6 +280,10 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 		}
 		if index == 1 {
 			items[i].Icon = []*ui.SVG{icons.House(), icons.ListChecks(), icons.FileText()}[i%3]
+		}
+		if index == 4 && d.CompressOverflow {
+			items[i].Icon = tabsPageIcon(p.ID)
+			items[i].Subtitle = "workspace/" + p.ID
 		}
 		if index == 6 {
 			items[i].Icon = tabsPageIcon(p.ID)
@@ -255,7 +309,7 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 }
 
 func tabsCode(index int, d *tabsDemo, language string) string {
-	key := tabsCodeKey{index, language, d.Disabled, d.DisableLast, d.Notice, d.ReduceMotion, d.CompareLine, d.CustomAccent}
+	key := tabsCodeKey{index, language, d.Disabled, d.DisableLast, d.Notice, d.ReduceMotion, d.CompareLine, d.CustomAccent, d.CompressOverflow}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		if index == 4 {
@@ -265,12 +319,15 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		if d.DisableLast {
 			b.WriteString("        Disabled: i == len(model.Pages)-1,\n")
 		}
-		if index == 3 || index == 6 {
+		if index == 3 || index == 6 || (index == 4 && d.CompressOverflow) {
 			b.WriteString("        Closable: true,\n")
 		}
 		fmt.Fprintf(&b, "        Content: func(c *ui.Context) {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            input.Input(c, &page.Draft, input.Options{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
 		if index == 1 {
 			b.WriteString("    items[i].Icon = []*ui.SVG{icons.House(), icons.ListChecks(), icons.FileText()}[i%3]\n")
+		}
+		if index == 4 && d.CompressOverflow {
+			b.WriteString("    items[i].Icon = page.Icon\n    items[i].Subtitle = \"workspace/\" + page.ID\n")
 		}
 		if index == 6 {
 			b.WriteString("    items[i].Icon = page.Icon\n")
@@ -285,6 +342,10 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 			b.WriteString("options.Accent = theme.TokensOf(c).Brand.Primary\n")
 		case 3:
 			b.WriteString("options.Variant = tabs.TabsCard\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
+		case 4:
+			if d.CompressOverflow {
+				b.WriteString("options.Variant = tabs.TabsDeck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: \"Ctrl+Shift+A\", RecentlyClosed: model.RecentlyClosed(), OnRestoreClosed: model.RestoreClosed}\n")
+			}
 		case 6:
 			fmt.Fprintf(&b, "options.Variant = tabs.TabsDeck\noptions.ReduceMotion = %t\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n", d.ReduceMotion)
 		case 7:
@@ -327,6 +388,9 @@ func (s *State) tabsSections(index int) documentDetail {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tabsCopy(c.Locale(), "Disabled")})
 						checkbox.Checkbox(c, &d.DisableLast, checkbox.Options{Label: tabsCopy(c.Locale(), "DisableLast")})
+						if index == 4 {
+							checkbox.Checkbox(c, &d.CompressOverflow, checkbox.Options{Label: tabsCopy(c.Locale(), "CompressOverflow")})
+						}
 						if index == 6 || index == 7 {
 							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: tabsCopy(c.Locale(), "ReduceMotion")})
 						}

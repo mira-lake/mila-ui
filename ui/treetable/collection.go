@@ -108,7 +108,7 @@ func CollectionView(c *ui.Context, s *State, columns []ui.TableColumn, cell func
 
 	root.Children(func() {
 		col := ui.Column(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-			Padding(24, 32, 20, 32).Gap(theme.SpaceControl)
+			Padding(28, 48, 24, 48).Gap(theme.SpaceControl)
 		if o.MaxWidth > 0 {
 			col.MaxWidth(o.MaxWidth)
 		}

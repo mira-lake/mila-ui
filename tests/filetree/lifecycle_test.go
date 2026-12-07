@@ -111,13 +111,13 @@ func TestFileTreeMenusCloseWhenHidden(t *testing.T) {
 			} else {
 				tt.Key(ui.Shift, ui.KeyF10)
 			}
-			if !tt.HasText("复制路径") {
+			if !tt.HasText("复制") {
 				t.Fatal("could not open the file menu")
 			}
 			tt.SetWindowHidden(true)
 			tt.SetWindowHidden(false)
 			tt.Frame()
-			if tt.HasText("复制路径") {
+			if tt.HasText("复制") {
 				t.Fatal("file menu reopened after the window was shown")
 			}
 		})
@@ -142,14 +142,14 @@ func TestFileTreeKeyboardMenuClosesOnUnmount(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Key(ui.Shift, ui.KeyF10)
-			if !tt.HasText("复制路径") {
+			if !tt.HasText("复制") {
 				t.Fatal("could not open the keyboard menu")
 			}
 			shown = false
 			tt.Frame()
 			shown = true
 			tt.Frame()
-			if tt.HasText("复制路径") {
+			if tt.HasText("复制") {
 				t.Fatal("keyboard menu survived unmount and remount")
 			}
 		})
@@ -165,12 +165,12 @@ func TestFileTreeKeyboardMenuClosesOnTargetRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Shift, ui.KeyF10)
-	if !tt.HasText("复制路径") {
+	if !tt.HasText("复制") {
 		t.Fatal("could not open the keyboard menu")
 	}
 	s.Replace([]*filetree.FileNode{s.Nodes[1]})
 	tt.Frame()
-	if tt.HasText("复制路径") {
+	if tt.HasText("复制") {
 		t.Fatal("menu outlived its original target")
 	}
 }
@@ -300,15 +300,15 @@ func TestFileTreeRowMenuClosesWhenOwnerChanges(t *testing.T) {
 	if err := tt.RightClick("one.go"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("复制路径") {
+	if !tt.HasText("复制") {
 		t.Fatal("could not open the object menu")
 	}
 	current = &replacement
 	tt.Frame()
-	if tt.HasText("复制路径") {
+	if tt.HasText("复制") {
 		t.Fatal("row menu survived replacement with another original tree")
 	}
-	if err := tt.RightClick("one.go"); err != nil || !tt.HasText("复制路径") {
+	if err := tt.RightClick("one.go"); err != nil || !tt.HasText("复制") {
 		t.Fatalf("replacement tree could not open its own menu: %v", err)
 	}
 }

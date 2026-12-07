@@ -6,14 +6,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func showExpandingTooltip(b ui.Element, labelWidth float32) bool {
-	expanded := !b.IsDisabled() && (b.Hovered() || b.Focused())
+func showExpandingTooltip(b ui.Element, labelWidth float32, selected bool) bool {
+	expanded := !b.IsDisabled() && (selected || b.Hovered() || b.Focused())
 	return !expanded || labelWidth > 200
 }
 
 // ExpandingIconButton is a native action which reveals its visible label on
-// hover or focus. It executes on the first activation, including touch, and
-// keeps a meaningful accessible name while collapsed. Set c.Key first.
+// hover, focus, or when Style.Selected is true (smoothly collapsing back to
+// icon-only when deselected). It executes on the first activation, including
+// touch, and keeps a meaningful accessible name while collapsed. Set c.Key first.
 // Text is capped at 200 DIPs; the tooltip retains the complete label.
 func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style Style) ui.Element {
 	style.IconOnly = true
@@ -22,7 +23,7 @@ func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style Style)
 	labelWidth := buttonLabelWidth(c, label, fontSize)
 	// Suppress the duplicate tooltip while the label is visibly expanded; keep
 	// it when collapsed, disabled, or truncated beyond the 200-DIP cap.
-	if showExpandingTooltip(b, labelWidth) {
+	if showExpandingTooltip(b, labelWidth, style.Selected) {
 		b.Tooltip(label)
 	}
 	expandingButtonContent(c, b, label, labelWidth, style, func() {
@@ -38,7 +39,7 @@ func buttonLabelWidth(c *ui.Context, label string, fontSize float32) float32 {
 
 func expandingButtonContent(c *ui.Context, b ui.Element, label string, labelWidth float32, style Style, icon func()) {
 	target := float32(0)
-	if !b.IsDisabled() && (b.Hovered() || b.Focused()) {
+	if !b.IsDisabled() && (style.Selected || b.Hovered() || b.Focused()) {
 		target = 1
 	}
 	amount := target

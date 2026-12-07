@@ -204,8 +204,8 @@ type GitState struct {
 	CommitMessage string
 	// BaseQuery binds the search query of the comparison base picker.
 	BaseQuery string
-	// CommitsExpanded tracks whether a commit list exceeding six items is
-	// expanded beyond its five-item preview window.
+	// CommitsExpanded tracks whether a truncated commit list is expanded beyond
+	// its preview or viewport-fitted window.
 	CommitsExpanded bool
 	// PickFilesOpen controls disclosure of the "Pick files to commit" list
 	// inside the commit zone (default false unless opened or ExternalPartialStaging is true).
@@ -219,13 +219,26 @@ type GitState struct {
 	// DetailOpen tracks narrow-mode drill-down into the selected commit detail.
 	DetailOpen bool
 
-	baseSelected  string
-	actionMenu    menu.ActionMenuState
-	previewSHA    string
-	previewFile   string
-	previewKey    gitPreviewKey
-	previewSynced bool
-	previewDiff   editor.DiffState
+	baseSelected      string
+	actionMenu        menu.ActionMenuState
+	viewportHandle    ui.Handle
+	commitsListHandle ui.Handle
+	autoCommitsLimit  int
+	previewSHA        string
+	previewFile       string
+	previewKey        gitPreviewKey
+	previewSynced     bool
+	previewDiff       editor.DiffState
+}
+
+// GitAutoCommitLimit returns the viewport-fitted commit row limit computed by
+// the most recent GitPanel build when GitOptions.FitViewport is enabled, or 0
+// when all commits fit without truncation.
+func (s *GitState) GitAutoCommitLimit() int {
+	if s == nil {
+		return 0
+	}
+	return s.autoCommitsLimit
 }
 
 type gitPreviewKey struct {
@@ -248,6 +261,10 @@ type GitOptions struct {
 	// ReduceMotion additionally disables optional motion for this panel.
 	// System and window reduced-motion preferences are always respected.
 	ReduceMotion bool
+	// FitViewport sizes the commit list preview window to fill the remaining
+	// panel viewport height before folding overflow behind a Show-more control.
+	// When false, lists exceeding six commits fall back to the five-item preview.
+	FitViewport bool
 	// OnSelectBase fires when the user picks a different comparison base ID.
 	OnSelectBase func(id string)
 	// OnPrimaryAction fires when the primary button is clicked, supplying

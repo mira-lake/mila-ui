@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -127,12 +128,18 @@ type WorkspaceTreeOptions struct {
 	Disabled          bool
 	ContentPadding    [4]float32
 	Scroll            *ui.ScrollState
-	// RevealID and RevealSeq optionally scroll a newly inserted or targeted
-	// worktree or session row into view once whenever RevealSeq advances.
+	// RevealID and RevealSeq optionally expand collapsed ancestors and scroll
+	// a newly inserted or targeted worktree or session row into view once
+	// whenever RevealSeq advances.
 	RevealID  string
 	RevealSeq uint64
-	Header    func(*ui.Context)
-	Footer    func(*ui.Context)
+	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
+	// targeted worktree or session row when RevealSeq advances (zero value is
+	// false). Suppressed when reduced motion, disabled state, or a hidden
+	// window applies, or when RevealID is absent from the rendered projects.
+	RevealHighlight bool
+	Header          func(*ui.Context)
+	Footer          func(*ui.Context)
 
 	// OnSelectWorktree runs when the user double-clicks a worktree row (or when
 	// caller-injected tail/menu actions open the worktree workspace). Single
@@ -212,10 +219,69 @@ type workspaceMotionState struct {
 	showWorktrees bool
 	wasVirtual    bool
 	lastRevealSeq uint64
+	lastRevealID  string
+	revealSweep   paintutil.RevealSweep
 	holdMode      workspaceSpotlightMode
 	holdSince     time.Time
 	openGroups    map[string]bool
 	nextOpen      map[string]bool
+}
+
+func workspaceRevealTarget(projects []WorkspaceProject, showWorktrees bool, revealID string) (found, canSweep bool) {
+	if revealID == "" {
+		return false, false
+	}
+	for pi := range projects {
+		proj := &projects[pi]
+		if showWorktrees && len(proj.Worktrees) > 0 {
+			for wi := range proj.Worktrees {
+				wt := &proj.Worktrees[wi]
+				if wt.ID == revealID {
+					*workspaceProjectOpen(proj) = true
+					return true, !proj.Disabled && !wt.Disabled
+				}
+				for si := range wt.Sessions {
+					sess := &wt.Sessions[si]
+					if sess.ID == revealID {
+						if sess.Exiting {
+							return false, false
+						}
+						*workspaceProjectOpen(proj) = true
+						*workspaceWorktreeOpen(wt) = true
+						return true, !proj.Disabled && !wt.Disabled && !sess.Disabled
+					}
+				}
+			}
+			continue
+		}
+		if len(proj.Worktrees) > 0 {
+			for wi := range proj.Worktrees {
+				wt := &proj.Worktrees[wi]
+				for si := range wt.Sessions {
+					sess := &wt.Sessions[si]
+					if sess.ID == revealID {
+						if sess.Exiting {
+							return false, false
+						}
+						*workspaceProjectOpen(proj) = true
+						return true, !proj.Disabled && !wt.Disabled && !sess.Disabled
+					}
+				}
+			}
+			continue
+		}
+		for si := range proj.Sessions {
+			sess := &proj.Sessions[si]
+			if sess.ID == revealID {
+				if sess.Exiting {
+					return false, false
+				}
+				*workspaceProjectOpen(proj) = true
+				return true, !proj.Disabled && !sess.Disabled
+			}
+		}
+	}
+	return false, false
 }
 
 func workspaceProjectOpen(p *WorkspaceProject) *bool {
@@ -295,6 +361,27 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 				return workspaceFocusState{pool: handlepool.For(c)}
 			})
 
+			reduced := motion.Reduced(c, o.ReduceMotion)
+			shouldReveal := o.RevealID != "" && o.RevealSeq != 0 && o.RevealSeq != animation.lastRevealSeq
+			revealFound, revealCanSweep := false, false
+			if shouldReveal {
+				animation.lastRevealSeq = o.RevealSeq
+				animation.lastRevealID = o.RevealID
+				revealFound, revealCanSweep = workspaceRevealTarget(projects, o.ShowWorktrees, o.RevealID)
+			} else if o.RevealSeq == 0 || o.RevealID != animation.lastRevealID {
+				animation.revealSweep.Clear()
+				animation.lastRevealID = o.RevealID
+			}
+			if !o.RevealHighlight || reduced || treeDisabled || c.WindowHidden() {
+				animation.revealSweep.Clear()
+			} else if shouldReveal {
+				if revealFound && revealCanSweep {
+					animation.revealSweep.Trigger(o.RevealID, c.Now())
+				} else {
+					animation.revealSweep.Clear()
+				}
+			}
+
 			visibleCount := workspaceCountVisibleRows(projects, o.ShowWorktrees)
 			useVirtual := visibleCount > workspaceVirtualThreshold
 			modeSwitched := animation.initialized && (animation.showWorktrees != o.ShowWorktrees || animation.wasVirtual != useVirtual)
@@ -357,12 +444,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 				focus.pendingReveal = wantFocusReveal
 			}
 
-			reduced := motion.Reduced(c, o.ReduceMotion)
 			animate := o.AnimateChanges && !reduced && !modeSwitched && !useVirtual
-			shouldReveal := o.RevealID != "" && o.RevealSeq != 0 && o.RevealSeq != animation.lastRevealSeq
-			if shouldReveal {
-				animation.lastRevealSeq = o.RevealSeq
-			}
 			spotlightUnavailable := treeDisabled || !root.InView()
 			spotlight := resolveWorkspaceSpotlight(c, animation, o, spotlightUnavailable)
 			clear(animation.nextOpen)
@@ -424,7 +506,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 									rb.rowIdx = rowIdx
 									rb.parentKey = projKey
 									rowIdx++
-									renderWorkspaceSession(c, tree, &rb, &spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], wtDisabled, 2, sessIndent, -1, workspaceGuideNone, o, childAnimate, reduced, shouldReveal)
+									renderWorkspaceSession(c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], wtDisabled, 2, sessIndent, -1, workspaceGuideNone, o, childAnimate, reduced, shouldReveal)
 								}
 							}
 							return
@@ -433,7 +515,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 							rb.rowIdx = rowIdx
 							rb.parentKey = projKey
 							rowIdx++
-							renderWorkspaceSession(c, tree, &rb, &spotlight, tok, black, rtl, proj, nil, proj.Sessions[si], projDisabled, 2, sessIndent, -1, workspaceGuideNone, o, childAnimate, reduced, shouldReveal)
+							renderWorkspaceSession(c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, nil, proj.Sessions[si], projDisabled, 2, sessIndent, -1, workspaceGuideNone, o, childAnimate, reduced, shouldReveal)
 						}
 					}
 
