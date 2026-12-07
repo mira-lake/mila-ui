@@ -53,7 +53,7 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 	if len(labels) == 0 {
 		return 0, false
 	}
-	layer := ui.Box(c.Key("thresholds")).Absolute().Fill().IgnoreInput(true)
+	layer := ui.Box(c.Key("thresholds")).Absolute().Fill().ZIndex(1).IgnoreInput(true)
 	plot := layer.LayoutBounds()
 	badges := make([]ui.Element, len(labels))
 	layer.Children(func() {
@@ -115,7 +115,8 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 }
 
 func (b trendThreshold) badge(c *ui.Context, t theme.Tokens) ui.Element {
+	bg := theme.Composite(t.Surface.Overlay, t.Surface.Canvas)
 	return ui.Text(c, b.label).FontSize(max(float32(10), t.Typography.Micro-0.5)).FontWeight(500).FontFeatures("tnum").
-		TextColor(b.ink).Background(t.Surface.Overlay).Border(1, t.Border.Floating).
+		TextColor(b.ink).Background(bg).Border(1, t.Border.Floating).
 		Radius(t.Radius.Small).Padding(2, 6).IgnoreInput(true)
 }

@@ -10,7 +10,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const lineDimAmount = .75
+const (
+	lineDimAmount      = .75
+	lineDimAmountBlack = .48
+)
+
+func lineDimFactor(black bool) float32 {
+	if black {
+		return lineDimAmountBlack
+	}
+	return lineDimAmount
+}
 
 type linePaintPoint struct {
 	x, y, base float32
@@ -165,7 +175,7 @@ func (v *linePaintSeries) reset(n int, area bool) {
 	v.fill, v.pathSettled = nil, false
 }
 
-func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor ui.Color, black bool) {
+func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor, baselineColor ui.Color, black bool, drawZero bool, zeroAt float32, crosshairGaps []ui.Rect) {
 	q := m.progress(p.Now())
 	// MyGo snaps path masks to quarter pixels and accepts spans up to
 	// 2^22 device pixels. A radius of 2^20 retains sub-quarter-pixel
@@ -229,14 +239,17 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 				}
 				dimmed := highlight != "" && highlight != v.id
 				if oledOverlay {
-					fade := float32(0.60)
+					from := v.tone.Border.Mix(v.tone.SurfacePressed, .35)
+					if area.Gradient {
+						from = v.tone.Border
+					}
 					if visibleSeries > 1 {
-						fade = 0.66
+						from = v.tone.SurfacePressed.Mix(v.tone.Border, .25)
 					}
 					if dimmed {
-						fade = 0.80
+						from = v.tone.Surface
 					}
-					from, to := v.color.Mix(ui.Transparent, fade), ui.Transparent
+					to := ui.Transparent
 					if v.gradientTop != 0 || v.gradientBottom != 1 {
 						from, to = from.MixOklab(to, v.gradientTop), from.MixOklab(to, v.gradientBottom)
 					}
@@ -273,10 +286,15 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 				}
 			}
 		}
+		if area != nil && drawZero {
+			zy := min(r.Y+r.H-0.5, max(r.Y+0.5, chart.Y(r, zeroAt)))
+			p.Line(r.X, zy, r.X+r.W, zy, 1, baselineColor)
+		}
 		if selected >= 0 && len(m.series) > 0 && selected < len(m.series[0].to) {
 			x := chart.X(r, m.series[0].to[selected].x)
-			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, cursorColor)
+			drawDashedVLineAvoiding(p, x, r.Y, r.Y+r.H, 1, 3, 3, cursorColor, crosshairGaps)
 		}
+		dimAmount := lineDimFactor(black)
 		for _, v := range m.series {
 			if v.hidden {
 				continue
@@ -287,7 +305,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 				if highlight == v.id {
 					strokeW = 2.6
 				} else {
-					color = color.Mix(canvasColor, lineDimAmount)
+					color = color.Mix(canvasColor, dimAmount)
 					strokeW = 1.75
 				}
 			}
@@ -313,12 +331,35 @@ func lineMarkerBounds(r ui.Rect) ui.Rect {
 	return ui.Rect{X: r.X - 8, Y: r.Y - 8, W: r.W + 16, H: r.H + 16}
 }
 
-func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, canvasColor ui.Color) {
+func drawDashedVLineAvoiding(p *ui.Painter, x, y0, y1, width, dash, gap float32, c ui.Color, obstacles []ui.Rect) {
+	if len(obstacles) == 0 {
+		drawDashedVLine(p, x, y0, y1, width, dash, gap, c)
+		return
+	}
+	const pad = float32(2)
+	cur := y0
+	for _, box := range obstacles {
+		if box.W <= 0 || box.H <= 0 || x < box.X-pad || x > box.X+box.W+pad {
+			continue
+		}
+		segEnd := min(y1, box.Y-pad)
+		if segEnd > cur {
+			drawDashedVLine(p, x, cur, segEnd, width, dash, gap, c)
+		}
+		cur = max(cur, box.Y+box.H+pad)
+	}
+	if y1 > cur {
+		drawDashedVLine(p, x, cur, y1, width, dash, gap, c)
+	}
+}
+
+func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, canvasColor ui.Color, black bool) {
 	q := m.progress(p.Now())
 	clip := lineMarkerBounds(r)
 	if m.enter && q < 1 {
 		clip.W -= r.W * (1 - q)
 	}
+	dimAmount := lineDimFactor(black)
 	p.Clip(clip, 0, func() {
 		for _, v := range m.series {
 			if v.hidden {
@@ -326,7 +367,7 @@ func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOption
 			}
 			color := v.color
 			if highlight != "" && highlight != v.id {
-				color = color.Mix(canvasColor, lineDimAmount)
+				color = color.Mix(canvasColor, dimAmount)
 			}
 			draw := func(i int) {
 				x, y := chart.X(r, v.xs[i]), chart.Y(r, v.ys[i])

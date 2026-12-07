@@ -237,7 +237,7 @@ func barSeriesColor(s *LineChartState, t theme.Tokens, series LineChartSeries, v
 	return color
 }
 
-func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *barReadoutLayoutState, band chart.Span, horizontal bool, readout chartReadout) bool {
+func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *barReadoutLayoutState, band chart.Span, horizontal bool, readout chartReadout, barTops []barFootprint) bool {
 	const minWidth = float32(120)
 	plot := area.LayoutBounds()
 	winW, _ := c.Size()
@@ -274,23 +274,43 @@ func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *barReadoutL
 		const gap, margin = float32(.02), float32(.015)
 		left, right := band.Lo-gap, band.Hi+gap
 		leftSpace, rightSpace := left-margin, 1-margin-right
-		x = left
-		if rightSpace >= leftSpace {
-			x, hAlign = right, ui.Start
-		}
 		width = min(width, max(leftSpace, rightSpace)*plotW)
 		if width < minWidth {
 			return false
 		}
-		// Keep vertical floating readouts bounded within the plot height so
-		// tall multi-row panels on short plots dock instead of spilling onto
-		// adjacent controls or getting clipped by an outer scroll container.
+		var panelH float32
 		if plotH > 0 {
 			const vMargin = float32(.04)
-			panelH := readout.heightForWidth(width, theme.TokensOf(c).Typography)
+			panelH = readout.heightForWidth(width, theme.TokensOf(c).Typography)
 			if panelH > plotH*(1-vMargin) {
 				return false
 			}
+		}
+		chooseRight := rightSpace >= leftSpace
+		if plotW > 0 && plotH > 0 && leftSpace*plotW >= width && rightSpace*plotW >= width && len(barTops) > 0 {
+			wFrac := width / plotW
+			hFrac := panelH / plotH
+			panelLoY := max(float32(0), .96-hFrac)
+			scoreSide := func(loX, hiX float32) float32 {
+				var pen float32
+				for _, b := range barTops {
+					if b.xHi > loX && b.xLo < hiX && b.yHi > panelLoY {
+						pen += min(b.xHi, hiX) - max(b.xLo, loX)
+					}
+				}
+				return pen
+			}
+			leftPen := scoreSide(left-wFrac, left)
+			rightPen := scoreSide(right, right+wFrac)
+			if rightPen < leftPen {
+				chooseRight = true
+			} else if leftPen < rightPen {
+				chooseRight = false
+			}
+		}
+		x = left
+		if chooseRight {
+			x, hAlign = right, ui.Start
 		}
 	}
 	c.Key("shared-readout")
@@ -298,4 +318,8 @@ func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *barReadoutL
 		readout.render(c, ui.Column(c).Width(width))
 	}).IgnoreInput(true).ZIndex(10)
 	return true
+}
+
+type barFootprint struct {
+	xLo, xHi, yHi float32
 }

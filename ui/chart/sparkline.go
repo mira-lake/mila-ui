@@ -200,10 +200,15 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(t.Typography.Caption - 0.5).TextColor(t.Text.Muted).SingleLine()
 			})
 		}
+		hoverBg := t.Surface.Hover
+		if t.Mode == theme.AppearanceBlack {
+			hoverBg = t.Selection.Surface
+		}
 		colors := sparklinePaintColors{
 			grid: t.Chart.Grid, baseline: t.Chart.Baseline,
 			cursor: t.Chart.Cursor, axis: t.Chart.Axis,
-			canvas: t.Surface.Canvas, hover: t.Surface.Hover,
+			canvas: t.Surface.Canvas, hover: hoverBg,
+			black: t.Mode == theme.AppearanceBlack,
 		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			active := guard.active(c, r, p.Visible())
@@ -325,18 +330,41 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 			motion.NumericText(c, primaryText, numericVal, motion.NumericOptions{
 				Tempo:        motion.NumericMetric,
 				ReduceMotion: reduced || !c.WindowActive() || !value.InView(),
-			}).FontSize(valSize).FontWeight(600).NoWrap().TextColor(color)
+			}).FontSize(valSize).FontWeight(600).FontFeatures("tnum").NoWrap().TextColor(color)
 		})
 	}
 
 	if secondaryText != "" {
 		subColor := t.Text.Secondary
-		if !inspecting && o.Tone != SparklineAccent && o.Tone != SparklineNeutral {
-			subColor = toneColor
-		} else if !inspecting && o.Color != (ui.Color{}) {
-			subColor = toneColor
+		if !inspecting {
+			subColor = sparklineDeltaColor(t, secondaryText)
 		}
 		ui.Text(c.Key("sparkline-aside"), secondaryText).FontSize(subSize).FontWeight(500).FontFeatures("tnum").NoWrap().TextColor(subColor)
+	}
+}
+
+func sparklineDeltaColor(t theme.Tokens, change string) ui.Color {
+	s := strings.TrimSpace(change)
+	if s == "" {
+		return t.Text.Secondary
+	}
+	hasNonZero := false
+	for _, r := range s {
+		if r >= '1' && r <= '9' {
+			hasNonZero = true
+			break
+		}
+	}
+	if !hasNonZero {
+		return t.Text.Secondary
+	}
+	switch {
+	case strings.HasPrefix(s, "+"), strings.HasPrefix(s, "↑"), strings.HasPrefix(s, "▲"):
+		return t.Status.Success.Text
+	case strings.HasPrefix(s, "-"), strings.HasPrefix(s, "−"), strings.HasPrefix(s, "↓"), strings.HasPrefix(s, "▼"):
+		return t.Status.Danger.Text
+	default:
+		return t.Text.Secondary
 	}
 }
 
@@ -708,6 +736,9 @@ func sparklineColor(t theme.Tokens, o SparklineOptions) ui.Color {
 	case SparklineNeutral:
 		return t.Chart.Axis
 	default:
+		if t.Mode == theme.AppearanceBlack {
+			return t.Chart.Series[0]
+		}
 		return t.Accent.Blue.Mark
 	}
 }

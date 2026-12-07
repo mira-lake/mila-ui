@@ -45,9 +45,9 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 	before, activated := s.inspected, ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
 		hasData := len(s.legend.data.Series) > 0
-		highlight := ""
+		legendHighlight := ""
 		if hasData {
-			highlight = chartHeader(c, &s.legend, o.Label, o.Unit, o.HideLegend, o.Disabled)
+			legendHighlight = chartHeader(c, &s.legend, o.Label, o.Unit, o.HideLegend, o.Disabled)
 		} else if o.Label != "" || o.Unit != "" {
 			chartHeader(c, &s.legend, o.Label, o.Unit, true, o.Disabled)
 		}
@@ -81,6 +81,10 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		}
 		var announce bool
 		activated, announce = pieSelect(c, area, s, g, animation)
+		if legendHighlight != "" && !s.ItemVisible(legendHighlight) {
+			legendHighlight = ""
+		}
+		highlight := legendHighlight
 		if highlight == "" {
 			highlight = s.inspected
 		}
@@ -130,7 +134,10 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				motion.RequestFrame(p, interactivePace)
 			}
 		})
-		activeID := s.inspected
+		activeID := legendHighlight
+		if activeID == "" {
+			activeID = s.inspected
+		}
 		if activeID == "" && o.SelectedID != "" && s.ItemVisible(o.SelectedID) {
 			activeID = o.SelectedID
 		}

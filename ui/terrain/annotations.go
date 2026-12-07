@@ -41,9 +41,9 @@ func layoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 	var metrics terraincore.AnnotationMetrics
 	if cell >= 0 {
 		dw, dh := measure(s.adopted.days[cell/24], 600, 0)
-		metrics.Day = terraincore.Size{W: min(112, dw+14), H: dh + 4}
-		_, hh := measure(fmt.Sprintf("%02d:00", cell%24), 600, 0)
-		metrics.Hour = terraincore.Size{W: 56, H: hh + 4}
+		metrics.Day = terraincore.Size{W: min(124, float32(math.Ceil(float64(dw)))+20), H: float32(math.Ceil(float64(dh))) + 6}
+		hw, hh := measure(fmt.Sprintf("%02d:00", cell%24), 600, 0)
+		metrics.Hour = terraincore.Size{W: max(56, float32(math.Ceil(float64(hw)))+18), H: float32(math.Ceil(float64(hh))) + 6}
 		a.label = terrainHourLabel(s, cell, o)
 		w, _ := measure(a.label, 500, 0)
 		w = min(max(1, scene.Projection.Width-16), min(240, max(80, float32(math.Ceil(float64(w)))+22)))

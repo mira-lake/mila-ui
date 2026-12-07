@@ -673,7 +673,7 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth fl
 				Height:        56,
 				Kind:          uichart.SparklineBar,
 				Tone:          uichart.SparklineWarning,
-				NegativeColor: t.Success,
+				NegativeColor: theme.TokensOf(c).Status.Success.Mark,
 				Disabled:      d.Disabled,
 				ReduceMotion:  d.Reduced,
 				FormatValue:   signedFmt,

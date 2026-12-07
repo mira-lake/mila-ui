@@ -504,7 +504,7 @@ func drawDashedVLine(p *ui.Painter, x, y0, y1, width, dash, gap float32, c ui.Co
 func drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chart.Tick, baseline, grid ui.Color) {
 	for _, tick := range ticks {
 		y := chart.Y(r, tick.At)
-		if tick.At <= 0.001 {
+		if tick.At <= 0.001 || math.Abs(tick.Value) <= 1e-12 {
 			p.Line(r.X, y, r.X+r.W, y, 1, baseline)
 		} else {
 			drawDashedHLine(p, r.X, r.X+r.W, y, 1, 3, 3, grid)
@@ -515,7 +515,7 @@ func drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chart.Tick, baseline, grid 
 func drawAxisGridV(p *ui.Painter, r ui.Rect, ticks []chart.Tick, baseline, grid ui.Color) {
 	for _, tick := range ticks {
 		x := chart.X(r, tick.At)
-		if tick.At <= 0.001 {
+		if tick.At <= 0.001 || math.Abs(tick.Value) <= 1e-12 {
 			p.Line(x, r.Y, x, r.Y+r.H, 1, baseline)
 		} else {
 			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, grid)

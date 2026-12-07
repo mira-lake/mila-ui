@@ -451,7 +451,37 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 					minW = readoutCompactMinWidth
 				}
 				readout.measure(c, minW)
-				if !barFloatingReadout(c, area, readoutLayout, band.Band(s.selected), o.Horizontal, readout) {
+				var barTops []barFootprint
+				if !o.Horizontal {
+					barTops = make([]barFootprint, 0, len(s.data.Points))
+					for i := range s.data.Points {
+						var top float32
+						for k, series := range s.data.Series {
+							if s.hidden[series.ID] {
+								continue
+							}
+							var hi float32
+							if segmentedStacked {
+								sc := segCategories[i]
+								if !sc.visible[k] {
+									continue
+								}
+								hi = sc.spans[k].Hi
+							} else {
+								loVal, hiVal := g.low[k][i], g.high[k][i]
+								if !lineFinite(loVal) || !lineFinite(hiVal) {
+									continue
+								}
+								sp := value.Span(loVal, hiVal)
+								hi = max(0, min(1, sp.Hi))
+							}
+							top = max(top, hi)
+						}
+						cat := band.Band(i)
+						barTops = append(barTops, barFootprint{xLo: cat.Lo, xHi: cat.Hi, yHi: top})
+					}
+				}
+				if !barFloatingReadout(c, area, readoutLayout, band.Band(s.selected), o.Horizontal, readout, barTops) {
 					dockReadout = &readout
 				}
 			} else {

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,7 +41,7 @@ type terrainMotion struct {
 	render                 terrainSceneCache
 	Target, Camera         terrainCamera
 	Highlight, Fly         int
-	view                   int
+	viewMode               string
 	lastTop                bool
 	Sized                  bool
 	pressing, keyboard     bool
@@ -73,9 +74,9 @@ func (m *terrainMotion) setView(top, narrow bool) {
 	}
 	m.Fly, m.lastTop = -1, top
 	if top {
-		m.view = 1
+		m.viewMode = "top"
 	} else {
-		m.view = 0
+		m.viewMode = "perspective"
 	}
 }
 
@@ -84,7 +85,7 @@ func (m *terrainMotion) orbit(s *ActivityTerrainState, yaw, pitch float32) {
 	m.Target.Pitch = max(.3, min(math.Pi/2, m.Target.Pitch+pitch))
 	// The mode buttons identify presets. Manual orbit leaves the top preset
 	// without resetting the camera position the user just chose.
-	s.TopView, m.lastTop, m.view = false, false, 0
+	s.TopView, m.lastTop, m.viewMode = false, false, "perspective"
 }
 
 func (m *terrainMotion) returnToWeek() {
@@ -140,6 +141,50 @@ func terrainHourLabel(s *ActivityTerrainState, cell int, o ActivityTerrainOption
 	return fmt.Sprintf("%s %02d:00 · %s %s", s.adopted.days[day], hour, value, o.Unit)
 }
 
+func terrainFocusCamera(base terrainCamera, cell int, heights *[168]float32, stageW, stageH float32) terrainCamera {
+	cam := base
+	cam.X, cam.Z = float32(cell%24)-11.5, float32(cell/24)-3
+	cam.Y = heights[cell] * .6
+	cam.Zoom = 1.55
+	if stageW <= 0 || stageH <= 0 {
+		return cam
+	}
+	const (
+		topMargin    = float32(42)
+		bottomMargin = float32(28)
+		sideMargin   = float32(16)
+	)
+	controls := ui.Rect{X: stageW - 96, Y: 0, W: 96, H: 36}
+	capFits := func(c terrainCamera) (ok bool, minY float32) {
+		p := terraincore.NewProjection(c, stageW, stageH)
+		p.FitHeights(heights)
+		x, z := float64(cell%24)-11.5, float64(cell/24)-3
+		h := float64(heights[cell])
+		left, top := float32(math.Inf(1)), float32(math.Inf(1))
+		right, bottom := float32(math.Inf(-1)), float32(math.Inf(-1))
+		for _, dx := range []float64{-terraincore.Half, terraincore.Half} {
+			for _, dz := range []float64{-terraincore.Half, terraincore.Half} {
+				v := p.Point(terrainVec{X: x + dx, Y: h, Z: z + dz})
+				left, right = min(left, v.X), max(right, v.X)
+				top, bottom = min(top, v.Y), max(bottom, v.Y)
+			}
+		}
+		hitsControls := left < controls.X+controls.W && controls.X < right && top < controls.Y+controls.H && controls.Y < bottom
+		return left >= sideMargin && right <= stageW-sideMargin && top >= topMargin && bottom <= stageH-bottomMargin && !hitsControls, top
+	}
+	for range 8 {
+		ok, minY := capFits(cam)
+		if ok {
+			return cam
+		}
+		if minY < topMargin && cam.Y < heights[cell] {
+			cam.Y = min(heights[cell], cam.Y+0.6)
+		}
+		cam.Zoom = max(1.05, cam.Zoom-0.1)
+	}
+	return cam
+}
+
 func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTerrainOptions) {
 	if cell < 0 || cell >= 168 {
 		return
@@ -155,9 +200,7 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 	}
 	m.Fly = cell
 	m.setSelected(s, hour.ID)
-	m.Target.X, m.Target.Z = float32(cell%24)-11.5, float32(cell/24)-3
-	m.Target.Y = m.To[cell] * .5
-	m.Target.Zoom = 1.85
+	m.Target = terrainFocusCamera(m.Target, cell, &m.To, m.render.Width, m.render.Height)
 	if o.OnSelect != nil {
 		o.OnSelect(hour)
 	}
@@ -239,21 +282,19 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 				o.LeadingControls(c)
 			}
 			ui.Box(c).Grow(1)
-			seg := ui.SegmentedBase(c, &m.view, 2)
-			seg.Track.Gap(2).Padding(3).Radius(theme.OuterRadius(tok.Radius.Control, 4)).Background(tok.Surface.Inset).Border(1, tok.Border.Control).Disabled(unavailable).Label(i18n.Text(c, "terrainView", nil)).OnChange(func() {
-				s.TopView = m.view == 1
-				m.setView(s.TopView, narrow)
-			}).Children(func() {
-				for i, key := range []string{"terrainPerspective", "terrainTop"} {
-					label := i18n.Text(c, key, nil)
-					item := seg.Segment(i).Padding(6, 12).Radius(tok.Radius.Control).FontSize(tok.Typography.Body).Label(label)
-					if m.view == i {
-						item.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).FontWeight(500)
-					} else {
-						item.TextColor(tok.Text.Tertiary)
-					}
-					item.Children(func() { ui.Text(c, label) })
-				}
+			c.Key("terrain-view")
+			segmented.Segmented(c, &m.viewMode, []segmented.SegmentOption{
+				{ID: "perspective", Label: i18n.Text(c, "terrainPerspective", nil)},
+				{ID: "top", Label: i18n.Text(c, "terrainTop", nil)},
+			}, segmented.Options{
+				Label:        i18n.Text(c, "terrainView", nil),
+				Size:         button.Small,
+				Disabled:     unavailable,
+				ReduceMotion: reduced,
+				OnChange: func(id string) {
+					s.TopView = id == "top"
+					m.setView(s.TopView, narrow)
+				},
 			})
 		})
 		if o.Loading {
@@ -285,7 +326,10 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 						accent = tok.Status.Neutral.Mark
 					}
 					for level := 0; level < 5; level++ {
-						ui.Box(c).Size(9, 9).Radius(tok.Radius.Micro).Background(tok.Surface.Subtle.Mix(accent, float32(level)/4))
+						swatch := ui.Box(c).Size(9, 9).Radius(tok.Radius.Micro).Background(tok.Surface.Subtle.Mix(accent, float32(level)/4))
+						if level == 0 && tok.Mode != theme.AppearanceLight {
+							swatch.Border(theme.BorderWidthBase, tok.Border.Subtle)
+						}
 					}
 					ui.Text(c, i18n.Text(c, "terrainMore", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
 					ui.Box(c).Grow(1)
@@ -517,7 +561,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		stage.Children(func() {
 			c.Key("active-day")
 			box := annotations.Day
-			day := ui.Text(c, s.adopted.days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(tok.Typography.Caption).FontWeight(600).Padding(2, 7).Radius(tok.Radius.Small).PassThrough()
+			day := ui.Text(c, s.adopted.days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).TextAlign(ui.Center).FontSize(tok.Typography.Caption).FontWeight(600).Padding(2, 7).Radius(tok.Radius.Small).PassThrough()
 			paintutil.ApplyInverseFloating(tok, day)
 			c.Key("active-hour")
 			box = annotations.Hour

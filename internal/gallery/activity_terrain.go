@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -223,18 +224,28 @@ func terrainCatalogEntry(index int) CatalogEntry {
 }
 
 func (d *terrainDemo) metricChoices(c *ui.Context, index int) {
-
-	seg := ui.SegmentedBase(c, &d.Metric, 3)
-	seg.Track.Wrap().Gap(2).Padding(3).Radius(18).Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.4)).Label(terrainCopy(c.Locale(), "Metric")).OnChange(func() { d.adopt(index, c.Locale()) }).Children(func() {
-		for i, key := range []string{"Sessions", "Deploys", "Errors"} {
-			label := terrainCopy(c.Locale(), key)
-			item := seg.Segment(i).Padding(6, 12).Radius(15).Label(label).FontSize(theme.TokensOf(c).Typography.Body)
-			if d.Metric == i {
-				item.Background(c.Theme().Background).TextColor(c.Theme().Text).FontWeight(500)
-			} else {
-				item.TextColor(c.Theme().TextMuted)
+	keys := []string{"Sessions", "Deploys", "Errors"}
+	selected := keys[0]
+	if d.Metric >= 0 && d.Metric < len(keys) {
+		selected = keys[d.Metric]
+	}
+	opts := make([]segmented.SegmentOption, len(keys))
+	for i, key := range keys {
+		opts[i] = segmented.SegmentOption{ID: key, Label: terrainCopy(c.Locale(), key)}
+	}
+	c.Key("terrain-metric")
+	segmented.Segmented(c, &selected, opts, segmented.Options{
+		Label:        terrainCopy(c.Locale(), "Metric"),
+		Size:         button.Small,
+		ReduceMotion: d.Reduced,
+		OnChange: func(id string) {
+			for i, key := range keys {
+				if key == id {
+					d.Metric = i
+					break
+				}
 			}
-			item.Children(func() { ui.Text(c, label) })
-		}
+			d.adopt(index, c.Locale())
+		},
 	})
 }

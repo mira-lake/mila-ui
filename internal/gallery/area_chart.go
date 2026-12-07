@@ -95,6 +95,7 @@ func (d *areaChartDemo) options(index int, language string) uichart.AreaChartOpt
 	}
 	if index == 4 {
 		o.Mode = uichart.AreaNormalized
+		o.FormatValue = func(v float64) string { return fmt.Sprintf("%.1f", v) }
 	}
 	if d.Mode == 1 {
 		o.Loading = true
@@ -150,7 +151,11 @@ func (d *areaChartDemo) source(index int, language string) string {
 		if index == 0 {
 			curve = "mygochart.CurveLinear"
 		}
-		fmt.Fprintf(&b, "        Label: %q, Description: %q, Unit: %q, Height: 250,\n        Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n        Loading: %t, Error: %q,\n        FormatValue: func(v float64) string {\n            if r := math.Round(v*10) / 10; r == math.Trunc(r) {\n                return fmt.Sprintf(\"%%.0f\", r+0)\n            }\n            return fmt.Sprintf(\"%%.1f\", v)\n        },\n    },\n    Mode: %s, Gradient: %t,\n})", o.Label, o.Description, o.Unit, curve, o.ShowPoints, o.Disabled, o.ReduceMotion, o.Loading, o.Error, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient)
+		formatSrc := "func(v float64) string {\n            if r := math.Round(v*10) / 10; r == math.Trunc(r) {\n                return fmt.Sprintf(\"%.0f\", r+0)\n            }\n            return fmt.Sprintf(\"%.1f\", v)\n        }"
+		if index == 4 {
+			formatSrc = "func(v float64) string { return fmt.Sprintf(\"%.1f\", v) }"
+		}
+		fmt.Fprintf(&b, "        Label: %q, Description: %q, Unit: %q, Height: 250,\n        Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n        Loading: %t, Error: %q,\n        FormatValue: %s,\n    },\n    Mode: %s, Gradient: %t,\n})", o.Label, o.Description, o.Unit, curve, o.ShowPoints, o.Disabled, o.ReduceMotion, o.Loading, o.Error, formatSrc, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient)
 		return b.String()
 	})
 }

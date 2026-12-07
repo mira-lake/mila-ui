@@ -222,10 +222,30 @@ func compositionReading(c *ui.Context, s *LineChartState, g *areaChartGeometry, 
 		if s.hidden[series.ID] {
 			continue
 		}
-		fmt.Fprintf(&b, ", %s: %s %s", series.Label, chartSeriesValue(c, series.Values[i], g, i, format), unit)
+		v := series.Values[i]
+		var reading string
+		if math.IsNaN(v) {
+			reading = i18n.Text(c, "lineMissing", nil)
+		} else {
+			reading = withUnit(format(v), unit)
+			if g != nil && g.mode == AreaNormalized {
+				if !g.complete[i] {
+					reading += " · " + i18n.Text(c, "areaShareUnknown", nil)
+				} else if g.total[i] == 0 {
+					reading += " · —"
+				} else {
+					reading += fmt.Sprintf(" · %.1f%%", 100*stackFraction(v, g.total[i]))
+				}
+			}
+		}
+		fmt.Fprintf(&b, ", %s: %s", series.Label, reading)
 	}
 	if g.mode != AreaOverlay {
-		fmt.Fprintf(&b, ", %s: %s %s", i18n.Text(c, "areaTotal", nil), stackTotal(c, g, i, format), unit)
+		totalText := stackTotal(c, g, i, format)
+		if g.complete[i] {
+			totalText = withUnit(totalText, unit)
+		}
+		fmt.Fprintf(&b, ", %s: %s", i18n.Text(c, "areaTotal", nil), totalText)
 	}
 	return b.String()
 }

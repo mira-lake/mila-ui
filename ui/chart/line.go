@@ -142,6 +142,11 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			baselineColor, gridColor := t.Chart.Baseline, t.Chart.Grid
 			cursorColor, canvasColor := t.Chart.Cursor, t.Surface.Canvas
 			black := t.Mode == theme.AppearanceBlack
+			drawZero := y.Lo <= 0 && y.Hi >= 0
+			zeroAt := float32(0)
+			if drawZero {
+				zeroAt = y.At(0)
+			}
 			area.Draw(func(p *ui.Painter, r ui.Rect) {
 				if !guard.active(c, r, p.Visible()) {
 					paint.started = time.Time{}
@@ -156,46 +161,98 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 					services.Invalidate()
 				}
 				drawAxisGridH(p, r, ticks, baselineColor, gridColor)
+				var crosshairGaps []ui.Rect
+				if !thresholdsBelow && len(thresholds) > 0 {
+					crosshairGaps = make([]ui.Rect, 0, len(thresholds))
+					for _, b := range thresholds {
+						if b.width > 0 && b.height > 0 {
+							crosshairGaps = append(crosshairGaps, ui.Rect{
+								X: r.X + r.W - thresholdInset - b.width,
+								Y: r.Y + b.top,
+								W: b.width,
+								H: b.height,
+							})
+						}
+					}
+				}
 				p.Clip(r, 0, func() {
+					if drawZero && areaOptions == nil && y.Lo < 0 && y.Hi > 0 {
+						zy := chart.Y(r, zeroAt)
+						p.Line(r.X, zy, r.X+r.W, zy, 1, baselineColor)
+					}
 					for _, threshold := range thresholds {
 						yy := chart.Y(r, y.At(threshold.value))
 						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, threshold.rule)
 					}
-					paint.draw(p, interactivePace, r, o, areaOptions, highlighted, selected, cursorColor, canvasColor, black)
+					paint.draw(p, interactivePace, r, o, areaOptions, highlighted, selected, cursorColor, canvasColor, baselineColor, black, drawZero, zeroAt, crosshairGaps)
 				})
-				paint.drawMarkers(p, r, o, highlighted, selected, canvasColor)
+				paint.drawMarkers(p, r, o, highlighted, selected, canvasColor, black)
 			})
 			strip, below := placeThresholds(c, thresholds, y, t)
 			thresholdsBelow = below
 			if s.selected >= 0 && s.selected < len(s.data.Points) {
 				reverseStack := areaGeometry != nil && areaGeometry.mode != AreaOverlay
 				readout := newChartReadout(c, s, areaGeometry, s.selected, format, reverseStack)
-				// The spacer yields to the panel as the plot narrows. Both
-				// dimensions resolve against this frame's actual plot.
-				x := xs[s.selected]
+				plotBounds := area.LayoutBounds()
 				c.Key("shared-readout")
-				layer := ui.Row(c).Absolute().Fill().Clip().Padding(trendReadoutInset, trendReadoutInset+strip, trendReadoutInset, trendReadoutInset).ZIndex(2).AlignItems(ui.Start)
-				fromRight := x >= .5
-				if fromRight != (c.Direction() == ui.RightToLeft) {
-					layer.Reverse()
-				}
-				if fromRight {
-					x = 1 - x
-				}
-				layer.Children(func() {
-					spacer := ui.Box(c).WidthPercent(100 * (x + .028)).MinWidth(0).Shrink(1)
-					if strip > 0 {
-						// Selection X is relative to the whole plot, even when the
-						// panel must stop short of the threshold column.
-						distance := (x + .028) * (area.LayoutBounds().W - 2*trendReadoutInset)
-						if fromRight {
-							distance -= strip
-						}
-						spacer.Width(max(0, distance))
+				if plotBounds.W > 0 && plotBounds.H > 0 {
+					avail := ui.Rect{
+						X: trendReadoutInset,
+						Y: trendReadoutInset,
+						W: max(0, plotBounds.W-2*trendReadoutInset-strip),
+						H: max(0, plotBounds.H-2*trendReadoutInset),
 					}
-					panel := ui.Scroll(c).Width(readout.preferredWidth).MaxWidthPercent(100).MinWidth(0).MaxHeightPercent(100).Shrink(0)
-					readout.render(c, panel)
-				})
+					panelW := min(readout.preferredWidth, avail.W)
+					panelH := min(readout.heightForWidth(panelW, t.Typography), avail.H)
+					anchorX := xs[s.selected] * plotBounds.W
+					anchors := make([]float32, 0, len(s.data.Series))
+					curvePoints := make([]trendPoint2D, 0, len(s.data.Series)*len(xs))
+					for k, series := range s.data.Series {
+						if s.hidden[series.ID] {
+							continue
+						}
+						for i, raw := range series.Values {
+							val := raw
+							if areaGeometry != nil {
+								val = areaGeometry.high[k][i]
+							}
+							if math.IsNaN(val) {
+								continue
+							}
+							yf := y.At(val)
+							if yf < 0 || yf > 1 {
+								continue
+							}
+							py := (1 - yf) * plotBounds.H
+							curvePoints = append(curvePoints, trendPoint2D{X: xs[i] * plotBounds.W, Y: py})
+							if i == s.selected {
+								anchors = append(anchors, py)
+							}
+						}
+					}
+					pos := placeTrendReadout(avail, panelW, panelH, anchorX, anchors, curvePoints)
+					layer := ui.Box(c).Absolute().Fill().Clip().ZIndex(2)
+					layer.Children(func() {
+						panel := ui.Scroll(c).Absolute().Left(pos.X).Top(pos.Y).Width(pos.W).MaxHeight(avail.H).MinWidth(0)
+						readout.render(c, panel)
+					})
+				} else {
+					// Fallback before the plot has measured layout bounds.
+					x := xs[s.selected]
+					layer := ui.Row(c).Absolute().Fill().Clip().Padding(trendReadoutInset, trendReadoutInset+strip, trendReadoutInset, trendReadoutInset).ZIndex(2).AlignItems(ui.Start)
+					fromRight := x >= .5
+					if fromRight != (c.Direction() == ui.RightToLeft) {
+						layer.Reverse()
+					}
+					if fromRight {
+						x = 1 - x
+					}
+					layer.Children(func() {
+						ui.Box(c).WidthPercent(100 * (x + .028)).MinWidth(0).Shrink(1)
+						panel := ui.Scroll(c).Width(readout.preferredWidth).MaxWidthPercent(100).MinWidth(0).MaxHeightPercent(100).Shrink(0)
+						readout.render(c, panel)
+					})
+				}
 			}
 		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 14, 6, 4).GapX(10).GapY(8)
 		if thresholdsBelow {
@@ -299,7 +356,7 @@ func (s *LineChartState) lineReading(c *ui.Context, index int, format func(float
 		}
 		value := i18n.Text(c, "lineMissing", nil)
 		if v := series.Values[index]; !math.IsNaN(v) {
-			value = format(v) + " " + unit
+			value = withUnit(format(v), unit)
 		}
 		fmt.Fprintf(&out, ", %s: %s", series.Label, value)
 	}

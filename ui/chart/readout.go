@@ -274,3 +274,129 @@ func (r chartReadout) render(c *ui.Context, panel ui.Element) {
 			}
 		})
 }
+
+type trendPoint2D struct {
+	X, Y float32
+}
+
+func rectOverlapArea(a, b ui.Rect) float32 {
+	if a.W <= 0 || a.H <= 0 || b.W <= 0 || b.H <= 0 {
+		return 0
+	}
+	w := min(a.X+a.W, b.X+b.W) - max(a.X, b.X)
+	h := min(a.Y+a.H, b.Y+b.H) - max(a.Y, b.Y)
+	return max(0, w) * max(0, h)
+}
+
+// placeTrendReadout positions a floating readout card strictly inside avail
+// while avoiding hovered anchor point(s), the vertical crosshair, and visible
+// curve samples/peaks. It flips left/right and top/bottom or above/below smoothly.
+func placeTrendReadout(
+	avail ui.Rect,
+	panelW, panelH float32,
+	anchorX float32,
+	anchors []float32,
+	curvePoints []trendPoint2D,
+) ui.Rect {
+	w := min(panelW, max(0, avail.W))
+	h := min(panelH, max(0, avail.H))
+	if w <= 0 || h <= 0 {
+		return ui.Rect{X: avail.X, Y: avail.Y, W: w, H: h}
+	}
+	clamp := func(x, y float32) ui.Rect {
+		return ui.Rect{
+			X: max(avail.X, min(avail.X+avail.W-w, x)),
+			Y: max(avail.Y, min(avail.Y+avail.H-h, y)),
+			W: w,
+			H: h,
+		}
+	}
+
+	gapX := max(float32(12), avail.W*0.028)
+	rightX := anchorX + gapX
+	leftX := anchorX - gapX - w
+	centerX := anchorX - w/2
+	topY := avail.Y
+	bottomY := avail.Y + avail.H - h
+
+	preferLeft := anchorX >= avail.X+avail.W/2
+	side1, side2 := rightX, leftX
+	if preferLeft {
+		side1, side2 = leftX, rightX
+	}
+
+	type candidateSpec struct {
+		x, y     float32
+		sideRank int // 0 = preferred side, 1 = centered/above/below, 2 = opposite side
+	}
+	var candidates [14]candidateSpec
+	nCand := 0
+	addCand := func(x, y float32, sideRank int) {
+		if nCand < len(candidates) {
+			candidates[nCand] = candidateSpec{x: x, y: y, sideRank: sideRank}
+			nCand++
+		}
+	}
+	addCand(side1, topY, 0)
+	addCand(side1, bottomY, 0)
+	addCand(side2, topY, 2)
+	addCand(side2, bottomY, 2)
+
+	if len(anchors) > 0 {
+		minAY, maxAY := anchors[0], anchors[0]
+		for _, ay := range anchors[1:] {
+			minAY = min(minAY, ay)
+			maxAY = max(maxAY, ay)
+		}
+		const gapY = float32(14)
+		aboveY := minAY - gapY - h
+		belowY := maxAY + gapY
+		addCand(side1, aboveY, 1)
+		addCand(side1, belowY, 1)
+		addCand(centerX, aboveY, 1)
+		addCand(centerX, belowY, 1)
+		addCand(side2, aboveY, 2)
+		addCand(side2, belowY, 2)
+	}
+	addCand(avail.X, topY, 2)
+	addCand(avail.X, bottomY, 2)
+	addCand(avail.X+avail.W-w, topY, 2)
+	addCand(avail.X+avail.W-w, bottomY, 2)
+
+	best := clamp(side1, topY)
+	bestAnchor := float32(math.Inf(1))
+	bestCross := float32(math.Inf(1))
+	bestSide := 99
+	bestCurve := float32(math.Inf(1))
+
+	for i := range nCand {
+		spec := candidates[i]
+		cand := clamp(spec.x, spec.y)
+		var anchorPen float32
+		for _, ay := range anchors {
+			marker := ui.Rect{X: anchorX - 10, Y: ay - 10, W: 20, H: 20}
+			anchorPen += rectOverlapArea(cand, marker)
+		}
+		var crossPen float32
+		if cand.X < anchorX+4 && cand.X+cand.W > anchorX-4 {
+			crossPen = 1
+		}
+		var curvePen float32
+		for _, pt := range curvePoints {
+			if pt.X >= cand.X-4 && pt.X <= cand.X+cand.W+4 && pt.Y >= cand.Y-4 && pt.Y <= cand.Y+cand.H+4 {
+				curvePen += 1
+			}
+		}
+		better := anchorPen < bestAnchor ||
+			(anchorPen == bestAnchor && crossPen < bestCross) ||
+			(anchorPen == bestAnchor && crossPen == bestCross && spec.sideRank < bestSide) ||
+			(anchorPen == bestAnchor && crossPen == bestCross && spec.sideRank == bestSide && curvePen < bestCurve)
+		if better {
+			best, bestAnchor, bestCross, bestSide, bestCurve = cand, anchorPen, crossPen, spec.sideRank, curvePen
+			if bestAnchor == 0 && bestCross == 0 && bestSide == 0 && bestCurve == 0 {
+				return best
+			}
+		}
+	}
+	return best
+}

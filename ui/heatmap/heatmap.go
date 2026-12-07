@@ -107,7 +107,20 @@ func heatmapPalette(tok theme.Tokens, accent ui.Color) [5]ui.Color {
 		accent = tok.Status.Success.Mark
 	}
 	base := tok.Surface.Subtle
-	return [5]ui.Color{base, base.Mix(accent, .25), base.Mix(accent, .5), base.Mix(accent, .75), accent}
+	weights := [4]float32{.25, .50, .75, 1}
+	switch tok.Mode {
+	case theme.AppearanceBlack:
+		weights = [4]float32{.44, .62, .80, 1}
+	case theme.AppearanceDark:
+		weights = [4]float32{.38, .58, .78, 1}
+	}
+	return [5]ui.Color{
+		base,
+		base.Mix(accent, weights[0]),
+		base.Mix(accent, weights[1]),
+		base.Mix(accent, weights[2]),
+		accent,
+	}
 }
 func heatmapProgress(now, start time.Time, column, columns int, reduced bool) float32 {
 	if reduced {
@@ -447,7 +460,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							col, row := (offset+i)/7, (offset+i)%7
 							renderHeatmapCell(c, &cellCfg, i, day, col, row, &active, &focusedDay)
 						}
-						animation.renderReadout(c, root.ID(), snapshot, active, focusedDay, offset, pitch, viewWidth, readoutAvailable, reduced, tok)
+						animation.renderReadout(c, area, root.ID(), snapshot, active, focusedDay, offset, pitch, viewWidth, readoutAvailable, reduced, tok)
 					}).Width(width).Height(7 * pitch)
 				})
 			})
@@ -524,14 +537,14 @@ func renderHeatmapMonths(c *ui.Context, tok theme.Tokens, days []calendarDay, lo
 	})
 }
 
-func (motion *heatmapMotion) renderReadout(c *ui.Context, ownerID uint64, snapshot *calendarSnapshot, active, focusedDay, offset int, pitch, viewWidth float32, readoutAvailable, reduced bool, tok theme.Tokens) {
+func (motion *heatmapMotion) renderReadout(c *ui.Context, area ui.Element, ownerID uint64, snapshot *calendarSnapshot, active, focusedDay, offset int, pitch, viewWidth float32, readoutAvailable, reduced bool, tok theme.Tokens) {
 	days := snapshot.days
 	now := c.Now()
 	if active >= 0 {
 		motion.graceDate = days[active].Date
 		motion.leaveGrace.Reset()
 	}
-	if focusedDay >= 0 && (motion.keyboardReadout || active < 0) {
+	if focusedDay >= 0 && motion.keyboardReadout {
 		active = focusedDay
 		motion.graceDate = ""
 		motion.leaveGrace.Reset()
@@ -569,20 +582,36 @@ func (motion *heatmapMotion) renderReadout(c *ui.Context, ownerID uint64, snapsh
 	if showReadout {
 		day := days[active]
 		col := (offset + active) / 7
-		// Float above the months, outside the scroller's clip and all seven rows.
+		row := (offset + active) % 7
+		// Float above the months when there is vertical headroom, outside the
+		// scroller's clip and all seven rows. Near the top viewport edge, flip
+		// below the hovered cell so the readout never overlaps month headers.
 		maxTooltipWidth := float32(260)
 		if viewWidth > 0 {
 			maxTooltipWidth = min(maxTooltipWidth, max(60, viewWidth-2*theme.SpaceControl))
 		}
 		textW, _ := c.MeasureText(0, ui.Span{Text: day.Label, Size: tok.Typography.Caption})
 		tooltipWidth := min(maxTooltipWidth, float32(math.Ceil(float64(textW)))+2*theme.SpaceControl+4)
+		_, textH := c.MeasureText(max(1, tooltipWidth-2*theme.SpaceControl-2), ui.Span{Text: day.Label, Size: tok.Typography.Caption})
+		tooltipHeight := float32(math.Ceil(float64(textH))) + 2*theme.SpaceInline + 2
 		left := max(motion.scroll.X, min(motion.scroll.X+max(0, viewWidth-tooltipWidth), (float32(col)+.5)*pitch-tooltipWidth/2))
-		anchor := ui.Box(c).Absolute().Size(0, 0).Left(left + tooltipWidth/2).Top(0)
+		_, plotWinY := area.LocalToWindow(0, 0)
+		monthsReserve := float32(18) + 2*theme.SpaceInline
+		flipBelow := plotWinY > 0 && plotWinY-monthsReserve < tooltipHeight
+		anchorTop := float32(0)
+		if flipBelow {
+			anchorTop = float32(row+1) * pitch
+		}
+		anchor := ui.Box(c).Absolute().Size(0, 0).Left(left + tooltipWidth/2).Top(anchorTop)
 		ownerKey := heatmapReadoutKey{id: ownerID, state: motion.owner, reduced: reduced}
 		layer := overlay.Owner(c, ownerKey)
 		layer.Children(func() {
 			readout := ui.Text(c.Key("readout"), day.Label).Role(ui.RoleTooltip).MaxWidth(maxTooltipWidth).MinWidth(0).MaxLines(2).FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).Background(tok.Surface.Overlay).Padding(theme.SpaceInline, theme.SpaceControl).Radius(tok.Radius.Control).Border(1, tok.Border.Floating).PassThrough()
-			readout.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 18+2*theme.SpaceInline, 0)
+			if flipBelow {
+				readout.AttachTo(anchor, ui.AnchorBottom, ui.AnchorTop).Margin(theme.SpaceInline, 0, 0, 0)
+			} else {
+				readout.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, monthsReserve, 0)
+			}
 			if !reduced {
 				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: theme.DurationNormal}})
 				readout.Transition(ui.ElementTransition{

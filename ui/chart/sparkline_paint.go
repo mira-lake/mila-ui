@@ -12,6 +12,7 @@ import (
 
 type sparklinePaintColors struct {
 	grid, baseline, cursor, axis, canvas, hover ui.Color
+	black                                       bool
 }
 
 func (m *sparklinePaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o SparklineOptions, curve chart.Curve, primary, negColor, lineWash ui.Color, selected int, hasDiverging bool, reduced bool, colors sparklinePaintColors) {
@@ -394,7 +395,11 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			barColor = negColor
 		}
 		if selected >= 0 && selected != i {
-			barColor = barColor.Mix(colors.canvas, .58)
+			dim := float32(.58)
+			if colors.black {
+				dim = .35
+			}
+			barColor = barColor.Mix(colors.canvas, dim)
 		}
 
 		if raw == 0 && math.Abs(float64(delta)) <= 0.6 {
