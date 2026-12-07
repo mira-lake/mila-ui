@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -102,9 +103,27 @@ type WorkspaceSectionBarOptions struct {
 	Padding [4]float32
 	// Display binds optional view-menu display switches and visibility items.
 	Display WorkspaceDisplayPrefs
+	// Collapsed optionally turns the section title into a collapsible section
+	// toggle reading and mutating *Collapsed. When expanded, a subtle trailing
+	// chevron appears while hovering or focusing the header row; when collapsed,
+	// the trailing chevron and optional item count remain visible.
+	Collapsed *bool
+	// CollapsedCount optionally overrides the quiet item count shown beside the
+	// trailing chevron while Collapsed is true. When CollapsedCountSet is false,
+	// zero defaults to len(projects) and negative values suppress the count. When
+	// CollapsedCountSet is true, non-negative values (including 0) render verbatim
+	// and negative values suppress the count.
+	CollapsedCount int
+	// CollapsedCountSet reports whether CollapsedCount was explicitly computed by
+	// the caller (for example an active filter yielding 0 visible items).
+	CollapsedCountSet bool
+	// ManageLabel optionally overrides the accessible label and tooltip for the
+	// hover-revealed management action button when OnManage is non-nil.
+	ManageLabel string
 	// ReduceMotion forwards motion reduction to toolbar buttons and menus.
 	ReduceMotion bool
 
+	OnManage       func()
 	OnNewProject   func()
 	OnNewSession   func()
 	OnExpandAll    func()
@@ -116,6 +135,8 @@ type WorkspaceSectionBarOptions struct {
 	// Escape so callers hosting an external search trigger can restore focus.
 	OnSearchDismissed func()
 }
+
+func sectionStripPassThrough(float32, float32, ui.Rect) bool { return false }
 
 // WorkspaceSectionBar renders the reusable project/priority section header,
 // optional inline search input, composable view/filter dropdown menu, and
@@ -161,91 +182,242 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 	}
 
 	var searchTrigger ui.Element
+	faintInk := tok.Text.Faint
+	mutedInk := tok.Text.Muted
+	secondaryInk := tok.Text.Secondary
+	primaryInk := tok.Text.Primary
+	captionSize := tok.Typography.Caption
+	rtl := c.Direction() == ui.RightToLeft
+	reduced := motion.Reduced(c, o.ReduceMotion)
+	isBlack := tok.Mode == theme.AppearanceBlack
+	selBorder := tok.Selection.Border
+	ghostHover := tok.Action.GhostHover
+	ghostBorderHover := tok.Action.GhostBorderHover
+	controlRadius := tok.Radius.Control
+	insetBg := tok.Surface.Inset
+	hairlineCol := tok.Border.Hairline
+	smallRadius := tok.Radius.Small
+	infoText := tok.Status.Info.Text
+	microSize := tok.Typography.Micro
+
 	root.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Height(28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, title).PaddingStart(theme.SpaceTight).
-				FontSize(tok.Typography.Caption).FontWeight(600).
-				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+		collapsible := o.Collapsed != nil
+		var head ui.Element
+		var chevSlot ui.Element
+		rowBox := ui.Grid(c.Key("ws-bar-header")).Columns(1).FillWidth().MinWidth(0).Height(30).Radius(controlRadius)
+		rowHovered := rowBox.Hovered()
 
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
-				if !o.HideSearchButton {
-					searchVariant := button.Quiet
-					if state.SearchOpen || strings.TrimSpace(state.SearchQuery) != "" {
-						searchVariant = button.Neutral
+		rowBox.Children(func() {
+			if collapsible {
+				collapsed := *o.Collapsed
+				c.Key("ws-bar-collapse")
+				head = button.Button(c, title, button.Options{
+					Style: button.Style{
+						Variant:      button.Quiet,
+						Size:         button.Small,
+						ReduceMotion: o.ReduceMotion,
+					},
+					Content: func() {},
+				}).ColumnStart(1).RowStart(1).FillWidth().Height(30).Padding(0).
+					Expanded(!collapsed).OnClick(func() {
+					*o.Collapsed = !*o.Collapsed
+				})
+				if rowHovered && !head.Hovered() {
+					if isBlack {
+						rowBox.Border(theme.BorderWidthBase, ghostBorderHover)
+					} else {
+						rowBox.Background(ghostHover)
 					}
-					searchLabel := i18n.Text(c, "workspaceNavSearch", nil)
-					c.Key("ws-bar-search")
-					searchTrigger = button.Button(c, searchLabel, button.Options{
-						Icon:  icons.Search(),
-						Style: button.Style{Variant: searchVariant, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
-					}).Tooltip(searchLabel).OnClick(func() {
-						state.SearchOpen = !state.SearchOpen
-						if !state.SearchOpen {
-							state.SearchQuery = ""
-						}
-					})
 				}
+			}
 
-				viewModified := isWorkspaceViewModified(state, activeFilters, o.Display)
-				viewVariant := button.Quiet
-				if state.ViewMenuOpen || activeFilters > 0 || viewModified {
-					viewVariant = button.Neutral
+			face := ui.Row(c.Key("ws-bar-content")).ColumnStart(1).RowStart(1).
+				FillWidth().MinWidth(0).Height(30).
+				PaddingStart(theme.SpaceTight).PaddingEnd(1).
+				AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.SpaceMicro)
+			if collapsible {
+				face.HitTest(sectionStripPassThrough)
+			}
+
+			headKeyFocused := head.Valid() && head.FocusVisible()
+			titleInk := secondaryInk
+			if collapsible && (rowHovered || headKeyFocused) {
+				titleInk = primaryInk
+			}
+			chevInk := faintInk
+			if rowHovered || headKeyFocused {
+				chevInk = mutedInk
+			}
+
+			face.Children(func() {
+				leftGroup := ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(theme.SpaceMicro)
+				if collapsible {
+					leftGroup.HitTest(sectionStripPassThrough)
 				}
-				viewLabel := i18n.Text(c, "workspaceNavViewMenu", nil)
-				viewTooltip := viewLabel
-				if activeFilters > 0 {
-					viewTooltip = i18n.Text(c, "workspaceNavViewMenuCount", map[string]any{"count": activeFilters})
-				}
-				c.Key("ws-bar-view-menu")
-				menuHost := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Disabled(c.WindowHidden())
-				mount.Bind(c, menuHost, workspaceViewMenuMountKey{}, &state.ViewMenuOpen, closeWorkspaceViewMenu)
-				menuHost.Children(func() {
-					anchor := ui.Box(c.Key("ws-view-menu-anchor")).MinWidth(0)
-					if c.WindowHidden() || anchor.IsDisabled() {
-						state.ViewMenuOpen = false
+				leftGroup.Children(func() {
+					titleEl := ui.Text(c, title).
+						FontSize(captionSize).FontWeight(600).
+						TextColor(titleInk).SingleLine().Ellipsis("…")
+					if collapsible {
+						titleEl.IgnoreInput(true).AccessHidden(true)
 					}
-					anchor.Children(func() {
-						triggerOpts := button.Options{
-							Icon:  icons.ListFilter(),
-							Style: button.Style{Variant: viewVariant, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+
+					if collapsible {
+						collapsed := *o.Collapsed
+						count := o.CollapsedCount
+						showCount := false
+						if o.CollapsedCountSet {
+							showCount = count >= 0
+						} else {
+							if count == 0 {
+								count = len(projects)
+							}
+							showCount = count > 0
 						}
-						m := button.MenuButton(c, &state.ViewMenuOpen, viewLabel, triggerOpts)
-						if tok.Mode == theme.AppearanceBlack && m.Open() {
-							m.Trigger.Border(theme.BorderWidthBase, tok.Selection.Border)
+						targetAngle := float32(0)
+						if collapsed {
+							targetAngle = -90
+							if rtl {
+								targetAngle = 90
+							}
 						}
-						m.Trigger.Tooltip(viewTooltip)
-						if m.Open() {
-							menu.BuildPopup(c, m, workspaceViewMenuGroups(c, state, projects, activeFilters, o), menu.Options{
-								Label:     viewLabel,
-								Placement: menu.MenuBelowStart,
-								Width:     264,
-								MaxHeight: 520,
-								Trigger:   triggerOpts,
-								OnAction: func(id string) {
-									handleWorkspaceViewMenuAction(state, id, o)
-								},
-							}, true)
+						chevSlot = ui.Box(c.Key("ws-bar-chev")).Size(theme.IconMicro, theme.IconMicro).Shrink(0).Center().IgnoreInput(true).AccessHidden(true)
+						chevSlot.Children(func() {
+							angle := targetAngle
+							if !reduced {
+								angle = chevSlot.AnimateTo("ws-bar-chev-angle", targetAngle, ui.Animation{Duration: theme.DurationNormal})
+							}
+							ui.Icon(c, icons.ChevronDown()).Size(theme.IconMicro, theme.IconMicro).Rotate(angle).TextColor(chevInk).IgnoreInput(true).AccessHidden(true)
+						})
+						if !collapsed && !rowHovered && !headKeyFocused {
+							chevSlot.Opacity(0)
 						}
-					})
+						if collapsed && showCount {
+							ui.Text(c, strconv.Itoa(count)).
+								FontSize(captionSize).FontFeatures("tnum").
+								TextColor(chevInk).SingleLine().Shrink(0).IgnoreInput(true).AccessHidden(true)
+						}
+					}
+
+					if o.OnManage != nil {
+						manageLabel := strings.TrimSpace(o.ManageLabel)
+						if manageLabel == "" {
+							manageLabel = i18n.Text(c, "workspaceNavManageProjects", nil)
+						}
+						c.Key("ws-bar-manage")
+						manageBtn := button.IconButton(c, manageLabel, icons.ArrowUpRight(), button.Style{
+							Variant:      button.Quiet,
+							Size:         button.Compact,
+							ReduceMotion: o.ReduceMotion,
+						}).Tooltip(manageLabel).OnClick(o.OnManage)
+						dimQuietSectionButton(manageBtn, faintInk, primaryInk, false)
+						visible := rowHovered || headKeyFocused || manageBtn.Focused() || manageBtn.FocusVisible()
+						if visible && chevSlot.Valid() {
+							chevSlot.Opacity(1)
+						}
+						manageBtn.IgnoreInput(!visible)
+						if !visible {
+							manageBtn.Opacity(0)
+						}
+						if head.Valid() && head.Focused() && manageBtn.Valid() && !manageBtn.IsDisabled() {
+							head.OnShortcut(0, ui.KeyTab, func() { manageBtn.IgnoreInput(false).Focus() })
+						}
+						if head.Valid() && manageBtn.Valid() {
+							manageBtn.OnShortcut(ui.Shift, ui.KeyTab, func() { head.Focus() })
+						}
+					}
 				})
 
-				if o.OnNewProject != nil {
-					newProjLabel := i18n.Text(c, "workspaceNavNewProject", nil)
-					c.Key("ws-bar-new-project")
-					button.Button(c, newProjLabel, button.Options{
-						Icon:  icons.FolderPlus(),
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
-					}).Tooltip(newProjLabel).OnClick(o.OnNewProject)
+				actionsGroup := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline)
+				if collapsible {
+					actionsGroup.HitTest(sectionStripPassThrough)
 				}
+				actionsGroup.Children(func() {
+					if !o.HideSearchButton {
+						searchActive := state.SearchOpen || strings.TrimSpace(state.SearchQuery) != ""
+						searchVariant := button.Quiet
+						if searchActive {
+							searchVariant = button.Neutral
+						}
+						searchLabel := i18n.Text(c, "workspaceNavSearch", nil)
+						c.Key("ws-bar-search")
+						searchTrigger = button.Button(c, searchLabel, button.Options{
+							Icon:  icons.Search(),
+							Style: button.Style{Variant: searchVariant, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+						}).Tooltip(searchLabel).OnClick(func() {
+							state.SearchOpen = !state.SearchOpen
+							if !state.SearchOpen {
+								state.SearchQuery = ""
+							}
+						})
+						dimQuietSectionButton(searchTrigger, faintInk, primaryInk, searchActive)
+					}
 
-				if o.OnNewSession != nil {
-					newSessLabel := i18n.Text(c, "workspaceNavNewSession", nil)
-					c.Key("ws-bar-new-session")
-					button.Button(c, newSessLabel, button.Options{
-						Icon:  icons.MessageSquarePlus(),
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
-					}).Tooltip(newSessLabel).OnClick(o.OnNewSession)
-				}
+					viewModified := isWorkspaceViewModified(state, activeFilters, o.Display)
+					viewActive := state.ViewMenuOpen || activeFilters > 0 || viewModified
+					viewVariant := button.Quiet
+					if viewActive {
+						viewVariant = button.Neutral
+					}
+					viewLabel := i18n.Text(c, "workspaceNavViewMenu", nil)
+					viewTooltip := viewLabel
+					if activeFilters > 0 {
+						viewTooltip = i18n.Text(c, "workspaceNavViewMenuCount", map[string]any{"count": activeFilters})
+					}
+					c.Key("ws-bar-view-menu")
+					menuHost := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Disabled(c.WindowHidden())
+					mount.Bind(c, menuHost, workspaceViewMenuMountKey{}, &state.ViewMenuOpen, closeWorkspaceViewMenu)
+					menuHost.Children(func() {
+						anchor := ui.Box(c.Key("ws-view-menu-anchor")).MinWidth(0)
+						if c.WindowHidden() || anchor.IsDisabled() {
+							state.ViewMenuOpen = false
+						}
+						anchor.Children(func() {
+							triggerOpts := button.Options{
+								Icon:  icons.ListFilter(),
+								Style: button.Style{Variant: viewVariant, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+							}
+							m := button.MenuButton(c, &state.ViewMenuOpen, viewLabel, triggerOpts)
+							if isBlack && m.Open() {
+								m.Trigger.Border(theme.BorderWidthBase, selBorder)
+							}
+							dimQuietSectionButton(m.Trigger, faintInk, primaryInk, viewActive || m.Open())
+							m.Trigger.Tooltip(viewTooltip)
+							if m.Open() {
+								menu.BuildPopup(c, m, workspaceViewMenuGroups(c, state, projects, activeFilters, o), menu.Options{
+									Label:     viewLabel,
+									Placement: menu.MenuBelowStart,
+									Width:     264,
+									MaxHeight: 520,
+									Trigger:   triggerOpts,
+									OnAction: func(id string) {
+										handleWorkspaceViewMenuAction(state, id, o)
+									},
+								}, true)
+							}
+						})
+					})
+
+					if o.OnNewProject != nil {
+						newProjLabel := i18n.Text(c, "workspaceNavNewProject", nil)
+						c.Key("ws-bar-new-project")
+						newProjBtn := button.Button(c, newProjLabel, button.Options{
+							Icon:  icons.FolderPlus(),
+							Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+						}).Tooltip(newProjLabel).OnClick(o.OnNewProject)
+						dimQuietSectionButton(newProjBtn, faintInk, primaryInk, false)
+					}
+
+					if o.OnNewSession != nil {
+						newSessLabel := i18n.Text(c, "workspaceNavNewSession", nil)
+						c.Key("ws-bar-new-session")
+						newSessBtn := button.Button(c, newSessLabel, button.Options{
+							Icon:  icons.MessageSquarePlus(),
+							Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
+						}).Tooltip(newSessLabel).OnClick(o.OnNewSession)
+						dimQuietSectionButton(newSessBtn, faintInk, primaryInk, false)
+					}
+				})
 			})
 		})
 
@@ -290,19 +462,19 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 		if activeFilters > 0 {
 			summary := i18n.Text(c, "workspaceNavActiveFilter", map[string]any{"count": activeFilters})
 			bar := ui.Row(c.Key("ws-bar-active-filter")).FillWidth().MinWidth(0).
-				Padding(theme.SpaceHairline, theme.SpaceTight).Radius(tok.Radius.Small).
+				Padding(theme.SpaceHairline, theme.SpaceTight).Radius(smallRadius).
 				AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.SpaceInline).
-				Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
+				Background(insetBg).Border(theme.BorderWidthBase, hairlineCol)
 			bar.Children(func() {
 				ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					ui.Icon(c, icons.ListFilter()).Size(12, 12).Shrink(0).TextColor(tok.Status.Info.Text).AccessHidden(true)
-					ui.Text(c, summary).FontSize(tok.Typography.Micro).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
+					ui.Icon(c, icons.ListFilter()).Size(12, 12).Shrink(0).TextColor(infoText).AccessHidden(true)
+					ui.Text(c, summary).FontSize(microSize).TextColor(secondaryInk).SingleLine().Ellipsis("…")
 				})
 				clearLabel := i18n.Text(c, "workspaceNavClearFilter", nil)
 				c.Key("ws-bar-active-filter-clear")
 				button.Button(c, clearLabel, button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Mini, ReduceMotion: o.ReduceMotion},
-				}).Padding(0, theme.SpaceMicro).FontSize(tok.Typography.Micro).OnClick(func() {
+				}).Padding(0, theme.SpaceMicro).FontSize(microSize).OnClick(func() {
 					state.ClearFilters()
 					if o.OnClearFilters != nil {
 						o.OnClearFilters()
@@ -359,6 +531,17 @@ func WorkspaceEmptyFilterFooter(c *ui.Context, state *WorkspaceFilterState, o Wo
 			}
 		})
 	})
+}
+
+func dimQuietSectionButton(b ui.Element, mutedInk, activeInk ui.Color, active bool) {
+	if !b.Valid() || active || b.IsDisabled() {
+		return
+	}
+	if b.Hovered() || b.Pressed() || b.FocusVisible() {
+		b.TextColor(activeInk)
+		return
+	}
+	b.TextColor(mutedInk)
 }
 
 func isWorkspaceViewModified(state *WorkspaceFilterState, activeFilters int, display WorkspaceDisplayPrefs) bool {

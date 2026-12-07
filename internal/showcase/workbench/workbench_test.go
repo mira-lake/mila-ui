@@ -147,8 +147,40 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		t.Fatalf("restore home rail selection: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("MilaCode") || !tt.HasText("新会话") || !tt.HasText("项目") {
-		t.Fatal("navigation sidebar missing expected brand logo or section labels")
+	if !tt.HasText("MilaCode") || !tt.HasText("Bot") || !tt.HasText("Bot 1") || !tt.HasText("项目") {
+		t.Fatal("navigation sidebar missing expected brand logo, bot section, or project section labels")
+	}
+	if tt.HasText("新会话") {
+		t.Fatal("duplicate standalone 新会话 row should be removed")
+	}
+	// Collapsing Bot and Projects hides their rows and shows persistent counts; clicking again restores them.
+	if err := tt.Click("Bot"); err != nil {
+		t.Fatalf("collapse Bot section: %v", err)
+	}
+	tt.Frame()
+	if tt.HasText("Bot 1") {
+		t.Fatal("collapsing Bot section did not hide Bot placeholder rows")
+	}
+	if err := tt.Click("Bot"); err != nil {
+		t.Fatalf("expand Bot section: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("Bot 1") {
+		t.Fatal("re-expanding Bot section did not restore Bot 1")
+	}
+	if err := tt.Click("项目"); err != nil {
+		t.Fatalf("collapse Projects section: %v", err)
+	}
+	tt.Frame()
+	if _, stillOpen := tt.AccessByRole(ui.RoleTreeItem, "studio-app"); stillOpen {
+		t.Fatal("collapsing Projects section did not hide project tree rows")
+	}
+	if err := tt.Click("项目"); err != nil {
+		t.Fatalf("expand Projects section: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "studio-app"); !ok {
+		t.Fatal("re-expanding Projects section did not restore studio-app tree row")
 	}
 	// Search trigger must appear exactly once (in the sidebar header, opening CommandPalette).
 	if got := countButtonsNamed(tt.AccessAll(), "搜索"); got != 1 {
@@ -242,13 +274,13 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		t.Fatal("choosing session from CommandPalette did not expand and reveal it in navigation sidebar")
 	}
 
-	// Clicking "新会话" inserts and reveals a new session row.
-	if err := tt.Click("新会话"); err != nil {
+	// Clicking the project section bar's "新建会话" button inserts and reveals a new session row.
+	if err := tt.Click("新建会话"); err != nil {
 		t.Fatalf("click new session: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("新会话 #1") {
-		t.Fatal("clicking 新会话 did not create 新会话 #1")
+		t.Fatal("clicking 新建会话 did not create 新会话 #1")
 	}
 
 	// Ctrl+N while AttentionOnly is active exits Priority mode so the new session stays visible.

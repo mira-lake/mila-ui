@@ -106,11 +106,12 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupBorder, Name: "Border.Strong", GoExpr: "tok.Border.Strong", Role: "Emphasized boundary", Color: tok.Border.Strong, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
 		TokenSpec{Group: GroupBorder, Name: "Border.Floating", GoExpr: "tok.Border.Floating", Role: "Floating panel perimeter", Color: tok.Border.Floating, Against: canvas, AgainstName: "Surface.Canvas", Contrast: floatingContrast, IsStroke: true},
 
-		// Text (7)
+		// Text (8)
 		TokenSpec{Group: GroupText, Name: "Text.Primary", GoExpr: "tok.Text.Primary", Role: "Headings and primary body", Color: tok.Text.Primary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupText, Name: "Text.Secondary", GoExpr: "tok.Text.Secondary", Role: "Explanatory and helper copy", Color: tok.Text.Secondary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupText, Name: "Text.Tertiary", GoExpr: "tok.Text.Tertiary", Role: "Metadata, paths and timestamps", Color: tok.Text.Tertiary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupText, Name: "Text.Muted", GoExpr: "tok.Text.Muted", Role: "Lowest readable supporting cue (AA >= 4.5:1)", Color: tok.Text.Muted, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},
+		TokenSpec{Group: GroupText, Name: "Text.Faint", GoExpr: "tok.Text.Faint", Role: "Quiet resting icons and low-weight chrome (>= 3:1)", Color: tok.Text.Faint, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
 		TokenSpec{Group: GroupText, Name: "Text.OnAccent", GoExpr: "tok.Text.OnAccent", Role: "Ink on primary action fill", Color: tok.Text.OnAccent, Against: tok.Action.Primary, AgainstName: "Action.Primary", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupText, Name: "Text.OnInverse", GoExpr: "tok.Text.OnInverse", Role: "Ink on tooltip/toast surface", Color: tok.Text.OnInverse, Against: tok.Surface.Inverse, AgainstName: "Surface.Inverse", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupText, Name: "Text.OnDestructive", GoExpr: "tok.Text.OnDestructive", Role: "Ink on solid destructive fill", Color: tok.Text.OnDestructive, Against: tok.Action.DangerFill, AgainstName: "Action.DangerFill", Contrast: ContrastRequireText},

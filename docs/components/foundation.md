@@ -221,10 +221,11 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
 
 - **Zero-alloc live token resolution** (`ui/theme/tokens.go`): call
   `theme.TokensOf(c)` to read the current scope, or `app.Tokens()` on a retained `*theme.Appearance` to obtain
-  223 reflection-verified color fields across
+  224 reflection-verified color fields across
   `Surface` (strictly monotonic elevation in Light/Dark, `#000000` in OLED), `Border`
   (including WCAG 1.4.11 >= 3:1 `Border.Control`), `Text` (`Primary`..`Muted` all
-  clearing AA >= 4.5:1), `Disabled` (dedicated unavailable tokens), `Brand`, `Action`
+  clearing AA >= 4.5:1, plus `Faint` as a quieter non-text >= 3:1 step for resting
+  icons and low-weight chrome), `Disabled` (dedicated unavailable tokens), `Brand`, `Action`
   (including `InlineText`/`InlineHover` and OLED-safe hover/press borders), `Status`
   (5 families × 10 roles), `Accent` (8 categorical families × 10 roles, plus
   `ToneFromSeed` for custom seeds), `Focus`, `Selection` (decoupled `TextSurface` vs
@@ -252,7 +253,7 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
   apply to the returned tokens. Call `app.Tokens()` on a `*theme.Appearance` to resolve explicit appearance options. [Neutral text contrast and backdrop limits](../architecture/design-tokens.md#neutral-text-on-host-surfaces)
 - **Live catalog & WCAG helpers** (`ui/theme/catalog.go`, `ui/theme/contrast.go`):
   `theme.Catalog(c.Theme())` and `app.Catalog()` enumerate all
-  223 color tokens across 13 color groups. `Composite`, `ContrastRatio`,
+  224 color tokens across 13 color groups. `Composite`, `ContrastRatio`,
   `ContrastInk`, `ContrastGrade`, `ContrastGradeFor`, and `FormatHex` are verified
   by an independent WCAG matrix across all 12 appearance combinations in
   `tests/theme/tokens_test.go`.

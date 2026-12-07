@@ -283,28 +283,34 @@ func buildTextTokens(t *ui.Theme, p palette, mode AppearanceMode, highContrast b
 		text.Secondary = rgbC6C6C6
 		text.Tertiary = rgbA8A8A8
 		text.Muted = rgb949494
+		text.Faint = rgb6B6B6B
 		if highContrast {
 			text.Secondary = rgbE0E0E0
 			text.Tertiary = rgbCACACA
 			text.Muted = rgbB5B5B5
+			text.Faint = rgb949494
 		}
 	case AppearanceDark:
 		text.Secondary = rgbC2BFB6
 		text.Tertiary = rgbA8A59C
 		text.Muted = rgb9D9A91
+		text.Faint = rgb77756E
 		if highContrast {
 			text.Secondary = rgbE0E0E0
 			text.Tertiary = rgbCACACA
 			text.Muted = rgbB5B5B5
+			text.Faint = rgb9D9A91
 		}
 	default:
 		text.Secondary = rgb525049
 		text.Tertiary = rgb5E5B54
 		text.Muted = rgb69665E
+		text.Faint = rgb87847B
 		if highContrast {
 			text.Secondary = rgb22211C
 			text.Tertiary = rgb3B3933
 			text.Muted = rgb4D4B44
+			text.Faint = rgb69665E
 		}
 	}
 	return text

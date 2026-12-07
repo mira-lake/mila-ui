@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -9,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,17 +27,21 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 			// Row 1 (36 DIP): Brand entry aligned with right-wing header + Attention bell + Quick search.
 			s.renderSidebarTopRow(c, locale, attnCount, reduced, host)
 
-			// Row 2: Direct "New session" row aligned on the 16-DIP optical left edge.
-			s.renderSidebarNewSessionRow(c, locale)
+			// Collapsible Bot placeholder section above Projects.
+			s.renderSidebarBotSection(c, locale, reduced)
 
-			// Body: Shared WorkspaceSectionBar (without duplicate search button) + full WorkspaceTree.
-			headerFn := func(c *ui.Context) {
+			// Body: Shared collapsible WorkspaceSectionBar (stable identity across collapse) + WorkspaceTree.
+			c.Key("wb-nav-projects-header")
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
 				sidebar.WorkspaceSectionBar(c, &d.filter, d.projects, sidebar.WorkspaceSectionBarOptions{
 					AttentionCount:    attnCount,
 					AttentionCountSet: true,
 					HideSearchButton:  true,
 					HideBottomBorder:  true,
 					Padding:           [4]float32{theme.SpaceMicro, theme.SpaceTight, theme.SpaceHairline, theme.SpaceTight},
+					Collapsed:         &d.projectsCollapsed,
+					CollapsedCount:    len(projects),
+					CollapsedCountSet: true,
 					Display: sidebar.WorkspaceDisplayPrefs{
 						ShowWorktrees:      &d.showWorktrees,
 						ShowWorktreeGuides: &d.showWorktreeGuides,
@@ -46,272 +52,277 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						RevealHighlight:    &d.revealHighlight,
 					},
 					ReduceMotion: reduced,
+					OnManage:     func() {},
 					OnNewProject: func() {
 						d.createProject(locale)
 					},
 					OnNewSession: func() {
+						s.showArchived = false
 						d.createSessionInActiveTarget(locale)
 					},
 					OnExpandAll:   func() { d.expandAllWorktrees() },
 					OnMarkAllRead: func() { d.markAllSessionsRead() },
 				})
-			}
+			})
 
-			var footerFn func(*ui.Context)
-			if filtering && len(projects) == 0 {
-				footerFn = func(c *ui.Context) {
-					sidebar.WorkspaceEmptyFilterFooter(c, &d.filter, sidebar.WorkspaceEmptyFilterOptions{
-						ReduceMotion: reduced,
-					})
-				}
-			}
-
-			c.Key("wb-nav-tree")
-			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-				Label:              wbText(locale, "项目与会话", "Projects and sessions"),
-				SelectedID:         d.selectedID,
-				ShowWorktrees:      d.showWorktrees,
-				RuntimeTagMode:     d.runtimeTagMode(),
-				HideWorkerBadges:   !d.showWorkerBadges,
-				HideWorktreeGuides: !d.showWorktreeGuides,
-				HideWorktreeNodes:  !d.showWorktreeNodes,
-				Jump:               sidebar.WorkspaceJumpOptions{Enabled: true, Modifier: ui.Alt},
-				WorktreePeek:       sidebar.WorkspaceWorktreePeekOptions{Enabled: true, Modifier: ui.Alt | ui.Shift},
-				AnimateChanges:     true,
-				ReduceMotion:       reduced,
-				Scroll:             &d.scroll,
-				RevealID:           d.revealID,
-				RevealSeq:          d.revealSeq,
-				RevealHighlight:    d.revealHighlight,
-				Header:             headerFn,
-				Footer:             footerFn,
-				OnSelectWorktree: func(_, wtID string) {
-					d.selectID(wtID)
-					s.showArchived = false
-				},
-				OnSelectSession: func(_, _, sessID string) {
-					d.selectID(sessID)
-					d.markSessionRead(sessID)
-					s.showArchived = false
-				},
-				OnProjectTail: func(c *ui.Context, project sidebar.WorkspaceProject, row ui.Element) {
-					c.Key("proj-new")
-					label := wbText(locale, "新建会话", "New session")
-					sidebar.RowAction(c, row, label, icons.MessageSquarePlus()).
-						Label(label + " · " + project.Label).
-						OnClick(func() {
-							s.showArchived = false
-							d.filter.AttentionOnly = false
-							d.createSessionInTarget(locale, project.ID, "")
+			if d.projectsCollapsed {
+				ui.Box(c).FillWidth().Grow(1).MinHeight(0)
+			} else {
+				var footerFn func(*ui.Context)
+				if filtering && len(projects) == 0 {
+					footerFn = func(c *ui.Context) {
+						sidebar.WorkspaceEmptyFilterFooter(c, &d.filter, sidebar.WorkspaceEmptyFilterOptions{
+							ReduceMotion: reduced,
 						})
-				},
-				OnWorktreeTail: func(c *ui.Context, project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
-					c.Key("wt-open")
-					openLabel := wbText(locale, "打开现场", "Open workspace")
-					sidebar.RowAction(c, row, openLabel, icons.AppWindow()).
-						Label(openLabel + " · " + wt.Branch).
-						OnClick(func() {
-							s.showArchived = false
-							d.selectID(wt.ID)
-						})
-
-					c.Key("wt-new")
-					newLabel := wbText(locale, "新建会话", "New session")
-					sidebar.RowAction(c, row, newLabel, icons.MessageSquarePlus()).
-						Label(newLabel + " · " + wt.Branch).
-						OnClick(func() {
-							s.showArchived = false
-							d.filter.AttentionOnly = false
-							d.createSessionInTarget(locale, project.ID, wt.ID)
-						})
-				},
-				OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
-					st := d.archives[sess.ID]
-					if st == nil {
-						st = new(button.UndoButtonState)
-						d.archives[sess.ID] = st
 					}
-					primary := wbText(locale, "归档", "Archive")
-					c.Key("archive-action")
-					archive := button.UndoButton(c, st, primary, button.UndoButtonOptions{
-						Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: reduced},
-						Icon:         icons.Archive(),
-						UndoLabel:    wbText(locale, "撤销", "Undo") + " · " + sess.Title,
-						SuccessLabel: wbText(locale, "已归档", "Archived") + " · " + sess.Title,
-						OnCommit: func(ticket uint64) {
-							if st.Complete(ticket, nil) {
-								d.archived[sess.ID] = true
-								if d.selectedID == sess.ID {
-									d.selectFallback()
+				}
+
+				c.Key("wb-nav-tree")
+				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+					Label:              wbText(locale, "项目与会话", "Projects and sessions"),
+					SelectedID:         d.selectedID,
+					ShowWorktrees:      d.showWorktrees,
+					RuntimeTagMode:     d.runtimeTagMode(),
+					HideWorkerBadges:   !d.showWorkerBadges,
+					HideWorktreeGuides: !d.showWorktreeGuides,
+					HideWorktreeNodes:  !d.showWorktreeNodes,
+					Jump:               sidebar.WorkspaceJumpOptions{Enabled: true, Modifier: ui.Alt},
+					WorktreePeek:       sidebar.WorkspaceWorktreePeekOptions{Enabled: true, Modifier: ui.Alt | ui.Shift},
+					AnimateChanges:     true,
+					ReduceMotion:       reduced,
+					Scroll:             &d.scroll,
+					RevealID:           d.revealID,
+					RevealSeq:          d.revealSeq,
+					RevealHighlight:    d.revealHighlight,
+					Footer:             footerFn,
+					OnSelectWorktree: func(_, wtID string) {
+						d.selectID(wtID)
+						s.showArchived = false
+					},
+					OnSelectSession: func(_, _, sessID string) {
+						d.selectID(sessID)
+						d.markSessionRead(sessID)
+						s.showArchived = false
+					},
+					OnProjectTail: func(c *ui.Context, project sidebar.WorkspaceProject, row ui.Element) {
+						c.Key("proj-new")
+						label := wbText(locale, "新建会话", "New session")
+						sidebar.RowAction(c, row, label, icons.MessageSquarePlus()).
+							Label(label + " · " + project.Label).
+							OnClick(func() {
+								s.showArchived = false
+								d.filter.AttentionOnly = false
+								d.createSessionInTarget(locale, project.ID, "")
+							})
+					},
+					OnWorktreeTail: func(c *ui.Context, project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+						c.Key("wt-open")
+						openLabel := wbText(locale, "打开现场", "Open workspace")
+						sidebar.RowAction(c, row, openLabel, icons.AppWindow()).
+							Label(openLabel + " · " + wt.Branch).
+							OnClick(func() {
+								s.showArchived = false
+								d.selectID(wt.ID)
+							})
+
+						c.Key("wt-new")
+						newLabel := wbText(locale, "新建会话", "New session")
+						sidebar.RowAction(c, row, newLabel, icons.MessageSquarePlus()).
+							Label(newLabel + " · " + wt.Branch).
+							OnClick(func() {
+								s.showArchived = false
+								d.filter.AttentionOnly = false
+								d.createSessionInTarget(locale, project.ID, wt.ID)
+							})
+					},
+					OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
+						st := d.archives[sess.ID]
+						if st == nil {
+							st = new(button.UndoButtonState)
+							d.archives[sess.ID] = st
+						}
+						primary := wbText(locale, "归档", "Archive")
+						c.Key("archive-action")
+						archive := button.UndoButton(c, st, primary, button.UndoButtonOptions{
+							Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: reduced},
+							Icon:         icons.Archive(),
+							UndoLabel:    wbText(locale, "撤销", "Undo") + " · " + sess.Title,
+							SuccessLabel: wbText(locale, "已归档", "Archived") + " · " + sess.Title,
+							OnCommit: func(ticket uint64) {
+								if st.Complete(ticket, nil) {
+									d.archived[sess.ID] = true
+									if d.selectedID == sess.ID {
+										d.selectFallback()
+									}
+								}
+							},
+						})
+						if st.Phase() == button.UndoIdle {
+							archive.Label(primary + " · " + sess.Title)
+						}
+						active := st.Phase() != button.UndoIdle
+						el := sidebar.StyleRowAction(row, archive, active)
+						el.Absolute().Top(0).Left(0).Right(0).Bottom(0)
+						if st.Settled() {
+							c.After(1)
+						}
+						return active
+					},
+					OnWorktreeRow: func(c *ui.Context, proj sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+						menuState := d.worktreeMenuState(wt.ID)
+						menuOpen := menuState.Open || menuState.ContextOpen
+						hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
+						activeHover := d.hoverEnabled && !menuOpen && (d.hoverScope.ActiveID() == wt.ID || hoveredOrFocused)
+
+						var origWT *sidebar.WorkspaceWorktree
+						if activeHover || menuOpen || hoveredOrFocused {
+							origWT = d.findWorktreeByID(wt.ID)
+							if origWT == nil {
+								origWT = &wt
+							}
+						}
+
+						hoverOpts := sidebar.WorktreeHoverCardOptions{
+							ID:           wt.ID,
+							Scope:        &d.hoverScope,
+							Placement:    sidebar.HoverPlacementEndStart,
+							OpenDelay:    hovercard.SlowOpenDelay,
+							WarmDelay:    hovercard.SlowWarmDelay,
+							Disabled:     !d.hoverEnabled || menuOpen,
+							ReduceMotion: reduced,
+							Branch:       wt.Branch,
+						}
+						if activeHover && origWT != nil {
+							meta := d.ensureWorktreeMeta(*origWT)
+							hoverOpts.SyncSummary = fmt.Sprintf("↑%d · ↓%d · %s", meta.ahead, meta.behind, meta.baseRef)
+							hoverOpts.ChangeSummary = wbText(locale, "干净", "Clean")
+							if meta.dirtyFiles > 0 {
+								hoverOpts.ChangeSummary = fmt.Sprintf(wbText(locale, "%d 处未提交改动", "%d uncommitted"), meta.dirtyFiles)
+							}
+							hoverOpts.Clean = meta.dirtyFiles == 0
+							hoverOpts.SessionCount = len(origWT.Sessions)
+							hoverOpts.RunningCount = worktreeRunningCount(*origWT)
+							hoverOpts.ActiveShells = meta.activeShells
+							hoverOpts.Node = meta.node
+							hoverOpts.Path = meta.path
+						}
+						c.Key("wt-hover:" + wt.ID)
+						sidebar.WorktreeHoverCard(c, row, hoverOpts)
+
+						c.Key("wt-ctx-menu:" + wt.ID)
+						if !menuOpen && !hoveredOrFocused {
+							menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
+								ObjectID:    wt.ID,
+								ContextOnly: true,
+							}, row)
+							return
+						}
+						meta := d.ensureWorktreeMeta(*origWT)
+						wtOpts := sidebar.WorktreeMenuOptions{
+							ObjectID:         origWT.ID,
+							Branch:           origWT.Branch,
+							BaseBranch:       meta.baseRef,
+							Primary:          origWT.Primary,
+							Ahead:            meta.ahead,
+							Behind:           meta.behind,
+							DirtyFiles:       meta.dirtyFiles,
+							UnmergedCommits:  meta.unmergedCommits,
+							RunningSessions:  worktreeRunningCount(*origWT),
+							HasRemote:        meta.hasRemote,
+							HasUpstream:      meta.hasUpstream,
+							PullRequestLabel: meta.prURL,
+							Locked:           meta.locked,
+							ContextOnly:      true,
+							OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
+								if removed, sessIDs := d.handleWorktreeAction(c, locale, proj.ID, origWT.ID, action); removed {
+									s.retireB1Worktree(origWT.ID, sessIDs)
+								}
+							},
+						}
+						items := sidebar.WorktreeMenuItems(c, wtOpts)
+						unavailableReason := wbText(locale, "暂未开放", "Unavailable in this view")
+						for i := range items {
+							switch sidebar.WorktreeMenuActionID(items[i].ID) {
+							case sidebar.WorktreeActionViewDiff,
+								sidebar.WorktreeActionOpenTerminal,
+								sidebar.WorktreeActionPullRequest,
+								sidebar.WorktreeActionAskAI,
+								sidebar.WorktreeActionRenameBranch:
+								if !items[i].Disabled {
+									items[i].Disabled = true
+									items[i].Reason = unavailableReason
 								}
 							}
-						},
-					})
-					if st.Phase() == button.UndoIdle {
-						archive.Label(primary + " · " + sess.Title)
-					}
-					active := st.Phase() != button.UndoIdle
-					el := sidebar.StyleRowAction(row, archive, active)
-					el.Absolute().Top(0).Left(0).Right(0).Bottom(0)
-					if st.Settled() {
-						c.After(1)
-					}
-					return active
-				},
-				OnWorktreeRow: func(c *ui.Context, proj sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
-					menuState := d.worktreeMenuState(wt.ID)
-					menuOpen := menuState.Open || menuState.ContextOpen
-					hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
-					activeHover := d.hoverEnabled && !menuOpen && (d.hoverScope.ActiveID() == wt.ID || hoveredOrFocused)
-
-					var origWT *sidebar.WorkspaceWorktree
-					if activeHover || menuOpen || hoveredOrFocused {
-						origWT = d.findWorktreeByID(wt.ID)
-						if origWT == nil {
-							origWT = &wt
 						}
-					}
-
-					hoverOpts := sidebar.WorktreeHoverCardOptions{
-						ID:           wt.ID,
-						Scope:        &d.hoverScope,
-						Placement:    sidebar.HoverPlacementEndStart,
-						OpenDelay:    hovercard.SlowOpenDelay,
-						WarmDelay:    hovercard.SlowWarmDelay,
-						Disabled:     !d.hoverEnabled || menuOpen,
-						ReduceMotion: reduced,
-						Branch:       wt.Branch,
-					}
-					if activeHover && origWT != nil {
-						meta := d.ensureWorktreeMeta(*origWT)
-						hoverOpts.SyncSummary = fmt.Sprintf("↑%d · ↓%d · %s", meta.ahead, meta.behind, meta.baseRef)
-						hoverOpts.ChangeSummary = wbText(locale, "干净", "Clean")
-						if meta.dirtyFiles > 0 {
-							hoverOpts.ChangeSummary = fmt.Sprintf(wbText(locale, "%d 处未提交改动", "%d uncommitted"), meta.dirtyFiles)
-						}
-						hoverOpts.Clean = meta.dirtyFiles == 0
-						hoverOpts.SessionCount = len(origWT.Sessions)
-						hoverOpts.RunningCount = worktreeRunningCount(*origWT)
-						hoverOpts.ActiveShells = meta.activeShells
-						hoverOpts.Node = meta.node
-						hoverOpts.Path = meta.path
-					}
-					c.Key("wt-hover:" + wt.ID)
-					sidebar.WorktreeHoverCard(c, row, hoverOpts)
-
-					c.Key("wt-ctx-menu:" + wt.ID)
-					if !menuOpen && !hoveredOrFocused {
 						menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
-							ObjectID:    wt.ID,
+							ObjectID:    origWT.ID,
+							Title:       origWT.Branch,
+							Detail:      sidebar.WorktreeMenuHeaderDetail(c, wtOpts),
+							HeaderIcon:  icons.GitBranch(),
 							ContextOnly: true,
+							Actions:     items,
 						}, row)
-						return
-					}
-					meta := d.ensureWorktreeMeta(*origWT)
-					wtOpts := sidebar.WorktreeMenuOptions{
-						ObjectID:         origWT.ID,
-						Branch:           origWT.Branch,
-						BaseBranch:       meta.baseRef,
-						Primary:          origWT.Primary,
-						Ahead:            meta.ahead,
-						Behind:           meta.behind,
-						DirtyFiles:       meta.dirtyFiles,
-						UnmergedCommits:  meta.unmergedCommits,
-						RunningSessions:  worktreeRunningCount(*origWT),
-						HasRemote:        meta.hasRemote,
-						HasUpstream:      meta.hasUpstream,
-						PullRequestLabel: meta.prURL,
-						Locked:           meta.locked,
-						ContextOnly:      true,
-						OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
-							if removed, sessIDs := d.handleWorktreeAction(c, locale, proj.ID, origWT.ID, action); removed {
-								s.retireB1Worktree(origWT.ID, sessIDs)
-							}
-						},
-					}
-					items := sidebar.WorktreeMenuItems(c, wtOpts)
-					unavailableReason := wbText(locale, "暂未开放", "Unavailable in this view")
-					for i := range items {
-						switch sidebar.WorktreeMenuActionID(items[i].ID) {
-						case sidebar.WorktreeActionViewDiff,
-							sidebar.WorktreeActionOpenTerminal,
-							sidebar.WorktreeActionPullRequest,
-							sidebar.WorktreeActionAskAI,
-							sidebar.WorktreeActionRenameBranch:
-							if !items[i].Disabled {
-								items[i].Disabled = true
-								items[i].Reason = unavailableReason
-							}
+					},
+					OnSessionRow: func(c *ui.Context, proj sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+						if sess.Exiting {
+							return
 						}
-					}
-					menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
-						ObjectID:    origWT.ID,
-						Title:       origWT.Branch,
-						Detail:      sidebar.WorktreeMenuHeaderDetail(c, wtOpts),
-						HeaderIcon:  icons.GitBranch(),
-						ContextOnly: true,
-						Actions:     items,
-					}, row)
-				},
-				OnSessionRow: func(c *ui.Context, proj sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
-					if sess.Exiting {
-						return
-					}
-					menuState := d.sessionMenuState(sess.ID)
-					menuOpen := menuState.Open || menuState.ContextOpen
-					hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
-					wtID, branch := "", ""
-					if wt != nil {
-						wtID, branch = wt.ID, wt.Branch
-					}
-					hoverOpts := sidebar.SessionHoverCardOptions{
-						ID:             sess.ID,
-						Scope:          &d.hoverScope,
-						Placement:      sidebar.HoverPlacementEndStart,
-						OpenDelay:      hovercard.SlowOpenDelay,
-						WarmDelay:      hovercard.SlowWarmDelay,
-						Disabled:       !d.hoverEnabled || menuOpen,
-						ReduceMotion:   reduced,
-						ProgramIcon:    sess.ProviderIcon,
-						Title:          sess.Title,
-						Runtime:        sess.Runtime,
-						Status:         sess.Status,
-						WorktreeBranch: branch,
-						ActiveWorkers:  sess.ActiveWorkers,
-					}
-					if d.hoverEnabled && !menuOpen && (d.hoverScope.ActiveID() == sess.ID || hoveredOrFocused) {
-						meta := d.ensureSessionMeta(locale, sess, wt)
-						hoverOpts.Program = meta.program
-						hoverOpts.Fields = meta.fields
-						hoverOpts.Workers = meta.workers
-						hoverOpts.FamilyWorkers = meta.familyWorkers
-					}
-					c.Key("sess-hover:" + sess.ID)
-					sidebar.SessionHoverCard(c, row, hoverOpts)
+						menuState := d.sessionMenuState(sess.ID)
+						menuOpen := menuState.Open || menuState.ContextOpen
+						hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
+						wtID, branch := "", ""
+						if wt != nil {
+							wtID, branch = wt.ID, wt.Branch
+						}
+						hoverOpts := sidebar.SessionHoverCardOptions{
+							ID:             sess.ID,
+							Scope:          &d.hoverScope,
+							Placement:      sidebar.HoverPlacementEndStart,
+							OpenDelay:      hovercard.SlowOpenDelay,
+							WarmDelay:      hovercard.SlowWarmDelay,
+							Disabled:       !d.hoverEnabled || menuOpen,
+							ReduceMotion:   reduced,
+							ProgramIcon:    sess.ProviderIcon,
+							Title:          sess.Title,
+							Runtime:        sess.Runtime,
+							Status:         sess.Status,
+							WorktreeBranch: branch,
+							ActiveWorkers:  sess.ActiveWorkers,
+						}
+						if d.hoverEnabled && !menuOpen && (d.hoverScope.ActiveID() == sess.ID || hoveredOrFocused) {
+							meta := d.ensureSessionMeta(locale, sess, wt)
+							hoverOpts.Program = meta.program
+							hoverOpts.Fields = meta.fields
+							hoverOpts.Workers = meta.workers
+							hoverOpts.FamilyWorkers = meta.familyWorkers
+						}
+						c.Key("sess-hover:" + sess.ID)
+						sidebar.SessionHoverCard(c, row, hoverOpts)
 
-					c.Key("sess-ctx-menu:" + sess.ID)
-					if !menuOpen && !hoveredOrFocused {
-						menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
+						c.Key("sess-ctx-menu:" + sess.ID)
+						if !menuOpen && !hoveredOrFocused {
+							menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
+								ObjectID:    sess.ID,
+								ContextOnly: true,
+							}, row)
+							return
+						}
+						sidebar.SessionActionMenu(c, menuState, sidebar.SessionMenuOptions{
 							ObjectID:    sess.ID,
+							Title:       sess.Title,
+							HeaderIcon:  sess.ProviderIcon,
+							Tone:        sess.Status.Tone,
+							Unread:      sess.Status.Unread,
 							ContextOnly: true,
+							OnAction: func(_ string, action sidebar.SessionMenuActionID) {
+								if d.handleSessionAction(locale, proj.ID, wtID, sess, action) {
+									s.retireB1Session(sess.ID)
+								}
+							},
 						}, row)
-						return
-					}
-					sidebar.SessionActionMenu(c, menuState, sidebar.SessionMenuOptions{
-						ObjectID:    sess.ID,
-						Title:       sess.Title,
-						HeaderIcon:  sess.ProviderIcon,
-						Tone:        sess.Status.Tone,
-						Unread:      sess.Status.Unread,
-						ContextOnly: true,
-						OnAction: func(_ string, action sidebar.SessionMenuActionID) {
-							if d.handleSessionAction(locale, proj.ID, wtID, sess, action) {
-								s.retireB1Session(sess.ID)
-							}
-						},
-					}, row)
-				},
-			}).Grow(1).MinHeight(0)
+					},
+				}).Grow(1).MinHeight(0)
+			}
 
 			// Bottom archived sessions entry aligned with the rail bottom utility band.
 			s.renderSidebarArchivedRow(c, locale)
@@ -395,6 +406,9 @@ func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int,
 				ReduceMotion: reduced,
 				OnClick: func() {
 					d.filter.AttentionOnly = !d.filter.AttentionOnly
+					if d.filter.AttentionOnly {
+						d.projectsCollapsed = false
+					}
 				},
 			})
 
@@ -413,16 +427,167 @@ func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int,
 	})
 }
 
-func (s *State) renderSidebarNewSessionRow(c *ui.Context, locale string) {
+func wbSectionPassThrough(float32, float32, ui.Rect) bool { return false }
+
+func (s *State) renderSidebarBotSection(c *ui.Context, locale string, reduced bool) {
 	d := &s.nav
-	ui.Box(c).FillWidth().Shrink(0).Padding(theme.SpaceHairline, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight).Children(func() {
-		c.Key("wb-nav-new-session")
-		sidebar.ActionRow(c, wbText(locale, "新会话", "New session"), icons.SquarePen(), sidebar.ActionRowOptions{
-			OnClick: func() {
-				s.showArchived = false
-				d.filter.AttentionOnly = false
-				d.createSessionInActiveTarget(locale)
-			},
+	tok := theme.TokensOf(c)
+	secondaryInk := tok.Text.Secondary
+	primaryInk := tok.Text.Primary
+	mutedInk := tok.Text.Muted
+	faintInk := tok.Text.Faint
+	captionSize := tok.Typography.Caption
+	isBlack := tok.Mode == theme.AppearanceBlack
+	ghostHover := tok.Action.GhostHover
+	ghostBorderHover := tok.Action.GhostBorderHover
+	controlRadius := tok.Radius.Control
+	rtl := c.Direction() == ui.RightToLeft
+	reducedMotion := motion.Reduced(c, reduced)
+
+	collapsed := d.botsCollapsed
+	targetAngle := float32(0)
+	if collapsed {
+		targetAngle = -90
+		if rtl {
+			targetAngle = 90
+		}
+	}
+
+	c.Key("wb-nav-bots")
+	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
+			Padding(theme.SpaceMicro, theme.SpaceTight, theme.SpaceHairline, theme.SpaceTight).Children(func() {
+			var head ui.Element
+			var chevSlot ui.Element
+			rowBox := ui.Grid(c.Key("wb-bot-header")).Columns(1).FillWidth().MinWidth(0).Height(30).Radius(controlRadius)
+			rowHovered := rowBox.Hovered()
+
+			rowBox.Children(func() {
+				c.Key("wb-bot-collapse")
+				head = button.Button(c, "Bot", button.Options{
+					Style: button.Style{
+						Variant:      button.Quiet,
+						Size:         button.Small,
+						ReduceMotion: reduced,
+					},
+					Content: func() {},
+				}).ColumnStart(1).RowStart(1).FillWidth().Height(30).Padding(0).
+					Expanded(!collapsed).OnClick(func() {
+					d.botsCollapsed = !d.botsCollapsed
+				})
+				if rowHovered && !head.Hovered() {
+					if isBlack {
+						rowBox.Border(theme.BorderWidthBase, ghostBorderHover)
+					} else {
+						rowBox.Background(ghostHover)
+					}
+				}
+
+				headKeyFocused := head.Valid() && head.FocusVisible()
+				titleInk := secondaryInk
+				if rowHovered || headKeyFocused {
+					titleInk = primaryInk
+				}
+				chevInk := faintInk
+				if rowHovered || headKeyFocused {
+					chevInk = mutedInk
+				}
+
+				face := ui.Row(c.Key("wb-bot-content")).ColumnStart(1).RowStart(1).
+					FillWidth().MinWidth(0).Height(30).
+					PaddingStart(theme.SpaceTight).PaddingEnd(1).
+					AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.SpaceMicro).
+					HitTest(wbSectionPassThrough)
+
+				face.Children(func() {
+					ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(theme.SpaceMicro).
+						HitTest(wbSectionPassThrough).Children(func() {
+						ui.Text(c, "Bot").
+							FontSize(captionSize).FontWeight(600).
+							TextColor(titleInk).SingleLine().Ellipsis("…").
+							IgnoreInput(true).AccessHidden(true)
+
+						chevSlot = ui.Box(c.Key("wb-bot-chev")).Size(theme.IconMicro, theme.IconMicro).Shrink(0).Center().IgnoreInput(true).AccessHidden(true)
+						chevSlot.Children(func() {
+							angle := targetAngle
+							if !reducedMotion {
+								angle = chevSlot.AnimateTo("wb-bot-chev-angle", targetAngle, ui.Animation{Duration: theme.DurationNormal})
+							}
+							ui.Icon(c, icons.ChevronDown()).Size(theme.IconMicro, theme.IconMicro).Rotate(angle).TextColor(chevInk).IgnoreInput(true).AccessHidden(true)
+						})
+						if !collapsed && !rowHovered && !headKeyFocused {
+							chevSlot.Opacity(0)
+						}
+						if collapsed && len(d.bots) > 0 {
+							ui.Text(c, strconv.Itoa(len(d.bots))).
+								FontSize(captionSize).FontFeatures("tnum").
+								TextColor(chevInk).SingleLine().Shrink(0).IgnoreInput(true).AccessHidden(true)
+						}
+
+						manageLabel := wbText(locale, "管理 Bot", "Manage bots")
+						c.Key("wb-bot-manage")
+						manageBtn := button.IconButton(c, manageLabel, icons.ArrowUpRight(), button.Style{
+							Variant:      button.Quiet,
+							Size:         button.Compact,
+							ReduceMotion: reduced,
+						}).Tooltip(manageLabel).OnClick(func() {})
+						applyMutedSectionButtonInk(manageBtn, faintInk, primaryInk)
+						visible := rowHovered || headKeyFocused || manageBtn.Focused() || manageBtn.FocusVisible()
+						if visible && chevSlot.Valid() {
+							chevSlot.Opacity(1)
+						}
+						manageBtn.IgnoreInput(!visible)
+						if !visible {
+							manageBtn.Opacity(0)
+						}
+						if head.Valid() && head.Focused() && manageBtn.Valid() && !manageBtn.IsDisabled() {
+							head.OnShortcut(0, ui.KeyTab, func() { manageBtn.IgnoreInput(false).Focus() })
+						}
+						if head.Valid() && manageBtn.Valid() {
+							manageBtn.OnShortcut(ui.Shift, ui.KeyTab, func() { head.Focus() })
+						}
+					})
+
+					ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).
+						HitTest(wbSectionPassThrough).Children(func() {
+						newBotLabel := wbText(locale, "新建 Bot", "New bot")
+						c.Key("wb-bot-new")
+						newBotBtn := button.IconButton(c, newBotLabel, icons.Plus(), button.Style{
+							Variant:      button.Quiet,
+							Size:         button.Small,
+							ReduceMotion: reduced,
+						}).Tooltip(newBotLabel).OnClick(func() {
+							d.createBot()
+						})
+						applyMutedSectionButtonInk(newBotBtn, faintInk, primaryInk)
+					})
+				})
+			})
 		})
+
+		if !collapsed {
+			c.Key("wb-bot-list")
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
+				Padding(theme.SpaceTight, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight).
+				Gap(theme.SpaceHairline).Children(func() {
+				for i, name := range d.bots {
+					c.Key(fmt.Sprintf("wb-bot-%d", i+1))
+					sidebar.ActionRow(c, name, icons.Bot(), sidebar.ActionRowOptions{
+						Height: 30,
+					})
+				}
+			})
+		}
 	})
+}
+
+func applyMutedSectionButtonInk(b ui.Element, mutedInk, activeInk ui.Color) {
+	if !b.Valid() || b.IsDisabled() {
+		return
+	}
+	if b.Hovered() || b.Pressed() || b.FocusVisible() {
+		b.TextColor(activeInk)
+		return
+	}
+	b.TextColor(mutedInk)
 }

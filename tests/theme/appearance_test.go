@@ -165,7 +165,7 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 		t.Fatal("black appearance changed action or status colors")
 	}
 	p := theme.TokensFor(b)
-	for _, col := range []ui.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Surface.Inset, p.Text.Secondary, p.Text.Tertiary, p.Text.Muted} {
+	for _, col := range []ui.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Surface.Inset, p.Text.Secondary, p.Text.Tertiary, p.Text.Muted, p.Text.Faint} {
 		if col.R != col.G || col.G != col.B || col.A != 255 {
 			t.Errorf("non-neutral or transparent black appearance role: %v", col)
 		}

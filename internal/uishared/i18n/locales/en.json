@@ -2531,6 +2531,7 @@
   },
   "workspaceNavNewProject": "New project",
   "workspaceNavNewSession": "New session",
+  "workspaceNavManageProjects": "Manage projects",
   "workspaceNavClearFilter": "Clear filters",
   "workspaceNavActiveFilter": "Filtered · {count} active",
   "@workspaceNavActiveFilter": {

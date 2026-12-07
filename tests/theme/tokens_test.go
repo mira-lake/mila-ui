@@ -140,8 +140,8 @@ func TestCatalogCoversEveryTokensColorField(t *testing.T) {
 			t.Errorf("theme.Catalog contains %q which is not a ui.Color field on theme.Tokens", g)
 		}
 	}
-	if len(want) != 223 {
-		t.Fatalf("expected full semantic color token inventory (223 fields), got %d", len(want))
+	if len(want) != 224 {
+		t.Fatalf("expected full semantic color token inventory (224 fields), got %d", len(want))
 	}
 }
 
@@ -208,12 +208,17 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 				{"Subtle", tok.Surface.Subtle}, {"Raised", tok.Surface.Raised}, {"Overlay", theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)},
 			}
 
-			// Neutral text ladder (Primary..Muted all >= 4.5:1 on Canvas, Base, Inset).
+			// Neutral text ladder (Primary..Muted >= 4.5:1; Faint >= 3:1 normal / >= 4.5:1 high contrast).
+			faintFloor := theme.ContrastNonText
+			if opts.HighContrast {
+				faintFloor = theme.ContrastNormalText
+			}
 			for _, bd := range backdrops {
 				check(t, "Text.Primary/"+bd.name, tok.Text.Primary, bd.col, theme.ContrastNormalText)
 				check(t, "Text.Secondary/"+bd.name, tok.Text.Secondary, bd.col, theme.ContrastNormalText)
 				check(t, "Text.Tertiary/"+bd.name, tok.Text.Tertiary, bd.col, theme.ContrastNormalText)
 				check(t, "Text.Muted/"+bd.name, tok.Text.Muted, bd.col, theme.ContrastNormalText)
+				check(t, "Text.Faint/"+bd.name, tok.Text.Faint, bd.col, faintFloor)
 				check(t, "Border.Control/"+bd.name, tok.Border.Control, bd.col, theme.ContrastNonText)
 				check(t, "Border.Strong/"+bd.name, tok.Border.Strong, bd.col, theme.ContrastNonText)
 				check(t, "Focus.Ring/"+bd.name, tok.Focus.Ring, bd.col, theme.ContrastNonText)
@@ -221,6 +226,13 @@ func TestIndependentWCAGMatrixAcrossAllAppearances(t *testing.T) {
 				check(t, "Action.InlineText/"+bd.name, tok.Action.InlineText, bd.col, theme.ContrastNormalText)
 				check(t, "Action.InlineHover/"+bd.name, tok.Action.InlineHover, bd.col, theme.ContrastNormalText)
 				check(t, "Brand.Text/Brand.Surface/"+bd.name, tok.Brand.Text, theme.Composite(tok.Brand.Surface, bd.col), theme.ContrastNormalText)
+			}
+			if !opts.HighContrast && tok.Preset == theme.PresetMoon {
+				if theme.ContrastRatio(tok.Text.Muted, tok.Surface.Canvas) <= theme.ContrastRatio(tok.Text.Faint, tok.Surface.Canvas) {
+					t.Errorf("expected Text.Muted stronger than Text.Faint on Canvas: muted=%.2f faint=%.2f",
+						theme.ContrastRatio(tok.Text.Muted, tok.Surface.Canvas),
+						theme.ContrastRatio(tok.Text.Faint, tok.Surface.Canvas))
+				}
 			}
 			// Tertiary must even remain readable on interactive Hover & Pressed rows.
 			check(t, "Text.Tertiary/Hover", tok.Text.Tertiary, tok.Surface.Hover, theme.ContrastNormalText)

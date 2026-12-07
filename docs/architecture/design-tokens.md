@@ -33,13 +33,13 @@ tok := app.Tokens()
 
 Both live resolvers use the window's current theme fields. `TokensOf` reads High Contrast from the adopted options. Host changes to `Accent` supply the primary action seed, and changes to `Danger`, `Success`, and `Warning` supply status seeds. `ToneFromSeed` derives its contrast pairs using the standard backdrops for the selected appearance.
 
-The `theme.Tokens` structure organizes **223 reflection-verified color fields** plus shadows and focus geometry into 14 semantic families:
+The `theme.Tokens` structure organizes **224 reflection-verified color fields** plus shadows and focus geometry into 14 semantic families:
 
 | Family | Struct | Key Roles |
 | --- | --- | --- |
 | **Surface** | `SurfaceTokens` | `Canvas`, `Subtle`, `Base`, `Inset`, `Raised`, `Hover`, `Pressed`, `Overlay`, `Scrim`, `ScrimSubtle` (anchored overlays), `Inverse` |
 | **Border** | `BorderTokens` | `Hairline`, `Subtle`, `Base`, **`Control`** (WCAG 1.4.11 >= 3:1 input/control boundary), `Strong`, `Floating` (>= 3:1 on Canvas and Base in High Contrast) |
-| **Text** | `TextTokens` | `Primary`, `Secondary`, `Tertiary`, `Muted` (AA >= 4.5:1 on the resolved neutral resting surfaces, subject to the bounds below), `OnAccent`, `OnInverse`, `OnDestructive` |
+| **Text** | `TextTokens` | `Primary`, `Secondary`, `Tertiary`, `Muted` (AA >= 4.5:1 on the resolved neutral resting surfaces, subject to the bounds below), `Faint` (WCAG 1.4.11 non-text >= 3:1 for quiet resting icons and low-weight chrome), `OnAccent`, `OnInverse`, `OnDestructive` |
 | **Disabled** | `DisabledTokens` | `Text`, `Icon`, `Surface`, `Border` (dedicated unavailable state; replaces ad-hoc `Text.Alpha(0.38)` and stays distinct from readable `Text.Muted`) |
 | **Brand** | `BrandTokens` | `Primary`, `Surface`, `Border`, `Text` (restrained clay identity; shares the clay palette with `Accent.Brand` while staying distinct from primary action emphasis) |
 | **Action** | `ActionTokens` | Primary (`Primary`, `PrimaryHover`, `PrimaryPressed`, `OnPrimary`), Inline (`InlineText`, `InlineHover`), Secondary (`Secondary`, `SecondaryHover`, `SecondaryPressed`, `SecondaryBorder`, `SecondaryBorderHover`, `SecondaryBorderPressed`, `OnSecondary`), Ghost (`GhostHover`, `GhostPressed`, `GhostBorderHover`, `GhostBorderPressed`, `OnGhost`), Danger (`DangerSurface`, `DangerSurfaceHover`, `DangerSurfacePressed`, `DangerBorder`, `DangerText`, `DangerFill`, `OnDangerFill`) |
@@ -92,7 +92,7 @@ does. Use a coherent group of host surfaces to keep shared inks readable.
 
 ### Live Introspection (`Catalog`)
 
-[`theme.Catalog`](../../ui/theme/catalog.go) and [`theme.Appearance.Catalog`](../../ui/theme/catalog.go) enumerate all **223** semantic color tokens across 13 color groups with their Go expression, resolved `ui.Color`, comparison backdrop (`Against` / `AgainstName`), stroke flag (`IsStroke`), and WCAG requirement (`ContrastKind`). Reflection tests guarantee zero drift between `Tokens` fields and `Catalog`.
+[`theme.Catalog`](../../ui/theme/catalog.go) and [`theme.Appearance.Catalog`](../../ui/theme/catalog.go) enumerate all **224** semantic color tokens across 13 color groups with their Go expression, resolved `ui.Color`, comparison backdrop (`Against` / `AgainstName`), stroke flag (`IsStroke`), and WCAG requirement (`ContrastKind`). Reflection tests guarantee zero drift between `Tokens` fields and `Catalog`.
 
 ---
 

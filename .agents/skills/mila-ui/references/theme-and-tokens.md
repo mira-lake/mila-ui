@@ -30,7 +30,7 @@ Child controls inherit the window’s material, tint and editor colors through `
 
 - **`tok.Surface`**: `Canvas`, `Subtle`, `Base`, `Inset`, `Raised`, `Hover`, `Pressed`, `Overlay`, `Scrim`, `ScrimSubtle` (dims anchored panel backdrops while keeping triggers legible), `Inverse`.
 - **`tok.Border`**: `Hairline`, `Subtle`, `Base`, `Control` (WCAG >= 3:1 input boundary), `Strong`, `Floating`.
-- **`tok.Text` & `tok.Disabled`**: `Primary`, `Secondary`, `Tertiary`, `Muted` (>= 4.5:1 on resting surfaces), `OnAccent`, `OnInverse`, `OnDestructive`. Use `tok.Disabled` (`Text`, `Icon`, `Surface`, `Border`) for unavailable controls instead of `Alpha`.
+- **`tok.Text` & `tok.Disabled`**: `Primary`, `Secondary`, `Tertiary`, `Muted` (>= 4.5:1 on resting surfaces), `Faint` (>= 3:1 non-text resting icons & low-weight chrome), `OnAccent`, `OnInverse`, `OnDestructive`. Use `tok.Disabled` (`Text`, `Icon`, `Surface`, `Border`) for unavailable controls instead of `Alpha`.
 - **`tok.Action`, `tok.Status` & `tok.Accent`**: Coordinated 10-role `theme.Tone` families (`Status`: `Neutral`, `Info`, `Success`, `Warning`, `Danger`; `Accent`: `Brand`, `Blue`, `Indigo`, `Purple`, `Teal`, `Green`, `Amber`, `Rose`). Custom seeds use `tok.ToneFromSeed(seed)`.
 - **`tok.Selection`, `tok.Focus`, `tok.Progress`, `tok.Chart`, `tok.Diff`**: `Selection.TextSurface` vs row selection (`Surface`, `Border`, `Mark`); `Progress` (`Track`, `Active`, `Complete` for rings/loaders); `Shadow` (`None`, `Subtle`, `Card`, `Floating`, `Modal`).
 

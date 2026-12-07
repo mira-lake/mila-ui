@@ -47,11 +47,13 @@ func (t *Tokens) adjustNeutralText() {
 
 	t.Text.Primary = fitTextInk(t.Text.Primary, rest, lightInk)
 	t.adjustSupportingText(rest, interactive, lightInk)
+	t.Text.Faint = fitInkOnBackdrops(t.Text.Faint, rest, lightInk, controlBoundaryFloor(t.HighContrast))
 	floatingFloor := t.floatingTextFloor()
 	if floatingFloor > ContrastNormalText {
 		for _, ink := range [...]*ui.Color{&t.Text.Primary, &t.Text.Secondary, &t.Text.Tertiary, &t.Text.Muted} {
 			*ink = adjustContrast(*ink, worstOverlay, floatingFloor, lightInk)
 		}
+		t.Text.Faint = adjustContrast(t.Text.Faint, worstOverlay, ContrastNormalText, lightInk)
 	}
 
 	var actionFaces [3]textBackdrop

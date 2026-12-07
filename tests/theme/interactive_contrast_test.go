@@ -77,6 +77,7 @@ func TestInteractiveContrastAcrossPresets(t *testing.T) {
 						for _, ink := range []ui.Color{tok.Text.Primary, tok.Text.Secondary, tok.Text.Tertiary, tok.Text.Muted} {
 							checkInk(t, "floating text", ink, bg, floatingTextFloor)
 						}
+						checkInk(t, "floating faint ink", tok.Text.Faint, bg, floor)
 						checkInk(t, "floating selection text", tok.Selection.Text, theme.Composite(tok.Selection.SurfacePressed, bg), floatingTextFloor)
 						for _, tone := range []theme.Tone{tok.Status.Neutral, tok.Status.Danger, tok.Status.Info, tok.Accent.Brand, tok.Accent.Green} {
 							checkInk(t, "floating quiet text", tone.Text, theme.Composite(tone.SurfacePressed, bg), theme.ContrastNormalText)

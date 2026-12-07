@@ -158,6 +158,9 @@ func (s *State) handlePaletteChoice(locale, id string) {
 	case "act:toggle-attention":
 		s.navClosed = false
 		s.nav.filter.AttentionOnly = !s.nav.filter.AttentionOnly
+		if s.nav.filter.AttentionOnly {
+			s.nav.projectsCollapsed = false
+		}
 	case "act:open-archived":
 		s.showArchived = true
 	case "act:toggle-nav":
@@ -186,6 +189,7 @@ func (d *navState) jumpToSession(sessionID string) {
 			w := &p.Worktrees[wi]
 			for si := range w.Sessions {
 				if w.Sessions[si].ID == sessionID {
+					d.projectsCollapsed = false
 					if d.filter.AttentionOnly && !sidebar.SessionNeedsAttention(w.Sessions[si]) {
 						d.filter.AttentionOnly = false
 					}
@@ -200,6 +204,7 @@ func (d *navState) jumpToSession(sessionID string) {
 		}
 		for si := range p.Sessions {
 			if p.Sessions[si].ID == sessionID {
+				d.projectsCollapsed = false
 				if d.filter.AttentionOnly && !sidebar.SessionNeedsAttention(p.Sessions[si]) {
 					d.filter.AttentionOnly = false
 				}
@@ -218,6 +223,7 @@ func (d *navState) jumpToWorktree(worktreeID string) {
 		p := &d.projects[pi]
 		for wi := range p.Worktrees {
 			if p.Worktrees[wi].ID == worktreeID {
+				d.projectsCollapsed = false
 				d.filter.AttentionOnly = false
 				p.Expanded = true
 				p.Worktrees[wi].Expanded = true

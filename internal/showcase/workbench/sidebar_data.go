@@ -45,6 +45,10 @@ type archivedSessionRecord struct {
 }
 
 type navState struct {
+	bots              []string
+	botsCollapsed     bool
+	projectsCollapsed bool
+
 	projects     []sidebar.WorkspaceProject
 	selectedID   string
 	selectGen    uint64
@@ -88,6 +92,7 @@ func (d *navState) selectID(id string) {
 
 func (d *navState) init(locale string) {
 	if !d.initialized {
+		d.bots = []string{"Bot 1", "Bot 2", "Bot 3"}
 		d.showWorktrees = true
 		d.showWorktreeGuides = true
 		d.showWorktreeNodes = true
@@ -772,13 +777,20 @@ func (d *navState) targetProjectAndWorktree() (projectID, worktreeID string) {
 	return "", ""
 }
 
+func (d *navState) createBot() {
+	d.botsCollapsed = false
+	d.bots = append(d.bots, fmt.Sprintf("Bot %d", len(d.bots)+1))
+}
+
 func (d *navState) createSessionInActiveTarget(locale string) {
+	d.projectsCollapsed = false
 	d.filter.AttentionOnly = false
 	pID, wID := d.targetProjectAndWorktree()
 	d.createSessionInTarget(locale, pID, wID)
 }
 
 func (d *navState) createProject(locale string) {
+	d.projectsCollapsed = false
 	d.filter.AttentionOnly = false
 	d.nextSeq++
 	seq := d.nextSeq
@@ -810,6 +822,7 @@ func (d *navState) createSessionInTarget(locale, projectID, worktreeID string) {
 }
 
 func (d *navState) createSessionInWorktree(locale, projectID, worktreeID string, selectCreated bool) string {
+	d.projectsCollapsed = false
 	d.filter.AttentionOnly = false
 	for pi := range d.projects {
 		p := &d.projects[pi]
@@ -866,6 +879,7 @@ func (d *navState) createSessionInWorktree(locale, projectID, worktreeID string,
 }
 
 func (d *navState) expandAllWorktrees() {
+	d.projectsCollapsed = false
 	for pi := range d.projects {
 		d.projects[pi].Expanded = true
 		for wi := range d.projects[pi].Worktrees {

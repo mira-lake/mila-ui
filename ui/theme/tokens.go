@@ -40,12 +40,15 @@ type BorderTokens struct {
 // TextTokens define the neutral foreground ink hierarchy and the inks for
 // accent, inverse and destructive fills. The neutral text levels
 // (Primary through Muted) target WCAG AA (>= 4.5:1) across the resolved resting
-// surfaces. Use Disabled.Text for unavailable controls.
+// surfaces; Faint provides one quieter non-text step (WCAG 1.4.11 >= 3:1) for
+// resting decorative glyphs, disclosure arrows, and low-weight chrome that
+// brighten on hover or focus. Use Disabled.Text for unavailable controls.
 type TextTokens struct {
 	Primary       ui.Color
 	Secondary     ui.Color
 	Tertiary      ui.Color
 	Muted         ui.Color
+	Faint         ui.Color
 	OnAccent      ui.Color
 	OnInverse     ui.Color
 	OnDestructive ui.Color

@@ -2666,6 +2666,7 @@
   },
   "workspaceNavNewProject": "新建项目",
   "workspaceNavNewSession": "新建会话",
+  "workspaceNavManageProjects": "管理项目",
   "workspaceNavClearFilter": "清空筛选",
   "workspaceNavActiveFilter": "已筛选 · {count} 项条件",
   "@workspaceNavActiveFilter": {

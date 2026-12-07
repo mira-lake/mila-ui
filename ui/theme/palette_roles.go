@@ -104,6 +104,7 @@ func (p *paletteSpec) makeRoles(t *ui.Theme, s SurfaceTokens, hc bool) paletteRo
 	if p.ID != PresetMoon {
 		if !hc {
 			text.Secondary, text.Tertiary, text.Muted = p.secondary, p.secondary.Mix(p.muted, .5), p.muted
+			text.Faint = p.muted.Mix(p.base, .32)
 			border.Strong = p.control.Mix(p.text, .28)
 			disabled.Icon, disabled.Text = p.base.Mix(p.text, .35), p.base.Mix(p.text, .40)
 		}

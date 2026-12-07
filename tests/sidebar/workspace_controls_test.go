@@ -307,6 +307,95 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	}
 }
 
+func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
+	projects := sampleFilterProjects()
+	var st sidebar.WorkspaceFilterState
+	collapsed := false
+	manageClicks := 0
+	newProjClicks := 0
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Column(c).Width(280).Height(120).Children(func() {
+			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
+				HideSearchButton: true,
+				Collapsed:        &collapsed,
+				OnManage:         func() { manageClicks++ },
+				OnNewProject:     func() { newProjClicks++ },
+			})
+		})
+	}, 320, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	collapseBtn, ok := tt.AccessByRole(ui.RoleButton, "项目")
+	if !ok || !collapseBtn.Expanded {
+		t.Fatalf("expected expanded collapse toggle for 项目: ok=%v node=%+v", ok, collapseBtn)
+	}
+	// Collapse trigger spans the full section bar width (280 - 16 padding = 264 DIP).
+	if collapseBtn.Bounds.W < 240 {
+		t.Fatalf("expected full-row collapse trigger width >= 240, got %.1f", collapseBtn.Bounds.W)
+	}
+
+	// Hovering the header row reveals the manage button and clicking it does not collapse.
+	tt.Move(collapseBtn.Bounds.X+collapseBtn.Bounds.W/2, collapseBtn.Bounds.Y+collapseBtn.Bounds.H/2)
+	tt.Frame()
+	manageBtn, ok := tt.AccessByRole(ui.RoleButton, "管理项目")
+	if !ok {
+		t.Fatal("missing hover-revealed 管理项目 button")
+	}
+	tt.ClickAt(manageBtn.Bounds.X+manageBtn.Bounds.W/2, manageBtn.Bounds.Y+manageBtn.Bounds.H/2)
+	tt.Frame()
+	if manageClicks != 1 || collapsed {
+		t.Fatalf("manage click state = (clicks=%d, collapsed=%v), want (1, false)", manageClicks, collapsed)
+	}
+
+	// Clicking a right-side action button does not collapse the section.
+	newProjBtn, ok := tt.AccessByRole(ui.RoleButton, "新建项目")
+	if !ok {
+		t.Fatal("missing 新建项目 button")
+	}
+	tt.ClickAt(newProjBtn.Bounds.X+newProjBtn.Bounds.W/2, newProjBtn.Bounds.Y+newProjBtn.Bounds.H/2)
+	tt.Frame()
+	if newProjClicks != 1 || collapsed {
+		t.Fatalf("new project click state = (clicks=%d, collapsed=%v), want (1, false)", newProjClicks, collapsed)
+	}
+
+	// Clicking the empty middle of the full-width row toggles collapse and reveals item count.
+	tt.ClickAt(collapseBtn.Bounds.X+collapseBtn.Bounds.W*0.55, collapseBtn.Bounds.Y+collapseBtn.Bounds.H/2)
+	tt.Frame()
+	if !collapsed {
+		t.Fatal("clicking middle of full-row header did not collapse section")
+	}
+	collapseBtn, ok = tt.AccessByRole(ui.RoleButton, "项目")
+	if !ok || collapseBtn.Expanded {
+		t.Fatalf("expected collapsed state on 项目 button: ok=%v node=%+v", ok, collapseBtn)
+	}
+	if !tt.HasText("2") {
+		t.Fatal("collapsed section did not display muted project count")
+	}
+
+	// Explicit CollapsedCountSet with 0 (such as an active filter with 0 matches)
+	// must display 0 rather than falling back to len(projects).
+	zeroCollapsed := true
+	ttZero := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Column(c).Width(280).Height(120).Children(func() {
+			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
+				HideSearchButton:  true,
+				Collapsed:         &zeroCollapsed,
+				CollapsedCount:    0,
+				CollapsedCountSet: true,
+			})
+		})
+	}, 320, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	ttZero.SetLocale("zh-Hans")
+	ttZero.Frame()
+	if !ttZero.HasText("0") || ttZero.HasText("2") {
+		t.Fatal("explicit CollapsedCountSet=true with 0 fell back to len(projects) instead of rendering 0")
+	}
+}
+
 func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 	var state menu.ActionMenuState
 	tone := status.SessionIdle
