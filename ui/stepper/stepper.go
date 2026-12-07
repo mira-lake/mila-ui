@@ -161,6 +161,7 @@ func buildSteps(c *ui.Context, root ui.Element, items []StepItem, o Options) {
 		}
 	})
 }
+
 type stepTitleMeasurement struct {
 	label, font string
 	size        float32

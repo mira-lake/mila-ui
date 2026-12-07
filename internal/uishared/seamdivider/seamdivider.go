@@ -3,6 +3,7 @@
 package seamdivider
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -49,6 +50,7 @@ type Options struct {
 	CollapseThreshold float32
 	OnCollapse        func()
 	FocusHandle       *ui.Handle
+	HoverColor        ui.Color // Optional override; zero uses HoverColor(tok).
 }
 
 func sanitizePositive(v float32) float32 {
@@ -111,6 +113,26 @@ func SeamColor(tok theme.Tokens) ui.Color {
 	return tok.Border.Hairline
 }
 
+// HoverColor returns the unified splitter hover and drag highlight color:
+// primary accent in Light & Dark, bright hairline in Pure Black OLED.
+func HoverColor(tok theme.Tokens) ui.Color {
+	if tok.Mode == theme.AppearanceBlack {
+		return tok.Border.Strong
+	}
+	return tok.Action.Primary
+}
+
+// DividerKey builds a stable, unique string element key for a splitter handle.
+func DividerKey(railKey string, generation uint64) string {
+	if railKey == "" {
+		railKey = "split"
+	}
+	if generation == 0 {
+		return railKey + "-divider"
+	}
+	return fmt.Sprintf("%s-divider-%d", railKey, generation)
+}
+
 // Render mounts a flush-seam interactive splitter centered on o.SeamX.
 // It uses MyGo's native drag capture (Dragged/DragEnded/DoubleClicked) and
 // keyboard shortcuts while preserving pixel-flush pane backgrounds and exact
@@ -169,7 +191,10 @@ func Render(c *ui.Context, o Options) bool {
 		return false
 	}
 
-	accentCol := tok.Brand.Primary
+	accentCol := o.HoverColor
+	if accentCol.A == 0 {
+		accentCol = HoverColor(tok)
+	}
 	warnCol := tok.Status.Warning.Fill
 	focusRing := tok.Focus.Ring
 	focusHalo := tok.Focus.Halo
@@ -178,7 +203,7 @@ func Render(c *ui.Context, o Options) bool {
 	keyStep := c.Theme().Space(2.5)
 
 	rail.Children(func() {
-		c.Key(st.generation)
+		c.Key(DividerKey(o.Key, st.generation))
 		label := o.Label
 		if label == "" {
 			label = "Divider"

@@ -43,3 +43,52 @@ func TestCommandPaletteMultiTokenFilteringAndNoIconAlignment(t *testing.T) {
 		t.Fatalf("iconless row kept unexpected leading offset %.1f DIP (label=%+v row=%+v)", offset, lbl, darkOpt.Bounds)
 	}
 }
+
+func TestCommandPaletteNarrowWrappedDetailsNoHalfClippedBottomRow(t *testing.T) {
+	state := commandpalette.State{Open: true}
+	items := []commandpalette.Item{
+		{ID: "a", Group: "Workspace Actions", Label: "Synchronize Workspace Configuration", Detail: "Applies pending workspace settings, refreshes cached token palettes, and validates local overrides across active views."},
+		{ID: "b", Group: "Workspace Actions", Label: "Inspect Active Keybindings", Detail: "Displays resolved keyboard chords, conflict status, and active scope filters for the current window."},
+		{ID: "c", Group: "Workspace Actions", Label: "Export Diagnostic Bundle", Detail: "Packages current state snapshots, layout measurements, and appearance diagnostics into a single archive."},
+		{ID: "d", Group: "Navigation", Label: "Jump to Appearance Controls", Detail: "Opens polarity, preset palette, primary accent, and typography settings in the current workspace."},
+		{ID: "e", Group: "Navigation", Label: "Reveal Command History", Detail: "Lists recently invoked commands in chronological order so you can re-run or inspect them immediately."},
+		{ID: "f", Group: "Navigation", Label: "Reset Layout Dimensions", Detail: "Restores sidebar, tool panel, and reading column widths back to their default desktop proportions."},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Box(c).Fill().Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
+			commandpalette.Palette(c, &state, items, commandpalette.Options{
+				Title:     "Commands",
+				Width:     360,
+				MaxHeight: 340,
+			})
+		})
+	}, 420, 460, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+	tt.Frame()
+
+	list, ok := tt.AccessByRole(ui.RoleListBox, "Commands")
+	if !ok {
+		t.Fatal("missing Commands listbox")
+	}
+	visibleCount := 0
+	for _, it := range items {
+		opt, ok := tt.AccessByRole(ui.RoleOption, it.Label)
+		if !ok || opt.Offscreen {
+			continue
+		}
+		// Any option that starts inside the list viewport must fit completely
+		// inside the list's inner bottom boundary (never sliced in half).
+		if opt.Bounds.Y < list.Bounds.Y+list.Bounds.H-6 {
+			visibleCount++
+			if opt.Bounds.Y+opt.Bounds.H > list.Bounds.Y+list.Bounds.H-5.5 {
+				t.Fatalf("option %q is clipped at bottom of narrow wrapped list: opt=%+v list=%+v", it.Label, opt.Bounds, list.Bounds)
+			}
+		}
+	}
+	if visibleCount == 0 {
+		t.Fatal("no visible options found in narrow wrapped command palette")
+	}
+}

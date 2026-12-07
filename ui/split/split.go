@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -73,11 +74,11 @@ func nativeDivider(c *ui.Context, rail ui.Element, railKey string, rtl, visible,
 		reset = minPane
 	}
 	tok := theme.TokensOf(c)
-	seamCol := shellSeamColor(tok)
-	hoverCol := splitDividerHoverColor(tok)
+	seamCol := seamdivider.SeamColor(tok)
+	hoverCol := seamdivider.HoverColor(tok)
 	shown := fittedWidth(width, minPane, room)
 	rail.Children(func() {
-		c.Key(splitDividerKey(railKey, state.generation))
+		c.Key(seamdivider.DividerKey(railKey, state.generation))
 		var sp ui.Element
 		if *width >= minPane && *width <= room {
 			sp = ui.Split(c, width, emptyPane, emptyPane).SplitReset(reset).Fill()

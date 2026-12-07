@@ -136,9 +136,10 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 					editor.MinHeight(38).Padding(8, 11)
 				}
 
-				// Offset placeholder slightly right of the focused caret so the
-				// blinking bar never overlaps the first glyph while preserving
-				// the native accessible Placeholder attribute on editor.
+				// Restore the native placeholder color on every build so blurring
+				// or starting composition never leaves the editor stuck transparent;
+				// override to transparent only while the shifted overlay is active.
+				editor.PlaceholderColor(tok.Text.Muted)
 				showShiftedPlaceholder := o.Placeholder != "" && state.draft == "" && !editor.Composing() && focused && !o.Busy
 				if showShiftedPlaceholder {
 					editor.PlaceholderColor(ui.Transparent)

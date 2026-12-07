@@ -170,12 +170,12 @@ func SessionActionMenu(c *ui.Context, state *menu.ActionMenuState, o SessionMenu
 		}
 	}
 	return menu.ActionMenu(c, state, menu.ActionMenuOptions{
-		ObjectID:     o.ObjectID,
-		Title:        o.Title,
-		Detail:       detail,
-		HeaderIcon:   o.HeaderIcon,
-		TriggerLabel: triggerLabel,
-		Outcome:      o.Outcome,
+		ObjectID:         o.ObjectID,
+		Title:            o.Title,
+		Detail:           detail,
+		HeaderIcon:       o.HeaderIcon,
+		TriggerLabel:     triggerLabel,
+		Outcome:          o.Outcome,
 		ContextOnly:      o.ContextOnly,
 		MaxHeight:        o.MaxHeight,
 		TrailingIconMode: o.TrailingIconMode,

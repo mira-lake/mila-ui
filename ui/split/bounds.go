@@ -5,6 +5,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -290,8 +292,12 @@ type boundedDividersInput struct {
 	navFocus, toolFocus *ui.Handle
 }
 
+func shellSeamColor(tok theme.Tokens) ui.Color {
+	return seamdivider.SeamColor(tok)
+}
+
 func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, toolArmed bool) {
-	navArmed = renderSplitDivider(c, splitDividerOptions{
+	navArmed = seamdivider.Render(c, seamdivider.Options{
 		Key:               "navigation-rail",
 		Label:             i18n.Text(c, "splitNavigationDivider", nil),
 		Visible:           in.showA && in.bAlloc.draggable,
@@ -311,7 +317,7 @@ func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, to
 		OnCollapse:        in.onNavCollapse,
 		FocusHandle:       in.navFocus,
 	})
-	toolArmed = renderSplitDivider(c, splitDividerOptions{
+	toolArmed = seamdivider.Render(c, seamdivider.Options{
 		Key:               "tool-rail",
 		Label:             i18n.Text(c, "splitToolDivider", nil),
 		Visible:           in.showC && in.bAlloc.draggable,

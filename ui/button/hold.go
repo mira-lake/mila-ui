@@ -242,12 +242,12 @@ func holdButtonRetract(c *ui.Context, b ui.Element, m *holdButtonMotion, style S
 func applyHoldDoneFace(c *ui.Context, b ui.Element, style Style) {
 	tok := theme.TokensOf(c)
 	bg := tok.Status.Success.Surface
-	edge := tok.Status.Success.Border
 	ink := tok.Status.Success.Text
-	if style.Variant == Quiet || style.IconOnly && style.Variant != Primary {
-		bg = tok.Status.Success.Surface
+	if style.Variant == Quiet {
+		b.Background(bg).TextColor(ink).Border(0, ui.Transparent)
+		return
 	}
-	b.Background(bg).TextColor(ink).Border(theme.BorderWidthBase, edge)
+	b.Background(bg).TextColor(ink).Border(theme.BorderWidthBase, tok.Status.Success.Border)
 }
 
 func holdButtonConfirmSettle(c *ui.Context, b ui.Element, m *holdButtonMotion, style Style) {

@@ -11,22 +11,22 @@ import (
 type clusterStateKey struct{}
 
 type clusterState struct {
-	layoutSpec    clustercore.LayoutSpec
-	layout        clustercore.ResolvedLayout
-	motion        clustercore.ClusterMotion
-	lastTick      time.Time
-	lastAnchor    ui.Rect
-	wasVisible    bool
-	openGen       uint64
-	openedByHover bool
-	focusFirst    bool
-	returnFocus   bool
-	hoverDwell    overlay.HoverDwell
-	leaveSince    time.Time
+	layoutSpec       clustercore.LayoutSpec
+	layout           clustercore.ResolvedLayout
+	motion           clustercore.ClusterMotion
+	lastTick         time.Time
+	lastAnchor       ui.Rect
+	wasVisible       bool
+	openGen          uint64
+	openedByHover    bool
+	focusFirst       bool
+	returnFocus      bool
+	hoverDwell       overlay.HoverDwell
+	leaveSince       time.Time
 	hoverSuppress    bool
 	suppressCloseTip bool
 	pendingGen       uint64
-	pendingID     string
+	pendingID        string
 
 	// Reusable per-frame paint buffers to avoid heap allocations in Draw.
 	paintCircles  []clustercore.Circle

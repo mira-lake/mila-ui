@@ -2,6 +2,7 @@ package button_test
 
 import (
 	"image"
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -84,5 +85,49 @@ func TestHoldAndSlideDoneStatesDistinctFromDisabled(t *testing.T) {
 	}
 	if imagesEqual(renderSlide(true, false), renderSlide(false, true)) {
 		t.Fatal("SlideConfirm Done state reused Disabled appearance instead of semantic completion styling")
+	}
+}
+
+func TestHoldButtonQuietDoneRemainsBorderless(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := app.Tokens()
+
+	renderQuiet := func(done, disabled bool) (*image.RGBA, ui.Rect) {
+		confirmed := done
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			ui.Box(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
+				button.HoldButton(c, &confirmed, "Archive", button.HoldButtonOptions{
+					Style: button.Style{Variant: button.Quiet, Disabled: disabled, ReduceMotion: true},
+				})
+			})
+		}, 200, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		btn, ok := tt.AccessByRole(ui.RoleButton, "")
+		if !ok {
+			t.Fatal("missing hold button")
+		}
+		return tt.Image(), btn.Bounds
+	}
+
+	doneImg, doneBounds := renderQuiet(true, false)
+	disabledImg, _ := renderQuiet(false, true)
+	if imagesEqual(doneImg, disabledImg) {
+		t.Fatal("Quiet HoldButton Done state looks identical to Disabled")
+	}
+
+	// Top edge midpoint of a borderless Quiet Done button must match the
+	// interior success surface fill rather than a success border outline.
+	edgePix := doneImg.RGBAAt(int(doneBounds.X+doneBounds.W/2), int(doneBounds.Y))
+	interiorPix := doneImg.RGBAAt(int(doneBounds.X+doneBounds.W/2), int(doneBounds.Y+4))
+	borderRGBA := color.RGBA{R: tok.Status.Success.Border.R, G: tok.Status.Success.Border.G, B: tok.Status.Success.Border.B, A: 255}
+	diff := func(a, b uint8) int {
+		if a > b {
+			return int(a - b)
+		}
+		return int(b - a)
+	}
+	if edgePix == borderRGBA || diff(edgePix.R, interiorPix.R)+diff(edgePix.G, interiorPix.G)+diff(edgePix.B, interiorPix.B) > 3 {
+		t.Fatalf("completed Quiet HoldButton gained unexpected border: top-edge=%v interior=%v (border=%v)", edgePix, interiorPix, borderRGBA)
 	}
 }
