@@ -42,7 +42,7 @@ type Options struct {
 	HideTrack, ReduceMotion bool
 }
 
-// Spinner renders a thin arc with a crisp head and two trailing glow layers.
+// Spinner renders a thin arc with a crisp head. Dark appearances add two trailing glow layers.
 // It uses native paint scheduling, not timers, goroutines or view rebuilds.
 // Offscreen elements do not paint; hidden or inactive windows stop the orbit.
 // The returned progress role is indeterminate and never announces a percentage.

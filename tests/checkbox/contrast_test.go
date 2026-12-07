@@ -35,11 +35,11 @@ func TestIconCheckboxTooltipInversePerimeter(t *testing.T) {
 				if !ok {
 					t.Fatal("hover did not show the tooltip")
 				}
-				edge, bounds := tok.Border.Floating, tip.Bounds
+				edge, bounds := tok.Surface.Inverse, tip.Bounds
 				px := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y))
 				want := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
-				if (px == want) != (tok.Mode == theme.AppearanceBlack) {
-					t.Errorf("tooltip edge pixel %v, floating border %v", px, want)
+				if px != want || theme.ContrastRatio(edge, tok.Surface.Canvas) < theme.ContrastNonText {
+					t.Errorf("tooltip edge pixel %v, want contrasting inverse face %v", px, want)
 				}
 			})
 		}

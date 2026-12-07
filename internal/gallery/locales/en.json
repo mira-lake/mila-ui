@@ -4342,7 +4342,7 @@
   "foundationOLEDContractTitle": "OLED Pure Black Rules",
   "foundationOLEDRuleActions": "Primary, destructive, status, and content elements keep color; standard buttons stay black with strokes.",
   "foundationOLEDRuleCanvas": "Windows, cards, inputs, and overlays all use #000000 with no gray fills.",
-  "foundationOLEDRuleInverse": "Tooltips and toasts stay light-on-black (Inverse / InverseText).",
+  "foundationOLEDRuleInverse": "Tooltips and toasts use dark text on a light surface (Inverse / InverseText).",
   "foundationOLEDRuleLines": "Group with space, separate with neutral borders, and highlight focus with bright lines.",
   "foundationOLEDRuleSelection": "Mark selection with leading bars, checkmarks, or outlines rather than solid fills.",
   "foundationOverviewPreviewScale": "Heading / Body / Caption",

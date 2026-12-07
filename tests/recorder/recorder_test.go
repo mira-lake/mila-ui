@@ -997,15 +997,10 @@ func TestOLEDRecorderCapsuleHasBlackFaceAndNoShadow(t *testing.T) {
 			if !ok {
 				t.Fatal("missing active recorder anchor")
 			}
-			r, edge := anchor.Bounds, tok.Border.Floating
-			found := false
-			for y := int(r.Y); y < int(r.Y+r.H/4); y++ {
-				p := img.RGBAAt(int(r.X+r.W/2), y)
-				// A one-DIP curved stroke can straddle pixel rows.
-				found = found || (p.R >= edge.R/2 && p.G >= edge.G/2 && p.B >= edge.B/2)
-			}
-			if !found {
-				t.Errorf("active disc has no floating perimeter inside %v", r)
+			r, want := anchor.Bounds, tok.Surface.Inverse
+			px := img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/4))
+			if px.R != want.R || px.G != want.G || px.B != want.B || px.A != 255 || theme.ContrastRatio(want, tok.Surface.Canvas) < theme.ContrastNonText {
+				t.Errorf("active disc face = %v, want contrasting inverse face %v", px, want)
 			}
 		})
 	}

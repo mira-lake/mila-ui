@@ -69,14 +69,10 @@ func TestTerrainInteractionUsesSelectionWashAndInverseEdges(t *testing.T) {
 						}
 						b := a.Bounds
 						x, y := int(b.X+b.W/2), int(b.Y)
-						want := tok.Border.Floating
-						hasEdge := false
-						for py := y - 2; py <= y+2; py++ {
-							px := img.RGBAAt(x, py)
-							hasEdge = hasEdge || (px.R == want.R && px.G == want.G && px.B == want.B)
-						}
-						if hasEdge != (tok.Mode == theme.AppearanceBlack) {
-							t.Errorf("annotation %q at %v: floating border visible = %t", label, b, hasEdge)
+						want := tok.Surface.Inverse
+						px := img.RGBAAt(x, y+1)
+						if px.R != want.R || px.G != want.G || px.B != want.B || theme.ContrastRatio(want, tok.Surface.Canvas) < theme.ContrastNonText {
+							t.Errorf("annotation %q at %v: edge = %v, want contrasting inverse face %v", label, b, px, want)
 						}
 					}
 				})

@@ -60,9 +60,23 @@ func TestFitAnimatedInk(t *testing.T) {
 }
 
 func TestApplyInverseFloating(t *testing.T) {
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		t.Run(string(mode), func(t *testing.T) {
-			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
+	for _, tc := range []struct {
+		name        string
+		mode        theme.AppearanceMode
+		lowContrast bool
+	}{
+		{"light", theme.AppearanceLight, false},
+		{"dark", theme.AppearanceDark, false},
+		{"OLED", theme.AppearanceBlack, false},
+		{"matching faces", theme.AppearanceBlack, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}).Tokens()
+			if tc.lowContrast {
+				tok.Surface.Inverse = tok.Surface.Canvas
+			} else if ratio := theme.ContrastRatio(tok.Surface.Inverse, tok.Surface.Canvas); ratio < theme.ContrastNonText {
+				t.Fatalf("inverse face contrast = %.2f:1", ratio)
+			}
 			render := func(style func(ui.Element)) *ui.Tester {
 				return ui.NewTester(func(c *ui.Context) {
 					ui.Box(c).Fill().Background(tok.Surface.Canvas).Center().Children(func() {
@@ -74,14 +88,14 @@ func TestApplyInverseFloating(t *testing.T) {
 			got := render(func(el ui.Element) { ApplyInverseFloating(tok, el) }).Image()
 			want := render(func(el ui.Element) {
 				tok.Shadow.Card.Apply(el.Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse))
-				if mode == theme.AppearanceBlack {
+				if tc.lowContrast {
 					el.Border(theme.BorderWidthBase, tok.Border.Floating)
 				}
 			}).Image()
 			if !bytes.Equal(got.Pix, want.Pix) {
 				t.Fatal("inverse floating paint differs from its paired face, ink, shadow, and border")
 			}
-			if mode == theme.AppearanceBlack && got.RGBAAt(20, 36) == got.RGBAAt(19, 36) {
+			if tc.mode == theme.AppearanceBlack && got.RGBAAt(20, 36) == got.RGBAAt(19, 36) {
 				t.Fatal("black floating surface has no visible boundary")
 			}
 		})

@@ -6892,7 +6892,7 @@
   "foundationOLEDContractTitle": "OLED 纯黑规范",
   "foundationOLEDRuleActions": "主操作、危险操作、状态指示与内容保留色彩；普通按钮使用纯黑加描边。",
   "foundationOLEDRuleCanvas": "窗口、卡片、输入框与浮层统一采用 #000000，不叠加深灰底色。",
-  "foundationOLEDRuleInverse": "Tooltip 与 Toast 保持黑底浅字（Inverse）。",
+  "foundationOLEDRuleInverse": "Tooltip 与 Toast 使用浅底深字（Inverse / InverseText），在纯黑画布上清晰可见。",
   "foundationOLEDRuleLines": "靠留白分组，用中性细线（Border）隔断边界，亮线（Focus）标示键盘焦点。",
   "foundationOLEDRuleSelection": "当前项用前导竖线、勾选或局部描边标示，不用整块色块填充。",
   "foundationOverviewPreviewScale": "标题 / 正文 / 辅助",

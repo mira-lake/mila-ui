@@ -27,8 +27,8 @@ func ArcHead(at time.Time, reduced bool) float64 {
 	return -math.Pi/2 + paintutil.CyclePhase(at, period)*2*math.Pi
 }
 
-// PaintArc draws the 32-segment, three-layer glow Arc indicator at the given
-// head angle (radians) without scheduling any frames. Callers own frame pacing.
+// PaintArc draws a fading core arc at head (radians), adding glow layers on
+// dark surfaces. Callers own frame pacing.
 func PaintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64) {
 	paintArc(p, r, ink, track, head, false)
 }
@@ -89,7 +89,7 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track ui.Color, head float64, inset
 		{coreWidth, 1, 0},
 	}
 	visible := layers[:]
-	if !p.Theme().Dark {
+	if t := p.Theme(); t == nil || !t.Dark {
 		visible = layers[2:]
 	}
 	for _, layer := range visible {

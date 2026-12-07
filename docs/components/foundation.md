@@ -37,7 +37,7 @@ identifies the current choice while another item has focus. Reserve colored
 fills for primary actions such as Send or Apply, destructive actions, and
 Working indicators; keep ordinary buttons black with neutral strokes. Keep
 color that carries content, including images, syntax tokens and change marks,
-local to that content. Native tooltips and toasts use light text on black
+local to that content. Native tooltips and toasts use dark text on a contrasting light surface
 (`Inverse` / `InverseText`), including when high contrast is enabled.
 
 The Gallery toolbar offers three [appearance segments](segmented.md) with

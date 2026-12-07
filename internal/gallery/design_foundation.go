@@ -55,7 +55,7 @@ func foundationSwatchCard(c *ui.Context, item foundationTokenSwatch, copied *str
 		card.Border(1, t.Border)
 	}
 	if card.Hovered() && !card.Pressed() {
-		card.BorderColor(t.Focus)
+		card.Background(p.Surface.Hover)
 	}
 	card.Children(func() {
 		ui.Column(c).MinWidth(132).Gap(uitheme.SpaceInline).AlignItems(ui.Start).Children(func() {
@@ -63,7 +63,7 @@ func foundationSwatchCard(c *ui.Context, item foundationTokenSwatch, copied *str
 			if item.ring {
 				chip.Background(t.Background).Border(2, item.color)
 			} else {
-				chip.Background(item.color).Border(1, t.Border.Alpha(.55))
+				chip.Background(item.color).Border(uitheme.BorderWidthBase, p.Border.Control)
 			}
 			ui.Text(c, label).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(t.Text).SingleLine()
 			ui.Text(c, item.token).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(p.Text.Secondary).SingleLine()
@@ -133,7 +133,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 										Background(tok.Surface.Overlay).Border(uitheme.BorderWidthBase, tok.Border.Floating).Children(func() {
 										ui.Text(c, foundationCopy(c.Locale(), "SurfaceOverlay")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
 										// Selected row specimen
-										selRow := ui.Row(c).FillWidth().Padding(6, 10).Radius(max(float32(2), tok.Radius.Control-2)).AlignItems(ui.Center).Gap(8)
+										selRow := ui.Row(c).FillWidth().Padding(6, 10).AlignItems(ui.Center).Gap(8)
 										tok.ApplyInteractiveIn(c, selRow, true, false, false)
 										selRow.Children(func() {
 											ui.Text(c, foundationCopy(c.Locale(), "SurfaceSelectedItem")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Primary)

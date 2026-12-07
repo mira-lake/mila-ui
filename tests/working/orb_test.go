@@ -145,3 +145,33 @@ func TestWorkingOrbPaintIsContinuousAcrossFrontFoldTurn(t *testing.T) {
 	}
 	t.Logf("orb RGB changes across first turn: %v", changes)
 }
+
+func TestOLEDWorkingHighlights(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	for _, variant := range []working.WorkingActivityVariant{working.WorkingOrb, working.WorkingCodex} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			ui.Box(c).Fill().Background(app.Theme.Background).Center().Children(func() {
+				working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, ReduceMotion: true})
+			})
+		}, 40, 40)
+		img := tt.Image()
+		if variant == working.WorkingCodex {
+			// Symmetric core samples isolate the upper-left sheen from the base ink.
+			lit, unlit := img.RGBAAt(18, 18), img.RGBAAt(21, 21)
+			if lit.R <= unlit.R {
+				t.Errorf("dot highlight %v is no brighter than its opposite face %v", lit, unlit)
+			}
+			continue
+		}
+		var brightest uint8
+		for y := 13; y < 27; y++ {
+			for x := 13; x < 27; x++ {
+				brightest = max(brightest, img.RGBAAt(x, y).R)
+			}
+		}
+		if brightest < 170 {
+			t.Errorf("orb reflection peaks at %d on black", brightest)
+		}
+	}
+}

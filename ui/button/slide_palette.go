@@ -84,16 +84,6 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 		tone.OnFill = tok.Action.OnPrimary
 		crestTint = tone.Mark
 	case SlideNeutral:
-		neutralFill := tok.Surface.Inverse
-		neutralOnFill := tok.Text.OnInverse
-		neutralPressed := tok.Surface.Inverse.Mix(tok.Surface.Canvas, 0.10)
-		if oled {
-			// OLED Pure Black keeps Surface.Inverse black for dark tooltips;
-			// invert against primary ink so the monochrome wake stays high-contrast.
-			neutralFill = tok.Text.Primary
-			neutralOnFill = tok.Surface.Canvas
-			neutralPressed = tok.Text.Secondary
-		}
 		tone = theme.Tone{
 			Text:           tok.Text.Primary,
 			Mark:           tok.Progress.Active,
@@ -101,10 +91,10 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled bool) 
 			SurfaceHover:   tok.Surface.Hover,
 			SurfacePressed: tok.Surface.Pressed,
 			Border:         tok.Border.Control,
-			Fill:           neutralFill,
-			FillHover:      neutralFill.Mix(tok.Progress.Active, 0.14),
-			FillPressed:    neutralPressed,
-			OnFill:         neutralOnFill,
+			Fill:           tok.Surface.Inverse,
+			FillHover:      tok.Surface.Inverse.Mix(tok.Progress.Active, 0.14),
+			FillPressed:    tok.Surface.Inverse.Mix(tok.Surface.Canvas, 0.10),
+			OnFill:         tok.Text.OnInverse,
 		}
 		crestTint = tok.Progress.Active
 	default: // SlideDanger
