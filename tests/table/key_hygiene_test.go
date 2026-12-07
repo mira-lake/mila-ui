@@ -57,7 +57,7 @@ func TestScopedPackagesAutomationKeyHygiene(t *testing.T) {
 				case *ast.BasicLit:
 					if v.Kind == token.STRING {
 						if s, err := strconv.Unquote(v.Value); err == nil {
-							if strings.ContainsRune(s, 0) || strings.Contains(s, "0x") || strings.Contains(s, "&{") {
+							if strings.ContainsRune(s, 0) || strings.Contains(s, "0x") || strings.Contains(s, "&{") || strings.Contains(s, "%v") {
 								t.Errorf("%s:%d: Key() string %q contains forbidden sequence", path, pos.Line, s)
 							}
 						}
@@ -80,7 +80,7 @@ func TestScopedPackagesAutomationKeyHygiene(t *testing.T) {
 	}, 320, 80)
 	for _, node := range tt.AccessAll() {
 		for _, field := range []string{node.Name, node.Value, node.Description} {
-			if strings.ContainsRune(field, 0) || strings.Contains(field, "0x") || strings.Contains(field, "&{") {
+			if strings.ContainsRune(field, 0) || strings.Contains(field, "0x") || strings.Contains(field, "&{") || strings.Contains(field, "%v") {
 				t.Fatalf("table accessibility field %q contains forbidden sequence", field)
 			}
 		}

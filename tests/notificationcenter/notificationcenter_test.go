@@ -814,3 +814,41 @@ func TestAbsentCenterState(t *testing.T) {
 		t.Fatal("missing state accepted a snapshot or reported unread items")
 	}
 }
+
+func TestCenterGroupHeaderAndRowKeysDoNotCollide(t *testing.T) {
+	var state notificationcenter.State
+	state.Open = true
+	items := []notificationcenter.Item{
+		{ID: "a", Group: "Today", Title: "Alpha notice", Preview: "First item", Detail: "Alpha detail", Action: "Open Alpha"},
+		{ID: "group:a", Group: "Today", Title: "Prefixed notice", Preview: "Second item", Detail: "Prefixed detail", Action: "Open Prefixed"},
+	}
+	if err := state.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	var activated []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).FillWidth().Padding(16).Justify(ui.End).Children(func() {
+			notificationcenter.Center(c, &state, notificationcenter.Options{
+				ReduceMotion: true,
+				OnAction:     func(id string) { activated = append(activated, id) },
+			})
+		})
+	}, 520, 480)
+	tt.SetLocale("en")
+	if !tt.HasText("Alpha notice") || !tt.HasText("Prefixed notice") {
+		t.Fatalf("missing rows when IDs are \"a\" and \"group:a\": texts=%v", tt.Texts())
+	}
+	click(t, tt, "Alpha notice")
+	if !tt.HasText("Alpha detail") {
+		t.Fatalf("expanding \"a\" failed: texts=%v", tt.Texts())
+	}
+	click(t, tt, "Open Alpha")
+	click(t, tt, "Prefixed notice")
+	if !tt.HasText("Prefixed detail") {
+		t.Fatalf("expanding \"group:a\" failed: texts=%v", tt.Texts())
+	}
+	click(t, tt, "Open Prefixed")
+	if len(activated) != 2 || activated[0] != "a" || activated[1] != "group:a" {
+		t.Fatalf("actions = %v, want [a group:a]", activated)
+	}
+}

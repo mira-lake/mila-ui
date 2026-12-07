@@ -223,7 +223,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 						keepsRowFocus = r.root.FocusWithin(c)
 					}
 					revealVisible = revealVisible || s.revealID == item.ID && r.expanded
-					c.Key(item.ID)
+					c.Key("item:" + item.ID)
 					moving = renderRow(c, s, r, item, o, l, &tok) || moving
 				}
 				if !revealVisible {

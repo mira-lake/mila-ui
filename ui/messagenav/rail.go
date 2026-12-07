@@ -103,8 +103,29 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 		list := ui.List(c.Key("ticks"), &s.list, len(entries)).Background(ui.Transparent).Fill().MinHeight(0).ItemKey(func(i int) any { return entries[i].ID }).Label(o.Label)
 		if !list.Focused() {
 			s.pointerFocus = false
+			s.keyboardFocus = false
 		}
+		tok.ConfigureFocusRing(list, false)
 		list.FocusRing(list.FocusVisible() && !s.pointerFocus)
+		if list.Focused() && !list.FocusVisible() && !s.pointerFocus && s.keyboardFocus {
+			tok.ApplyFocusRing(list, false)
+		}
+		services := c.Services()
+		restoreKeyboardFocus := func() {
+			if s.pointerFocus || !s.keyboardFocus {
+				s.pointerFocus = false
+				s.keyboardFocus = true
+				services.Invalidate()
+			}
+		}
+		list.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputKeyDown {
+				switch ev.Key {
+				case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown, ui.KeyEnter, ui.KeySpace:
+					restoreKeyboardFocus()
+				}
+			}
+		})
 		choose := func() {
 			if s.cursor >= 0 && s.cursor < len(entries) {
 				s.inspected = entries[s.cursor].ID
@@ -113,21 +134,23 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 				}
 			}
 		}
-		list.OnChange(func() { s.pointerFocus = false; s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() {
-			s.preview = false
-			if hoveredEntry.ID != "" {
-				s.dismissedHover = hoveredEntry.ID
-			} else if s.previewEntry.ID != "" {
-				s.dismissedHover = s.previewEntry.ID
-			} else if s.hoveredID != "" {
-				s.dismissedHover = s.hoveredID
-			}
-			s.previewEntry = Entry{}
-			s.leaveGrace.Reset()
-			if dismiss != nil {
-				dismiss()
-			}
-		})
+		list.OnChange(func() { restoreKeyboardFocus(); s.preview = true; choose() }).
+			OnSubmit(func() { restoreKeyboardFocus(); choose() }).
+			OnShortcut(0, ui.KeyEscape, func() {
+				s.preview = false
+				if hoveredEntry.ID != "" {
+					s.dismissedHover = hoveredEntry.ID
+				} else if s.previewEntry.ID != "" {
+					s.dismissedHover = s.previewEntry.ID
+				} else if s.hoveredID != "" {
+					s.dismissedHover = s.hoveredID
+				}
+				s.previewEntry = Entry{}
+				s.leaveGrace.Reset()
+				if dismiss != nil {
+					dismiss()
+				}
+			})
 		if canHover {
 			_, _, over = list.PointerPosition()
 		}
@@ -157,8 +180,10 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 					s.leaveGrace.Reset()
 					s.cursor = row.Index
 					s.pointerFocus = true
+					s.keyboardFocus = false
 					choose()
 					s.list.Focus(c)
+					services.Invalidate()
 				})
 				var y float32
 				if over {

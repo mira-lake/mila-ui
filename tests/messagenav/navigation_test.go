@@ -862,12 +862,58 @@ func TestRailPointerClickDoesNotPaintFocusRing(t *testing.T) {
 	}
 	// Verify no focus ring pixel is painted along the outer perimeter of the rail.
 	ring := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: 255}
-	img := tt.Image()
-	for x := 12; x < 70; x++ {
-		for _, y := range []int{14, 15, 16, 136, 137} {
-			if got := img.RGBAAt(x, y); got == ring {
-				t.Fatalf("pointer click painted focus ring %v at (%d,%d)", ring, x, y)
+	hasFocusRing := func() bool {
+		img := tt.Image()
+		for x := 12; x < 70; x++ {
+			for y := 12; y < 142; y++ {
+				if img.RGBAAt(x, y) == ring {
+					return true
+				}
 			}
 		}
+		return false
+	}
+	if hasFocusRing() {
+		t.Fatalf("pointer click painted focus ring %v", ring)
+	}
+
+	// Pointer-click followed by Enter restores the visible focus ring immediately.
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !hasFocusRing() {
+		t.Fatalf("pointer click -> Enter did not restore focus ring %v", ring)
+	}
+
+	// Clicking again suppresses the focus ring, and ArrowDown restores it (including on last row).
+	if err := tt.Click("Turn 2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(150, 170)
+	tt.Frame()
+	if hasFocusRing() {
+		t.Fatalf("second pointer click painted focus ring %v", ring)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if chosen != "c" {
+		t.Fatalf("ArrowDown after click did not navigate to c: chosen=%q", chosen)
+	}
+	if !hasFocusRing() {
+		t.Fatalf("pointer click -> ArrowDown did not restore focus ring %v", ring)
+	}
+
+	// Same-row boundary navigation (ArrowDown on last item) also restores focus ring.
+	if err := tt.Click("Turn 3"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(150, 170)
+	tt.Frame()
+	if hasFocusRing() {
+		t.Fatalf("last-row pointer click painted focus ring %v", ring)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if !hasFocusRing() {
+		t.Fatalf("pointer click on last row -> ArrowDown did not restore focus ring %v", ring)
 	}
 }

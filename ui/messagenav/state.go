@@ -47,6 +47,7 @@ type State struct {
 	lastQuery      string
 	preview        bool
 	pointerFocus   bool
+	keyboardFocus  bool
 	dismissedHover string
 	hoveredID      string
 	hoverSince     time.Time
@@ -78,6 +79,7 @@ func (s *State) resetPreview() {
 
 func (s *State) retireRail() {
 	s.resetPreview()
+	s.pointerFocus, s.keyboardFocus = false, false
 	// The native list frame holds the row builder and its callbacks.
 	s.list = ui.ListState{}
 	s.revealed, s.revealedIndex = "", -1

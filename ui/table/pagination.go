@@ -258,7 +258,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 func pageNavMotionOffsets(c *ui.Context, pageCount, windowStart, maxStart int, markTarget float32) (beltX, markX float32) {
 	// Retire the tracks when structure or motion preference changes. A fresh
 	// native spring starts at its target, with no velocity from a previous jump.
-	track := ui.Box(c.Key("motion-" + strconv.Itoa(pageCount))).Absolute().Size(0, 0).Invisible()
+	track := ui.Box(c.Key("motion-"+strconv.Itoa(pageCount))).Absolute().Size(0, 0).Invisible()
 	previousStart := ui.Local(track, "window-start", func() int { return windowStart })
 	delta := windowStart - *previousStart
 	*previousStart = windowStart
