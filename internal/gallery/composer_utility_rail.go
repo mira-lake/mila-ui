@@ -195,9 +195,9 @@ func (d *composerTopTray) reset(locale string) {
 			CanOpen: true,
 		},
 		{
-			ID:      "task-agent",
+			ID:      "task-watch",
 			Title:   composerRailCopy(locale, "SeedTask2Title"),
-			Kind:    taskmonitor.TaskAgent,
+			Kind:    taskmonitor.TaskCommand,
 			Status:  taskmonitor.TaskRunning,
 			Elapsed: "41.2s",
 			Summary: composerRailCopy(locale, "SeedTask2Summary"),

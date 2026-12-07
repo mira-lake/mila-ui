@@ -45,8 +45,8 @@ func sampleTasks() []taskmonitor.Task {
 		},
 		{
 			ID:         "fail-1",
-			Title:      "Subagent lint sweep",
-			Kind:       taskmonitor.TaskAgent,
+			Title:      "Static lint sweep",
+			Kind:       taskmonitor.TaskCommand,
 			Status:     taskmonitor.TaskFailed,
 			Elapsed:    "8.7s",
 			Summary:    "exit 1 · 2 findings",
@@ -116,7 +116,7 @@ func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
 	if !state.Open {
 		t.Fatal("clicking trigger should open popover")
 	}
-	if !tt.HasText("go test ./tests/...") || !tt.HasText("Subagent lint sweep") {
+	if !tt.HasText("go test ./tests/...") || !tt.HasText("Static lint sweep") {
 		t.Fatal("open popover should render task titles")
 	}
 
@@ -317,7 +317,7 @@ func TestPopoverStatusPriorityAndCallbacks(t *testing.T) {
 	// Priority ordering: running row should appear above waiting, failed, and completed rows.
 	runRow, okRun := tt.AccessByRole(ui.RoleListItem, "go test ./tests/..., Build, Running")
 	waitRow, okWait := tt.AccessByRole(ui.RoleListItem, "Deploy staging preview, Schedule, Waiting")
-	failRow, okFail := tt.AccessByRole(ui.RoleListItem, "Subagent lint sweep, Subagent, Failed")
+	failRow, okFail := tt.AccessByRole(ui.RoleListItem, "Static lint sweep, Command, Failed")
 	doneRow, okDone := tt.AccessByRole(ui.RoleListItem, "Format workspace, Command, Completed")
 	if !okRun || !okWait || !okFail || !okDone {
 		t.Fatalf("missing expected accessible rows: run=%v wait=%v fail=%v done=%v", okRun, okWait, okFail, okDone)
@@ -346,7 +346,7 @@ func TestPopoverStatusPriorityAndCallbacks(t *testing.T) {
 
 	// Hover failed row to reveal Dismiss action.
 	tt.Move(failRow.Bounds.X+20, failRow.Bounds.Y+failRow.Bounds.H/2)
-	if err := tt.Click("Dismiss task: Subagent lint sweep"); err != nil {
+	if err := tt.Click("Dismiss task: Static lint sweep"); err != nil {
 		t.Fatal(err)
 	}
 	if dismissed != "fail-1" {
@@ -854,10 +854,14 @@ func TestRowRestingFullWidthAndHoverOverlayZeroShift(t *testing.T) {
 }
 
 func TestKindIconsUniformWidthAndFailedTitleTint(t *testing.T) {
+	if taskmonitor.TaskCommand != 0 || taskmonitor.TaskBuild != 2 || taskmonitor.TaskSchedule != 3 {
+		t.Fatalf("unexpected TaskKind numeric values: command=%d build=%d schedule=%d",
+			taskmonitor.TaskCommand, taskmonitor.TaskBuild, taskmonitor.TaskSchedule)
+	}
 	var state taskmonitor.State
 	tasks := []taskmonitor.Task{
 		{ID: "cmd", Title: "Alpha command", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskRunning},
-		{ID: "agt", Title: "Beta agent", Kind: taskmonitor.TaskAgent, Status: taskmonitor.TaskWaiting},
+		{ID: "rsv", Title: "Reserved fallback", Kind: taskmonitor.TaskKind(1), Status: taskmonitor.TaskWaiting},
 		{ID: "bld", Title: "Gamma build", Kind: taskmonitor.TaskBuild, Status: taskmonitor.TaskFailed},
 		{ID: "sch", Title: "Delta schedule", Kind: taskmonitor.TaskSchedule, Status: taskmonitor.TaskCompleted},
 	}
@@ -875,13 +879,16 @@ func TestKindIconsUniformWidthAndFailedTitleTint(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Reserved fallback, Command, Waiting"); !ok {
+		t.Fatal("reserved/unknown TaskKind(1) did not fall back to Command label")
+	}
+
 	var firstIconX, firstTitleX float32
 	for i, tc := range []struct {
 		kind  string
 		title string
 	}{
 		{"Command", "Alpha command"},
-		{"Subagent", "Beta agent"},
 		{"Build", "Gamma build"},
 		{"Schedule", "Delta schedule"},
 	} {

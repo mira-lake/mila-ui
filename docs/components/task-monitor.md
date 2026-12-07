@@ -1,8 +1,9 @@
 # Background task monitor
 
 `ui/taskmonitor` is a composite widget for inspecting and managing
-host-owned background tasks — shell commands, delegated subagents, build or
-publish jobs, and scheduled tasks. `TaskMonitor-01` (Background Task Monitor,
+host-owned background tasks — shell commands, build or publish jobs, and
+scheduled tasks (for delegated agent conversations or session trees, use
+`ui/taskcard` or `ui/threadpanel`). `TaskMonitor-01` (Background Task Monitor,
 `task-monitor`, page 765) lives in **AI Agents & Sessions → Background Tasks**.
 
 It provides two synchronized presentation surfaces over the same `Task` slice

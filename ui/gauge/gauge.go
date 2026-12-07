@@ -169,17 +169,25 @@ func Gauge(c *ui.Context, o Options) ui.Element {
 			if !o.Compact && len(thresholdTicks) > 0 {
 				notchIn := radius - stroke/2 - 0.5
 				notchOut := radius + stroke/2 + 0.5
-				tickIn := radius - stroke/2 - 2.5
-				tickOut := radius + stroke/2 + 1
+				tickIn := radius - stroke/2 - 2.0
+				tickOut := radius + stroke/2 + 1.0
 				for _, tick := range thresholdTicks {
 					angle := startAngle + 2*math.Pi*tick.fraction
 					cosA, sinA := float32(math.Cos(angle)), float32(math.Sin(angle))
-					p.Line(cx+cosA*notchIn, cy+sinA*notchIn, cx+cosA*notchOut, cy+sinA*notchOut, 4, canvas)
+					notchPts := [2][2]float32{
+						{cx + cosA*notchIn, cy + sinA*notchIn},
+						{cx + cosA*notchOut, cy + sinA*notchOut},
+					}
+					p.StrokePolyline(notchPts[:], 3, canvas)
 					tickColor := colors[0]
 					if int(tick.tone) < len(colors) {
 						tickColor = colors[tick.tone]
 					}
-					p.Line(cx+cosA*tickIn, cy+sinA*tickIn, cx+cosA*tickOut, cy+sinA*tickOut, 2, tickColor)
+					tickPts := [2][2]float32{
+						{cx + cosA*tickIn, cy + sinA*tickIn},
+						{cx + cosA*tickOut, cy + sinA*tickOut},
+					}
+					p.StrokePolyline(tickPts[:], 1.75, tickColor)
 				}
 			}
 			font := min(float32(32), size*.22)

@@ -54,8 +54,9 @@ func TestGaugeThresholdTicksRenderAcrossAppearances(t *testing.T) {
 
 			checkTick := func(frac float64, want ui.Color, label string) {
 				angle := -math.Pi/2 + 2*math.Pi*frac
-				px := cx + float32(math.Cos(angle))*radius
-				py := cy + float32(math.Sin(angle))*radius
+				cosA, sinA := float32(math.Cos(angle)), float32(math.Sin(angle))
+				px := cx + cosA*radius
+				py := cy + sinA*radius
 				found := false
 				for dy := -2; dy <= 2; dy++ {
 					for dx := -2; dx <= 2; dx++ {
@@ -67,6 +68,35 @@ func TestGaugeThresholdTicksRenderAcrossAppearances(t *testing.T) {
 				}
 				if !found {
 					t.Errorf("%s (%s): missing threshold tick on ring at (%.1f, %.1f), want tone %v", tc.name, label, px, py, want)
+				}
+				// Verify the tick is truly radial rather than flattened into an axis-aligned
+				// bar: the inward radial tip must match the tick tone on all three RGB
+				// channels, while points shifted tangentially ±4px outside the tick must
+				// stay canvas.
+				inR := radius - stroke/2 - 1.5
+				tipX := cx + cosA*inR
+				tipY := cy + sinA*inR
+				tipFound := false
+				for dy := -1; dy <= 1; dy++ {
+					for dx := -1; dx <= 1; dx++ {
+						c := img.RGBAAt(int(math.Round(float64(tipX)))+dx, int(math.Round(float64(tipY)))+dy)
+						if absDiffU8(c.R, want.R) <= 75 && absDiffU8(c.G, want.G) <= 75 && absDiffU8(c.B, want.B) <= 75 {
+							tipFound = true
+						}
+					}
+				}
+				if !tipFound {
+					t.Errorf("%s (%s): missing inward radial tick tone near (%.1f, %.1f), want %v", tc.name, label, tipX, tipY, want)
+				}
+				tanX, tanY := -sinA, cosA
+				for _, sign := range []float32{-4, 4} {
+					ox := int(math.Round(float64(tipX + tanX*sign)))
+					oy := int(math.Round(float64(tipY + tanY*sign)))
+					oc := img.RGBAAt(ox, oy)
+					if absDiffU8(oc.R, tok.Surface.Canvas.R) > 12 || absDiffU8(oc.G, tok.Surface.Canvas.G) > 12 || absDiffU8(oc.B, tok.Surface.Canvas.B) > 12 {
+						t.Errorf("%s (%s): unexpected off-tick pixel %v at tangential offset (%d,%d), want canvas %v",
+							tc.name, label, oc, ox, oy, tok.Surface.Canvas)
+					}
 				}
 			}
 			// 70% threshold is inside the active warning arc (value=72); 90% is on the unfilled track.

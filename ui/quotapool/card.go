@@ -492,9 +492,6 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 			bar.Tooltip(barTip)
 			if hasElapsed {
 				tickTip := i18n.Text(c, "quotaPoolCycleElapsedTip", map[string]any{"percent": int(math.Round(elapsedPct))})
-				if w.Meta != "" {
-					tickTip += " · " + w.Meta
-				}
 				const tickHitW float32 = 12
 				barW := bar.LayoutBounds().W
 				if barW <= 0 {

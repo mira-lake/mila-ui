@@ -446,8 +446,6 @@ func renderKindIcon(c *ui.Context, kind TaskKind, tok theme.Tokens) {
 	icon := icons.Terminal()
 	fg := tok.Text.Muted
 	switch kind {
-	case TaskAgent:
-		icon, fg = icons.Bot(), tok.Selection.Text
 	case TaskBuild:
 		icon, fg = icons.Hammer(), tok.Text.Secondary
 	case TaskSchedule:

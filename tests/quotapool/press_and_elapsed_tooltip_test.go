@@ -105,7 +105,10 @@ func TestDetailCardElapsedTickTooltipAndCleanPercentages(t *testing.T) {
 	tt.Advance(600 * time.Millisecond)
 
 	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
-	if !ok || !strings.Contains(tip.Name, "Elapsed cycle time: 84%") {
-		t.Fatalf("expected elapsed-cycle tooltip on tick hover, got ok=%v name=%q", ok, tip.Name)
+	if !ok || tip.Name != "84% elapsed" {
+		t.Fatalf("expected concise elapsed-cycle tooltip on tick hover, got ok=%v name=%q", ok, tip.Name)
+	}
+	if strings.Contains(tip.Name, "Resets") {
+		t.Fatalf("elapsed-cycle tooltip must not repeat reset meta: %q", tip.Name)
 	}
 }

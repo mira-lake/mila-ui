@@ -118,8 +118,7 @@ func TestProgressRingDiscreteAndContinuousModes(t *testing.T) {
 	}
 
 	for _, dark := range []bool{false, true} {
-		// Single item is unbroken, partially completed multi-step rings have
-		// discrete notches, and 100% completion closes seamlessly without gaps.
+		// Single item is unbroken, whereas 2+ items keep discrete notches even at 100%.
 		one := render(1, 1, 0, dark)
 		twoPartial := render(2, 1, 0, dark)
 		twoDone := render(2, 2, 0, dark)
@@ -127,8 +126,8 @@ func TestProgressRingDiscreteAndContinuousModes(t *testing.T) {
 		if bytes.Equal(one, twoPartial) {
 			t.Fatalf("dark=%v: 1-item solid ring matched partially completed 2-segment ring", dark)
 		}
-		if !bytes.Equal(one, twoDone) || !bytes.Equal(one, fiveDone) {
-			t.Fatalf("dark=%v: 100%% completed segmented ring did not close into a seamless ring", dark)
+		if bytes.Equal(one, twoDone) || bytes.Equal(one, fiveDone) {
+			t.Fatalf("dark=%v: 100%% completed segmented ring collapsed into unbroken 1-item circle", dark)
 		}
 
 		// 5 items with 3 done differs from 5 items with 2 done and from 5 items with 3 done + 1 active.

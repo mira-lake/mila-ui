@@ -330,26 +330,20 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 	}
 }
 
-func TestProjectNavigationWorkbenchZhHansLocalizedGitCounts(t *testing.T) {
+func TestProjectNavigationWorkbenchCompactMetricsPreserved(t *testing.T) {
 	var d navWorkbenchDemo
 	d.init("zh-Hans")
-	for id, meta := range d.SessionMeta {
-		if gitVal := meta.Values["git"]; gitVal != "" {
-			if strings.Contains(gitVal, "file") {
-				t.Errorf("session %s has untranslated English git diff summary in zh-Hans: %q", id, gitVal)
-			}
-		}
-		if act := meta.Values["activity"]; act != "" {
-			if strings.Contains(act, "ago") {
-				t.Errorf("session %s has untranslated English activity in zh-Hans: %q", id, act)
-			}
-		}
+	if got := d.SessionMeta["wb-sess-audit"].Values["activity"]; got != "6m ago" {
+		t.Fatalf("wb-sess-audit activity = %q, want compact 6m ago", got)
+	}
+	if got := d.SessionMeta["wb-sess-guide"].Values["activity"]; got != "1h ago" {
+		t.Fatalf("wb-sess-guide activity = %q, want compact 1h ago", got)
 	}
 	var hoverDemo sessionHoverCardsDemo
 	hoverDemo.init()
 	sample, _ := hoverDemo.ensureSample("zh-Hans")
-	if gitVal := sample.values["git"]; !strings.Contains(gitVal, "4 个文件") || strings.Contains(gitVal, "files") {
-		t.Fatalf("zh-Hans hover card git summary = %q, want localized 4 个文件", gitVal)
+	if gitVal := sample.values["git"]; !strings.Contains(gitVal, "4 files") {
+		t.Fatalf("zh-Hans hover card git summary = %q, want compact 4 files", gitVal)
 	}
 	sampleEN, _ := hoverDemo.ensureSample("en")
 	if gitVal := sampleEN.values["git"]; !strings.Contains(gitVal, "4 files") {

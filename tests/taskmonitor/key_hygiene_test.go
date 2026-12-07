@@ -21,7 +21,7 @@ func TestTaskMonitorAdversarialKeysAndBoundedPopoverHeight(t *testing.T) {
 	tasks := []taskmonitor.Task{
 		{ID: "editor", Title: "Editor task", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskRunning, Elapsed: "1s", CanOpen: true, CanStop: true},
 		{ID: dirtyID, Title: "Dirty ID task", Kind: taskmonitor.TaskBuild, Status: taskmonitor.TaskRunning, Elapsed: "2s", CanOpen: true, CanStop: true},
-		{ID: hashLookalike, Title: "Hash lookalike task", Kind: taskmonitor.TaskAgent, Status: taskmonitor.TaskWaiting, Elapsed: "3s", CanOpen: true, CanStop: true},
+		{ID: hashLookalike, Title: "Hash lookalike task", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskWaiting, Elapsed: "3s", CanOpen: true, CanStop: true},
 		{ID: longID, Title: "Long ID task", Kind: taskmonitor.TaskSchedule, Status: taskmonitor.TaskFailed, Elapsed: "4s", CanDismiss: true},
 		{ID: "", Title: "Anonymous task A", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskCompleted, Elapsed: "5s", CanDismiss: true},
 		{ID: "", Title: "Anonymous task B", Kind: taskmonitor.TaskCommand, Status: taskmonitor.TaskCompleted, Elapsed: "6s", CanDismiss: true},

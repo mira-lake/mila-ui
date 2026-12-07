@@ -1626,7 +1626,6 @@
   "taskMonitorStatusFailed": "Failed",
   "taskMonitorStatusCanceled": "Canceled",
   "taskMonitorKindCommand": "Command",
-  "taskMonitorKindAgent": "Subagent",
   "taskMonitorKindBuild": "Build",
   "taskMonitorKindSchedule": "Schedule",
   "taskMonitorActionOpen": "View output: {title}",
@@ -1725,7 +1724,7 @@
       }
     }
   },
-  "quotaPoolCycleElapsedTip": "Elapsed cycle time: {percent}% of window elapsed",
+  "quotaPoolCycleElapsedTip": "{percent}% elapsed",
   "@quotaPoolRemainingTip": {
     "placeholders": {
       "value": {

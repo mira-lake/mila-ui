@@ -115,21 +115,13 @@ func initialWorkbenchWorktreeMeta() map[string]*navWorkbenchWorktreeMeta {
 	}
 }
 
-func navWorkbenchMinutesAgo(locale string, minutes int) string {
-	return galleryText(locale, "projectNavWorkbenchActivityMinutesAgo", map[string]any{"count": minutes})
-}
-
-func navWorkbenchHoursAgo(locale string, hours int) string {
-	return galleryText(locale, "projectNavWorkbenchActivityHoursAgo", map[string]any{"count": hours})
-}
-
 func initialWorkbenchSessionMeta(locale string) map[string]*navWorkbenchSessionMeta {
 	return map[string]*navWorkbenchSessionMeta{
 		"wb-sess-audit": {
 			Program: "Gemini", FamilyWorkers: 2,
 			Values: map[string]string{
-				"node": "west1", "worktree": "main", "git": navHoverGitSummary(locale, 38, 12, 2),
-				"model": "Gemini 2.5 Pro", "activity": navWorkbenchMinutesAgo(locale, 6), "context": "34% · 68k / 200k",
+				"node": "west1", "worktree": "main", "git": "+38 / -12 · 2 files",
+				"model": "Gemini 2.5 Pro", "activity": "6m ago", "context": "34% · 68k / 200k",
 			},
 			Workers: []sidebar.SessionHoverWorker{
 				{ID: "a1", Title: navHoverCopy(locale, "WorkerReview"), Runtime: status.RuntimeExec, Tone: status.SessionRunning, Detail: "1m 10s"},
@@ -138,7 +130,7 @@ func initialWorkbenchSessionMeta(locale string) map[string]*navWorkbenchSessionM
 		"wb-sess-routing": {
 			Program: "Codex", FamilyWorkers: 12,
 			Values: map[string]string{
-				"node": "desk", "worktree": "feat/session-nav", "git": navHoverGitSummary(locale, 184, 42, 4),
+				"node": "desk", "worktree": "feat/session-nav", "git": "+184 / -42 · 4 files",
 				"queue": navHoverCopy(locale, "QueuePausedDetail"), "model": "Sol · medium",
 				"activity": navHoverCopy(locale, "ActivityActive"), "context": "68% · 136k / 200k",
 				"plan": navHoverCopy(locale, "PlanProgress"),
@@ -152,28 +144,28 @@ func initialWorkbenchSessionMeta(locale string) map[string]*navWorkbenchSessionM
 		"wb-sess-cli": {
 			Program: "Claude",
 			Values: map[string]string{
-				"node": "desk", "worktree": "feat/session-nav", "git": navHoverGitSummary(locale, 184, 42, 4),
-				"model": "Claude Code", "activity": navWorkbenchMinutesAgo(locale, 24), "context": "19% · 38k / 200k",
+				"node": "desk", "worktree": "feat/session-nav", "git": "+184 / -42 · 4 files",
+				"model": "Claude Code", "activity": "24m ago", "context": "19% · 38k / 200k",
 			},
 		},
 		"wb-sess-clip": {
 			Program: "Codex",
 			Values: map[string]string{
-				"node": "east2", "worktree": "fix/scroll-clip", "git": navHoverGitSummary(locale, 24, 8, 1),
-				"model": "Sol · high", "activity": navWorkbenchMinutesAgo(locale, 3), "context": "41% · 82k / 200k",
+				"node": "east2", "worktree": "fix/scroll-clip", "git": "+24 / -8 · 1 file",
+				"model": "Sol · high", "activity": "3m ago", "context": "41% · 82k / 200k",
 			},
 		},
 		"wb-sess-guide": {
 			Program: "Claude",
 			Values: map[string]string{
 				"node": "west1", "worktree": "main", "git": navWorkbenchCopy(locale, "HoverCleanTree"),
-				"model": "Claude Sonnet", "activity": navWorkbenchHoursAgo(locale, 1), "context": "22% · 44k / 200k",
+				"model": "Claude Sonnet", "activity": "1h ago", "context": "22% · 44k / 200k",
 			},
 		},
 		"wb-sess-checklist": {
 			Program: "Gemini",
 			Values: map[string]string{
-				"node": "desk", "activity": navWorkbenchMinutesAgo(locale, 4), "model": "Gemini 2.5 Pro",
+				"node": "desk", "activity": "4m ago", "model": "Gemini 2.5 Pro",
 				"plan": navHoverCopy(locale, "PlanProgress"),
 			},
 		},

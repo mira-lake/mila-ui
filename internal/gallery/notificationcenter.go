@@ -38,10 +38,10 @@ func (d *notificationCenterDemo) renderHeader(c *ui.Context, onAction func(strin
 		today := ncText(c, "Today")
 		earlier := ncText(c, "Earlier")
 		d.items = []notificationcenter.Item{
-			{ID: "index", Group: today, Title: ncText(c, "Index"), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: ncText(c, "Time2m"), Action: ncText(c, "View"), Icon: icons.FileText()},
-			{ID: "export", Group: today, Tone: notificationcenter.Success, Title: ncText(c, "Export"), Preview: "workspace-notes.pdf \u00b7 2.4 MB", Detail: ncText(c, "ExportDetail"), Time: ncText(c, "Time18m"), Action: ncText(c, "View"), Icon: icons.Download()},
-			{ID: "task", Group: today, Tone: notificationcenter.Warning, Title: ncText(c, "Failed"), Preview: ncText(c, "FailedPreview"), Detail: ncText(c, "FailedDetail"), Time: ncText(c, "Time42m"), Action: ncText(c, "View"), Icon: icons.TriangleAlert()},
-			{ID: "saved", Group: earlier, Tone: notificationcenter.Success, Title: ncText(c, "Saved"), Preview: ncText(c, "SavedPreview"), Detail: ncText(c, "SavedDetail"), Time: ncText(c, "Time1d"), Read: true, Action: ncText(c, "View"), Icon: icons.Check()},
+			{ID: "index", Group: today, Title: ncText(c, "Index"), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: "2m", Action: ncText(c, "View"), Icon: icons.FileText()},
+			{ID: "export", Group: today, Tone: notificationcenter.Success, Title: ncText(c, "Export"), Preview: "workspace-notes.pdf \u00b7 2.4 MB", Detail: ncText(c, "ExportDetail"), Time: "18m", Action: ncText(c, "View"), Icon: icons.Download()},
+			{ID: "task", Group: today, Tone: notificationcenter.Warning, Title: ncText(c, "Failed"), Preview: ncText(c, "FailedPreview"), Detail: ncText(c, "FailedDetail"), Time: "42m", Action: ncText(c, "View"), Icon: icons.TriangleAlert()},
+			{ID: "saved", Group: earlier, Tone: notificationcenter.Success, Title: ncText(c, "Saved"), Preview: ncText(c, "SavedPreview"), Detail: ncText(c, "SavedDetail"), Time: "1d", Read: true, Action: ncText(c, "View"), Icon: icons.Check()},
 		}
 		d.adopt()
 	}
@@ -228,16 +228,13 @@ func (d *notificationCenterDemo) localize(c *ui.Context) {
 			item.Title = ncText(c, "Index")
 			item.Preview = ncText(c, "IndexPreview")
 			item.Detail = ncText(c, "IndexDetail")
-			item.Time = ncText(c, "Time2m")
 		case "export":
 			item.Title = ncText(c, "Export")
 			item.Detail = ncText(c, "ExportDetail")
-			item.Time = ncText(c, "Time18m")
 		case "task":
 			item.Title = ncText(c, "Failed")
 			item.Preview = ncText(c, "FailedPreview")
 			item.Detail = ncText(c, "FailedDetail")
-			item.Time = ncText(c, "Time42m")
 			if d.completed {
 				item.Title = ncText(c, "Recovered")
 				item.Preview = ncText(c, "IndexPreview")
@@ -248,11 +245,9 @@ func (d *notificationCenterDemo) localize(c *ui.Context) {
 			item.Title = ncText(c, "Saved")
 			item.Preview = ncText(c, "SavedPreview")
 			item.Detail = ncText(c, "SavedDetail")
-			item.Time = ncText(c, "Time1d")
 		default:
 			if suffix, ok := strings.CutPrefix(item.ID, "update-"); ok {
 				item.Title = ncText(c, "Index") + " " + suffix
-				item.Time = ncText(c, "Now")
 				item.Preview = ncText(c, "IndexPreview")
 				item.Detail = ncText(c, "IndexDetail")
 				item.Time = ncText(c, "Now")

@@ -11,14 +11,14 @@ Synchronized background job inspector in two forms: a compact upward toolbar tri
 - Use `taskmonitor.Popover` in composer toolbars or status rails for on-demand background job inspection with tabular count badges.
 - Use `taskmonitor.Panel` (with `Options.Flat: true` for stacked sidebars) for an inline collapsible list with compact scrolling (`CompactMaxHeight`, default 212 DIPs) and full-height expansion.
 - Do not use `ui/taskmonitor` to run shell commands, poll processes, or measure elapsed wall time; the host supplies `Task.Status` and formatted `Task.Elapsed`.
-- Do not use `ui/taskmonitor` for finite step plans or delegated conversation cards; use `ui/checklist`, `ui/stepper`, or `ui/taskcard`.
+- Do not use `ui/taskmonitor` for delegated agents, conversation cards, or finite step plans; use `ui/threadpanel`, `ui/taskcard`, `ui/checklist`, or `ui/stepper`.
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/taskmonitor`.
 - Primary calls: `taskmonitor.Popover(c, state, opts)` and `taskmonitor.Panel(c, state, opts)` with `*taskmonitor.State`, `taskmonitor.Options`, `taskmonitor.Task`.
 - State methods: `State.Close()`, `State.SetExpanded(expanded)`, `State.SetFullHeight(full)`.
-- Enums: `taskmonitor.TaskKind` (`taskmonitor.TaskCommand`, `taskmonitor.TaskAgent`, `taskmonitor.TaskBuild`, `taskmonitor.TaskSchedule`) and `taskmonitor.TaskStatus` (`taskmonitor.TaskRunning`, `taskmonitor.TaskWaiting`, `taskmonitor.TaskCompleted`, `taskmonitor.TaskFailed`, `taskmonitor.TaskCanceled`).
+- Enums: `taskmonitor.TaskKind` (`taskmonitor.TaskCommand`, `taskmonitor.TaskBuild`, `taskmonitor.TaskSchedule`) and `taskmonitor.TaskStatus` (`taskmonitor.TaskRunning`, `taskmonitor.TaskWaiting`, `taskmonitor.TaskCompleted`, `taskmonitor.TaskFailed`, `taskmonitor.TaskCanceled`).
 - Forms: `TaskMonitor-01` (synchronized toolbar `Popover` and flat/framed `Panel` with status grouping and row quick actions).
 
 ## State, Identity & Host Ownership

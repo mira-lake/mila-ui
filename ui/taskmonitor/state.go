@@ -47,13 +47,12 @@ type TaskKind uint8
 
 const (
 	// TaskCommand represents a shell or terminal command. It is the zero value.
-	TaskCommand TaskKind = iota
-	// TaskAgent represents a delegated subagent or background worker.
-	TaskAgent
+	TaskCommand TaskKind = 0
 	// TaskBuild represents a build, test, or publish pipeline job.
-	TaskBuild
+	// Value 1 is reserved so retained TaskKind values keep stable numeric IDs.
+	TaskBuild TaskKind = 2
 	// TaskSchedule represents a scheduled or recurring background job.
-	TaskSchedule
+	TaskSchedule TaskKind = 3
 )
 
 // Task is a caller-owned snapshot of one background job. The component never
@@ -333,8 +332,6 @@ func kindLabel(c *ui.Context, k TaskKind) string {
 	switch k {
 	case TaskCommand:
 		return i18n.Text(c, "taskMonitorKindCommand", nil)
-	case TaskAgent:
-		return i18n.Text(c, "taskMonitorKindAgent", nil)
 	case TaskBuild:
 		return i18n.Text(c, "taskMonitorKindBuild", nil)
 	case TaskSchedule:

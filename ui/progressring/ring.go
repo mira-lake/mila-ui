@@ -216,23 +216,7 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			return activePaint.Mix(complete, (level-activeLevel)/(1-activeLevel))
 		}
 
-		// Stroke draws inside its bounds. Match the outside of the
-		// centerline-stroked arcs, including at the last frame of a fill.
-		circle := ui.Rect{X: cx - side/2, Y: cy - side/2, W: side, H: side}
 		if gap > 0 {
-			allComplete := total > 0 && completed == total
-			if allComplete {
-				for _, level := range segLevels {
-					if level < 1 {
-						allComplete = false
-						break
-					}
-				}
-			}
-			if allComplete {
-				p.Stroke(circle, complete, side/2, stroke)
-				return
-			}
 			step := 2 * math.Pi / float64(total)
 			for i, level := range segLevels {
 				start := -math.Pi/2 + float64(i)*step + gap/2
@@ -241,6 +225,10 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			}
 			return
 		}
+
+		// Stroke draws inside its bounds. Match the outside of the
+		// centerline-stroked arcs, including at the last frame of a fill.
+		circle := ui.Rect{X: cx - side/2, Y: cy - side/2, W: side, H: side}
 
 		if total == 1 {
 			level := doneFrac + max(0, endFrac-doneFrac)*activeLevel

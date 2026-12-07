@@ -59,18 +59,6 @@ type sessionHoverCardsFamily struct{ Form, Module, Preview sessionHoverCardsDemo
 
 func navHoverCopy(locale, key string) string { return galleryText(locale, "projectNavHover"+key) }
 
-func navHoverGitSummary(locale string, added, deleted, files int) string {
-	key := "projectNavHoverGitDiffFiles"
-	if files == 1 {
-		key = "projectNavHoverGitDiffFile"
-	}
-	return galleryText(locale, key, map[string]any{
-		"added":   added,
-		"deleted": deleted,
-		"count":   files,
-	})
-}
-
 func defaultSessionHoverFields() []sessionHoverFieldSetting {
 	return []sessionHoverFieldSetting{
 		{id: "node", visible: true},
@@ -146,7 +134,7 @@ func (d *sessionHoverCardsDemo) ensureSample(locale string) (sessionHoverSample,
 			values: map[string]string{
 				"node":     "node-west-01",
 				"worktree": "feat/session-nav",
-				"git":      navHoverGitSummary(locale, 184, 42, 4),
+				"git":      "+184 / -42 · 4 files",
 				"queue":    navHoverCopy(locale, "QueuePausedDetail"),
 				"model":    "Sol · medium",
 				"activity": navHoverCopy(locale, "ActivityActive"),
