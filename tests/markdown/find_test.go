@@ -153,7 +153,7 @@ func TestFindVisibleSyntaxUnicodeAndTables(t *testing.T) {
 	if err := tt.Click("文内查找"); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []struct{ text, status string }{{"压缩", "1/4"}, {"软 换行", "1/1"}, {"甲&乙", "1/1"}, {"🙂组合", "1/1"}, {"*", "1/1"}, {"ab", "1/1"}, {"hidden.test", "0/0"}, {"secret", "0/0"}, {"", "0/0"}} {
+	for _, q := range []struct{ text, status string }{{"压缩", "1/4"}, {"软换行", "1/1"}, {"甲&乙", "1/1"}, {"🙂组合", "1/1"}, {"*", "1/1"}, {"ab", "1/1"}, {"hidden.test", "0/0"}, {"secret", "0/0"}, {"", "0/0"}} {
 		tt.Key(ui.Cmd, ui.KeyA)
 		tt.Type(q.text)
 		tt.Frame()
