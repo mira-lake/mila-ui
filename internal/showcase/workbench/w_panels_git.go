@@ -160,7 +160,7 @@ func (p *c1PanelsState) seedCommits(locale string) []threadpanel.GitCommit {
 		},
 		{
 			SHA:       "4f81c2e7a5b3d9061e4f7a2c8d0e3b5f9a1c4028",
-			Subject:   wbText(locale, "协作面板行样式对齐左侧工作区会话列表", "Align Collaboration rows with workspace session list"),
+			Subject:   wbText(locale, "协作面板行样式对齐左侧 Workspace 会话列表", "Align Collaboration rows with workspace session list"),
 			Author:    "Dev-02",
 			Timestamp: p.now.Add(-6 * time.Hour),
 			Files:     []threadpanel.GitCommitFile{{Path: "ui/threadpanel/collaboration.go", Added: 112, Deleted: 84}},
@@ -223,7 +223,7 @@ func (p *c1PanelsState) seedCommits(locale string) []threadpanel.GitCommit {
 		},
 		{
 			SHA:       "a28f5c1e7b4d0693f2c4e6b8d0a2f4c6e8b03429",
-			Subject:   wbText(locale, "工作区标签页拖拽排序与溢出搜索补强", "Polish workspace tab drag reorder and overflow search"),
+			Subject:   wbText(locale, "Workspace 标签页拖拽排序与溢出搜索补强", "Polish workspace tab drag reorder and overflow search"),
 			Author:    "Dev-02",
 			Timestamp: p.now.Add(-46 * time.Hour),
 			Files:     []threadpanel.GitCommitFile{{Path: "internal/showcase/workbench/b1_tabs.go", Added: 82, Deleted: 31}},
@@ -244,7 +244,7 @@ func (p *c1PanelsState) seedCommits(locale string) []threadpanel.GitCommit {
 		},
 		{
 			SHA:       "38a7d1e5b9c46208a8d0e2b4c6f8a0d2e4b66796",
-			Subject:   wbText(locale, "补充会话信息一屏均匀折叠配额回归测试", "Add viewport-fit balanced quota regression tests for Overview"),
+			Subject:   wbText(locale, "补测会话概览按可用高度均分展示额度", "Add viewport-fit balanced quota regression tests for Overview"),
 			Author:    "Dev-03",
 			Timestamp: p.now.Add(-68 * time.Hour),
 			Files:     []threadpanel.GitCommitFile{{Path: "tests/threadpanel/overview_test.go", Added: 54, Deleted: 8}},
@@ -384,7 +384,7 @@ func (p *c1PanelsState) gitData(locale string) threadpanel.GitData {
 			{ID: "push", Label: wbText(locale, "推送分支", "Push branch"), Command: "git push", Icon: icons.Upload(), Disabled: p.gitAhead == 0, Reason: noAheadReason},
 			{ID: "fetch", Label: wbText(locale, "获取远端", "Fetch"), Command: "git fetch", Icon: icons.RefreshCw()},
 			{ID: "pull", Label: wbText(locale, "拉取更新", "Pull"), Command: "git pull", Icon: icons.Download()},
-			{ID: "stash", Label: wbText(locale, "贮藏变更", "Stash changes"), Command: "git stash", Icon: icons.Archive(), Section: 1, Disabled: len(p.changeFiles) == 0, Reason: noChangesReason},
+			{ID: "stash", Label: wbText(locale, "Stash 变更", "Stash changes"), Command: "git stash", Icon: icons.Archive(), Section: 1, Disabled: len(p.changeFiles) == 0, Reason: noChangesReason},
 			{ID: "discard", Label: wbText(locale, "放弃全部未提交改动", "Discard all changes"), Command: "git checkout -- .", Icon: icons.Trash2(), Section: 2, Danger: true, HoldDuration: 600 * time.Millisecond, Disabled: len(p.changeFiles) == 0, Reason: noChangesReason},
 		},
 		Commits: commits,

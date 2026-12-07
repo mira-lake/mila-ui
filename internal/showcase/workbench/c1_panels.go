@@ -129,7 +129,7 @@ func (p *c1PanelsState) appendSiblingSessions(members []threadpanel.CollabMember
 		threadpanel.CollabMember{
 			ID:           "collab-sib-fork",
 			ParentID:     "collab-parent",
-			Title:        wbText(locale, "token 对齐", "Token sync"),
+			Title:        wbText(locale, "Token 对齐", "Token sync"),
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,

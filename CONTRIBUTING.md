@@ -107,7 +107,7 @@ define responsibility layers, allowed peer dependencies, public naming and examp
 - **`forbidden_zh_patterns`** and **`conditional_zh_rules`**: disallowed over-translations, colloquialisms, and verbose unit expansions, each paired with concrete `bad` / `good` examples that `scripts/test_check_locales.py` self-verifies.
 - **`preserved_format_tokens`** and **`required_verbatim_keys`**: exact tokens and labels kept verbatim in both languages.
 
-Before adding or revising UI copy, check `scripts/locale_glossary.json` and run `python3 scripts/check-locales.py`. The checker validates both locale catalogs (`internal/uishared/i18n/locales` and `internal/gallery/locales`) and hardcoded Chinese string literals in non-test Go files under `ui/` and `internal/gallery/`. Whenever a new awkward translation is corrected, add a rule and its `bad` / `good` example to `scripts/locale_glossary.json` and re-run `python3 scripts/check-locales.py` to sweep the repository.
+Before adding or revising UI copy, check `scripts/locale_glossary.json` and run `python3 scripts/check-locales.py`. The checker validates both locale catalogs (`internal/uishared/i18n/locales` and `internal/gallery/locales`) and hardcoded Chinese string literals in non-test Go files under `ui/`, `internal/gallery/`, and `internal/showcase/`. Whenever a new awkward translation is corrected, add a rule and its `bad` / `good` example to `scripts/locale_glossary.json` and re-run `python3 scripts/check-locales.py` to sweep the repository.
 
 ## Pre-Merge & Stage-Review Verification
 

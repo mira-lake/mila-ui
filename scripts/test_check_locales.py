@@ -308,6 +308,25 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
                             f"good example {example['good']!r} still violated {rule.id!r}",
                         )
 
+    def test_default_scan_covers_components_gallery_and_workbench(self):
+        root = self.gallery.parent
+        sources = (Path('ui/menu/item.go'), Path('internal/gallery/menu.go'),
+                   Path('internal/showcase/workbench/menu.go'))
+        for source in sources:
+            (root / source).parent.mkdir(parents=True)
+            (root / source).write_text(
+                'package sample\nconst action = "分支续做"\n', encoding='utf-8',
+            )
+        main = run_path(str(CHECKER))['main']
+        stderr = io.StringIO()
+        with patch.dict(main.__globals__, ROOT=root, GLOSSARY=GLOSSARY.resolve()), redirect_stderr(stderr):
+            self.assertEqual(main(self.gallery, self.shared), 1)
+        for source in sources:
+            self.assertIn(
+                f"{source}:2: hardcoded Chinese literal violates glossary rule 'fork_mistranslation':",
+                stderr.getvalue(),
+            )
+
     def test_go_source_scanner_catches_hardcoded_terms(self):
         go_dir = self.gallery.parent / 'gosrc'
         go_dir.mkdir()

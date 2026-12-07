@@ -27,7 +27,7 @@ func (s *State) collaborationContext(locale string, ctx b1ViewContext, ownerID s
 	now := s.c1.now
 
 	currentID := ownerID
-	currentTitle := wbText(locale, "当前工作区会话", "Current workspace session")
+	currentTitle := wbText(locale, "当前 Workspace 会话", "Current workspace session")
 	currentIcon := brands.OpenAI()
 	currentRuntime := status.RuntimeAgent
 	currentTone := status.SessionRunning

@@ -131,7 +131,7 @@ func (s *State) b1NewTabActions(locale string, ctx b1ViewContext, tab *b1Tab) []
 		{
 			ID:          "shell",
 			Title:       wbText(locale, "Shell 终端", "Shell terminal"),
-			Description: wbText(locale, "在当前工作区目录直接运行命令", "Run commands in the current workspace directory"),
+			Description: wbText(locale, "在当前 Workspace 目录直接运行命令", "Run commands in the current workspace directory"),
 			Icon:        icons.Terminal(),
 			OnLaunch: func() {
 				if current := s.resolveActiveB1View(); current.key == ctx.key {
@@ -142,7 +142,7 @@ func (s *State) b1NewTabActions(locale string, ctx b1ViewContext, tab *b1Tab) []
 		{
 			ID:          "session",
 			Title:       wbText(locale, "新建会话", "New session"),
-			Description: wbText(locale, "在当前工作区发起新的独立会话", "Start a new session in the current workspace"),
+			Description: wbText(locale, "在当前 Workspace 发起新的独立会话", "Start a new session in the current workspace"),
 			Icon:        icons.MessageSquarePlus(),
 			OnLaunch: func() {
 				if current := s.resolveActiveB1View(); current.key == ctx.key {

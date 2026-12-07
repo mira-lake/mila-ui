@@ -101,7 +101,7 @@ func (p *c1PanelsState) renderSampleHTMLPreview(locale string, rec *wbFileRecord
 					style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
 				badge.Badge(badge.Options{Text: "HTML", Tone: badge.BadgeAccent, Size: badge.BadgeSmall, Decorative: true}).Key("tag")
 			})
-			ui.Text(wbText(locale, "工作区概览", "Workspace Overview")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Title }),
+			ui.Text(wbText(locale, "Workspace 概览", "Workspace Overview")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Title }),
 				style.FontWeight(600), style.TextColor(func() style.Color { return tokens.Get().Text.Primary }))
 			ui.Text(wbText(locale, "嵌入文件查看器中渲染的 HTML 示例预览页面。",
 				"Sample HTML preview rendered inside the embedded file viewer.")).Style(

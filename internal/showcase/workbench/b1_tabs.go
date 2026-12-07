@@ -375,11 +375,11 @@ func (s *State) ensureSessionBucket(sess sidebar.WorkspaceSession) *b1SessionBuc
 	return bk
 }
 
-func (s *State) ensureEmptyB1Tab(locale string, ctx b1ViewContext) *b1Tab {
+func (s *State) ensureEmptyB1Tab(ctx b1ViewContext) *b1Tab {
 	s.b1.ensureInit()
 	label := ctx.branch
 	if label == "" {
-		label = wbText(locale, "工作区", "Workspace")
+		label = "Workspace"
 	}
 	tab := s.b1.emptyTabs[ctx.key]
 	if tab == nil {
@@ -623,7 +623,7 @@ func (s *State) syncB1View(locale string) ([]*b1Tab, b1ViewContext, string) {
 	}
 
 	if len(projected) == 0 {
-		projected = []*b1Tab{s.ensureEmptyB1Tab(locale, ctx)}
+		projected = []*b1Tab{s.ensureEmptyB1Tab(ctx)}
 	} else if empty := s.b1.emptyTabs[ctx.key]; empty != nil {
 		empty.close()
 		delete(s.b1.emptyTabs, ctx.key)

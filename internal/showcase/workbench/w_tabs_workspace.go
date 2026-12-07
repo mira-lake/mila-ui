@@ -93,7 +93,7 @@ func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduc
 	reduced = reduced && !motion.Reduced(false).Peek()
 	ui.Column().Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0),
 		background).
-		Label(wbText(locale, "主工作区", "Main Workspace")).Children(func() {
+		Label(wbText(locale, "主 Workspace", "Main Workspace")).Children(func() {
 		var current *ui.Signal[*workspaceDeck]
 		// Resolve navigation and retire transients in the untracked apply step.
 		// Only a change of view replaces the strip and its keyboard scope.
@@ -230,7 +230,7 @@ func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string, reduced boo
 		s.renderExpandToolButton(locale, reduced)
 	}
 	tabs.Tabs(d.selected, d.items, tabs.Options{
-		Label:   wbText(locale, "工作区标签页", "Workspace tabs"),
+		Label:   wbText(locale, "Workspace 标签页", "Workspace tabs"),
 		Variant: tabs.Deck, Overflow: tabs.TabOverflowCompress,
 		Compact: true, FillContent: true, MountActiveOnly: true,
 		MaxTabWidth:  b1CompressMaxTabW,

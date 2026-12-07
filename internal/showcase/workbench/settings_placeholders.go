@@ -85,7 +85,7 @@ func (s *State) renderSettingsPlaceholderPage(locale string, page settingsPageID
 				wbText(locale, "程序目录与默认模型", "Runtimes & default models"),
 				wbText(locale, "模型路由与思考档", "Model routing & reasoning"),
 				wbText(locale, "额度池与缓存策略", "Quota pools & cache policy"),
-				wbText(locale, "技能 / MCP / 扩展", "Skills, MCP & extensions"),
+				wbText(locale, "Skill / MCP / 扩展", "Skills, MCP & extensions"),
 			},
 			detail: wbText(locale, "本页将以二级子页承载各执行程序的专属配置，避免把所有供应商选项塞进一张长表。", "This page will split provider-specific runtime controls into dedicated Level-2 tabs."),
 		}

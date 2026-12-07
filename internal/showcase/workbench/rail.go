@@ -104,7 +104,7 @@ func (s *State) ensureQuotaPools(locale string) {
 			ID:           "codex",
 			Label:        "Codex",
 			Account:      "Plus",
-			Updated:      wbText(locale, "2 分钟前", "2m ago"),
+			Updated:      wbText(locale, "2m 前", "2m ago"),
 			Icon:         brands.OpenAI(),
 			Primary:      74,
 			HasSecondary: true,
@@ -113,8 +113,8 @@ func (s *State) ensureQuotaPools(locale string) {
 			Groups: []quotapool.Group{{
 				ID: "codex-std",
 				Windows: []quotapool.Window{
-					{ID: "5h", Label: wbText(locale, "5 小时窗口", "5h window"), Remaining: 74, Elapsed: floatPtr(32), Meta: wbText(locale, "3 小时后重置", "Resets in 3h")},
-					{ID: "7d", Label: wbText(locale, "7 天窗口", "7d window"), Remaining: 62, Elapsed: floatPtr(41), Meta: wbText(locale, "周日重置", "Resets Sun")},
+					{ID: "5h", Label: wbText(locale, "5h 窗口", "5h window"), Remaining: 74, Elapsed: floatPtr(32), Meta: wbText(locale, "3h 后重置", "Resets in 3h")},
+					{ID: "7d", Label: wbText(locale, "7d 周期", "7d cycle"), Remaining: 62, Elapsed: floatPtr(41), Meta: wbText(locale, "周日重置", "Resets Sun")},
 				},
 			}},
 		},
@@ -122,7 +122,7 @@ func (s *State) ensureQuotaPools(locale string) {
 			ID:           "claude",
 			Label:        "Claude",
 			Account:      "Max",
-			Updated:      wbText(locale, "4 分钟前", "4m ago"),
+			Updated:      wbText(locale, "4m 前", "4m ago"),
 			Icon:         brands.Claude(),
 			Primary:      22,
 			HasSecondary: true,
@@ -130,8 +130,8 @@ func (s *State) ensureQuotaPools(locale string) {
 			Groups: []quotapool.Group{{
 				ID: "claude-std",
 				Windows: []quotapool.Window{
-					{ID: "5h", Label: wbText(locale, "5 小时窗口", "5h window"), Remaining: 22, Elapsed: floatPtr(68), Meta: wbText(locale, "1.5 小时后重置", "Resets in 1.5h")},
-					{ID: "7d", Label: wbText(locale, "7 天窗口", "7d window"), Remaining: 54, Elapsed: floatPtr(50), Meta: wbText(locale, "周三重置", "Resets Wed")},
+					{ID: "5h", Label: wbText(locale, "5h 窗口", "5h window"), Remaining: 22, Elapsed: floatPtr(68), Meta: wbText(locale, "1.5h 后重置", "Resets in 1.5h")},
+					{ID: "7d", Label: wbText(locale, "7d 周期", "7d cycle"), Remaining: 54, Elapsed: floatPtr(50), Meta: wbText(locale, "周三重置", "Resets Wed")},
 				},
 			}},
 		},
@@ -139,7 +139,7 @@ func (s *State) ensureQuotaPools(locale string) {
 			ID:           "gemini",
 			Label:        "Gemini",
 			Account:      "Ultra",
-			Updated:      wbText(locale, "5 分钟前", "5m ago"),
+			Updated:      wbText(locale, "5m 前", "5m ago"),
 			Icon:         brands.Gemini(),
 			Primary:      88,
 			HasSecondary: true,
@@ -147,8 +147,8 @@ func (s *State) ensureQuotaPools(locale string) {
 			Groups: []quotapool.Group{{
 				ID: "gemini-std",
 				Windows: []quotapool.Window{
-					{ID: "5h", Label: wbText(locale, "5 小时窗口", "5h window"), Remaining: 88, Elapsed: floatPtr(18), Meta: wbText(locale, "4 小时后重置", "Resets in 4h")},
-					{ID: "7d", Label: wbText(locale, "7 天窗口", "7d window"), Remaining: 81, Elapsed: floatPtr(28), Meta: wbText(locale, "周一重置", "Resets Mon")},
+					{ID: "5h", Label: wbText(locale, "5h 窗口", "5h window"), Remaining: 88, Elapsed: floatPtr(18), Meta: wbText(locale, "4h 后重置", "Resets in 4h")},
+					{ID: "7d", Label: wbText(locale, "7d 周期", "7d cycle"), Remaining: 81, Elapsed: floatPtr(28), Meta: wbText(locale, "周一重置", "Resets Mon")},
 				},
 			}},
 		},

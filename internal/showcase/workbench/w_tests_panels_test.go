@@ -34,7 +34,7 @@ func TestWorkbenchCollaborationPanelAndOverviewBridge(t *testing.T) {
 	tt.Frame()
 
 	// FitViewport balances all three active sections evenly on one screen for the dataset.
-	if !tt.HasText("上级与兄弟") || !tt.HasText("子会话") || !tt.HasText("子 Agent") || !tt.HasText("files-and-tabs") || !tt.HasText("token 对齐") || !tt.HasText("焦点回归") || !tt.HasText("审查已读状态的版本归属") {
+	if !tt.HasText("上级与兄弟") || !tt.HasText("子会话") || !tt.HasText("子 Agent") || !tt.HasText("files-and-tabs") || !tt.HasText("Token 对齐") || !tt.HasText("焦点回归") || !tt.HasText("审查已读状态的版本归属") {
 		t.Fatalf("inspector CollaborationPanel did not mount expected split sections and balanced rows")
 	}
 	if tt.HasText("未订阅子节点") {
@@ -88,7 +88,7 @@ func TestWorkbenchCollaborationPanelAndOverviewBridge(t *testing.T) {
 	}
 	// Sibling Fork row opens slow left-anchored HoverCard with delivery mode/origin/summary,
 	// and supports hover subscription toggle without expanding descendants.
-	forkSib, ok := tt.AccessByRole(ui.RoleTreeItem, "token 对齐")
+	forkSib, ok := tt.AccessByRole(ui.RoleTreeItem, "Token 对齐")
 	if !ok {
 		t.Fatal("missing Fork sibling row")
 	}
@@ -102,13 +102,13 @@ func TestWorkbenchCollaborationPanelAndOverviewBridge(t *testing.T) {
 	if !ok || sumRect.X+sumRect.W > forkSib.Bounds.X {
 		t.Fatalf("expected inspector HoverCard strictly left of row (row.X=%.1f), got %+v", forkSib.Bounds.X, sumRect)
 	}
-	sibUnsub, ok := tt.Find("取消订阅: token 对齐")
+	sibUnsub, ok := tt.Find("取消订阅: Token 对齐")
 	if !ok {
 		t.Fatal("missing Unsubscribe action on subscribed Fork sibling")
 	}
 	tt.ClickAt(sibUnsub.Center())
 	tt.Frame()
-	if _, ok := tt.Find("订阅: token 对齐"); !ok {
+	if _, ok := tt.Find("订阅: Token 对齐"); !ok {
 		t.Fatal("toggling sibling subscription did not switch Fork sibling to unwatched state")
 	}
 

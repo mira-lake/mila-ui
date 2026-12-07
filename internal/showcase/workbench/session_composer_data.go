@@ -316,7 +316,7 @@ func sessionExecutionPermissions(locale string) []composer.ExecutionPermission {
 		},
 		{
 			ID:         "full-access",
-			Label:      wbText(locale, "完全工作区权限", "Full workspace access"),
+			Label:      wbText(locale, "Workspace 完整访问权限", "Full workspace access"),
 			ShortLabel: wbText(locale, "完全权限", "Full"),
 			Icon:       icons.ShieldAlert(),
 			Tone:       composer.PermissionToneWarning,
@@ -354,7 +354,7 @@ func sessionToolbarActions(locale string) []composer.ToolbarAction {
 		},
 		{
 			ID:         "skills",
-			Label:      wbText(locale, "调用技能", "Use skill"),
+			Label:      wbText(locale, "调用 Skill", "Use skill"),
 			Icon:       icons.Sparkles(),
 			Shortcut:   "$",
 			Group:      modeGroup,
@@ -505,7 +505,7 @@ func sessionContextCategoryName(locale, id string) string {
 	case "system":
 		return wbText(locale, "系统提示", "System")
 	case "files":
-		return wbText(locale, "工作区文件", "Files")
+		return wbText(locale, "Workspace 文件", "Files")
 	case "tools":
 		return wbText(locale, "工具定义", "Tools")
 	case "summary":

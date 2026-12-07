@@ -463,7 +463,7 @@ func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 	if !ok || !markRead.Disabled {
 		t.Fatalf("MarkRead item for read session: ok=%v disabled=%v, want (true, true)", ok, markRead.Disabled)
 	}
-	forkItem, ok := tt.AccessByRole(ui.RoleMenuItem, "分支续做")
+	forkItem, ok := tt.AccessByRole(ui.RoleMenuItem, "Fork 会话")
 	if !ok {
 		t.Fatal("missing Fork menu item")
 	}

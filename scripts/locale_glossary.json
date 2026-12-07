@@ -242,9 +242,13 @@
     },
     {
       "id": "fork_mistranslation",
-      "pattern": "分叉会话|分叉新对话",
-      "reason": "Use Fork verbatim instead of literal 分叉会话/分叉新对话.",
+      "pattern": "分支续做|分叉会话|分叉新对话",
+      "reason": "Use Fork verbatim instead of literal 分支续做/分叉会话/分叉新对话.",
       "examples": [
+        {
+          "bad": "分支续做",
+          "good": "Fork 会话"
+        },
         {
           "bad": "分叉会话",
           "good": "Fork 会话"

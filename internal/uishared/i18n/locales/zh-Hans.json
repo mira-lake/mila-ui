@@ -2629,7 +2629,7 @@
     }
   },
   "sessionMenuOpen": "打开会话",
-  "sessionMenuFork": "分支续做",
+  "sessionMenuFork": "Fork 会话",
   "sessionMenuHibernate": "休眠会话",
   "sessionMenuResume": "唤醒会话",
   "sessionMenuMarkRead": "标为已读",

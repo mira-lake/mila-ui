@@ -11,6 +11,34 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestWorkbenchQuotaCardsShowLocalizedResetTimes(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+	tt := newWorkbenchTester(t, func() {
+		wb.View(workbench.Host{})
+	}, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	for _, tc := range []struct{ locale, pool, shortReset, weeklyReset string }{
+		{"zh-Hans", "Codex", "3h 后重置", "周日重置"},
+		{"zh-Hans", "Claude", "1.5h 后重置", "周三重置"},
+		{"zh-Hans", "Gemini", "4h 后重置", "周一重置"},
+		{"en", "Codex", "Resets in 3h", "Resets Sun"},
+		{"en", "Claude", "Resets in 1.5h", "Resets Wed"},
+		{"en", "Gemini", "Resets in 4h", "Resets Mon"},
+	} {
+		tt.SetLocale(tc.locale)
+		if err := tt.Click(tc.pool); err != nil {
+			t.Fatal(err)
+		}
+		for _, note := range []string{tc.shortReset, tc.weeklyReset} {
+			if bounds, ok := tt.Find(note); !ok || bounds.Empty() {
+				t.Errorf("%s %s card missing visible reset time %q", tc.locale, tc.pool, note)
+			}
+		}
+		tt.Key(0, ui.KeyEscape)
+	}
+}
+
 func TestWorkbenchAttentionBellUsesNumericCountWithoutInboxPopover(t *testing.T) {
 	wb := workbench.New()
 	defer wb.Close()
@@ -93,7 +121,7 @@ func TestWorkbenchArchivedEntryOpensViewAndRestoresToSidebar(t *testing.T) {
 	if !tt.HasText("命令面板焦点回退排查") {
 		t.Fatal("restored archived session did not appear in workspace tree")
 	}
-	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 1 || tabLists[0] != "工作区标签页" {
+	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 1 || tabLists[0] != "Workspace 标签页" {
 		t.Fatalf("closing full-pane Archived view did not restore workspace tab bar, got tabLists=%v", tabLists)
 	}
 

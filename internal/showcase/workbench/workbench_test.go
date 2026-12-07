@@ -83,7 +83,7 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 	if fields := collectAccessRoles(tt.AccessAll(), ui.RoleTextField); len(fields) != 1 || fields[0] != "消息输入框" {
 		t.Fatalf("expected single active session composer text field at rest, got: %v", fields)
 	}
-	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 1 || tabLists[0] != "工作区标签页" {
+	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 1 || tabLists[0] != "Workspace 标签页" {
 		t.Fatalf("expected single workspace tab list at rest, got: %v", tabLists)
 	}
 
@@ -326,7 +326,7 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 	}
 	tt.RightClickAt(sessBox.Center())
 	tt.Advance(200 * time.Millisecond)
-	if !tt.HasText("分支续做") || !tt.HasText("长按删除") {
+	if !tt.HasText("Fork 会话") || !tt.HasText("长按删除") {
 		t.Fatal("right-clicking session row did not open SessionActionMenu")
 	}
 	tt.Key(0, ui.KeyEscape)
