@@ -18,6 +18,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
+func navInvertedSwitch(c *ui.Context, buf, hide *bool, o toggle.SwitchOptions) ui.Element {
+	*buf = !*hide
+	sw := toggle.Switch(c, buf, o)
+	if *buf == *hide {
+		*hide = !*buf
+	}
+	sw.OnChange(func() { *hide = !*buf })
+	return sw
+}
+
 func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings func(), compact bool) {
 	locale := c.Locale()
 	d.init(locale)
@@ -26,20 +36,21 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 	if compact {
 		paneW, paneH = 290, 176
 	}
-	projects, filtering := d.Filter.FilterProjects(d.Projects, d.ShowWorktrees)
+	projects, filtering := d.Filter.FilterProjects(d.Projects, d.Prefs)
 	badgeTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint)
 
 	var headerFn func(*ui.Context)
 	if !compact {
 		headerFn = func(c *ui.Context) {
 			sidebar.WorkspaceSectionBar(c, &d.Filter, d.Projects, sidebar.WorkspaceSectionBarOptions{
-				Display: sidebar.WorkspaceDisplayPrefs{
-					ShowWorktrees:      &d.ShowWorktrees,
-					ShowWorktreeGuides: &d.ShowWorktreeGuides,
-					ShowWorktreeNodes:  &d.ShowWorktreeNodes,
-					ShowWorkerBadges:   &d.ShowWorkerBadges,
-					ShowRuntimeTag:     &d.ShowRuntimeTag,
-					HoverEnabled:       &d.HoverEnabled,
+				Prefs: &d.Prefs,
+				DisplayControls: sidebar.WorkspaceDisplayControls{
+					Worktrees:      true,
+					WorktreeGuides: true,
+					WorktreeNodes:  true,
+					WorkerBadges:   true,
+					RuntimeTag:     true,
+					HoverCard:      true,
 				},
 				ReduceMotion: d.Reduced,
 				OnNewProject: func() { d.createProject(locale) },
@@ -58,6 +69,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 	if !compact && filtering && len(projects) == 0 {
 		footerFn = func(c *ui.Context) {
 			sidebar.WorkspaceEmptyFilterFooter(c, &d.Filter, sidebar.WorkspaceEmptyFilterOptions{
+				Prefs:        &d.Prefs,
 				ReduceMotion: d.Reduced,
 			})
 		}
@@ -66,14 +78,14 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 	pane := sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
 		Label:               navWorkbenchCopy(locale, "Name"),
 		SelectedID:          d.SelectedID,
-		ShowWorktrees:       d.ShowWorktrees,
+		ShowWorktrees:       d.Prefs.ShowWorktrees(),
 		RuntimeTagMode:      d.runtimeTagMode(),
-		HideWorkerBadges:    !d.ShowWorkerBadges,
+		HideWorkerBadges:    !d.Prefs.ShowWorkerBadges(),
 		BadgeTint:           badgeTint,
 		StatusDotSemantics:  d.dotSemantics(),
 		StatusDotSaturation: d.dotSaturation(),
-		HideWorktreeGuides:  !d.ShowWorktreeGuides,
-		HideWorktreeNodes:   !d.ShowWorktreeNodes,
+		HideWorktreeGuides:  !d.Prefs.ShowWorktreeGuides(),
+		HideWorktreeNodes:   !d.Prefs.ShowWorktreeNodes(),
 		Jump: sidebar.WorkspaceJumpOptions{
 			Enabled:     !compact && d.JumpEnabled,
 			Modifier:    d.jumpModifier(),
@@ -172,7 +184,8 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			menuState := d.worktreeMenuState(wt.ID)
 			menuOpen := menuState.Open || menuState.ContextOpen
 			hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
-			activeHover := d.HoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == wt.ID || hoveredOrFocused)
+			hoverEnabled := d.Prefs.HoverEnabled()
+			activeHover := hoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == wt.ID || hoveredOrFocused)
 
 			var origWT *sidebar.WorkspaceWorktree
 			if activeHover || menuOpen || hoveredOrFocused {
@@ -188,7 +201,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 				Placement:    sidebar.HoverPlacementEndStart,
 				OpenDelay:    hovercard.SlowOpenDelay,
 				WarmDelay:    d.hoverWarmDelay(),
-				Disabled:     !d.HoverEnabled || menuOpen,
+				Disabled:     !hoverEnabled || menuOpen,
 				ReduceMotion: d.Reduced,
 
 				Branch: wt.Branch,
@@ -251,13 +264,14 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			if wt != nil {
 				wtID, branch = wt.ID, wt.Branch
 			}
+			hoverEnabled := d.Prefs.HoverEnabled()
 			hoverOpts := sidebar.SessionHoverCardOptions{
 				ID:           sess.ID,
 				Scope:        &d.HoverScope,
 				Placement:    sidebar.HoverPlacementEndStart,
 				OpenDelay:    hovercard.SlowOpenDelay,
 				WarmDelay:    d.hoverWarmDelay(),
-				Disabled:     !d.HoverEnabled || menuOpen,
+				Disabled:     !hoverEnabled || menuOpen,
 				ReduceMotion: d.Reduced,
 
 				ProgramIcon:    sess.ProviderIcon,
@@ -272,7 +286,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			}
 			hoverOpts.Status.Semantics = d.dotSemantics()
 			hoverOpts.Status.Saturation = d.dotSaturation()
-			if d.HoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == sess.ID || hoveredOrFocused) {
+			if hoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == sess.ID || hoveredOrFocused) {
 				meta := d.ensureSessionMeta(sess, wt)
 				hoverOpts.Program = meta.Program
 				hoverOpts.Fields = d.buildHoverFields(locale, meta.Values)
@@ -340,8 +354,8 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 	dotSem := d.dotSemantics()
 	dotSat := d.dotSaturation()
 	key := navWorkbenchCodeKey{
-		d.ShowWorktrees, d.ShowWorktreeGuides, d.ShowWorktreeNodes, d.ShowWorkerBadges, liveTint, mode,
-		dotSem, dotSat, d.HoverEnabled, d.JumpEnabled, d.JumpModifier,
+		d.Prefs.ShowWorktrees(), d.Prefs.ShowWorktreeGuides(), d.Prefs.ShowWorktreeNodes(), d.Prefs.ShowWorkerBadges(), liveTint, mode,
+		dotSem, dotSat, d.Prefs.HoverEnabled(), d.JumpEnabled, d.JumpModifier,
 		d.WorktreePeekEnabled, d.WorktreePeekModifier, d.Reduced,
 	}
 	return d.code.get(key, func() string {
@@ -395,7 +409,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
     OnWorktreeRow:       attachWorktreeHoverAndMenu,
     OnSessionRow:        attachSessionHoverAndMenu,
 }).Width(340).Height(512)`,
-			d.ShowWorktrees, !d.ShowWorktreeGuides, !d.ShowWorktreeNodes, modeExpr, !d.ShowWorkerBadges,
+			d.Prefs.ShowWorktrees(), !d.Prefs.ShowWorktreeGuides(), !d.Prefs.ShowWorktreeNodes(), modeExpr, !d.Prefs.ShowWorkerBadges(),
 			tintLine, dotSemExpr, dotSatExpr, jumpExpr, wtPeekExpr, d.Reduced)
 	})
 }
@@ -480,11 +494,11 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 				})
 				c.Key("lab-sim-wt-peek")
 				wtPeekVariant := button.Neutral
-				if d.WorktreePeekSimulated && d.WorktreePeekEnabled && d.ShowWorktrees {
+				if d.WorktreePeekSimulated && d.WorktreePeekEnabled && d.Prefs.ShowWorktrees() {
 					wtPeekVariant = button.Primary
 				}
 				button.Button(c, navWorkbenchCopy(locale, "ActSimulateWorktreePeek"), button.Options{
-					Style: button.Style{Variant: wtPeekVariant, Size: button.Small, Disabled: !d.WorktreePeekEnabled || !d.ShowWorktrees, ReduceMotion: d.Reduced},
+					Style: button.Style{Variant: wtPeekVariant, Size: button.Small, Disabled: !d.WorktreePeekEnabled || !d.Prefs.ShowWorktrees(), ReduceMotion: d.Reduced},
 					Icon:  icons.Eye(),
 				}).OnClick(func() {
 					d.WorktreePeekSimulated = !d.WorktreePeekSimulated
@@ -550,19 +564,19 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 				label := navWorkbenchCopy(locale, "ShowWorktreesToggle")
 				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 				c.Key("wb-show-worktrees")
-				toggle.Switch(c, &d.ShowWorktrees, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+				navInvertedSwitch(c, &d.swWorktrees, &d.Prefs.HideWorktrees, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 			})
 			ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowWorktreeNodesToggle")
 				textColor := c.Theme().Text
-				if !d.ShowWorktrees {
+				if !d.Prefs.ShowWorktrees() {
 					textColor = theme.TokensFor(c.Theme()).Disabled.Text
 				}
 				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
 				c.Key("wb-show-worktree-nodes")
-				toggle.Switch(c, &d.ShowWorktreeNodes, toggle.SwitchOptions{
+				navInvertedSwitch(c, &d.swWorktreeNodes, &d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
 					Label:        label,
-					Disabled:     !d.ShowWorktrees,
+					Disabled:     !d.Prefs.ShowWorktrees(),
 					ReduceMotion: d.Reduced,
 				})
 			})
@@ -570,7 +584,7 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 				label := navWorkbenchCopy(locale, "ShowWorkerBadgesToggle")
 				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 				c.Key("wb-show-worker-badges")
-				toggle.Switch(c, &d.ShowWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+				navInvertedSwitch(c, &d.swWorkerBadges, &d.Prefs.HideWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 			})
 			settings.TintRow(c.Key("wb-badge-tint"), &d.BadgeTintEdit, &d.BadgeTint, settings.TintRowOptions{
 				Title: navWorkbenchCopy(locale, "BadgeTintLabel"),
@@ -579,19 +593,19 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 				label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")
 				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
 				c.Key("wb-show-runtime-tag")
-				toggle.Switch(c, &d.ShowRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+				navInvertedSwitch(c, &d.swRuntimeTag, &d.Prefs.HideRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
 			})
 			ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				label := navWorkbenchCopy(locale, "AlwaysShowRuntimeToggle")
 				textColor := c.Theme().Text
-				if !d.ShowRuntimeTag {
+				if !d.Prefs.ShowRuntimeTag() {
 					textColor = theme.TokensFor(c.Theme()).Disabled.Text
 				}
 				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
 				c.Key("wb-always-runtime-tag")
 				toggle.Switch(c, &d.AlwaysShowRuntimeTag, toggle.SwitchOptions{
 					Label:        label,
-					Disabled:     !d.ShowRuntimeTag,
+					Disabled:     !d.Prefs.ShowRuntimeTag(),
 					ReduceMotion: d.Reduced,
 				})
 			})
@@ -624,14 +638,14 @@ func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFull
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 				label := navWorkbenchCopy(locale, "WorktreePeekEnabledToggle")
 				textColor := c.Theme().Text
-				if !d.ShowWorktrees {
+				if !d.Prefs.ShowWorktrees() {
 					textColor = theme.TokensFor(c.Theme()).Disabled.Text
 				}
 				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
 				c.Key("wb-wt-peek-enabled")
 				toggle.Switch(c, &d.WorktreePeekEnabled, toggle.SwitchOptions{
 					Label:        label,
-					Disabled:     !d.ShowWorktrees,
+					Disabled:     !d.Prefs.ShowWorktrees(),
 					ReduceMotion: d.Reduced,
 				})
 			})

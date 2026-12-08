@@ -162,7 +162,8 @@ func TestDirectoryReleasesBorrowedRowsOnUnmount(t *testing.T) {
 func TestNavigatorFilteredRowsAfterOwnerChange(t *testing.T) {
 	for _, action := range []string{"replace open owner", "reopen during exit"} {
 		t.Run(action, func(t *testing.T) {
-			owner := &messagenav.NavigatorState{Open: true, Pinned: true}
+			owner := &messagenav.NavigatorState{Open: true}
+			prefs := messagenav.NavigatorPrefs{Pinned: true}
 			owner.Directory.Query = "source"
 			entries := []messagenav.Entry{
 				{ID: "a", Label: "Source A", Round: 1},
@@ -173,6 +174,7 @@ func TestNavigatorFilteredRowsAfterOwnerChange(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				messagenav.Navigator(c, owner, entries, messagenav.NavigatorOptions{
 					Options: messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
+					Prefs:   &prefs,
 				})
 			}, 640, 600)
 			tt.SetLocale("en")
@@ -189,7 +191,7 @@ func TestNavigatorFilteredRowsAfterOwnerChange(t *testing.T) {
 				}
 				owner.Open = true
 			} else {
-				owner = &messagenav.NavigatorState{Open: true, Pinned: true}
+				owner = &messagenav.NavigatorState{Open: true}
 				owner.Directory.Query = "source"
 			}
 			entries = []messagenav.Entry{{ID: "replacement", Label: "New source", Round: 24}}

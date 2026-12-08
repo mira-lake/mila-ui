@@ -123,13 +123,13 @@ func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, openWorkbench
 						}
 					})
 					wtVar := button.Neutral
-					if d.WorktreePeekSimulated && d.WorktreePeekEnabled && d.ShowWorktrees {
+					if d.WorktreePeekSimulated && d.WorktreePeekEnabled && d.Prefs.ShowWorktrees() {
 						wtVar = button.Primary
 					}
 					c.Key("stage-sim-wt")
 					button.Button(c, navWorkbenchCopy(locale, "ActSimulateWorktreePeek"), button.Options{
 						Icon:  icons.Eye(),
-						Style: button.Style{Variant: wtVar, Size: button.Small, Disabled: !d.WorktreePeekEnabled || !d.ShowWorktrees, ReduceMotion: d.Reduced},
+						Style: button.Style{Variant: wtVar, Size: button.Small, Disabled: !d.WorktreePeekEnabled || !d.Prefs.ShowWorktrees(), ReduceMotion: d.Reduced},
 					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
 						d.WorktreePeekSimulated = !d.WorktreePeekSimulated
 						if d.WorktreePeekSimulated {
@@ -170,14 +170,15 @@ func renderNavHierarchySettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 		ResetLabel:    navSettingsCopy(locale, "Reset"),
 		OnReset:       d.resetHierarchy,
 	}, func(s *settings.Scope) {
+		showWT := d.Prefs.ShowWorktrees()
 		s.Row(c.Key("show-worktrees"), settings.RowOptions{
 			Title:       navSettingsCopy(locale, "ShowWorktreesTitle"),
 			Description: navSettingsCopy(locale, "ShowWorktreesDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.GitBranch()),
-			Modified:    !d.ShowWorktrees,
-			OnReset:     func() { d.ShowWorktrees = true },
+			Modified:    !showWT,
+			OnReset:     func() { d.Prefs.HideWorktrees = false },
 		}, func() {
-			toggle.Switch(c.Key("sw"), &d.ShowWorktrees, toggle.SwitchOptions{
+			navInvertedSwitch(c.Key("sw"), &d.swWorktrees, &d.Prefs.HideWorktrees, toggle.SwitchOptions{
 				Label: navSettingsCopy(locale, "ShowWorktreesTitle"), ReduceMotion: d.Reduced,
 			})
 		})
@@ -186,12 +187,12 @@ func renderNavHierarchySettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Title:       navSettingsCopy(locale, "GuidesTitle"),
 			Description: navSettingsCopy(locale, "GuidesDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.ListTree()),
-			Modified:    !d.ShowWorktreeGuides,
-			Disabled:    !d.ShowWorktrees,
-			OnReset:     func() { d.ShowWorktreeGuides = true },
+			Modified:    !d.Prefs.ShowWorktreeGuides(),
+			Disabled:    !showWT,
+			OnReset:     func() { d.Prefs.HideWorktreeGuides = false },
 		}, func() {
-			toggle.Switch(c.Key("sw"), &d.ShowWorktreeGuides, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "GuidesTitle"), Disabled: !d.ShowWorktrees, ReduceMotion: d.Reduced,
+			navInvertedSwitch(c.Key("sw"), &d.swWorktreeGuides, &d.Prefs.HideWorktreeGuides, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "GuidesTitle"), Disabled: !showWT, ReduceMotion: d.Reduced,
 			})
 		})
 
@@ -199,25 +200,36 @@ func renderNavHierarchySettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Title:       navSettingsCopy(locale, "WorktreeNodesTitle"),
 			Description: navSettingsCopy(locale, "WorktreeNodesDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Server()),
-			Modified:    !d.ShowWorktreeNodes,
-			Disabled:    !d.ShowWorktrees,
-			OnReset:     func() { d.ShowWorktreeNodes = true },
+			Modified:    !d.Prefs.ShowWorktreeNodes(),
+			Disabled:    !showWT,
+			OnReset:     func() { d.Prefs.HideWorktreeNodes = false },
 		}, func() {
-			toggle.Switch(c.Key("sw"), &d.ShowWorktreeNodes, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "WorktreeNodesTitle"), Disabled: !d.ShowWorktrees, ReduceMotion: d.Reduced,
+			navInvertedSwitch(c.Key("sw"), &d.swWorktreeNodes, &d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "WorktreeNodesTitle"), Disabled: !showWT, ReduceMotion: d.Reduced,
 			})
 		})
 
+		sortKey := d.Prefs.EffectiveSort()
+		if sortKey == sidebar.WorkspaceSortManual {
+			sortKey = sidebar.WorkspaceSortRecent
+		}
 		s.Row(c.Key("sort-mode"), settings.RowOptions{
 			Title:       navSettingsCopy(locale, "SortTitle"),
 			Description: navSettingsCopy(locale, "SortDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.ArrowUpDown()),
-			Modified:    d.Filter.Sort != "" && d.Filter.Sort != sidebar.WorkspaceSortRecent,
-			OnReset:     func() { d.Filter.Sort = sidebar.WorkspaceSortRecent },
+			Modified:    d.Prefs.Sort == sidebar.WorkspaceSortName || d.Prefs.Sort == sidebar.WorkspaceSortStatus,
+			OnReset:     func() { d.Prefs.Sort = "" },
 		}, func() {
 			ui.Box(c).Width(240).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &d.Filter.Sort, navSortOptions(locale), segmented.Options{
+				segmented.Segmented(c.Key("seg"), &sortKey, navSortOptions(locale), segmented.Options{
 					Label: navSettingsCopy(locale, "SortTitle"), Size: button.Small, Block: true,
+					OnChange: func(v string) {
+						if v == sidebar.WorkspaceSortRecent {
+							d.Prefs.Sort = ""
+						} else {
+							d.Prefs.Sort = v
+						}
+					},
 				})
 			})
 		})
@@ -244,10 +256,10 @@ func renderNavBadgesSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Title:       navSettingsCopy(locale, "WorkerBadgesTitle"),
 			Description: navSettingsCopy(locale, "WorkerBadgesDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Network()),
-			Modified:    !d.ShowWorkerBadges,
-			OnReset:     func() { d.ShowWorkerBadges = true },
+			Modified:    !d.Prefs.ShowWorkerBadges(),
+			OnReset:     func() { d.Prefs.HideWorkerBadges = false },
 		}, func() {
-			toggle.Switch(c.Key("sw"), &d.ShowWorkerBadges, toggle.SwitchOptions{
+			navInvertedSwitch(c.Key("sw"), &d.swWorkerBadges, &d.Prefs.HideWorkerBadges, toggle.SwitchOptions{
 				Label: navSettingsCopy(locale, "WorkerBadgesTitle"), ReduceMotion: d.Reduced,
 			})
 		})
@@ -257,7 +269,7 @@ func renderNavBadgesSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Description: navSettingsCopy(locale, "RuntimeTagDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Terminal()),
 			Modified:    runtimeKey != "hover",
-			OnReset:     func() { d.ShowRuntimeTag, d.AlwaysShowRuntimeTag = true, false },
+			OnReset:     func() { d.Prefs.HideRuntimeTag, d.AlwaysShowRuntimeTag = false, false },
 		}, func() {
 			ui.Box(c).Width(240).MaxWidthPercent(100).Children(func() {
 				segmented.Segmented(c.Key("seg"), &runtimeKey, []segmented.SegmentOption{
@@ -269,11 +281,11 @@ func renderNavBadgesSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 					OnChange: func(v string) {
 						switch v {
 						case "always":
-							d.ShowRuntimeTag, d.AlwaysShowRuntimeTag = true, true
+							d.Prefs.HideRuntimeTag, d.AlwaysShowRuntimeTag = false, true
 						case "hidden":
-							d.ShowRuntimeTag, d.AlwaysShowRuntimeTag = false, false
+							d.Prefs.HideRuntimeTag, d.AlwaysShowRuntimeTag = true, false
 						default:
-							d.ShowRuntimeTag, d.AlwaysShowRuntimeTag = true, false
+							d.Prefs.HideRuntimeTag, d.AlwaysShowRuntimeTag = false, false
 						}
 					},
 				})
@@ -342,14 +354,15 @@ func renderNavHoverSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 		ResetLabel:    navSettingsCopy(locale, "Reset"),
 		OnReset:       d.resetHover,
 	}, func(s *settings.Scope) {
+		hoverEnabled := d.Prefs.HoverEnabled()
 		s.Row(c.Key("hover-enabled"), settings.RowOptions{
 			Title:       navSettingsCopy(locale, "HoverEnabledTitle"),
 			Description: navSettingsCopy(locale, "HoverEnabledDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Sparkles()),
-			Modified:    !d.HoverEnabled,
-			OnReset:     func() { d.HoverEnabled = true },
+			Modified:    !hoverEnabled,
+			OnReset:     func() { d.Prefs.DisableHoverCard = false },
 		}, func() {
-			toggle.Switch(c.Key("sw"), &d.HoverEnabled, toggle.SwitchOptions{
+			navInvertedSwitch(c.Key("sw"), &d.swHoverEnabled, &d.Prefs.DisableHoverCard, toggle.SwitchOptions{
 				Label: navSettingsCopy(locale, "HoverEnabledTitle"), ReduceMotion: d.Reduced,
 			})
 		})
@@ -359,7 +372,7 @@ func renderNavHoverSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Description: navSettingsCopy(locale, "HoverWarmDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Clock()),
 			Modified:    d.HoverWarmMode != "" && d.HoverWarmMode != "calm",
-			Disabled:    !d.HoverEnabled,
+			Disabled:    !hoverEnabled,
 			OnReset:     func() { d.HoverWarmMode = "calm" },
 		}, func() {
 			ui.Box(c).Width(220).MaxWidthPercent(100).Children(func() {
@@ -367,7 +380,7 @@ func renderNavHoverSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 					{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
 					{ID: "instant", Label: navHoverCopy(locale, "WarmInstant")},
 				}, segmented.Options{
-					Label: navHoverCopy(locale, "WarmLabel"), Size: button.Small, Block: true, Disabled: !d.HoverEnabled,
+					Label: navHoverCopy(locale, "WarmLabel"), Size: button.Small, Block: true, Disabled: !hoverEnabled,
 				})
 			})
 		})
@@ -377,7 +390,7 @@ func renderNavHoverSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Description: navSettingsCopy(locale, "HoverFieldsDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.ListOrdered()),
 			Modified:    !d.hoverFieldsDefault(),
-			Disabled:    !d.HoverEnabled,
+			Disabled:    !hoverEnabled,
 			OnReset:     func() { d.HoverFields = defaultSessionHoverFields() },
 		}, func() {
 			fieldLabel := navHoverCopy(locale, "FieldOrderTitle")
@@ -389,14 +402,14 @@ func renderNavHoverSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 					ID: row.id, Title: title,
 					Actions: func(c *ui.Context) {
 						toggle.Switch(c.Key("visible"), &row.visible, toggle.SwitchOptions{
-							Label: fieldLabel + " · " + title, Disabled: !d.HoverEnabled, ReduceMotion: d.Reduced,
+							Label: fieldLabel + " · " + title, Disabled: !hoverEnabled, ReduceMotion: d.Reduced,
 						})
 					},
 				}
 			}
 			reorderlist.List(c.Key("fields-reorder"), &d.HoverFieldOrder, items, reorderlist.Options{
 				Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
-				Label: fieldLabel, HideNumbers: true, Compact: true, Disabled: !d.HoverEnabled, ReduceMotion: d.Reduced,
+				Label: fieldLabel, HideNumbers: true, Compact: true, Disabled: !hoverEnabled, ReduceMotion: d.Reduced,
 				OnReorder: func(m reorderlist.Move) {
 					d.HoverFields = reorderlist.MoveSlice(d.HoverFields, m.From, m.To)
 				},
@@ -450,11 +463,11 @@ func renderNavSpotlightSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Description: navSettingsCopy(locale, "WorktreePeekDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Eye()),
 			Modified:    !d.WorktreePeekEnabled,
-			Disabled:    !d.ShowWorktrees,
+			Disabled:    !d.Prefs.ShowWorktrees(),
 			OnReset:     func() { d.WorktreePeekEnabled = true },
 		}, func() {
 			toggle.Switch(c.Key("sw"), &d.WorktreePeekEnabled, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "WorktreePeekTitle"), Disabled: !d.ShowWorktrees, ReduceMotion: d.Reduced,
+				Label: navSettingsCopy(locale, "WorktreePeekTitle"), Disabled: !d.Prefs.ShowWorktrees(), ReduceMotion: d.Reduced,
 			})
 		})
 
@@ -463,7 +476,7 @@ func renderNavSpotlightSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 			Description: navSettingsCopy(locale, "WorktreePeekModDesc"),
 			Leading:     renderSettingsRowIcon(c, icons.Keyboard()),
 			Modified:    d.WorktreePeekModifier != "" && d.WorktreePeekModifier != "alt-shift",
-			Disabled:    !d.WorktreePeekEnabled || !d.ShowWorktrees,
+			Disabled:    !d.WorktreePeekEnabled || !d.Prefs.ShowWorktrees(),
 			OnReset:     func() { d.WorktreePeekModifier = "alt-shift" },
 		}, func() {
 			ui.Box(c).Width(220).MaxWidthPercent(100).Children(func() {
@@ -472,7 +485,7 @@ func renderNavSpotlightSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 					{ID: "ctrl-shift", Label: "Ctrl+Shift"},
 				}, segmented.Options{
 					Label: navSettingsCopy(locale, "WorktreePeekModTitle"), Size: button.Small, Block: true,
-					Disabled: !d.WorktreePeekEnabled || !d.ShowWorktrees,
+					Disabled: !d.WorktreePeekEnabled || !d.Prefs.ShowWorktrees(),
 				})
 			})
 		})

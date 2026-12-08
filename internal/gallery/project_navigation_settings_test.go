@@ -71,9 +71,9 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.ClickAt(hideHib.Bounds.X+hideHib.Bounds.W/2, hideHib.Bounds.Y+hideHib.Bounds.H/2)
 	tt.Frame()
-	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || !s.NavWorkbench.Form.Filter.HideHibernated {
+	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || !s.NavWorkbench.Form.Prefs.HideHibernated {
 		t.Fatalf("HideHibernated switch closed menu or did not toggle: open=%v hide=%v",
-			s.NavWorkbench.Form.Filter.ViewMenuOpen, s.NavWorkbench.Form.Filter.HideHibernated)
+			s.NavWorkbench.Form.Filter.ViewMenuOpen, s.NavWorkbench.Form.Prefs.HideHibernated)
 	}
 	if tt.HasText(navWorkbenchCopy("zh-Hans", "SessCLI")) {
 		t.Fatal("HideHibernated did not hide hibernated CLI session")
@@ -85,7 +85,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.ClickAt(hideEmpty.Bounds.X+hideEmpty.Bounds.W/2, hideEmpty.Bounds.Y+hideEmpty.Bounds.H/2)
 	tt.Frame()
-	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || !s.NavWorkbench.Form.Filter.HideEmptyWorktrees {
+	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || !s.NavWorkbench.Form.Prefs.HideEmptyWorktrees {
 		t.Fatal("ViewHideEmpty did not stay open and toggle")
 	}
 	if tt.HasText("chore/sandbox") {
@@ -99,7 +99,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.ClickAt(resetBtn.Bounds.X+resetBtn.Bounds.W/2, resetBtn.Bounds.Y+resetBtn.Bounds.H/2)
 	tt.Frame()
-	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || s.NavWorkbench.Form.Filter.HideHibernated || s.NavWorkbench.Form.Filter.HideEmptyWorktrees {
+	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || s.NavWorkbench.Form.Prefs.HideHibernated || s.NavWorkbench.Form.Prefs.HideEmptyWorktrees {
 		t.Fatal("group-header Reset closed menu or failed to restore filters")
 	}
 
@@ -116,7 +116,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.ClickAt(docsEye.Bounds.X+docsEye.Bounds.W/2, docsEye.Bounds.Y+docsEye.Bounds.H/2)
 	tt.Frame()
-	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || s.NavWorkbench.Form.Filter.IsProjectVisible("wb-proj-docs") {
+	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || s.NavWorkbench.Form.Prefs.IsProjectVisible("wb-proj-docs") {
 		t.Fatal("hiding docs-site closed menu or did not update visibility")
 	}
 	showAllBtn, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "ShowAll"))
@@ -125,7 +125,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.ClickAt(showAllBtn.Bounds.X+showAllBtn.Bounds.W/2, showAllBtn.Bounds.Y+showAllBtn.Bounds.H/2)
 	tt.Frame()
-	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || !s.NavWorkbench.Form.Filter.IsProjectVisible("wb-proj-docs") {
+	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || !s.NavWorkbench.Form.Prefs.IsProjectVisible("wb-proj-docs") {
 		t.Fatal("ShowAll closed menu or failed to restore hidden project")
 	}
 
@@ -148,7 +148,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.ClickAt(agentOpt.Bounds.X+agentOpt.Bounds.W/2, agentOpt.Bounds.Y+agentOpt.Bounds.H/2)
 	tt.Frame()
-	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || s.NavWorkbench.Form.Filter.FilterAgent {
+	if !s.NavWorkbench.Form.Filter.ViewMenuOpen || s.NavWorkbench.Form.Prefs.IsRuntimeIncluded(sidebar.WorkspaceRuntimeAgent) {
 		t.Fatal("3rd-level Agent checkbox did not toggle while keeping menu open")
 	}
 	if !tt.HasText(navWorkbenchCopy("zh-Hans", "SessCLI")) || tt.HasText(navWorkbenchCopy("zh-Hans", "SessRouting")) {
@@ -172,7 +172,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	}
 	tt.ClickAt(clearBtn.Bounds.X+clearBtn.Bounds.W/2, clearBtn.Bounds.Y+clearBtn.Bounds.H/2)
 	tt.Frame()
-	if s.NavWorkbench.Form.Filter.ActiveViewFilterCount(s.NavWorkbench.Form.Projects, s.NavWorkbench.Form.ShowWorktrees) != 0 || !tt.HasText(navWorkbenchCopy("zh-Hans", "SessRouting")) {
+	if s.NavWorkbench.Form.Prefs.ActiveViewFilterCount(s.NavWorkbench.Form.Projects) != 0 || !tt.HasText(navWorkbenchCopy("zh-Hans", "SessRouting")) {
 		t.Fatal("active filter bar clear button did not restore all rows")
 	}
 
@@ -208,7 +208,7 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	d := &s.NavWorkbench.Form
 	d.WorktreeMeta["wb-wt-mila-nav"].DirtyFiles = 0
 	d.WorktreeMeta["wb-wt-mila-nav"].UnmergedCommits = 0
-	d.Filter.FilterAgent = false // hides running wb-sess-routing, leaving only hibernated wb-sess-cli
+	d.Prefs.SetRuntimeIncluded(sidebar.WorkspaceRuntimeAgent, false) // hides running wb-sess-routing, leaving only hibernated wb-sess-cli
 	tt.Frame()
 	wtFiltered, ok := tt.Find("feat/session-nav")
 	if !ok {
@@ -231,7 +231,8 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	if d.removeWorktreeByID("zh-Hans", "wb-wt-mila-clip", true) {
 		t.Fatal("guarded removeWorktreeByID removed clean worktree with UnmergedCommits > 0")
 	}
-	d.Filter.ClearFilters()
+	d.Filter.ClearSearch()
+	d.Prefs.ClearFilters()
 
 	// Regression: collapsing a matched worktree during search persists across rebuilds and restores on clear.
 	d.Filter.SearchQuery = "滚动裁剪"
@@ -246,7 +247,8 @@ func TestProjectNavigationWorkbenchTopBarSearchFilterAndContextMenus(t *testing.
 	if tt.HasText(navWorkbenchCopy("zh-Hans", "SessClip")) {
 		t.Fatal("collapsing matched worktree during search vanished on next rebuild")
 	}
-	d.Filter.ClearFilters()
+	d.Filter.ClearSearch()
+	d.Prefs.ClearFilters()
 	tt.Frame()
 
 	// Regression: archiving the first selected session falls back to a non-archived session.

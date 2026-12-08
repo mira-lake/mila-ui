@@ -1,7 +1,10 @@
 package theme
 
 import (
+	"bytes"
+	"encoding/json"
 	"math"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -46,6 +49,59 @@ func TintAmount(amount float32) Tint {
 
 // IsSet reports whether an explicit tint concentration was supplied.
 func (t Tint) IsSet() bool { return t.set }
+
+// IsZero reports whether t is unset so encoding/json omitzero omits default tints.
+func (t Tint) IsZero() bool { return !t.set }
+
+// MarshalJSON encodes an unset Tint as null and an explicit Tint as a numeric
+// percentage in [0, 100] with enough precision to round-trip the underlying
+// float32 amount losslessly.
+func (t Tint) MarshalJSON() ([]byte, error) {
+	if !t.set {
+		return []byte("null"), nil
+	}
+	amount := t.Amount(0)
+	if amount <= 0 {
+		return []byte("0"), nil
+	}
+	if amount >= 1 {
+		return []byte("100"), nil
+	}
+	// Prefer the shortest clean float32 percentage representation when it
+	// decodes back to the exact float32 amount (e.g. 40, 12.5, 12.345).
+	pct32 := float32(float64(amount) * 100)
+	if s := strconv.FormatFloat(float64(pct32), 'g', -1, 32); tintPercentRoundTrips(s, amount) {
+		return []byte(s), nil
+	}
+	pct64 := float64(amount) * 100
+	for prec := 6; prec <= 17; prec++ {
+		if s := strconv.FormatFloat(pct64, 'g', prec, 64); tintPercentRoundTrips(s, amount) {
+			return []byte(s), nil
+		}
+	}
+	return []byte(strconv.FormatFloat(pct64, 'g', -1, 64)), nil
+}
+
+func tintPercentRoundTrips(encoded string, want float32) bool {
+	val, err := strconv.ParseFloat(encoded, 64)
+	return err == nil && float32(val/100) == want
+}
+
+// UnmarshalJSON decodes null into an unset Tint and a numeric percentage into
+// an explicit Tint in [0, 1] (clamping values outside [0, 100]).
+func (t *Tint) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("null")) {
+		*t = Tint{}
+		return nil
+	}
+	var val float64
+	if err := json.Unmarshal(trimmed, &val); err != nil {
+		return err
+	}
+	*t = TintAmount(float32(val / 100))
+	return nil
+}
 
 // Amount returns the clamped concentration in [0, 1], or defaultAmount
 // (clamped to [0, 1]) when t is the zero value.

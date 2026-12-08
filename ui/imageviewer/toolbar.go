@@ -115,16 +115,7 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 
 	if o.Actions != nil && !stacked {
 		services := c.Services()
-		blackBar := tok.Mode == theme.AppearanceBlack
-		barRadius := tok.Radius.Panel
-		var barSpec theme.CornerBracketSpec
-		if blackBar {
-			barSpec = tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-		}
-		bar.DrawOver(func(p *ui.Painter, br ui.Rect) {
-			if blackBar {
-				theme.PaintCornerBrackets(p, br, barRadius, barSpec)
-			}
+		bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
 			closeBox := closeRef.Bounds(c)
 			actionsBox := actionsRef.Bounds(c)
 			overflows := closeBox.X+closeBox.W > br.X+br.W+0.5 ||

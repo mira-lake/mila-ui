@@ -58,26 +58,14 @@ func stylePanel(c *ui.Context, panel ui.Element, tok *theme.Tokens) ui.Element {
 		at, self = mem.askedAt, mem.askedSelf
 	}
 	menuPanelGap(panel, at, self)
-	menuRadius := tok.Radius.Panel
 	tok.ApplyFloating(panel)
 	panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6)
-	if tok.Mode == theme.AppearanceBlack {
-		spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-		panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if panel.Valid() {
-				mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
-				mem.hasPlaced = true
-			}
-			theme.PaintCornerBrackets(p, r, menuRadius, spec)
-		})
-	} else {
-		panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-			if panel.Valid() {
-				mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
-				mem.hasPlaced = true
-			}
-		})
-	}
+	panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		if panel.Valid() {
+			mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
+			mem.hasPlaced = true
+		}
+	})
 	return panel
 }
 

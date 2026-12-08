@@ -68,17 +68,12 @@ type navWorkbenchDemo struct {
 	SessionMeta  map[string]*navWorkbenchSessionMeta
 
 	// Orthogonal display and interaction preferences (shared by ProjectNavigation-04 and -05).
-	ShowWorktrees         bool
-	ShowWorktreeGuides    bool
-	ShowWorktreeNodes     bool
-	ShowWorkerBadges      bool
+	Prefs                 sidebar.WorkspacePrefs
 	BadgeTint             theme.Tint
 	BadgeTintEdit         settings.SliderEdit
-	ShowRuntimeTag        bool
 	AlwaysShowRuntimeTag  bool
 	DotSemantics          string
 	DotSaturation         string
-	HoverEnabled          bool
 	HoverWarmMode         string
 	HoverFields           []sessionHoverFieldSetting
 	HoverFieldOrder       reorderlist.State
@@ -90,7 +85,15 @@ type navWorkbenchDemo struct {
 	WorktreePeekSimulated bool
 	Reduced               bool
 
-	// Top-bar quick search, view menu, and project/session filter state.
+	// Stable bool buffers for positive-sense toggle.Switch bindings backed by Prefs.
+	swWorktrees      bool
+	swWorktreeGuides bool
+	swWorktreeNodes  bool
+	swWorkerBadges   bool
+	swRuntimeTag     bool
+	swHoverEnabled   bool
+
+	// Top-bar quick search, view menu, and temporary disclosure overrides.
 	Filter sidebar.WorkspaceFilterState
 
 	// Retained interactive states (disposed in close).
@@ -135,7 +138,7 @@ func navWorkbenchCopy(locale, key string) string {
 }
 
 func (d *navWorkbenchDemo) runtimeTagMode() sidebar.RuntimeTagMode {
-	if !d.ShowRuntimeTag {
+	if !d.Prefs.ShowRuntimeTag() {
 		return sidebar.RuntimeTagHidden
 	}
 	if d.AlwaysShowRuntimeTag {
@@ -190,17 +193,11 @@ func (d *navWorkbenchDemo) worktreePeekModifier() ui.Modifiers {
 }
 
 func (d *navWorkbenchDemo) applyDefaultPrefs() {
-	d.ShowWorktrees = true
-	d.ShowWorktreeGuides = true
-	d.ShowWorktreeNodes = true
-	d.Filter.Sort = sidebar.WorkspaceSortRecent
-	d.ShowWorkerBadges = true
+	d.Prefs = sidebar.WorkspacePrefs{}
 	d.BadgeTint = theme.Tint{}
-	d.ShowRuntimeTag = true
 	d.AlwaysShowRuntimeTag = false
 	d.DotSemantics = "full"
 	d.DotSaturation = "standard"
-	d.HoverEnabled = true
 	d.HoverWarmMode = "calm"
 	d.HoverFields = defaultSessionHoverFields()
 	d.JumpEnabled = true
@@ -733,31 +730,31 @@ func (d *navWorkbenchDemo) handleSessionAction(locale, projID, wtID string, sess
 
 func (d *navWorkbenchDemo) hierarchyModifiedCount() int {
 	n := 0
-	if !d.ShowWorktrees {
+	if !d.Prefs.ShowWorktrees() {
 		n++
 	}
-	if !d.ShowWorktreeGuides {
+	if !d.Prefs.ShowWorktreeGuides() {
 		n++
 	}
-	if !d.ShowWorktreeNodes {
+	if !d.Prefs.ShowWorktreeNodes() {
 		n++
 	}
-	if d.Filter.Sort != "" && d.Filter.Sort != sidebar.WorkspaceSortRecent {
+	if d.Prefs.Sort == sidebar.WorkspaceSortName || d.Prefs.Sort == sidebar.WorkspaceSortStatus {
 		n++
 	}
 	return n
 }
 
 func (d *navWorkbenchDemo) resetHierarchy() {
-	d.ShowWorktrees = true
-	d.ShowWorktreeGuides = true
-	d.ShowWorktreeNodes = true
-	d.Filter.Sort = sidebar.WorkspaceSortRecent
+	d.Prefs.HideWorktrees = false
+	d.Prefs.HideWorktreeGuides = false
+	d.Prefs.HideWorktreeNodes = false
+	d.Prefs.Sort = ""
 }
 
 func (d *navWorkbenchDemo) badgesModifiedCount() int {
 	n := 0
-	if !d.ShowWorkerBadges {
+	if !d.Prefs.ShowWorkerBadges() {
 		n++
 	}
 	if d.runtimeTagMode() != sidebar.RuntimeTagHover {
@@ -770,8 +767,8 @@ func (d *navWorkbenchDemo) badgesModifiedCount() int {
 }
 
 func (d *navWorkbenchDemo) resetBadges() {
-	d.ShowWorkerBadges = true
-	d.ShowRuntimeTag = true
+	d.Prefs.HideWorkerBadges = false
+	d.Prefs.HideRuntimeTag = false
 	d.AlwaysShowRuntimeTag = false
 	d.BadgeTint = theme.Tint{}
 }
@@ -807,7 +804,7 @@ func (d *navWorkbenchDemo) hoverFieldsDefault() bool {
 
 func (d *navWorkbenchDemo) hoverModifiedCount() int {
 	n := 0
-	if !d.HoverEnabled {
+	if !d.Prefs.HoverEnabled() {
 		n++
 	}
 	if d.HoverWarmMode != "" && d.HoverWarmMode != "calm" {
@@ -820,7 +817,7 @@ func (d *navWorkbenchDemo) hoverModifiedCount() int {
 }
 
 func (d *navWorkbenchDemo) resetHover() {
-	d.HoverEnabled = true
+	d.Prefs.DisableHoverCard = false
 	d.HoverWarmMode = "calm"
 	d.HoverFields = defaultSessionHoverFields()
 }
@@ -869,7 +866,7 @@ func (d *navWorkbenchDemo) resetPrefs() {
 
 func (d *navWorkbenchDemo) summaryLine(locale string) string {
 	tree := navWorkbenchCopy(locale, "SummaryWorktrees")
-	if !d.ShowWorktrees {
+	if !d.Prefs.ShowWorktrees() {
 		tree = navWorkbenchCopy(locale, "SummaryFlattened")
 	}
 	dot := navWorkbenchCopy(locale, "DotSemFull")

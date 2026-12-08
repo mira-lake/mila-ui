@@ -16,16 +16,23 @@ import (
 
 var directoryEnterAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .04}}
 
-// NavigatorState retains the unified rail and anchored directory. Pinned keeps
-// the panel open across selections and outside presses; closing preserves the
-// query and pin preference. Use one state per window and conversation.
+// NavigatorPrefs stores persistent user preferences for Navigator:
+// pinned panel mode and reverted-turn inclusion. Its zero value marshals to "{}".
+type NavigatorPrefs struct {
+	Pinned          bool `json:"pinned,omitempty"`
+	IncludeReverted bool `json:"include_reverted,omitempty"`
+}
+
+// NavigatorState retains the unified rail and anchored directory. Closing
+// preserves the query and preferences. Use one state per window and conversation.
 type NavigatorState struct {
-	Open, Pinned, IncludeReverted bool
-	Rail, Directory               State
-	trigger                       ui.Handle
-	wasOpen                       bool
-	returnFocus                   bool
-	history                       []Entry
+	Open            bool
+	Rail, Directory State
+	fallbackPrefs   NavigatorPrefs
+	trigger         ui.Handle
+	wasOpen         bool
+	returnFocus     bool
+	history         []Entry
 }
 
 func (s *NavigatorState) retire() {
@@ -39,15 +46,19 @@ func (s *NavigatorState) retire() {
 // NavigatorOptions configures the compact conversation navigator. TotalTurns
 // and SavedTurns are independent host facts; negative means unknown. Refresh,
 // loading, failure and latest-source navigation remain with the host.
+// Prefs supplies persistent user preferences (pinned mode and reverted-turn
+// inclusion); when nil, NavigatorState retains local fallback preferences.
+// OnPrefsChange fires only when a user action toggles Pinned or IncludeReverted.
 // Width and PanelHeight bound the popup, defaulting to 380 and 500 DIPs.
 type NavigatorOptions struct {
 	Options
-	Width, PanelHeight      float32
-	TotalTurns, SavedTurns  int
-	Incomplete, Refreshing  bool
-	Error                   string
-	OnRefresh, OnLatest     func()
-	OnIncludeRevertedChange func(bool)
+	Width, PanelHeight     float32
+	TotalTurns, SavedTurns int
+	Incomplete, Refreshing bool
+	Error                  string
+	Prefs                  *NavigatorPrefs
+	OnPrefsChange          func(NavigatorPrefs)
+	OnRefresh, OnLatest    func()
 }
 
 // Navigator combines a top directory trigger, wave rail and one searchable,
@@ -63,7 +74,11 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	if label == "" {
 		label = text("Title")
 	}
-	shown, indexed := s.sources(entries)
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &s.fallbackPrefs
+	}
+	shown, indexed := s.sources(entries, prefs.IncludeReverted)
 	railWidth, _, _ := railDimensions(c)
 	coarse := c.Preferences().Pointer == ui.PointerCoarse
 	gap := float32(6)
@@ -197,8 +212,16 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				if o.OnRefresh != nil {
 					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(tok.Radius.Control).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(guard(o.OnRefresh))
 				}
-				pinned := s.Pinned
-				button.ToggleButton(c.Key("pin"), &pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(tok.Radius.Control).OnClick(guard(func() { s.Pinned = pinned }))
+				pinned := prefs.Pinned
+				button.ToggleButton(c.Key("pin"), &pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(tok.Radius.Control).OnClick(guard(func() {
+					if prefs.Pinned == pinned {
+						return
+					}
+					prefs.Pinned = pinned
+					if o.OnPrefsChange != nil {
+						o.OnPrefsChange(*prefs)
+					}
+				}))
 				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(tok.Radius.Control).OnClick(closePanel)
 			})
 			summary := i18n.Text(c, "messageNavIndex", map[string]any{"indexed": indexed, "total": o.TotalTurns, "saved": o.SavedTurns})
@@ -224,7 +247,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				if o.OnNavigate != nil {
 					o.OnNavigate(id)
 				}
-				if !s.Pinned {
+				if !prefs.Pinned {
 					dismiss()
 				}
 			}
@@ -236,11 +259,14 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			})
 			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 10, 10, 10).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 				ui.Box(c).FillWidth().Padding(0, 4).Children(func() {
-					include := s.IncludeReverted
+					include := prefs.IncludeReverted
 					checkbox.Checkbox(c.Key("reverted"), &include, checkbox.Options{Label: text("IncludeReverted")}).OnClick(guard(func() {
-						s.IncludeReverted = include
-						if o.OnIncludeRevertedChange != nil {
-							o.OnIncludeRevertedChange(include)
+						if prefs.IncludeReverted == include {
+							return
+						}
+						prefs.IncludeReverted = include
+						if o.OnPrefsChange != nil {
+							o.OnPrefsChange(*prefs)
 						}
 					}))
 				})
@@ -265,7 +291,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					if o.OnLatest != nil {
 						o.OnLatest()
 					}
-					if !s.Pinned {
+					if !prefs.Pinned {
 						dismiss()
 					}
 				}))
@@ -273,7 +299,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		})
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
 			closePanel()
-		} else if !s.Pinned && panel.PressedOutside() {
+		} else if !prefs.Pinned && panel.PressedOutside() {
 			s.Open = false
 		}
 	})
@@ -282,12 +308,12 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 
 type directoryOverlayKey uint64
 
-func (s *NavigatorState) sources(entries []Entry) ([]Entry, int) {
+func (s *NavigatorState) sources(entries []Entry, includeReverted bool) ([]Entry, int) {
 	var filtered []Entry
 	indexed := 0
 	for i, e := range entries {
 		if e.Reverted {
-			if !s.IncludeReverted && filtered == nil {
+			if !includeReverted && filtered == nil {
 				filtered = resizeSource(s.history, len(entries))[:i]
 				copy(filtered, entries[:i])
 			}

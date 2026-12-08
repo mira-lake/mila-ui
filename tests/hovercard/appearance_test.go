@@ -118,7 +118,7 @@ func TestPreviewOverlayTint(t *testing.T) {
 				}
 				edge := window.Tokens().Border.Floating
 				if mode == theme.AppearanceBlack {
-					edge = window.Tokens().OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder
+					edge = window.Tokens().OLEDFrameBorder(theme.OLEDFrameRest)
 				}
 				if border != (color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}) {
 					t.Errorf("scoped border = %v, want %v", border, edge)

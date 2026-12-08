@@ -269,6 +269,7 @@ func renderThreadInfoGitPanel(c *ui.Context, m *threadInfoGitModel, width, heigh
 
 type threadInfoChangesModel struct {
 	State               threadpanel.ChangesState
+	Prefs               threadpanel.ChangesPrefs
 	Scope               threadpanel.ChangeScope
 	Files               []threadpanel.ChangeFile
 	Notes               []threadpanel.ChangeReviewNote
@@ -407,6 +408,10 @@ func renderThreadInfoChangesPanel(c *ui.Context, m *threadInfoChangesModel, widt
 		Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.TokensOf(c).Radius.Card).Clip().
 		Children(func() {
 			threadpanel.ChangesPanel(c, &m.State, data, threadpanel.ChangesOptions{
+				Prefs: &m.Prefs,
+				OnPrefsChange: func(next threadpanel.ChangesPrefs) {
+					m.Prefs = next
+				},
 				Width: width,
 				OnScopeChange: func(scope threadpanel.ChangeScope) {
 					m.Scope = scope
@@ -717,6 +722,8 @@ func (s *State) threadInfoChangesDetail() documentDetail {
 		Stages: []documentStage{stage},
 		Code: `c.Key("thread-changes")
 threadpanel.ChangesPanel(c, &state.Changes, data, threadpanel.ChangesOptions{
+    Prefs:          &prefs.Changes,
+    OnPrefsChange:  saveChangesPrefs,
     Width:          panelWidth,
     OnScopeChange:  setScope,
     OnStageFile:    stageFile,

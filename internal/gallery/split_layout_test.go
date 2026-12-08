@@ -109,6 +109,9 @@ func TestResizableGalleryReopenDuringDrag(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
 		t.Fatal("single-pane form exposed the divider")
 	}
+	if d.First != 180 {
+		t.Fatalf("hiding divider mid-drag did not restore drag-start width: B width=%v, want 180", d.First)
+	}
 	d.Mode = split.SplitBoth
 	tt.Frame()
 	if divider, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || divider.Focused {
@@ -116,8 +119,19 @@ func TestResizableGalleryReopenDuringDrag(t *testing.T) {
 	}
 	tt.Move(x-40, y)
 	tt.Release(x-50, y)
+	if d.First != 180 {
+		t.Fatalf("restored form resumed the old drag: B width=%v, want 180", d.First)
+	}
+
+	// Commit a fresh drag to 200, verify single-pane toggles keep it, then Reset restores 180.
+	divider, _ = tt.AccessByRole(ui.RoleSplitter, "")
+	x, y = divider.Bounds.X+.5, divider.Bounds.Y+divider.Bounds.H/2
+	tt.Advance(time.Second)
+	tt.Press(x, y)
+	tt.Move(x-20, y)
+	tt.Release(x-20, y)
 	if d.First != 200 {
-		t.Fatalf("restored form resumed the old drag: B width=%v, want 200", d.First)
+		t.Fatalf("fresh drag did not commit B width 200: got %v", d.First)
 	}
 
 	for _, tc := range []struct {

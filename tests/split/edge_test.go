@@ -43,8 +43,7 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 				x, y := rail.Bounds.X+.5, rail.Bounds.Y+rail.Bounds.H/2
 				tt.Press(x, y)
 				tt.Move(x+15, y)
-				saved := original
-				if saved == 200 {
+				if original == 200 {
 					t.Fatal("pointer did not capture the divider")
 				}
 				switch change {
@@ -68,8 +67,8 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 				}
 				tt.Move(x+45, y)
 				tt.Release(x+55, y)
-				if original != saved || replacement != 250 || tool != 300 {
-					t.Fatalf("retired press edited widths: original=%v (want %v), replacement=%v, tool=%v", original, saved, replacement, tool)
+				if original != 200 || replacement != 250 || tool != 300 {
+					t.Fatalf("retired press failed to restore drag-start width: original=%v (want 200), replacement=%v, tool=%v", original, replacement, tool)
 				}
 				tt.Advance(time.Second)
 				scale = .75

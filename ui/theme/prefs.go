@@ -1,0 +1,96 @@
+package theme
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// AppearancePrefs is a pure-value, JSON-serializable persistence snapshot for
+// AppearanceOptions. Its zero value selects the default light appearance and
+// marshals to "{}".
+type AppearancePrefs struct {
+	Mode             AppearanceMode    `json:"mode,omitempty"`
+	LightPreset      PresetID          `json:"light_preset,omitempty"`
+	DarkPreset       PresetID          `json:"dark_preset,omitempty"`
+	AccentHex        string            `json:"accent_hex,omitempty"`
+	Radius           RadiusStyle       `json:"radius,omitzero"`
+	Tint             Tint              `json:"tint,omitzero"`
+	PanelMaterial    PanelMaterial     `json:"panel_material,omitzero"`
+	Typography       TypographyOptions `json:"typography,omitzero"`
+	HighContrast     bool              `json:"high_contrast,omitempty"`
+	HighContrastDiff bool              `json:"high_contrast_diff,omitempty"`
+}
+
+// ToOptions converts persistent AppearancePrefs into runtime AppearanceOptions.
+// An empty or unknown Mode normalizes to AppearanceLight; an empty or invalid
+// AccentHex yields a zero ui.Color.
+func (p AppearancePrefs) ToOptions() AppearanceOptions {
+	return AppearanceOptions{
+		Mode:             p.Mode.normalized(),
+		LightPreset:      p.LightPreset,
+		DarkPreset:       p.DarkPreset,
+		Accent:           parseAccentHex(p.AccentHex),
+		Radius:           p.Radius,
+		Tint:             p.Tint,
+		PanelMaterial:    p.PanelMaterial,
+		Typography:       p.Typography,
+		HighContrast:     p.HighContrast,
+		HighContrastDiff: p.HighContrastDiff,
+	}
+}
+
+// AppearancePrefsFrom captures a JSON-serializable AppearancePrefs snapshot
+// from runtime AppearanceOptions. An Accent with nonzero alpha formats as a
+// lowercase #rrggbb hex string; Mode is preserved verbatim.
+func AppearancePrefsFrom(o AppearanceOptions) AppearancePrefs {
+	accentHex := ""
+	if o.Accent.A > 0 {
+		accentHex = fmt.Sprintf("#%02x%02x%02x", o.Accent.R, o.Accent.G, o.Accent.B)
+	}
+	return AppearancePrefs{
+		Mode:             o.Mode,
+		LightPreset:      o.LightPreset,
+		DarkPreset:       o.DarkPreset,
+		AccentHex:        accentHex,
+		Radius:           o.Radius,
+		Tint:             o.Tint,
+		PanelMaterial:    o.PanelMaterial,
+		Typography:       o.Typography,
+		HighContrast:     o.HighContrast,
+		HighContrastDiff: o.HighContrastDiff,
+	}
+}
+
+func parseAccentHex(raw string) ui.Color {
+	h := strings.TrimPrefix(strings.TrimSpace(raw), "#")
+	if len(h) != 3 && len(h) != 6 {
+		return ui.Color{}
+	}
+	var digits [6]uint8
+	for i := range len(h) {
+		d, ok := accentHexDigit(h[i])
+		if !ok {
+			return ui.Color{}
+		}
+		digits[i] = d
+	}
+	if len(h) == 3 {
+		return ui.RGB(digits[0]*17, digits[1]*17, digits[2]*17)
+	}
+	return ui.RGB(digits[0]<<4|digits[1], digits[2]<<4|digits[3], digits[4]<<4|digits[5])
+}
+
+func accentHexDigit(c byte) (uint8, bool) {
+	switch {
+	case '0' <= c && c <= '9':
+		return c - '0', true
+	case 'a' <= c && c <= 'f':
+		return c - 'a' + 10, true
+	case 'A' <= c && c <= 'F':
+		return c - 'A' + 10, true
+	default:
+		return 0, false
+	}
+}

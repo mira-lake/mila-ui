@@ -142,7 +142,7 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 				}
 				if tok.Mode == theme.AppearanceBlack {
 					background = tok.Surface.Base
-					border = tok.OLEDCornerSpec(false, theme.CornerBracketRest).MidBorder
+					border = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 				}
 				body.Padding(theme.SpaceControl, 16).Radius(tok.Radius.Panel).Background(background).Border(1, border)
 				if o.Queued {

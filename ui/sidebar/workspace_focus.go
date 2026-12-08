@@ -1,13 +1,82 @@
 package sidebar
 
 import (
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"hash/fnv"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
+
+type workspaceDragKind uint8
+
+const (
+	workspaceDragNone workspaceDragKind = iota
+	workspaceDragProject
+	workspaceDragWorktree
+	workspaceDragSession
+)
+
+// workspaceNodeID identifies a project, worktree, or session row by its full
+// container path so duplicate item IDs across different worktrees or projects
+// never collide in focus tracking, drag polling, virtual pinning, or settles,
+// and an empty worktree ID never aliases a direct project session.
+type workspaceNodeID struct {
+	kind        workspaceDragKind
+	projectID   string
+	worktreeID  string
+	hasWorktree bool
+	itemID      string
+}
+
+func (id workspaceNodeID) valid() bool {
+	return id.kind != workspaceDragNone
+}
+
+func workspaceProjectNodeID(projectID string) workspaceNodeID {
+	return workspaceNodeID{
+		kind:      workspaceDragProject,
+		projectID: projectID,
+		itemID:    projectID,
+	}
+}
+
+func workspaceWorktreeNodeID(projectID, worktreeID string) workspaceNodeID {
+	return workspaceNodeID{
+		kind:        workspaceDragWorktree,
+		projectID:   projectID,
+		worktreeID:  worktreeID,
+		hasWorktree: true,
+		itemID:      worktreeID,
+	}
+}
+
+func workspaceSessionNodeID(projectID, worktreeID string, hasWorktree bool, sessionID string) workspaceNodeID {
+	return workspaceNodeID{
+		kind:        workspaceDragSession,
+		projectID:   projectID,
+		worktreeID:  worktreeID,
+		hasWorktree: hasWorktree,
+		itemID:      sessionID,
+	}
+}
+
+func (id workspaceNodeID) rowKey() string {
+	switch id.kind {
+	case workspaceDragProject:
+		return workspaceProjectKey(id.projectID)
+	case workspaceDragWorktree:
+		return workspaceWorktreeKey(id.projectID, id.worktreeID)
+	case workspaceDragSession:
+		return workspaceSessionKey(id.projectID, id.worktreeID, id.hasWorktree, id.itemID)
+	default:
+		return ""
+	}
+}
 
 type workspaceNavMove uint8
 
@@ -23,8 +92,8 @@ const (
 
 type workspaceFocusSlot struct {
 	handle    *ui.Handle
-	key       string
-	parentKey string
+	key       workspaceNodeID
+	parentKey workspaceNodeID
 	rowIdx    int
 }
 
@@ -32,8 +101,8 @@ type workspaceFocusState struct {
 	pool            *handlepool.Pool
 	slots           []workspaceFocusSlot
 	boundCount      int
-	key             string
-	parentKey       string
+	key             workspaceNodeID
+	parentKey       workspaceNodeID
 	lastRowIdx      int
 	inChildAction   bool
 	hadFocusWithin  bool
@@ -41,7 +110,7 @@ type workspaceFocusState struct {
 	// pendingKey bridges multi-pass builds within one frame: a newly mounted
 	// row focused in pass 1 does not yet have its committed parent pointer in
 	// pass 2, so treeRoot.FocusWithin() transiently reports false until commit.
-	pendingKey    string
+	pendingKey    workspaceNodeID
 	pendingReveal bool
 }
 
@@ -87,7 +156,7 @@ func (f *workspaceFocusState) syncFromPreviousFrame(c *ui.Context, treeFocusWith
 	f.boundCount = 0
 }
 
-func (f *workspaceFocusState) bind(c *ui.Context, row ui.Element, key, parentKey string, rowIdx int) {
+func (f *workspaceFocusState) bind(c *ui.Context, row ui.Element, key, parentKey workspaceNodeID, rowIdx int) {
 	idx := f.boundCount
 	if idx == len(f.slots) {
 		h := handlepool.For(c).Take()
@@ -102,35 +171,57 @@ func (f *workspaceFocusState) bind(c *ui.Context, row ui.Element, key, parentKey
 }
 
 type workspaceRowBuild struct {
-	virtual           bool
-	navPos            int
-	totalNavigable    int
-	rowIdx            int
-	parentKey         string
-	wantFocusKey      string
-	wantFocusReveal   bool
-	focus             *workspaceFocusState
-	navMove           workspaceNavMove
-	prevFocusKey      string
-	hadFocusWithin    bool
-	pendingRowFocused *bool
+	virtual              bool
+	navPos               int
+	totalNavigable       int
+	rowIdx               int
+	projectIdx           int
+	worktreeIdx          int
+	sessionIdx           int
+	staticY              float32
+	parentKey            workspaceNodeID
+	wantFocusKey         workspaceNodeID
+	wantFocusReveal      bool
+	focus                *workspaceFocusState
+	navMove              workspaceNavMove
+	prevFocusKey         workspaceNodeID
+	hadFocusWithin       bool
+	pendingRowFocused    *bool
+	drag                 *workspaceDragFrame
+	recordProjectToggle  func(projectID string, expanded bool)
+	recordWorktreeToggle func(projectID, worktreeID string, expanded bool)
 }
 
 func workspaceSessionInteractive(parentDisabled bool, sess *WorkspaceSession) bool {
 	return !parentDisabled && !sess.Disabled && !sess.Exiting
 }
 
-func workspaceSafeKey(prefix, raw string) string {
-	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
-	if clean {
-		for i := range len(raw) {
-			if raw[i] < 0x20 || raw[i] == 0x7f {
-				clean = false
-				break
-			}
+func workspaceCleanKeyPart(raw string) bool {
+	if len(raw) > 48 || strings.ContainsAny(raw, "\x00\r\n{}") {
+		return false
+	}
+	for i := range len(raw) {
+		if raw[i] < 0x20 || raw[i] == 0x7f {
+			return false
 		}
 	}
-	if clean {
+	return true
+}
+
+func workspaceHashParts(prefix string, parts ...string) string {
+	h := fnv.New128a()
+	var lenBuf [8]byte
+	for _, part := range parts {
+		binary.LittleEndian.PutUint64(lenBuf[:], uint64(len(part)))
+		_, _ = h.Write(lenBuf[:])
+		_, _ = h.Write([]byte(part))
+	}
+	var sum [16]byte
+	return prefix + hex.EncodeToString(h.Sum(sum[:0]))
+}
+
+func workspaceSafeKey(prefix, raw string) string {
+	if len(raw) > 0 && workspaceCleanKeyPart(raw) {
 		return prefix + "k-" + raw
 	}
 	h := fnv.New64a()
@@ -138,19 +229,40 @@ func workspaceSafeKey(prefix, raw string) string {
 	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
 }
 
-func workspaceProjectKey(id string) string  { return workspaceSafeKey("p:", id) }
-func workspaceWorktreeKey(id string) string { return workspaceSafeKey("w:", id) }
-func workspaceSessionKey(id string) string  { return workspaceSafeKey("s:", id) }
+func workspaceProjectKey(id string) string {
+	return workspaceSafeKey("p:", id)
+}
+
+func workspaceWorktreeKey(projectID, worktreeID string) string {
+	if workspaceCleanKeyPart(projectID) && workspaceCleanKeyPart(worktreeID) {
+		return "w:k-" + strconv.Itoa(len(projectID)) + ":" + projectID + "/" + worktreeID
+	}
+	return workspaceHashParts("w:h-", projectID, worktreeID)
+}
+
+func workspaceSessionKey(projectID, worktreeID string, hasWorktree bool, sessionID string) string {
+	if !hasWorktree {
+		if workspaceCleanKeyPart(projectID) && workspaceCleanKeyPart(sessionID) {
+			return "s:d-" + strconv.Itoa(len(projectID)) + ":" + projectID + "/" + sessionID
+		}
+		return workspaceHashParts("s:dh-", projectID, sessionID)
+	}
+	if workspaceCleanKeyPart(projectID) && workspaceCleanKeyPart(worktreeID) && workspaceCleanKeyPart(sessionID) {
+		return "s:w-" + strconv.Itoa(len(projectID)) + ":" + projectID + "/" + strconv.Itoa(len(worktreeID)) + ":" + worktreeID + "/" + sessionID
+	}
+	return workspaceHashParts("s:wh-", projectID, worktreeID, sessionID)
+}
 
 func attachWorkspaceNavigableRow(
 	c *ui.Context,
 	tree ui.TreeParts,
 	rb *workspaceRowBuild,
-	key string,
+	nodeID workspaceNodeID,
+	rowKey string,
 	open *bool,
 	isBranch bool,
 ) (part ui.TreeItemParts, row ui.Element, focusVisible bool) {
-	c.Key(key)
+	c.Key(rowKey)
 	if rb.virtual {
 		row = ui.ButtonBase(c).Role(ui.RoleTreeItem).Justify(ui.Start)
 		if isBranch && open != nil {
@@ -164,8 +276,8 @@ func attachWorkspaceNavigableRow(
 		row = part.Row
 	}
 	if rb.focus != nil {
-		rb.focus.bind(c, row, key, rb.parentKey, rb.rowIdx)
-		if rb.wantFocusKey == key {
+		rb.focus.bind(c, row, nodeID, rb.parentKey, rb.rowIdx)
+		if rb.wantFocusKey == nodeID {
 			if rb.wantFocusReveal {
 				row.Focus()
 			} else {
@@ -173,17 +285,17 @@ func attachWorkspaceNavigableRow(
 			}
 		}
 		if row.Focused() {
-			rb.focus.key = key
+			rb.focus.key = nodeID
 			rb.focus.parentKey = rb.parentKey
 			rb.focus.lastRowIdx = rb.rowIdx
 			rb.focus.inChildAction = false
-			if rb.pendingRowFocused != nil && rb.focus.pendingKey == key {
+			if rb.pendingRowFocused != nil && rb.focus.pendingKey == nodeID {
 				*rb.pendingRowFocused = true
 			}
 			switch {
 			case rb.navMove != workspaceNavNone || row.FocusVisible():
 				rb.focus.keyboardVisible = true
-			case row.Pressed() || !rb.hadFocusWithin || rb.prevFocusKey != key:
+			case row.Pressed() || !rb.hadFocusWithin || rb.prevFocusKey != nodeID:
 				rb.focus.keyboardVisible = false
 			}
 		}
@@ -228,46 +340,46 @@ func workspacePollVirtualNavMove(treeRoot ui.Element, rtl, disabled bool) worksp
 	}
 }
 
-func workspaceFirstNavigableSession(sessions []WorkspaceSession, parentDisabled bool) (string, bool) {
+func workspaceFirstNavigableSession(projectID, worktreeID string, hasWorktree bool, sessions []WorkspaceSession, parentDisabled bool) (workspaceNodeID, bool) {
 	if parentDisabled {
-		return "", false
+		return workspaceNodeID{}, false
 	}
 	for si := range sessions {
 		if workspaceSessionInteractive(false, &sessions[si]) {
-			return workspaceSessionKey(sessions[si].ID), true
+			return workspaceSessionNodeID(projectID, worktreeID, hasWorktree, sessions[si].ID), true
 		}
 	}
-	return "", false
+	return workspaceNodeID{}, false
 }
 
-func workspaceLastNavigableSession(sessions []WorkspaceSession, parentDisabled bool) (string, bool) {
+func workspaceLastNavigableSession(projectID, worktreeID string, hasWorktree bool, sessions []WorkspaceSession, parentDisabled bool) (workspaceNodeID, bool) {
 	if parentDisabled {
-		return "", false
+		return workspaceNodeID{}, false
 	}
 	for si := len(sessions) - 1; si >= 0; si-- {
 		if workspaceSessionInteractive(false, &sessions[si]) {
-			return workspaceSessionKey(sessions[si].ID), true
+			return workspaceSessionNodeID(projectID, worktreeID, hasWorktree, sessions[si].ID), true
 		}
 	}
-	return "", false
+	return workspaceNodeID{}, false
 }
 
-func workspaceFirstNavigableKey(projects []WorkspaceProject, treeDisabled bool, o WorkspaceTreeOptions) (string, bool) {
+func workspaceFirstNavigableKey(projects []WorkspaceProject, treeDisabled bool, o WorkspaceTreeOptions) (workspaceNodeID, bool) {
 	for pi := range projects {
 		proj := &projects[pi]
 		projDisabled := treeDisabled || proj.Disabled
 		if !projDisabled {
-			return workspaceProjectKey(proj.ID), true
+			return workspaceProjectNodeID(proj.ID), true
 		}
 		if !*workspaceProjectOpen(proj) {
 			continue
 		}
 		// Disabled projects disable all descendants.
 	}
-	return "", false
+	return workspaceNodeID{}, false
 }
 
-func workspaceLastNavigableKey(projects []WorkspaceProject, treeDisabled bool, o WorkspaceTreeOptions) (string, bool) {
+func workspaceLastNavigableKey(projects []WorkspaceProject, treeDisabled bool, o WorkspaceTreeOptions) (workspaceNodeID, bool) {
 	for pi := len(projects) - 1; pi >= 0; pi-- {
 		proj := &projects[pi]
 		projDisabled := treeDisabled || proj.Disabled
@@ -282,35 +394,35 @@ func workspaceLastNavigableKey(projects []WorkspaceProject, treeDisabled bool, o
 						continue
 					}
 					if len(wt.Sessions) > 0 && *workspaceWorktreeOpen(wt) {
-						if k, ok := workspaceLastNavigableSession(wt.Sessions, false); ok {
+						if k, ok := workspaceLastNavigableSession(proj.ID, wt.ID, true, wt.Sessions, false); ok {
 							return k, true
 						}
 					}
-					return workspaceWorktreeKey(wt.ID), true
+					return workspaceWorktreeNodeID(proj.ID, wt.ID), true
 				}
 			} else if len(proj.Worktrees) > 0 {
 				for wi := len(proj.Worktrees) - 1; wi >= 0; wi-- {
 					wt := &proj.Worktrees[wi]
-					if k, ok := workspaceLastNavigableSession(wt.Sessions, wt.Disabled); ok {
+					if k, ok := workspaceLastNavigableSession(proj.ID, wt.ID, true, wt.Sessions, wt.Disabled); ok {
 						return k, true
 					}
 				}
-			} else if k, ok := workspaceLastNavigableSession(proj.Sessions, false); ok {
+			} else if k, ok := workspaceLastNavigableSession(proj.ID, "", false, proj.Sessions, false); ok {
 				return k, true
 			}
 		}
-		return workspaceProjectKey(proj.ID), true
+		return workspaceProjectNodeID(proj.ID), true
 	}
-	return "", false
+	return workspaceNodeID{}, false
 }
 
 func workspaceApplyVirtualNavMove(
 	projects []WorkspaceProject,
 	treeDisabled bool,
 	o WorkspaceTreeOptions,
-	currentKey string,
+	currentKey workspaceNodeID,
 	move workspaceNavMove,
-) (targetKey string, moved, toggled bool) {
+) (targetKey workspaceNodeID, moved, toggled bool) {
 	if treeDisabled || move == workspaceNavNone {
 		return currentKey, false, false
 	}
@@ -326,7 +438,7 @@ func workspaceApplyVirtualNavMove(
 		}
 		return currentKey, false, false
 	case workspaceNavNext, workspaceNavPrev:
-		if currentKey == "" {
+		if !currentKey.valid() {
 			if move == workspaceNavNext {
 				if k, ok := workspaceFirstNavigableKey(projects, treeDisabled, o); ok {
 					return k, true, false
@@ -337,23 +449,23 @@ func workspaceApplyVirtualNavMove(
 			return currentKey, false, false
 		}
 		foundCurrent := false
-		prevNav := ""
-		visit := func(key string) (done bool, result string) {
+		var prevNav workspaceNodeID
+		visit := func(key workspaceNodeID) (done bool, result workspaceNodeID) {
 			if foundCurrent {
 				return true, key
 			}
 			if key == currentKey {
 				if move == workspaceNavPrev {
-					if prevNav != "" {
+					if prevNav.valid() {
 						return true, prevNav
 					}
 					return true, currentKey
 				}
 				foundCurrent = true
-				return false, ""
+				return false, workspaceNodeID{}
 			}
 			prevNav = key
-			return false, ""
+			return false, workspaceNodeID{}
 		}
 		for pi := range projects {
 			proj := &projects[pi]
@@ -361,7 +473,7 @@ func workspaceApplyVirtualNavMove(
 			if projDisabled {
 				continue
 			}
-			if done, res := visit(workspaceProjectKey(proj.ID)); done {
+			if done, res := visit(workspaceProjectNodeID(proj.ID)); done {
 				return res, res != currentKey, false
 			}
 			if !*workspaceProjectOpen(proj) {
@@ -373,7 +485,7 @@ func workspaceApplyVirtualNavMove(
 					if wt.Disabled {
 						continue
 					}
-					if done, res := visit(workspaceWorktreeKey(wt.ID)); done {
+					if done, res := visit(workspaceWorktreeNodeID(proj.ID, wt.ID)); done {
 						return res, res != currentKey, false
 					}
 					if len(wt.Sessions) == 0 || !*workspaceWorktreeOpen(wt) {
@@ -383,7 +495,7 @@ func workspaceApplyVirtualNavMove(
 						if !workspaceSessionInteractive(false, &wt.Sessions[si]) {
 							continue
 						}
-						if done, res := visit(workspaceSessionKey(wt.Sessions[si].ID)); done {
+						if done, res := visit(workspaceSessionNodeID(proj.ID, wt.ID, true, wt.Sessions[si].ID)); done {
 							return res, res != currentKey, false
 						}
 					}
@@ -400,7 +512,7 @@ func workspaceApplyVirtualNavMove(
 						if !workspaceSessionInteractive(false, &wt.Sessions[si]) {
 							continue
 						}
-						if done, res := visit(workspaceSessionKey(wt.Sessions[si].ID)); done {
+						if done, res := visit(workspaceSessionNodeID(proj.ID, wt.ID, true, wt.Sessions[si].ID)); done {
 							return res, res != currentKey, false
 						}
 					}
@@ -411,7 +523,7 @@ func workspaceApplyVirtualNavMove(
 				if !workspaceSessionInteractive(false, &proj.Sessions[si]) {
 					continue
 				}
-				if done, res := visit(workspaceSessionKey(proj.Sessions[si].ID)); done {
+				if done, res := visit(workspaceSessionNodeID(proj.ID, "", false, proj.Sessions[si].ID)); done {
 					return res, res != currentKey, false
 				}
 			}
@@ -424,7 +536,7 @@ func workspaceApplyVirtualNavMove(
 			if treeDisabled || proj.Disabled {
 				continue
 			}
-			pKey := workspaceProjectKey(proj.ID)
+			pKey := workspaceProjectNodeID(proj.ID)
 			pOpen := workspaceProjectOpen(proj)
 			if currentKey == pKey {
 				if !*pOpen {
@@ -434,7 +546,7 @@ func workspaceApplyVirtualNavMove(
 				if o.ShowWorktrees && len(proj.Worktrees) > 0 {
 					for wi := range proj.Worktrees {
 						if !proj.Worktrees[wi].Disabled {
-							return workspaceWorktreeKey(proj.Worktrees[wi].ID), true, false
+							return workspaceWorktreeNodeID(proj.ID, proj.Worktrees[wi].ID), true, false
 						}
 					}
 					return currentKey, false, false
@@ -442,18 +554,18 @@ func workspaceApplyVirtualNavMove(
 				if len(proj.Worktrees) > 0 {
 					for wi := range proj.Worktrees {
 						wt := &proj.Worktrees[wi]
-						if k, ok := workspaceFirstNavigableSession(wt.Sessions, wt.Disabled); ok {
+						if k, ok := workspaceFirstNavigableSession(proj.ID, wt.ID, true, wt.Sessions, wt.Disabled); ok {
 							return k, true, false
 						}
 					}
 					return currentKey, false, false
 				}
-				if k, ok := workspaceFirstNavigableSession(proj.Sessions, false); ok {
+				if k, ok := workspaceFirstNavigableSession(proj.ID, "", false, proj.Sessions, false); ok {
 					return k, true, false
 				}
 				return currentKey, false, false
 			}
-			if !*pOpen || !o.ShowWorktrees || len(proj.Worktrees) == 0 {
+			if !*pOpen || !o.ShowWorktrees || len(proj.Worktrees) == 0 || currentKey.projectID != proj.ID {
 				continue
 			}
 			for wi := range proj.Worktrees {
@@ -461,13 +573,13 @@ func workspaceApplyVirtualNavMove(
 				if wt.Disabled || len(wt.Sessions) == 0 {
 					continue
 				}
-				if currentKey == workspaceWorktreeKey(wt.ID) {
+				if currentKey == workspaceWorktreeNodeID(proj.ID, wt.ID) {
 					wOpen := workspaceWorktreeOpen(wt)
 					if !*wOpen {
 						*wOpen = true
 						return currentKey, false, true
 					}
-					if k, ok := workspaceFirstNavigableSession(wt.Sessions, false); ok {
+					if k, ok := workspaceFirstNavigableSession(proj.ID, wt.ID, true, wt.Sessions, false); ok {
 						return k, true, false
 					}
 					return currentKey, false, false
@@ -482,7 +594,7 @@ func workspaceApplyVirtualNavMove(
 			if treeDisabled || proj.Disabled {
 				continue
 			}
-			pKey := workspaceProjectKey(proj.ID)
+			pKey := workspaceProjectNodeID(proj.ID)
 			pOpen := workspaceProjectOpen(proj)
 			if currentKey == pKey {
 				if *pOpen {
@@ -491,7 +603,7 @@ func workspaceApplyVirtualNavMove(
 				}
 				return currentKey, false, false
 			}
-			if !*pOpen {
+			if !*pOpen || currentKey.projectID != proj.ID {
 				continue
 			}
 			if o.ShowWorktrees && len(proj.Worktrees) > 0 {
@@ -500,7 +612,7 @@ func workspaceApplyVirtualNavMove(
 					if wt.Disabled {
 						continue
 					}
-					wKey := workspaceWorktreeKey(wt.ID)
+					wKey := workspaceWorktreeNodeID(proj.ID, wt.ID)
 					if currentKey == wKey {
 						wOpen := workspaceWorktreeOpen(wt)
 						if len(wt.Sessions) > 0 && *wOpen {
@@ -512,8 +624,11 @@ func workspaceApplyVirtualNavMove(
 					if len(wt.Sessions) == 0 || !*workspaceWorktreeOpen(wt) {
 						continue
 					}
+					if !currentKey.hasWorktree || currentKey.worktreeID != wt.ID {
+						continue
+					}
 					for si := range wt.Sessions {
-						if workspaceSessionInteractive(false, &wt.Sessions[si]) && currentKey == workspaceSessionKey(wt.Sessions[si].ID) {
+						if workspaceSessionInteractive(false, &wt.Sessions[si]) && currentKey.itemID == wt.Sessions[si].ID {
 							return wKey, true, false
 						}
 					}
@@ -523,20 +638,22 @@ func workspaceApplyVirtualNavMove(
 			if len(proj.Worktrees) > 0 {
 				for wi := range proj.Worktrees {
 					wt := &proj.Worktrees[wi]
-					if wt.Disabled {
+					if wt.Disabled || !currentKey.hasWorktree || currentKey.worktreeID != wt.ID {
 						continue
 					}
 					for si := range wt.Sessions {
-						if workspaceSessionInteractive(false, &wt.Sessions[si]) && currentKey == workspaceSessionKey(wt.Sessions[si].ID) {
+						if workspaceSessionInteractive(false, &wt.Sessions[si]) && currentKey.itemID == wt.Sessions[si].ID {
 							return pKey, true, false
 						}
 					}
 				}
 				continue
 			}
-			for si := range proj.Sessions {
-				if workspaceSessionInteractive(false, &proj.Sessions[si]) && currentKey == workspaceSessionKey(proj.Sessions[si].ID) {
-					return pKey, true, false
+			if !currentKey.hasWorktree {
+				for si := range proj.Sessions {
+					if workspaceSessionInteractive(false, &proj.Sessions[si]) && currentKey.itemID == proj.Sessions[si].ID {
+						return pKey, true, false
+					}
 				}
 			}
 		}
@@ -545,32 +662,34 @@ func workspaceApplyVirtualNavMove(
 	return currentKey, false, false
 }
 
-func workspaceMatchesKey(prefix, id, key string) bool {
-	if strings.HasPrefix(key, prefix+"k-") {
-		return id == key[len(prefix)+2:]
+func workspaceProjectContainsNode(proj *WorkspaceProject, id workspaceNodeID) bool {
+	if id.projectID != proj.ID {
+		return false
 	}
-	return workspaceSafeKey(prefix, id) == key
-}
-
-func workspaceProjectContainsKey(proj *WorkspaceProject, key string) bool {
-	if strings.HasPrefix(key, "w:") {
+	switch id.kind {
+	case workspaceDragWorktree:
 		for wi := range proj.Worktrees {
-			if workspaceMatchesKey("w:", proj.Worktrees[wi].ID, key) {
+			if proj.Worktrees[wi].ID == id.worktreeID {
 				return true
 			}
 		}
 		return false
-	}
-	if strings.HasPrefix(key, "s:") {
-		for wi := range proj.Worktrees {
-			for si := range proj.Worktrees[wi].Sessions {
-				if workspaceMatchesKey("s:", proj.Worktrees[wi].Sessions[si].ID, key) {
-					return true
+	case workspaceDragSession:
+		if id.hasWorktree {
+			for wi := range proj.Worktrees {
+				if proj.Worktrees[wi].ID != id.worktreeID {
+					continue
+				}
+				for si := range proj.Worktrees[wi].Sessions {
+					if proj.Worktrees[wi].Sessions[si].ID == id.itemID {
+						return true
+					}
 				}
 			}
+			return false
 		}
 		for si := range proj.Sessions {
-			if workspaceMatchesKey("s:", proj.Sessions[si].ID, key) {
+			if proj.Sessions[si].ID == id.itemID {
 				return true
 			}
 		}
@@ -578,12 +697,12 @@ func workspaceProjectContainsKey(proj *WorkspaceProject, key string) bool {
 	return false
 }
 
-func workspaceWorktreeContainsSessionKey(wt *WorkspaceWorktree, key string) bool {
-	if !strings.HasPrefix(key, "s:") {
+func workspaceWorktreeContainsSessionNode(projID string, wt *WorkspaceWorktree, id workspaceNodeID) bool {
+	if id.kind != workspaceDragSession || !id.hasWorktree || id.projectID != projID || id.worktreeID != wt.ID {
 		return false
 	}
 	for si := range wt.Sessions {
-		if workspaceMatchesKey("s:", wt.Sessions[si].ID, key) {
+		if wt.Sessions[si].ID == id.itemID {
 			return true
 		}
 	}
@@ -600,21 +719,21 @@ func workspaceResolveFocusKey(
 	projects []WorkspaceProject,
 	treeDisabled bool,
 	o WorkspaceTreeOptions,
-	focusKey string,
+	focusKey workspaceNodeID,
 	lastRowIdx int,
-) (resolvedKey string, ok bool) {
-	if treeDisabled || focusKey == "" {
-		return "", false
+) (resolvedKey workspaceNodeID, ok bool) {
+	if treeDisabled || !focusKey.valid() {
+		return workspaceNodeID{}, false
 	}
 	rowIdx := 0
-	firstAtOrAfter := ""
-	lastBefore := ""
-	recordNav := func(key string, idx int) bool {
+	var firstAtOrAfter workspaceNodeID
+	var lastBefore workspaceNodeID
+	recordNav := func(key workspaceNodeID, idx int) bool {
 		if key == focusKey {
 			return true
 		}
 		if idx >= lastRowIdx {
-			if firstAtOrAfter == "" {
+			if !firstAtOrAfter.valid() {
 				firstAtOrAfter = key
 			}
 		} else {
@@ -627,7 +746,7 @@ func workspaceResolveFocusKey(
 		proj := &projects[pi]
 		projDisabled := treeDisabled || proj.Disabled
 		if !projDisabled {
-			if recordNav(workspaceProjectKey(proj.ID), rowIdx) {
+			if recordNav(workspaceProjectNodeID(proj.ID), rowIdx) {
 				return focusKey, true
 			}
 		}
@@ -640,7 +759,7 @@ func workspaceResolveFocusKey(
 				wt := &proj.Worktrees[wi]
 				wtDisabled := projDisabled || wt.Disabled
 				if !wtDisabled {
-					if recordNav(workspaceWorktreeKey(wt.ID), rowIdx) {
+					if recordNav(workspaceWorktreeNodeID(proj.ID, wt.ID), rowIdx) {
 						return focusKey, true
 					}
 				}
@@ -651,7 +770,7 @@ func workspaceResolveFocusKey(
 				if !wtDisabled {
 					for si := range wt.Sessions {
 						if workspaceSessionInteractive(false, &wt.Sessions[si]) {
-							if recordNav(workspaceSessionKey(wt.Sessions[si].ID), rowIdx+si) {
+							if recordNav(workspaceSessionNodeID(proj.ID, wt.ID, true, wt.Sessions[si].ID), rowIdx+si) {
 								return focusKey, true
 							}
 						}
@@ -668,7 +787,7 @@ func workspaceResolveFocusKey(
 				if !wtDisabled {
 					for si := range wt.Sessions {
 						if workspaceSessionInteractive(false, &wt.Sessions[si]) {
-							if recordNav(workspaceSessionKey(wt.Sessions[si].ID), rowIdx+si) {
+							if recordNav(workspaceSessionNodeID(proj.ID, wt.ID, true, wt.Sessions[si].ID), rowIdx+si) {
 								return focusKey, true
 							}
 						}
@@ -681,7 +800,7 @@ func workspaceResolveFocusKey(
 		if !projDisabled {
 			for si := range proj.Sessions {
 				if workspaceSessionInteractive(false, &proj.Sessions[si]) {
-					if recordNav(workspaceSessionKey(proj.Sessions[si].ID), rowIdx+si) {
+					if recordNav(workspaceSessionNodeID(proj.ID, "", false, proj.Sessions[si].ID), rowIdx+si) {
 						return focusKey, true
 					}
 				}
@@ -695,8 +814,8 @@ func workspaceResolveFocusKey(
 		proj := &projects[pi]
 		projDisabled := treeDisabled || proj.Disabled
 		if !*workspaceProjectOpen(proj) {
-			if !projDisabled && workspaceProjectContainsKey(proj, focusKey) {
-				return workspaceProjectKey(proj.ID), true
+			if !projDisabled && workspaceProjectContainsNode(proj, focusKey) {
+				return workspaceProjectNodeID(proj.ID), true
 			}
 			continue
 		}
@@ -705,34 +824,34 @@ func workspaceResolveFocusKey(
 				wt := &proj.Worktrees[wi]
 				wtDisabled := projDisabled || wt.Disabled
 				if len(wt.Sessions) > 0 && !*workspaceWorktreeOpen(wt) {
-					if !wtDisabled && workspaceWorktreeContainsSessionKey(wt, focusKey) {
-						return workspaceWorktreeKey(wt.ID), true
+					if !wtDisabled && workspaceWorktreeContainsSessionNode(proj.ID, wt, focusKey) {
+						return workspaceWorktreeNodeID(proj.ID, wt.ID), true
 					}
 				}
 			}
 			continue
 		}
-		if !o.ShowWorktrees && strings.HasPrefix(focusKey, "w:") && len(proj.Worktrees) > 0 {
+		if !o.ShowWorktrees && focusKey.kind == workspaceDragWorktree && focusKey.projectID == proj.ID && len(proj.Worktrees) > 0 {
 			for wi := range proj.Worktrees {
 				wt := &proj.Worktrees[wi]
-				if workspaceMatchesKey("w:", wt.ID, focusKey) {
+				if wt.ID == focusKey.worktreeID {
 					wtDisabled := projDisabled || wt.Disabled
-					if k, found := workspaceFirstNavigableSession(wt.Sessions, wtDisabled); found {
+					if k, found := workspaceFirstNavigableSession(proj.ID, wt.ID, true, wt.Sessions, wtDisabled); found {
 						return k, true
 					}
 					if !projDisabled {
-						return workspaceProjectKey(proj.ID), true
+						return workspaceProjectNodeID(proj.ID), true
 					}
 				}
 			}
 		}
 	}
 
-	if firstAtOrAfter != "" {
+	if firstAtOrAfter.valid() {
 		return firstAtOrAfter, true
 	}
-	if lastBefore != "" {
+	if lastBefore.valid() {
 		return lastBefore, true
 	}
-	return "", false
+	return workspaceNodeID{}, false
 }

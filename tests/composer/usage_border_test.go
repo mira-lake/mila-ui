@@ -105,7 +105,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 					restLitCR, restLitPx, restGapCR, restGapPx)
 			}
 
-			// On standard OLED pure black, no corner bracket artifact appears in the depleted top-left gap.
+			// On standard OLED pure black, no bright artifact appears in the depleted top-left gap.
 			if tc.mode == theme.AppearanceBlack && !tc.highContrast && restGapPx.R >= 100 {
 				t.Fatalf("OLED depleted top-left gap painted bright corner artifact %v", restGapPx)
 			}

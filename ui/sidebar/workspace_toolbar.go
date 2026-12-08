@@ -24,69 +24,77 @@ type workspaceSearchFocusState struct {
 	restoreTrigger bool
 }
 
-// WorkspaceDisplayPrefs binds optional display toggles controlled from the
-// composable view menu in [WorkspaceSectionBar]. Leave any pointer nil to omit
-// that toggle from the menu.
-type WorkspaceDisplayPrefs struct {
-	ShowWorktrees      *bool
-	ShowWorktreeGuides *bool
-	ShowWorktreeNodes  *bool
-	ShowWorkerBadges   *bool
-	ShowRuntimeTag     *bool
-	HoverEnabled       *bool
-	// RevealHighlight optionally binds a top-level View Options switch toggling
-	// one-shot reveal sweep highlights ("Link reveal highlight"). Leave nil to
-	// omit the menu entry. When non-nil, its default for modified detection and
-	// reset-to-defaults is true (matching ShowWorktrees and visibility toggles),
-	// and it is not counted in the Visibility submenu badge.
-	RevealHighlight *bool
+// WorkspaceDisplayControls selects which optional view-menu display switches
+// and visibility toggles are offered by [WorkspaceSectionBar]. All enabled
+// controls read and update [WorkspacePrefs].
+type WorkspaceDisplayControls struct {
+	Worktrees       bool
+	WorktreeGuides  bool
+	WorktreeNodes   bool
+	WorkerBadges    bool
+	RuntimeTag      bool
+	HoverCard       bool
+	RevealHighlight bool
 }
 
-func (p WorkspaceDisplayPrefs) showWorktrees() bool {
-	return p.ShowWorktrees == nil || *p.ShowWorktrees
-}
-
-func (p WorkspaceDisplayPrefs) displayProps() (total, visible int) {
-	for _, ptr := range []*bool{p.ShowWorktreeGuides, p.ShowWorktreeNodes, p.ShowWorkerBadges, p.ShowRuntimeTag, p.HoverEnabled} {
-		if ptr == nil {
-			continue
+func (dc WorkspaceDisplayControls) displayProps(prefs WorkspacePrefs) (total, visible int) {
+	check := func(enabled, shown bool) {
+		if !enabled {
+			return
 		}
 		total++
-		if *ptr {
+		if shown {
 			visible++
 		}
 	}
+	check(dc.WorktreeGuides, prefs.ShowWorktreeGuides())
+	check(dc.WorktreeNodes, prefs.ShowWorktreeNodes())
+	check(dc.WorkerBadges, prefs.ShowWorkerBadges())
+	check(dc.RuntimeTag, prefs.ShowRuntimeTag())
+	check(dc.HoverCard, prefs.HoverEnabled())
 	return total, visible
 }
 
-func (p WorkspaceDisplayPrefs) showAllDisplayProps() {
-	for _, ptr := range []*bool{p.ShowWorktreeGuides, p.ShowWorktreeNodes, p.ShowWorkerBadges, p.ShowRuntimeTag, p.HoverEnabled} {
-		if ptr != nil {
-			*ptr = true
-		}
+func (dc WorkspaceDisplayControls) showAllDisplayProps(prefs *WorkspacePrefs) {
+	if dc.WorktreeGuides {
+		prefs.HideWorktreeGuides = false
+	}
+	if dc.WorktreeNodes {
+		prefs.HideWorktreeNodes = false
+	}
+	if dc.WorkerBadges {
+		prefs.HideWorkerBadges = false
+	}
+	if dc.RuntimeTag {
+		prefs.HideRuntimeTag = false
+	}
+	if dc.HoverCard {
+		prefs.DisableHoverCard = false
 	}
 }
 
-func (p WorkspaceDisplayPrefs) isModified() bool {
-	if p.ShowWorktrees != nil && !*p.ShowWorktrees {
+func (dc WorkspaceDisplayControls) isModified(prefs WorkspacePrefs) bool {
+	if dc.Worktrees && !prefs.ShowWorktrees() {
 		return true
 	}
-	if p.RevealHighlight != nil && !*p.RevealHighlight {
+	if dc.RevealHighlight && !prefs.RevealHighlight() {
 		return true
 	}
-	total, visible := p.displayProps()
+	total, visible := dc.displayProps(prefs)
 	return total > 0 && visible < total
 }
+
+func boolPtr(v bool) *bool { return &v }
 
 // WorkspaceSectionBarOptions configures [WorkspaceSectionBar], the reusable
 // section header, inline quick-search row, composable view/filter menu, and
 // active-filter banner placed above a [WorkspaceTree].
 type WorkspaceSectionBarOptions struct {
 	// Title overrides the localized section title ("Projects", or "Priority"
-	// while state.AttentionOnly is true).
+	// while Prefs.AttentionOnly is true).
 	Title string
 	// AttentionCount optionally supplies a precomputed attention count when
-	// state.AttentionOnly is true, avoiding a second scan of projects. Negative
+	// Prefs.AttentionOnly is true, avoiding a second scan of projects. Negative
 	// values (or zero when omitted and AttentionCountSet is false) fall back to
 	// computing [AttentionCount](projects) on demand.
 	AttentionCount int
@@ -101,18 +109,25 @@ type WorkspaceSectionBarOptions struct {
 	// Padding insets the bar (top, right, bottom, left). Zero value uses
 	// theme.SpaceTight on all sides.
 	Padding [4]float32
-	// Display binds optional view-menu display switches and visibility items.
-	Display WorkspaceDisplayPrefs
-	// Collapsed optionally turns the section title into a collapsible section
-	// toggle reading and mutating *Collapsed. When expanded, a subtle trailing
-	// chevron appears while hovering or focusing the header row; when collapsed,
-	// the trailing chevron and optional item count remain visible.
-	Collapsed *bool
+	// Prefs binds persistent sort, filter, visibility, display, and section
+	// collapse preferences. Leave nil to fall back to state's internal copy.
+	Prefs *WorkspacePrefs
+	// OnPrefsChange reports a cloned snapshot whenever any user action in
+	// WorkspaceSectionBar mutates Prefs.
+	OnPrefsChange func(WorkspacePrefs)
+	// DisplayControls selects which optional view-menu display switches and
+	// visibility toggles are offered.
+	DisplayControls WorkspaceDisplayControls
+	// Collapsible turns the section title into a full-row collapsible section
+	// toggle reading and mutating Prefs.SectionCollapsed. When expanded, a
+	// subtle trailing chevron appears while hovering or focusing the header row;
+	// when collapsed, the trailing chevron and optional item count remain visible.
+	Collapsible bool
 	// CollapsedCount optionally overrides the quiet item count shown beside the
-	// trailing chevron while Collapsed is true. When CollapsedCountSet is false,
-	// zero defaults to len(projects) and negative values suppress the count. When
-	// CollapsedCountSet is true, non-negative values (including 0) render verbatim
-	// and negative values suppress the count.
+	// trailing chevron while Prefs.SectionCollapsed is true. When
+	// CollapsedCountSet is false, zero defaults to len(projects) and negative
+	// values suppress the count. When CollapsedCountSet is true, non-negative
+	// values (including 0) render verbatim and negative values suppress the count.
 	CollapsedCount int
 	// CollapsedCountSet reports whether CollapsedCount was explicitly computed by
 	// the caller (for example an active filter yielding 0 visible items).
@@ -145,10 +160,18 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 	if state == nil {
 		return ui.Box(c)
 	}
-	state.EnsureInit()
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
+	}
+	notifyPrefs := func() {
+		if o.OnPrefsChange != nil {
+			o.OnPrefsChange(prefs.Clone())
+		}
+	}
+
 	tok := theme.TokensOf(c)
-	showWT := o.Display.showWorktrees()
-	activeFilters := state.ActiveViewFilterCount(projects, showWT)
+	activeFilters := prefs.ActiveViewFilterCount(projects)
 
 	pad := o.Padding
 	if pad == ([4]float32{}) {
@@ -166,7 +189,7 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 
 	title := strings.TrimSpace(o.Title)
 	if title == "" {
-		if state.AttentionOnly {
+		if prefs.AttentionOnly {
 			n := o.AttentionCount
 			if !o.AttentionCountSet {
 				n = AttentionCount(projects)
@@ -201,7 +224,7 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 	microSize := tok.Typography.Micro
 
 	root.Children(func() {
-		collapsible := o.Collapsed != nil
+		collapsible := o.Collapsible
 		var head ui.Element
 		var chevSlot ui.Element
 		rowBox := ui.Grid(c.Key("ws-bar-header")).Columns(1).FillWidth().MinWidth(0).Height(30).Radius(controlRadius)
@@ -209,7 +232,7 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 
 		rowBox.Children(func() {
 			if collapsible {
-				collapsed := *o.Collapsed
+				collapsed := prefs.SectionCollapsed
 				c.Key("ws-bar-collapse")
 				head = button.Button(c, title, button.Options{
 					Style: button.Style{
@@ -220,7 +243,8 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 					Content: func() {},
 				}).ColumnStart(1).RowStart(1).FillWidth().Height(30).Padding(0).
 					Expanded(!collapsed).OnClick(func() {
-					*o.Collapsed = !*o.Collapsed
+					prefs.SectionCollapsed = !prefs.SectionCollapsed
+					notifyPrefs()
 				})
 				if rowHovered && !head.Hovered() {
 					if isBlack {
@@ -263,7 +287,7 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 					}
 
 					if collapsible {
-						collapsed := *o.Collapsed
+						collapsed := prefs.SectionCollapsed
 						count := o.CollapsedCount
 						showCount := false
 						if o.CollapsedCountSet {
@@ -353,7 +377,7 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 						dimQuietSectionButton(searchTrigger, faintInk, primaryInk, searchActive)
 					}
 
-					viewModified := isWorkspaceViewModified(state, activeFilters, o.Display)
+					viewModified := isWorkspaceViewModified(*prefs, activeFilters, o.DisplayControls)
 					viewActive := state.ViewMenuOpen || activeFilters > 0 || viewModified
 					viewVariant := button.Quiet
 					if viewActive {
@@ -384,14 +408,14 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 							dimQuietSectionButton(m.Trigger, faintInk, primaryInk, viewActive || m.Open())
 							m.Trigger.Tooltip(viewTooltip)
 							if m.Open() {
-								menu.BuildPopup(c, m, workspaceViewMenuGroups(c, state, projects, activeFilters, o), menu.Options{
+								menu.BuildPopup(c, m, workspaceViewMenuGroups(c, state, prefs, projects, activeFilters, o, notifyPrefs), menu.Options{
 									Label:     viewLabel,
 									Placement: menu.MenuBelowStart,
 									Width:     264,
 									MaxHeight: 520,
 									Trigger:   triggerOpts,
 									OnAction: func(id string) {
-										handleWorkspaceViewMenuAction(state, id, o)
+										handleWorkspaceViewMenuAction(prefs, id, o, notifyPrefs)
 									},
 								}, true)
 							}
@@ -475,7 +499,9 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 				button.Button(c, clearLabel, button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Mini, ReduceMotion: o.ReduceMotion},
 				}).Padding(0, theme.SpaceMicro).FontSize(microSize).OnClick(func() {
-					state.ClearFilters()
+					state.ClearSearch()
+					prefs.ClearFilters()
+					notifyPrefs()
 					if o.OnClearFilters != nil {
 						o.OnClearFilters()
 					}
@@ -488,8 +514,14 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 
 // WorkspaceEmptyFilterOptions configures [WorkspaceEmptyFilterFooter].
 type WorkspaceEmptyFilterOptions struct {
-	ReduceMotion bool
-	OnClear      func()
+	// Prefs binds persistent filter preferences cleared by the footer action.
+	// Leave nil to fall back to state's internal copy.
+	Prefs *WorkspacePrefs
+	// OnPrefsChange reports a cloned snapshot when the footer clears filters or
+	// exits AttentionOnly.
+	OnPrefsChange func(WorkspacePrefs)
+	ReduceMotion  bool
+	OnClear       func()
 }
 
 // WorkspaceEmptyFilterFooter renders the centered empty state shown when active
@@ -499,13 +531,17 @@ func WorkspaceEmptyFilterFooter(c *ui.Context, state *WorkspaceFilterState, o Wo
 	if state == nil {
 		return ui.Box(c)
 	}
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
+	}
 	tok := theme.TokensOf(c)
-	pureAttention := state.AttentionOnly &&
+	pureAttention := prefs.AttentionOnly &&
 		strings.TrimSpace(state.SearchQuery) == "" &&
-		state.ActiveFacetCount() == 0 &&
-		!state.HideHibernated &&
-		!state.HideEmptyWorktrees &&
-		!state.hasAnyHiddenProject()
+		prefs.ActiveFacetCount() == 0 &&
+		!prefs.HideHibernated &&
+		!prefs.HideEmptyWorktrees &&
+		!prefs.hasAnyHiddenProject()
 
 	msg := i18n.Text(c, "workspaceNavEmptyFilter", nil)
 	btnLabel := i18n.Text(c, "workspaceNavClearFilter", nil)
@@ -522,9 +558,13 @@ func WorkspaceEmptyFilterFooter(c *ui.Context, state *WorkspaceFilterState, o Wo
 			Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: o.ReduceMotion},
 		}).OnClick(func() {
 			if pureAttention {
-				state.AttentionOnly = false
+				prefs.AttentionOnly = false
 			} else {
-				state.ClearFilters()
+				state.ClearSearch()
+				prefs.ClearFilters()
+			}
+			if o.OnPrefsChange != nil {
+				o.OnPrefsChange(prefs.Clone())
 			}
 			if o.OnClear != nil {
 				o.OnClear()
@@ -544,10 +584,10 @@ func dimQuietSectionButton(b ui.Element, mutedInk, activeInk ui.Color, active bo
 	b.TextColor(mutedInk)
 }
 
-func isWorkspaceViewModified(state *WorkspaceFilterState, activeFilters int, display WorkspaceDisplayPrefs) bool {
-	return (state.Sort != "" && state.Sort != WorkspaceSortRecent) ||
+func isWorkspaceViewModified(prefs WorkspacePrefs, activeFilters int, controls WorkspaceDisplayControls) bool {
+	return (prefs.Sort == WorkspaceSortName || prefs.Sort == WorkspaceSortStatus) ||
 		activeFilters > 0 ||
-		display.isModified()
+		controls.isModified(prefs)
 }
 
 func workspaceSortLabel(c *ui.Context, mode string) string {
@@ -561,20 +601,28 @@ func workspaceSortLabel(c *ui.Context, mode string) string {
 	}
 }
 
-func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, projects []WorkspaceProject, activeFilters int, o WorkspaceSectionBarOptions) []menu.MenuGroup {
-	state.PruneProjectVisibility(projects)
-	sortRecent := state.Sort == "" || state.Sort == WorkspaceSortRecent
-	sortName := state.Sort == WorkspaceSortName
-	sortStatus := state.Sort == WorkspaceSortStatus
+func workspaceViewMenuGroups(
+	c *ui.Context,
+	state *WorkspaceFilterState,
+	prefs *WorkspacePrefs,
+	projects []WorkspaceProject,
+	activeFilters int,
+	o WorkspaceSectionBarOptions,
+	notifyPrefs func(),
+) []menu.MenuGroup {
+	cur := *prefs
+	sortRecent := cur.Sort == "" || cur.Sort == WorkspaceSortRecent || cur.Sort == WorkspaceSortManual
+	sortName := cur.Sort == WorkspaceSortName
+	sortStatus := cur.Sort == WorkspaceSortStatus
 
-	facetCount := state.ActiveFacetCount()
+	facetCount := cur.ActiveFacetCount()
 	facetValue := ""
 	if facetCount > 0 {
 		facetValue = strconv.Itoa(facetCount)
 	}
 
 	totalProjects := len(projects)
-	hiddenProjects := state.HiddenProjectCount(projects)
+	hiddenProjects := cur.HiddenProjectCount(projects)
 	visibleProjects := totalProjects - hiddenProjects
 	projValue := strconv.Itoa(totalProjects)
 	if hiddenProjects > 0 {
@@ -584,7 +632,10 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 	var onShowAllProj func()
 	if hiddenProjects > 0 {
 		showAllProjLabel = i18n.Text(c, "workspaceNavShowAll", nil)
-		onShowAllProj = func() { state.ShowAllProjects(projects) }
+		onShowAllProj = func() {
+			prefs.ShowAllProjects(projects)
+			notifyPrefs()
+		}
 	}
 	projectItems := make([]menu.Entry, 0, len(projects))
 	for _, p := range projects {
@@ -592,45 +643,64 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 			ID:      "proj-vis:" + p.ID,
 			Label:   p.Label,
 			Icon:    icons.Folder(),
-			Checked: state.ProjectVisiblePtr(p.ID),
+			Checked: boolPtr(cur.IsProjectVisible(p.ID)),
 			Control: menu.MenuControlVisibility,
 		})
 	}
 
-	showWT := o.Display.showWorktrees()
+	showWT := cur.ShowWorktrees()
 	var resetLabel string
 	var onReset func()
-	if isWorkspaceViewModified(state, activeFilters, o.Display) {
+	if isWorkspaceViewModified(cur, activeFilters, o.DisplayControls) {
 		resetLabel = i18n.Text(c, "workspaceNavReset", nil)
 		onReset = func() {
-			state.Sort = WorkspaceSortRecent
-			if o.Display.ShowWorktrees != nil {
-				*o.Display.ShowWorktrees = true
+			prefs.Sort = ""
+			if o.DisplayControls.Worktrees {
+				prefs.HideWorktrees = false
 			}
-			if o.Display.RevealHighlight != nil {
-				*o.Display.RevealHighlight = true
+			if o.DisplayControls.RevealHighlight {
+				prefs.DisableReveal = false
 			}
-			o.Display.showAllDisplayProps()
-			state.ResetFacets()
+			o.DisplayControls.showAllDisplayProps(prefs)
+			prefs.HideHibernated = false
+			prefs.HideEmptyWorktrees = false
+			prefs.ExcludedStatuses = nil
+			prefs.ExcludedRuntimes = nil
+			prefs.UnreadFilter = WorkspaceUnreadAll
+			prefs.WorkersFilter = WorkspaceWorkersAll
+			prefs.HiddenProjects = nil
+			state.clearOverrides()
+			notifyPrefs()
 			if o.OnViewReset != nil {
 				o.OnViewReset()
 			}
 		}
 	}
 
+	stRun := cur.IsStatusIncluded(WorkspaceStatusRunning)
+	stWait := cur.IsStatusIncluded(WorkspaceStatusWaiting)
+	stIdle := cur.IsStatusIncluded(WorkspaceStatusIdle)
+	stHib := cur.IsStatusIncluded(WorkspaceStatusHibernated)
+	rtAgent := cur.IsRuntimeIncluded(WorkspaceRuntimeAgent)
+	rtCLI := cur.IsRuntimeIncluded(WorkspaceRuntimeCLI)
+	unreadYes := cur.UnreadFilter != WorkspaceReadOnly
+	unreadNo := cur.UnreadFilter != WorkspaceUnreadOnly
+	workersYes := cur.WorkersFilter != WorkspaceWorkersWithout
+	workersNo := cur.WorkersFilter != WorkspaceWorkersWith
+
 	viewItems := []menu.Entry{
 		{
 			ID:     "sort",
 			Label:  i18n.Text(c, "workspaceNavSort", nil),
 			Icon:   icons.ArrowUpDown(),
-			Value:  workspaceSortLabel(c, state.Sort),
+			Value:  workspaceSortLabel(c, cur.Sort),
 			Active: !sortRecent,
 			Children: []menu.MenuGroup{{
 				ID: "sort-choices",
 				Items: []menu.Entry{
-					{ID: "sort-recent", Label: i18n.Text(c, "workspaceNavSortRecent", nil), Icon: icons.Clock(), Selected: &sortRecent, Active: sortRecent, KeepOpen: true},
-					{ID: "sort-name", Label: i18n.Text(c, "workspaceNavSortName", nil), Icon: icons.ArrowUpDown(), Selected: &sortName, Active: sortName, KeepOpen: true},
-					{ID: "sort-status", Label: i18n.Text(c, "workspaceNavSortStatus", nil), Icon: icons.CircleDot(), Selected: &sortStatus, Active: sortStatus, KeepOpen: true},
+					{ID: "sort-recent", Label: i18n.Text(c, "workspaceNavSortRecent", nil), Icon: icons.Clock(), Selected: boolPtr(sortRecent), Active: sortRecent, KeepOpen: true},
+					{ID: "sort-name", Label: i18n.Text(c, "workspaceNavSortName", nil), Icon: icons.ArrowUpDown(), Selected: boolPtr(sortName), Active: sortName, KeepOpen: true},
+					{ID: "sort-status", Label: i18n.Text(c, "workspaceNavSortStatus", nil), Icon: icons.CircleDot(), Selected: boolPtr(sortStatus), Active: sortStatus, KeepOpen: true},
 				},
 			}},
 		},
@@ -649,15 +719,15 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 						ID:     "facet-status",
 						Label:  i18n.Text(c, "workspaceNavFacetStatus", nil),
 						Icon:   icons.CircleDot(),
-						Active: !state.FilterRunning || !state.FilterWaiting || !state.FilterIdle || !state.FilterHibernated,
+						Active: !stRun || !stWait || !stIdle || !stHib,
 						Children: []menu.MenuGroup{{
 							ID:    "facet-status-opts",
 							Label: i18n.Text(c, "workspaceNavFacetStatus", nil),
 							Items: []menu.Entry{
-								{ID: "f-st-run", Label: i18n.Text(c, "workspaceNavStatusRunning", nil), Checked: &state.FilterRunning, Control: menu.MenuControlCheckbox},
-								{ID: "f-st-wait", Label: i18n.Text(c, "workspaceNavStatusWaiting", nil), Checked: &state.FilterWaiting, Control: menu.MenuControlCheckbox},
-								{ID: "f-st-idle", Label: i18n.Text(c, "workspaceNavStatusIdle", nil), Checked: &state.FilterIdle, Control: menu.MenuControlCheckbox},
-								{ID: "f-st-hib", Label: i18n.Text(c, "workspaceNavStatusHibernated", nil), Checked: &state.FilterHibernated, Control: menu.MenuControlCheckbox},
+								{ID: "f-st-run", Label: i18n.Text(c, "workspaceNavStatusRunning", nil), Checked: boolPtr(stRun), Control: menu.MenuControlCheckbox},
+								{ID: "f-st-wait", Label: i18n.Text(c, "workspaceNavStatusWaiting", nil), Checked: boolPtr(stWait), Control: menu.MenuControlCheckbox},
+								{ID: "f-st-idle", Label: i18n.Text(c, "workspaceNavStatusIdle", nil), Checked: boolPtr(stIdle), Control: menu.MenuControlCheckbox},
+								{ID: "f-st-hib", Label: i18n.Text(c, "workspaceNavStatusHibernated", nil), Checked: boolPtr(stHib), Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
@@ -665,13 +735,13 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 						ID:     "facet-runtime",
 						Label:  i18n.Text(c, "workspaceNavFacetRuntime", nil),
 						Icon:   icons.Terminal(),
-						Active: !state.FilterAgent || !state.FilterCLI,
+						Active: !rtAgent || !rtCLI,
 						Children: []menu.MenuGroup{{
 							ID:    "facet-runtime-opts",
 							Label: i18n.Text(c, "workspaceNavFacetRuntime", nil),
 							Items: []menu.Entry{
-								{ID: "f-rt-agent", Label: "Agent", Checked: &state.FilterAgent, Control: menu.MenuControlCheckbox},
-								{ID: "f-rt-cli", Label: "CLI", Checked: &state.FilterCLI, Control: menu.MenuControlCheckbox},
+								{ID: "f-rt-agent", Label: "Agent", Checked: boolPtr(rtAgent), Control: menu.MenuControlCheckbox},
+								{ID: "f-rt-cli", Label: "CLI", Checked: boolPtr(rtCLI), Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
@@ -679,13 +749,13 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 						ID:     "facet-unread",
 						Label:  i18n.Text(c, "workspaceNavFacetUnread", nil),
 						Icon:   icons.Mail(),
-						Active: !state.FilterUnreadYes || !state.FilterUnreadNo,
+						Active: !unreadYes || !unreadNo,
 						Children: []menu.MenuGroup{{
 							ID:    "facet-unread-opts",
 							Label: i18n.Text(c, "workspaceNavFacetUnread", nil),
 							Items: []menu.Entry{
-								{ID: "f-unread-yes", Label: i18n.Text(c, "workspaceNavUnreadYes", nil), Checked: &state.FilterUnreadYes, Control: menu.MenuControlCheckbox},
-								{ID: "f-unread-no", Label: i18n.Text(c, "workspaceNavUnreadNo", nil), Checked: &state.FilterUnreadNo, Control: menu.MenuControlCheckbox},
+								{ID: "f-unread-yes", Label: i18n.Text(c, "workspaceNavUnreadYes", nil), Checked: boolPtr(unreadYes), Control: menu.MenuControlCheckbox},
+								{ID: "f-unread-no", Label: i18n.Text(c, "workspaceNavUnreadNo", nil), Checked: boolPtr(unreadNo), Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
@@ -693,13 +763,13 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 						ID:     "facet-workers",
 						Label:  i18n.Text(c, "workspaceNavFacetWorkers", nil),
 						Icon:   icons.Network(),
-						Active: !state.FilterWorkersYes || !state.FilterWorkersNo,
+						Active: !workersYes || !workersNo,
 						Children: []menu.MenuGroup{{
 							ID:    "facet-workers-opts",
 							Label: i18n.Text(c, "workspaceNavFacetWorkers", nil),
 							Items: []menu.Entry{
-								{ID: "f-workers-yes", Label: i18n.Text(c, "workspaceNavWorkersActive", nil), Checked: &state.FilterWorkersYes, Control: menu.MenuControlCheckbox},
-								{ID: "f-workers-no", Label: i18n.Text(c, "workspaceNavWorkersNone", nil), Checked: &state.FilterWorkersNo, Control: menu.MenuControlCheckbox},
+								{ID: "f-workers-yes", Label: i18n.Text(c, "workspaceNavWorkersActive", nil), Checked: boolPtr(workersYes), Control: menu.MenuControlCheckbox},
+								{ID: "f-workers-no", Label: i18n.Text(c, "workspaceNavWorkersNone", nil), Checked: boolPtr(workersNo), Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
@@ -725,28 +795,31 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 		})
 	}
 
-	if totalProps, visProps := o.Display.displayProps(); totalProps > 0 {
+	if totalProps, visProps := o.DisplayControls.displayProps(cur); totalProps > 0 {
 		var showAllPropLabel string
 		var onShowAllProps func()
 		if visProps < totalProps {
 			showAllPropLabel = i18n.Text(c, "workspaceNavShowAll", nil)
-			onShowAllProps = o.Display.showAllDisplayProps
+			onShowAllProps = func() {
+				o.DisplayControls.showAllDisplayProps(prefs)
+				notifyPrefs()
+			}
 		}
 		var visItems []menu.Entry
-		if o.Display.ShowWorktreeGuides != nil {
-			visItems = append(visItems, menu.Entry{ID: "vis-guides", Label: i18n.Text(c, "workspaceNavVisGuides", nil), Icon: icons.ListTree(), Checked: o.Display.ShowWorktreeGuides, Control: menu.MenuControlVisibility, Disabled: !showWT})
+		if o.DisplayControls.WorktreeGuides {
+			visItems = append(visItems, menu.Entry{ID: "vis-guides", Label: i18n.Text(c, "workspaceNavVisGuides", nil), Icon: icons.ListTree(), Checked: boolPtr(cur.ShowWorktreeGuides()), Control: menu.MenuControlVisibility, Disabled: !showWT})
 		}
-		if o.Display.ShowWorktreeNodes != nil {
-			visItems = append(visItems, menu.Entry{ID: "vis-nodes", Label: i18n.Text(c, "workspaceNavVisNodes", nil), Icon: icons.Server(), Checked: o.Display.ShowWorktreeNodes, Control: menu.MenuControlVisibility, Disabled: !showWT})
+		if o.DisplayControls.WorktreeNodes {
+			visItems = append(visItems, menu.Entry{ID: "vis-nodes", Label: i18n.Text(c, "workspaceNavVisNodes", nil), Icon: icons.Server(), Checked: boolPtr(cur.ShowWorktreeNodes()), Control: menu.MenuControlVisibility, Disabled: !showWT})
 		}
-		if o.Display.ShowWorkerBadges != nil {
-			visItems = append(visItems, menu.Entry{ID: "vis-workers", Label: i18n.Text(c, "workspaceNavVisWorkers", nil), Icon: icons.Network(), Checked: o.Display.ShowWorkerBadges, Control: menu.MenuControlVisibility})
+		if o.DisplayControls.WorkerBadges {
+			visItems = append(visItems, menu.Entry{ID: "vis-workers", Label: i18n.Text(c, "workspaceNavVisWorkers", nil), Icon: icons.Network(), Checked: boolPtr(cur.ShowWorkerBadges()), Control: menu.MenuControlVisibility})
 		}
-		if o.Display.ShowRuntimeTag != nil {
-			visItems = append(visItems, menu.Entry{ID: "vis-runtime", Label: i18n.Text(c, "workspaceNavVisRuntime", nil), Icon: icons.Terminal(), Checked: o.Display.ShowRuntimeTag, Control: menu.MenuControlVisibility})
+		if o.DisplayControls.RuntimeTag {
+			visItems = append(visItems, menu.Entry{ID: "vis-runtime", Label: i18n.Text(c, "workspaceNavVisRuntime", nil), Icon: icons.Terminal(), Checked: boolPtr(cur.ShowRuntimeTag()), Control: menu.MenuControlVisibility})
 		}
-		if o.Display.HoverEnabled != nil {
-			visItems = append(visItems, menu.Entry{ID: "vis-hover", Label: i18n.Text(c, "workspaceNavVisHover", nil), Icon: icons.PanelTop(), Checked: o.Display.HoverEnabled, Control: menu.MenuControlVisibility})
+		if o.DisplayControls.HoverCard {
+			visItems = append(visItems, menu.Entry{ID: "vis-hover", Label: i18n.Text(c, "workspaceNavVisHover", nil), Icon: icons.PanelTop(), Checked: boolPtr(cur.HoverEnabled()), Control: menu.MenuControlVisibility})
 		}
 		viewItems = append(viewItems, menu.Entry{
 			ID:     "visibility",
@@ -764,12 +837,12 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 		})
 	}
 
-	if o.Display.ShowWorktrees != nil {
+	if o.DisplayControls.Worktrees {
 		viewItems = append(viewItems, menu.Entry{
 			ID:      "sw-worktrees",
 			Label:   i18n.Text(c, "workspaceNavShowWorktrees", nil),
 			Icon:    icons.GitBranch(),
-			Checked: o.Display.ShowWorktrees,
+			Checked: boolPtr(cur.ShowWorktrees()),
 			Control: menu.MenuControlSwitch,
 		})
 	}
@@ -778,24 +851,24 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 			ID:      "sw-hide-hib",
 			Label:   i18n.Text(c, "workspaceNavHideHibernated", nil),
 			Icon:    icons.Moon(),
-			Checked: &state.HideHibernated,
+			Checked: boolPtr(cur.HideHibernated),
 			Control: menu.MenuControlSwitch,
 		},
 		menu.Entry{
 			ID:       "sw-hide-empty",
 			Label:    i18n.Text(c, "workspaceNavHideEmpty", nil),
 			Icon:     icons.FolderOpen(),
-			Checked:  &state.HideEmptyWorktrees,
+			Checked:  boolPtr(cur.HideEmptyWorktrees),
 			Control:  menu.MenuControlSwitch,
 			Disabled: !showWT,
 		},
 	)
-	if o.Display.RevealHighlight != nil {
+	if o.DisplayControls.RevealHighlight {
 		viewItems = append(viewItems, menu.Entry{
 			ID:      "sw-reveal-highlight",
 			Label:   i18n.Text(c, "workspaceNavRevealHighlight", nil),
 			Icon:    icons.Sparkles(),
-			Checked: o.Display.RevealHighlight,
+			Checked: boolPtr(cur.RevealHighlight()),
 			Control: menu.MenuControlSwitch,
 		})
 	}
@@ -841,14 +914,97 @@ func workspaceViewMenuGroups(c *ui.Context, state *WorkspaceFilterState, project
 	return groups
 }
 
-func handleWorkspaceViewMenuAction(state *WorkspaceFilterState, id string, o WorkspaceSectionBarOptions) {
+func handleWorkspaceViewMenuAction(prefs *WorkspacePrefs, id string, o WorkspaceSectionBarOptions, notifyPrefs func()) {
+	changed := false
 	switch id {
 	case "sort-recent":
-		state.Sort = WorkspaceSortRecent
+		if prefs.Sort != "" && prefs.Sort != WorkspaceSortRecent {
+			prefs.Sort = ""
+			changed = true
+		}
 	case "sort-name":
-		state.Sort = WorkspaceSortName
+		if prefs.Sort != WorkspaceSortName {
+			prefs.Sort = WorkspaceSortName
+			changed = true
+		}
 	case "sort-status":
-		state.Sort = WorkspaceSortStatus
+		if prefs.Sort != WorkspaceSortStatus {
+			prefs.Sort = WorkspaceSortStatus
+			changed = true
+		}
+	case "f-st-run":
+		prefs.SetStatusIncluded(WorkspaceStatusRunning, !prefs.IsStatusIncluded(WorkspaceStatusRunning))
+		changed = true
+	case "f-st-wait":
+		prefs.SetStatusIncluded(WorkspaceStatusWaiting, !prefs.IsStatusIncluded(WorkspaceStatusWaiting))
+		changed = true
+	case "f-st-idle":
+		prefs.SetStatusIncluded(WorkspaceStatusIdle, !prefs.IsStatusIncluded(WorkspaceStatusIdle))
+		changed = true
+	case "f-st-hib":
+		prefs.SetStatusIncluded(WorkspaceStatusHibernated, !prefs.IsStatusIncluded(WorkspaceStatusHibernated))
+		changed = true
+	case "f-rt-agent":
+		prefs.SetRuntimeIncluded(WorkspaceRuntimeAgent, !prefs.IsRuntimeIncluded(WorkspaceRuntimeAgent))
+		changed = true
+	case "f-rt-cli":
+		prefs.SetRuntimeIncluded(WorkspaceRuntimeCLI, !prefs.IsRuntimeIncluded(WorkspaceRuntimeCLI))
+		changed = true
+	case "f-unread-yes":
+		if workspaceUnreadMode(prefs.UnreadFilter) == WorkspaceUnreadAll {
+			prefs.UnreadFilter = WorkspaceReadOnly
+		} else {
+			prefs.UnreadFilter = WorkspaceUnreadAll
+		}
+		changed = true
+	case "f-unread-no":
+		if workspaceUnreadMode(prefs.UnreadFilter) == WorkspaceUnreadAll {
+			prefs.UnreadFilter = WorkspaceUnreadOnly
+		} else {
+			prefs.UnreadFilter = WorkspaceUnreadAll
+		}
+		changed = true
+	case "f-workers-yes":
+		if workspaceWorkersMode(prefs.WorkersFilter) == WorkspaceWorkersAll {
+			prefs.WorkersFilter = WorkspaceWorkersWithout
+		} else {
+			prefs.WorkersFilter = WorkspaceWorkersAll
+		}
+		changed = true
+	case "f-workers-no":
+		if workspaceWorkersMode(prefs.WorkersFilter) == WorkspaceWorkersAll {
+			prefs.WorkersFilter = WorkspaceWorkersWith
+		} else {
+			prefs.WorkersFilter = WorkspaceWorkersAll
+		}
+		changed = true
+	case "vis-guides":
+		prefs.HideWorktreeGuides = !prefs.HideWorktreeGuides
+		changed = true
+	case "vis-nodes":
+		prefs.HideWorktreeNodes = !prefs.HideWorktreeNodes
+		changed = true
+	case "vis-workers":
+		prefs.HideWorkerBadges = !prefs.HideWorkerBadges
+		changed = true
+	case "vis-runtime":
+		prefs.HideRuntimeTag = !prefs.HideRuntimeTag
+		changed = true
+	case "vis-hover":
+		prefs.DisableHoverCard = !prefs.DisableHoverCard
+		changed = true
+	case "sw-worktrees":
+		prefs.HideWorktrees = !prefs.HideWorktrees
+		changed = true
+	case "sw-hide-hib":
+		prefs.HideHibernated = !prefs.HideHibernated
+		changed = true
+	case "sw-hide-empty":
+		prefs.HideEmptyWorktrees = !prefs.HideEmptyWorktrees
+		changed = true
+	case "sw-reveal-highlight":
+		prefs.DisableReveal = !prefs.DisableReveal
+		changed = true
 	case "act-expand-all":
 		if o.OnExpandAll != nil {
 			o.OnExpandAll()
@@ -861,5 +1017,13 @@ func handleWorkspaceViewMenuAction(state *WorkspaceFilterState, id string, o Wor
 		if o.OnOpenSettings != nil {
 			o.OnOpenSettings()
 		}
+	default:
+		if projID, ok := strings.CutPrefix(id, "proj-vis:"); ok {
+			prefs.SetProjectVisible(projID, !prefs.IsProjectVisible(projID))
+			changed = true
+		}
+	}
+	if changed {
+		notifyPrefs()
 	}
 }

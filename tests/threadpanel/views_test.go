@@ -132,7 +132,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 
 	t.Run("FileView stale markdown draft does not auto-save over newer revision", func(t *testing.T) {
 		var st threadpanel.FileViewState
-		st.AutoSave = true
+		prefs := threadpanel.FilesPrefs{AutoSave: true}
 		defer st.Close()
 
 		doc := &threadpanel.FileDocument{
@@ -145,6 +145,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 			c.Key("fv-stale")
 			threadpanel.FileView(c, &st, doc, threadpanel.FileViewOptions{
+				Prefs:        &prefs,
 				ReduceMotion: true,
 				OnSave:       func(_, _ string) { saveCalls++ },
 			})
@@ -274,13 +275,14 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				var st threadpanel.FileViewState
-				st.AutoSave = true
+				prefs := threadpanel.FilesPrefs{AutoSave: true}
 				defer st.Close()
 				saveCalls := 0
 				tt := ui.NewTesterWith(func(c *ui.Context) {
 					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 					c.Key("fv-guard")
 					threadpanel.FileView(c, &st, tc.doc, threadpanel.FileViewOptions{
+						Prefs:        &prefs,
 						ReduceMotion: true,
 						OnSave:       func(_, _ string) { saveCalls++ },
 					})
@@ -347,7 +349,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 
 	t.Run("FileView code AutoSave debounces rapid edits and exposes options menu", func(t *testing.T) {
 		var st threadpanel.FileViewState
-		st.AutoSave = true
+		prefs := threadpanel.FilesPrefs{AutoSave: true}
 		defer st.Close()
 		doc := &threadpanel.FileDocument{
 			Path:     "cmd/main.go",
@@ -360,6 +362,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 			c.Key("fv-code-auto")
 			threadpanel.FileView(c, &st, doc, threadpanel.FileViewOptions{
+				Prefs:        &prefs,
 				ReduceMotion: true,
 				OnSave: func(path, body string) {
 					saveCalls++
@@ -485,6 +488,63 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		tt.Frame()
 		if !tt.HasText("Artifact not found") {
 			t.Fatal("nil artifact should show Artifact not found state")
+		}
+	})
+
+	t.Run("Embedded Markdown hides status bar in FilesPanel and FileView", func(t *testing.T) {
+		doc := &threadpanel.FileDocument{
+			Path:     "README.md",
+			Revision: "r1",
+			Content:  "# Title\n\nHello world.\n",
+		}
+
+		var fvState threadpanel.FileViewState
+		defer fvState.Close()
+		fvTT := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			c.Key("fv-md-no-status")
+			threadpanel.FileView(c, &fvState, doc, threadpanel.FileViewOptions{ReduceMotion: true})
+		}, 720, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		fvTT.SetLocale("en")
+		fvTT.Frame()
+		fvTT.Frame()
+		if !fvTT.HasText("Rich") || !fvTT.HasText("Undo") {
+			t.Fatalf("FileView embedded Markdown editor did not mount; texts=%v", fvTT.Texts())
+		}
+		if fvTT.HasText("words") || fvTT.HasText("chars") {
+			t.Fatalf("FileView embedded Markdown must hide status bar; texts=%v", fvTT.Texts())
+		}
+
+		var fpState threadpanel.FilesState
+		defer fpState.Close()
+		fpTT := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Box(c).Fill().Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
+				c.Key("fp-md-no-status")
+				threadpanel.FilesPanel(c, &fpState, threadpanel.FilesData{
+					OpenFiles: []string{"README.md"},
+					Document:  doc,
+				}, threadpanel.FilesOptions{Width: 420, ReduceMotion: true})
+			})
+		}, 420, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		fpTT.SetLocale("en")
+		fpTT.Frame()
+		fpTT.Frame()
+		if !fpTT.HasText("Rich") || !fpTT.HasText("Undo") {
+			t.Fatalf("FilesPanel embedded Markdown editor did not mount; texts=%v", fpTT.Texts())
+		}
+		if fpTT.HasText("words") || fpTT.HasText("chars") {
+			t.Fatalf("FilesPanel embedded Markdown must hide status bar; texts=%v", fpTT.Texts())
+		}
+		img := fpTT.Image()
+		// Reference empty canvas color well above the bottom status-bar strip (y=360)
+		// so a solid unexpected bottom bar cannot act as its own reference.
+		midX := img.Bounds().Dx() / 2
+		canvas := img.RGBAAt(midX, 360)
+		for y := img.Bounds().Dy() - 32; y < img.Bounds().Dy(); y++ {
+			if img.RGBAAt(midX, y) != canvas {
+				t.Fatalf("FilesPanel embedded Markdown rendered unexpected bottom status chrome at y=%d", y)
+			}
 		}
 	})
 }

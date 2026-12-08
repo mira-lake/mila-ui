@@ -17,7 +17,7 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 
 - Import `github.com/mira-lake/mila-ui/ui/messagenav`.
 - Primary calls: `messagenav.Navigator(c, &navState, entries, navOpts)`, `messagenav.Rail(c, &state, entries, opts)`, `messagenav.Directory(c, &state, entries, dirOpts)`.
-- Types: `messagenav.NavigatorState`, `messagenav.State`, `messagenav.NavigatorOptions`, `messagenav.DirectoryOptions`, `messagenav.Options`, `messagenav.Entry`, `messagenav.Kind` (`messagenav.Turn`, `messagenav.Chapter`).
+- Types: `messagenav.NavigatorState`, `messagenav.NavigatorPrefs`, `messagenav.State`, `messagenav.NavigatorOptions`, `messagenav.DirectoryOptions`, `messagenav.Options`, `messagenav.Entry`, `messagenav.Kind` (`messagenav.Turn`, `messagenav.Chapter`).
 - Forms: `MessageNavigation-01..MessageNavigation-02` (wave turn rail, turn and chapter rail with anchored searchable directory).
 
 ## State, Identity & Host Ownership
@@ -25,7 +25,7 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 - Key every `messagenav.Navigator`, `messagenav.Rail`, or `messagenav.Directory` with `c.Key(...)`, and retain one `messagenav.NavigatorState` (or `messagenav.State`) per conversation and window.
 - Supply unique, stable `Entry.ID` values in conversation order; display labels and `Entry.Round` numbers are not identities.
 - No public `Close()` method exists on `ui/messagenav`; wave springs and popover dismissal clean up automatically on unmount.
-- Host owns full-text indexing, `Options.ActiveID` (current reading position), `Options.PendingID` (locating target), `TotalTurns`, `SavedTurns`, actual scrolling in `Options.OnNavigate(id)`, `OnRefresh`, `OnLatest`, and `OnIncludeRevertedChange`.
+- Host owns full-text indexing, `Options.ActiveID` (current reading position), `Options.PendingID` (locating target), `TotalTurns`, `SavedTurns`, actual scrolling in `Options.OnNavigate(id)`, `OnRefresh`, `OnLatest`, and persistent `NavigatorOptions.Prefs` (`*messagenav.NavigatorPrefs`, zero value marshals to `{}`) + `NavigatorOptions.OnPrefsChange` (fires only on user toggles of `Pinned` or `IncludeReverted`; nil `Prefs` falls back to local `NavigatorState` storage).
 
 ## Key Contracts & Pitfalls
 

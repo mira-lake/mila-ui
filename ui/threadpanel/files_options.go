@@ -9,16 +9,23 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
+type filesEditorMenuBools struct {
+	softWrap     bool
+	lineNumbers  bool
+	indentGuides bool
+}
+
 func renderFilesOptionsMenu(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	data FilesData,
 	o FilesOptions,
 	readOnly, wide, inlineNarrowTree, treeVisible, reduced bool,
 ) {
 	state.treeMenuChecked = treeVisible || inlineNarrowTree
-	posRight := state.TreePosition != FilesTreeLeft
-	posLeft := state.TreePosition == FilesTreeLeft
+	posLeft := prefs.EffectiveTreePosition() == FilesTreeLeft
+	posRight := !posLeft
 	posValue := panelText(c, "threadPanelFilesMenuPosRight", nil)
 	if posLeft {
 		posValue = panelText(c, "threadPanelFilesMenuPosLeft", nil)
@@ -94,7 +101,7 @@ func renderFilesOptionsMenu(
 			Items: navItems,
 		},
 	}
-	groups = append(groups, buildFilesEditorOptionGroups(c, &state.AutoSave, &state.EditorPrefs, !readOnly && o.OnSave != nil)...)
+	groups = append(groups, buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, !readOnly && o.OnSave != nil)...)
 
 	services := c.Services()
 	activeDocPath := ""
@@ -122,7 +129,7 @@ func renderFilesOptionsMenu(
 			}
 			switch id {
 			case "go-to-file":
-				requestFilesSearchFocus(c, state, wide, inlineNarrowTree, treeVisible)
+				requestFilesSearchFocus(c, state, prefs, o.OnPrefsChange, wide, inlineNarrowTree, treeVisible)
 			case "toggle-tree":
 				if inlineNarrowTree {
 					return
@@ -131,17 +138,27 @@ func renderFilesOptionsMenu(
 					if !state.treeMenuChecked && c != nil && (state.dockedTreeHandle.FocusWithin(c) || state.treeDividerHandle.FocusWithin(c)) {
 						state.treeFocusPending = true
 					}
-					state.setTreeOpen(state.treeMenuChecked, true)
+					nextClosed := !state.treeMenuChecked
+					if prefs.TreeClosed != nextClosed {
+						prefs.TreeClosed = nextClosed
+						notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+					}
 				} else if state.treeMenuChecked {
-					state.setTreeOpen(true, false)
+					state.narrowTreeView = true
 					state.narrowTreeJustOpened = true
 				} else {
 					closeNarrowFilesTree(c, state, true)
 				}
 			case "tree-pos-right":
-				state.TreePosition = FilesTreeRight
+				if prefs.EffectiveTreePosition() != FilesTreeRight {
+					prefs.TreePosition = FilesTreeRight
+					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+				}
 			case "tree-pos-left":
-				state.TreePosition = FilesTreeLeft
+				if prefs.EffectiveTreePosition() != FilesTreeLeft {
+					prefs.TreePosition = FilesTreeLeft
+					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+				}
 			case "preview-tab":
 				if !state.PreviewTab {
 					state.PreviewPath = ""
@@ -149,13 +166,21 @@ func renderFilesOptionsMenu(
 			case "collapse-all":
 				state.Tree.CollapseAll()
 			default:
-				handleFilesEditorOptionAction(id, &state.AutoSave, &state.EditorPrefs, state.cancelAutoSave, state.applyEditorPrefs)
+				if handleFilesEditorOptionAction(id, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, state.cancelAutoSave, func() {
+					state.applyEditorPrefs(prefs)
+				}) {
+					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+				}
 			}
 		},
 	}).Tooltip(optionsLabel)
 }
 
-func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *FilesEditorPrefs, showAutoSave bool) []menu.MenuGroup {
+func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *FilesEditorPrefs, flags *filesEditorMenuBools, showAutoSave bool) []menu.MenuGroup {
+	flags.softWrap = prefs.SoftWrap()
+	flags.lineNumbers = prefs.LineNumbers()
+	flags.indentGuides = prefs.IndentGuides()
+
 	tabSize := normalizeFilesTabSize(prefs.TabSize)
 	tabAuto := tabSize == 0
 	tab2 := tabSize == 2
@@ -189,19 +214,19 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *FilesEdi
 				ID:      "word-wrap",
 				Label:   panelText(c, "threadPanelFilesMenuWordWrap", nil),
 				Control: menu.MenuControlSwitch,
-				Checked: &prefs.SoftWrap,
+				Checked: &flags.softWrap,
 			},
 			{
 				ID:      "line-numbers",
 				Label:   panelText(c, "threadPanelFilesMenuLineNumbers", nil),
 				Control: menu.MenuControlSwitch,
-				Checked: &prefs.LineNumbers,
+				Checked: &flags.lineNumbers,
 			},
 			{
 				ID:      "indent-guides",
 				Label:   panelText(c, "threadPanelFilesMenuIndentGuides", nil),
 				Control: menu.MenuControlSwitch,
-				Checked: &prefs.IndentGuides,
+				Checked: &flags.indentGuides,
 			},
 			{
 				ID:      "show-whitespace",
@@ -230,37 +255,67 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *FilesEdi
 	return groups
 }
 
-func handleFilesEditorOptionAction(id string, autoSave *bool, prefs *FilesEditorPrefs, onCancelAutoSave, onApplyPrefs func()) bool {
+func handleFilesEditorOptionAction(id string, autoSave *bool, prefs *FilesEditorPrefs, flags *filesEditorMenuBools, onCancelAutoSave, onApplyPrefs func()) bool {
 	switch id {
 	case "auto-save":
 		if autoSave != nil && !*autoSave && onCancelAutoSave != nil {
 			onCancelAutoSave()
 		}
 		return true
-	case "word-wrap", "line-numbers", "indent-guides", "show-whitespace":
+	case "word-wrap":
+		prefs.SetSoftWrap(flags.softWrap)
+		if onApplyPrefs != nil {
+			onApplyPrefs()
+		}
+		return true
+	case "line-numbers":
+		prefs.SetLineNumbers(flags.lineNumbers)
+		if onApplyPrefs != nil {
+			onApplyPrefs()
+		}
+		return true
+	case "indent-guides":
+		prefs.SetIndentGuides(flags.indentGuides)
+		if onApplyPrefs != nil {
+			onApplyPrefs()
+		}
+		return true
+	case "show-whitespace":
 		if onApplyPrefs != nil {
 			onApplyPrefs()
 		}
 		return true
 	case "tab-size-0":
+		if normalizeFilesTabSize(prefs.TabSize) == 0 && prefs.TabSize == 0 {
+			return false
+		}
 		prefs.TabSize = 0
 		if onApplyPrefs != nil {
 			onApplyPrefs()
 		}
 		return true
 	case "tab-size-2":
+		if prefs.TabSize == 2 {
+			return false
+		}
 		prefs.TabSize = 2
 		if onApplyPrefs != nil {
 			onApplyPrefs()
 		}
 		return true
 	case "tab-size-4":
+		if prefs.TabSize == 4 {
+			return false
+		}
 		prefs.TabSize = 4
 		if onApplyPrefs != nil {
 			onApplyPrefs()
 		}
 		return true
 	case "tab-size-8":
+		if prefs.TabSize == 8 {
+			return false
+		}
 		prefs.TabSize = 8
 		if onApplyPrefs != nil {
 			onApplyPrefs()
@@ -271,10 +326,15 @@ func handleFilesEditorOptionAction(id string, autoSave *bool, prefs *FilesEditor
 	}
 }
 
-func requestFilesSearchFocus(c *ui.Context, state *FilesState, wide, inlineNarrowTree, treeVisible bool) {
+func requestFilesSearchFocus(c *ui.Context, state *FilesState, prefs *FilesPrefs, onPrefsChange func(FilesPrefs), wide, inlineNarrowTree, treeVisible bool) {
 	if !inlineNarrowTree && !treeVisible {
-		state.setTreeOpen(true, wide)
-		if !wide {
+		if wide {
+			if prefs.TreeClosed {
+				prefs.TreeClosed = false
+				notifyFilesPrefsChange(onPrefsChange, prefs)
+			}
+		} else {
+			state.narrowTreeView = true
 			state.narrowTreeJustOpened = true
 		}
 	}

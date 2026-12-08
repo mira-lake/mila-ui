@@ -34,10 +34,22 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 
 	tok := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
+	}
 	panelWidth := resolveFilesWidth(c, state, o.Width)
 	wide := panelWidth >= WideSplitThreshold
-	hadExplicitTreeOpen := state.TreeOpen != nil && !state.hasLastWide
-	treeOpen := state.syncTreeOpen(wide)
+	if state.hasLastWide && state.lastWide != wide {
+		state.narrowTreeView = false
+		state.narrowTreeJustOpened = false
+	}
+	state.lastWide = wide
+	state.hasLastWide = true
+	treeOpen := state.narrowTreeView
+	if wide {
+		treeOpen = prefs.TreeOpen()
+	}
 
 	openFiles := resolveOpenFiles(data)
 	state.pruneTabMenus(openFiles)
@@ -49,17 +61,14 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 	if isEmpty && (!state.hasWasEmptyDoc || !state.wasEmptyDoc) {
 		if state.hasWasEmptyDoc {
 			if wide && !treeOpen {
-				state.setTreeOpen(true, true)
+				prefs.TreeClosed = false
 				treeOpen = true
+				notifyFilesPrefsChange(o.OnPrefsChange, prefs)
 			}
 			if len(data.Tree) > 0 {
 				state.focusSearchPending = true
 			}
 		} else {
-			if wide && !treeOpen && !hadExplicitTreeOpen {
-				state.setTreeOpen(true, true)
-				treeOpen = true
-			}
 			if len(data.Tree) > 0 && (treeOpen || !wide) {
 				state.focusSearchPending = true
 			}
@@ -74,7 +83,7 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 
 	// Flush pending debounced auto-save before switching away from a dirty file,
 	// or cancel immediately when auto-save / writer eligibility drops.
-	if !state.AutoSave || o.OnSave == nil || o.ReadOnly {
+	if !prefs.AutoSave || o.OnSave == nil || o.ReadOnly {
 		state.cancelAutoSave()
 	} else if state.autoSavePending {
 		if data.Document == nil || data.Document.Path != state.autoSavePath {
@@ -97,21 +106,21 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 		}
 	}
 
-	kind := syncFilesDocument(state, data.Document)
+	kind := syncFilesDocument(state, prefs, data.Document)
 	readOnly := o.ReadOnly || (data.Document != nil && data.Document.ReadOnly)
-	state.applyEditorPrefs()
+	state.applyEditorPrefs(prefs)
 
-	dirtyNow := filesDocDirty(state, data.Document, kind, readOnly)
+	dirtyNow := filesDocDirty(state, prefs, data.Document, kind, readOnly)
 	if dirtyNow && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {
 		state.PreviewPath = ""
 	}
 
 	// Schedule or execute debounced auto-save on the active document.
-	if !state.AutoSave || readOnly || o.OnSave == nil || data.Document == nil {
+	if !prefs.AutoSave || readOnly || o.OnSave == nil || data.Document == nil {
 		state.cancelAutoSave()
 	} else {
 		if !state.lastAutoSaveEnabled && dirtyNow && !state.autoSavePending {
-			state.scheduleAutoSave(c, data.Document.Path, kind, dirtyNow, readOnly)
+			state.scheduleAutoSave(c, prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
 		} else if state.autoSavePending && state.autoSavePath == data.Document.Path {
 			if !dirtyNow {
 				state.cancelAutoSave()
@@ -130,7 +139,7 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 			}
 		}
 	}
-	state.lastAutoSaveEnabled = state.AutoSave
+	state.lastAutoSaveEnabled = prefs.AutoSave
 
 	inlineNarrowTree := !wide && data.Document == nil && len(data.Tree) > 0
 	narrowTreeSwap := !wide && data.Document != nil && treeOpen
@@ -142,7 +151,7 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 		state.pathMenuOpen = false
 		state.optionsMenuOpen = false
 		if narrowTreeSwap {
-			state.setTreeOpen(false, false)
+			state.narrowTreeView = false
 			state.narrowTreeJustOpened = false
 			narrowTreeSwap = false
 			treeVisible = false
@@ -173,7 +182,7 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 	}
 
 	openSearch := func() {
-		requestFilesSearchFocus(c, state, wide, inlineNarrowTree, treeVisible)
+		requestFilesSearchFocus(c, state, prefs, o.OnPrefsChange, wide, inlineNarrowTree, treeVisible)
 	}
 	root.OnShortcut(ui.Cmd, ui.KeyP, openSearch)
 	if ui.Ctrl != ui.Cmd {
@@ -181,7 +190,7 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 	}
 	if !inlineNarrowTree {
 		toggleTree := func() {
-			toggleFilesTree(c, state, wide, treeVisible)
+			toggleFilesTree(c, state, prefs, o.OnPrefsChange, wide, treeVisible)
 		}
 		root.OnShortcut(ui.Cmd|ui.Shift, ui.KeyY, toggleTree)
 		if ui.Ctrl != ui.Cmd {
@@ -223,37 +232,37 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 
 	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 	parentDir := c.Direction()
-	autoSaveActive := state.AutoSave && !readOnly && o.OnSave != nil
+	autoSaveActive := prefs.AutoSave && !readOnly && o.OnSave != nil
 
 	el := root.Children(func() {
-		renderFilesRow1Header(c, state, data, o, openFiles, label, dirtyNow, autoSaveActive, readOnly, wide, inlineNarrowTree, treeVisible, reduced, palette, panelWidth)
+		renderFilesRow1Header(c, state, prefs, data, o, openFiles, label, dirtyNow, autoSaveActive, readOnly, wide, inlineNarrowTree, treeVisible, reduced, palette, panelWidth)
 		if showRow2 {
-			renderFilesRow2Header(c, state, data, o, kind, readOnly, palette, panelWidth, reduced)
+			renderFilesRow2Header(c, state, prefs, data, o, kind, readOnly, palette, panelWidth, reduced)
 		}
 
 		ui.Box(c.Key("body-stage")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 			if inlineNarrowTree || narrowTreeSwap {
 				ui.Column(c.Key("tree-inline")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-					renderFilesTreePane(c, state, data, o, openFiles, narrowTreeSwap, reduced)
+					renderFilesTreePane(c, state, prefs, data, o, openFiles, narrowTreeSwap, reduced)
 				})
 				return
 			}
 
 			if showDockedTree {
-				shownTreeW, minTreeW, maxTreeW := resolveDockedTreeWidth(state, panelWidth)
-				treeOnLeft := state.TreePosition == FilesTreeLeft
+				shownTreeW, minTreeW, maxTreeW := resolveDockedTreeWidth(prefs, panelWidth)
+				treeOnLeft := prefs.EffectiveTreePosition() == FilesTreeLeft
 
 				ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Direction(ui.LeftToRight).Children(func() {
 					renderTreeCol := func() {
 						ui.Column(c.Key("tree-docked")).Width(shownTreeW).FillHeight().Shrink(0).
 							MinWidth(0).MinHeight(0).Direction(parentDir).Background(tok.Surface.Canvas).
 							Bind(&state.dockedTreeHandle).Children(func() {
-							renderFilesTreePane(c, state, data, o, openFiles, false, reduced)
+							renderFilesTreePane(c, state, prefs, data, o, openFiles, false, reduced)
 						})
 					}
 					renderViewerCol := func() {
 						ui.Column(c.Key("viewer-column")).Grow(1).FillHeight().MinWidth(0).MinHeight(0).Direction(parentDir).Clip().Children(func() {
-							renderFilesViewerPane(c, state, data, o, kind, readOnly, showRow2, reduced)
+							renderFilesViewerPane(c, state, prefs, data, o, kind, readOnly, showRow2, reduced)
 						})
 					}
 					if treeOnLeft {
@@ -272,26 +281,29 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 					sign = 1
 				}
 				seamdivider.Render(c, seamdivider.Options{
-					Key:         "files-tree-splitter",
-					Label:       panelText(c, "threadPanelFilesSplitterLabel", nil),
-					Visible:     true,
-					SeamX:       seamX,
-					TopInset:    0,
-					Sign:        sign,
-					Width:       &state.TreeWidth,
-					Shown:       shownTreeW,
-					Reset:       filesDockedTreeWidth,
-					DragMin:     minTreeW,
-					DragMax:     maxTreeW,
-					MinBound:    minTreeW,
-					StaticMax:   filesTreeMaxWidth,
-					FocusHandle: &state.treeDividerHandle,
+					Key:          "files-tree-splitter",
+					Label:        panelText(c, "threadPanelFilesSplitterLabel", nil),
+					Visible:      true,
+					SeamX:        seamX,
+					Sign:         sign,
+					Width:        &prefs.TreeWidth,
+					Shown:        shownTreeW,
+					Reset:        filesDockedTreeWidth,
+					DefaultWidth: filesDockedTreeWidth,
+					DragMin:      minTreeW,
+					DragMax:      maxTreeW,
+					MinBound:     minTreeW,
+					StaticMax:    filesTreeMaxWidth,
+					FocusHandle:  &state.treeDividerHandle,
+					OnCommit: func(float32) {
+						notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+					},
 				})
 				return
 			}
 
 			ui.Column(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-				renderFilesViewerPane(c, state, data, o, kind, readOnly, showRow2, reduced)
+				renderFilesViewerPane(c, state, prefs, data, o, kind, readOnly, showRow2, reduced)
 			})
 		})
 	})
@@ -328,16 +340,17 @@ func resolveFilesWidth(c *ui.Context, state *FilesState, explicit float32) float
 	return 0
 }
 
-func toggleFilesTree(c *ui.Context, state *FilesState, wide, treeVisible bool) {
+func toggleFilesTree(c *ui.Context, state *FilesState, prefs *FilesPrefs, onPrefsChange func(FilesPrefs), wide, treeVisible bool) {
 	if wide {
 		if treeVisible && c != nil && (state.dockedTreeHandle.FocusWithin(c) || state.treeDividerHandle.FocusWithin(c)) {
 			state.treeFocusPending = true
 		}
-		state.setTreeOpen(!treeVisible, true)
+		prefs.TreeClosed = treeVisible
+		notifyFilesPrefsChange(onPrefsChange, prefs)
 		return
 	}
 	if !treeVisible {
-		state.setTreeOpen(true, false)
+		state.narrowTreeView = true
 		state.narrowTreeJustOpened = true
 	} else {
 		closeNarrowFilesTree(c, state, true)
@@ -345,7 +358,7 @@ func toggleFilesTree(c *ui.Context, state *FilesState, wide, treeVisible bool) {
 }
 
 func closeNarrowFilesTree(c *ui.Context, state *FilesState, restoreFocus bool) {
-	state.setTreeOpen(false, false)
+	state.narrowTreeView = false
 	state.narrowTreeJustOpened = false
 	if restoreFocus {
 		state.treeFocusPending = true
@@ -366,7 +379,7 @@ func renderFilesOpenInTabButton(c *ui.Context, doc *FileDocument, onOpen func(st
 	})
 }
 
-func renderFilesTreeToggleButton(c *ui.Context, state *FilesState, wide, inlineNarrowTree, treeVisible, reduced bool) {
+func renderFilesTreeToggleButton(c *ui.Context, state *FilesState, prefs *FilesPrefs, onPrefsChange func(FilesPrefs), wide, inlineNarrowTree, treeVisible, reduced bool) {
 	treeLabel := panelText(c, "threadPanelFilesToggleTree", nil)
 	toggleBtn := button.IconButton(c.Key("tree-toggle"), treeLabel, icons.FolderTree(), button.Style{
 		Variant:      button.Quiet,
@@ -376,7 +389,7 @@ func renderFilesTreeToggleButton(c *ui.Context, state *FilesState, wide, inlineN
 		ReduceMotion: reduced,
 	}).Bind(&state.treeToggleHandle).Expanded(treeVisible).Tooltip(treeLabel).OnClick(func() {
 		if !inlineNarrowTree {
-			toggleFilesTree(c, state, wide, treeVisible)
+			toggleFilesTree(c, state, prefs, onPrefsChange, wide, treeVisible)
 		}
 	})
 	if state.treeFocusPending {

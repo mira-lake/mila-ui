@@ -201,21 +201,22 @@ func isResourceClose(obj types.Object) bool {
 // tokens refer back to the owner that validates them. Other fields of these
 // structs still participate in the cleanup contract.
 var borrowedResourceFields = map[string]string{
-	"badge.PresenceAvatarOptions.Image":      "*" + mygoUIImportPath + ".Bitmap",
-	"composer.AttachmentOptions.Files":       "*" + milaUIPrefix + "dropzone.State",
-	"composer.AttachmentOptions.ImageViewer": "*" + milaUIPrefix + "imageviewer.State",
-	"composer.ContextOptions.State":          "*" + milaUIPrefix + "meter.ContextCapacityState",
-	"dropzone.Candidate.Thumbnail":           "*" + mygoUIImportPath + ".Bitmap", // Supplied by the host or handed to the selection on adoption.
-	"dropzone.Item.Thumbnail":                "*" + mygoUIImportPath + ".Bitmap",
-	"dropzone.ItemSummary.Thumbnail":         "*" + mygoUIImportPath + ".Bitmap",
-	"dropzone.UploadAttempt.state":           "*" + milaUIPrefix + "dropzone.State",
-	"floatingpanel.DraftToken.owner":         "*" + milaUIPrefix + "floatingpanel.State",
-	"helptip.Options.Scope":                  "*" + milaUIPrefix + "hovercard.Scope",
-	"hovercard.Options.Scope":                "*" + milaUIPrefix + "hovercard.Scope",
-	"markdown.MediaItem.Picture":             "*" + mygoUIImportPath + ".Bitmap",
-	"sidebar.SessionHoverCardOptions.Scope":  "*" + milaUIPrefix + "hovercard.Scope",
-	"sidebar.WorktreeHoverCardOptions.Scope": "*" + milaUIPrefix + "hovercard.Scope",
-	"treetable.TreeTableRequest.owner":       "*" + milaUIPrefix + "treetable.State",
+	"badge.PresenceAvatarOptions.Image":                 "*" + mygoUIImportPath + ".Bitmap",
+	"composer.AttachmentOptions.Files":                  "*" + milaUIPrefix + "dropzone.State",
+	"composer.AttachmentOptions.ImageViewer":            "*" + milaUIPrefix + "imageviewer.State",
+	"composer.ContextOptions.State":                     "*" + milaUIPrefix + "meter.ContextCapacityState",
+	"dropzone.Candidate.Thumbnail":                      "*" + mygoUIImportPath + ".Bitmap", // Supplied by the host or handed to the selection on adoption.
+	"dropzone.Item.Thumbnail":                           "*" + mygoUIImportPath + ".Bitmap",
+	"dropzone.ItemSummary.Thumbnail":                    "*" + mygoUIImportPath + ".Bitmap",
+	"dropzone.UploadAttempt.state":                      "*" + milaUIPrefix + "dropzone.State",
+	"floatingpanel.DraftToken.owner":                    "*" + milaUIPrefix + "floatingpanel.State",
+	"helptip.Options.Scope":                             "*" + milaUIPrefix + "hovercard.Scope",
+	"hovercard.Options.Scope":                           "*" + milaUIPrefix + "hovercard.Scope",
+	"markdown.MediaItem.Picture":                        "*" + mygoUIImportPath + ".Bitmap",
+	"sidebar.SessionHoverCardOptions.Scope":             "*" + milaUIPrefix + "hovercard.Scope",
+	"sidebar.WorktreeHoverCardOptions.Scope":            "*" + milaUIPrefix + "hovercard.Scope",
+	"threadpanel.CompanionCollabCardOptions.HoverScope": "*" + milaUIPrefix + "hovercard.Scope",
+	"treetable.TreeTableRequest.owner":                  "*" + milaUIPrefix + "treetable.State",
 }
 
 func TestBorrowedResourceFieldsExist(t *testing.T) {

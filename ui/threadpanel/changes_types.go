@@ -89,7 +89,7 @@ type ChangeFile struct {
 	Revision string
 	// Staged reports whether this entry belongs to the staged group when staging is allowed.
 	Staged bool
-	// IsTest reports whether this entry is a test file hidden when ChangesState.HideTests is true.
+	// IsTest reports whether this entry is a test file hidden when ChangesPrefs.HideTests is true.
 	IsTest bool
 	// IsGenerated marks generated, lock, or minified noise files grouped separately by default.
 	IsGenerated bool
@@ -174,29 +174,6 @@ type ChangesState struct {
 	SelectedPath string
 	// FilterQuery is the case-insensitive path substring query entered in the file index search box.
 	FilterQuery string
-	// ListMode switches the file index between tree view (false) and flat list view (true).
-	ListMode bool
-	// HideTests hides entries whose ChangeFile.IsTest is true.
-	HideTests bool
-	// SeparateNoiseFiles groups generated and lock files into a collapsed bottom group; lazily initialized to true when nil.
-	SeparateNoiseFiles *bool
-	// IgnoreWhitespace suppresses horizontal and trailing whitespace-only line differences in embedded diffs.
-	IgnoreWhitespace bool
-	// WrapLines toggles soft line wrapping on embedded diff viewers.
-	WrapLines bool
-	// SplitModeOverride selects diff layout: 0 (default) and 1 render Unified
-	// regardless of width; 2 renders Split when stream width >= 520 DIP (falling
-	// back temporarily to Unified while narrower without overwriting this field).
-	SplitModeOverride int
-	// IndexDockedClosed hides the docked file index when panel width >= 620 DIP.
-	// This preference is preserved across wide and narrow resizes.
-	IndexDockedClosed bool
-	// IndexWidth stores the preferred docked file index width in DIPs. Zero
-	// defaults to 220 DIPs, clamped to [180, min(360, panelWidth-220)].
-	IndexWidth float32
-	// IndexPosition places the docked file index on FilesTreeRight (default) or
-	// FilesTreeLeft.
-	IndexPosition FilesTreePosition
 	// NoiseGroupOpen controls whether the bottom generated and lock files group is expanded (default false).
 	NoiseGroupOpen bool
 	// Expanded stores explicit per-file expand/collapse overrides keyed by file path.
@@ -220,6 +197,7 @@ type ChangesState struct {
 	// ListScroll retains scroll position for the right-side file index container.
 	ListScroll ui.ScrollState
 
+	fallbackPrefs         ChangesPrefs
 	selectedStaged        bool
 	hasSelectedStaged     bool
 	viewedEntries         map[changeViewedKey]string
@@ -244,6 +222,7 @@ type ChangesState struct {
 	indexToggleHandle     ui.Handle
 	indexDividerHandle    ui.Handle
 	groupByFolderChecked  bool
+	separateNoiseChecked  bool
 	lastPanelW            float32
 	stagedTree            changesFileTree
 	unstagedTree          changesFileTree
@@ -272,8 +251,15 @@ type ChangesState struct {
 	draftInputHandle      ui.Handle
 }
 
-// ChangesOptions configures layout width, accessible labeling, motion reduction, and host callbacks for ChangesPanel.
+// ChangesOptions configures layout width, persistent preferences, accessible
+// labeling, motion reduction, and host callbacks for ChangesPanel.
 type ChangesOptions struct {
+	// Prefs optionally supplies caller-owned persistent diff and file-index view
+	// preferences. When nil, ChangesPanel uses an internal per-state fallback.
+	Prefs *ChangesPrefs
+	// OnPrefsChange reports updated persistent ChangesPrefs snapshots after user
+	// view toggles and once on index splitter drag commit or reset.
+	OnPrefsChange func(ChangesPrefs)
 	// Width overrides the measured panel width in DIPs when finite and positive.
 	Width float32
 	// Label overrides the accessible group label for the panel; defaults to the localized Changes title.
@@ -492,10 +478,6 @@ func (s *ChangesState) CollapseAll(files []ChangeFile) {
 }
 
 func (s *ChangesState) ensureDefaults() {
-	if s.SeparateNoiseFiles == nil {
-		on := true
-		s.SeparateNoiseFiles = &on
-	}
 	if s.StagedOpen == nil {
 		open := true
 		s.StagedOpen = &open
@@ -504,10 +486,6 @@ func (s *ChangesState) ensureDefaults() {
 		open := true
 		s.UnstagedOpen = &open
 	}
-}
-
-func (s *ChangesState) separateNoiseEnabled() bool {
-	return s == nil || s.SeparateNoiseFiles == nil || *s.SeparateNoiseFiles
 }
 
 // isFileViewed reports whether file is marked viewed for its exact revision and
@@ -590,13 +568,16 @@ func (s *ChangesState) setEntryExpanded(fileKey, filePath string, expanded, byVi
 	}
 }
 
-func resolveChangesIndexWidth(state *ChangesState, panelWidth float32) (shown, minW, maxW float32) {
+func resolveChangesIndexWidth(prefs *ChangesPrefs, panelWidth float32) (shown, minW, maxW float32) {
 	minW = changesIndexMinWidth
 	maxW = min(changesIndexMaxWidth, panelWidth-changesStreamMinWidth)
 	if maxW < minW {
 		maxW = minW
 	}
-	pref := state.IndexWidth
+	pref := float32(0)
+	if prefs != nil {
+		pref = prefs.IndexWidth
+	}
 	if !isFinitePositive(pref) {
 		pref = changesIndexWidth
 	}

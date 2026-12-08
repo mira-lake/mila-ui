@@ -125,6 +125,7 @@ type c1PanelsState struct {
 	discardDialogOpen   bool
 	discardDialogScroll ui.ScrollState
 	files               map[string]*wbFileRecord
+	sortedFilePaths     []string
 	openFiles           []string
 	activeFilePath      string
 	filesRevealSeq      uint64
@@ -134,10 +135,13 @@ type c1PanelsState struct {
 	collabSubs          map[string]threadpanel.CollabSubscription
 	overview            threadpanel.OverviewState
 	collab              threadpanel.CollaborationState
+	collabPrefs         threadpanel.CollaborationPrefs
 	git                 threadpanel.GitState
 	changes             threadpanel.ChangesState
+	changesPrefs        threadpanel.ChangesPrefs
 	artifacts           threadpanel.ArtifactsState
 	filesPanel          threadpanel.FilesState
+	filesPrefs          threadpanel.FilesPrefs
 }
 
 func (p *c1PanelsState) close() {
@@ -325,14 +329,38 @@ func (p *c1PanelsState) closeFiles(paths []string) {
 	p.activeFilePath = kept[nextIdx]
 }
 
+func (p *c1PanelsState) filePaths() []string {
+	if len(p.sortedFilePaths) == len(p.files) && p.sortedFilePaths != nil {
+		return p.sortedFilePaths
+	}
+	paths := make([]string, 0, len(p.files))
+	for fp := range p.files {
+		paths = append(paths, fp)
+	}
+	slices.Sort(paths)
+	p.sortedFilePaths = paths
+	return paths
+}
+
 func (s *State) openFileInC1Files(filePath string) {
 	s.c1.init()
 	if !s.c1.openFile(filePath) {
 		return
 	}
-	s.toolClosed = false
+	s.setToolClosed(false)
 	s.c1Panel = c1PanelFiles
 	s.c1.filesRevealSeq++
+}
+
+func (s *State) openChangeInC1Changes(filePath string) {
+	s.c1.init()
+	s.c1.changesScope = threadpanel.ChangeScopeUncommitted
+	if filePath != "" {
+		s.c1.changes.SelectedPath = filePath
+		s.c1.changes.SetExpanded(filePath, true)
+	}
+	s.setToolClosed(false)
+	s.c1Panel = c1PanelChanges
 }
 
 func (p *c1PanelsState) rebuildFilesTree() {
@@ -1139,11 +1167,11 @@ func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
 
 func (s *State) c1EffectiveWidth(totalW float32) float32 {
 	navUsed := float32(0)
-	if !s.navClosed {
-		navUsed = s.navWidth
+	if !s.layoutPrefs.NavigationClosed {
+		navUsed = s.effectiveNavWidth()
 	}
 	avail := max(shellToolMinWidth, totalW-shellRailWidth-navUsed-shellConversationMin)
-	return min(s.toolWidth, avail)
+	return min(s.effectiveToolWidth(), avail)
 }
 
 func (s *State) collaborationData(locale string) threadpanel.CollaborationData {
@@ -1161,7 +1189,6 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 	currentIcon := brands.OpenAI()
 	currentRuntime := status.RuntimeAgent
 	currentTone := status.SessionRunning
-	currentUnread := false
 	currentPaused := false
 	for _, sess := range ctx.sessions {
 		if sess.ID == currentID {
@@ -1175,7 +1202,6 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			if sess.Status.Tone != "" {
 				currentTone = sess.Status.Tone
 			}
-			currentUnread = sess.Status.Unread
 			currentPaused = sess.Status.QueuePaused
 			break
 		}
@@ -1191,9 +1217,9 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 		if s.c1.collabStopped[m.ID] {
 			m.Completed = true
 			m.Tone = status.SessionIdle
-			m.Unread = false
 			m.QueuePaused = false
 			m.CanStop = false
+			m.FinishedAt = now
 			m.UpdatedAt = now
 		}
 		return m
@@ -1212,9 +1238,10 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "完善变更审阅工作流", "Improve the change review workflow"),
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationParent,
-			Subscription: subFor("collab-parent", threadpanel.CollabSubscriptionUnwatched),
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
+			Summary:      wbText(locale, "协调面板架构、拆分子任务并汇总验证结果的上级会话。", "Parent session coordinating panel contracts and subtask integration."),
+			UpdatedAt:    now.Add(-15 * time.Minute),
 		},
 		{
 			ID:           currentID,
@@ -1224,20 +1251,16 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Relation:     threadpanel.CollabRelationCurrent,
 			Runtime:      currentRuntime,
 			Tone:         currentTone,
-			Unread:       currentUnread,
 			QueuePaused:  currentPaused,
+			Summary:      wbText(locale, "当前正在执行审阅与集成的焦点会话。", "Active focal session running review and integration."),
 			StartedAt:    now.Add(-18 * time.Minute),
 		},
 	}
 
 	addedSibling := false
-	hasUnreadSibling := false
 	for _, sess := range ctx.sessions {
 		if sess.ID == currentID {
 			continue
-		}
-		if status.SessionHasUnread(sess.Status.Tone, sess.Status.Unread) {
-			hasUnreadSibling = true
 		}
 		members = append(members, threadpanel.CollabMember{
 			ID:           sess.ID,
@@ -1246,18 +1269,16 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: sess.ProviderIcon,
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: subFor(sess.ID, threadpanel.CollabSubscriptionUnwatched),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      sess.Runtime,
 			Tone:         sess.Status.Tone,
-			Unread:       sess.Status.Unread,
 			QueuePaused:  sess.Status.QueuePaused,
+			UpdatedAt:    now.Add(-6 * time.Minute),
 		})
 		addedSibling = true
 	}
 	if !addedSibling {
 		for _, peer := range s.sameViewSiblingSessions(ctx, currentID) {
-			if status.SessionHasUnread(peer.Status.Tone, peer.Status.Unread) {
-				hasUnreadSibling = true
-			}
 			members = append(members, threadpanel.CollabMember{
 				ID:           peer.ID,
 				ParentID:     "collab-parent",
@@ -1265,10 +1286,11 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 				ProviderIcon: peer.ProviderIcon,
 				Relation:     threadpanel.CollabRelationSibling,
 				Subscription: subFor(peer.ID, threadpanel.CollabSubscriptionUnwatched),
+				DeliveryMode: threadpanel.CollabDeliveryQueued,
 				Runtime:      peer.Runtime,
 				Tone:         peer.Status.Tone,
-				Unread:       peer.Status.Unread,
 				QueuePaused:  peer.Status.QueuePaused,
+				UpdatedAt:    now.Add(-6 * time.Minute),
 			})
 		}
 	}
@@ -1280,6 +1302,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: subFor("collab-sib-fork", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionRunning,
@@ -1296,6 +1319,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionHibernated,
 			Summary:      wbText(locale, "同级 CLI 终端会话，当前未订阅。", "Unwatched peer CLI session."),
+			UpdatedAt:    now.Add(-32 * time.Minute),
 		},
 		threadpanel.CollabMember{
 			ID:           "collab-sib-ci",
@@ -1304,6 +1328,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: subFor("collab-sib-ci", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-2 * time.Minute),
@@ -1318,6 +1343,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Origin:       threadpanel.CollabOriginCrossModelFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
+			UpdatedAt:    now.Add(-14 * time.Minute),
 		},
 		threadpanel.CollabMember{
 			ID:           "collab-sib-theme",
@@ -1326,6 +1352,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Gemini(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: subFor("collab-sib-theme", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionWaiting,
@@ -1348,6 +1375,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: subFor("collab-sib-kbd", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionRunning,
@@ -1371,6 +1399,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Qwen(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: subFor("collab-sib-perf", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-14 * time.Minute),
@@ -1392,6 +1421,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: subFor("collab-sib-tree", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
 		},
@@ -1413,6 +1443,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: subFor("collab-sib-scroll", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-9 * time.Minute),
@@ -1438,20 +1469,6 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Tone:         status.SessionIdle,
 		},
 	)
-	if !hasUnreadSibling {
-		members = append(members, threadpanel.CollabMember{
-			ID:           "collab-sib-unread",
-			ParentID:     "collab-parent",
-			Title:        wbText(locale, "OLED 复核", "OLED audit"),
-			ProviderIcon: brands.Gemini(),
-			Relation:     threadpanel.CollabRelationSibling,
-			Subscription: subFor("collab-sib-unread", threadpanel.CollabSubscriptionUnwatched),
-			Runtime:      status.RuntimeAgent,
-			Tone:         status.SessionIdle,
-			Unread:       true,
-			Summary:      wbText(locale, "有未读回复的同级会话。", "Unwatched peer session with unread output."),
-		})
-	}
 
 	members = append(members,
 		applyStop(threadpanel.CollabMember{
@@ -1461,6 +1478,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-files", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionAgents,
 			Worktree:     "feat/files-and-tabs",
@@ -1475,7 +1493,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "审查已读状态的版本归属", "Review revision ownership"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			Summary:      wbText(locale, "核对 Revision 绑定与缓冲重载边界。", "Checking revision binding and buffer reload edges."),
 			StartedAt:    now.Add(-4 * time.Minute),
@@ -1487,9 +1505,10 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        "lint",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			Summary:      wbText(locale, "静态检查与格式校验已完成。", "Static lint and formatting pass idle."),
+			UpdatedAt:    now.Add(-3 * time.Minute),
 			CanStop:      true,
 		}),
 		applyStop(threadpanel.CollabMember{
@@ -1499,6 +1518,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-l3-tokens", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionWaiting,
 			Summary:      wbText(locale, "等待确认浅色与纯黑分割线 Token 调整。", "Waiting to confirm hairline divider token update."),
@@ -1512,6 +1532,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Gemini(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-l3-queue", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
 			QueuePaused:  true,
@@ -1525,9 +1546,10 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "diff 锚点失败", "Diff anchor error"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionError,
 			Summary:      wbText(locale, "重命名文件后未能定位旧批注行号。", "Could not resolve prior note line after rename."),
+			UpdatedAt:    now.Add(-2 * time.Minute),
 			CanStop:      true,
 		}),
 		applyStop(threadpanel.CollabMember{
@@ -1536,7 +1558,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "路径复制", "Copy path"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1547,8 +1569,10 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-l3-keys", threadpanel.CollabSubscriptionSubscribed),
-			Runtime:      status.RuntimeAgent,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
+			Runtime:      status.RuntimeExec,
 			Tone:         status.SessionRunning,
+			Summary:      wbText(locale, "非交互式无头回归测试，逐项校验快捷键冲突矩阵。", "Headless non-interactive suite validating shortcut conflict matrix."),
 			StartedAt:    now.Add(-5 * time.Minute),
 			CanStop:      true,
 		}),
@@ -1558,7 +1582,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "空态聚焦", "Empty focus"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1569,6 +1593,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Gemini(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-tokens", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
 			Worktree:     "chore/token-audit",
@@ -1582,7 +1607,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "OLED 复核", "OLED audit"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-5 * time.Minute),
 			CanStop:      true,
@@ -1594,6 +1619,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Qwen(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-tok-contrast", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionWaiting,
 			StartedAt:    now.Add(-1 * time.Minute),
@@ -1605,7 +1631,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        "ratchet",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1615,7 +1641,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "细线对齐检查", "Seam alignment check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1626,6 +1652,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-scroll", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
 			Worktree:     "perf/scroll-virtual",
@@ -1639,7 +1666,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        "60fps",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-6 * time.Minute),
 			CanStop:      true,
@@ -1651,6 +1678,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Kimi(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-scr-mem", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-10 * time.Minute),
@@ -1662,7 +1690,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "裁切边界", "Clip bounds"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1673,10 +1701,12 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-fork-terms", threadpanel.CollabSubscriptionUnwatched),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
 			Summary:      wbText(locale, "同模型 Fork 且当前未订阅，不展开下级。", "Same-model fork currently unwatched; descendants stay hidden."),
+			UpdatedAt:    now.Add(-11 * time.Minute),
 			CanStop:      true,
 		}),
 		threadpanel.CollabMember{
@@ -1684,7 +1714,6 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ParentID: "collab-fork-terms",
 			Title:    wbText(locale, "未订阅子节点", "Unwatched child"),
 			Relation: threadpanel.CollabRelationSubagent,
-			Runtime:  status.RuntimeExec,
 			Tone:     status.SessionError,
 		},
 		applyStop(threadpanel.CollabMember{
@@ -1694,6 +1723,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Kimi(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-cross-bench", threadpanel.CollabSubscriptionUnwatched),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginCrossModelFork,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
@@ -1708,8 +1738,11 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Qwen(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-i18n", threadpanel.CollabSubscriptionUnwatched),
-			Runtime:      status.RuntimeAgent,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
+			Runtime:      status.RuntimeExec,
 			Tone:         status.SessionIdle,
+			Summary:      wbText(locale, "非交互式词条一致性同步脚本。", "Headless locale parity sync job."),
+			UpdatedAt:    now.Add(-7 * time.Minute),
 			CanStop:      true,
 		}),
 		applyStop(threadpanel.CollabMember{
@@ -1719,6 +1752,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-a11y", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionWaiting,
@@ -1732,6 +1766,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-diff", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
 			Worktree:     "feat/diff-gutter",
@@ -1745,7 +1780,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "行号对齐", "Line gutter"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-5 * time.Minute),
 			CanStop:      true,
@@ -1757,7 +1792,8 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Kimi(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-dif-fold", threadpanel.CollabSubscriptionSubscribed),
-			Runtime:      status.RuntimeAgent,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
+			Runtime:      status.RuntimeExec,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1767,7 +1803,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "行内批注", "Inline notes"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionWaiting,
 			StartedAt:    now.Add(-2 * time.Minute),
 			CanStop:      true,
@@ -1778,7 +1814,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "双栏并排模式横向同步滚动校验", "Split-view horizontal scroll sync check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1788,7 +1824,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        "copy",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1799,6 +1835,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Gemini(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-hotkey", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
 			Worktree:     "chore/hotkey-matrix",
@@ -1811,7 +1848,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        "macOS",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1821,7 +1858,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "Windows 快捷键映射", "Windows shortcut map"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-4 * time.Minute),
 			CanStop:      true,
@@ -1832,7 +1869,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "浮层 Escape 逐层退出顺序核验", "Layered Escape dismissal order check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1843,6 +1880,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.Qwen(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-search", threadpanel.CollabSubscriptionUnwatched),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionRunning,
@@ -1856,6 +1894,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: subFor("collab-wt-hover", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginCrossModelFork,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionIdle,
@@ -1867,7 +1906,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "焦点回归", "Focus check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			Summary:      wbText(locale, "快速抽查 Tab 与 Shift+Tab 顺序。", "Spot-checking Tab and Shift+Tab focus flow."),
 			StartedAt:    now.Add(-42 * time.Second),
@@ -1879,7 +1918,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "检查键盘与焦点顺序", "Check keyboard & focus order"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionWaiting,
 			Summary:      wbText(locale, "等待确认抽屉 Escape 焦点回收方案。", "Waiting to confirm drawer Escape focus return."),
 			StartedAt:    now.Add(-2 * time.Minute),
@@ -1891,7 +1930,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "全量三主题对比度与滚动条裁剪边界抽查", "Audit three-theme contrast and scrollbar clipping bounds"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			Summary:      wbText(locale, "核对浅色、深色与纯黑模式下的文字与微徽章对比度。", "Checking text and micro-badge contrast across light, dark, and OLED."),
 			StartedAt:    now.Add(-7 * time.Minute),
@@ -1903,7 +1942,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        "vet",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1913,7 +1952,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "Wasm 体积检查", "Wasm size check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-3 * time.Minute),
 			CanStop:      true,
@@ -1924,7 +1963,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "RTL 镜像布局与边框方向核验", "RTL mirrored layout & border edge check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1934,7 +1973,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "文档示例编译", "Doc example build"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-55 * time.Second),
 			CanStop:      true,
@@ -1945,7 +1984,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "依赖边界与公开导出符号扫描", "Dependency boundary & public export scan"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1955,7 +1994,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        "a11y",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-90 * time.Second),
 			CanStop:      true,
@@ -1966,7 +2005,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        "fmt",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1976,7 +2015,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "悬停动作区显隐与防抖时长抽查", "Hover action reveal & debounce spot-check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-4 * time.Minute),
 			CanStop:      true,
@@ -1987,7 +2026,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "分割线拖拽回弹", "Splitter drag clamp"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -1997,7 +2036,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "截断标题 Tooltip 完整文案核对", "Truncated title tooltip fidelity check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -2007,7 +2046,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "滚动条自动隐藏与纯黑对比度采样", "Scrollbar auto-hide and OLED contrast sample"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionWaiting,
 			StartedAt:    now.Add(-6 * time.Minute),
 			CanStop:      true,
@@ -2018,7 +2057,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "资源释放检查", "Close lifecycle check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-3 * time.Minute),
 			CanStop:      true,
@@ -2029,7 +2068,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "对话框关闭后焦点归位与读屏播报回归", "Dialog focus return and screen-reader announcement check"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -2039,7 +2078,7 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "中英切换", "Locale switch"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -2049,20 +2088,24 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "原生展厅三主题像素基线回归抽样", "Native gallery three-theme pixel baseline sample"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    now.Add(-8 * time.Minute),
 			CanStop:      true,
 		}),
 		threadpanel.CollabMember{
-			ID:        "collab-done-visual",
-			ParentID:  currentID,
-			Title:     wbText(locale, "检查审阅标记的视觉状态", "Check review marker visual states"),
-			Relation:  threadpanel.CollabRelationSubagent,
-			Runtime:   status.RuntimeExec,
-			Tone:      status.SessionIdle,
-			Completed: true,
-			UpdatedAt: now.Add(-14 * time.Minute),
+			ID:           "collab-done-visual",
+			ParentID:     currentID,
+			Title:        wbText(locale, "检查审阅标记的视觉状态", "Check review marker visual states"),
+			Relation:     threadpanel.CollabRelationSubagent,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
+			Tone:         status.SessionIdle,
+			Summary:      wbText(locale, "浅色、深色与纯黑三主题的标记对比度全部通过。", "Marker contrast verified across Light, Dark, and OLED."),
+			StartedAt:    now.Add(-15*time.Minute - 20*time.Second),
+			FinishedAt:   now.Add(-14 * time.Minute),
+			Duration:     time.Minute + 20*time.Second,
+			Completed:    true,
+			UpdatedAt:    now.Add(-14 * time.Minute),
 		},
 		threadpanel.CollabMember{
 			ID:           "collab-done-state",
@@ -2070,20 +2113,30 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "审查状态保存边界", "Review state ownership"),
 			ProviderIcon: brands.Qwen(),
 			Relation:     threadpanel.CollabRelationChildSession,
-			Runtime:      status.RuntimeCLI,
+			Subscription: threadpanel.CollabSubscriptionSubscribed,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
+			Runtime:      status.RuntimeExec,
 			Tone:         status.SessionIdle,
+			Summary:      wbText(locale, "无头静态边界扫描完成，零越界状态引用。", "Headless boundary scan finished with zero state leaks."),
+			StartedAt:    now.Add(-27 * time.Minute),
+			FinishedAt:   now.Add(-25 * time.Minute),
+			Duration:     2 * time.Minute,
 			Completed:    true,
 			UpdatedAt:    now.Add(-25 * time.Minute),
 		},
 		threadpanel.CollabMember{
-			ID:        "collab-done-i18n",
-			ParentID:  currentID,
-			Title:     wbText(locale, "i18n 校验", "i18n check"),
-			Relation:  threadpanel.CollabRelationSubagent,
-			Runtime:   status.RuntimeExec,
-			Tone:      status.SessionIdle,
-			Completed: true,
-			UpdatedAt: now.Add(-38 * time.Minute),
+			ID:           "collab-done-i18n",
+			ParentID:     currentID,
+			Title:        wbText(locale, "i18n 校验", "i18n check"),
+			Relation:     threadpanel.CollabRelationSubagent,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
+			Tone:         status.SessionIdle,
+			Summary:      wbText(locale, "中英文词条键与占位符完全对齐。", "All bilingual locale keys and placeholders match."),
+			StartedAt:    now.Add(-38*time.Minute - 45*time.Second),
+			FinishedAt:   now.Add(-38 * time.Minute),
+			Duration:     45 * time.Second,
+			Completed:    true,
+			UpdatedAt:    now.Add(-38 * time.Minute),
 		},
 		threadpanel.CollabMember{
 			ID:           "collab-done-split",
@@ -2091,20 +2144,28 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "分割线拖拽最小宽度钳制验证", "Splitter min-width clamp check"),
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationChildSession,
+			Subscription: threadpanel.CollabSubscriptionSubscribed,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
+			StartedAt:    now.Add(-55 * time.Minute),
+			FinishedAt:   now.Add(-52 * time.Minute),
+			Duration:     3 * time.Minute,
 			Completed:    true,
 			UpdatedAt:    now.Add(-52 * time.Minute),
 		},
 		threadpanel.CollabMember{
-			ID:        "collab-done-fmt",
-			ParentID:  currentID,
-			Title:     "gofmt",
-			Relation:  threadpanel.CollabRelationSubagent,
-			Runtime:   status.RuntimeExec,
-			Tone:      status.SessionIdle,
-			Completed: true,
-			UpdatedAt: now.Add(-64 * time.Minute),
+			ID:           "collab-done-fmt",
+			ParentID:     currentID,
+			Title:        "gofmt",
+			Relation:     threadpanel.CollabRelationSubagent,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
+			Tone:         status.SessionIdle,
+			StartedAt:    now.Add(-64*time.Minute - 12*time.Second),
+			FinishedAt:   now.Add(-64 * time.Minute),
+			Duration:     12 * time.Second,
+			Completed:    true,
+			UpdatedAt:    now.Add(-64 * time.Minute),
 		},
 		threadpanel.CollabMember{
 			ID:           "collab-done-tree",
@@ -2112,20 +2173,28 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "窄窗目录树整面切换验证", "Narrow tree full-pane swap check"),
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationChildSession,
+			Subscription: threadpanel.CollabSubscriptionSubscribed,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
+			StartedAt:    now.Add(-82 * time.Minute),
+			FinishedAt:   now.Add(-78 * time.Minute),
+			Duration:     4 * time.Minute,
 			Completed:    true,
 			UpdatedAt:    now.Add(-78 * time.Minute),
 		},
 		threadpanel.CollabMember{
-			ID:        "collab-done-tabs",
-			ParentID:  currentID,
-			Title:     wbText(locale, "多标签溢出下拉菜单检查", "Multi-tab overflow dropdown check"),
-			Relation:  threadpanel.CollabRelationSubagent,
-			Runtime:   status.RuntimeExec,
-			Tone:      status.SessionIdle,
-			Completed: true,
-			UpdatedAt: now.Add(-92 * time.Minute),
+			ID:           "collab-done-tabs",
+			ParentID:     currentID,
+			Title:        wbText(locale, "多标签溢出下拉菜单检查", "Multi-tab overflow dropdown check"),
+			Relation:     threadpanel.CollabRelationSubagent,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
+			Tone:         status.SessionIdle,
+			StartedAt:    now.Add(-93*time.Minute - 15*time.Second),
+			FinishedAt:   now.Add(-92 * time.Minute),
+			Duration:     time.Minute + 15*time.Second,
+			Completed:    true,
+			UpdatedAt:    now.Add(-92 * time.Minute),
 		},
 		threadpanel.CollabMember{
 			ID:           "collab-done-docs",
@@ -2133,8 +2202,13 @@ func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, owne
 			Title:        wbText(locale, "文档与 Skill 指南同步", "Docs & Skill guide sync"),
 			ProviderIcon: brands.Gemini(),
 			Relation:     threadpanel.CollabRelationChildSession,
+			Subscription: threadpanel.CollabSubscriptionSubscribed,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
+			StartedAt:    now.Add(-118 * time.Minute),
+			FinishedAt:   now.Add(-115 * time.Minute),
+			Duration:     3 * time.Minute,
 			Completed:    true,
 			UpdatedAt:    now.Add(-115 * time.Minute),
 		},
@@ -2153,8 +2227,10 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 	case c1PanelCollaboration:
 		c.Key("wb-c1-collab-panel")
 		threadpanel.CollaborationPanel(c, &s.c1.collab, s.collaborationData(locale), threadpanel.CollaborationOptions{
-			FitViewport:  true,
-			ReduceMotion: reduced,
+			Prefs:         &s.c1.collabPrefs,
+			OnPrefsChange: func(next threadpanel.CollaborationPrefs) { s.c1.collabPrefs = next },
+			FitViewport:   true,
+			ReduceMotion:  reduced,
 			OnOpen: func(id string) {
 				s.openCollabMemberInB1Tab(locale, id)
 			},
@@ -2246,8 +2322,10 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 		ui.Column(c.Key("wb-c1-changes-wrap")).Fill().MinWidth(0).MinHeight(0).Children(func() {
 			c.Key("wb-c1-changes-panel")
 			threadpanel.ChangesPanel(c, &s.c1.changes, s.c1.changesData(locale), threadpanel.ChangesOptions{
-				Width:        effectiveW,
-				ReduceMotion: reduced,
+				Prefs:         &s.c1.changesPrefs,
+				OnPrefsChange: func(next threadpanel.ChangesPrefs) { s.c1.changesPrefs = next },
+				Width:         effectiveW,
+				ReduceMotion:  reduced,
 				OnScopeChange: func(scope threadpanel.ChangeScope) {
 					s.c1.changesScope = scope
 				},
@@ -2355,9 +2433,11 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 	case c1PanelFiles:
 		c.Key("wb-c1-files-panel")
 		threadpanel.FilesPanel(c, &s.c1.filesPanel, s.c1.filesData(locale), threadpanel.FilesOptions{
+			Prefs:           &s.c1.filesPrefs,
+			OnPrefsChange:   func(next threadpanel.FilesPrefs) { s.c1.filesPrefs = next },
 			Width:           effectiveW,
 			ReduceMotion:    reduced,
-			RevealHighlight: s.nav.revealHighlight,
+			RevealHighlight: s.nav.prefs.RevealHighlight(),
 			RevealSeq:       s.c1.filesRevealSeq,
 			OnSelectFile: func(filePath string) {
 				s.c1.openFile(filePath)

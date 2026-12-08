@@ -62,6 +62,7 @@ type galleryFileEntry struct {
 
 type threadInfoFilesModel struct {
 	State      threadpanel.FilesState
+	Prefs      threadpanel.FilesPrefs
 	WidthMode  string
 	ReadOnly   bool
 	ActivePath string
@@ -287,6 +288,10 @@ func renderThreadInfoFilesPanel(c *ui.Context, m *threadInfoFilesModel, width, h
 		Border(1, tok.Border.Base).Radius(tok.Radius.Card).Clip().
 		Children(func() {
 			threadpanel.FilesPanel(c.Key("thread-files"), &m.State, data, threadpanel.FilesOptions{
+				Prefs: &m.Prefs,
+				OnPrefsChange: func(next threadpanel.FilesPrefs) {
+					m.Prefs = next
+				},
 				Width:    width,
 				ReadOnly: m.ReadOnly,
 				OnSelectFile: func(filePath string) {
@@ -344,11 +349,13 @@ func (s *State) threadInfoFilesDetail() documentDetail {
 		Stages: []documentStage{stage},
 		Code: `c.Key("thread-files")
 threadpanel.FilesPanel(c, &state.Files, data, threadpanel.FilesOptions{
-    Width:        panelWidth,
-    OnSelectFile: selectFile,
-    OnOpenInTab:  openFileInMainTab,
-    OnChange:     markDraft,
-    OnSave:       saveFile,
+    Prefs:         &prefs.Files,
+    OnPrefsChange: saveFilesPrefs,
+    Width:         panelWidth,
+    OnSelectFile:  selectFile,
+    OnOpenInTab:   openFileInMainTab,
+    OnChange:      markDraft,
+    OnSave:        saveFile,
 })`,
 	}
 }

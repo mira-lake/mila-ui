@@ -18,15 +18,33 @@ const (
 )
 
 type seamDividerState struct {
-	width      *float32
-	inView     bool
-	disabled   bool
-	generation uint64
-	dragging   bool
-	armed      bool
-	startSaved float32
-	startShown float32
-	raw        float32
+	width        *float32
+	inView       bool
+	disabled     bool
+	generation   uint64
+	dragging     bool
+	dragChanged  bool
+	dragCanceled bool
+	armed        bool
+	startSaved   float32
+	startShown   float32
+	raw          float32
+}
+
+func (st *seamDividerState) rollbackActiveDrag() {
+	if st.dragging && st.width != nil {
+		*st.width = st.startSaved
+	}
+	st.dragging = false
+	st.dragChanged = false
+	st.armed = false
+}
+
+// Close restores the drag-start width if the divider unmounts mid-drag.
+func (st *seamDividerState) Close() error {
+	st.rollbackActiveDrag()
+	st.width = nil
+	return nil
 }
 
 // Options configures a flush-seam interactive vertical splitter centered on
@@ -42,6 +60,7 @@ type Options struct {
 	Width             *float32
 	Shown             float32
 	Reset             float32
+	DefaultWidth      float32 // Optional fallback width when *Width <= 0 (avoids no-op reset commits).
 	DragMin           float32
 	DragMax           float32
 	MinBound          float32
@@ -49,6 +68,7 @@ type Options struct {
 	DragCollapse      bool
 	CollapseThreshold float32
 	OnCollapse        func()
+	OnCommit          func(width float32) // Fires once on completed resize when width changes.
 	FocusHandle       *ui.Handle
 	HoverColor        ui.Color // Optional override; zero uses HoverColor(tok).
 }
@@ -73,16 +93,18 @@ func clampFloat32(v, lo, hi float32) float32 {
 	return v
 }
 
-func commitResizeWidth(width *float32, shown, next, dragMin, dragMax float32) {
+func commitResizeWidth(width *float32, shown, next, dragMin, dragMax float32) bool {
 	if next != shown {
 		*width = next
-		return
+		return true
 	}
 	// Do not overwrite an out-of-range saved preference when the pane is
 	// clamped and the input produced zero visible width change.
 	if *width >= dragMin && *width <= dragMax && next != *width {
 		*width = next
+		return true
 	}
+	return false
 }
 
 func resetTargetWidth(reset, minBound, staticMax float32) float32 {
@@ -152,9 +174,9 @@ func Render(c *ui.Context, o Options) bool {
 	active := present && !rail.IsDisabled() && !st.disabled
 	lostView := st.inView && !inView
 	if st.width != nil && (!active || st.width != o.Width || lostView) {
+		st.rollbackActiveDrag()
 		st.generation++
-		st.dragging = false
-		st.armed = false
+		st.dragCanceled = false
 	}
 	st.width, st.inView = nil, inView
 	if active {
@@ -202,6 +224,28 @@ func Render(c *ui.Context, o Options) bool {
 	focusOff := tok.Focus.Offset
 	keyStep := c.Theme().Space(2.5)
 
+	applyReset := func() {
+		r := sanitizePositive(o.Reset)
+		if r <= 0 {
+			return
+		}
+		target := resetTargetWidth(r, o.MinBound, o.StaticMax)
+		effectiveCurrent := *o.Width
+		if sanitizePositive(effectiveCurrent) == 0 {
+			if o.DefaultWidth > 0 {
+				effectiveCurrent = resetTargetWidth(o.DefaultWidth, o.MinBound, o.StaticMax)
+			} else {
+				effectiveCurrent = o.Shown
+			}
+		}
+		if effectiveCurrent != target {
+			*o.Width = target
+			if o.OnCommit != nil {
+				o.OnCommit(target)
+			}
+		}
+	}
+
 	rail.Children(func() {
 		c.Key(DividerKey(o.Key, st.generation))
 		label := o.Label
@@ -211,61 +255,101 @@ func Render(c *ui.Context, o Options) bool {
 		handle := ui.Box(c).Fill().Focusable().Role(ui.RoleSplitter).Label(label).
 			Cursor(ui.CursorResizeEW).FocusRing(false)
 
-		// Keyboard adjustment (arrow keys move within [DragMin, DragMax] without collapsing).
+		// Keyboard adjustment (arrow/Home/End keys move within [DragMin, DragMax] without collapsing).
 		if handle.Shortcut(0, ui.KeyLeft) {
 			next := clampFloat32(o.Shown-o.Sign*keyStep, o.DragMin, o.DragMax)
-			commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax)
+			if commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax) && o.OnCommit != nil {
+				o.OnCommit(*o.Width)
+			}
 		}
 		if handle.Shortcut(0, ui.KeyRight) {
 			next := clampFloat32(o.Shown+o.Sign*keyStep, o.DragMin, o.DragMax)
-			commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax)
+			if commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax) && o.OnCommit != nil {
+				o.OnCommit(*o.Width)
+			}
+		}
+		if handle.Shortcut(0, ui.KeyHome) {
+			if commitResizeWidth(o.Width, o.Shown, o.DragMin, o.DragMin, o.DragMax) && o.OnCommit != nil {
+				o.OnCommit(*o.Width)
+			}
+		}
+		if handle.Shortcut(0, ui.KeyEnd) {
+			if commitResizeWidth(o.Width, o.Shown, o.DragMax, o.DragMin, o.DragMax) && o.OnCommit != nil {
+				o.OnCommit(*o.Width)
+			}
+		}
+		if handle.Shortcut(0, ui.KeyEnter) {
+			applyReset()
+		}
+
+		escCanceled := false
+		if st.dragging && handle.Shortcut(0, ui.KeyEscape) {
+			st.rollbackActiveDrag()
+			st.dragCanceled = true
+			escCanceled = true
 		}
 
 		if handle.DoubleClicked() {
-			st.dragging = false
-			st.armed = false
-			if r := sanitizePositive(o.Reset); r > 0 {
-				*o.Width = resetTargetWidth(r, o.MinBound, o.StaticMax)
-			}
-		} else {
+			st.rollbackActiveDrag()
+			st.dragCanceled = false
+			applyReset()
+		} else if !escCanceled {
 			dx, _, held := handle.Dragged()
 			_, _, ended := handle.DragEnded()
 			canceled := handle.PressCanceled()
 
-			switch {
-			case held:
-				if !st.dragging {
-					st.dragging = true
+			if st.dragCanceled {
+				if !held {
+					st.dragCanceled = false
+				}
+			} else {
+				switch {
+				case held:
+					if !st.dragging {
+						st.dragging = true
+						st.dragChanged = false
+						st.armed = false
+						st.startSaved = *o.Width
+						st.startShown = o.Shown
+						st.raw = o.Shown
+					}
+					if dx != 0 {
+						st.raw += o.Sign * dx
+						next := clampFloat32(st.raw, o.DragMin, o.DragMax)
+						if commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax) {
+							st.dragChanged = true
+						}
+						st.armed = o.DragCollapse && o.OnCollapse != nil &&
+							collapseArmedForDrag(st.raw, st.startShown, o.CollapseThreshold)
+					}
+				case ended:
+					wasDragging := st.dragging
+					dragChanged := st.dragChanged
+					shouldCollapse := st.dragging && st.armed && o.DragCollapse && o.OnCollapse != nil
+					restore := st.startSaved
+					startShown := st.startShown
+					st.dragging = false
+					st.dragChanged = false
 					st.armed = false
-					st.startSaved = *o.Width
-					st.startShown = o.Shown
-					st.raw = o.Shown
+					if shouldCollapse {
+						*o.Width = restore
+						o.OnCollapse()
+					} else if wasDragging && dragChanged {
+						effectiveStart := restore
+						if sanitizePositive(effectiveStart) == 0 {
+							effectiveStart = startShown
+						}
+						if *o.Width == effectiveStart {
+							*o.Width = restore
+						} else if o.OnCommit != nil {
+							o.OnCommit(*o.Width)
+						}
+					}
+				case canceled:
+					st.rollbackActiveDrag()
+				default:
+					st.rollbackActiveDrag()
 				}
-				if dx != 0 {
-					st.raw += o.Sign * dx
-					next := clampFloat32(st.raw, o.DragMin, o.DragMax)
-					commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax)
-					st.armed = o.DragCollapse && o.OnCollapse != nil &&
-						collapseArmedForDrag(st.raw, st.startShown, o.CollapseThreshold)
-				}
-			case ended:
-				shouldCollapse := st.dragging && st.armed && o.DragCollapse && o.OnCollapse != nil
-				restore := st.startSaved
-				st.dragging = false
-				st.armed = false
-				if shouldCollapse {
-					*o.Width = restore
-					o.OnCollapse()
-				}
-			case canceled:
-				if st.dragging && st.armed {
-					*o.Width = st.startSaved
-				}
-				st.dragging = false
-				st.armed = false
-			default:
-				st.dragging = false
-				st.armed = false
 			}
 		}
 

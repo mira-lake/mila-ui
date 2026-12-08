@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -40,6 +41,19 @@ const (
 	// CollabSubscriptionUnwatched marks a detached or notify-off session rendered
 	// as a single-line entry without status forwarding or descendant expansion.
 	CollabSubscriptionUnwatched CollabSubscription = "unwatched"
+)
+
+// CollabDeliveryMode selects how updates from a subscribed member are delivered
+// back to the focal session.
+type CollabDeliveryMode string
+
+const (
+	// CollabDeliveryQueued queues updates for delivery after the focal session's
+	// current turn completes. It is the default for subscribed child and sibling sessions.
+	CollabDeliveryQueued CollabDeliveryMode = "queued"
+	// CollabDeliveryImmediate injects updates directly into the focal session's
+	// active turn. It is the default for subagents.
+	CollabDeliveryImmediate CollabDeliveryMode = "immediate"
 )
 
 // CollabOrigin classifies how a session was spawned, orthogonally to its live
@@ -89,36 +103,50 @@ type CollabMember struct {
 	// members default to CollabRelationChildSession.
 	Relation CollabRelation
 	// Subscription selects the binary monitoring state (Subscribed vs Unwatched).
-	// The zero value defaults to CollabSubscriptionUnwatched for Parent, Current,
-	// and Sibling rows, and to CollabSubscriptionSubscribed for ChildSession and
-	// Subagent rows.
+	// Subagent rows are always CollabSubscriptionSubscribed. ChildSession rows
+	// default to CollabSubscriptionSubscribed and permit CollabSubscriptionUnwatched.
+	// Sibling rows default to CollabSubscriptionUnwatched and permit
+	// CollabSubscriptionSubscribed. Parent and Current rows stay unwatched.
 	Subscription CollabSubscription
+	// DeliveryMode selects how updates from a subscribed member are delivered
+	// back to the focal session (Queued or Immediate). The zero value resolves to
+	// CollabDeliveryImmediate for Subagent rows and CollabDeliveryQueued otherwise.
+	DeliveryMode CollabDeliveryMode
 	// Origin describes how the session was spawned (Fresh, Fork, or CrossModelFork),
-	// independently of Subscription. Zero value (CollabOriginFresh) shows no badge.
+	// independently of Subscription. Zero value (CollabOriginFresh) omits origin metadata.
 	Origin CollabOrigin
-	// Runtime selects the optional execution environment badge rendered via
-	// status.SessionRuntimeTag.
+	// Runtime selects the optional execution environment tag rendered via
+	// status.SessionRuntimeTag when CollaborationPrefs.ShowRuntimeTags is enabled
+	// and shown in the row hover card. Native subagents and status.RuntimeShell
+	// are excluded and normalized to empty.
 	Runtime status.SessionRuntimeKind
-	// RuntimeLabel optionally provides the shell profile label passed to
-	// status.SessionRuntimeTag when Runtime is status.RuntimeShell.
+	// RuntimeLabel optionally carries a custom runtime profile label. Shell
+	// runtimes are excluded from CollaborationPanel.
 	RuntimeLabel string
-	// Tone supplies the host-observed session status dot tone. An empty value is
-	// rendered as status.SessionIdle so zero-value entries remain static at rest.
+	// Tone supplies the host-observed session status dot tone. Empty values and
+	// status.SessionUnread normalize to status.SessionIdle so collaboration rows
+	// never render unread green indicators.
 	Tone status.SessionTone
 	// QueuePaused displays the orthogonal pause mark beside the status dot.
 	QueuePaused bool
-	// Unread marks unread output independently of primary execution tone.
-	Unread bool
 	// Worktree optionally identifies an attached standalone Git worktree or branch
-	// shown via status.SessionWorktreeBadge.
+	// shown via status.SessionWorktreeBadge and in the row hover card.
 	Worktree string
 	// Summary optionally provides a short status, error, or handoff excerpt shown
-	// in the row tooltip and matched by search.
+	// in the row hover card and matched by search.
 	Summary string
-	// StartedAt records when an active member started executing, used with
-	// CollaborationData.Now to render compact tabular elapsed durations whenever
-	// the row displays an active execution or attention tone.
+	// StartedAt records when a member started executing, used with
+	// CollaborationData.Now to render active-only tabular elapsed durations on
+	// main rows and duration/timestamp metadata in the hover card.
 	StartedAt time.Time
+	// FinishedAt records when a completed member finished executing, used with
+	// StartedAt and CollaborationData.Now to compute total execution duration and
+	// relative completion time in the hover card. The zero time means unknown.
+	FinishedAt time.Time
+	// Duration optionally supplies an explicit total execution duration for a
+	// completed member. When positive, it takes precedence over FinishedAt.Sub(StartedAt)
+	// in the hover card.
+	Duration time.Duration
 	// UpdatedAt records when the member was last updated. The zero time means unknown.
 	UpdatedAt time.Time
 	// Completed marks a settled dispatched item folded into the bottom Completed
@@ -153,12 +181,6 @@ type CollaborationData struct {
 // Call Close when discarding state early; CollaborationPanel also wires Close
 // via mount.Bind so transient search and hover-order-hold state resets on unmount.
 type CollaborationState struct {
-	// Filter selects Active (default when empty) or All items.
-	Filter CollabFilter
-	// HideSubscriptionBadges hides inline subscription badges (Watched / Unwatched)
-	// in row trailing metadata when true. The zero value (false) shows them by
-	// default and matches the header bell toggle button's selected state.
-	HideSubscriptionBadges bool
 	// SearchOpen toggles the inline search strip directly below the panel header.
 	SearchOpen bool
 	// Query holds the case-insensitive substring applied to Title, Worktree, and Summary.
@@ -177,24 +199,28 @@ type CollaborationState struct {
 	// Scroll retains the vertical and horizontal scroll position of the panel body.
 	Scroll ui.ScrollState
 
-	viewportHandle      ui.Handle
-	autoContextLimit    int
-	autoChildLimit      int
-	autoSubagentLimit   int
-	filterExpanded      map[string]*bool
-	filterCompletedOpen *bool
-	filterKey           string
-	orderHold           collabOrderHold
-	stopHoldCurrentID   string
-	stopHolds           map[string]*bool
-	searchInput         ui.Handle
-	searchButton        ui.Handle
+	fallbackPrefs        CollaborationPrefs
+	filterSel            CollabFilter
+	viewportHandle       ui.Handle
+	autoContextLimit     int
+	autoChildLimit       int
+	autoSubagentLimit    int
+	filterExpanded       map[string]*bool
+	filterCompletedOpen  *bool
+	filterKey            string
+	orderHold            collabOrderHold
+	stopHoldCurrentID    string
+	stopHoldCurrentIDSet bool
+	stopHolds            map[string]*bool
+	searchInput          ui.Handle
+	searchButton         ui.Handle
+	hoverScope           hovercard.Scope
 }
 
-// Close resets transient search, hold-to-stop, and pointer-hover order-hold
-// state while preserving caller-owned Filter, HideSubscriptionBadges, Expanded,
-// and CompletedOpen preferences. It is safe to call on a nil receiver or
-// repeatedly, and is also invoked automatically when the panel unmounts.
+// Close resets transient search, hover card, hold-to-stop, and pointer-hover
+// order-hold state while preserving caller-owned CollaborationPrefs,
+// Expanded, and CompletedOpen state. It is safe to call on a nil receiver
+// or repeatedly, and is also invoked automatically when the panel unmounts.
 func (s *CollaborationState) Close() {
 	if s == nil {
 		return
@@ -205,8 +231,10 @@ func (s *CollaborationState) Close() {
 	s.filterExpanded = nil
 	s.filterCompletedOpen = nil
 	s.stopHoldCurrentID = ""
+	s.stopHoldCurrentIDSet = false
 	s.stopHolds = nil
 	s.orderHold.reset()
+	s.hoverScope.Close()
 }
 
 func (s *CollaborationState) stopHoldFlag(key string) *bool {
@@ -222,8 +250,15 @@ func (s *CollaborationState) stopHoldFlag(key string) *bool {
 }
 
 func (s *CollaborationState) pruneStopHolds(plan collabPlan) {
-	if s.stopHoldCurrentID != plan.currentID {
+	if s.stopHoldCurrentIDSet && s.stopHoldCurrentID != plan.currentID {
 		s.stopHolds = nil
+		s.orderHold.reset()
+		s.hoverScope.Close()
+		s.stopHoldCurrentID = plan.currentID
+		return
+	}
+	if !s.stopHoldCurrentIDSet {
+		s.stopHoldCurrentIDSet = true
 		s.stopHoldCurrentID = plan.currentID
 		return
 	}
@@ -254,7 +289,6 @@ func (s *CollaborationState) CollaborationAutoLimits() (contextLimit, childLimit
 }
 
 func (s *CollaborationState) ensureDefaults() {
-	s.Filter = normalizeCollabFilter(s.Filter)
 	if s.CompletedOpen == nil {
 		open := false
 		s.CompletedOpen = &open
@@ -304,9 +338,17 @@ func (s *CollaborationState) completedDisclosure(searching bool) *bool {
 	return s.filterCompletedOpen
 }
 
-// CollaborationOptions configures accessibility labeling, motion preference,
-// header actions, and host intent callbacks for CollaborationPanel.
+// CollaborationOptions configures persistent preferences, accessibility
+// labeling, motion preference, header actions, and host intent callbacks for
+// CollaborationPanel.
 type CollaborationOptions struct {
+	// Prefs optionally supplies caller-owned persistent filter and runtime-tag
+	// visibility preferences. When nil, CollaborationPanel uses an internal
+	// per-state fallback.
+	Prefs *CollaborationPrefs
+	// OnPrefsChange reports updated persistent CollaborationPrefs snapshots when
+	// the user switches the Active/All filter or toggles inline runtime tags.
+	OnPrefsChange func(CollaborationPrefs)
 	// Label overrides the accessible region label. When empty, the localized
 	// collaboration panel title is used.
 	Label string
@@ -318,15 +360,16 @@ type CollaborationOptions struct {
 	// to system reduced-motion preferences.
 	ReduceMotion bool
 	// Actions optionally renders extra trailing controls in the 36-DIP header
-	// before the subscription-badge and search toggle buttons.
+	// before the runtime-tags and search toggle buttons.
 	Actions func(*ui.Context)
 	// OnOpen reports row activation (pointer click, Enter, or Space) for id.
 	OnOpen func(id string)
 	// OnOpenInTab optionally enables the trailing open-in-tab row action for id.
 	OnOpenInTab func(id string)
 	// OnToggleSubscription optionally enables a quiet trailing bell/bell-off
-	// toggle on active independent sessions (Parent, Sibling, ChildSession) to
-	// request switching their binary CollabSubscription state.
+	// toggle on active independent sessions (Sibling, ChildSession) to request
+	// switching their binary CollabSubscription state. Parent, Current, Subagent,
+	// and Completed rows never expose a subscription toggle.
 	OnToggleSubscription func(id string, subscribed bool)
 	// OnStop optionally enables the per-node hold-to-stop button strictly for
 	// active, subscribed dispatched members whose CollabMember.CanStop is true.
@@ -357,16 +400,45 @@ func normalizeCollabRelation(rel CollabRelation, id, currentID string) CollabRel
 }
 
 func effectiveCollabSubscription(rel CollabRelation, sub CollabSubscription) CollabSubscription {
-	switch sub {
-	case CollabSubscriptionSubscribed, CollabSubscriptionUnwatched:
-		return sub
-	default:
-		switch rel {
-		case CollabRelationParent, CollabRelationCurrent, CollabRelationSibling:
+	switch rel {
+	case CollabRelationSubagent:
+		return CollabSubscriptionSubscribed
+	case CollabRelationChildSession:
+		if sub == CollabSubscriptionUnwatched {
 			return CollabSubscriptionUnwatched
-		default:
+		}
+		return CollabSubscriptionSubscribed
+	case CollabRelationSibling:
+		if sub == CollabSubscriptionSubscribed {
 			return CollabSubscriptionSubscribed
 		}
+		return CollabSubscriptionUnwatched
+	default:
+		return CollabSubscriptionUnwatched
+	}
+}
+
+func effectiveCollabDeliveryMode(rel CollabRelation, mode CollabDeliveryMode) CollabDeliveryMode {
+	switch mode {
+	case CollabDeliveryImmediate, CollabDeliveryQueued:
+		return mode
+	default:
+		if rel == CollabRelationSubagent {
+			return CollabDeliveryImmediate
+		}
+		return CollabDeliveryQueued
+	}
+}
+
+func effectiveCollabRuntime(rel CollabRelation, rt status.SessionRuntimeKind) status.SessionRuntimeKind {
+	if rel == CollabRelationSubagent {
+		return ""
+	}
+	switch rt {
+	case status.RuntimeAgent, status.RuntimeCLI, status.RuntimeExec:
+		return rt
+	default:
+		return ""
 	}
 }
 
@@ -383,7 +455,7 @@ func canToggleCollabSubscription(item collabEntry, o CollaborationOptions) bool 
 		return false
 	}
 	switch item.relation {
-	case CollabRelationParent, CollabRelationSibling, CollabRelationChildSession:
+	case CollabRelationSibling, CollabRelationChildSession:
 		return true
 	default:
 		return false

@@ -230,6 +230,7 @@ func TestFilesPanelImageSVGPreviewSourceToggle(t *testing.T) {
 	}
 	state := &threadpanel.FilesState{}
 	defer state.Close()
+	prefs := &threadpanel.FilesPrefs{}
 	doc := &threadpanel.FileDocument{
 		Path:          "assets/diagram.svg",
 		Revision:      "r1",
@@ -240,11 +241,11 @@ func TestFilesPanelImageSVGPreviewSourceToggle(t *testing.T) {
 		SizeLabel:     "0.3 KB",
 	}
 	data := threadpanel.FilesData{Tree: sampleFilesTree(), Document: doc}
-	opts := threadpanel.FilesOptions{Width: 760}
+	opts := threadpanel.FilesOptions{Width: 760, Prefs: prefs}
 
 	tt := newFilesTester(state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
 
-	if !state.PreviewMode {
+	if !prefs.PreviewMode() {
 		t.Fatal("expected PreviewMode to default true for SVG image file")
 	}
 	if !tt.HasText("Architecture flow") || !tt.HasText("120 × 80 · SVG · 0.3 KB") {
@@ -256,8 +257,8 @@ func TestFilesPanelImageSVGPreviewSourceToggle(t *testing.T) {
 		t.Fatalf("click Source: %v", err)
 	}
 	tt.Frame()
-	if state.PreviewMode {
-		t.Fatal("expected PreviewMode false after clicking Source")
+	if prefs.PreviewMode() || !prefs.DisablePreview {
+		t.Fatal("expected DisablePreview true after clicking Source")
 	}
 	if state.Code.Buffer == nil || !strings.Contains(state.Code.Buffer.String(), "<svg") {
 		t.Fatal("expected SVG XML loaded into CodeEditor buffer")
@@ -268,7 +269,7 @@ func TestFilesPanelImageSVGPreviewSourceToggle(t *testing.T) {
 		t.Fatalf("click Preview: %v", err)
 	}
 	tt.Frame()
-	if !state.PreviewMode || !tt.HasText("Architecture flow") {
+	if !prefs.PreviewMode() || !tt.HasText("Architecture flow") {
 		t.Fatal("expected return to image preview stage")
 	}
 }
@@ -276,6 +277,7 @@ func TestFilesPanelImageSVGPreviewSourceToggle(t *testing.T) {
 func TestFilesPanelHTMLPreviewSlotAndFallbackToggle(t *testing.T) {
 	state := &threadpanel.FilesState{}
 	defer state.Close()
+	prefs := &threadpanel.FilesPrefs{}
 	doc := &threadpanel.FileDocument{
 		Path:     "preview/report.html",
 		Revision: "r1",
@@ -285,10 +287,10 @@ func TestFilesPanelHTMLPreviewSlotAndFallbackToggle(t *testing.T) {
 		},
 	}
 	data := threadpanel.FilesData{Tree: sampleFilesTree(), Document: doc}
-	opts := threadpanel.FilesOptions{Width: 760}
+	opts := threadpanel.FilesOptions{Width: 760, Prefs: prefs}
 
 	tt := newFilesTester(state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
-	if !state.PreviewMode || !tt.HasText("Custom HTML Stage") {
+	if !prefs.PreviewMode() || !tt.HasText("Custom HTML Stage") {
 		t.Fatal("expected host HTML preview slot on initial open")
 	}
 
@@ -296,22 +298,30 @@ func TestFilesPanelHTMLPreviewSlotAndFallbackToggle(t *testing.T) {
 		t.Fatalf("click Source: %v", err)
 	}
 	tt.Frame()
-	if state.PreviewMode || tt.HasText("Custom HTML Stage") {
+	if prefs.PreviewMode() || tt.HasText("Custom HTML Stage") {
 		t.Fatal("expected HTML source view after toggling")
 	}
 	if state.Code.Buffer == nil || !strings.Contains(state.Code.Buffer.String(), "<h1>Hello</h1>") {
 		t.Fatal("expected HTML markup in CodeEditor")
 	}
 
-	// Switch to an HTML doc without RenderPreview: fallback card provides 1-click View source.
+	// Persistent DisablePreview survives switching to another HTML path.
 	data.Document = &threadpanel.FileDocument{
 		Path:     "preview/raw.html",
 		Revision: "r1",
 		Content:  "<p>Raw page</p>\n",
 	}
 	tt.Frame()
-	if !state.PreviewMode {
-		t.Fatal("opening a new HTML path should reset PreviewMode to true")
+	if prefs.PreviewMode() {
+		t.Fatal("switching HTML path must preserve persistent DisablePreview=true")
+	}
+	// Re-enabling preview shows the fallback HTML notice card with 1-click View source.
+	if err := tt.Click("Preview"); err != nil {
+		t.Fatalf("click Preview: %v", err)
+	}
+	tt.Frame()
+	if !prefs.PreviewMode() {
+		t.Fatal("expected PreviewMode true after clicking Preview")
 	}
 	if !tt.HasText("HTML preview unavailable") {
 		t.Fatalf("expected fallback HTML notice card, got texts=%v", tt.Texts())
@@ -321,7 +331,7 @@ func TestFilesPanelHTMLPreviewSlotAndFallbackToggle(t *testing.T) {
 		t.Fatalf("click fallback View source: %v", err)
 	}
 	tt.Frame()
-	if state.PreviewMode {
+	if prefs.PreviewMode() || !prefs.DisablePreview {
 		t.Fatal("expected fallback View source action to open source mode")
 	}
 }
@@ -428,12 +438,14 @@ func TestFilesPanelTreeFilterNonMutating(t *testing.T) {
 
 	state := &threadpanel.FilesState{}
 	defer state.Close()
+	prefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     origTree,
 		Document: &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Hi\n"},
 	}
 	var selected string
 	opts := threadpanel.FilesOptions{
+		Prefs:        prefs,
 		Width:        760,
 		OnSelectFile: func(p string) { selected = p },
 	}
@@ -446,7 +458,7 @@ func TestFilesPanelTreeFilterNonMutating(t *testing.T) {
 		t.Fatalf("click Changed (2): %v", err)
 	}
 	tt.Frame()
-	if !state.FilterChangedOnly {
+	if !prefs.FilterChangedOnly {
 		t.Fatal("expected FilterChangedOnly true after selecting Changed segment")
 	}
 	if !tt.HasText("guide.md") || !tt.HasText("main.go") {
@@ -481,7 +493,7 @@ func TestFilesPanelTreeFilterNonMutating(t *testing.T) {
 		t.Fatalf("click All: %v", err)
 	}
 	tt.Frame()
-	if state.FilterChangedOnly || !tt.HasText("notes.md") {
+	if prefs.FilterChangedOnly || !tt.HasText("notes.md") {
 		t.Fatal("expected unmodified entries restored under All filter")
 	}
 }
@@ -490,15 +502,16 @@ func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 	// Wide docked toggle.
 	wideState := &threadpanel.FilesState{}
 	defer wideState.Close()
+	widePrefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
 		Document: &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Title\n"},
 	}
-	wideOpts := threadpanel.FilesOptions{Width: 760}
+	wideOpts := threadpanel.FilesOptions{Width: 760, Prefs: widePrefs}
 	wideTT := newFilesTester(wideState, &data, &wideOpts, theme.AppearanceLight, 760, 520, "en")
 
-	if wideState.TreeOpen == nil || !*wideState.TreeOpen {
-		t.Fatal("expected wide mode TreeOpen lazily initialized to true")
+	if !widePrefs.TreeOpen() {
+		t.Fatal("expected zero-value FilesPrefs TreeOpen() == true")
 	}
 	treeAcc, ok := wideTT.AccessByRole(ui.RoleTree, "File tree")
 	if !ok {
@@ -511,6 +524,9 @@ func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 		t.Fatalf("toggle docked tree off: %v", err)
 	}
 	wideTT.Frame()
+	if !widePrefs.TreeClosed {
+		t.Fatal("expected TreeClosed true after toggling off in wide mode")
+	}
 	if _, ok := wideTT.AccessByRole(ui.RoleTree, "File tree"); ok {
 		t.Fatal("docked tree should hide after toggling off")
 	}
@@ -518,16 +534,15 @@ func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 	// Narrow overlay drawer + Escape restores focus to toggle button.
 	narrowState := &threadpanel.FilesState{}
 	defer narrowState.Close()
+	narrowPrefs := &threadpanel.FilesPrefs{}
 	var picked string
 	narrowOpts := threadpanel.FilesOptions{
+		Prefs:        narrowPrefs,
 		Width:        360,
 		OnSelectFile: func(p string) { picked = p },
 	}
 	narrowTT := newFilesTester(narrowState, &data, &narrowOpts, theme.AppearanceLight, 360, 520, "en")
 
-	if narrowState.TreeOpen == nil || *narrowState.TreeOpen {
-		t.Fatal("expected narrow mode TreeOpen lazily initialized to false")
-	}
 	if _, ok := narrowTT.AccessByRole(ui.RoleTree, "File tree"); ok {
 		t.Fatal("narrow overlay drawer should be closed by default")
 	}
@@ -535,9 +550,6 @@ func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 		t.Fatalf("open narrow drawer: %v", err)
 	}
 	narrowTT.Frame()
-	if !*narrowState.TreeOpen {
-		t.Fatal("expected narrow drawer open after clicking toggle")
-	}
 	if _, ok := narrowTT.AccessByRole(ui.RoleTree, "File tree"); !ok {
 		t.Fatal("expected file tree inside narrow overlay drawer")
 	}
@@ -546,7 +558,7 @@ func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 	narrowTT.Key(0, ui.KeyEscape)
 	narrowTT.Frame()
 	narrowTT.Frame()
-	if *narrowState.TreeOpen {
+	if _, ok := narrowTT.AccessByRole(ui.RoleTree, "File tree"); ok {
 		t.Fatal("expected Escape to close narrow overlay drawer")
 	}
 	toggleBtn, ok := narrowTT.AccessByRole(ui.RoleButton, "Show or hide file tree")
@@ -566,7 +578,7 @@ func TestFilesPanelWideDockedAndNarrowDrawerEscapeFocus(t *testing.T) {
 	if picked != "docs/guide.md" {
 		t.Fatalf("OnSelectFile = %q, want docs/guide.md", picked)
 	}
-	if *narrowState.TreeOpen {
+	if _, ok := narrowTT.AccessByRole(ui.RoleTree, "File tree"); ok {
 		t.Fatal("selecting a file in narrow overlay drawer should close the drawer")
 	}
 }
@@ -1067,7 +1079,7 @@ func TestFilesPanelRevealSeqHighlightAndHiddenDrawerNoStaleSweep(t *testing.T) {
 	narrowTT.Advance(600 * time.Millisecond)
 	narrowOpts.RevealSeq = 1
 	narrowTT.Frame()
-	if *narrowState.TreeOpen {
+	if _, ok := narrowTT.AccessByRole(ui.RoleTree, "File tree"); ok {
 		t.Fatal("RevealSeq must never force open a closed narrow overlay drawer")
 	}
 	if narrowTT.FramePending() {
@@ -1083,7 +1095,7 @@ func TestFilesPanelRevealSeqHighlightAndHiddenDrawerNoStaleSweep(t *testing.T) {
 	narrowTT.ClickAt(4, 4)
 	narrowTT.Frame()
 	narrowTT.Advance(100 * time.Millisecond)
-	if !*narrowState.TreeOpen {
+	if _, ok := narrowTT.AccessByRole(ui.RoleTree, "File tree"); !ok {
 		t.Fatal("expected clicking top bar padding to keep narrow drawer open")
 	}
 	if narrowTT.FramePending() {
@@ -1094,11 +1106,13 @@ func TestFilesPanelRevealSeqHighlightAndHiddenDrawerNoStaleSweep(t *testing.T) {
 func TestFilesPanelFullHeightSplitResizeAndPosition(t *testing.T) {
 	state := &threadpanel.FilesState{}
 	defer state.Close()
+	prefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
 		Document: &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "---\ntitle: Doc\n---\n\n# Hi\n"},
 	}
 	opts := threadpanel.FilesOptions{
+		Prefs:        prefs,
 		Width:        760,
 		ReduceMotion: true,
 		OnOpenInTab:  func(string) {},
@@ -1173,8 +1187,8 @@ func TestFilesPanelFullHeightSplitResizeAndPosition(t *testing.T) {
 	tt.Frame()
 	tt.Release(sx-60, sy)
 	tt.Frame()
-	if math.Abs(float64(state.TreeWidth-280)) > 2 {
-		t.Fatalf("TreeWidth after drag = %.1f, want ~280", state.TreeWidth)
+	if math.Abs(float64(prefs.TreeWidth-280)) > 2 {
+		t.Fatalf("TreeWidth after drag = %.1f, want ~280", prefs.TreeWidth)
 	}
 
 	// Double-click splitter resets width to 220 DIP.
@@ -1183,12 +1197,12 @@ func TestFilesPanelFullHeightSplitResizeAndPosition(t *testing.T) {
 	tt.ClickAt(sx, sy)
 	tt.ClickAt(sx, sy)
 	tt.Frame()
-	if math.Abs(float64(state.TreeWidth-220)) > 0.5 {
-		t.Fatalf("TreeWidth after double-click reset = %.1f, want 220", state.TreeWidth)
+	if math.Abs(float64(prefs.TreeWidth-220)) > 0.5 {
+		t.Fatalf("TreeWidth after double-click reset = %.1f, want 220", prefs.TreeWidth)
 	}
 
 	// Switching to FilesTreeLeft places tree at X=0 while keeping full-width Row 1 options on right edge.
-	state.TreePosition = threadpanel.FilesTreeLeft
+	prefs.TreePosition = threadpanel.FilesTreeLeft
 	tt.Frame()
 	treeAcc, ok := tt.AccessByRole(ui.RoleTree, "File tree")
 	if !ok {
@@ -1206,11 +1220,13 @@ func TestFilesPanelFullHeightSplitResizeAndPosition(t *testing.T) {
 func TestFilesPanelOptionsMenuCodeUndoRedoAndSearchShortcut(t *testing.T) {
 	state := &threadpanel.FilesState{}
 	defer state.Close()
+	prefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
 		Document: &threadpanel.FileDocument{Path: "src/main.go", Revision: "r1", Content: "package main\n"},
 	}
 	opts := threadpanel.FilesOptions{
+		Prefs:        prefs,
 		Width:        760,
 		ReduceMotion: true,
 		OnSave:       func(string, string) {},
@@ -1249,7 +1265,7 @@ func TestFilesPanelOptionsMenuCodeUndoRedoAndSearchShortcut(t *testing.T) {
 	clickMenu("Line numbers")
 	clickMenu("Indent guides")
 	clickMenu("Show whitespace")
-	if !state.AutoSave {
+	if !prefs.AutoSave {
 		t.Fatal("expected AutoSave enabled via options menu")
 	}
 	if state.Code.SoftWrap || state.Code.LineNumbers != editor.LineNumbersOff || !state.Code.NoIndentGuides || state.Code.Whitespace != editor.WhitespaceAll {
@@ -1281,9 +1297,9 @@ func TestFilesPanelOptionsMenuCodeUndoRedoAndSearchShortcut(t *testing.T) {
 		t.Fatalf("select Tab size 2: %v", err)
 	}
 	tt.Frame()
-	if state.EditorPrefs.TabSize != 2 || state.Code.TabSize != 2 || state.Markdown.SourceState().TabSize != 2 {
+	if prefs.Editor.TabSize != 2 || state.Code.TabSize != 2 || state.Markdown.SourceState().TabSize != 2 {
 		t.Fatalf("expected TabSize=2 across prefs/Code/Markdown, got pref=%d code=%d md=%d",
-			state.EditorPrefs.TabSize, state.Code.TabSize, state.Markdown.SourceState().TabSize)
+			prefs.Editor.TabSize, state.Code.TabSize, state.Markdown.SourceState().TabSize)
 	}
 
 	// Paired Undo / Redo buttons in Code viewer header.
@@ -1307,13 +1323,13 @@ func TestFilesPanelOptionsMenuCodeUndoRedoAndSearchShortcut(t *testing.T) {
 	// Ctrl+Shift+Y toggles docked tree closed; Ctrl+P reopens it and focuses Search files input.
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyY)
 	tt.Frame()
-	if *state.TreeOpen {
+	if !prefs.TreeClosed {
 		t.Fatal("expected Ctrl+Shift+Y to close docked file tree")
 	}
 	tt.Key(ui.Ctrl, ui.KeyP)
 	tt.Frame()
 	tt.Frame()
-	if !*state.TreeOpen {
+	if prefs.TreeClosed {
 		t.Fatal("expected Ctrl+P to reopen closed file tree")
 	}
 	searchAcc, ok := tt.Access("Search files")
@@ -1323,8 +1339,9 @@ func TestFilesPanelOptionsMenuCodeUndoRedoAndSearchShortcut(t *testing.T) {
 }
 
 func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
-	state := &threadpanel.FilesState{AutoSave: true}
+	state := &threadpanel.FilesState{}
 	defer state.Close()
+	prefs := &threadpanel.FilesPrefs{AutoSave: true}
 	docA := &threadpanel.FileDocument{Path: "src/a.go", Revision: "r1", Content: "package a\n"}
 	docB := &threadpanel.FileDocument{Path: "src/b.go", Revision: "r1", Content: "package b\n"}
 	data := threadpanel.FilesData{Tree: sampleFilesTree(), Document: docA}
@@ -1332,6 +1349,7 @@ func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 	type saveEvent struct{ path, content string }
 	var saves []saveEvent
 	opts := threadpanel.FilesOptions{
+		Prefs:        prefs,
 		Width:        760,
 		ReduceMotion: true,
 		OnSave: func(p, content string) {
@@ -1366,7 +1384,7 @@ func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 	// Edit b.go and disable AutoSave before deadline -> cancels timer with zero extra saves.
 	state.Code.Buffer.Set("package b\n// draft\n")
 	tt.Frame()
-	state.AutoSave = false
+	prefs.AutoSave = false
 	tt.Frame()
 	tt.Advance(4 * theme.DurationSlow)
 	if len(saves) != 2 {
@@ -1377,12 +1395,13 @@ func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 func TestFilesPanelWideNarrowWidePreservesUserTreePreference(t *testing.T) {
 	state := &threadpanel.FilesState{}
 	defer state.Close()
+	prefs := &threadpanel.FilesPrefs{}
 	data := threadpanel.FilesData{
 		Tree:     sampleFilesTree(),
 		RootPath: "/workspace/atlas",
 		Document: &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Title\n"},
 	}
-	opts := threadpanel.FilesOptions{Width: 760, ReduceMotion: true}
+	opts := threadpanel.FilesOptions{Prefs: prefs, Width: 760, ReduceMotion: true}
 	tt := newFilesTester(state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
 
 	// Toggle docked tree OFF then ON while wide.
@@ -1390,14 +1409,14 @@ func TestFilesPanelWideNarrowWidePreservesUserTreePreference(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if *state.TreeOpen {
+	if !prefs.TreeClosed {
 		t.Fatal("expected wide tree closed after toggle off")
 	}
 	if err := tt.Click("Show or hide file tree"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !*state.TreeOpen {
+	if prefs.TreeClosed {
 		t.Fatal("expected wide tree open after toggle on")
 	}
 
@@ -1405,7 +1424,10 @@ func TestFilesPanelWideNarrowWidePreservesUserTreePreference(t *testing.T) {
 	opts.Width = 360
 	tt.SetSize(360, 520)
 	tt.Frame()
-	if *state.TreeOpen {
+	if prefs.TreeClosed {
+		t.Fatal("narrow resize must not overwrite wide TreeClosed=false")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTree, "File tree"); ok {
 		t.Fatal("expected tree temporarily hidden when resized narrow")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Collapse all"); ok {
@@ -1416,7 +1438,7 @@ func TestFilesPanelWideNarrowWidePreservesUserTreePreference(t *testing.T) {
 	opts.Width = 760
 	tt.SetSize(760, 520)
 	tt.Frame()
-	if !*state.TreeOpen {
+	if prefs.TreeClosed {
 		t.Fatal("expected wide docked tree restored to ON after narrow -> wide resize")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTree, "File tree"); !ok {
@@ -1435,13 +1457,16 @@ func TestFilesPanelWideNarrowWidePreservesUserTreePreference(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !*state.TreeOpen {
+	if _, ok := tt.AccessByRole(ui.RoleTree, "File tree"); !ok {
 		t.Fatal("expected narrow full-pane tree swap active")
+	}
+	if !prefs.TreeClosed {
+		t.Fatal("narrow tree swap must not clear wide TreeClosed=true")
 	}
 	opts.Width = 760
 	tt.SetSize(760, 520)
 	tt.Frame()
-	if *state.TreeOpen {
+	if !prefs.TreeClosed {
 		t.Fatal("expected wide docked tree to remain OFF (user preference preserved despite narrow swap)")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTree, "File tree"); ok {
@@ -1491,8 +1516,8 @@ func TestFilesPanelNarrowFullPaneSwapHidesRow2(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if picked != "docs/guide.md" || *state.TreeOpen {
-		t.Fatalf("expected guide.md selected and narrow tree swap closed, got picked=%q open=%v", picked, *state.TreeOpen)
+	if _, ok := tt.AccessByRole(ui.RoleTree, "File tree"); picked != "docs/guide.md" || ok {
+		t.Fatalf("expected guide.md selected and narrow tree swap closed, got picked=%q treeMounted=%v", picked, ok)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Open in Tab"); !ok {
 		t.Fatal("expected Row 2 restored after selecting file from narrow tree")
@@ -1545,7 +1570,9 @@ func TestFilesPanelMultiFileTabsCloseOverflowAndEmptyAutoTree(t *testing.T) {
 	}
 	var promoted []string
 	var copied []string
+	prefs := &threadpanel.FilesPrefs{}
 	opts := threadpanel.FilesOptions{
+		Prefs:        prefs,
 		Width:        760,
 		ReduceMotion: true,
 		OnSelectFile: func(p string) {
@@ -1633,7 +1660,11 @@ func TestFilesPanelMultiFileTabsCloseOverflowAndEmptyAutoTree(t *testing.T) {
 		t.Fatalf("overflow selection did not activate handler_two.go, active=%q", active)
 	}
 
-	// Switch wide, close tree, then close last tab via Cmd+W -> auto-opens docked tree & focuses search.
+	// Switch wide, close tree, then close last tab via Cmd+W -> auto-opens docked tree, notifies OnPrefsChange once, & focuses search.
+	var emptyEvents []threadpanel.FilesPrefs
+	opts.OnPrefsChange = func(next threadpanel.FilesPrefs) {
+		emptyEvents = append(emptyEvents, next)
+	}
 	opts.Width = 760
 	tt.SetSize(760, 520)
 	openFiles = []string{"README.md"}
@@ -1644,9 +1675,10 @@ func TestFilesPanelMultiFileTabsCloseOverflowAndEmptyAutoTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if *state.TreeOpen {
+	if !prefs.TreeClosed {
 		t.Fatal("expected wide tree closed before closing last tab")
 	}
+	emptyEvents = nil
 	openBtn, _ := tt.AccessByRole(ui.RoleButton, "Open in Tab")
 	tt.ClickAt(openBtn.Bounds.X+openBtn.Bounds.W/2, openBtn.Bounds.Y+openBtn.Bounds.H/2)
 	tt.Frame()
@@ -1668,11 +1700,33 @@ func TestFilesPanelMultiFileTabsCloseOverflowAndEmptyAutoTree(t *testing.T) {
 	if !tt.HasText("Open files appear here") {
 		t.Fatal("missing empty state title after closing last tab")
 	}
-	if !*state.TreeOpen {
+	if prefs.TreeClosed {
 		t.Fatal("entering empty state must auto-open docked tree in wide mode")
+	}
+	if len(emptyEvents) != 1 || emptyEvents[0].TreeClosed {
+		t.Fatalf("empty-state auto-open OnPrefsChange events = %+v, want 1 event with TreeClosed=false", emptyEvents)
 	}
 	if search, ok := tt.AccessByRole(ui.RoleTextField, "Search files"); !ok || !search.Focused {
 		t.Fatalf("entering empty state must focus search input, got ok=%v focused=%v", ok, search.Focused)
+	}
+
+	// Reopen a tab while the tree is ALREADY open, then close it -> zero OnPrefsChange events.
+	emptyEvents = nil
+	openFiles = []string{"README.md"}
+	active = "README.md"
+	syncData()
+	tt.Frame()
+	readmeTab, _ = tt.AccessByRole(ui.RoleTab, "README.md")
+	tt.ClickAt(readmeTab.Bounds.X+readmeTab.Bounds.W/2, readmeTab.Bounds.Y+readmeTab.Bounds.H/2)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyW)
+	tt.Frame()
+	tt.Frame()
+	if active != "" || data.Document != nil {
+		t.Fatalf("second Cmd+W did not close last open tab: active=%q", active)
+	}
+	if len(emptyEvents) != 0 {
+		t.Fatalf("closing last tab with tree already open must emit 0 OnPrefsChange events, got %+v", emptyEvents)
 	}
 }
 

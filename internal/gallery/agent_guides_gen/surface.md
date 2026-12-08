@@ -32,7 +32,7 @@ Shared themed overlay and card primitives (`Surface`, `Dialog`, `AlertDialog`, `
 - `surface.Surface` keeps one `DialogBase` construction path across window resizes; `Options.Drawer` fills the viewport below 720 DIP (wide drawers default to 460 DIP), and `Options.Expanded` fills the viewport at any width.
 - `surface.PopoverWith` sizes upward placements (`PopoverAboveStart`, `PopoverAboveEnd`) against space above the anchor when at least 80 DIP is available (otherwise the larger side) and tracks live anchor bounds without idle rebuilds.
 - In `PanelHeaderOptions`, nil `Expand` or `Close` callbacks omit their buttons; `Title` is a real button that reveals its full text in a popover when truncated and shrinks before controls.
-- In OLED pure black, `CardInfo`, `CardMedia`, and `CardRequest` apply corner brackets over a 1-DIP border, while `CardQuestion` stays borderless; `StylePopover` applies full theme borders without shadows.
+- In OLED pure black, `CardInfo`, `CardMedia`, and `CardRequest` apply a uniform quiet 1-DIP perimeter border with zero shadow, while `CardQuestion` stays borderless; `StylePopover` applies full theme borders without shadows.
 
 ## Related & Next Hop
 

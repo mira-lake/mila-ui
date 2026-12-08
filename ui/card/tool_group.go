@@ -152,7 +152,7 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	containerEdge := tok.Border.Subtle
 	if tok.Mode == theme.AppearanceBlack {
 		containerFill = tok.Surface.Base
-		containerEdge = tok.OLEDCornerSpec(false, theme.CornerBracketRest).MidBorder
+		containerEdge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 	} else if tok.HighContrast {
 		containerEdge = tok.Border.Base
 	}

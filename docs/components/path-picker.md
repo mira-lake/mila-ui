@@ -206,7 +206,7 @@ The omnibar and `PathInput` share the same keyboard model as `ui/composer`:
 
 Moon Light, Moon Dark, OLED Pure Black, and High Contrast resolve automatically
 from `ui/theme` semantic tokens. OLED Pure Black keeps pure `#000000` surfaces
-with corner brackets and crisp hairline outlines. `Options.IconTint` scales
+with crisp uniform 1-DIP hairline outlines and zero shadows. `Options.IconTint` scales
 directory and file entry icon saturation through `theme.Tint` (`0%` neutral
 monochrome to `100%` vivid semantic tint, defaulting to `40%`), while disabled
 and muted context rows remain `0%` monochrome. `Options.ReduceMotion`

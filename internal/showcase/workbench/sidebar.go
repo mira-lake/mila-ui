@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -18,7 +17,7 @@ import (
 
 func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, reduced bool, host Host) {
 	d := &s.nav
-	projects, filtering := d.filter.FilterProjects(d.projects, d.showWorktrees)
+	projects, filtering := d.filter.FilterProjects(d.projects, d.prefs)
 	attnCount := sidebar.AttentionCount(d.projects)
 
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(bg).
@@ -39,17 +38,19 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 					HideSearchButton:  true,
 					HideBottomBorder:  true,
 					Padding:           [4]float32{theme.SpaceMicro, theme.SpaceTight, theme.SpaceHairline, theme.SpaceTight},
-					Collapsed:         &d.projectsCollapsed,
+					Prefs:             &d.prefs,
+					OnPrefsChange:     d.applyPrefsChange,
+					Collapsible:       true,
 					CollapsedCount:    len(projects),
 					CollapsedCountSet: true,
-					Display: sidebar.WorkspaceDisplayPrefs{
-						ShowWorktrees:      &d.showWorktrees,
-						ShowWorktreeGuides: &d.showWorktreeGuides,
-						ShowWorktreeNodes:  &d.showWorktreeNodes,
-						ShowWorkerBadges:   &d.showWorkerBadges,
-						ShowRuntimeTag:     &d.showRuntimeTag,
-						HoverEnabled:       &d.hoverEnabled,
-						RevealHighlight:    &d.revealHighlight,
+					DisplayControls: sidebar.WorkspaceDisplayControls{
+						Worktrees:       true,
+						WorktreeGuides:  true,
+						WorktreeNodes:   true,
+						WorkerBadges:    true,
+						RuntimeTag:      true,
+						HoverCard:       true,
+						RevealHighlight: true,
 					},
 					ReduceMotion: reduced,
 					OnManage:     func() {},
@@ -65,14 +66,16 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 				})
 			})
 
-			if d.projectsCollapsed {
+			if d.prefs.SectionCollapsed {
 				ui.Box(c).FillWidth().Grow(1).MinHeight(0)
 			} else {
 				var footerFn func(*ui.Context)
 				if filtering && len(projects) == 0 {
 					footerFn = func(c *ui.Context) {
 						sidebar.WorkspaceEmptyFilterFooter(c, &d.filter, sidebar.WorkspaceEmptyFilterOptions{
-							ReduceMotion: reduced,
+							Prefs:         &d.prefs,
+							OnPrefsChange: d.applyPrefsChange,
+							ReduceMotion:  reduced,
 						})
 					}
 				}
@@ -81,20 +84,34 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
 					Label:              wbText(locale, "项目与会话", "Projects and sessions"),
 					SelectedID:         d.selectedID,
-					ShowWorktrees:      d.showWorktrees,
+					ShowWorktrees:      d.prefs.ShowWorktrees(),
 					RuntimeTagMode:     d.runtimeTagMode(),
-					HideWorkerBadges:   !d.showWorkerBadges,
-					HideWorktreeGuides: !d.showWorktreeGuides,
-					HideWorktreeNodes:  !d.showWorktreeNodes,
+					HideWorkerBadges:   !d.prefs.ShowWorkerBadges(),
+					HideWorktreeGuides: !d.prefs.ShowWorktreeGuides(),
+					HideWorktreeNodes:  !d.prefs.ShowWorktreeNodes(),
 					Jump:               sidebar.WorkspaceJumpOptions{Enabled: true, Modifier: ui.Alt},
 					WorktreePeek:       sidebar.WorkspaceWorktreePeekOptions{Enabled: true, Modifier: ui.Alt | ui.Shift},
 					AnimateChanges:     true,
+					DisableReorder:     filtering,
 					ReduceMotion:       reduced,
 					Scroll:             &d.scroll,
 					RevealID:           d.revealID,
 					RevealSeq:          d.revealSeq,
-					RevealHighlight:    d.revealHighlight,
+					RevealHighlight:    d.prefs.RevealHighlight(),
 					Footer:             footerFn,
+					OnProjectToggle:    d.handleProjectToggle,
+					OnWorktreeToggle:   d.handleWorktreeToggle,
+					// FilterProjects preserves project and worktree slice order;
+					// only sessions are auto-sorted under Name/Status.
+					OnReorderProject: func(projectID string, toIndex int) {
+						d.reorderProject(projectID, toIndex)
+					},
+					OnReorderWorktree: func(projectID, worktreeID string, toIndex int) {
+						d.reorderWorktree(projectID, worktreeID, toIndex)
+					},
+					OnReorderSession: func(projectID, worktreeID, sessionID string, toIndex int) {
+						d.reorderSessionFromView(projects, projectID, worktreeID, sessionID, toIndex)
+					},
 					OnSelectWorktree: func(_, wtID string) {
 						d.selectID(wtID)
 						s.showArchived = false
@@ -111,7 +128,6 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 							Label(label + " · " + project.Label).
 							OnClick(func() {
 								s.showArchived = false
-								d.filter.AttentionOnly = false
 								d.createSessionInTarget(locale, project.ID, "")
 							})
 					},
@@ -131,7 +147,6 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 							Label(newLabel + " · " + wt.Branch).
 							OnClick(func() {
 								s.showArchived = false
-								d.filter.AttentionOnly = false
 								d.createSessionInTarget(locale, project.ID, wt.ID)
 							})
 					},
@@ -172,7 +187,8 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						menuState := d.worktreeMenuState(wt.ID)
 						menuOpen := menuState.Open || menuState.ContextOpen
 						hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
-						activeHover := d.hoverEnabled && !menuOpen && (d.hoverScope.ActiveID() == wt.ID || hoveredOrFocused)
+						hoverEnabled := d.prefs.HoverEnabled()
+						activeHover := hoverEnabled && !menuOpen && (d.hoverScope.ActiveID() == wt.ID || hoveredOrFocused)
 
 						var origWT *sidebar.WorkspaceWorktree
 						if activeHover || menuOpen || hoveredOrFocused {
@@ -188,7 +204,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 							Placement:    sidebar.HoverPlacementEndStart,
 							OpenDelay:    hovercard.SlowOpenDelay,
 							WarmDelay:    hovercard.SlowWarmDelay,
-							Disabled:     !d.hoverEnabled || menuOpen,
+							Disabled:     !hoverEnabled || menuOpen,
 							ReduceMotion: reduced,
 							Branch:       wt.Branch,
 						}
@@ -274,13 +290,14 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						if wt != nil {
 							wtID, branch = wt.ID, wt.Branch
 						}
+						hoverEnabled := d.prefs.HoverEnabled()
 						hoverOpts := sidebar.SessionHoverCardOptions{
 							ID:             sess.ID,
 							Scope:          &d.hoverScope,
 							Placement:      sidebar.HoverPlacementEndStart,
 							OpenDelay:      hovercard.SlowOpenDelay,
 							WarmDelay:      hovercard.SlowWarmDelay,
-							Disabled:       !d.hoverEnabled || menuOpen,
+							Disabled:       !hoverEnabled || menuOpen,
 							ReduceMotion:   reduced,
 							ProgramIcon:    sess.ProviderIcon,
 							Title:          sess.Title,
@@ -289,7 +306,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 							WorktreeBranch: branch,
 							ActiveWorkers:  sess.ActiveWorkers,
 						}
-						if d.hoverEnabled && !menuOpen && (d.hoverScope.ActiveID() == sess.ID || hoveredOrFocused) {
+						if hoverEnabled && !menuOpen && (d.hoverScope.ActiveID() == sess.ID || hoveredOrFocused) {
 							meta := d.ensureSessionMeta(locale, sess, wt)
 							hoverOpts.Program = meta.program
 							hoverOpts.Fields = meta.fields
@@ -330,66 +347,58 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 }
 
 func (s *State) renderSidebarArchivedRow(c *ui.Context, locale string) {
-	tok := theme.TokensOf(c)
 	count := s.nav.archivedCount()
-	hairline := tok.Mode != theme.AppearanceLight
-	ui.Column(c).FillWidth().Shrink(0).Children(func() {
-		divider.Divider(c, divider.Options{Hairline: hairline})
-		ui.Row(c).FillWidth().Height(shellFooterHeight).Shrink(0).Padding(0, theme.SpaceTight).AlignItems(ui.Center).Children(func() {
+	c.Key("wb-nav-footer")
+	sidebar.Footer(c, sidebar.FooterOptions{
+		Height: shellFooterHeight,
+		Content: func(c *ui.Context) {
 			c.Key("wb-nav-archived")
-			var trailing func(*ui.Context)
-			if count > 0 {
-				trailing = func(c *ui.Context) {
-					ink := tok.Text.Muted
-					if s.showArchived {
-						ink = tok.Selection.Text
-					}
-					ui.Text(c, fmt.Sprintf("%d", count)).
-						FontSize(tok.Typography.Caption).FontFeatures("tnum").
-						TextColor(ink).SingleLine().Shrink(0).AccessHidden(true)
-				}
-			}
 			sidebar.ActionRow(c, wbText(locale, "已归档", "Archived"), icons.Archive(), sidebar.ActionRowOptions{
-				Selected: s.showArchived,
-				Trailing: trailing,
+				Selected:  s.showArchived,
+				Height:    28,
+				Count:     count,
+				ShowCount: count > 0,
 				OnClick: func() {
 					s.showArchived = !s.showArchived
+					if s.showArchived {
+						s.dismissB1Transient()
+					}
 				},
 			})
-		})
+		},
 	})
 }
 
 func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int, reduced bool, host Host) {
 	tok := theme.TokensOf(c)
 	d := &s.nav
+	bodySize := tok.Typography.Body
+	primaryInk := tok.Text.Primary
 
-	ui.Row(c).FillWidth().Height(shellHeaderHeight).Shrink(0).
-		Padding(0, theme.SpaceTight).
-		AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-		brandBtn := button.Button(c.Key("wb-brand-logo"), "MilaCode", button.Options{
-			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
-			},
-			Content: func() {
-				ui.Text(c, "MilaCode").
-					FontSize(tok.Typography.Body).FontWeight(700).
-					TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
-			},
-		})
-		if host.OnExit != nil {
-			brandBtn.Tooltip(wbText(locale, "返回 Mila UI 展厅", "Back to Mila UI gallery")).
-				OnClick(host.OnExit)
-		}
-
-		// Open titlebar space remains draggable for native desktop windows.
-		ui.Box(c).Grow(1).MinWidth(0).FillHeight().DragWindow()
-
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+	c.Key("wb-nav-header")
+	sidebar.Header(c, sidebar.HeaderOptions{
+		Height: shellHeaderHeight,
+		Leading: func(c *ui.Context) {
+			brandBtn := button.Button(c.Key("wb-brand-logo"), "MilaCode", button.Options{
+				Style: button.Style{
+					Variant:      button.Quiet,
+					Size:         button.Compact,
+					ReduceMotion: reduced,
+				},
+				Content: func() {
+					ui.Text(c, "MilaCode").
+						FontSize(bodySize).FontWeight(700).
+						TextColor(primaryInk).SingleLine().AccessHidden(true)
+				},
+			})
+			if host.OnExit != nil {
+				brandBtn.Tooltip(wbText(locale, "返回 Mila UI 展厅", "Back to Mila UI gallery")).
+					OnClick(host.OnExit)
+			}
+		},
+		Trailing: func(c *ui.Context) {
 			// Attention / Priority animated bell toggle with rolling numeric badge.
-			attnActive := d.filter.AttentionOnly
+			attnActive := d.prefs.AttentionOnly
 			attnLabel := wbText(locale, "待关注", "Priority")
 			attnTooltip := attnLabel
 			if attnCount > 0 {
@@ -405,10 +414,11 @@ func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int,
 				Variant:      button.Quiet,
 				ReduceMotion: reduced,
 				OnClick: func() {
-					d.filter.AttentionOnly = !d.filter.AttentionOnly
-					if d.filter.AttentionOnly {
-						d.projectsCollapsed = false
+					d.prefs.AttentionOnly = !d.prefs.AttentionOnly
+					if d.prefs.AttentionOnly {
+						d.prefs.SectionCollapsed = false
 					}
+					d.notifyPrefsChange()
 				},
 			})
 
@@ -423,12 +433,21 @@ func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int,
 			}).Tooltip(wbText(locale, "搜索 (Ctrl+K)", "Search (Ctrl+K)")).OnClick(func() {
 				s.openCommandPalette()
 			})
-		})
+		},
 	})
 }
 
 func wbSectionPassThrough(float32, float32, ui.Rect) bool { return false }
 
+// renderSidebarBotSection renders an intentional workbench-only placeholder
+// section for previewing overall sidebar layout while the Bot navigation model
+// and workflows remain unsettled.
+//
+// Special-case boundary: this inline implementation is deliberately not
+// extracted as a public ui/sidebar component yet and must NOT be copied as a
+// template for other workbench sections. General sections and controls should
+// compose or extend shared public ui/* components (such as
+// sidebar.WorkspaceSectionBar) instead of writing one-off inline layouts.
 func (s *State) renderSidebarBotSection(c *ui.Context, locale string, reduced bool) {
 	d := &s.nav
 	tok := theme.TokensOf(c)

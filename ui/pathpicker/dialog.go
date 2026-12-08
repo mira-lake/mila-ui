@@ -61,10 +61,8 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	if tok.Mode == theme.AppearanceDark && !highContrast {
 		borderColor = tok.Border.Base
 	}
-	var oledSpec theme.CornerBracketSpec
 	if tok.Mode == theme.AppearanceBlack {
-		oledSpec = tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-		borderColor = oledSpec.MidBorder
+		borderColor = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 	}
 
 	// The native panel lives in the window layer. A route can disable its
@@ -116,9 +114,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 			Border(theme.BorderWidthBase, borderColor).Clip()
 		radius := tok.Radius.Panel
 		if tok.Mode == theme.AppearanceBlack {
-			panel.NoShadow().DrawOver(func(p *ui.Painter, r ui.Rect) {
-				theme.PaintCornerBrackets(p, r, radius, oledSpec)
-			})
+			panel.NoShadow()
 		} else {
 			tok.Shadow.Modal.Apply(panel)
 			if tok.Mode == theme.AppearanceDark {

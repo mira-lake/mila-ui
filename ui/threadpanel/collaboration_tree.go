@@ -17,7 +17,6 @@ type collabEntry struct {
 
 type collabStatusSummary struct {
 	tone        status.SessionTone
-	unread      bool
 	queuePaused bool
 }
 
@@ -47,6 +46,7 @@ type collabOrderHold struct {
 	active        bool
 	lastCurrentID string
 	rootIDs       []string
+	scratchKeys   []string
 	childIDs      map[string][]string
 	lastRootIDs   []string
 	lastChildIDs  map[string][]string
@@ -56,6 +56,7 @@ func (h *collabOrderHold) reset() {
 	h.active = false
 	h.lastCurrentID = ""
 	h.rootIDs = nil
+	h.scratchKeys = nil
 	h.childIDs = nil
 	h.lastRootIDs = nil
 	h.lastChildIDs = nil
@@ -63,8 +64,8 @@ func (h *collabOrderHold) reset() {
 
 func (h *collabOrderHold) release() {
 	h.active = false
-	h.rootIDs = nil
-	h.childIDs = nil
+	h.rootIDs = h.rootIDs[:0]
+	clear(h.childIDs)
 }
 
 func (h *collabOrderHold) apply(hovered bool, currentID string, nodes []collabTreeNode) []collabTreeNode {
@@ -82,39 +83,53 @@ func (h *collabOrderHold) apply(hovered bool, currentID string, nodes []collabTr
 		if len(h.lastRootIDs) > 0 {
 			h.rootIDs = append(h.rootIDs[:0], h.lastRootIDs...)
 		} else {
-			h.rootIDs = collectNodeKeys(nodes)
+			h.rootIDs = collectNodeKeysInto(h.rootIDs, nodes)
 		}
-		h.childIDs = make(map[string][]string, len(h.lastChildIDs))
+		if h.childIDs == nil {
+			if len(h.lastChildIDs) > 0 {
+				h.childIDs = make(map[string][]string, len(h.lastChildIDs))
+			}
+		} else {
+			clear(h.childIDs)
+		}
 		for k, v := range h.lastChildIDs {
 			h.childIDs[k] = append([]string(nil), v...)
 		}
 	}
 
-	ordered, nextRootIDs := reorderCollabNodes(nodes, h.rootIDs)
-	h.rootIDs = nextRootIDs
+	ordered, nextRootIDs := reorderCollabNodesInto(nodes, h.rootIDs, h.scratchKeys)
+	h.rootIDs, h.scratchKeys = nextRootIDs, h.rootIDs
 
 	if h.childIDs == nil {
 		h.childIDs = make(map[string][]string, len(ordered))
 	}
-	liveParents := make(map[string]bool, len(ordered))
+	liveParents := 0
 	for i := range ordered {
 		parentKey := ordered[i].entry.key
-		liveParents[parentKey] = true
 		if len(ordered[i].children) == 0 {
 			delete(h.childIDs, parentKey)
 			continue
 		}
+		liveParents++
 		heldChildren, exists := h.childIDs[parentKey]
 		if !exists {
 			heldChildren = h.lastChildIDs[parentKey]
 		}
-		reorderedKids, nextKids := reorderCollabNodes(ordered[i].children, heldChildren)
+		reorderedKids, nextKids := reorderCollabNodesInto(ordered[i].children, heldChildren, nil)
 		ordered[i].children = reorderedKids
 		h.childIDs[parentKey] = nextKids
 	}
-	for k := range h.childIDs {
-		if !liveParents[k] {
-			delete(h.childIDs, k)
+	if len(h.childIDs) > liveParents {
+		liveSet := make(map[string]bool, liveParents)
+		for i := range ordered {
+			if len(ordered[i].children) > 0 {
+				liveSet[ordered[i].entry.key] = true
+			}
+		}
+		for k := range h.childIDs {
+			if !liveSet[k] {
+				delete(h.childIDs, k)
+			}
 		}
 	}
 	h.recordLast(ordered)
@@ -122,44 +137,64 @@ func (h *collabOrderHold) apply(hovered bool, currentID string, nodes []collabTr
 }
 
 func (h *collabOrderHold) recordLast(nodes []collabTreeNode) {
-	h.lastRootIDs = collectNodeKeys(nodes)
+	h.lastRootIDs = collectNodeKeysInto(h.lastRootIDs, nodes)
 	if len(nodes) == 0 {
-		h.lastChildIDs = nil
+		clear(h.lastChildIDs)
 		return
 	}
-	next := make(map[string][]string, len(nodes))
+	liveParents := 0
 	for _, n := range nodes {
 		if len(n.children) > 0 {
-			next[n.entry.key] = collectNodeKeys(n.children)
+			if h.lastChildIDs == nil {
+				h.lastChildIDs = make(map[string][]string, len(nodes))
+			}
+			h.lastChildIDs[n.entry.key] = collectNodeKeysInto(h.lastChildIDs[n.entry.key], n.children)
+			liveParents++
 		}
 	}
-	h.lastChildIDs = next
+	if liveParents == 0 {
+		clear(h.lastChildIDs)
+		return
+	}
+	if len(h.lastChildIDs) > liveParents {
+		liveSet := make(map[string]bool, liveParents)
+		for _, n := range nodes {
+			if len(n.children) > 0 {
+				liveSet[n.entry.key] = true
+			}
+		}
+		for k := range h.lastChildIDs {
+			if !liveSet[k] {
+				delete(h.lastChildIDs, k)
+			}
+		}
+	}
 }
 
-func collectNodeKeys(nodes []collabTreeNode) []string {
-	if len(nodes) == 0 {
-		return nil
+func collectNodeKeysInto(dst []string, nodes []collabTreeNode) []string {
+	dst = dst[:0]
+	for _, n := range nodes {
+		dst = append(dst, n.entry.key)
 	}
-	keys := make([]string, len(nodes))
-	for i, n := range nodes {
-		keys[i] = n.entry.key
-	}
-	return keys
+	return dst
 }
 
-func reorderCollabNodes(natural []collabTreeNode, held []string) ([]collabTreeNode, []string) {
+func reorderCollabNodesInto(natural []collabTreeNode, held, dstKeys []string) ([]collabTreeNode, []string) {
 	if len(natural) == 0 {
-		return nil, nil
+		return nil, dstKeys[:0]
 	}
 	if len(held) == 0 {
-		return natural, collectNodeKeys(natural)
+		return natural, collectNodeKeysInto(dstKeys, natural)
 	}
 	byKey := make(map[string]collabTreeNode, len(natural))
 	for _, n := range natural {
 		byKey[n.entry.key] = n
 	}
 	ordered := make([]collabTreeNode, 0, len(natural))
-	nextKeys := make([]string, 0, len(natural))
+	nextKeys := dstKeys[:0]
+	if cap(nextKeys) < len(natural) {
+		nextKeys = make([]string, 0, len(natural))
+	}
 	emitted := make(map[string]bool, len(natural))
 	for _, key := range held {
 		if n, ok := byKey[key]; ok && !emitted[key] {
@@ -193,14 +228,15 @@ func buildCollabPlan(data CollaborationData) collabPlan {
 	byID := make(map[string]collabEntry, len(data.Members))
 	seenID := make(map[string]bool, len(data.Members))
 	for i, m := range data.Members {
-		key := m.ID
-		if key != "" {
-			if seenID[key] {
+		var key string
+		if m.ID != "" {
+			if seenID[m.ID] {
 				continue
 			}
-			seenID[key] = true
+			seenID[m.ID] = true
+			key = "id:" + m.ID
 		} else {
-			key = fmt.Sprintf("anon-%d", i)
+			key = fmt.Sprintf("anon:%d", i)
 		}
 		rel := normalizeCollabRelation(m.Relation, m.ID, currentID)
 		sub := effectiveCollabSubscription(rel, m.Subscription)
@@ -483,26 +519,19 @@ func collabDisplayTitle(m CollabMember) string {
 }
 
 func ownCollabStatus(m CollabMember) collabStatusSummary {
-	tone := collabEffectiveTone(m.Tone, m.Unread)
 	return collabStatusSummary{
-		tone:        tone,
-		unread:      status.SessionHasUnread(m.Tone, m.Unread),
+		tone:        collabEffectiveTone(m.Tone),
 		queuePaused: m.QueuePaused,
 	}
 }
 
-func collabEffectiveTone(tone status.SessionTone, unread bool) status.SessionTone {
-	if tone == "" || tone == status.SessionIdle {
-		if unread {
-			return status.SessionUnread
-		}
-		return status.SessionIdle
-	}
+func collabEffectiveTone(tone status.SessionTone) status.SessionTone {
 	switch tone {
+	case "", status.SessionIdle, status.SessionUnread:
+		return status.SessionIdle
 	case status.SessionWaiting,
 		status.SessionError,
 		status.SessionInterrupting,
-		status.SessionUnread,
 		status.SessionRunning,
 		status.SessionAgents,
 		status.SessionUnknown,
@@ -516,7 +545,7 @@ func collabEffectiveTone(tone status.SessionTone, unread bool) status.SessionTon
 
 // collabTonePriority ranks session tones so collapsed parents always surface
 // the highest-priority monitored state:
-// Waiting > Error > Interrupting > Unread > Running > Agents > Unknown > Idle > Hibernated > Offline.
+// Waiting > Error > Interrupting > Running > Agents > Unknown > Idle > Hibernated > Offline.
 func collabTonePriority(tone status.SessionTone) int {
 	switch tone {
 	case status.SessionWaiting:
@@ -525,22 +554,20 @@ func collabTonePriority(tone status.SessionTone) int {
 		return 1
 	case status.SessionInterrupting:
 		return 2
-	case status.SessionUnread:
-		return 3
 	case status.SessionRunning:
-		return 4
+		return 3
 	case status.SessionAgents:
-		return 5
+		return 4
 	case status.SessionUnknown:
+		return 5
+	case status.SessionIdle, status.SessionUnread:
 		return 6
-	case status.SessionIdle:
-		return 7
 	case status.SessionHibernated:
-		return 8
+		return 7
 	case status.SessionOffline:
-		return 9
+		return 8
 	default:
-		return 6
+		return 5
 	}
 }
 
@@ -549,7 +576,6 @@ func mergeCollabStatus(a, b collabStatusSummary) collabStatusSummary {
 	if collabTonePriority(b.tone) < collabTonePriority(out.tone) {
 		out.tone = b.tone
 	}
-	out.unread = out.unread || b.unread
 	out.queuePaused = out.queuePaused || b.queuePaused
 	return out
 }
@@ -565,6 +591,21 @@ func isCollabActiveTone(tone status.SessionTone) bool {
 	default:
 		return false
 	}
+}
+
+func collabElapsedWidth(entry collabEntry, effectiveTone status.SessionTone, now time.Time) float32 {
+	if entry.member.Completed || entry.member.StartedAt.IsZero() || now.IsZero() {
+		return 0
+	}
+	if !isCollabActiveTone(effectiveTone) {
+		return 0
+	}
+	d := max(0, now.Sub(entry.member.StartedAt))
+	totalMinutes := int64(d / time.Minute)
+	if totalMinutes >= 60 && totalMinutes%60 != 0 {
+		return collabElapsedLongW
+	}
+	return collabElapsedShortW
 }
 
 func formatCollabElapsed(entry collabEntry, effectiveTone status.SessionTone, now time.Time) string {
@@ -589,4 +630,48 @@ func formatCollabElapsed(entry collabEntry, effectiveTone status.SessionTone, no
 		return fmt.Sprintf("%dh", hours)
 	}
 	return fmt.Sprintf("%dh %dm", hours, mins)
+}
+
+func formatCollabDuration(d time.Duration) string {
+	d = max(0, d)
+	totalSeconds := int64(d / time.Second)
+	if totalSeconds < 60 {
+		return fmt.Sprintf("%ds", totalSeconds)
+	}
+	totalMinutes := totalSeconds / 60
+	secs := totalSeconds % 60
+	if totalMinutes < 60 {
+		if secs == 0 {
+			return fmt.Sprintf("%dm", totalMinutes)
+		}
+		return fmt.Sprintf("%dm %ds", totalMinutes, secs)
+	}
+	hours := totalMinutes / 60
+	mins := totalMinutes % 60
+	if mins == 0 {
+		return fmt.Sprintf("%dh", hours)
+	}
+	return fmt.Sprintf("%dh %dm", hours, mins)
+}
+
+func collabHoverDuration(entry collabEntry, effectiveTone status.SessionTone, now time.Time) string {
+	m := entry.member
+	if m.Completed {
+		if m.Duration > 0 {
+			return formatCollabDuration(m.Duration)
+		}
+		if !m.StartedAt.IsZero() {
+			if !m.FinishedAt.IsZero() && !m.FinishedAt.Before(m.StartedAt) {
+				return formatCollabDuration(m.FinishedAt.Sub(m.StartedAt))
+			}
+			if !m.UpdatedAt.IsZero() && !m.UpdatedAt.Before(m.StartedAt) {
+				return formatCollabDuration(m.UpdatedAt.Sub(m.StartedAt))
+			}
+		}
+		return ""
+	}
+	if isCollabActiveTone(effectiveTone) && !m.StartedAt.IsZero() && !now.IsZero() {
+		return formatCollabDuration(now.Sub(m.StartedAt))
+	}
+	return ""
 }

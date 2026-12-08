@@ -239,21 +239,25 @@ func renderWorkspaceProjectRow(
 	hasTopGap, treeDisabled bool,
 	o WorkspaceTreeOptions,
 	animate bool,
-) (part ui.TreeItemParts, row ui.Element, projDisabled bool, projOpen *bool, projWasOpen bool) {
+) (part ui.TreeItemParts, row ui.Element, projDisabled bool, projOpen *bool, projWasOpen, focusVisible bool) {
 	projDisabled = treeDisabled || proj.Disabled
 	projOpen = workspaceProjectOpen(proj)
-	projKey := workspaceProjectKey(proj.ID)
-	projWasOpen = animation.initialized && animation.openGroups[projKey]
+	projNodeID := workspaceProjectNodeID(proj.ID)
+	projKey := projNodeID.rowKey()
+	projWasOpen = animation.initialized && animation.openGroups[projNodeID]
 	if *projOpen {
-		animation.nextOpen[projKey] = true
+		animation.nextOpen[projNodeID] = true
 	}
 
-	var focusVisible bool
 	if projDisabled {
 		c.Key(projKey)
 		row = ui.Row(c).Role(ui.RoleTreeItem).Shrink(0).IgnoreInput(true).Expanded(*projOpen)
 	} else {
-		part, row, focusVisible = attachWorkspaceNavigableRow(c, tree, rb, projKey, projOpen, true)
+		openBefore := *projOpen
+		part, row, focusVisible = attachWorkspaceNavigableRow(c, tree, rb, projNodeID, projKey, projOpen, true)
+		if !rb.virtual && *projOpen != openBefore && rb.recordProjectToggle != nil {
+			rb.recordProjectToggle(proj.ID, *projOpen)
+		}
 	}
 	row.Level(1).Disabled(projDisabled).FillWidth().MinWidth(0).
 		Height(workspaceProjectHeight).Shrink(0).
@@ -262,20 +266,36 @@ func renderWorkspaceProjectRow(
 	if hasTopGap {
 		row.Margin(theme.SpaceTight, 0, 0, 0)
 	}
-	styleWorkspaceRowSurface(c, row, tok, black, false, false, !projDisabled, focusVisible)
-	if spotlight.mode == workspaceSpotlightWorktree {
+	dragActive := rb.drag.isActiveDrag()
+	isDragged := rb.drag.isLifted(projNodeID) || rb.drag.isPreLifted(projNodeID)
+	inLiftedCard := rb.drag.isInsideLiftedCard(projNodeID)
+	styleWorkspaceRowSurface(c, row, tok, black, false, false, !projDisabled && !dragActive, focusVisible && !isDragged, inLiftedCard && !rb.virtual)
+	if !isDragged && spotlight.mode == workspaceSpotlightWorktree {
 		row.Opacity(workspaceWorktreeDimProject)
 	}
 	if !projDisabled {
-		row.OnClick(func() { *projOpen = !*projOpen })
+		var dragState *workspaceDragState
+		if rb.drag != nil {
+			dragState = rb.drag.state
+		}
+		projID := proj.ID
+		row.OnClick(func() {
+			if dragState.suppressClick(projNodeID) {
+				return
+			}
+			*projOpen = !*projOpen
+			if o.OnProjectToggle != nil {
+				o.OnProjectToggle(projID, *projOpen)
+			}
+		})
 	}
 	if animate && animation.initialized {
-		row.Transition(workspaceRowTransition)
+		row.Transition(workspaceRowColorTransition)
 	} else {
 		row.Transition(workspaceImmediateTransition)
 	}
 
-	hovered := row.Hovered() && !projDisabled
+	hovered := row.Hovered() && !projDisabled && !dragActive && !isDragged
 	projIcon := proj.Icon
 	if projIcon == nil {
 		if *projOpen {
@@ -314,12 +334,15 @@ func renderWorkspaceProjectRow(
 			tailBox.Children(func() {
 				o.OnProjectTail(c, *proj, row)
 			})
+			if dragActive {
+				tailBox.Opacity(0).IgnoreInput(true)
+			}
 		}
 	})
 	if o.OnProjectRow != nil {
 		o.OnProjectRow(c, *proj, row)
 	}
-	return part, row, projDisabled, projOpen, projWasOpen
+	return part, row, projDisabled, projOpen, projWasOpen, focusVisible
 }
 
 func renderWorkspaceWorktreeRow(
@@ -335,14 +358,15 @@ func renderWorkspaceWorktreeRow(
 	hasTopGap, showNodeColumn, parentDisabled bool,
 	o WorkspaceTreeOptions,
 	rowAnimate, reduced, shouldReveal bool,
-) (part ui.TreeItemParts, row ui.Element, wtDisabled, hasSessions bool, wtOpen *bool, wtWasOpen bool) {
+) (part ui.TreeItemParts, row ui.Element, wtDisabled, hasSessions bool, wtOpen *bool, wtWasOpen, selected, focusVisible bool) {
 	wtDisabled = parentDisabled || wt.Disabled
 	hasSessions = len(wt.Sessions) > 0
 	wtOpen = workspaceWorktreeOpen(wt)
-	wtKey := workspaceWorktreeKey(wt.ID)
-	wtWasOpen = animation.initialized && animation.openGroups[wtKey]
+	wtNodeID := workspaceWorktreeNodeID(proj.ID, wt.ID)
+	wtKey := wtNodeID.rowKey()
+	wtWasOpen = animation.initialized && animation.openGroups[wtNodeID]
 	if hasSessions && *wtOpen {
-		animation.nextOpen[wtKey] = true
+		animation.nextOpen[wtNodeID] = true
 	}
 	wtHero := spotlight.mode == workspaceSpotlightWorktree
 	wtDimmed := spotlight.mode == workspaceSpotlightJump
@@ -351,21 +375,24 @@ func renderWorkspaceWorktreeRow(
 	if showFoldedStats {
 		running, workers = workspaceWorktreeSummary(wt)
 	}
-	selected := o.SelectedID == wt.ID
+	selected = o.SelectedID == wt.ID
 	containsSelected := !selected && hasSessions && !*wtOpen && workspaceWorktreeContainsSelected(wt, o.SelectedID)
 	nodeText := ""
 	if showNodeColumn {
 		nodeText = strings.TrimSpace(wt.Node)
 	}
 
-	var focusVisible bool
 	if wtDisabled {
 		c.Key(wtKey)
 		row = ui.Row(c).Role(ui.RoleTreeItem).Shrink(0).IgnoreInput(true).Expanded(hasSessions && *wtOpen)
 	} else if hasSessions {
-		part, row, focusVisible = attachWorkspaceNavigableRow(c, tree, rb, wtKey, wtOpen, true)
+		openBefore := *wtOpen
+		part, row, focusVisible = attachWorkspaceNavigableRow(c, tree, rb, wtNodeID, wtKey, wtOpen, true)
+		if !rb.virtual && *wtOpen != openBefore && rb.recordWorktreeToggle != nil {
+			rb.recordWorktreeToggle(proj.ID, wt.ID, *wtOpen)
+		}
 	} else {
-		part, row, focusVisible = attachWorkspaceNavigableRow(c, tree, rb, wtKey, nil, false)
+		part, row, focusVisible = attachWorkspaceNavigableRow(c, tree, rb, wtNodeID, wtKey, nil, false)
 	}
 	wtLabel := workspaceWorktreeLabel(c, row, &spotlight.labels, wt.Branch, nodeText, wt.ActiveShells, showFoldedStats, o.HideWorkerBadges, workers, running)
 	row.Level(2).Disabled(wtDisabled).Selected(selected).
@@ -376,9 +403,12 @@ func renderWorkspaceWorktreeRow(
 	if hasTopGap {
 		row.Margin(workspaceWorktreeTopGap, 0, 0, 0)
 	}
-	styleWorkspaceRowSurface(c, row, tok, black, selected, containsSelected && !wtDisabled, !wtDisabled, focusVisible)
+	dragActive := rb.drag.isActiveDrag()
+	isDragged := rb.drag.isLifted(wtNodeID) || rb.drag.isPreLifted(wtNodeID)
+	inLiftedCard := rb.drag.isInsideLiftedCard(wtNodeID)
+	styleWorkspaceRowSurface(c, row, tok, black, selected, containsSelected && !wtDisabled, !wtDisabled && !dragActive, focusVisible && !isDragged, inLiftedCard && !rb.virtual)
 	if rowAnimate {
-		row.Transition(workspaceRowTransition)
+		row.Transition(workspaceRowColorTransition)
 	} else {
 		row.Transition(workspaceImmediateTransition)
 	}
@@ -397,9 +427,15 @@ func renderWorkspaceWorktreeRow(
 		dblClicked := row.DoubleClicked()
 		btn, held := row.PressedButton()
 		primaryHeld := held && btn == 0
-		if dblClicked {
+		if rb.drag != nil && rb.drag.state.suppressClick(wtNodeID) {
+			st.firstClickToggled = false
+			st.suppressRelease = false
+		} else if dblClicked {
 			if hasSessions && st.firstClickToggled && c.Now().Sub(st.toggledAt) <= overlay.HoldConfirmDuration {
 				*wtOpen = !*wtOpen
+				if rb.recordWorktreeToggle != nil {
+					rb.recordWorktreeToggle(projID, wtID, *wtOpen)
+				}
 			}
 			st.firstClickToggled = false
 			st.suppressRelease = !clicked && primaryHeld
@@ -413,6 +449,9 @@ func renderWorkspaceWorktreeRow(
 				*wtOpen = !*wtOpen
 				st.firstClickToggled = true
 				st.toggledAt = c.Now()
+				if rb.recordWorktreeToggle != nil {
+					rb.recordWorktreeToggle(projID, wtID, *wtOpen)
+				}
 			}
 		} else if !primaryHeld && !row.Hovered() {
 			st.firstClickToggled = false
@@ -422,8 +461,8 @@ func renderWorkspaceWorktreeRow(
 		}
 	}
 
-	hovered := row.Hovered() && !wtDisabled
-	tailRevealed := hovered || focusVisible || workspaceRowActionFocused(row)
+	hovered := row.Hovered() && !wtDisabled && !dragActive && !isDragged
+	tailRevealed := !dragActive && (hovered || focusVisible || workspaceRowActionFocused(row))
 	row.Children(func() {
 		if hasSessions {
 			progress := float32(0)
@@ -544,6 +583,9 @@ func renderWorkspaceWorktreeRow(
 			tailRow.Children(func() {
 				o.OnWorktreeTail(c, *proj, *wt, row)
 			})
+			if dragActive {
+				tailRow.Opacity(0).IgnoreInput(true)
+			}
 		}
 		if !wtDisabled {
 			attachWorkspaceRevealSweep(c, row, wt.ID, animation, tok, reduced, rtl)
@@ -552,7 +594,7 @@ func renderWorkspaceWorktreeRow(
 	if o.OnWorktreeRow != nil {
 		o.OnWorktreeRow(c, *proj, *wt, row)
 	}
-	return part, row, wtDisabled, hasSessions, wtOpen, wtWasOpen
+	return part, row, wtDisabled, hasSessions, wtOpen, wtWasOpen, selected, focusVisible
 }
 
 func renderWorkspaceWorktree(
@@ -570,57 +612,86 @@ func renderWorkspaceWorktree(
 	o WorkspaceTreeOptions,
 	animate, rowAnimate, reduced, shouldReveal bool,
 ) {
-	rb.rowIdx = *rowIdx
-	rb.parentKey = workspaceProjectKey(proj.ID)
-	*rowIdx++
-	part, _, wtDisabled, hasSessions, wtOpen, wtWasOpen := renderWorkspaceWorktreeRow(
-		c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, hasTopGap, showNodeColumn, parentDisabled, o, rowAnimate, reduced, shouldReveal,
-	)
+	wtNodeID := workspaceWorktreeNodeID(proj.ID, wt.ID)
+	wtKey := wtNodeID.rowKey()
+	c.Key("wunit-" + wtKey)
+	wtUnit := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceHairline)
+	if hasTopGap {
+		wtUnit.Margin(workspaceWorktreeTopGap, 0, 0, 0)
+	}
+	if rowAnimate {
+		wtUnit.Transition(workspaceRowTransition)
+	} else {
+		wtUnit.Transition(workspaceImmediateTransition)
+	}
+	wtUnit.Children(func() {
+		rb.rowIdx = *rowIdx
+		rb.sessionIdx = -1
+		rb.parentKey = workspaceProjectNodeID(proj.ID)
+		*rowIdx++
+		part, row, wtDisabled, hasSessions, wtOpen, wtWasOpen, wtSelected, wtFocusVisible := renderWorkspaceWorktreeRow(
+			c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, false, showNodeColumn, parentDisabled, o, rowAnimate, reduced, shouldReveal,
+		)
+		rb.drag.register(workspaceDragEntry{
+			kind:         workspaceDragWorktree,
+			nodeID:       wtNodeID,
+			projectID:    proj.ID,
+			worktreeID:   wt.ID,
+			hasWorktree:  true,
+			itemID:       wt.ID,
+			projectIdx:   rb.projectIdx,
+			worktreeIdx:  rb.worktreeIdx,
+			sessionIdx:   -1,
+			eligible:     !wtDisabled && o.OnReorderWorktree != nil && len(proj.Worktrees) > 1 && proj.ID != "" && wt.ID != "",
+			selected:     wtSelected,
+			focusVisible: wtFocusVisible,
+		}, row, wtUnit)
 
-	if !hasSessions {
-		return
-	}
+		if !hasSessions {
+			return
+		}
 
-	buildSessions := func() {
-		sessAnimate := animate && wtWasOpen
-		wtKey := workspaceWorktreeKey(wt.ID)
-		for si := range wt.Sessions {
-			rb.rowIdx = *rowIdx
-			rb.parentKey = wtKey
-			*rowIdx++
-			renderWorkspaceSession(c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], wtDisabled, 3, workspaceSessionIndent, -1, workspaceGuideNone, o, sessAnimate, reduced, shouldReveal)
+		buildSessions := func() {
+			sessAnimate := animate && wtWasOpen
+			for si := range wt.Sessions {
+				rb.rowIdx = *rowIdx
+				rb.sessionIdx = si
+				rb.parentKey = wtNodeID
+				*rowIdx++
+				renderWorkspaceSession(c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], len(wt.Sessions), wtDisabled, 3, workspaceSessionIndent, -1, workspaceGuideNone, o, sessAnimate, reduced, shouldReveal)
+			}
 		}
-	}
 
-	var group ui.Element
-	if !wtDisabled {
-		group = part.Group(buildSessions)
-	} else if *wtOpen {
-		c.Key("grp-" + workspaceWorktreeKey(wt.ID))
-		group = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Disabled(true)
-		group.Children(buildSessions)
-	}
-	if group.Valid() {
-		group.FillWidth().MinWidth(0).Gap(theme.SpaceHairline)
-		if !o.HideWorktreeGuides && len(wt.Sessions) > 0 {
-			guideInk := tok.Border.Subtle
-			group.Draw(func(p *ui.Painter, r ui.Rect) {
-				if r.H <= 8 {
-					return
-				}
-				x := r.X + workspaceGuideCenterX
-				if rtl {
-					x = r.X + r.W - workspaceGuideCenterX - 1
-				}
-				p.Fill(ui.Rect{X: x, Y: r.Y + 4, W: 1, H: r.H - 8}, guideInk, 0)
-			})
+		var group ui.Element
+		if !wtDisabled {
+			group = part.Group(buildSessions)
+		} else if *wtOpen {
+			c.Key("grp-" + wtKey)
+			group = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Disabled(true)
+			group.Children(buildSessions)
 		}
-		if animate {
-			group.Transition(workspaceGroupTransition)
-		} else {
-			group.Transition(workspaceImmediateTransition)
+		if group.Valid() {
+			group.FillWidth().MinWidth(0).Gap(theme.SpaceHairline)
+			if !o.HideWorktreeGuides && len(wt.Sessions) > 0 {
+				guideInk := tok.Border.Subtle
+				group.Draw(func(p *ui.Painter, r ui.Rect) {
+					if r.H <= 8 {
+						return
+					}
+					x := r.X + workspaceGuideCenterX
+					if rtl {
+						x = r.X + r.W - workspaceGuideCenterX - 1
+					}
+					p.Fill(ui.Rect{X: x, Y: r.Y + 4, W: 1, H: r.H - 8}, guideInk, 0)
+				})
+			}
+			if animate {
+				group.Transition(workspaceGroupTransition)
+			} else {
+				group.Transition(workspaceImmediateTransition)
+			}
 		}
-	}
+	})
 }
 
 func workspaceSessionHighlightsInWorktreePeek(wt *WorkspaceWorktree, sess WorkspaceSession, unread bool) bool {
@@ -650,6 +721,7 @@ func renderWorkspaceSession(
 	proj *WorkspaceProject,
 	wt *WorkspaceWorktree,
 	sess WorkspaceSession,
+	siblingCount int,
 	parentDisabled bool,
 	level int,
 	indent float32,
@@ -677,6 +749,7 @@ func renderWorkspaceSession(
 	unread := status.SessionHasUnread(dotOpts.Tone, dotOpts.Unread)
 	wtDim := wtMode && !workspaceSessionHighlightsInWorktreePeek(wt, sess, unread)
 
+	hasWorktree := wt != nil
 	wtID := ""
 	if wt != nil {
 		wtID = wt.ID
@@ -693,14 +766,15 @@ func renderWorkspaceSession(
 		branchForLabel = wt.Branch
 	}
 
-	sessKey := workspaceSessionKey(sess.ID)
+	sessNodeID := workspaceSessionNodeID(proj.ID, wtID, hasWorktree, sess.ID)
+	sessKey := sessNodeID.rowKey()
 	var row ui.Element
 	var focusVisible bool
 	if !interactive {
 		c.Key(sessKey)
 		row = ui.Row(c).Role(ui.RoleTreeItem).Shrink(0).IgnoreInput(true)
 	} else {
-		_, row, focusVisible = attachWorkspaceNavigableRow(c, tree, rb, sessKey, nil, false)
+		_, row, focusVisible = attachWorkspaceNavigableRow(c, tree, rb, sessNodeID, sessKey, nil, false)
 	}
 	rowLabel := workspaceSessionLabel(c, row, &spotlight.labels, sess.Title, branchForLabel, o.HideWorkerBadges, sess.ActiveWorkers, dotOpts.Tone, unread, dotOpts.QueuePaused)
 	row.Level(level).Disabled(sessDisabled).Selected(selected).
@@ -711,12 +785,27 @@ func renderWorkspaceSession(
 	if sess.Exiting {
 		row.IgnoreInput(true).AccessDisabled(true)
 	}
-	styleWorkspaceRowSurface(c, row, tok, black, selected, false, interactive, focusVisible)
-	if virtualGuide&workspaceGuideLine != 0 {
+	dragActive := rb.drag.isActiveDrag()
+	isDragged := rb.drag.isLifted(sessNodeID) || rb.drag.isPreLifted(sessNodeID)
+	inLiftedCard := rb.drag.isInsideLiftedCard(sessNodeID)
+	styleWorkspaceRowSurface(c, row, tok, black, selected, false, interactive && !dragActive, focusVisible && !isDragged, inLiftedCard && !rb.virtual)
+	virtualLiftedSeam := rb.virtual && inLiftedCard && !isDragged
+	if virtualGuide&workspaceGuideLine != 0 || virtualLiftedSeam {
+		var seamFill ui.Color
+		if virtualLiftedSeam {
+			seamFill, _, _ = workspaceLiftedChrome(tok, dragActive)
+		}
+		drawGuide := virtualGuide&workspaceGuideLine != 0
 		guideInk := tok.Border.Subtle
 		first := virtualGuide&workspaceGuideFirst != 0
 		last := virtualGuide&workspaceGuideLast != 0
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
+			if seamFill.A != 0 {
+				p.Fill(ui.Rect{X: r.X, Y: r.Y - theme.SpaceHairline, W: r.W, H: theme.SpaceHairline}, seamFill, 0)
+			}
+			if !drawGuide {
+				return
+			}
 			y0 := r.Y - theme.SpaceHairline
 			if first {
 				y0 = r.Y + 4
@@ -735,7 +824,7 @@ func renderWorkspaceSession(
 			p.Fill(ui.Rect{X: x, Y: y0, W: 1, H: y1 - y0}, guideInk, 0)
 		})
 	}
-	if wtDim {
+	if wtDim && !isDragged {
 		row.Opacity(workspaceWorktreeDimSession)
 	}
 	if rowAnimate {
@@ -749,12 +838,34 @@ func renderWorkspaceSession(
 
 	if onSelect := o.OnSelectSession; interactive && onSelect != nil {
 		projID, sessID := proj.ID, sess.ID
+		var dragState *workspaceDragState
+		if rb.drag != nil {
+			dragState = rb.drag.state
+		}
 		row.OnClick(func() {
+			if dragState.suppressClick(sessNodeID) {
+				return
+			}
 			onSelect(projID, wtID, sessID)
 		})
 	}
+	rb.drag.register(workspaceDragEntry{
+		kind:         workspaceDragSession,
+		nodeID:       sessNodeID,
+		projectID:    proj.ID,
+		worktreeID:   wtID,
+		hasWorktree:  hasWorktree,
+		itemID:       sess.ID,
+		projectIdx:   rb.projectIdx,
+		worktreeIdx:  rb.worktreeIdx,
+		sessionIdx:   rb.sessionIdx,
+		staticY:      rb.staticY,
+		eligible:     interactive && o.OnReorderSession != nil && siblingCount > 1 && proj.ID != "" && sess.ID != "" && (!hasWorktree || wtID != ""),
+		selected:     selected,
+		focusVisible: focusVisible,
+	}, row, row)
 
-	hovered := row.Hovered() && interactive
+	hovered := row.Hovered() && interactive && !dragActive && !isDragged
 	row.Children(func() {
 		if sess.ProviderIcon != nil {
 			c.Key("provider-icon")
@@ -872,7 +983,7 @@ func renderWorkspaceSession(
 				tailBox.Children(func() {
 					tailActive = o.OnSessionTail(c, *proj, wt, sess, row)
 				})
-				if showJumpCap && !tailActive {
+				if (showJumpCap || dragActive) && !tailActive {
 					tailBox.Opacity(0).IgnoreInput(true)
 				}
 			}
@@ -893,7 +1004,7 @@ func renderWorkspaceSession(
 					}
 				})
 			}
-			tailReplacesDot := o.OnSessionTail != nil && (hovered || focusVisible || actionFocused)
+			tailReplacesDot := !dragActive && o.OnSessionTail != nil && (hovered || focusVisible || actionFocused)
 			if dotLayer.Valid() && (tailActive || tailReplacesDot || showJumpCap) {
 				dotLayer.Opacity(0).IgnoreInput(true)
 			}
@@ -956,11 +1067,14 @@ func attachWorkspaceRevealSweep(
 	})
 }
 
-func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, black, selected, containedSelected, interactive, focusVisible bool) {
+func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, black, selected, containedSelected, interactive, focusVisible, inLiftedCard bool) {
 	radius := tok.Radius.Control
 	hovered := interactive && row.Hovered()
 	pressed := interactive && row.Pressed()
 	fill := navigationRowFill(tok, selected, hovered, pressed)
+	if inLiftedCard && !selected && !containedSelected {
+		fill = ui.Transparent
+	}
 	if !selected && containedSelected {
 		if black {
 			switch {

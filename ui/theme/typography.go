@@ -46,8 +46,11 @@ const (
 
 // TypographyOptions configures interface, monospace and reading families and sizes.
 type TypographyOptions struct {
-	UIFont, MonoFont, ReadingFont string
-	BaseSize, ReadingSize         float32
+	UIFont      string  `json:"ui_font,omitempty"`
+	MonoFont    string  `json:"mono_font,omitempty"`
+	ReadingFont string  `json:"reading_font,omitempty"`
+	BaseSize    float32 `json:"base_size,omitempty"`
+	ReadingSize float32 `json:"reading_size,omitempty"`
 }
 
 // TypographyTokens contains resolved font stacks and device-independent sizes.

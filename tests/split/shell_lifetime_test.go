@@ -50,14 +50,15 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 					if toolRail {
 						x, delta = 1400-320, -20
 					}
+					start := [2]float32{220, 320}
 					tt.Press(x, 300)
 					tt.Move(x+delta, 300)
-					want := [2]float32{240, 320}
+					midDrag := [2]float32{240, 320}
 					if toolRail {
-						want = [2]float32{220, 340}
+						midDrag = [2]float32{220, 340}
 					}
-					if got := [2]float32{navigation, tool}; got != want {
-						t.Fatalf("visible native drag: widths=%v, want %v", got, want)
+					if got := [2]float32{navigation, tool}; got != midDrag {
+						t.Fatalf("visible native drag: widths=%v, want %v", got, midDrag)
 					}
 					o.Pane = transition.pane
 					closeRail := transition.pane == split.WorkbenchAll
@@ -93,8 +94,8 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 					} else {
 						tt.Release(x+2*delta, 300)
 					}
-					if got := [2]float32{navigation, tool}; got != want {
-						t.Fatalf("old drag changed preferences after hiding its rail: widths=%v, want %v", got, want)
+					if got := [2]float32{navigation, tool}; got != start {
+						t.Fatalf("hiding rail mid-drag did not restore drag-start preferences: widths=%v, want %v", got, start)
 					}
 					// Hidden rails must not keep keyboard focus or regain it on
 					// restoration without a new native focus action.
@@ -102,12 +103,12 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 					o.Pane, o.NavigationClosed, o.ToolClosed = split.WorkbenchAll, false, false
 					tt.Frame()
 					tt.Key(0, ui.KeyRight)
-					if got := [2]float32{navigation, tool}; got != want {
-						t.Fatalf("hidden/restored rail retained focus: widths=%v, want %v", got, want)
+					if got := [2]float32{navigation, tool}; got != start {
+						t.Fatalf("hidden/restored rail retained focus: widths=%v, want %v", got, start)
 					}
 					tt.Key(0, ui.KeyTab)
 					tt.Key(0, ui.KeyRight)
-					if navigation != want[0]+10 || tool != want[1] {
+					if navigation != start[0]+10 || tool != start[1] {
 						t.Fatalf("restored native rail unavailable: navigation=%v tool=%v", navigation, tool)
 					}
 				})
@@ -153,14 +154,18 @@ func TestShellCapturedRailsFollowKeysAndIgnoreOtherRailClosure(t *testing.T) {
 			// The old location now belongs to the other shell; native capture
 			// must still address the original rail's keyed state.
 			tt.Move(x+3*delta, 150)
+			midNavigation, midTool := [2]float32{280, 260}, [2]float32{320, 380}
+			if toolRail {
+				midNavigation, midTool = [2]float32{220, 260}, [2]float32{380, 380}
+			}
+			if navigation != midNavigation || tool != midTool {
+				t.Fatalf("rail ownership mid-drag: navigation=%v tool=%v, want %v %v", navigation, tool, midNavigation, midTool)
+			}
 			tt.CancelPress()
 			tt.Move(x+4*delta, 150)
-			wantNavigation, wantTool := [2]float32{280, 260}, [2]float32{320, 380}
-			if toolRail {
-				wantNavigation, wantTool = [2]float32{220, 260}, [2]float32{380, 380}
-			}
+			wantNavigation, wantTool := [2]float32{220, 260}, [2]float32{320, 380}
 			if navigation != wantNavigation || tool != wantTool {
-				t.Fatalf("rail ownership/cancel: navigation=%v tool=%v, want %v %v", navigation, tool, wantNavigation, wantTool)
+				t.Fatalf("rail cancel rollback: navigation=%v tool=%v, want %v %v", navigation, tool, wantNavigation, wantTool)
 			}
 			closeOther = false
 			tt.Frame()
@@ -243,15 +248,19 @@ func TestShellNativeResetCompressionAndRestore(t *testing.T) {
 				delta = 20
 			}
 			tt.Move(x+delta, 300)
+			midNav, midTool := wantNavigation, wantTool
+			if toolRail {
+				midTool = 127
+			} else {
+				midNav = 127
+			}
+			if navigation != midNav || tool != midTool {
+				t.Fatalf("compressed drag did not use displayed width: %v %v, want %v %v", navigation, tool, midNav, midTool)
+			}
 			tt.CancelPress()
 			tt.Move(x+2*delta, 300)
-			if toolRail {
-				wantTool = 127
-			} else {
-				wantNavigation = 127
-			}
 			if navigation != wantNavigation || tool != wantTool {
-				t.Fatalf("compressed drag/cancel did not use displayed width: %v %v, want %v %v", navigation, tool, wantNavigation, wantTool)
+				t.Fatalf("compressed cancel did not restore drag-start preferences: %v %v, want %v %v", navigation, tool, wantNavigation, wantTool)
 			}
 			tt.SetSize(1400, 600)
 			closeOther = false

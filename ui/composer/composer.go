@@ -599,14 +599,13 @@ func styleComposerCard(
 	layout.usageEnabled = false
 	planTinted := planTintAmount > 0
 	if tok.Mode == theme.AppearanceBlack && !planTinted {
-		brState := theme.CornerBracketRest
+		frameState := theme.OLEDFrameRest
 		if focused && !disabled {
-			brState = theme.CornerBracketFocus
+			frameState = theme.OLEDFrameFocus
 		} else if card.Hovered() && !disabled {
-			brState = theme.CornerBracketHover
+			frameState = theme.OLEDFrameHover
 		}
-		spec := tok.OLEDCornerSpec(true, brState)
-		theme.ApplyCornerBrackets(card, tok.Radius.Panel, spec)
+		tok.ApplyOLEDFrame(card, tok.Radius.Panel, frameState)
 		if focused && !disabled && tok.HighContrast {
 			if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
 				insideStroke(card, width, tok.Focus.Ring)

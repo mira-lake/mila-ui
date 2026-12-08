@@ -1,6 +1,8 @@
 package sidebar
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -19,7 +21,15 @@ type ActionRowOptions struct {
 	Height float32
 	// Tooltip optionally attaches a hover tooltip.
 	Tooltip string
+	// Count optionally renders a tabular-numeral trailing count (such as an
+	// archived item count) when Count > 0 or ShowCount is true and Trailing is
+	// nil. Negative values never render a count.
+	Count int
+	// ShowCount forces rendering Count when it is 0 (ignored if Count < 0 or
+	// Trailing is non-nil).
+	ShowCount bool
 	// Trailing optionally renders compact trailing content after the label.
+	// When non-nil, Trailing takes precedence over Count.
 	Trailing func(*ui.Context)
 	// OnClick runs when the user activates the row.
 	OnClick func()
@@ -38,6 +48,12 @@ func ActionRow(c *ui.Context, label string, icon *ui.SVG, o ActionRowOptions) ui
 	row := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(height).Shrink(0).
 		AlignItems(ui.Center).Padding(0, theme.SpaceTight).Gap(theme.SpaceTight).
 		Radius(radius).Label(label).Selected(o.Selected).Disabled(o.Disabled).DimDisabled(false)
+	showCount := o.Trailing == nil && (o.Count > 0 || (o.ShowCount && o.Count == 0))
+	countText := ""
+	if showCount {
+		countText = strconv.Itoa(o.Count)
+		row.Value(countText)
+	}
 	if o.Tooltip != "" {
 		row.Tooltip(o.Tooltip)
 	}
@@ -79,6 +95,16 @@ func ActionRow(c *ui.Context, label string, icon *ui.SVG, o ActionRowOptions) ui
 			TextColor(textCol).SingleLine().Ellipsis("…").AccessHidden(true)
 		if o.Trailing != nil {
 			o.Trailing(c)
+		} else if showCount {
+			countCol := tok.Text.Muted
+			if unavailable {
+				countCol = tok.Disabled.Text
+			} else if o.Selected {
+				countCol = tok.Selection.Text
+			}
+			ui.Text(c, countText).
+				FontSize(tok.Typography.Caption).FontFeatures("tnum").
+				TextColor(countCol).SingleLine().Shrink(0).AccessHidden(true)
 		}
 	})
 	return row

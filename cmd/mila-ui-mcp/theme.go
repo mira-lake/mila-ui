@@ -42,7 +42,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Package: api.Package, Doc: api.Doc,
 				Types: selectDeclarations(api.Types, func(name string) bool {
 					return strings.HasSuffix(name, "Tokens") ||
-						strings.HasPrefix(name, "CornerBracket") ||
+						strings.HasPrefix(name, "OLEDFrame") ||
 						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle")
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
@@ -53,13 +53,13 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 						hasName(name, "Catalog", "Composite", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
-					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "ShadowSpec", "TypographyTokens")
+					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens")
 				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
 					return strings.HasPrefix(name, "DefaultTint") ||
 						strings.HasPrefix(name, "Group") ||
 						strings.HasPrefix(name, "Contrast") ||
-						strings.HasPrefix(name, "CornerBracket") ||
+						strings.HasPrefix(name, "OLEDFrame") ||
 						strings.HasPrefix(name, "Space") ||
 						strings.HasPrefix(name, "ControlHeight") ||
 						strings.HasPrefix(name, "BorderWidth") ||
@@ -89,7 +89,9 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 						strings.HasPrefix(name, "Preset") ||
 						hasName(name, "Theme", "ModeOf", "Adopt")
 				}),
-				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool { return d.Receiver != "*Appearance" }),
+				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
+					return !hasName(d.Receiver, "*Appearance", "AppearancePrefs", "PanelMaterial", "*PanelMaterial", "RadiusStyle", "*RadiusStyle")
+				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
 					return strings.HasPrefix(name, "Appearance") ||
 						strings.HasPrefix(name, "Preset") ||

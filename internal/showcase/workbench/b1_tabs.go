@@ -10,12 +10,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/tabs"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -76,6 +74,7 @@ type b1Tab struct {
 	artifactID     string
 
 	// Per-tab retained component states (cleaned up on close and workbench Close).
+	sessionView  sessionViewState
 	fileView     threadpanel.FileViewState
 	diffView     threadpanel.DiffViewState
 	artifactView threadpanel.ArtifactViewState
@@ -85,6 +84,7 @@ func (t *b1Tab) close() {
 	if t == nil {
 		return
 	}
+	t.sessionView.close()
 	t.fileView.Close()
 }
 
@@ -224,6 +224,30 @@ func (s *State) closeB1ImageViewer(tabID string) {
 	}
 }
 
+func (s *State) dismissB1Transient() {
+	if s == nil {
+		return
+	}
+	for _, bk := range s.b1.sessions {
+		if bk == nil {
+			continue
+		}
+		if bk.anchor != nil {
+			bk.anchor.sessionView.dismissTransient()
+		}
+		for _, tab := range bk.children {
+			if tab != nil {
+				tab.sessionView.dismissTransient()
+			}
+		}
+	}
+	for _, tab := range s.b1.emptyTabs {
+		if tab != nil {
+			tab.sessionView.dismissTransient()
+		}
+	}
+}
+
 func (s *State) setViewActiveTab(viewKey, nextID string) {
 	if s == nil || viewKey == "" {
 		return
@@ -235,6 +259,9 @@ func (s *State) setViewActiveTab(viewKey, nextID string) {
 	}
 	if prev != "" {
 		s.closeB1ImageViewer(prev)
+		if prevTab := s.findB1Tab(prev); prevTab != nil {
+			prevTab.sessionView.dismissTransient()
+		}
 	}
 	if nextID == "" {
 		delete(s.b1.viewActiveTab, viewKey)
@@ -1053,7 +1080,7 @@ func (s *State) recentlyClosedEntries(ctx b1ViewContext, titleBySess map[string]
 }
 
 func (s *State) syncC1FileReveal(filePath string) {
-	if filePath == "" || s.toolClosed || s.c1Panel != c1PanelFiles {
+	if filePath == "" || s.layoutPrefs.ToolClosed || s.c1Panel != c1PanelFiles {
 		return
 	}
 	if !s.c1.openFile(filePath) {
@@ -1150,13 +1177,17 @@ func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Colo
 	s.c1.init()
 	projected, ctx, activeID := s.syncB1View(locale)
 
-	// Close any lightbox left open by a between-frame direct viewActiveTab change.
-	if s.b1.lastRenderedViewKey == ctx.key && s.b1.lastRenderedActiveTabID != "" && s.b1.lastRenderedActiveTabID != activeID {
+	// Close any transient session popovers or lightbox left open across tab/view switches.
+	if s.b1.lastRenderedActiveTabID != "" &&
+		(s.b1.lastRenderedViewKey != ctx.key || s.b1.lastRenderedActiveTabID != activeID) {
 		s.closeB1ImageViewer(s.b1.lastRenderedActiveTabID)
+		if prevTab := s.findB1Tab(s.b1.lastRenderedActiveTabID); prevTab != nil {
+			prevTab.sessionView.dismissTransient()
+		}
 	}
 
 	var trailingFn func(*ui.Context)
-	if s.toolClosed {
+	if s.layoutPrefs.ToolClosed {
 		trailingFn = func(c *ui.Context) {
 			openLabel := wbText(locale, "展开右侧面板", "Expand tool panel")
 			c.Key("wb-open-tool")
@@ -1165,7 +1196,7 @@ func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Colo
 				Size:         button.Compact,
 				ReduceMotion: reduced,
 			}).Tooltip(openLabel).OnClick(func() {
-				s.toolClosed = false
+				s.setToolClosed(false)
 			})
 		}
 	}
@@ -1279,54 +1310,57 @@ func (s *State) renderB1TabContent(c *ui.Context, locale string, ctx b1ViewConte
 }
 
 func (s *State) renderB1SessionTab(c *ui.Context, locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
-	tok := theme.TokensOf(c)
-	scopeBadge := wbText(locale, "独立会话标签", "Session tabs")
-	scopeTone := badge.BadgeNeutral
-	if ctx.isWorktree {
-		scopeBadge = wbText(locale, "Worktree 汇总标签", "Worktree union tabs")
-		scopeTone = badge.BadgeAccent
+	s.c1.init()
+	workspaceFiles := s.c1.filePaths()
+
+	var wtPath string
+	hasWorktree := ctx.worktreeID != ""
+	if hasWorktree {
+		if m := s.nav.worktreeMeta[ctx.worktreeID]; m != nil {
+			wtPath = m.path
+		}
+	}
+	hasActiveWorkers := false
+	for _, sess := range ctx.sessions {
+		if sess.ID == ctx.sessionID {
+			hasActiveWorkers = sess.ActiveWorkers > 0
+			break
+		}
 	}
 
-	ui.Column(c.Key("b1-session-view")).Fill().MinWidth(0).MinHeight(0).Center().
-		Padding(theme.SpaceSection).Gap(theme.SpaceTight).Children(func() {
-		ui.Icon(c, icons.MessageSquare()).Size(theme.IconDefault, theme.IconDefault).
-			TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, tab.label).FontSize(tok.Typography.Title).FontWeight(600).
-			TextColor(tok.Text.Primary).TextAlign(ui.Center)
-		ui.Row(c.Key("b1-session-meta")).Wrap().Center().Gap(theme.SpaceMicro).Children(func() {
-			if ctx.projectLabel != "" {
-				badge.Badge(c.Key("proj"), badge.Options{Text: ctx.projectLabel, Tone: badge.BadgeNeutral, Size: badge.BadgeSmall, ReduceMotion: reduced})
+	b2Data := defaultSessionB2Data(locale, b2ContextMeta{
+		projectLabel:     ctx.projectLabel,
+		branch:           ctx.branch,
+		node:             ctx.node,
+		directory:        wtPath,
+		hasWorktree:      hasWorktree,
+		hasActiveWorkers: hasActiveWorkers,
+	}, func() {
+		s.setToolClosed(false)
+		s.c1Panel = c1PanelCollaboration
+	})
+
+	renderSessionView(c, &tab.sessionView, sessionViewOptions{
+		Locale:         locale,
+		Placeholder:    wbText(locale, "输入指令，或按 @ 引用文件、/ 调用命令…", "Ask anything, type @ for files or / for commands…"),
+		ReduceMotion:   reduced,
+		WorkspaceFiles: workspaceFiles,
+		B2Prefs:        &s.b2Prefs,
+		B2Data:         b2Data,
+		OnOpenChanges: func(path string) {
+			s.openChangeInC1Changes(path)
+		},
+		OnOpenFile: func(path string) {
+			s.openFileInC1Files(path)
+		},
+		ProviderRemaining: func(providerID string) (float64, bool) {
+			for _, pool := range s.quotaPools {
+				if pool.ID == providerID {
+					return pool.Primary, true
+				}
 			}
-			if ctx.branch != "" {
-				badge.Badge(c.Key("branch"), badge.Options{Text: ctx.branch, Tone: badge.BadgeNeutral, Size: badge.BadgeSmall, ReduceMotion: reduced})
-			}
-			badge.Badge(c.Key("scope"), badge.Options{Text: scopeBadge, Tone: scopeTone, Size: badge.BadgeSmall, ReduceMotion: reduced})
-		})
-		tip := wbText(locale,
-			"从右侧文件或变更面板点击 ↖ 可在此打开文档或 Diff 标签页。",
-			"Use ↖ in the right Files or Changes panel to open files or diffs in this tab bar.")
-		ui.Text(c, tip).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).
-			MaxWidth(420).TextAlign(ui.Center)
-		palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-		ui.Row(c.Key("b1-session-file-links")).Wrap().Center().Gap(theme.SpaceMicro).Children(func() {
-			for _, refPath := range []string{"docs/review.md", "internal/review/view.go"} {
-				target := refPath
-				button.Button(c.Key("ref-"+target), target, button.Options{
-					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-					},
-					Content: func() {
-						palette.DrawFile(c, target, theme.IconSmall, theme.Tint{})
-						ui.Text(c, target).FontSize(tok.Typography.Caption).
-							TextColor(tok.Action.InlineText).SingleLine()
-					},
-				}).Tooltip(wbText(locale, "在右侧文件面板打开", "Open in Files panel")).OnClick(func() {
-					s.openFileInC1Files(target)
-				})
-			}
-		})
+			return 0, false
+		},
 	})
 }
 
@@ -1350,11 +1384,13 @@ func (s *State) renderB1FileTab(c *ui.Context, locale string, tab *b1Tab, reduce
 	}
 	c.Key("b1-file-tab")
 	threadpanel.FileView(c, &tab.fileView, doc, threadpanel.FileViewOptions{
-		RootPath:     "/workspace/atlas",
-		MissingPath:  tab.filePath,
-		OriginSource: "wb-b1-tab",
-		OriginItem:   tab.id,
-		ReduceMotion: reduced,
+		Prefs:         &s.c1.filesPrefs,
+		OnPrefsChange: func(next threadpanel.FilesPrefs) { s.c1.filesPrefs = next },
+		RootPath:      "/workspace/atlas",
+		MissingPath:   tab.filePath,
+		OriginSource:  "wb-b1-tab",
+		OriginItem:    tab.id,
+		ReduceMotion:  reduced,
 		OnSave: func(filePath, content string) {
 			s.c1.saveFile(filePath, content)
 		},

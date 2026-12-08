@@ -170,6 +170,7 @@ func measureFileTabWidth(
 func renderFilesRow1Header(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	data FilesData,
 	o FilesOptions,
 	openFiles []string,
@@ -279,8 +280,8 @@ func renderFilesRow1Header(
 					state.Tree.CollapseAll()
 				})
 			}
-			renderFilesTreeToggleButton(c, state, wide, inlineNarrowTree, treeVisible, reduced)
-			renderFilesOptionsMenu(c, state, data, o, readOnly, wide, inlineNarrowTree, treeVisible, reduced)
+			renderFilesTreeToggleButton(c, state, prefs, o.OnPrefsChange, wide, inlineNarrowTree, treeVisible, reduced)
+			renderFilesOptionsMenu(c, state, prefs, data, o, readOnly, wide, inlineNarrowTree, treeVisible, reduced)
 		})
 	})
 }
@@ -375,7 +376,7 @@ func renderFilesTabItem(
 			Justify(ui.Start).Padding(0, 2).Tooltip(tabPath).OnClick(func() {
 			state.SelectedPath = tabPath
 			if state.narrowTreeView {
-				state.setTreeOpen(false, false)
+				state.narrowTreeView = false
 				state.narrowTreeJustOpened = false
 			}
 			if o.OnSelectFile != nil {
@@ -557,7 +558,7 @@ func renderFilesTabOverflow(
 							state.overflowMenuOpen = false
 							state.SelectedPath = filePath
 							if state.narrowTreeView {
-								state.setTreeOpen(false, false)
+								state.narrowTreeView = false
 								state.narrowTreeJustOpened = false
 							}
 							if o.OnSelectFile != nil {
@@ -587,6 +588,7 @@ func renderFilesTabOverflow(
 func renderFilesRow2Header(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	data FilesData,
 	o FilesOptions,
 	kind FileKind,
@@ -601,13 +603,14 @@ func renderFilesRow2Header(
 	}
 	tok := theme.TokensOf(c)
 	docPath := doc.Path
-	dirty := filesDocDirty(state, doc, kind, readOnly)
-	autoSaveActive := state.AutoSave && !readOnly && o.OnSave != nil
+	dirty := filesDocDirty(state, prefs, doc, kind, readOnly)
+	autoSaveActive := prefs.AutoSave && !readOnly && o.OnSave != nil
 	docReady := !doc.Loading && doc.Error == "" && !doc.TooLarge && kind != FileKindBinary
 	isMarkdown := docReady && kind == FileKindMarkdown
 	showDualToggle := supportsDualPreviewSource(doc, kind)
-	editableCode := showsCodeEditor(doc, kind, state.PreviewMode) && !readOnly
-	showCodeSave := editableCode && o.OnSave != nil && !state.AutoSave &&
+	previewMode := prefs.PreviewMode()
+	editableCode := showsCodeEditor(doc, kind, previewMode) && !readOnly
+	showCodeSave := editableCode && o.OnSave != nil && !prefs.AutoSave &&
 		state.Code.Buffer != nil && state.Code.Buffer.Modified()
 	compactSwitch := isFinitePositive(panelWidth) && panelWidth < filesCompactSwitchW
 
@@ -668,7 +671,7 @@ func renderFilesRow2Header(
 
 		ui.Row(c.Key("doc-actions")).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
 			if isMarkdown {
-				renderFilesMarkdownRow2Actions(c, state, docPath, o, readOnly, autoSaveActive, compactSwitch, reduced)
+				renderFilesMarkdownRow2Actions(c, state, prefs, docPath, o, readOnly, autoSaveActive, compactSwitch, reduced)
 				return
 			}
 
@@ -732,20 +735,21 @@ func renderFilesRow2Header(
 				if compactSwitch {
 					toggleLabel := panelText(c, "threadPanelFilesViewSource", nil)
 					toggleIcon := icons.Code()
-					if !state.PreviewMode {
+					if !previewMode {
 						toggleLabel = panelText(c, "threadPanelFilesViewPreview", nil)
 						toggleIcon = icons.Eye()
 					}
 					button.IconButton(c.Key("preview-toggle"), toggleLabel, toggleIcon, button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Compact,
-						Selected:     !state.PreviewMode,
+						Selected:     !previewMode,
 						ReduceMotion: reduced,
 					}).KeepFocus().Tooltip(toggleLabel).OnClick(func() {
-						state.PreviewMode = !state.PreviewMode
+						prefs.DisablePreview = !prefs.DisablePreview
+						notifyFilesPrefsChange(o.OnPrefsChange, prefs)
 					})
 				} else {
-					if state.PreviewMode {
+					if previewMode {
 						state.dualModeSel = "preview"
 					} else {
 						state.dualModeSel = "source"
@@ -758,7 +762,11 @@ func renderFilesRow2Header(
 						Size:         button.Compact,
 						ReduceMotion: reduced,
 						OnChange: func(id string) {
-							state.PreviewMode = id == "preview"
+							nextDisable := id != "preview"
+							if prefs.DisablePreview != nextDisable {
+								prefs.DisablePreview = nextDisable
+								notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+							}
 						},
 					}).Shrink(0)
 				}
@@ -831,6 +839,7 @@ func renderFilesFrontmatterTrigger(c *ui.Context, state *FilesState, reduced boo
 func renderFilesMarkdownRow2Actions(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	docPath string,
 	o FilesOptions,
 	readOnly, autoSaveActive, compactMode, reduced bool,
@@ -845,7 +854,7 @@ func renderFilesMarkdownRow2Actions(
 			state.PreviewPath = ""
 		}
 		if autoSaveActive {
-			state.scheduleAutoSave(c, docPath, FileKindMarkdown, state.Markdown.Dirty(), readOnly)
+			state.scheduleAutoSave(c, prefs.AutoSave, docPath, FileKindMarkdown, state.Markdown.Dirty(), readOnly)
 		}
 		if o.OnChange != nil {
 			o.OnChange(docPath, state.Markdown.Markdown())
@@ -901,7 +910,7 @@ func renderFilesMarkdownRow2Actions(
 	renderFilesHeaderDivider(c, "md-edit-divider")
 
 	dirty := !readOnly && state.Markdown.Dirty()
-	if o.OnSave != nil && !state.AutoSave && dirty {
+	if o.OnSave != nil && !prefs.AutoSave && dirty {
 		onSave := o.OnSave
 		saveLabel := panelText(c, "markdownEditorSave", nil)
 		saveTip := saveLabel + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")"

@@ -344,7 +344,7 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 	var bAlloc boundedAlloc
 	var navFitted, toolFitted float32
 	if bounds.custom {
-		bAlloc = computeBoundedAlloc(width, minPane, showA, showC, o.NavigationWidth, o.ToolWidth, bounds)
+		bAlloc = computeBoundedAlloc(width, minPane, showA, showC, o.NavigationWidth, o.ToolWidth, 0, 0, bounds)
 		target = bAlloc.workbenchAlloc
 		navFitted, toolFitted = bAlloc.navIndependentFitted, bAlloc.toolIndependentFitted
 	} else {
@@ -419,11 +419,11 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 			st.toolArmed = false
 			c.Key("navigation-rail")
 			navigationRail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(toolRoom).Bind(navRailHandle).Hidden(!showA || !target.draggable)
-			nativeDivider(c, navigationRail, "navigation-rail", false, showA && target.draggable, hideNavVisual, o.NavigationWidth, o.NavigationReset, minPane, width-toolRoom)
+			nativeDivider(c, navigationRail, "navigation-rail", false, showA && target.draggable, hideNavVisual, o.NavigationWidth, o.NavigationReset, minPane, width-toolRoom, nil)
 
 			c.Key("tool-rail")
 			toolRail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(left).Right(0).Direction(ui.RightToLeft).Bind(toolRailHandle).Hidden(!showC || !target.draggable)
-			nativeDivider(c, toolRail, "tool-rail", true, showC && target.draggable, hideToolVisual, o.ToolWidth, o.ToolReset, minPane, width-left)
+			nativeDivider(c, toolRail, "tool-rail", true, showC && target.draggable, hideToolVisual, o.ToolWidth, o.ToolReset, minPane, width-left, nil)
 		}
 
 		c.Key("slots")

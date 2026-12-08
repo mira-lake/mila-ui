@@ -38,7 +38,7 @@ type Options struct {
 	Label                              string
 	EmptyMessage                       string
 	Selectable, ReduceMotion, Disabled bool
-	// Borderless omits the outer table box border and corner frame so full-page
+	// Borderless omits the outer table box border and frame so full-page
 	// directory trees sit directly on the surrounding canvas.
 	Borderless bool
 	// HideSortColumnSurface omits the sorted column's vertical background tint

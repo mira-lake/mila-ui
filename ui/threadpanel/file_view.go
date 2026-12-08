@@ -37,14 +37,9 @@ type FileViewState struct {
 	ImageViewer imageviewer.State
 	// Scroll retains vertical scroll position for image and notice stages.
 	Scroll ui.ScrollState
-	// PreviewMode toggles rendered preview vs raw source for Image and HTML files.
-	PreviewMode bool
-	// AutoSave enables debounced automatic persistence when OnSave is wired.
-	AutoSave bool
-	// EditorPrefs controls shared editor view settings (wrap, line numbers, guides, whitespace, tab size).
-	EditorPrefs FilesEditorPrefs
 
-	previewInit     bool
+	fallbackPrefs   FilesPrefs
+	editorMenu      filesEditorMenuBools
 	mdRev           string
 	hasMDRev        bool
 	mdPath          string
@@ -88,23 +83,12 @@ func (s *FileViewState) Close() {
 	s.pathMenuOpen = false
 }
 
-func (s *FileViewState) ensureEditorPrefs() {
-	if s.EditorPrefs.inited {
+func (s *FileViewState) applyEditorPrefs(prefs *FilesPrefs) {
+	if prefs == nil {
 		return
 	}
-	if !s.EditorPrefs.SoftWrap && !s.EditorPrefs.LineNumbers && !s.EditorPrefs.IndentGuides {
-		s.EditorPrefs.SoftWrap = true
-		s.EditorPrefs.LineNumbers = true
-		s.EditorPrefs.IndentGuides = true
-	}
-	s.EditorPrefs.TabSize = normalizeFilesTabSize(s.EditorPrefs.TabSize)
-	s.EditorPrefs.inited = true
-}
-
-func (s *FileViewState) applyEditorPrefs() {
-	s.ensureEditorPrefs()
-	applyEditorStatePrefs(&s.Code, s.EditorPrefs)
-	applyEditorStatePrefs(s.Markdown.SourceState(), s.EditorPrefs)
+	applyEditorStatePrefs(&s.Code, prefs.Editor)
+	applyEditorStatePrefs(s.Markdown.SourceState(), prefs.Editor)
 }
 
 func (s *FileViewState) cancelAutoSave() {
@@ -115,8 +99,8 @@ func (s *FileViewState) cancelAutoSave() {
 	s.autoSaveDue = time.Time{}
 }
 
-func (s *FileViewState) scheduleAutoSave(c *ui.Context, docPath, docRev string, kind FileKind, dirty, canSave bool) {
-	if !s.AutoSave || !canSave || docPath == "" || !dirty {
+func (s *FileViewState) scheduleAutoSave(c *ui.Context, autoSave bool, docPath, docRev string, kind FileKind, dirty, canSave bool) {
+	if !autoSave || !canSave || docPath == "" || !dirty {
 		s.cancelAutoSave()
 		return
 	}
@@ -131,10 +115,10 @@ func (s *FileViewState) scheduleAutoSave(c *ui.Context, docPath, docRev string, 
 // reconcileAutoSave validates any armed debounce timer against the current
 // snapshot's path, revision, kind, and write capability, cancelling stale
 // intents so an older draft never overwrites a newer host revision.
-func (s *FileViewState) reconcileAutoSave(c *ui.Context, docPath, docRev string, kind FileKind, dirty, canSave bool, flush func()) {
-	if !s.AutoSave || !canSave {
+func (s *FileViewState) reconcileAutoSave(c *ui.Context, autoSave bool, docPath, docRev string, kind FileKind, dirty, canSave bool, flush func()) {
+	if !autoSave || !canSave {
 		s.cancelAutoSave()
-		s.lastAutoSave = s.AutoSave
+		s.lastAutoSave = autoSave
 		return
 	}
 	if s.autoSavePending && (s.autoSavePath != docPath || s.autoSaveRev != docRev || s.autoSaveKind != kind) {
@@ -148,7 +132,7 @@ func (s *FileViewState) reconcileAutoSave(c *ui.Context, docPath, docRev string,
 		matchesRev := (kind == FileKindMarkdown && s.hasMDRev && s.mdPath == docPath && s.mdRev == docRev) ||
 			(kind != FileKindMarkdown && s.hasCodeRev && s.codePath == docPath && s.codeRev == docRev)
 		if matchesRev {
-			s.scheduleAutoSave(c, docPath, docRev, kind, true, canSave)
+			s.scheduleAutoSave(c, autoSave, docPath, docRev, kind, true, canSave)
 		}
 	} else if s.autoSavePending {
 		if !dirty {
@@ -162,12 +146,19 @@ func (s *FileViewState) reconcileAutoSave(c *ui.Context, docPath, docRev string,
 			c.After(s.autoSaveDue.Sub(now))
 		}
 	}
-	s.lastAutoSave = s.AutoSave
+	s.lastAutoSave = autoSave
 }
 
-// FileViewOptions configures standalone workspace document rendering and host
-// callbacks for FileView.
+// FileViewOptions configures standalone workspace document rendering, persistent
+// preferences, and host callbacks for FileView.
 type FileViewOptions struct {
+	// Prefs optionally supplies caller-owned persistent editor and preview
+	// preferences shared across FilesPanel and FileView. When nil, FileView
+	// uses an internal per-state fallback.
+	Prefs *FilesPrefs
+	// OnPrefsChange reports updated persistent FilesPrefs snapshots after user
+	// editor, auto-save, or preview/source preference toggles.
+	OnPrefsChange func(FilesPrefs)
 	// RootPath optionally supplies the workspace root path for Copy Path actions.
 	RootPath string
 	// MissingPath is shown as secondary context when doc is nil.
@@ -245,9 +236,9 @@ func FileView(c *ui.Context, state *FileViewState, doc *FileDocument, o FileView
 	if doc.Binary {
 		kind = FileKindBinary
 	}
-	if !state.previewInit {
-		state.previewInit = true
-		state.PreviewMode = kind == FileKindImage || kind == FileKindHTML
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
 	}
 	readOnly := o.ReadOnly || doc.ReadOnly
 	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
@@ -257,9 +248,9 @@ func FileView(c *ui.Context, state *FileViewState, doc *FileDocument, o FileView
 	}
 
 	if kind == FileKindMarkdown {
-		return renderFileViewMarkdown(c, state, doc, o, palette, name, dir, readOnly, reduced)
+		return renderFileViewMarkdown(c, state, prefs, doc, o, palette, name, dir, readOnly, reduced)
 	}
-	return renderFileViewStandard(c, state, doc, o, kind, palette, name, dir, readOnly, reduced)
+	return renderFileViewStandard(c, state, prefs, doc, o, kind, palette, name, dir, readOnly, reduced)
 }
 
 func observeFileViewBounds(c *ui.Context, state *FileViewState, el ui.Element, hasSubHeader bool) (float32, float32) {
@@ -306,6 +297,7 @@ func observeFileViewBounds(c *ui.Context, state *FileViewState, el ui.Element, h
 func renderFileViewMarkdown(
 	c *ui.Context,
 	state *FileViewState,
+	prefs *FilesPrefs,
 	doc *FileDocument,
 	o FileViewOptions,
 	palette icons.FileTypePalette,
@@ -326,7 +318,7 @@ func renderFileViewMarkdown(
 			state.cancelAutoSave()
 		}
 	}
-	state.applyEditorPrefs()
+	state.applyEditorPrefs(prefs)
 
 	var saveMD func(string)
 	if canSave {
@@ -343,13 +335,13 @@ func renderFileViewMarkdown(
 		}
 	}
 
-	state.reconcileAutoSave(c, docPath, docRev, FileKindMarkdown, state.Markdown.Dirty(), canSave, func() {
+	state.reconcileAutoSave(c, prefs.AutoSave, docPath, docRev, FileKindMarkdown, state.Markdown.Dirty(), canSave, func() {
 		if saveMD != nil {
 			saveMD(state.Markdown.Markdown())
 		}
 	})
 
-	autoSaveActive := state.AutoSave && canSave
+	autoSaveActive := prefs.AutoSave && canSave
 	dirtyMD := !readOnly && state.Markdown.Dirty()
 	root := ui.Column(c.Key("file-view")).Fill().MinWidth(0).MinHeight(0).Clip()
 	fullH, _ := observeFileViewBounds(c, state, root, false)
@@ -357,6 +349,7 @@ func renderFileViewMarkdown(
 		markdowneditor.MarkdownEditor(c.Key("file-view-md"), &state.Markdown, markdowneditor.Options{
 			Label:             docPath,
 			Frameless:         true,
+			HideStatus:        true,
 			Height:            fullH,
 			ReadOnly:          readOnly,
 			CodeStyle:         o.CodeStyle,
@@ -390,11 +383,11 @@ func renderFileViewMarkdown(
 					Length:      16,
 					Decorative:  true,
 				}).Margin(0, theme.SpaceHairline)
-				renderFileViewOptionsMenu(c, state, canSave, reduced)
+				renderFileViewOptionsMenu(c, state, prefs, o.OnPrefsChange, canSave, reduced)
 			},
 			OnChange: func(md string) {
 				if autoSaveActive && state.hasMDRev && state.mdPath == docPath && state.mdRev == docRev {
-					state.scheduleAutoSave(c, docPath, docRev, FileKindMarkdown, state.Markdown.Dirty(), canSave)
+					state.scheduleAutoSave(c, prefs.AutoSave, docPath, docRev, FileKindMarkdown, state.Markdown.Dirty(), canSave)
 				}
 				if !readOnly && o.OnChange != nil {
 					o.OnChange(docPath, md)
@@ -409,6 +402,7 @@ func renderFileViewMarkdown(
 func renderFileViewStandard(
 	c *ui.Context,
 	state *FileViewState,
+	prefs *FilesPrefs,
 	doc *FileDocument,
 	o FileViewOptions,
 	kind FileKind,
@@ -422,9 +416,10 @@ func renderFileViewStandard(
 	canSave := !readOnly && o.OnSave != nil
 
 	// Decide the active viewer once so buffer sync, header controls, and body stay aligned.
+	previewMode := prefs.PreviewMode()
 	canPreviewImage := kind == FileKindImage && doc.Image != nil
 	canPreviewHTML := kind == FileKindHTML && o.RenderHTML != nil
-	showsPreview := (canPreviewImage && state.PreviewMode) || (canPreviewHTML && state.PreviewMode)
+	showsPreview := (canPreviewImage && previewMode) || (canPreviewHTML && previewMode)
 	showCode := kind == FileKindCode || (!showsPreview && (kind == FileKindImage || kind == FileKindHTML) && doc.Content != "")
 	dualToggle := (canPreviewImage || canPreviewHTML) && doc.Content != ""
 
@@ -445,7 +440,7 @@ func renderFileViewStandard(
 				state.cancelAutoSave()
 			}
 		}
-		state.applyEditorPrefs()
+		state.applyEditorPrefs(prefs)
 	} else {
 		state.cancelAutoSave()
 	}
@@ -475,10 +470,10 @@ func renderFileViewStandard(
 
 	if showCode {
 		dirtyNow := state.Code.Buffer != nil && state.Code.Buffer.Modified()
-		state.reconcileAutoSave(c, docPath, docRev, kind, dirtyNow, canSave, saveCode)
+		state.reconcileAutoSave(c, prefs.AutoSave, docPath, docRev, kind, dirtyNow, canSave, saveCode)
 	}
 
-	autoSaveActive := state.AutoSave && canSave
+	autoSaveActive := prefs.AutoSave && canSave
 	dirty := showCode && !readOnly && state.Code.Buffer != nil && state.Code.Buffer.Modified()
 	editableCode := showCode && !readOnly
 	showCodeSave := editableCode && canSave && !autoSaveActive && dirty
@@ -562,21 +557,22 @@ func renderFileViewStandard(
 			if dualToggle {
 				lbl := panelText(c, "threadPanelFilesViewSource", nil)
 				ic := icons.Code()
-				if !state.PreviewMode {
+				if !previewMode {
 					lbl = panelText(c, "threadPanelFilesViewPreview", nil)
 					ic = icons.Eye()
 				}
 				button.IconButton(c.Key("toggle-preview"), lbl, ic, button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
-					Selected:     !state.PreviewMode,
+					Selected:     !previewMode,
 					ReduceMotion: reduced,
 				}).KeepFocus().Tooltip(lbl).OnClick(func() {
-					state.PreviewMode = !state.PreviewMode
+					prefs.DisablePreview = !prefs.DisablePreview
+					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
 				})
 			}
 			if showCode {
-				renderFileViewOptionsMenu(c, state, canSave, reduced)
+				renderFileViewOptionsMenu(c, state, prefs, o.OnPrefsChange, canSave, reduced)
 			}
 		})
 
@@ -628,7 +624,7 @@ func renderFileViewStandard(
 			case showsPreview && kind == FileKindHTML:
 				o.RenderHTML(c, *doc)
 			case showCode:
-				renderFileViewCodeEditor(c, state, doc, o, kind, bodyH, readOnly, canSave, saveCode)
+				renderFileViewCodeEditor(c, state, prefs, doc, o, kind, bodyH, readOnly, canSave, saveCode)
 			case kind == FileKindImage:
 				renderFilesNoticeCard(c, icons.Image(),
 					panelText(c, "threadPanelFilesImageUnavailable", nil),
@@ -648,6 +644,7 @@ func renderFileViewStandard(
 func renderFileViewCodeEditor(
 	c *ui.Context,
 	state *FileViewState,
+	prefs *FilesPrefs,
 	doc *FileDocument,
 	o FileViewOptions,
 	kind FileKind,
@@ -672,8 +669,8 @@ func renderFileViewCodeEditor(
 		state.lastCodeBuf = state.Code.Buffer
 		state.lastCodeVer = state.Code.Buffer.Version()
 		if !readOnly {
-			if state.AutoSave && canSave && state.hasCodeRev && state.codePath == docPath && state.codeRev == docRev {
-				state.scheduleAutoSave(c, docPath, docRev, kind, state.Code.Buffer.Modified(), canSave)
+			if prefs.AutoSave && canSave && state.hasCodeRev && state.codePath == docPath && state.codeRev == docRev {
+				state.scheduleAutoSave(c, prefs.AutoSave, docPath, docRev, kind, state.Code.Buffer.Modified(), canSave)
 			}
 			if o.OnChange != nil {
 				o.OnChange(docPath, state.Code.Buffer.String())
@@ -682,9 +679,8 @@ func renderFileViewCodeEditor(
 	}
 }
 
-func renderFileViewOptionsMenu(c *ui.Context, state *FileViewState, showAutoSave, reduced bool) {
-	state.ensureEditorPrefs()
-	groups := buildFilesEditorOptionGroups(c, &state.AutoSave, &state.EditorPrefs, showAutoSave)
+func renderFileViewOptionsMenu(c *ui.Context, state *FileViewState, prefs *FilesPrefs, onPrefsChange func(FilesPrefs), showAutoSave, reduced bool) {
+	groups := buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, showAutoSave)
 	lbl := panelText(c, "threadPanelFilesOptions", nil)
 	menu.DropdownMenu(c.Key("file-view-options"), &state.optionsMenuOpen, groups, menu.Options{
 		Label:     lbl,
@@ -700,7 +696,11 @@ func renderFileViewOptionsMenu(c *ui.Context, state *FileViewState, showAutoSave
 			},
 		},
 		OnAction: func(id string) {
-			handleFilesEditorOptionAction(id, &state.AutoSave, &state.EditorPrefs, state.cancelAutoSave, state.applyEditorPrefs)
+			if handleFilesEditorOptionAction(id, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, state.cancelAutoSave, func() {
+				state.applyEditorPrefs(prefs)
+			}) {
+				notifyFilesPrefsChange(onPrefsChange, prefs)
+			}
 		},
 	}).Tooltip(lbl)
 }

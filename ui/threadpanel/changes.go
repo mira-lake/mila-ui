@@ -23,8 +23,8 @@ import (
 // switches to Split only when the user explicitly selects Split (falling back
 // temporarily to Unified while narrower than 520 DIP without losing the choice).
 // At widths >= 620 DIP, a resizable file index (default 220 DIP, right or left
-// via ChangesState.IndexPosition) docks beside the stream unless closed via
-// ChangesState.IndexDockedClosed; below 620 DIP, the docked index and its toggle
+// via ChangesPrefs.IndexPosition) docks beside the stream unless closed via
+// ChangesPrefs.IndexClosed; below 620 DIP, the docked index and its toggle
 // button hide while the collapsed list and Quick Jump popover handle navigation.
 // Embedded diff viewers support dual-track zero-footprint annotations: 1-click
 // attach-to-chat from file menus or line selections, plus optional inline review
@@ -49,15 +49,19 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 
 	tok := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
+	}
 	panelWidth := resolveChangesWidth(c, state, o.Width)
 	canDockIndex := panelWidth >= changesDockedIndexThreshold
-	indexDocked := canDockIndex && !state.IndexDockedClosed
-	shownIndexW, minIndexW, maxIndexW := resolveChangesIndexWidth(state, panelWidth)
+	indexDocked := canDockIndex && !prefs.IndexClosed
+	shownIndexW, minIndexW, maxIndexW := resolveChangesIndexWidth(prefs, panelWidth)
 	streamWidth := panelWidth
 	if indexDocked {
 		streamWidth = max(0, panelWidth-shownIndexW)
 	}
-	diffLayout := resolveChangesDiffLayout(streamWidth, state.SplitModeOverride)
+	diffLayout := resolveChangesDiffLayout(streamWidth, prefs.SplitMode)
 	state.DiffState.Layout = diffLayout
 
 	dupPaths := duplicateStagedPaths(data.Files, data.AllowStaging)
@@ -97,12 +101,12 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 		}
 	}
 
-	filtered := filterChangeFiles(data.Files, state.HideTests, state.FilterQuery)
+	filtered := filterChangeFiles(data.Files, prefs.HideTests, state.FilterQuery)
 	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 	parentDir := c.Direction()
 
 	return root.Children(func() {
-		renderChangesTopBar(c, state, data, o, filtered, dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
+		renderChangesTopBar(c, state, prefs, data, o, filtered, dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
 
 		if len(data.Files) == 0 {
 			state.pruneSnapshotState(nil, data.AllowStaging, nil, nil)
@@ -110,7 +114,7 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 				renderEmptyPanelState(c, icons.FileDiff(), panelText(c, "threadPanelChangesEmpty", nil), "")
 			})
 			if len(data.Notes) > 0 {
-				renderChangesNotesTray(c, state, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
+				renderChangesNotesTray(c, state, prefs, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
 			}
 			return
 		}
@@ -120,22 +124,22 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 		ui.Box(c.Key("body-stage")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 			if !indexDocked {
 				ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-					renderChangesStream(c, state, data, o, filtered, dupPaths, activeExpanded, palette, diffLayout, reduced)
+					renderChangesStream(c, state, prefs, data, o, filtered, dupPaths, activeExpanded, palette, diffLayout, reduced)
 				})
 				return
 			}
 
-			indexOnLeft := state.IndexPosition == FilesTreeLeft
+			indexOnLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
 			ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Direction(ui.LeftToRight).Children(func() {
 				renderStreamCol := func() {
 					ui.Row(c.Key("stream-column")).Grow(1).FillHeight().MinWidth(0).MinHeight(0).Direction(parentDir).Children(func() {
-						renderChangesStream(c, state, data, o, filtered, dupPaths, activeExpanded, palette, diffLayout, reduced)
+						renderChangesStream(c, state, prefs, data, o, filtered, dupPaths, activeExpanded, palette, diffLayout, reduced)
 					})
 				}
 				renderIndexCol := func() {
 					ui.Column(c.Key("index-docked")).Width(shownIndexW).FillHeight().Shrink(0).
 						MinWidth(0).MinHeight(0).Direction(parentDir).Background(tok.Surface.Canvas).Children(func() {
-						renderChangesIndexPane(c, state, data, o, filtered, dupPaths, palette, reduced)
+						renderChangesIndexPane(c, state, prefs, data, o, filtered, dupPaths, palette, reduced)
 					})
 				}
 				if indexOnLeft {
@@ -154,26 +158,29 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 				sign = 1
 			}
 			seamdivider.Render(c, seamdivider.Options{
-				Key:         "changes-index-splitter",
-				Label:       panelText(c, "threadPanelChangesSplitterLabel", nil),
-				Visible:     true,
-				SeamX:       seamX,
-				TopInset:    0,
-				Sign:        sign,
-				Width:       &state.IndexWidth,
-				Shown:       shownIndexW,
-				Reset:       changesIndexWidth,
-				DragMin:     minIndexW,
-				DragMax:     maxIndexW,
-				MinBound:    minIndexW,
-				StaticMax:   changesIndexMaxWidth,
-				FocusHandle: &state.indexDividerHandle,
+				Key:          "changes-index-splitter",
+				Label:        panelText(c, "threadPanelChangesSplitterLabel", nil),
+				Visible:      true,
+				SeamX:        seamX,
+				Sign:         sign,
+				Width:        &prefs.IndexWidth,
+				Shown:        shownIndexW,
+				Reset:        changesIndexWidth,
+				DefaultWidth: changesIndexWidth,
+				DragMin:      minIndexW,
+				DragMax:      maxIndexW,
+				MinBound:     minIndexW,
+				StaticMax:    changesIndexMaxWidth,
+				FocusHandle:  &state.indexDividerHandle,
+				OnCommit: func(float32) {
+					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
+				},
 			})
 		})
 		state.pruneSnapshotState(data.Files, data.AllowStaging, dupPaths, activeExpanded)
 
 		if len(data.Notes) > 0 {
-			renderChangesNotesTray(c, state, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
+			renderChangesNotesTray(c, state, prefs, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
 		}
 	})
 }
@@ -210,8 +217,8 @@ func resolveChangesWidth(c *ui.Context, state *ChangesState, explicit float32) f
 	return 0
 }
 
-func resolveChangesDiffLayout(streamWidth float32, override int) editor.DiffLayout {
-	if override == 2 && streamWidth >= changesSplitMinStreamWidth {
+func resolveChangesDiffLayout(streamWidth float32, pref DiffSplitPreference) editor.DiffLayout {
+	if normalizeDiffSplitPreference(pref) == DiffSplitSideBySide && streamWidth >= changesSplitMinStreamWidth {
 		return editor.DiffSplit
 	}
 	return editor.DiffUnified
@@ -220,6 +227,7 @@ func resolveChangesDiffLayout(streamWidth float32, override int) editor.DiffLayo
 func renderChangesTopBar(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	filtered []ChangeFile,
@@ -263,9 +271,10 @@ func renderChangesTopBar(
 	isSplit := diffLayout == editor.DiffSplit
 	splitDisabled := streamWidth < changesSplitMinStreamWidth
 
-	state.groupByFolderChecked = !state.ListMode
-	idxPosRight := state.IndexPosition != FilesTreeLeft
-	idxPosLeft := state.IndexPosition == FilesTreeLeft
+	state.groupByFolderChecked = !prefs.ListMode
+	state.separateNoiseChecked = prefs.SeparateNoiseFiles()
+	idxPosLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
+	idxPosRight := !idxPosLeft
 	idxPosValue := panelText(c, "threadPanelFilesMenuPosRight", nil)
 	if idxPosLeft {
 		idxPosValue = panelText(c, "threadPanelFilesMenuPosLeft", nil)
@@ -291,13 +300,13 @@ func renderChangesTopBar(
 					ID:      "ignore-ws",
 					Label:   panelText(c, "threadPanelChangesIgnoreWhitespace", nil),
 					Control: menu.MenuControlSwitch,
-					Checked: &state.IgnoreWhitespace,
+					Checked: &prefs.IgnoreWhitespace,
 				},
 				{
 					ID:      "wrap-lines",
 					Label:   panelText(c, "threadPanelChangesWrapLines", nil),
 					Control: menu.MenuControlSwitch,
-					Checked: &state.WrapLines,
+					Checked: &prefs.WrapLines,
 				},
 			},
 		},
@@ -309,13 +318,13 @@ func renderChangesTopBar(
 					ID:      "hide-tests",
 					Label:   panelText(c, "threadPanelChangesHideTests", nil),
 					Control: menu.MenuControlSwitch,
-					Checked: &state.HideTests,
+					Checked: &prefs.HideTests,
 				},
 				{
 					ID:      "separate-noise",
 					Label:   panelText(c, "threadPanelChangesSeparateNoise", nil),
 					Control: menu.MenuControlSwitch,
-					Checked: state.SeparateNoiseFiles,
+					Checked: &state.separateNoiseChecked,
 				},
 				{
 					ID:       "expand-all",
@@ -410,7 +419,7 @@ func renderChangesTopBar(
 				closeQuickJump(state)
 			}
 		})
-		renderChangesJumpPopover(c, searchBtn, state, data, o, dupPaths, palette, panelWidth, reduced)
+		renderChangesJumpPopover(c, searchBtn, state, prefs, data, o, dupPaths, palette, panelWidth, reduced)
 
 		if canDockIndex {
 			indexLabel := panelText(c, "threadPanelChangesToggleTree", nil)
@@ -421,7 +430,8 @@ func renderChangesTopBar(
 				Disabled:     total == 0,
 				ReduceMotion: reduced,
 			}).Bind(&state.indexToggleHandle).Expanded(indexVisible).Tooltip(indexLabel).OnClick(func() {
-				state.IndexDockedClosed = !state.IndexDockedClosed
+				prefs.IndexClosed = !prefs.IndexClosed
+				notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 			})
 		}
 
@@ -441,21 +451,37 @@ func renderChangesTopBar(
 			OnAction: func(id string) {
 				switch id {
 				case "unified":
-					state.SplitModeOverride = 1
-				case "split":
-					if !splitDisabled {
-						state.SplitModeOverride = 2
+					if prefs.EffectiveSplitMode() != DiffSplitUnified {
+						prefs.SplitMode = DiffSplitUnified
+						notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 					}
+				case "split":
+					if !splitDisabled && prefs.EffectiveSplitMode() != DiffSplitSideBySide {
+						prefs.SplitMode = DiffSplitSideBySide
+						notifyChangesPrefsChange(o.OnPrefsChange, prefs)
+					}
+				case "ignore-ws", "wrap-lines", "hide-tests":
+					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
+				case "separate-noise":
+					prefs.DisableNoiseGrouping = !state.separateNoiseChecked
+					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 				case "expand-all":
 					state.ExpandAll(filtered)
 				case "collapse-all":
 					state.CollapseAll(filtered)
 				case "index-pos-right":
-					state.IndexPosition = FilesTreeRight
+					if prefs.EffectiveIndexPosition() != FilesTreeRight {
+						prefs.IndexPosition = FilesTreeRight
+						notifyChangesPrefsChange(o.OnPrefsChange, prefs)
+					}
 				case "index-pos-left":
-					state.IndexPosition = FilesTreeLeft
+					if prefs.EffectiveIndexPosition() != FilesTreeLeft {
+						prefs.IndexPosition = FilesTreeLeft
+						notifyChangesPrefsChange(o.OnPrefsChange, prefs)
+					}
 				case "group-by-folder":
-					state.ListMode = !state.groupByFolderChecked
+					prefs.ListMode = !state.groupByFolderChecked
+					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 				}
 			},
 		})
@@ -598,7 +624,7 @@ func findChangeFile(files []ChangeFile, targetPath string, preferStaged, hasPref
 	return fallback, hasFallback
 }
 
-func jumpToChangeFile(state *ChangesState, file ChangeFile, allowStaging bool, dupPaths map[string]bool, onSelect func(string)) {
+func jumpToChangeFile(state *ChangesState, prefs *ChangesPrefs, file ChangeFile, allowStaging bool, dupPaths map[string]bool, onSelect func(string)) {
 	if file.Path == "" {
 		return
 	}
@@ -609,7 +635,7 @@ func jumpToChangeFile(state *ChangesState, file ChangeFile, allowStaging bool, d
 	if state.FilterQuery != "" && !strings.Contains(strings.ToLower(file.Path), strings.ToLower(strings.TrimSpace(state.FilterQuery))) {
 		state.FilterQuery = ""
 	}
-	if state.separateNoiseEnabled() && isNoiseChangeFile(file) {
+	if (prefs == nil || prefs.SeparateNoiseFiles()) && isNoiseChangeFile(file) {
 		state.NoiseGroupOpen = true
 	}
 	state.setEntryExpanded(fileKey, file.Path, true, false)

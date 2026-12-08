@@ -99,9 +99,9 @@ func checkMenuPanels(t *testing.T, tt *ui.Tester, count int, tok theme.Tokens) {
 		}
 		face, border := tok.Surface.Overlay, tok.Border.Floating
 		if tok.Mode == theme.AppearanceBlack {
-			spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-			face, border = tok.Surface.Canvas, spec.MidBorder
-			check(int(r.X+theme.TokensFor(nil).Radius.Panel+1), bottom-1, "corner bracket", spec.Bracket)
+			edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
+			face, border = tok.Surface.Canvas, edge
+			check(int(r.X+theme.TokensFor(nil).Radius.Panel+1), bottom-1, "near-corner border", edge)
 		}
 		check(x, bottom-4, "face", face)
 		check(x, bottom-1, "border", theme.Composite(border, ui.RGB(face.R, face.G, face.B)))

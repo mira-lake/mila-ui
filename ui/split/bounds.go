@@ -141,13 +141,17 @@ func savedOrDefault(ptr *float32, fallback float32) float32 {
 	return v
 }
 
-func independentFittedWidth(ptr *float32, minBound, capBound, width float32) float32 {
+func independentFittedWidth(ptr *float32, defaultWidth, minBound, capBound, width float32) float32 {
 	lo := min(minBound, width)
 	hi := min(max(lo, capBound), width)
-	return clampFloat32(savedOrDefault(ptr, lo), lo, hi)
+	fallback := lo
+	if defaultWidth > 0 {
+		fallback = defaultWidth
+	}
+	return clampFloat32(savedOrDefault(ptr, fallback), lo, hi)
 }
 
-func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navW, toolW *float32, b workbenchBounds) boundedAlloc {
+func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navW, toolW *float32, navDefault, toolDefault float32, b workbenchBounds) boundedAlloc {
 	panes := 1
 	if showA {
 		panes++
@@ -157,8 +161,8 @@ func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navW, tool
 	}
 	divCount := float32(panes - 1)
 	draggable := width >= float32(panes)*nativeMin+divCount
-	navInd := independentFittedWidth(navW, b.navMin, b.navCap, width)
-	toolInd := independentFittedWidth(toolW, b.toolMin, b.toolCap, width)
+	navInd := independentFittedWidth(navW, navDefault, b.navMin, b.navCap, width)
+	toolInd := independentFittedWidth(toolW, toolDefault, b.toolMin, b.toolCap, width)
 
 	if !draggable {
 		var aw, cw float32
@@ -191,12 +195,21 @@ func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navW, tool
 	effToolCap := clampFloat32(b.toolCap, effToolMin, usable)
 	effConvMin := min(b.convMin, usable)
 
+	navFallback := effNavMin
+	if navDefault > 0 {
+		navFallback = navDefault
+	}
+	toolFallback := effToolMin
+	if toolDefault > 0 {
+		toolFallback = toolDefault
+	}
+
 	var aShown, cShown float32
 	if showA {
-		aShown = clampFloat32(savedOrDefault(navW, effNavMin), effNavMin, effNavCap)
+		aShown = clampFloat32(savedOrDefault(navW, navFallback), effNavMin, effNavCap)
 	}
 	if showC {
-		cShown = clampFloat32(savedOrDefault(toolW, effToolMin), effToolMin, effToolCap)
+		cShown = clampFloat32(savedOrDefault(toolW, toolFallback), effToolMin, effToolCap)
 	}
 
 	// Protect B1's minimum width when the container shrinks without mutating
@@ -278,18 +291,21 @@ func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navW, tool
 }
 
 type boundedDividersInput struct {
-	showA, showC        bool
-	hideNavVisual       bool
-	hideToolVisual      bool
-	cur                 workbenchAlloc
-	bAlloc              boundedAlloc
-	bounds              workbenchBounds
-	navWidth, toolWidth *float32
-	navReset, toolReset float32
-	toolTopInset        float32
-	onNavCollapse       func()
-	onToolCollapse      func()
-	navFocus, toolFocus *ui.Handle
+	showA, showC            bool
+	hideNavVisual           bool
+	hideToolVisual          bool
+	cur                     workbenchAlloc
+	bAlloc                  boundedAlloc
+	bounds                  workbenchBounds
+	navWidth, toolWidth     *float32
+	navReset, toolReset     float32
+	navDefault, toolDefault float32
+	toolTopInset            float32
+	onNavCollapse           func()
+	onToolCollapse          func()
+	onNavCommit             func(float32)
+	onToolCommit            func(float32)
+	navFocus, toolFocus     *ui.Handle
 }
 
 func shellSeamColor(tok theme.Tokens) ui.Color {
@@ -308,6 +324,7 @@ func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, to
 		Width:             in.navWidth,
 		Shown:             in.bAlloc.aShown,
 		Reset:             in.navReset,
+		DefaultWidth:      in.navDefault,
 		DragMin:           in.bAlloc.aDragMin,
 		DragMax:           in.bAlloc.aDragMax,
 		MinBound:          in.bAlloc.navMin,
@@ -315,6 +332,7 @@ func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, to
 		DragCollapse:      in.bounds.dragCollapse,
 		CollapseThreshold: in.bounds.navCollapseAt,
 		OnCollapse:        in.onNavCollapse,
+		OnCommit:          in.onNavCommit,
 		FocusHandle:       in.navFocus,
 	})
 	toolArmed = seamdivider.Render(c, seamdivider.Options{
@@ -328,6 +346,7 @@ func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, to
 		Width:             in.toolWidth,
 		Shown:             in.bAlloc.cShown,
 		Reset:             in.toolReset,
+		DefaultWidth:      in.toolDefault,
 		DragMin:           in.bAlloc.cDragMin,
 		DragMax:           in.bAlloc.cDragMax,
 		MinBound:          in.bAlloc.toolMin,
@@ -335,6 +354,7 @@ func renderBoundedDividers(c *ui.Context, in boundedDividersInput) (navArmed, to
 		DragCollapse:      in.bounds.dragCollapse,
 		CollapseThreshold: in.bounds.toolCollapseAt,
 		OnCollapse:        in.onToolCollapse,
+		OnCommit:          in.onToolCommit,
 		FocusHandle:       in.toolFocus,
 	})
 	return navArmed, toolArmed

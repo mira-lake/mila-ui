@@ -74,17 +74,18 @@ func TestWorkspaceFilterStateAttentionAndFacets(t *testing.T) {
 		t.Fatal("HasUnreadSessions = false, want true")
 	}
 
-	// Zero-value WorkspaceFilterState starts unfiltered with all facets enabled.
+	// Zero-value WorkspaceFilterState and WorkspacePrefs start unfiltered with all facets enabled.
 	var st sidebar.WorkspaceFilterState
-	vis, filtering := st.FilterProjects(projects, true)
+	var prefs sidebar.WorkspacePrefs
+	vis, filtering := st.FilterProjects(projects, prefs)
 	if filtering || len(vis) != 2 {
 		t.Fatalf("zero FilterProjects = (len=%d, filtering=%v), want (2, false)", len(vis), filtering)
 	}
 
 	// AttentionOnly keeps only sessions needing attention, auto-opens matched collapsed worktrees,
 	// and orders error -> waiting -> unread by default.
-	st.AttentionOnly = true
-	vis, filtering = st.FilterProjects(projects, true)
+	prefs.AttentionOnly = true
+	vis, filtering = st.FilterProjects(projects, prefs)
 	if !filtering || len(vis) != 1 || len(vis[0].Worktrees) != 2 {
 		t.Fatalf("AttentionOnly filtered projects = %+v (filtering=%v)", vis, filtering)
 	}
@@ -98,19 +99,20 @@ func TestWorkspaceFilterStateAttentionAndFacets(t *testing.T) {
 
 	// Collapsing a matched worktree under AttentionOnly persists across rebuilds.
 	*featWT.Open = false
-	vis2, _ := st.FilterProjects(projects, true)
+	vis2, _ := st.FilterProjects(projects, prefs)
 	if vis2[0].Worktrees[1].Open == nil || *vis2[0].Worktrees[1].Open {
 		t.Fatal("collapsed FilterOpenOverrides did not persist across rebuild")
 	}
 
-	// ClearFilters resets attention mode, search, and all facets.
+	// ClearSearch + ClearFilters resets attention mode, search, and all facets.
 	st.SearchOpen = true
 	st.SearchQuery = "approval"
-	st.HideHibernated = true
-	st.HideEmptyWorktrees = true
-	st.ClearFilters()
-	if st.AttentionOnly || st.SearchOpen || st.SearchQuery != "" || st.HideHibernated || st.HideEmptyWorktrees {
-		t.Fatalf("ClearFilters left stale state: %+v", st)
+	prefs.HideHibernated = true
+	prefs.HideEmptyWorktrees = true
+	st.ClearSearch()
+	prefs.ClearFilters()
+	if prefs.AttentionOnly || st.SearchOpen || st.SearchQuery != "" || prefs.HideHibernated || prefs.HideEmptyWorktrees {
+		t.Fatalf("ClearFilters left stale state: st=%+v prefs=%+v", st, prefs)
 	}
 
 	// Sorting preserves caller-supplied external Open pointers instead of overwriting with &Expanded.
@@ -125,15 +127,15 @@ func TestWorkspaceFilterStateAttentionAndFacets(t *testing.T) {
 			},
 		}},
 	}}
-	st.Sort = sidebar.WorkspaceSortName
-	sorted, _ := st.FilterProjects(extProjects, true)
+	prefs.Sort = sidebar.WorkspaceSortName
+	sorted, _ := st.FilterProjects(extProjects, prefs)
 	if len(sorted) != 1 || sorted[0].Open != &extProjOpen || sorted[0].Worktrees[0].Open != &extWTOpen {
 		t.Fatal("sorting replaced caller-supplied Open pointers with &Expanded")
 	}
 	if sorted[0].Worktrees[0].Sessions[0].ID != "a" {
 		t.Fatalf("name sort order = %q first, want a", sorted[0].Worktrees[0].Sessions[0].ID)
 	}
-	st.Sort = sidebar.WorkspaceSortRecent
+	prefs.Sort = ""
 
 	// Single status group filter must not leak uncategorized tones.
 	allTones := []sidebar.WorkspaceProject{{
@@ -153,67 +155,70 @@ func TestWorkspaceFilterStateAttentionAndFacets(t *testing.T) {
 		},
 	}}
 	// Unfiltered keeps every tone including Offline, Unknown, and zero value.
-	allVis, _ := st.FilterProjects(allTones, true)
+	allVis, _ := st.FilterProjects(allTones, prefs)
 	if len(allVis) != 1 || len(allVis[0].Sessions) != 11 {
 		t.Fatalf("unfiltered tone count = %d, want 11", len(allVis[0].Sessions))
 	}
 	// Hibernated-only must match ONLY SessionHibernated.
-	st.EnsureInit()
-	st.FilterRunning, st.FilterWaiting, st.FilterIdle, st.FilterHibernated = false, false, false, true
-	hibOnly, _ := st.FilterProjects(allTones, true)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusRunning, false)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusWaiting, false)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusIdle, false)
+	hibOnly, _ := st.FilterProjects(allTones, prefs)
 	if len(hibOnly) != 1 || len(hibOnly[0].Sessions) != 1 || hibOnly[0].Sessions[0].ID != "t-hib" {
 		t.Fatalf("hibernated-only matched %+v, want only [t-hib]", hibOnly)
 	}
 	// Running-only matches Running + Agents.
-	st.FilterRunning, st.FilterHibernated = true, false
-	runOnly, _ := st.FilterProjects(allTones, true)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusRunning, true)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusHibernated, false)
+	runOnly, _ := st.FilterProjects(allTones, prefs)
 	if len(runOnly) != 1 || len(runOnly[0].Sessions) != 2 {
 		t.Fatalf("running-only matched %+v, want [t-run, t-agents]", runOnly)
 	}
 	// Waiting-only matches Waiting + Interrupting + Error.
-	st.FilterRunning, st.FilterWaiting = false, true
-	waitOnly, _ := st.FilterProjects(allTones, true)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusRunning, false)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusWaiting, true)
+	waitOnly, _ := st.FilterProjects(allTones, prefs)
 	if len(waitOnly) != 1 || len(waitOnly[0].Sessions) != 3 {
 		t.Fatalf("waiting-only matched %+v, want [t-wait, t-int, t-err]", waitOnly)
 	}
 	// Idle-only matches Idle + Unread.
-	st.FilterWaiting, st.FilterIdle = false, true
-	idleOnly, _ := st.FilterProjects(allTones, true)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusWaiting, false)
+	prefs.SetStatusIncluded(sidebar.WorkspaceStatusIdle, true)
+	idleOnly, _ := st.FilterProjects(allTones, prefs)
 	if len(idleOnly) != 1 || len(idleOnly[0].Sessions) != 2 {
 		t.Fatalf("idle-only matched %+v, want [t-idle, t-unread]", idleOnly)
 	}
 
-	// Nil receiver ProjectVisiblePtr is safe and PruneProjectVisibility drops stale IDs.
-	var nilState *sidebar.WorkspaceFilterState
-	if p := nilState.ProjectVisiblePtr("x"); p == nil || !*p {
-		t.Fatal("nil ProjectVisiblePtr did not return true pointer")
-	}
-	*st.ProjectVisiblePtr("stale-proj") = false
-	st.PruneProjectVisibility(projects)
-	if _, exists := st.ProjectVisible["stale-proj"]; exists {
-		t.Fatal("PruneProjectVisibility did not remove stale project ID")
+	// PruneHiddenProjects drops stale IDs and normalizes empty maps to nil.
+	prefs.SetProjectVisible("stale-proj", false)
+	prefs.PruneHiddenProjects(projects)
+	if prefs.HiddenProjects != nil {
+		t.Fatalf("PruneHiddenProjects did not remove stale project ID: %+v", prefs.HiddenProjects)
 	}
 }
 
 func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	projects := sampleFilterProjects()
 	var st sidebar.WorkspaceFilterState
-	showWT := true
+	var prefs sidebar.WorkspacePrefs
 	hideSearch := false
 	newProjClicks, newSessClicks := 0, 0
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		vis, filtering := st.FilterProjects(projects, showWT)
+		vis, filtering := st.FilterProjects(projects, prefs)
 		ui.Column(c).Width(280).Height(420).Children(func() {
 			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
 				HideSearchButton: hideSearch,
-				Display:          sidebar.WorkspaceDisplayPrefs{ShowWorktrees: &showWT},
+				Prefs:            &prefs,
+				DisplayControls:  sidebar.WorkspaceDisplayControls{Worktrees: true},
 				OnNewProject:     func() { newProjClicks++ },
 				OnNewSession:     func() { newSessClicks++ },
 			})
 			if filtering && len(vis) == 0 {
-				sidebar.WorkspaceEmptyFilterFooter(c, &st, sidebar.WorkspaceEmptyFilterOptions{})
+				sidebar.WorkspaceEmptyFilterFooter(c, &st, sidebar.WorkspaceEmptyFilterOptions{
+					Prefs: &prefs,
+				})
 			}
 		})
 	}, 360, 460, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -247,7 +252,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	}
 
 	// AttentionOnly switches section heading to Priority with live count.
-	st.AttentionOnly = true
+	prefs.AttentionOnly = true
 	tt.Frame()
 	if !tt.HasText("待关注 · 3") {
 		t.Fatal("AttentionOnly did not update section bar heading to 待关注 · 3")
@@ -256,7 +261,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	// Hiding all projects while AttentionOnly is active is a combined filter,
 	// so the empty footer must offer ClearFilters (not ShowAllProjects leaving projects hidden).
 	for _, p := range projects {
-		*st.ProjectVisiblePtr(p.ID) = false
+		prefs.SetProjectVisible(p.ID, false)
 	}
 	tt.Frame()
 	if !tt.HasText("当前筛选条件下没有匹配的会话") {
@@ -268,10 +273,10 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	}
 	tt.ClickAt(clearCombo.Bounds.X+clearCombo.Bounds.W/2, clearCombo.Bounds.Y+clearCombo.Bounds.H/2)
 	tt.Frame()
-	if st.AttentionOnly || st.HiddenProjectCount(projects) != 0 {
-		t.Fatalf("combined empty footer clear left stale filters: attn=%v hidden=%d", st.AttentionOnly, st.HiddenProjectCount(projects))
+	if prefs.AttentionOnly || prefs.HiddenProjectCount(projects) != 0 {
+		t.Fatalf("combined empty footer clear left stale filters: attn=%v hidden=%d", prefs.AttentionOnly, prefs.HiddenProjectCount(projects))
 	}
-	st.AttentionOnly = true
+	prefs.AttentionOnly = true
 
 	// Empty attention view renders dedicated attention empty copy and return button.
 	projects = []sidebar.WorkspaceProject{{
@@ -290,7 +295,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	}
 	tt.ClickAt(retBtn.Bounds.X+retBtn.Bounds.W/2, retBtn.Bounds.Y+retBtn.Bounds.H/2)
 	tt.Frame()
-	if st.AttentionOnly {
+	if prefs.AttentionOnly {
 		t.Fatal("clicking 查看全部项目 did not turn off AttentionOnly")
 	}
 
@@ -310,7 +315,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 	projects := sampleFilterProjects()
 	var st sidebar.WorkspaceFilterState
-	collapsed := false
+	var prefs sidebar.WorkspacePrefs
 	manageClicks := 0
 	newProjClicks := 0
 
@@ -319,7 +324,8 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 		ui.Column(c).Width(280).Height(120).Children(func() {
 			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
 				HideSearchButton: true,
-				Collapsed:        &collapsed,
+				Prefs:            &prefs,
+				Collapsible:      true,
 				OnManage:         func() { manageClicks++ },
 				OnNewProject:     func() { newProjClicks++ },
 			})
@@ -346,8 +352,8 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 	}
 	tt.ClickAt(manageBtn.Bounds.X+manageBtn.Bounds.W/2, manageBtn.Bounds.Y+manageBtn.Bounds.H/2)
 	tt.Frame()
-	if manageClicks != 1 || collapsed {
-		t.Fatalf("manage click state = (clicks=%d, collapsed=%v), want (1, false)", manageClicks, collapsed)
+	if manageClicks != 1 || prefs.SectionCollapsed {
+		t.Fatalf("manage click state = (clicks=%d, collapsed=%v), want (1, false)", manageClicks, prefs.SectionCollapsed)
 	}
 
 	// Clicking a right-side action button does not collapse the section.
@@ -357,14 +363,14 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 	}
 	tt.ClickAt(newProjBtn.Bounds.X+newProjBtn.Bounds.W/2, newProjBtn.Bounds.Y+newProjBtn.Bounds.H/2)
 	tt.Frame()
-	if newProjClicks != 1 || collapsed {
-		t.Fatalf("new project click state = (clicks=%d, collapsed=%v), want (1, false)", newProjClicks, collapsed)
+	if newProjClicks != 1 || prefs.SectionCollapsed {
+		t.Fatalf("new project click state = (clicks=%d, collapsed=%v), want (1, false)", newProjClicks, prefs.SectionCollapsed)
 	}
 
 	// Clicking the empty middle of the full-width row toggles collapse and reveals item count.
 	tt.ClickAt(collapseBtn.Bounds.X+collapseBtn.Bounds.W*0.55, collapseBtn.Bounds.Y+collapseBtn.Bounds.H/2)
 	tt.Frame()
-	if !collapsed {
+	if !prefs.SectionCollapsed {
 		t.Fatal("clicking middle of full-row header did not collapse section")
 	}
 	collapseBtn, ok = tt.AccessByRole(ui.RoleButton, "项目")
@@ -377,13 +383,14 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 
 	// Explicit CollapsedCountSet with 0 (such as an active filter with 0 matches)
 	// must display 0 rather than falling back to len(projects).
-	zeroCollapsed := true
+	zeroPrefs := sidebar.WorkspacePrefs{SectionCollapsed: true}
 	ttZero := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Column(c).Width(280).Height(120).Children(func() {
 			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
 				HideSearchButton:  true,
-				Collapsed:         &zeroCollapsed,
+				Prefs:             &zeroPrefs,
+				Collapsible:       true,
 				CollapsedCount:    0,
 				CollapsedCountSet: true,
 			})

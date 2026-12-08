@@ -151,11 +151,11 @@ Use `tok.Typography.Style(role)` to inspect a resolved style or `tok.Typography.
 
 Use a resolved `Tokens` value to style related elements consistently. For example, call `tok.ApplyPanel(el)`.
 
-- `ApplyPanel` — resting card/panel container (`Surface.Base`, `Border.Subtle` or `Border.Base` in HC, `tok.Radius.Card`; in OLED Pure Black renders opaque `#000000` with dark-gray mid-edge hairline and white L-corner brackets via `ApplyCornerBrackets`).
+- `ApplyPanel` — resting card/panel container (`Surface.Base`, `Border.Subtle` or `Border.Base` in HC, `tok.Radius.Card`; in OLED Pure Black renders opaque `#000000` with a uniform 1-DIP dark-gray perimeter hairline via `ApplyOLEDFrame`).
 - `ApplyInset` — decorative recessed well or code cavity (`Surface.Inset`, `Border.Subtle` or `Border.Base` in OLED/HC, `tok.Radius.Control`).
 - `ApplyControl` — interactive input or control container whose border is its sole visible boundary (`Surface.Inset`, **`Border.Control`** >= 3:1, `tok.Radius.Control`).
-- `ApplyFloating` — floating popover, menu, or dialog surface (`ReduceTransparency`-aware frosted blur in translucent Light/Dark; opaque `#000000` with explicit `el.NoShadow()`, dark-gray mid-edge hairline, and white L-corner brackets on OLED Pure Black regardless of `PanelMaterial`).
-- `OLEDCornerSpec` / `PaintCornerBrackets` / `ApplyCornerBrackets` ([brackets.go](../../ui/theme/brackets.go)) — constant `1.0 DIP` stroke width across Rest / Hover / Focus (`14 DIP` card arm, `18 DIP` panel/floating arm; standard OLED midline `#2E2E2E/#454545/#5C5C5C` + brackets `#BDBDBD/#E6E6E6/#FFFFFF`, HC OLED midline `Border.Base/Border.Strong/Focus.Ring` + `#FFFFFF`). High-density chat stream cards (`ToolCall`, `ToolGroup`) intentionally omit corner brackets and share the OLED midline baseline.
+- `ApplyFloating` — floating popover, menu, or dialog surface (`ReduceTransparency`-aware frosted blur in translucent Light/Dark; opaque `#000000` with explicit `el.NoShadow()` and uniform 1-DIP perimeter hairline on OLED Pure Black regardless of `PanelMaterial`).
+- `OLEDFrameState` / `OLEDFrameBorder` / `ApplyOLEDFrame` ([oled_frame.go](../../ui/theme/oled_frame.go)) — constant `1.0 DIP` perimeter hairline across Rest / Hover / Focus (standard OLED `#2E2E2E/#454545/#5C5C5C`, HC OLED `Border.Base/Border.Strong/Focus.Ring`) without shadows or `DrawOver` slot contention.
 - `ApplyFloatingMaterial` — uses the same floating fill and shadow with the caller's border and corner geometry.
 - `ApplyToneSurface` / `ApplyToneInteractive` — quiet (`Surface/SurfaceHover/SurfacePressed` + `Border`) and solid (`Fill/FillHover/FillPressed`) status or accent badges/chips.
 - `ConfigureFocusRing` — configures MyGo's native keyboard focus ring (`FocusRing`, `FocusRingColor`, `FocusRingOffset`) without modifying borders.

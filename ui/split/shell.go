@@ -6,10 +6,24 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// ShellLayoutPrefs stores persistent desktop workbench pane widths and
+// collapsed states. Its zero value uses default widths with panes open and
+// marshals to "{}".
+type ShellLayoutPrefs struct {
+	NavigationWidth  float32 `json:"navigation_width,omitempty"`
+	ToolWidth        float32 `json:"tool_width,omitempty"`
+	NavigationClosed bool    `json:"navigation_closed,omitempty"`
+	ToolClosed       bool    `json:"tool_closed,omitempty"`
+}
+
 // ShellLayoutOptions configures the multi-region application shell layout.
-// Width is the actual available content width. Retain NavigationWidth and
-// ToolWidth on the window model; initialize them to 260 and 340 DIPs (matching
-// NavigationReset and ToolReset defaults).
+// Width is the actual available content width. Pass Prefs and OnPrefsChange to
+// persist pane widths and collapsed states as a pure-value snapshot; when Prefs
+// is non-nil, ShellLayout reads and writes Prefs directly (treating zero widths
+// as NavigationReset/ToolReset defaults) and invokes OnPrefsChange once on
+// resize commit (pointer release after width change, double-click reset, or
+// keyboard step) or drag-collapse. When Prefs is nil, retain NavigationWidth
+// and ToolWidth on the window model (initialized to 260 and 340 DIPs).
 //
 // When ShellLayoutSlots.TitleBar is non-nil, a full-width top window bar
 // (TitleBarHeight, default 34 DIP) spans above A1, A2, B1, and C1 so desktop
@@ -24,7 +38,8 @@ import (
 // Optional NavigationMin/Max/MaxRatio, ToolMin/Max/MaxRatio, and ConversationMin
 // constrain live divider dragging and narrow-window compression without mutating
 // caller-saved widths. DragCollapse (default false) enables dragging A2 or C1 far
-// past its minimum width and releasing to trigger OnNavigationCollapse/OnToolCollapse.
+// past its minimum width and releasing to collapse via Prefs/OnPrefsChange and
+// OnNavigationCollapse/OnToolCollapse.
 // Pane selects an explicit single-region presentation for a narrow container.
 // ReduceMotion disables animated A2/C1 panel reveals in addition to the system preference.
 type ShellLayoutOptions struct {
@@ -34,6 +49,8 @@ type ShellLayoutOptions struct {
 	HeaderHeight                 float32
 	CardsMaxWidth                float32
 	CardsTopInset                float32
+	Prefs                        *ShellLayoutPrefs
+	OnPrefsChange                func(ShellLayoutPrefs)
 	NavigationWidth, ToolWidth   *float32
 	NavigationReset, ToolReset   float32
 	NavigationMin, NavigationMax float32
@@ -117,8 +134,20 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 	}
 
 	minPane, _ := dividerMetrics(c.Theme())
+	navWidthPtr, toolWidthPtr := o.NavigationWidth, o.ToolWidth
+	navClosed, toolClosed := o.NavigationClosed, o.ToolClosed
+	var navDefault, toolDefault float32
+	if o.Prefs != nil {
+		navWidthPtr = &o.Prefs.NavigationWidth
+		toolWidthPtr = &o.Prefs.ToolWidth
+		navClosed = o.Prefs.NavigationClosed
+		toolClosed = o.Prefs.ToolClosed
+		navDefault = navReset
+		toolDefault = toolReset
+	}
+
 	all := o.Pane == WorkbenchAll
-	showA, showC := !o.NavigationClosed && all, !o.ToolClosed && all
+	showA, showC := !navClosed && all, !toolClosed && all
 
 	bounds := resolveWorkbenchBounds(workspace, minPane, WorkbenchLayoutOptions{
 		NavigationMin:               o.NavigationMin,
@@ -132,8 +161,59 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 		NavigationCollapseThreshold: o.NavigationCollapseThreshold,
 		ToolCollapseThreshold:       o.ToolCollapseThreshold,
 	})
-	bAlloc := computeBoundedAlloc(workspace, minPane, showA, showC, o.NavigationWidth, o.ToolWidth, bounds)
+	bAlloc := computeBoundedAlloc(workspace, minPane, showA, showC, navWidthPtr, toolWidthPtr, navDefault, toolDefault, bounds)
 	target := bAlloc.workbenchAlloc
+
+	notifyPrefs := func() {
+		if o.OnPrefsChange == nil {
+			return
+		}
+		if o.Prefs != nil {
+			o.OnPrefsChange(*o.Prefs)
+			return
+		}
+		var snap ShellLayoutPrefs
+		if navWidthPtr != nil {
+			snap.NavigationWidth = *navWidthPtr
+		}
+		if toolWidthPtr != nil {
+			snap.ToolWidth = *toolWidthPtr
+		}
+		snap.NavigationClosed = navClosed
+		snap.ToolClosed = toolClosed
+		o.OnPrefsChange(snap)
+	}
+	var onNavCollapse func()
+	if o.Prefs != nil || o.OnNavigationCollapse != nil || o.OnPrefsChange != nil {
+		onNavCollapse = func() {
+			navClosed = true
+			if o.Prefs != nil {
+				o.Prefs.NavigationClosed = true
+			}
+			if o.OnNavigationCollapse != nil {
+				o.OnNavigationCollapse()
+			}
+			notifyPrefs()
+		}
+	}
+	var onToolCollapse func()
+	if o.Prefs != nil || o.OnToolCollapse != nil || o.OnPrefsChange != nil {
+		onToolCollapse = func() {
+			toolClosed = true
+			if o.Prefs != nil {
+				o.Prefs.ToolClosed = true
+			}
+			if o.OnToolCollapse != nil {
+				o.OnToolCollapse()
+			}
+			notifyPrefs()
+		}
+	}
+	var onNavCommit, onToolCommit func(float32)
+	if o.OnPrefsChange != nil {
+		onNavCommit = func(float32) { notifyPrefs() }
+		onToolCommit = func(float32) { notifyPrefs() }
+	}
 
 	tok := theme.TokensOf(c)
 	edge := shellSeamColor(tok)
@@ -169,8 +249,8 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 			step := st.step(c, wsRoot, revealStepInput{
 				width:        workspace,
 				pane:         o.Pane,
-				navPtr:       o.NavigationWidth,
-				toolPtr:      o.ToolWidth,
+				navPtr:       navWidthPtr,
+				toolPtr:      toolWidthPtr,
 				navFitted:    bAlloc.navIndependentFitted,
 				toolFitted:   bAlloc.toolIndependentFitted,
 				showA:        showA,
@@ -210,13 +290,17 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 					cur:            cur,
 					bAlloc:         bAlloc,
 					bounds:         bounds,
-					navWidth:       o.NavigationWidth,
-					toolWidth:      o.ToolWidth,
+					navWidth:       navWidthPtr,
+					toolWidth:      toolWidthPtr,
 					navReset:       navReset,
 					toolReset:      toolReset,
+					navDefault:     navDefault,
+					toolDefault:    toolDefault,
 					toolTopInset:   headerHeight,
-					onNavCollapse:  o.OnNavigationCollapse,
-					onToolCollapse: o.OnToolCollapse,
+					onNavCollapse:  onNavCollapse,
+					onToolCollapse: onToolCollapse,
+					onNavCommit:    onNavCommit,
+					onToolCommit:   onToolCommit,
 					navFocus:       navRailHandle,
 					toolFocus:      toolRailHandle,
 				})

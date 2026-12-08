@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -15,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 const (
@@ -41,8 +44,9 @@ const (
 )
 
 type collabPanelColumns struct {
-	hasRuntime   bool
-	elapsedWidth float32
+	showRuntimeTags bool
+	hasRuntime      bool
+	elapsedWidth    float32
 }
 
 type collabRowSection uint8
@@ -62,23 +66,28 @@ const (
 // slots and subscribed Layer-3 expansion), and Subagents (flat directly
 // dispatched subagents), plus a default-collapsed Completed section in All mode.
 //
-// Each row mirrors the workspace session-list grammar: leading alignment slot,
-// theme.IconSmall provider icon (with semantic fallback and unread tinting),
-// single-line title with optional worktree badge and (+N) pill, and right-aligned
-// metadata ending in a fixed 28-DIP status dot slot (ReservePauseSlot). Filter
-// segment counts equal the exact item totals summed across the active sections
+// Each row keeps main-line chrome minimal: leading alignment slot,
+// theme.IconSmall provider icon (with semantic fallback and zero unread
+// tinting), single-line title with optional Parent pill, worktree badge, and
+// (+N) pill, plus right-aligned running-only elapsed time and a fixed 28-DIP
+// trailing status slot (quiet icons.CircleCheck for settled non-error rows;
+// status.SessionStatusDot with ReservePauseSlot otherwise). Filter segment
+// counts equal the exact item totals summed across the active sections
 // (Context + Child Sessions + Subagents) and across all sections including
-// Completed. Relation names stay in tooltips and accessibility descriptions
-// instead of cluttering row tails.
+// Completed.
 //
-// Subscription is strictly binary (CollabSubscriptionSubscribed vs
-// CollabSubscriptionUnwatched) and orthogonal to spawn CollabOrigin (Fresh,
-// Fork, CrossModelFork). The header bell button toggles
-// CollaborationState.HideSubscriptionBadges for inline Watched/Unwatched pills.
-// Unwatched child sessions remain inside Child Sessions without expanding
-// descendants, collapsed subscribed parents bubble highest-priority monitored
-// status, and hovering the list area freezes dispatched row order so live
-// updates do not shift targets under the pointer.
+// Secondary details—role, binary CollabSubscription and CollabDeliveryMode
+// (Immediate vs Queued), spawn CollabOrigin (Fork / Relay), runtime kind,
+// worktree branch, total execution duration, relative completion/update time,
+// and summary—open in a slow left-anchored hovercard.HoverCard (StartStart) on
+// pointer dwell or keyboard focus. The header tag button toggles
+// CollaborationPrefs.ShowRuntimeTags (default false) to reveal inline
+// Agent/CLI/Exec tags on non-subagent rows; native subagents are always
+// subscribed and never carry external runtime tags. Unwatched child sessions
+// remain inside Child Sessions without expanding descendants, collapsed
+// subscribed parents bubble highest-priority monitored status, and hovering
+// the list area freezes dispatched row order so live updates do not shift
+// targets under the pointer.
 //
 // Supply a retained, non-nil state per mounted instance and window;
 // CollaborationPanel panics if state is nil. It performs no I/O and starts no
@@ -92,6 +101,11 @@ func CollaborationPanel(c *ui.Context, state *CollaborationState, data Collabora
 
 	tok := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
+	}
+	activeFilter := prefs.EffectiveFilter()
 	label := o.Label
 	if label == "" {
 		label = panelText(c, "threadPanelCollabTitle", nil)
@@ -109,7 +123,7 @@ func CollaborationPanel(c *ui.Context, state *CollaborationState, data Collabora
 	return root.Children(func() {
 		activeTotal := len(plan.context) + plan.activeCount
 		allTotal := activeTotal + len(plan.completed)
-		renderCollabHeader(c, state, activeTotal, allTotal, reduced, o)
+		renderCollabHeader(c, state, prefs, activeTotal, allTotal, reduced, o)
 		if state.SearchOpen {
 			renderCollabSearchStrip(c, state, reduced)
 		}
@@ -120,7 +134,7 @@ func CollaborationPanel(c *ui.Context, state *CollaborationState, data Collabora
 			return
 		}
 
-		showCompleted := len(filtered.completed) > 0 && (state.Filter == CollabFilterAll || searching)
+		showCompleted := len(filtered.completed) > 0 && (activeFilter == CollabFilterAll || searching)
 		if searching && len(filtered.context) == 0 && len(filtered.dispatched) == 0 && !showCompleted {
 			state.orderHold.release()
 			renderEmptyPanelState(c, icons.Search(), panelText(c, "threadPanelCollabNoMatches", nil), "")
@@ -141,7 +155,7 @@ func CollaborationPanel(c *ui.Context, state *CollaborationState, data Collabora
 			hovered := !c.WindowHidden() && (scroll.Hovered() || listArea.Hovered())
 			held := state.orderHold.apply(hovered, filtered.currentID, filtered.dispatched)
 			childSessions, subagents := splitCollabDispatched(held)
-			cols := computeCollabColumns(filtered, childSessions, subagents, showCompleted, data.Now)
+			cols := computeCollabColumns(filtered, childSessions, subagents, showCompleted, prefs.ShowRuntimeTags, data.Now)
 
 			if o.FitViewport && !searching {
 				applyCollabViewportFit(c, state, filtered.context, childSessions, subagents, showCompleted)
@@ -180,42 +194,60 @@ func splitCollabDispatched(nodes []collabTreeNode) (childSessions []collabTreeNo
 	return childSessions, subagents
 }
 
-func computeCollabColumns(filtered collabPlan, childSessions, subagents []collabTreeNode, showCompleted bool, now time.Time) collabPanelColumns {
-	var cols collabPanelColumns
-	visit := func(entry collabEntry, tone status.SessionTone) {
-		if entry.member.Runtime != "" {
+func computeCollabColumns(filtered collabPlan, childSessions, subagents []collabTreeNode, showCompleted, showRuntimeTags bool, now time.Time) collabPanelColumns {
+	cols := collabPanelColumns{showRuntimeTags: showRuntimeTags}
+	if now.IsZero() && !showRuntimeTags {
+		return cols
+	}
+	done := func() bool {
+		return (!showRuntimeTags || cols.hasRuntime) && (now.IsZero() || cols.elapsedWidth == collabElapsedLongW)
+	}
+	visit := func(entry collabEntry, tone status.SessionTone) bool {
+		if showRuntimeTags && !cols.hasRuntime && effectiveCollabRuntime(entry.relation, entry.member.Runtime) != "" {
 			cols.hasRuntime = true
 		}
-		if elapsed := formatCollabElapsed(entry, tone, now); elapsed != "" {
-			if strings.Contains(elapsed, " ") {
-				cols.elapsedWidth = collabElapsedLongW
-			} else if cols.elapsedWidth < collabElapsedShortW {
-				cols.elapsedWidth = collabElapsedShortW
+		if !now.IsZero() && cols.elapsedWidth < collabElapsedLongW {
+			if w := collabElapsedWidth(entry, tone, now); w > cols.elapsedWidth {
+				cols.elapsedWidth = w
 			}
 		}
+		return done()
 	}
 	for _, item := range filtered.context {
-		visit(item, ownCollabStatus(item.member).tone)
+		if visit(item, ownCollabStatus(item.member).tone) {
+			return cols
+		}
 	}
 	for _, node := range childSessions {
-		visit(node.entry, node.ownStatus.tone)
+		if visit(node.entry, node.ownStatus.tone) {
+			return cols
+		}
 		if len(node.children) > 0 {
-			visit(node.entry, node.bubbledStatus.tone)
+			if visit(node.entry, node.bubbledStatus.tone) {
+				return cols
+			}
 		}
 		for _, child := range node.children {
 			tone := child.ownStatus.tone
 			if child.hiddenDescendants > 0 {
 				tone = child.bubbledStatus.tone
 			}
-			visit(child.entry, tone)
+			if visit(child.entry, tone) {
+				return cols
+			}
 		}
 	}
 	for _, node := range subagents {
-		visit(node.entry, node.ownStatus.tone)
+		if visit(node.entry, node.ownStatus.tone) {
+			return cols
+		}
 	}
-	if showCompleted {
+	if showCompleted && showRuntimeTags && !cols.hasRuntime {
 		for _, item := range filtered.completed {
-			visit(item, ownCollabStatus(item.member).tone)
+			if effectiveCollabRuntime(item.relation, item.member.Runtime) != "" {
+				cols.hasRuntime = true
+				return cols
+			}
 		}
 	}
 	return cols
@@ -251,7 +283,7 @@ func syncCollabSearchDisclosures(c *ui.Context, state *CollaborationState, searc
 	}
 }
 
-func renderCollabHeader(c *ui.Context, state *CollaborationState, activeTotal, allTotal int, reduced bool, o CollaborationOptions) {
+func renderCollabHeader(c *ui.Context, state *CollaborationState, prefs *CollaborationPrefs, activeTotal, allTotal int, reduced bool, o CollaborationOptions) {
 	tok := theme.TokensOf(c)
 	activeLabel := panelText(c, "threadPanelCollabFilterActive", nil)
 	allLabel := panelText(c, "threadPanelCollabFilterAll", nil)
@@ -269,15 +301,23 @@ func renderCollabHeader(c *ui.Context, state *CollaborationState, activeTotal, a
 		{ID: string(CollabFilterAll), Label: allLabel, Description: allDesc},
 	}
 
+	state.filterSel = prefs.EffectiveFilter()
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).Height(collabHeaderHeight).Shrink(0).
 		Padding(0, theme.SpaceTight).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).
 		Children(func() {
 			c.Key("filter")
-			segmented.Segmented(c, &state.Filter, options, segmented.Options{
+			segmented.Segmented(c, &state.filterSel, options, segmented.Options{
 				Label:        filterLabel,
 				Size:         button.Compact,
 				ReduceMotion: reduced,
+				OnChange: func(id string) {
+					next := normalizeCollabFilter(CollabFilter(id))
+					if prefs.EffectiveFilter() != next {
+						prefs.Filter = next
+						notifyCollabPrefsChange(o.OnPrefsChange, prefs)
+					}
+				},
 			}).AlignSelf(ui.Center).Shrink(0)
 
 			ui.Box(c.Key("spacer")).Grow(1).MinWidth(0)
@@ -288,14 +328,15 @@ func renderCollabHeader(c *ui.Context, state *CollaborationState, activeTotal, a
 				})
 			}
 
-			subToggleLabel := panelText(c, "threadPanelCollabToggleSubBadges", nil)
-			button.IconButton(c.Key("sub-badges-toggle"), subToggleLabel, icons.Bell(), button.Style{
+			runtimeToggleLabel := panelText(c, "threadPanelCollabToggleRuntimeTags", nil)
+			button.IconButton(c.Key("runtime-tags-toggle"), runtimeToggleLabel, icons.Tag(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
-				Selected:     !state.HideSubscriptionBadges,
+				Selected:     prefs.ShowRuntimeTags,
 				ReduceMotion: reduced,
-			}).Tooltip(subToggleLabel).OnClick(func() {
-				state.HideSubscriptionBadges = !state.HideSubscriptionBadges
+			}).Tooltip(runtimeToggleLabel).OnClick(func() {
+				prefs.ShowRuntimeTags = !prefs.ShowRuntimeTags
+				notifyCollabPrefsChange(o.OnPrefsChange, prefs)
 			})
 
 			glyph := icons.Search()
@@ -310,6 +351,7 @@ func renderCollabHeader(c *ui.Context, state *CollaborationState, activeTotal, a
 				Selected:     state.SearchOpen,
 				ReduceMotion: reduced,
 			}).Bind(&state.searchButton).OnClick(func() {
+				state.hoverScope.Close()
 				state.SearchOpen = !state.SearchOpen
 				if state.SearchOpen {
 					state.searchInput.Focus(c)
@@ -405,7 +447,7 @@ func renderCollabChildSessionsSection(c *ui.Context, state *CollaborationState, 
 		count += 1 + len(n.children)
 		visibleTotal++
 		if len(n.children) > 0 {
-			open := state.disclosure(n.entry.key, n.entry.member.DefaultOpen, searching, n.matchedChildren)
+			open := state.disclosure(n.entry.member.ID, n.entry.member.DefaultOpen, searching, n.matchedChildren)
 			if *open {
 				visibleTotal += len(n.children)
 			}
@@ -437,7 +479,7 @@ func renderCollabChildSessionsSection(c *ui.Context, state *CollaborationState, 
 				var open *bool
 				leading := collabLeadingSpacer
 				if len(node.children) > 0 {
-					open = state.disclosure(node.entry.key, node.entry.member.DefaultOpen, searching, node.matchedChildren)
+					open = state.disclosure(node.entry.member.ID, node.entry.member.DefaultOpen, searching, node.matchedChildren)
 					leading = collabLeadingDisclosure
 				}
 				rowStatus := node.ownStatus
@@ -651,7 +693,7 @@ func applyCollabViewportFit(
 	for _, n := range childSessions {
 		childVisible++
 		if len(n.children) > 0 {
-			open := state.disclosure(n.entry.key, n.entry.member.DefaultOpen, false, n.matchedChildren)
+			open := state.disclosure(n.entry.member.ID, n.entry.member.DefaultOpen, false, n.matchedChildren)
 			if *open {
 				childVisible += len(n.children)
 			}
@@ -787,6 +829,7 @@ func renderCollabCompletedSection(c *ui.Context, state *CollaborationState, item
 				},
 			}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0, collabRowPadX).
 				Expanded(*open).OnClick(func() {
+				state.hoverScope.Close()
 				*open = !*open
 			})
 
@@ -847,9 +890,14 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 	title := collabDisplayTitle(m)
 	relationText := collabRelationTag(c, spec.entry, spec.section, spec.mixedLayer3)
 	originText := collabOriginLabel(c, m.Origin)
-	subText, subInfoTone := collabSubscriptionPill(c, spec.entry, spec.section)
+	subSummary := collabSubscriptionSummary(c, spec.entry)
+	completedCheck := m.Completed && spec.status.tone != status.SessionError
 	statusText := status.SessionStatusText(c, spec.status.tone)
-	runtimeText := status.SessionRuntimeText(m.Runtime, m.RuntimeLabel)
+	if completedCheck {
+		statusText = panelText(c, "threadPanelCollabStatusCompleted", nil)
+	}
+	runtimeKind := effectiveCollabRuntime(spec.entry.relation, m.Runtime)
+	runtimeText := status.SessionRuntimeText(runtimeKind, "")
 	elapsed := formatCollabElapsed(spec.entry, spec.status.tone, spec.now)
 	moreText := ""
 	moreTip := ""
@@ -857,8 +905,7 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 		moreText = fmt.Sprintf("(+%d)", spec.hiddenDescendants)
 		moreTip = panelText(c, "threadPanelCollabMoreDescendants", map[string]any{"count": spec.hiddenDescendants})
 	}
-	tooltip := buildCollabTooltip(title, relationText, originText, subText, statusText, runtimeText, m.Worktree, elapsed, moreTip, m.Summary)
-	description := buildCollabDescription(statusText, relationText, originText, subText, runtimeText, m.Worktree, elapsed, moreText)
+	description := buildCollabDescription(statusText, relationText, originText, subSummary, runtimeText, m.Worktree, elapsed, moreText)
 
 	part := tree.Item(spec.open)
 	startPad := collabRowPadX
@@ -871,8 +918,7 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 		PaddingStart(startPad).
 		Gap(collabRowGap).
 		Label(title).
-		Description(description).
-		Tooltip(tooltip)
+		Description(description)
 	hasID := id != ""
 	if hasID && o.OnOpen != nil {
 		row.Cursor(ui.CursorPointer)
@@ -918,7 +964,7 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 
 	hovered := row.Hovered()
 	row.Children(func() {
-		renderCollabLeadingSlot(c, spec.leadingKind, spec.open, tok)
+		renderCollabLeadingSlot(c, state, spec.leadingKind, spec.open, tok)
 		renderCollabProviderIcon(c, m, spec, hovered, tok)
 
 		ui.Row(c.Key("title-wrap")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
@@ -943,22 +989,11 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 			meta.Opacity(0).IgnoreInput(true)
 		}
 		meta.Children(func() {
-			if originText != "" {
-				renderCollabMicroPill(c, "origin", originText, "", false, tok.Status.Neutral, tok)
-			}
-			if !state.HideSubscriptionBadges && subText != "" {
-				pillTone := tok.Status.Neutral
-				if subInfoTone {
-					pillTone = tok.Status.Info
-				}
-				renderCollabMicroPill(c, "subscription", subText, "", false, pillTone, tok)
-			}
-			if spec.cols.hasRuntime {
-				if m.Runtime != "" {
+			if spec.cols.showRuntimeTags && spec.cols.hasRuntime {
+				if runtimeKind != "" {
 					c.Key("runtime")
 					status.SessionRuntimeTag(c, status.SessionRuntimeOptions{
-						Kind:    m.Runtime,
-						Profile: m.RuntimeLabel,
+						Kind: runtimeKind,
 					}).MinWidth(collabRuntimeColWidth)
 				} else {
 					ui.Box(c.Key("runtime-spacer")).Width(collabRuntimeColWidth).Shrink(0).AccessHidden(true)
@@ -975,10 +1010,17 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 				})
 			}
 			ui.Box(c.Key("status-slot")).Size(collabTailSlotWidth, collabRowHeight).Shrink(0).Center().Children(func() {
+				if completedCheck {
+					ui.Box(c.Key("status-completed")).Size(collabTailSlotWidth, 14).Shrink(0).Center().
+						Role(ui.RoleStatus).Label(statusText).Children(func() {
+						ui.Icon(c, icons.CircleCheck()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
+					})
+					return
+				}
 				c.Key("status")
 				status.SessionStatusDot(c, status.SessionStatusOptions{
 					Tone:             spec.status.tone,
-					Unread:           spec.status.unread,
+					Unread:           false,
 					QueuePaused:      spec.status.queuePaused,
 					ReservePauseSlot: true,
 					ReduceMotion:     spec.reduced,
@@ -1010,6 +1052,7 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 						Size:         button.Compact,
 						ReduceMotion: spec.reduced,
 					}).Tooltip(openLabel).OnClick(func() {
+						state.hoverScope.Close()
 						o.OnOpenInTab(id)
 					})
 					if !reveal {
@@ -1031,6 +1074,7 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 						Size:         button.Compact,
 						ReduceMotion: spec.reduced,
 					}).Tooltip(subLabel).OnClick(func() {
+						state.hoverScope.Close()
 						o.OnToggleSubscription(id, nextSub)
 					})
 					if !reveal {
@@ -1051,6 +1095,7 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 						},
 						OnConfirm: func() {
 							*flag = false
+							state.hoverScope.Close()
 							if o.OnStop != nil {
 								o.OnStop(id)
 							}
@@ -1065,6 +1110,18 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 
 			wireCollabRowActionFocus(row, actions, actionBtns)
 		}
+	})
+
+	hovercard.HoverCard(c, row, hovercard.Options{
+		ID:           spec.entry.key,
+		Scope:        &state.hoverScope,
+		Placement:    hovercard.StartStart,
+		Width:        276,
+		OpenDelay:    hovercard.SlowOpenDelay,
+		WarmDelay:    hovercard.SlowWarmDelay,
+		ReduceMotion: spec.reduced,
+	}, func() {
+		renderCollabMemberHoverCard(c, spec, title, statusText, completedCheck, runtimeKind, subSummary, originText)
 	})
 	return part
 }
@@ -1103,7 +1160,7 @@ func wireCollabRowActionFocus(row, actions ui.Element, buttons []ui.Element) {
 	}
 }
 
-func renderCollabLeadingSlot(c *ui.Context, kind collabLeadingKind, open *bool, tok theme.Tokens) {
+func renderCollabLeadingSlot(c *ui.Context, state *CollaborationState, kind collabLeadingKind, open *bool, tok theme.Tokens) {
 	switch kind {
 	case collabLeadingNone:
 		return
@@ -1122,6 +1179,7 @@ func renderCollabLeadingSlot(c *ui.Context, kind collabLeadingKind, open *bool, 
 				glyph = icons.ChevronDown()
 			}
 			arrow.Cursor(ui.CursorPointer).Tooltip(panelText(c, tipKey, nil)).OnClick(func() {
+				state.hoverScope.Close()
 				*open = !*open
 			}).Children(func() {
 				ui.Icon(c, glyph).Size(theme.IconMicro, theme.IconMicro).TextColor(tok.Text.Muted)
@@ -1133,7 +1191,7 @@ func renderCollabLeadingSlot(c *ui.Context, kind collabLeadingKind, open *bool, 
 func renderCollabProviderIcon(c *ui.Context, m CollabMember, spec collabRowSpec, hovered bool, tok theme.Tokens) {
 	src := m.ProviderIcon
 	if src == nil {
-		src = collabFallbackIcon(spec.entry.relation, m.Runtime)
+		src = collabFallbackIcon(spec.entry.relation, effectiveCollabRuntime(spec.entry.relation, m.Runtime))
 	}
 	iconColor := tok.Text.Secondary
 	if spec.muted {
@@ -1141,9 +1199,6 @@ func renderCollabProviderIcon(c *ui.Context, m CollabMember, spec collabRowSpec,
 	}
 	if spec.selected || hovered {
 		iconColor = tok.Text.Primary
-	}
-	if spec.status.unread {
-		iconColor = status.SessionUnreadInk(c.Theme(), status.SessionDotStandard)
 	}
 	ui.Icon(c.Key("provider-icon"), src).
 		Size(collabProviderIconSize, collabProviderIconSize).
@@ -1155,7 +1210,7 @@ func collabFallbackIcon(rel CollabRelation, runtime status.SessionRuntimeKind) *
 		return icons.Bot()
 	}
 	switch runtime {
-	case status.RuntimeCLI, status.RuntimeShell:
+	case status.RuntimeCLI:
 		return icons.Terminal()
 	case status.RuntimeExec:
 		return icons.Cpu()
@@ -1210,33 +1265,36 @@ func collabRowOverlayBg(tok theme.Tokens, selected, hovered, pressed bool) ui.Co
 	}
 }
 
-// collabRelationTag returns a localized relation label for row tooltips and
-// accessibility descriptions where the section heading does not already imply
-// the row's kind. It is intentionally omitted from visible row trailing tails.
+func collabRelationLabel(c *ui.Context, rel CollabRelation) string {
+	switch rel {
+	case CollabRelationParent:
+		return panelText(c, "threadPanelCollabRelationParent", nil)
+	case CollabRelationCurrent:
+		return panelText(c, "threadPanelCollabRelationCurrent", nil)
+	case CollabRelationSibling:
+		return panelText(c, "threadPanelCollabRelationSibling", nil)
+	case CollabRelationChildSession:
+		return panelText(c, "threadPanelCollabRelationChildSession", nil)
+	case CollabRelationSubagent:
+		return panelText(c, "threadPanelCollabRelationSubagent", nil)
+	default:
+		return ""
+	}
+}
+
+// collabRelationTag returns a localized relation label for row accessibility
+// descriptions where the section heading does not already imply the row's kind.
 func collabRelationTag(c *ui.Context, entry collabEntry, section collabRowSection, mixedLayer3 bool) string {
 	switch section {
 	case collabSecContext:
-		switch entry.relation {
-		case CollabRelationParent:
-			return panelText(c, "threadPanelCollabRelationParent", nil)
-		case CollabRelationCurrent:
-			return panelText(c, "threadPanelCollabRelationCurrent", nil)
-		case CollabRelationSibling:
-			return panelText(c, "threadPanelCollabRelationSibling", nil)
-		}
+		return collabRelationLabel(c, entry.relation)
 	case collabSecChildLayer3:
 		if !mixedLayer3 {
 			return ""
 		}
-		if entry.relation == CollabRelationSubagent {
-			return panelText(c, "threadPanelCollabRelationSubagent", nil)
-		}
-		return panelText(c, "threadPanelCollabRelationChildSession", nil)
+		return collabRelationLabel(c, entry.relation)
 	case collabSecCompleted:
-		if entry.relation == CollabRelationSubagent {
-			return panelText(c, "threadPanelCollabRelationSubagent", nil)
-		}
-		return panelText(c, "threadPanelCollabRelationChildSession", nil)
+		return collabRelationLabel(c, entry.relation)
 	}
 	return ""
 }
@@ -1252,43 +1310,252 @@ func collabOriginLabel(c *ui.Context, origin CollabOrigin) string {
 	}
 }
 
-// collabSubscriptionPill returns the binary subscription state badge for active
-// independent sessions where subscription is meaningful: both Subscribed and
-// Unwatched on Sibling and dispatched ChildSession rows, and explicitly
-// Subscribed on Parent rows. Current, Subagent, and Completed rows stay pill-free.
-func collabSubscriptionPill(c *ui.Context, entry collabEntry, section collabRowSection) (string, bool) {
-	if section == collabSecCompleted || entry.member.Completed {
-		return "", false
+func collabDeliveryModeLabel(c *ui.Context, mode CollabDeliveryMode) string {
+	if mode == CollabDeliveryImmediate {
+		return panelText(c, "threadPanelCollabDeliveryImmediate", nil)
 	}
-	switch entry.relation {
-	case CollabRelationChildSession, CollabRelationSibling:
-		if entry.subscription == CollabSubscriptionSubscribed {
-			return panelText(c, "threadPanelCollabSubSubscribed", nil), true
-		}
-		return panelText(c, "threadPanelCollabSubUnwatched", nil), false
-	case CollabRelationParent:
-		if entry.subscription == CollabSubscriptionSubscribed {
-			return panelText(c, "threadPanelCollabSubSubscribed", nil), true
-		}
-	}
-	return "", false
+	return panelText(c, "threadPanelCollabDeliveryQueued", nil)
 }
 
-func buildCollabTooltip(title, relation, origin, sub, statusText, runtimeText, worktree, elapsed, moreTip, summary string) string {
-	var parts []string
-	for _, s := range []string{title, relation, origin, sub, statusText, runtimeText, worktree, elapsed, moreTip} {
-		if trimmed := strings.TrimSpace(s); trimmed != "" {
-			parts = append(parts, trimmed)
+func formatCollabSubscriptionSummary(c *ui.Context, rel CollabRelation, sub CollabSubscription, delivery CollabDeliveryMode, allowUnclassified bool) string {
+	var effectiveSub CollabSubscription
+	switch rel {
+	case CollabRelationSibling, CollabRelationChildSession, CollabRelationSubagent:
+		effectiveSub = effectiveCollabSubscription(rel, sub)
+	case "":
+		if !allowUnclassified || (sub == "" && delivery == "") {
+			return ""
+		}
+		if sub == CollabSubscriptionUnwatched {
+			effectiveSub = CollabSubscriptionUnwatched
+		} else {
+			effectiveSub = CollabSubscriptionSubscribed
+		}
+	default:
+		return ""
+	}
+	if effectiveSub == CollabSubscriptionSubscribed {
+		mode := effectiveCollabDeliveryMode(rel, delivery)
+		return panelText(c, "threadPanelCollabSubSubscribed", nil) + " · " + collabDeliveryModeLabel(c, mode)
+	}
+	return panelText(c, "threadPanelCollabSubUnwatched", nil)
+}
+
+func collabSubscriptionSummary(c *ui.Context, entry collabEntry) string {
+	return formatCollabSubscriptionSummary(c, entry.relation, entry.subscription, entry.member.DeliveryMode, false)
+}
+
+func collabHoverTimeFooter(c *ui.Context, m CollabMember, now time.Time) string {
+	if now.IsZero() {
+		return ""
+	}
+	var labelKey string
+	var ts time.Time
+	switch {
+	case m.Completed && !m.FinishedAt.IsZero():
+		labelKey, ts = "threadPanelCollabFieldFinished", m.FinishedAt
+	case !m.UpdatedAt.IsZero():
+		labelKey, ts = "threadPanelCollabFieldUpdated", m.UpdatedAt
+	case !m.Completed && !m.StartedAt.IsZero():
+		labelKey, ts = "threadPanelCollabFieldStarted", m.StartedAt
+	default:
+		return ""
+	}
+	rel := timer.FormatRelativeTime(ts, now, c.Locale())
+	if rel == "" || rel == "—" {
+		return ""
+	}
+	return panelText(c, labelKey, nil) + " · " + rel
+}
+
+type collabHoverField struct {
+	key       string
+	label     string
+	value     string
+	monospace bool
+	tabular   bool
+}
+
+type collabHoverCardData struct {
+	icon        *ui.SVG
+	title       string
+	statusText  string
+	completed   bool
+	tone        status.SessionTone
+	queuePaused bool
+	summary     string
+	fields      []collabHoverField
+	footer      string
+	reduced     bool
+}
+
+type collabHoverMetaSpec struct {
+	relation     CollabRelation
+	subscription string
+	originText   string
+	runtimeKind  status.SessionRuntimeKind
+	kindLabel    string
+	worktree     string
+	duration     string
+}
+
+func buildCollabHoverFields(c *ui.Context, spec collabHoverMetaSpec) []collabHoverField {
+	fields := make([]collabHoverField, 0, 6)
+	if role := collabRelationLabel(c, spec.relation); role != "" {
+		fields = append(fields, collabHoverField{
+			key:   "role",
+			label: panelText(c, "threadPanelCollabFieldRole", nil),
+			value: role,
+		})
+	}
+	if spec.subscription != "" {
+		fields = append(fields, collabHoverField{
+			key:   "subscription",
+			label: panelText(c, "threadPanelCollabFieldSubscription", nil),
+			value: spec.subscription,
+		})
+	}
+	if spec.originText != "" {
+		fields = append(fields, collabHoverField{
+			key:   "origin",
+			label: panelText(c, "threadPanelCollabFieldOrigin", nil),
+			value: spec.originText,
+		})
+	}
+	rtText := status.SessionRuntimeText(spec.runtimeKind, "")
+	if rtText == "" {
+		rtText = spec.kindLabel
+	}
+	if rtText != "" {
+		fields = append(fields, collabHoverField{
+			key:   "runtime",
+			label: panelText(c, "threadPanelCollabFieldRuntime", nil),
+			value: rtText,
+		})
+	}
+	if wt := strings.TrimSpace(spec.worktree); wt != "" {
+		fields = append(fields, collabHoverField{
+			key:       "worktree",
+			label:     panelText(c, "threadPanelCollabFieldWorktree", nil),
+			value:     wt,
+			monospace: true,
+		})
+	}
+	if dur := strings.TrimSpace(spec.duration); dur != "" {
+		fields = append(fields, collabHoverField{
+			key:     "duration",
+			label:   panelText(c, "threadPanelCollabFieldDuration", nil),
+			value:   dur,
+			tabular: true,
+		})
+	}
+	return fields
+}
+
+func renderCollabMemberHoverCard(
+	c *ui.Context,
+	spec collabRowSpec,
+	title, statusText string,
+	completedCheck bool,
+	runtimeKind status.SessionRuntimeKind,
+	subSummary, originText string,
+) {
+	m := spec.entry.member
+	leadIcon := m.ProviderIcon
+	if leadIcon == nil {
+		leadIcon = collabFallbackIcon(spec.entry.relation, runtimeKind)
+	}
+
+	fields := buildCollabHoverFields(c, collabHoverMetaSpec{
+		relation:     spec.entry.relation,
+		subscription: subSummary,
+		originText:   originText,
+		runtimeKind:  runtimeKind,
+		worktree:     m.Worktree,
+		duration:     collabHoverDuration(spec.entry, spec.status.tone, spec.now),
+	})
+
+	renderCollabHoverCardBody(c, collabHoverCardData{
+		icon:        leadIcon,
+		title:       title,
+		statusText:  statusText,
+		completed:   completedCheck,
+		tone:        spec.status.tone,
+		queuePaused: spec.status.queuePaused,
+		summary:     strings.TrimSpace(m.Summary),
+		fields:      fields,
+		footer:      collabHoverTimeFooter(c, m, spec.now),
+		reduced:     spec.reduced,
+	})
+}
+
+func renderCollabHoverCardBody(c *ui.Context, d collabHoverCardData) {
+	tok := theme.TokensOf(c)
+	subtitle := d.statusText
+	if !d.completed && d.queuePaused && subtitle != "" {
+		subtitle = panelText(c, "sessionWithQueuePaused", map[string]any{"status": subtitle})
+	}
+
+	var extra func()
+	if len(d.fields) > 0 {
+		extra = func() {
+			divider.Divider(c, divider.Options{Decorative: true})
+			ui.Column(c.Key("meta-fields")).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
+				for _, f := range d.fields {
+					if f.value == "" {
+						continue
+					}
+					ui.Row(c.Key("field-" + f.key)).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, f.label).FontSize(tok.Typography.Caption).
+							TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+						val := ui.Text(c, f.value).Grow(1).MinWidth(0).
+							FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).
+							TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
+						if f.monospace {
+							val.Font(tok.Typography.MonoFont)
+						}
+						if f.tabular {
+							val.FontFeatures("tnum")
+						}
+					})
+				}
+			})
 		}
 	}
-	head := strings.Join(parts, " · ")
-	if s := strings.TrimSpace(summary); s != "" {
-		if head != "" {
-			return head + "\n" + s
-		}
-		return s
+
+	var footerIcon *ui.SVG
+	if d.footer != "" {
+		footerIcon = icons.Clock()
 	}
-	return head
+
+	hovercard.Summary(c, hovercard.SummaryOptions{
+		Leading: func() {
+			well := ui.Row(c).Size(28, 28).Shrink(0).Radius(tok.Radius.Control).
+				AlignItems(ui.Center).Justify(ui.Center)
+			tok.ApplyIconWell(well, ui.Color{}).Children(func() {
+				ui.Icon(c, d.icon).Size(15, 15).TextColor(tok.IconWellGlyph(ui.Color{})).AccessHidden(true)
+			})
+		},
+		Title:    d.title,
+		Subtitle: subtitle,
+		Status: func() {
+			if d.completed {
+				ui.Icon(c, icons.CircleCheck()).Size(13, 13).
+					TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+				return
+			}
+			status.SessionStatusDot(c, status.SessionStatusOptions{
+				Tone:         d.tone,
+				Unread:       false,
+				QueuePaused:  d.queuePaused,
+				ReduceMotion: d.reduced,
+			})
+		},
+		Body:       d.summary,
+		Extra:      extra,
+		FooterIcon: footerIcon,
+		Footer:     d.footer,
+	})
 }
 
 func buildCollabDescription(statusText, relation, origin, sub, runtimeText, worktree, elapsed, moreText string) string {

@@ -517,11 +517,11 @@ func (s *State) renderTryOnPresetCard(c *ui.Context, st *foundationTryOnState, c
 			card.Width(cardWidth)
 		}
 		if black {
-			spec := tok.OLEDCornerSpec(false, uitheme.CornerBracketRest)
+			frameState := uitheme.OLEDFrameRest
 			if isCurrent {
-				spec = tok.OLEDCornerSpec(false, uitheme.CornerBracketFocus)
+				frameState = uitheme.OLEDFrameFocus
 			}
-			uitheme.ApplyCornerBrackets(card, tok.Radius.Panel, spec)
+			tok.ApplyOLEDFrame(card, tok.Radius.Panel, frameState)
 		} else {
 			edge := tok.Border.Base
 			if isCurrent {

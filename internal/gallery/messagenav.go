@@ -11,6 +11,7 @@ import (
 
 type messageNavDemo struct {
 	nav             messagenav.NavigatorState
+	prefs           messagenav.NavigatorPrefs
 	scroll          ui.ScrollState
 	origin          ui.Handle
 	anchors         [13]ui.Handle
@@ -88,7 +89,7 @@ func (d *messageNavDemo) syncActive(c *ui.Context, blocks []conversationBlock, v
 	}
 	resolved := ""
 	for i, b := range blocks {
-		if b.entry.Reverted && !d.nav.IncludeReverted {
+		if b.entry.Reverted && !d.prefs.IncludeReverted {
 			continue
 		}
 		if variant == 0 && b.entry.Kind == messagenav.Chapter {
@@ -162,7 +163,7 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 			ui.Scroll(c.Key("conversation")).TrackScroll(&d.scroll).FillWidth().MinWidth(0).Height(400).Role(ui.RoleLog).Label(messageNavText(c, "Conversation")).ObserveInput(observe).HandleInput(func(ev ui.InputEvent) bool { observe(ev); return false }).Children(func() {
 				ui.Column(c.Key("messages")).FillWidth().MinWidth(0).Padding(16, 8, 80).Gap(24).Bind(&d.origin).Children(func() {
 					for i, b := range blocks {
-						if b.entry.Reverted && !d.nav.IncludeReverted {
+						if b.entry.Reverted && !d.prefs.IncludeReverted {
 							continue
 						}
 						ui.Column(c.Key(b.entry.ID)).FillWidth().MinWidth(0).Gap(14).Bind(&d.anchors[i]).Children(func() {
@@ -195,9 +196,10 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(12).Children(func() {
 			messagenav.Navigator(c.Key("navigator"), &d.nav, entries, messagenav.NavigatorOptions{
 				Options:    messagenav.Options{Label: messageNavText(c, "Label"), Height: 320, ActiveID: d.active, OnNavigate: navigate},
+				Prefs:      &d.prefs,
 				TotalTurns: 8, SavedTurns: 9, OnLatest: func() { navigate("turn-8") },
-				OnIncludeRevertedChange: func(include bool) {
-					if include {
+				OnPrefsChange: func(p messagenav.NavigatorPrefs) {
+					if p.IncludeReverted {
 						return
 					}
 					for _, b := range blocks {

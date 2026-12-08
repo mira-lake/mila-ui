@@ -387,16 +387,16 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 	expanded := len(files) > 0 && (state == nil || state.Expanded)
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
-	tok.ApplyPanel(root)
 	if tok.Mode == theme.AppearanceBlack {
-		bracketState := theme.CornerBracketRest
+		frameState := theme.OLEDFrameRest
 		if expanded && !root.IsDisabled() {
-			bracketState = theme.CornerBracketFocus
+			frameState = theme.OLEDFrameFocus
 		} else if root.Hovered() && !root.IsDisabled() {
-			bracketState = theme.CornerBracketHover
+			frameState = theme.OLEDFrameHover
 		}
-		theme.ApplyCornerBrackets(root, tok.Radius.Card, tok.OLEDCornerSpec(false, bracketState))
+		tok.ApplyOLEDFrame(root, tok.Radius.Card, frameState)
 	} else {
+		tok.ApplyPanel(root)
 		tok.Shadow.Subtle.Apply(root)
 	}
 

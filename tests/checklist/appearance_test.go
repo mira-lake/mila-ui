@@ -42,7 +42,7 @@ func TestTodoPopoverSemanticSurface(t *testing.T) {
 				if highContrast {
 					edge := tok.Border.Floating
 					if mode == theme.AppearanceBlack {
-						edge = tok.OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder
+						edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 					}
 					assertPixel("high-contrast popover border", y, edge)
 				}

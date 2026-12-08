@@ -373,3 +373,69 @@ func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *t
 			*fitState.Open["commits"], *fitState.Open["files"], *fitState.Open["artifacts"])
 	}
 }
+
+func TestOverviewTrailingGitDividerOnlyWhenArtifactsPresent(t *testing.T) {
+	hasBottomDivider := func(t *testing.T, withArtifacts, withOpenArtifacts bool) bool {
+		t.Helper()
+		var state threadpanel.OverviewState
+		data := sampleOverviewData()
+		if !withArtifacts {
+			data.Artifacts = nil
+		}
+		var onOpenArtifacts func()
+		if withOpenArtifacts {
+			onOpenArtifacts = func() {}
+		}
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Box(c).Fill().Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
+				threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
+					FitViewport:     true,
+					ReduceMotion:    true,
+					OnOpenArtifacts: onOpenArtifacts,
+				})
+			})
+		}, 340, 830, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		gitGroup, ok := tt.AccessByRole(ui.RoleGroup, "Git")
+		if !ok {
+			t.Fatal("missing Git group in overview")
+		}
+		img := tt.Image()
+		canvas := img.RGBAAt(2, img.Bounds().Dy()-2)
+		bottomY := int(gitGroup.Bounds.Y + gitGroup.Bounds.H)
+		x0 := int(gitGroup.Bounds.X) + 16
+		x1 := int(gitGroup.Bounds.X+gitGroup.Bounds.W) - 16
+		// Verify a continuous horizontal divider line across the section width
+		// with an empty canvas row immediately beneath it.
+		for y := bottomY - 2; y <= bottomY+1; y++ {
+			if y < 0 || y+3 >= img.Bounds().Dy() {
+				continue
+			}
+			lineHits, samples := 0, 0
+			for x := x0; x <= x1; x += 8 {
+				samples++
+				if img.RGBAAt(x, y) != canvas {
+					lineHits++
+				}
+			}
+			if samples >= 10 && lineHits == samples && img.RGBAAt((x0+x1)/2, y+3) == canvas {
+				return true
+			}
+		}
+		return false
+	}
+
+	if hasBottomDivider(t, false, false) {
+		t.Fatal("Overview rendered a trailing bottom divider under Git when Artifacts section is absent")
+	}
+	if !hasBottomDivider(t, false, true) {
+		t.Fatal("Overview omitted the divider between Git and Artifacts when OnOpenArtifacts mounts the Artifacts section")
+	}
+	if !hasBottomDivider(t, true, true) {
+		t.Fatal("Overview omitted the divider between Git and Artifacts when Artifacts section is present")
+	}
+}

@@ -1,0 +1,1624 @@
+package threadpanel_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+)
+
+func almostEqual(a, b, tol float32) bool {
+	return float32(math.Abs(float64(a-b))) <= tol
+}
+
+func sampleCompanionCards(envOpen, collabOpen *bool, onWorkerClick func(string), onOpenPanel func()) []threadpanel.CompanionCard {
+	return []threadpanel.CompanionCard{
+		{
+			ID:    "env",
+			Title: "Environment",
+			Icon:  icons.Monitor(),
+			Render: func(c *ui.Context) {
+				c.Key("card-env")
+				threadpanel.EnvironmentCard(c, envOpen, threadpanel.EnvironmentCardOptions{
+					Environment: "Worktree",
+					Node:        "usw1",
+					Branch:      "feat/canvas",
+					Model:       "Pro-1",
+					Directory:   "~/workspaces/demo",
+				})
+			},
+		},
+		{
+			ID:    "collab",
+			Title: "Collaboration",
+			Icon:  icons.Users(),
+			Render: func(c *ui.Context) {
+				c.Key("card-collab")
+				threadpanel.CompanionCollabCard(c, collabOpen, threadpanel.CompanionCollabCardOptions{
+					Workers: []threadpanel.WorkerItem{
+						{
+							ID:           "w-1",
+							Title:        "Layout geometry check",
+							ProviderIcon: icons.Terminal(),
+							Runtime:      status.RuntimeCLI,
+							Duration:     "1m 12s",
+							Tone:         status.SessionRunning,
+						},
+						{
+							ID:        "w-2",
+							Title:     "Gate verification",
+							KindLabel: "Worker",
+							Duration:  "38s",
+							Tone:      status.SessionWaiting,
+						},
+					},
+					TotalWorkers:  4,
+					OnOpenPanel:   onOpenPanel,
+					OnClickWorker: onWorkerClick,
+					ReduceMotion:  true,
+				})
+			},
+		},
+	}
+}
+
+func TestSessionCanvasFarRightScrollbarAndSynchronizedTrack(t *testing.T) {
+	var state threadpanel.SessionCanvasState
+	var prefs threadpanel.CompanionPrefs
+	envOpen, collabOpen := false, true
+	var canvasH, bodyH, dockH ui.Handle
+	var canvasBounds, scrollBounds, bodyBounds, dockBounds ui.Rect
+
+	cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		el := threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+			Body: func(c *ui.Context) {
+				ui.Column(c.Key("body-box")).FillWidth().Gap(theme.SpaceTight).Bind(&bodyH).Children(func() {
+					for i := range 24 {
+						ui.Text(c.Key(fmt.Sprintf("turn-%d", i)), fmt.Sprintf("Turn %d message content", i)).
+							FontSize(theme.TokensOf(c).Typography.Body)
+					}
+				})
+			},
+			BottomDock: func(c *ui.Context) {
+				ui.Box(c.Key("dock-box")).FillWidth().Height(64).Bind(&dockH).Children(func() {
+					ui.Text(c, "Bottom dock composer").FontSize(theme.TokensOf(c).Typography.Body)
+				})
+			},
+			Companion: threadpanel.CompanionOptions{
+				Prefs:        &prefs,
+				Cards:        cards,
+				ReduceMotion: true,
+			},
+			ReduceMotion: true,
+		}).Bind(&canvasH)
+		_ = el
+		canvasBounds = canvasH.Bounds(c)
+		scrollBounds = state.Scroll.Bounds(c)
+		bodyBounds = bodyH.Bounds(c)
+		dockBounds = dockH.Bounds(c)
+	}, 1100, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	// Docked companion is open by default on wide canvas.
+	if !prefs.IsUserOpen() || prefs.UserClosed {
+		t.Fatal("expected zero-value CompanionPrefs to default IsUserOpen=true")
+	}
+	dockedComp, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
+	if !ok {
+		t.Fatal("expected docked companion complementary region at 1100 DIP")
+	}
+	anchorDocked, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel (right-click to configure)")
+	if !ok {
+		t.Fatal("missing docked collapse anchor button")
+	}
+
+	// Critical rule 1: Scrollbar container spans 100% of canvas width when docked.
+	if !almostEqual(scrollBounds.X+scrollBounds.W, canvasBounds.X+canvasBounds.W, 1) {
+		t.Fatalf("docked scroll right edge = %.1f, want canvas right edge %.1f (scroll=%+v canvas=%+v)",
+			scrollBounds.X+scrollBounds.W, canvasBounds.X+canvasBounds.W, scrollBounds, canvasBounds)
+	}
+	if !almostEqual(scrollBounds.X, canvasBounds.X, 1) {
+		t.Fatalf("docked scroll left edge = %.1f, want %.1f", scrollBounds.X, canvasBounds.X)
+	}
+
+	// Body and BottomDock share one synchronized track and never overlap docked companion.
+	if !almostEqual(bodyBounds.X, dockBounds.X, 1) || !almostEqual(bodyBounds.W, dockBounds.W, 1) {
+		t.Fatalf("body and dock misaligned while docked: body=%+v dock=%+v", bodyBounds, dockBounds)
+	}
+	if bodyBounds.X+bodyBounds.W > dockedComp.Bounds.X+0.5 {
+		t.Fatalf("body overlaps docked companion: bodyRight=%.1f dockedLeft=%.1f", bodyBounds.X+bodyBounds.W, dockedComp.Bounds.X)
+	}
+	if dockBounds.X+dockBounds.W > dockedComp.Bounds.X+0.5 {
+		t.Fatalf("dock overlaps docked companion: dockRight=%.1f dockedLeft=%.1f", dockBounds.X+dockBounds.W, dockedComp.Bounds.X)
+	}
+	dockedBodyX := bodyBounds.X
+
+	// Collapse docked companion via anchor button.
+	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+
+	if prefs.IsUserOpen() || !prefs.UserClosed {
+		t.Fatal("expected UserClosed=true after collapsing docked companion")
+	}
+	if _, stillDocked := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); stillDocked {
+		t.Fatal("docked companion should unmount when collapsed")
+	}
+	anchorCollapsed, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel (right-click to configure)")
+	if !ok {
+		t.Fatal("missing expand anchor button after collapse")
+	}
+
+	// Anchor button keeps exact 0px shift between docked and collapsed states.
+	if !almostEqual(anchorDocked.Bounds.X, anchorCollapsed.Bounds.X, 0.5) || !almostEqual(anchorDocked.Bounds.Y, anchorCollapsed.Bounds.Y, 0.5) {
+		t.Fatalf("anchor shifted across docked/collapsed: docked=%+v collapsed=%+v", anchorDocked.Bounds, anchorCollapsed.Bounds)
+	}
+
+	// Scroll container STILL spans 100% of canvas width when collapsed.
+	if !almostEqual(scrollBounds.X+scrollBounds.W, canvasBounds.X+canvasBounds.W, 1) {
+		t.Fatalf("collapsed scroll right edge = %.1f, want canvas right edge %.1f",
+			scrollBounds.X+scrollBounds.W, canvasBounds.X+canvasBounds.W)
+	}
+
+	// Body and BottomDock re-center rightward together on one exact track.
+	if !almostEqual(bodyBounds.X, dockBounds.X, 1) || !almostEqual(bodyBounds.W, dockBounds.W, 1) {
+		t.Fatalf("body and dock misaligned while collapsed: body=%+v dock=%+v", bodyBounds, dockBounds)
+	}
+	if bodyBounds.X <= dockedBodyX+10 {
+		t.Fatalf("expected body to re-center rightward when docked companion collapses: dockedX=%.1f collapsedX=%.1f", dockedBodyX, bodyBounds.X)
+	}
+}
+
+func TestSessionCanvasFloatingCompanionHeightAndPassthrough(t *testing.T) {
+	var state threadpanel.SessionCanvasState
+	var prefs threadpanel.CompanionPrefs
+	envOpen := false
+	cards := []threadpanel.CompanionCard{
+		{
+			ID:    "env",
+			Title: "Environment",
+			Icon:  icons.Monitor(),
+			Render: func(c *ui.Context) {
+				c.Key("env-short")
+				threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{
+					Environment: "Local",
+					Branch:      "main",
+				})
+			},
+		},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+			Body: func(c *ui.Context) {
+				ui.Column(c.Key("tall-body")).FillWidth().Gap(theme.SpaceControl).Children(func() {
+					for i := range 60 {
+						ui.Text(c.Key(fmt.Sprintf("line-%d", i)), fmt.Sprintf("Transcript line %d", i)).
+							FontSize(theme.TokensOf(c).Typography.Body)
+					}
+				})
+			},
+			Companion: threadpanel.CompanionOptions{
+				Prefs:        &prefs,
+				Cards:        cards,
+				ReduceMotion: true,
+			},
+			ReduceMotion: true,
+		})
+	}, 1000, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	dockedComp, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
+	if !ok {
+		t.Fatal("expected docked companion region")
+	}
+	// Single folded card (~42 DIP) must NOT stretch to full canvas height (800 DIP).
+	if dockedComp.Bounds.H > 200 {
+		t.Fatalf("docked companion stretched instead of natural content height: bounds=%+v", dockedComp.Bounds)
+	}
+	if state.Scroll.MaxY <= 0 {
+		t.Fatalf("expected scrollable canvas body, got MaxY=%.1f", state.Scroll.MaxY)
+	}
+
+	// Wheel directly beneath the docked companion stack must pass through to SessionCanvas scroll.
+	belowX := dockedComp.Bounds.X + dockedComp.Bounds.W/2
+	belowY := dockedComp.Bounds.Y + dockedComp.Bounds.H + 80
+	if belowY >= 780 {
+		t.Fatalf("unexpectedly small space below companion: %+v", dockedComp.Bounds)
+	}
+	tt.Wheel(belowX, belowY, 0, 180)
+	tt.Frame()
+	if state.Scroll.Y <= 0 {
+		t.Fatalf("expected wheel below floating docked companion to scroll canvas, got Scroll.Y=%.1f", state.Scroll.Y)
+	}
+
+	// Tall docked cards cap at availH - 56 instead of overflowing viewport.
+	var tallState threadpanel.SessionCanvasState
+	var tallPrefs threadpanel.CompanionPrefs
+	tallCards := []threadpanel.CompanionCard{
+		{
+			ID:    "tall",
+			Title: "Tall card",
+			Icon:  icons.Layers(),
+			Render: func(c *ui.Context) {
+				ui.Box(c.Key("tall-content")).FillWidth().Height(1200)
+			},
+		},
+	}
+	tallTT := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.SessionCanvas(c.Key("tall-canvas"), &tallState, threadpanel.SessionCanvasOptions{
+			Body: func(c *ui.Context) {
+				ui.Box(c).FillWidth().Height(200)
+			},
+			Companion: threadpanel.CompanionOptions{
+				Prefs:        &tallPrefs,
+				Cards:        tallCards,
+				ReduceMotion: true,
+			},
+			ReduceMotion: true,
+		})
+	}, 1000, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tallTT.Frame()
+	tallTT.Frame()
+	tallDocked, ok := tallTT.AccessByRole(ui.RoleComplementary, "Companion panel")
+	if !ok {
+		t.Fatal("expected docked companion region for tall card")
+	}
+	wantCap := float32(600 - 56)
+	if tallDocked.Bounds.H > wantCap+1 {
+		t.Fatalf("tall docked companion height = %.1f, want <= %.1f", tallDocked.Bounds.H, wantCap)
+	}
+}
+
+func TestSessionCanvasWideNarrowBreakpointAndTransientDismissal(t *testing.T) {
+	var state threadpanel.SessionCanvasState
+	var prefs threadpanel.CompanionPrefs
+	envOpen, collabOpen := false, true
+	cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+			Body: func(c *ui.Context) {
+				ui.Text(c, "Session content").FontSize(theme.TokensOf(c).Typography.Body)
+			},
+			Companion: threadpanel.CompanionOptions{
+				Prefs:        &prefs,
+				Cards:        cards,
+				ReduceMotion: true,
+			},
+			ReduceMotion: true,
+		})
+	}, 960, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	// Wide (>= 740 DIP): docked companion is open.
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); !ok {
+		t.Fatal("expected docked companion at 960 DIP")
+	}
+
+	// Open right-click config popover in wide mode, then narrow across 740 DIP breakpoint.
+	if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !state.Companion.ConfigOpen {
+		t.Fatal("expected config popover to open on right-click")
+	}
+
+	// Narrow (< 740 DIP): docked companion auto-collapses without overwriting UserClosed,
+	// and transient config popover dismisses cleanly.
+	tt.SetSize(680, 720)
+	tt.Frame()
+	tt.Frame()
+
+	if !prefs.IsUserOpen() || prefs.UserClosed {
+		t.Fatal("auto-collapse in narrow mode must preserve prefs.IsUserOpen()=true")
+	}
+	if state.Companion.ConfigOpen {
+		t.Fatal("expected config popover to dismiss across wide->narrow transition")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
+		t.Fatal("docked companion must auto-collapse below 740 DIP")
+	}
+
+	// Click anchor in narrow mode -> opens 296-DIP floating overlay popover.
+	if err := tt.Click("Open companion panel overlay (right-click to configure)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !state.Companion.OverlayOpen {
+		t.Fatal("expected narrow overlay popover to open on click")
+	}
+	overlayRect, ok := tt.Find("Companion panel")
+	if !ok {
+		t.Fatal("expected narrow overlay panel in accessibility/layout tree")
+	}
+	if !almostEqual(overlayRect.W, threadpanel.CompanionDefaultOverlayWidth, 2) {
+		t.Fatalf("narrow overlay width = %.1f, want %.1f", overlayRect.W, threadpanel.CompanionDefaultOverlayWidth)
+	}
+
+	// Escape dismisses narrow overlay.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if state.Companion.OverlayOpen {
+		t.Fatal("expected Escape to dismiss narrow overlay")
+	}
+
+	// Re-open narrow overlay, then widen back to >= 740 DIP: overlay auto-dismisses and docked restores.
+	if err := tt.Click("Open companion panel overlay (right-click to configure)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !state.Companion.OverlayOpen {
+		t.Fatal("expected narrow overlay open before widening")
+	}
+
+	tt.SetSize(960, 720)
+	tt.Frame()
+	tt.Frame()
+
+	if state.Companion.OverlayOpen {
+		t.Fatal("expected narrow overlay to auto-dismiss when widening >= 740 DIP")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); !ok {
+		t.Fatal("expected docked companion to auto-restore when widening >= 740 DIP")
+	}
+}
+
+func TestCompanionConfigPopoverReorderToggleAndGlobalDisable(t *testing.T) {
+	var state threadpanel.SessionCanvasState
+	var prefs threadpanel.CompanionPrefs
+	envOpen, collabOpen := false, false
+	cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+	prefsChanged := 0
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+			Body: func(c *ui.Context) {
+				ui.Text(c, "Body text").FontSize(theme.TokensOf(c).Typography.Body)
+			},
+			Companion: threadpanel.CompanionOptions{
+				Prefs:         &prefs,
+				Cards:         cards,
+				ReduceMotion:  true,
+				OnPrefsChange: func(threadpanel.CompanionPrefs) { prefsChanged++ },
+			},
+			ReduceMotion: true,
+		})
+	}, 1000, 740, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	// Open right-click config popover.
+	if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !state.Companion.ConfigOpen {
+		t.Fatal("expected config popover open")
+	}
+	if !slices.Equal(prefs.Order, []string{"env", "collab"}) {
+		t.Fatalf("initial order = %v, want [env collab]", prefs.Order)
+	}
+
+	// Reorder Collaboration above Environment via pointer drag on HandleRow.
+	envRow, ok := tt.Find("Environment")
+	if !ok {
+		t.Fatal("missing Environment text")
+	}
+	// Find row bounds inside the config popover (which is higher Z and contains "Collaboration" switch).
+	envSw, ok := tt.AccessByRole(ui.RoleSwitch, "Environment")
+	if !ok {
+		t.Fatal("missing Environment switch in config popover")
+	}
+	collabSw, ok := tt.AccessByRole(ui.RoleSwitch, "Collaboration")
+	if !ok {
+		t.Fatal("missing Collaboration switch in config popover")
+	}
+	_ = envRow
+	dragX := collabSw.Bounds.X - 60
+	startY := collabSw.Bounds.Y + collabSw.Bounds.H/2
+	endY := envSw.Bounds.Y + envSw.Bounds.H/2 - 6
+	tt.Press(dragX, startY)
+	tt.Move(dragX, startY-10)
+	tt.Move(dragX, endY)
+	tt.Release(dragX, endY)
+	tt.Frame()
+	tt.Frame()
+
+	if !slices.Equal(prefs.Order, []string{"collab", "env"}) {
+		t.Fatalf("order after drag reorder = %v, want [collab env]", prefs.Order)
+	}
+
+	// Toggle per-card visibility switch for Environment -> hides Environment card.
+	envSw, ok = tt.AccessByRole(ui.RoleSwitch, "Environment")
+	if !ok {
+		t.Fatal("missing Environment switch after reorder")
+	}
+	tt.ClickAt(envSw.Bounds.X+envSw.Bounds.W/2, envSw.Bounds.Y+envSw.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+
+	if prefs.IsVisible("env") {
+		t.Fatal("expected Environment card hidden after toggling switch off")
+	}
+
+	// Toggle global disable switch -> collapses docked stack while keeping anchor button visible.
+	globalSw, ok := tt.AccessByRole(ui.RoleSwitch, "Disable docked panel globally")
+	if !ok {
+		t.Fatal("missing global disable switch")
+	}
+	tt.ClickAt(globalSw.Bounds.X+globalSw.Bounds.W/2, globalSw.Bounds.Y+globalSw.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+
+	if !prefs.GlobalDisabled {
+		t.Fatal("expected prefs.GlobalDisabled=true after toggling global switch")
+	}
+	if !prefs.IsUserOpen() || prefs.UserClosed {
+		t.Fatal("global disable must preserve prefs.IsUserOpen()=true")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
+		t.Fatal("docked companion must collapse when GlobalDisabled=true")
+	}
+	if prefsChanged == 0 {
+		t.Fatal("expected OnPrefsChange callback to fire")
+	}
+
+	// Dismiss config popover, verify faint anchor button remains visible and opens 296-DIP overlay.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if state.Companion.ConfigOpen {
+		t.Fatal("expected Escape to dismiss config popover")
+	}
+	if err := tt.Click("Open companion panel overlay (right-click to configure)"); err != nil {
+		t.Fatalf("anchor button must stay visible and clickable when globally disabled: %v", err)
+	}
+	tt.Frame()
+	if !state.Companion.OverlayOpen {
+		t.Fatal("expected clicking anchor while globally disabled to open floating overlay")
+	}
+}
+
+func TestSessionCanvasFullBleedMode(t *testing.T) {
+	var state threadpanel.SessionCanvasState
+	var prefs threadpanel.CompanionPrefs
+	envOpen := false
+	var canvasH, terminalH ui.Handle
+	var canvasBounds, terminalBounds, scrollBounds ui.Rect
+
+	cards := []threadpanel.CompanionCard{
+		{
+			ID:    "env",
+			Title: "Environment",
+			Icon:  icons.Monitor(),
+			Render: func(c *ui.Context) {
+				c.Key("env-fb")
+				threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{
+					Environment: "Local",
+				})
+			},
+		},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+			FullBleed: true,
+			Body: func(c *ui.Context) {
+				ui.Box(c.Key("terminal-viewport")).Fill().Bind(&terminalH).Children(func() {
+					ui.Text(c, "Terminal PTY viewport").FontSize(theme.TokensOf(c).Typography.Body)
+				})
+			},
+			Companion: threadpanel.CompanionOptions{
+				Prefs:        &prefs,
+				Cards:        cards,
+				ReduceMotion: true,
+			},
+			ReduceMotion: true,
+		}).Bind(&canvasH)
+		canvasBounds = canvasH.Bounds(c)
+		terminalBounds = terminalH.Bounds(c)
+		scrollBounds = state.Scroll.Bounds(c)
+	}, 1000, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	// No outer ui.Scroll is mounted in FullBleed mode.
+	if scrollBounds.W != 0 || scrollBounds.H != 0 {
+		t.Fatalf("expected no outer ui.Scroll in FullBleed mode, got scrollBounds=%+v", scrollBounds)
+	}
+
+	// Body fills full canvas height and reserves right space for the docked companion.
+	if !almostEqual(terminalBounds.H, canvasBounds.H, 1) {
+		t.Fatalf("full-bleed height = %.1f, want canvas height %.1f", terminalBounds.H, canvasBounds.H)
+	}
+	dockedComp, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
+	if !ok {
+		t.Fatal("expected docked companion in FullBleed wide mode")
+	}
+	if terminalBounds.X+terminalBounds.W > dockedComp.Bounds.X+0.5 {
+		t.Fatalf("full-bleed viewport overlaps docked companion: termRight=%.1f dockedLeft=%.1f",
+			terminalBounds.X+terminalBounds.W, dockedComp.Bounds.X)
+	}
+
+	// Collapsing docked companion lets full-bleed viewport reclaim full canvas width.
+	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !almostEqual(terminalBounds.W, canvasBounds.W, 1) {
+		t.Fatalf("full-bleed collapsed width = %.1f, want full canvas width %.1f", terminalBounds.W, canvasBounds.W)
+	}
+}
+
+func TestSessionCanvasLeftRailTopLeftAndAutoHide(t *testing.T) {
+	var state threadpanel.SessionCanvasState
+	var prefs threadpanel.CompanionPrefs
+	envOpen := false
+	var railH, bodyH ui.Handle
+	var railBounds, bodyBounds ui.Rect
+
+	cards := []threadpanel.CompanionCard{
+		{
+			ID:    "env",
+			Title: "Environment",
+			Icon:  icons.Monitor(),
+			Render: func(c *ui.Context) {
+				c.Key("env-rail")
+				threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{Environment: "Local"})
+			},
+		},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+			LeftRail: func(c *ui.Context) {
+				ui.Box(c.Key("rail-probe")).Size(28, 120).Role(ui.RoleNavigation).Label("Turn rail").Bind(&railH)
+			},
+			Body: func(c *ui.Context) {
+				ui.Box(c.Key("body-probe")).FillWidth().Height(400).Bind(&bodyH).Children(func() {
+					ui.Text(c, "Primary transcript").FontSize(theme.TokensOf(c).Typography.Body)
+				})
+			},
+			Companion: threadpanel.CompanionOptions{
+				Prefs:        &prefs,
+				Cards:        cards,
+				ReduceMotion: true,
+			},
+			ReduceMotion: true,
+		})
+		railBounds = railH.Bounds(c)
+		bodyBounds = bodyH.Bounds(c)
+	}, 1100, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	// Wide primary column (1100 - 294 = 806 >= 440): LeftRail mounts strictly at top-left without overlapping Body.
+	if _, ok := tt.AccessByRole(ui.RoleNavigation, "Turn rail"); !ok {
+		t.Fatal("expected LeftRail visible when primary width >= 440 DIP")
+	}
+	if !almostEqual(railBounds.X, threadpanel.SessionCanvasDefaultLeftRailLeft, 1) ||
+		!almostEqual(railBounds.Y, threadpanel.SessionCanvasDefaultLeftRailTop, 1) {
+		t.Fatalf("left rail bounds = %+v, want top-left near (%.1f, %.1f)",
+			railBounds, threadpanel.SessionCanvasDefaultLeftRailLeft, threadpanel.SessionCanvasDefaultLeftRailTop)
+	}
+	if railBounds.X+railBounds.W > bodyBounds.X+0.5 {
+		t.Fatalf("left rail overlaps body: railRight=%.1f bodyLeft=%.1f", railBounds.X+railBounds.W, bodyBounds.X)
+	}
+
+	// Standard docked 796 DIP desktop canvas (primaryW = 796 - 294 = 502 >= 440): LeftRail stays visible cleanly.
+	tt.SetSize(796, 720)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleNavigation, "Turn rail"); !ok {
+		t.Fatal("expected LeftRail visible at standard 796 DIP docked canvas (primaryW=502 >= 440)")
+	}
+
+	// Narrow canvas below 440 DIP without companion: LeftRail auto-hides cleanly.
+	tt.SetSize(420, 720)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleNavigation, "Turn rail"); ok {
+		t.Fatal("expected LeftRail to auto-hide when primary width drops below 440 DIP")
+	}
+
+	// Widening back to 500 DIP (>= 440, still < 740 so companion stays undocked): LeftRail reappears.
+	tt.SetSize(500, 720)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleNavigation, "Turn rail"); !ok {
+		t.Fatal("expected LeftRail to reappear once primary width >= 440 DIP")
+	}
+}
+
+func TestCompanionCardsLayoutAlignmentAndThemes(t *testing.T) {
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
+	for _, mode := range modes {
+		t.Run(fmt.Sprintf("mode-%v", mode), func(t *testing.T) {
+			envOpen, collabOpen := true, true
+			showRuntimeTags := false
+			clickedWorker := ""
+			openedPanel := false
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+				ui.Column(c.Key("cards")).Width(280).Gap(theme.SpaceTight).Children(func() {
+					c.Key("env")
+					threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{
+						Environment: "Worktree",
+						Node:        "usw1",
+						Branch:      "feat/session-canvas",
+						Model:       "Pro-1",
+						Directory:   "~/workspaces/demo",
+					})
+					c.Key("collab")
+					threadpanel.CompanionCollabCard(c, &collabOpen, threadpanel.CompanionCollabCardOptions{
+						ShowRuntimeTags: showRuntimeTags,
+						Workers: []threadpanel.WorkerItem{
+							{
+								ID:           "w-cli",
+								Title:        "Build verification",
+								ProviderIcon: icons.Terminal(),
+								Relation:     threadpanel.CollabRelationChildSession,
+								Runtime:      status.RuntimeCLI,
+								Duration:     "1m 05s",
+								Tone:         status.SessionRunning,
+							},
+							{
+								ID:        "w-bg",
+								Title:     "Docs check",
+								KindLabel: "Review",
+								Duration:  "22s",
+								Tone:      status.SessionWaiting,
+							},
+							{
+								ID:       "w-sub",
+								Title:    "Lint pass",
+								Relation: threadpanel.CollabRelationSubagent,
+								Runtime:  status.RuntimeExec, // never shown for subagents
+								Duration: "9s",
+								Tone:     status.SessionRunning,
+							},
+						},
+						TotalWorkers:  3,
+						OnOpenPanel:   func() { openedPanel = true },
+						OnClickWorker: func(id string) { clickedWorker = id },
+						ReduceMotion:  true,
+					})
+				})
+			}, 320, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+
+			if !tt.HasText("Worktree") || !tt.HasText("usw1") || !tt.HasText("feat/session-canvas") || !tt.HasText("Pro-1") {
+				t.Fatal("expected EnvironmentCard metadata rows to render")
+			}
+			// Default ShowRuntimeTags=false hides runtime/kind pills while showing active durations.
+			if tt.HasText("CLI") || tt.HasText("Review") || tt.HasText("Exec") {
+				t.Fatalf("runtime/kind pills must stay hidden by default on CompanionCollabCard, texts=%v", tt.Texts())
+			}
+			if !tt.HasText("1m 05s") || !tt.HasText("22s") {
+				t.Fatal("expected CompanionCollabCard active durations to render")
+			}
+
+			// Opting in via ShowRuntimeTags=true reveals non-subagent tags while keeping subagents free of Exec.
+			showRuntimeTags = true
+			tt.Frame()
+			if !tt.HasText("CLI") || !tt.HasText("Review") {
+				t.Fatalf("expected CLI and Review tags when ShowRuntimeTags=true, texts=%v", tt.Texts())
+			}
+			if tt.HasText("Exec") {
+				t.Fatalf("native subagent must never show Exec even when ShowRuntimeTags=true, texts=%v", tt.Texts())
+			}
+
+			// Verify trailing status dot sits strictly to the RIGHT of the row title and duration.
+			titleBounds, ok := tt.Find("Build verification")
+			if !ok {
+				t.Fatal("missing worker title bounds")
+			}
+			runtimeBounds, ok := tt.Find("CLI")
+			if !ok {
+				t.Fatal("missing worker runtime tag bounds")
+			}
+			durationBounds, ok := tt.Find("1m 05s")
+			if !ok {
+				t.Fatal("missing worker duration bounds")
+			}
+			runningDotBounds, ok := tt.Find("Running")
+			if !ok {
+				t.Fatal("missing trailing Running status dot")
+			}
+			if runtimeBounds.X <= titleBounds.X {
+				t.Fatalf("expected runtime tag right of title: runtime=%+v title=%+v", runtimeBounds, titleBounds)
+			}
+			if runningDotBounds.X <= titleBounds.X {
+				t.Fatalf("expected trailing status dot right of title: dot=%+v title=%+v", runningDotBounds, titleBounds)
+			}
+			if runningDotBounds.X < durationBounds.X+durationBounds.W-1 {
+				t.Fatalf("expected status dot trailing after duration: dot=%+v duration=%+v", runningDotBounds, durationBounds)
+			}
+
+			// Clicking worker row fires OnClickWorker; clicking header arrow fires OnOpenPanel.
+			if err := tt.Click("Build verification"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if clickedWorker != "w-cli" {
+				t.Fatalf("clickedWorker = %q, want %q", clickedWorker, "w-cli")
+			}
+			if err := tt.Click("Open collaboration panel"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !openedPanel {
+				t.Fatal("expected OnOpenPanel callback to fire")
+			}
+		})
+	}
+}
+
+func TestCompanionCollabCardMinimalismCompletedAndSlowHoverCard(t *testing.T) {
+	collabOpen := true
+	var hoverScope hovercard.Scope
+	var unreadLabel, errLabel string
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		unreadLabel = status.SessionStatusText(c, status.SessionUnread)
+		errLabel = status.SessionStatusText(c, status.SessionError)
+		ui.Row(c).Fill().Children(func() {
+			ui.Box(c.Key("left-canvas")).Grow(1).FillHeight()
+			ui.Column(c.Key("b2-lane")).Width(280).Padding(theme.SpaceTight).Children(func() {
+				c.Key("collab")
+				threadpanel.CompanionCollabCard(c, &collabOpen, threadpanel.CompanionCollabCardOptions{
+					HoverScope: &hoverScope,
+					Workers: []threadpanel.WorkerItem{
+						{
+							ID:           "w-child",
+							Title:        "Schema sync",
+							Relation:     threadpanel.CollabRelationChildSession,
+							Subscription: threadpanel.CollabSubscriptionSubscribed,
+							DeliveryMode: threadpanel.CollabDeliveryQueued,
+							Origin:       threadpanel.CollabOriginFork,
+							Runtime:      status.RuntimeAgent,
+							Worktree:     "wt/schema",
+							Duration:     "2m 10s",
+							Tone:         status.SessionRunning,
+							Summary:      "Syncing API schema fields",
+							UpdatedText:  "Started · 2m",
+						},
+						{
+							ID:           "w-sub",
+							Title:        "Quick vet",
+							Relation:     threadpanel.CollabRelationSubagent,
+							Subscription: threadpanel.CollabSubscriptionUnwatched, // forced Subscribed
+							Runtime:      status.RuntimeExec,                      // stripped for Subagent
+							Tone:         status.SessionUnread,                    // sanitized to Idle
+							Duration:     "14s",
+							Summary:      "Running static analyzers",
+							UpdatedText:  "Started · now",
+						},
+						{
+							ID:            "w-done",
+							Title:         "Settled audit",
+							Relation:      threadpanel.CollabRelationChildSession,
+							Subscription:  threadpanel.CollabSubscriptionUnwatched,
+							Runtime:       status.RuntimeExec,
+							Tone:          status.SessionIdle,
+							Completed:     true,
+							Duration:      "9m 99s", // hidden on main row when completed
+							TotalDuration: "1m 42s",
+							Summary:       "Audit completed cleanly",
+							UpdatedText:   "Finished · 5m",
+						},
+						{
+							ID:        "w-err",
+							Title:     "Broken check",
+							Relation:  threadpanel.CollabRelationSubagent,
+							Tone:      status.SessionError,
+							Completed: true,
+						},
+					},
+					TotalWorkers: 4,
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Zero unread indicators anywhere; SessionUnread sanitized to SessionIdle.
+	if _, found := tt.Find(unreadLabel); found {
+		t.Fatalf("CompanionCollabCard must sanitize SessionUnread to SessionIdle, found %q", unreadLabel)
+	}
+	// Completed row hides active Duration on main row and shows quiet Completed CircleCheck;
+	// completed error row keeps error dot.
+	if tt.HasText("9m 99s") {
+		t.Fatal("completed B2 worker must hide main-row Duration")
+	}
+	if _, ok := tt.Find("Completed"); !ok {
+		t.Fatal("completed non-error B2 worker missing quiet Completed CircleCheck indicator")
+	}
+	if _, ok := tt.Find(errLabel); !ok {
+		t.Fatalf("completed error B2 worker missing %q status dot", errLabel)
+	}
+
+	// Slow HoverCard on B2 row stays closed right before SlowOpenDelay, opens strictly to the LEFT after SlowOpenDelay.
+	childRow, ok := tt.Find("Schema sync")
+	if !ok {
+		t.Fatal("missing Schema sync B2 worker row")
+	}
+	tt.Move(childRow.X+24, childRow.Y+childRow.H/2)
+	tt.Advance(hovercard.SlowOpenDelay - 50*time.Millisecond)
+	if tt.HasText("Syncing API schema fields") {
+		t.Fatal("B2 slow HoverCard opened before SlowOpenDelay elapsed")
+	}
+	tt.Advance(80 * time.Millisecond)
+	for _, want := range []string{
+		"Syncing API schema fields",
+		"Watched · Queued",
+		"Fork",
+		"Agent",
+		"wt/schema",
+		"2m 10s",
+		"Started · 2m",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("B2 child HoverCard missing %q, texts=%v", want, tt.Texts())
+		}
+	}
+	sumRect, ok := tt.Find("Syncing API schema fields")
+	if !ok || sumRect.X+sumRect.W > childRow.X {
+		t.Fatalf("expected B2 StartStart HoverCard left of row (row.X=%.1f), got %+v", childRow.X, sumRect)
+	}
+
+	// Subagent B2 HoverCard enforces Subscribed · Immediate and strips Exec.
+	subRow, ok := tt.Find("Quick vet")
+	if !ok {
+		t.Fatal("missing Quick vet B2 worker row")
+	}
+	tt.Move(subRow.X+24, subRow.Y+subRow.H/2)
+	tt.Advance(hovercard.SlowWarmDelay + 40*time.Millisecond)
+	if !tt.HasText("Running static analyzers") || !tt.HasText("Watched · Immediate") {
+		t.Fatalf("B2 subagent HoverCard missing expected immediate subscription details, texts=%v", tt.Texts())
+	}
+	if tt.HasText("Exec") || tt.HasText("Unwatched") {
+		t.Fatalf("B2 subagent HoverCard must never show Exec or Unwatched, texts=%v", tt.Texts())
+	}
+
+	// Completed B2 HoverCard shows TotalDuration, Exec (non-subagent), Finished · 5m, and Summary.
+	doneRow, ok := tt.Find("Settled audit")
+	if !ok {
+		t.Fatal("missing Settled audit B2 worker row")
+	}
+	tt.Move(doneRow.X+24, doneRow.Y+doneRow.H/2)
+	tt.Advance(hovercard.SlowWarmDelay + 40*time.Millisecond)
+	for _, want := range []string{"Audit completed cleanly", "Exec", "1m 42s", "Finished · 5m"} {
+		if !tt.HasText(want) {
+			t.Fatalf("B2 completed HoverCard missing %q, texts=%v", want, tt.Texts())
+		}
+	}
+
+	// Shared HoverScope.Close() dismisses the active B2 HoverCard cleanly.
+	hoverScope.Close()
+	tt.Frame()
+	if tt.HasText("Audit completed cleanly") {
+		t.Fatal("HoverScope.Close() did not dismiss B2 HoverCard")
+	}
+}
+
+func TestCompanionStandalonePrefsDefaultHiddenAndDismissTransient(t *testing.T) {
+	var state threadpanel.CompanionState
+	var prefs threadpanel.CompanionPrefs
+	collabOpen := true
+	cards := []threadpanel.CompanionCard{
+		{
+			ID:    "collab",
+			Title: "Collaboration",
+			Icon:  icons.Users(),
+			Render: func(c *ui.Context) {
+				c.Key("settled-collab")
+				threadpanel.CompanionCollabCard(c, &collabOpen, threadpanel.CompanionCollabCardOptions{
+					TotalWorkers: 5,
+					ReduceMotion: true,
+				})
+			},
+		},
+		{
+			ID:            "plan",
+			Title:         "Execution plan",
+			Icon:          icons.ListTodo(),
+			DefaultHidden: true,
+			Render: func(c *ui.Context) {
+				ui.Text(c, "Hidden plan card body")
+			},
+		},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Box(c.Key("host")).Fill().Children(func() {
+			c.Key("standalone-companion")
+			threadpanel.CompanionPane(c, &state, threadpanel.CompanionOptions{
+				Prefs:        &prefs,
+				Cards:        cards,
+				ReduceMotion: true,
+			})
+		})
+	}, 900, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	if !prefs.IsUserOpen() || prefs.UserClosed {
+		t.Fatal("expected standalone CompanionPane to default IsUserOpen=true")
+	}
+	if !prefs.IsVisible("collab") || prefs.IsVisible("plan") {
+		t.Fatalf("unexpected default visibility: collab=%v plan=%v", prefs.IsVisible("collab"), prefs.IsVisible("plan"))
+	}
+	if !tt.HasText("All settled (5 total related workers)") {
+		t.Fatal("expected all-settled collaboration message")
+	}
+	if tt.HasText("Hidden plan card body") {
+		t.Fatal("default-hidden card must not render initially")
+	}
+
+	if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !state.ConfigOpen {
+		t.Fatal("expected ConfigOpen=true after right-click")
+	}
+	state.DismissTransient()
+	tt.Frame()
+	if state.ConfigOpen || state.OverlayOpen {
+		t.Fatal("expected DismissTransient to clear ConfigOpen and OverlayOpen")
+	}
+}
+
+func TestSessionCanvasExplicitWidthOverrideAndConvergence(t *testing.T) {
+	t.Run("canvas-explicit-narrow-in-wide-window", func(t *testing.T) {
+		var state threadpanel.SessionCanvasState
+		var prefs threadpanel.CompanionPrefs
+		envOpen, collabOpen := false, false
+		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+		var canvasH, bodyH, dockH ui.Handle
+		var canvasB, bodyB, dockB ui.Rect
+
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+				Body: func(c *ui.Context) {
+					ui.Box(c.Key("body")).FillWidth().Height(120).Bind(&bodyH)
+				},
+				BottomDock: func(c *ui.Context) {
+					ui.Box(c.Key("dock")).FillWidth().Height(48).Bind(&dockH)
+				},
+				Companion: threadpanel.CompanionOptions{
+					Prefs:           &prefs,
+					Cards:           cards,
+					AvailableWidth:  600,
+					AvailableHeight: 0,
+					ReduceMotion:    true,
+				},
+				ReduceMotion: true,
+			}).Bind(&canvasH)
+			canvasB = canvasH.Bounds(c)
+			bodyB = bodyH.Bounds(c)
+			dockB = dockH.Bounds(c)
+		}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+		tt.Frame()
+
+		if _, docked := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); docked {
+			t.Fatal("expected narrow overlay mode when explicit AvailableWidth=600 < 740")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay (right-click to configure)"); !ok {
+			t.Fatal("expected narrow overlay anchor button when explicit AvailableWidth=600")
+		}
+		leftMargin := bodyB.X - canvasB.X
+		rightMargin := (canvasB.X + canvasB.W) - (bodyB.X + bodyB.W)
+		if !almostEqual(leftMargin, rightMargin, 2) {
+			t.Fatalf("expected symmetric body margins with zero docked reservation: left=%.1f right=%.1f body=%+v canvas=%+v",
+				leftMargin, rightMargin, bodyB, canvasB)
+		}
+		if !almostEqual(bodyB.X, dockB.X, 1) || !almostEqual(bodyB.W, dockB.W, 1) {
+			t.Fatalf("body and dock misaligned: body=%+v dock=%+v", bodyB, dockB)
+		}
+		if tt.FramePending() {
+			t.Fatal("SessionCanvas with explicit AvailableWidth=600 and AvailableHeight=0 failed to converge (FramePending=true)")
+		}
+	})
+
+	t.Run("canvas-explicit-wide-in-narrow-window", func(t *testing.T) {
+		var state threadpanel.SessionCanvasState
+		var prefs threadpanel.CompanionPrefs
+		envOpen, collabOpen := false, false
+		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+		var bodyH, dockH ui.Handle
+		var bodyB, dockB ui.Rect
+
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+				Body: func(c *ui.Context) {
+					ui.Box(c.Key("body")).FillWidth().Height(120).Bind(&bodyH)
+				},
+				BottomDock: func(c *ui.Context) {
+					ui.Box(c.Key("dock")).FillWidth().Height(48).Bind(&dockH)
+				},
+				Companion: threadpanel.CompanionOptions{
+					Prefs:           &prefs,
+					Cards:           cards,
+					AvailableWidth:  900,
+					AvailableHeight: 0,
+					ReduceMotion:    true,
+				},
+				ReduceMotion: true,
+			})
+			bodyB = bodyH.Bounds(c)
+			dockB = dockH.Bounds(c)
+		}, 600, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+		tt.Frame()
+
+		dockedComp, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
+		if !ok {
+			t.Fatal("expected docked companion when explicit AvailableWidth=900 >= 740")
+		}
+		if bodyB.X+bodyB.W > dockedComp.Bounds.X+0.5 {
+			t.Fatalf("body overlaps docked companion under explicit AvailableWidth=900: body=%+v docked=%+v", bodyB, dockedComp.Bounds)
+		}
+		if dockB.X+dockB.W > dockedComp.Bounds.X+0.5 {
+			t.Fatalf("dock overlaps docked companion under explicit AvailableWidth=900: dock=%+v docked=%+v", dockB, dockedComp.Bounds)
+		}
+		if tt.FramePending() {
+			t.Fatal("SessionCanvas with explicit AvailableWidth=900 and AvailableHeight=0 failed to converge (FramePending=true)")
+		}
+	})
+
+	t.Run("standalone-explicit-width-auto-height-converges", func(t *testing.T) {
+		for _, tc := range []struct {
+			name       string
+			winW       int
+			explicitW  float32
+			wantDocked bool
+		}{
+			{name: "narrow-override-in-wide-win", winW: 900, explicitW: 600, wantDocked: false},
+			{name: "wide-override-in-narrow-win", winW: 600, explicitW: 900, wantDocked: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var state threadpanel.CompanionState
+				var prefs threadpanel.CompanionPrefs
+				envOpen, collabOpen := false, false
+				cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					ui.Box(c.Key("host")).Fill().Children(func() {
+						c.Key("standalone")
+						threadpanel.CompanionPane(c, &state, threadpanel.CompanionOptions{
+							Prefs:           &prefs,
+							Cards:           cards,
+							AvailableWidth:  tc.explicitW,
+							AvailableHeight: 0,
+							ReduceMotion:    true,
+						})
+					})
+				}, tc.winW, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.Frame()
+				tt.Frame()
+				tt.Frame()
+
+				_, docked := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
+				if docked != tc.wantDocked {
+					t.Fatalf("docked = %v, want %v (winW=%d explicitW=%.0f)", docked, tc.wantDocked, tc.winW, tc.explicitW)
+				}
+				if tt.FramePending() {
+					t.Fatalf("standalone CompanionPane failed to converge (FramePending=true) for %s", tc.name)
+				}
+			})
+		}
+	})
+}
+
+func TestCompanionPaneTwoInstancesIndependentOverlayKeys(t *testing.T) {
+	var leftState, rightState threadpanel.CompanionState
+	var leftPrefs, rightPrefs threadpanel.CompanionPrefs
+	leftCards := []threadpanel.CompanionCard{
+		{ID: "l-card", Title: "Left card", Icon: icons.Monitor(), Render: func(c *ui.Context) { ui.Text(c, "Left card body") }},
+	}
+	rightCards := []threadpanel.CompanionCard{
+		{ID: "r-card", Title: "Right card", Icon: icons.Users(), Render: func(c *ui.Context) { ui.Text(c, "Right card body") }},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Row(c.Key("split-host")).Fill().Children(func() {
+			ui.Box(c.Key("left-pane")).Grow(1).FillHeight().Children(func() {
+				c.Key("companion-left")
+				threadpanel.CompanionPane(c, &leftState, threadpanel.CompanionOptions{
+					Prefs:          &leftPrefs,
+					Cards:          leftCards,
+					AvailableWidth: 580,
+					Labels: threadpanel.CompanionLabels{
+						Panel:         "Left companion",
+						PeekTooltip:   "Peek left",
+						SettingsTitle: "Left settings",
+						CardsHeading:  "Left cards heading",
+					},
+					ReduceMotion: true,
+				})
+			})
+			ui.Box(c.Key("right-pane")).Grow(1).FillHeight().Children(func() {
+				c.Key("companion-right")
+				threadpanel.CompanionPane(c, &rightState, threadpanel.CompanionOptions{
+					Prefs:          &rightPrefs,
+					Cards:          rightCards,
+					AvailableWidth: 580,
+					Labels: threadpanel.CompanionLabels{
+						Panel:         "Right companion",
+						PeekTooltip:   "Peek right",
+						SettingsTitle: "Right settings",
+						CardsHeading:  "Right cards heading",
+					},
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, 1160, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	// Both narrow overlays open simultaneously without colliding on overlay keys.
+	leftState.OverlayOpen = true
+	rightState.OverlayOpen = true
+	tt.Frame()
+	if !tt.HasText("Left card body") || !tt.HasText("Right card body") {
+		t.Fatalf("expected both narrow overlays rendered independently, texts=%v", tt.Texts())
+	}
+
+	// Closing left overlay leaves right overlay open; Escape then closes right overlay.
+	leftState.OverlayOpen = false
+	tt.Frame()
+	if tt.HasText("Left card body") || !tt.HasText("Right card body") {
+		t.Fatalf("expected only right overlay open after closing left, texts=%v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if rightState.OverlayOpen {
+		t.Fatal("expected Escape to dismiss remaining right overlay")
+	}
+
+	// Both config popovers open simultaneously without colliding on overlay keys.
+	leftState.ConfigOpen = true
+	rightState.ConfigOpen = true
+	tt.Frame()
+	if !tt.HasText("Left cards heading") || !tt.HasText("Right cards heading") {
+		t.Fatalf("expected both config popovers rendered independently, texts=%v", tt.Texts())
+	}
+
+	// Closing right config popover leaves left config popover active; Escape then closes left.
+	rightState.ConfigOpen = false
+	tt.Frame()
+	if !tt.HasText("Left cards heading") || tt.HasText("Right cards heading") {
+		t.Fatalf("expected only left config popover open after closing right, texts=%v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if leftState.ConfigOpen {
+		t.Fatal("expected Escape to dismiss remaining left config popover")
+	}
+}
+
+func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
+	t.Run("retained-but-hidden-and-recovery", func(t *testing.T) {
+		var state threadpanel.CompanionState
+		var prefs threadpanel.CompanionPrefs
+		envOpen, collabOpen := false, false
+		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+		hidden := false
+		availW := float32(900)
+		var otherBtn ui.Handle
+
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Column(c.Key("root")).Fill().Children(func() {
+				ui.ButtonBase(c.Key("other-btn")).Size(80, 28).Label("Other control").Bind(&otherBtn)
+				host := ui.Box(c.Key("pane-host")).FillWidth().Grow(1).Children(func() {
+					c.Key("companion")
+					threadpanel.CompanionPane(c, &state, threadpanel.CompanionOptions{
+						Prefs:          &prefs,
+						Cards:          cards,
+						AvailableWidth: availW,
+						ReduceMotion:   true,
+					})
+				})
+				if hidden {
+					host.Hidden(true)
+				}
+			})
+		}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		// Open config popover, then hide the host while keeping CompanionPane built.
+		if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !state.ConfigOpen {
+			t.Fatal("expected config popover open before hiding")
+		}
+		hidden = true
+		tt.Frame()
+		tt.Frame()
+		if state.ConfigOpen {
+			t.Fatal("expected retained-but-hidden host to retire ConfigOpen")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleSwitch, "Environment"); ok {
+			t.Fatal("config popover switches must not remain active while host is hidden")
+		}
+
+		// Recover visibility, switch to narrow mode, open overlay, hide again -> OverlayOpen retires.
+		hidden = false
+		availW = 600
+		tt.Frame()
+		tt.Frame()
+		if err := tt.Click("Open companion panel overlay (right-click to configure)"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !state.OverlayOpen {
+			t.Fatal("expected narrow overlay open after recovery")
+		}
+		hidden = true
+		tt.Frame()
+		tt.Frame()
+		if state.OverlayOpen {
+			t.Fatal("expected retained-but-hidden host to retire OverlayOpen")
+		}
+
+		// Recover again: anchor works normally and Escape returns focus to anchor when visible.
+		hidden = false
+		tt.Frame()
+		tt.Frame()
+		if err := tt.RightClick("Open companion panel overlay (right-click to configure)"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !state.ConfigOpen {
+			t.Fatal("expected config popover to reopen after recovery")
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if state.ConfigOpen {
+			t.Fatal("expected Escape to dismiss recovered config popover")
+		}
+		if anchor, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay (right-click to configure)"); !ok || !anchor.Focused {
+			t.Fatalf("expected Escape to return focus to visible anchor after recovery, anchor=%+v ok=%v", anchor, ok)
+		}
+	})
+
+	t.Run("late-disabled-blocks-switch-side-effects-and-recovers", func(t *testing.T) {
+		var state threadpanel.CompanionState
+		var prefs threadpanel.CompanionPrefs
+		envOpen, collabOpen := false, false
+		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+		lateDisabled := false
+		prefsChanged := 0
+
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			host := ui.Box(c.Key("pane-host")).Fill().Children(func() {
+				c.Key("companion")
+				threadpanel.CompanionPane(c, &state, threadpanel.CompanionOptions{
+					Prefs:         &prefs,
+					Cards:         cards,
+					ReduceMotion:  true,
+					OnPrefsChange: func(threadpanel.CompanionPrefs) { prefsChanged++ },
+				})
+			})
+			if lateDisabled {
+				host.Disabled(true)
+			}
+		}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		tt.Frame()
+
+		if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		envSw, ok := tt.AccessByRole(ui.RoleSwitch, "Environment")
+		if !ok {
+			t.Fatal("missing Environment switch before late disable")
+		}
+
+		// Flip late Disabled(true) and click the switch in the same frame: zero prefs mutation and popover retires.
+		lateDisabled = true
+		tt.ClickAt(envSw.Bounds.X+envSw.Bounds.W/2, envSw.Bounds.Y+envSw.Bounds.H/2)
+		tt.Frame()
+		tt.Frame()
+		if !prefs.IsVisible("env") || prefs.GlobalDisabled || prefsChanged != 0 {
+			t.Fatalf("late Disabled must block config switch side effects: envVisible=%v globalDisabled=%v prefsChanged=%d",
+				prefs.IsVisible("env"), prefs.GlobalDisabled, prefsChanged)
+		}
+		if state.ConfigOpen {
+			t.Fatal("expected late Disabled to retire ConfigOpen")
+		}
+
+		// Re-enable host and verify config popover and switches work normally again.
+		lateDisabled = false
+		tt.Frame()
+		tt.Frame()
+		if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		envSw, ok = tt.AccessByRole(ui.RoleSwitch, "Environment")
+		if !ok {
+			t.Fatal("missing Environment switch after re-enabling")
+		}
+		tt.ClickAt(envSw.Bounds.X+envSw.Bounds.W/2, envSw.Bounds.Y+envSw.Bounds.H/2)
+		tt.Frame()
+		tt.Frame()
+		if prefs.IsVisible("env") || prefsChanged == 0 {
+			t.Fatalf("expected switch to work after recovery: envVisible=%v prefsChanged=%d", prefs.IsVisible("env"), prefsChanged)
+		}
+	})
+}
+
+func TestCompanionCollabCardKeyNamespacesDedupAndAnonymousCallbacks(t *testing.T) {
+	collabOpen := true
+	var hoverScope hovercard.Scope
+	var clickedIDs []string
+	var anonOwnClicks, panelOpens int
+	onOpenPanel := func() { panelOpens++ }
+	includeLeading := true
+	var anonClickFn func()
+
+	makeWorkers := func() []threadpanel.WorkerItem {
+		var list []threadpanel.WorkerItem
+		if includeLeading {
+			list = append(list, threadpanel.WorkerItem{
+				ID:       "lead",
+				Title:    "Leading worker",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionRunning,
+				Summary:  "Leading worker summary",
+			})
+		}
+		list = append(list,
+			threadpanel.WorkerItem{
+				ID:       "",
+				Title:    "Anon worker",
+				Relation: threadpanel.CollabRelationSubagent,
+				Tone:     status.SessionRunning,
+				Summary:  "Anonymous worker summary",
+				OnClick:  anonClickFn,
+			},
+			threadpanel.WorkerItem{
+				ID:       "idx-0",
+				Title:    "Real idx-0",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionRunning,
+				Summary:  "Real idx-0 summary",
+			},
+			threadpanel.WorkerItem{
+				ID:       "anon-0",
+				Title:    "Real anon-0",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionRunning,
+				Summary:  "Real anon-0 summary",
+			},
+			threadpanel.WorkerItem{
+				ID:       "same-1",
+				Title:    "Duplicate title",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionRunning,
+				Summary:  "First duplicate title summary",
+			},
+			threadpanel.WorkerItem{
+				ID:       "same-2",
+				Title:    "Duplicate title",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionWaiting,
+				Summary:  "Second duplicate title summary",
+			},
+			threadpanel.WorkerItem{
+				ID:       "same-1",
+				Title:    "Duplicate ID ignored",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionError,
+			},
+		)
+		return list
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Row(c).Fill().Children(func() {
+			ui.Box(c.Key("left")).Grow(1).FillHeight()
+			ui.Column(c.Key("right")).Width(280).Padding(theme.SpaceTight).Children(func() {
+				c.Key("collab")
+				threadpanel.CompanionCollabCard(c, &collabOpen, threadpanel.CompanionCollabCardOptions{
+					Workers:       makeWorkers(),
+					HoverScope:    &hoverScope,
+					OnClickWorker: func(id string) { clickedIDs = append(clickedIDs, id) },
+					OnOpenPanel:   onOpenPanel,
+					ReduceMotion:  true,
+				})
+			})
+		})
+	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Duplicate non-empty ID is skipped first-wins; duplicate titles with distinct IDs both mount.
+	if tt.HasText("Duplicate ID ignored") {
+		t.Fatal("duplicate non-empty worker ID should be deduplicated first-wins")
+	}
+	var dupBtns []ui.AccessInfo
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && node.Name == "Duplicate title" {
+			dupBtns = append(dupBtns, node)
+		}
+	}
+	if len(dupBtns) != 2 {
+		t.Fatalf("expected 2 buttons with duplicate title and distinct IDs, got %d", len(dupBtns))
+	}
+	for _, b := range dupBtns {
+		tt.ClickAt(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+		tt.Frame()
+	}
+	if !slices.Equal(clickedIDs, []string{"same-1", "same-2"}) {
+		t.Fatalf("duplicate title clicks = %v, want [same-1 same-2]", clickedIDs)
+	}
+
+	// Anonymous row without OnClick falls back to OnOpenPanel and NEVER calls OnClickWorker("").
+	if err := tt.Click("Anon worker"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if panelOpens != 1 || slices.Contains(clickedIDs, "") {
+		t.Fatalf("expected anonymous row without OnClick to call OnOpenPanel only: panelOpens=%d clickedIDs=%v", panelOpens, clickedIDs)
+	}
+
+	// Anonymous row with OnClick invokes its own callback and never calls OnClickWorker("").
+	anonClickFn = func() { anonOwnClicks++ }
+	tt.Frame()
+	if err := tt.Click("Anon worker"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if anonOwnClicks != 1 || slices.Contains(clickedIDs, "") {
+		t.Fatalf("expected anonymous row OnClick to fire without empty OnClickWorker: anonOwnClicks=%d clickedIDs=%v", anonOwnClicks, clickedIDs)
+	}
+
+	// Move pointer away after click so HoverCard's post-click suppression clears, then
+	// hover anonymous worker (currently index 1), open its HoverCard, and delete the
+	// preceding row so the anonymous worker shifts to index 0 alongside real "idx-0" and "anon-0".
+	tt.Move(10, 10)
+	tt.Frame()
+	anonBtn, ok := tt.AccessByRole(ui.RoleButton, "Anon worker")
+	if !ok {
+		t.Fatal("missing Anon worker button")
+	}
+	tt.Move(anonBtn.Bounds.X+20, anonBtn.Bounds.Y+anonBtn.Bounds.H/2)
+	tt.Advance(hovercard.SlowOpenDelay + 40*time.Millisecond)
+	if !tt.HasText("Anonymous worker summary") {
+		t.Fatalf("expected anonymous worker HoverCard open before deletion, texts=%v", tt.Texts())
+	}
+
+	includeLeading = false
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("Anonymous worker summary") {
+		t.Fatal("expected previous anonymous hover card to close when preceding item deletion shifts index")
+	}
+	// Real idx-0 and anon-0 rows still mount cleanly alongside index-0 anonymous row and dispatch real IDs.
+	if err := tt.Click("Real idx-0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Real anon-0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !slices.Equal(clickedIDs[len(clickedIDs)-2:], []string{"idx-0", "anon-0"}) {
+		t.Fatalf("real idx-0 / anon-0 clicks = %v", clickedIDs)
+	}
+}
+
+func TestCompanionPrefsNormalizePreservesOrderAndDefaults(t *testing.T) {
+	cards := []threadpanel.CompanionCard{
+		{ID: "env", Title: "Environment"},
+		{ID: "plan", Title: "Plan", DefaultHidden: true},
+		{ID: "collab", Title: "Collaboration"},
+	}
+	prefs := threadpanel.CompanionPrefs{
+		Order: []string{"custom-unknown", "env", "", "env", "collab"},
+	}
+	prefs.Normalize(cards)
+	if !prefs.IsUserOpen() || prefs.UserClosed {
+		t.Fatal("expected Normalize to default IsUserOpen=true on first use")
+	}
+	if !slices.Equal(prefs.Order, []string{"custom-unknown", "env", "collab", "plan"}) {
+		t.Fatalf("normalized order = %v, want [custom-unknown env collab plan]", prefs.Order)
+	}
+	if prefs.IsVisible("plan") || !prefs.IsVisible("env") {
+		t.Fatalf("expected first-run DefaultHidden applied to plan only: plan=%v env=%v", prefs.IsVisible("plan"), prefs.IsVisible("env"))
+	}
+
+	// Steady-state Normalize must not replace the Order backing slice.
+	firstElemPtr := &prefs.Order[0]
+	prefs.Normalize(cards)
+	if &prefs.Order[0] != firstElemPtr {
+		t.Fatal("steady-state Normalize replaced already-normalized Order backing slice")
+	}
+}
+
+func TestCompanionPrefsJSONRoundTripPreservesClosedAndVisibleOverrides(t *testing.T) {
+	cards := []threadpanel.CompanionCard{
+		{ID: "env", Title: "Environment"},
+		{ID: "collab", Title: "Collaboration"},
+		{ID: "plan", Title: "Plan", DefaultHidden: true},
+	}
+
+	var saved threadpanel.CompanionPrefs
+	saved.EnsureDefaults(cards)
+	saved.SetUserOpen(false)
+	saved.Order = []string{"collab", "plan", "env"}
+	saved.SetVisible("plan", true)
+	saved.SetVisible("env", false)
+
+	raw, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatalf("marshal CompanionPrefs: %v", err)
+	}
+
+	var restored threadpanel.CompanionPrefs
+	if err := json.Unmarshal(raw, &restored); err != nil {
+		t.Fatalf("unmarshal CompanionPrefs: %v", err)
+	}
+	restored.EnsureDefaults(cards)
+
+	if restored.IsUserOpen() || !restored.UserClosed {
+		t.Fatal("expected restored CompanionPrefs to preserve UserClosed=true after EnsureDefaults")
+	}
+	if !slices.Equal(restored.Order, []string{"collab", "plan", "env"}) {
+		t.Fatalf("restored order = %v, want [collab plan env]", restored.Order)
+	}
+	if !restored.IsVisible("plan") || restored.IsVisible("env") || !restored.IsVisible("collab") {
+		t.Fatalf("restored visibility mismatch: plan=%v env=%v collab=%v", restored.IsVisible("plan"), restored.IsVisible("env"), restored.IsVisible("collab"))
+	}
+	metrics := threadpanel.ResolveCompanionMetrics(1000, &restored, threadpanel.CompanionOptions{})
+	if !metrics.CanDock || metrics.Docked || metrics.ReserveWidth != 0 {
+		t.Fatalf("restored closed prefs should not dock: %+v", metrics)
+	}
+}

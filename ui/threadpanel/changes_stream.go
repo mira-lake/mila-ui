@@ -16,6 +16,7 @@ import (
 func renderChangesStream(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	filtered []ChangeFile,
@@ -31,7 +32,7 @@ func renderChangesStream(
 		return
 	}
 
-	separateNoise := state.separateNoiseEnabled()
+	separateNoise := prefs.SeparateNoiseFiles()
 	normalFiles, noiseFiles := splitNoiseChangeFiles(filtered, separateNoise)
 	notesByKey := indexReviewNotesByFileKey(filtered, data.Notes, data.AllowStaging, dupPaths)
 	tok := theme.TokensOf(c)
@@ -48,12 +49,12 @@ func renderChangesStream(
 					continue
 				}
 				fileKey := changeFileKey(file, data.AllowStaging, dupPaths)
-				renderChangeFileSection(c, state, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, renderedCount == 0, headerBg, palette, diffLayout, reduced)
+				renderChangeFileSection(c, state, prefs, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, renderedCount == 0, headerBg, palette, diffLayout, reduced)
 				renderedCount++
 			}
 
 			if separateNoise && len(noiseFiles) > 0 {
-				renderNoiseGroupSection(c, state, data, o, noiseFiles, dupPaths, notesByKey, activeExpanded, renderedCount == 0, headerBg, palette, diffLayout, reduced)
+				renderNoiseGroupSection(c, state, prefs, data, o, noiseFiles, dupPaths, notesByKey, activeExpanded, renderedCount == 0, headerBg, palette, diffLayout, reduced)
 			}
 		})
 	})
@@ -62,6 +63,7 @@ func renderChangesStream(
 func renderNoiseGroupSection(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	noiseFiles []ChangeFile,
@@ -109,7 +111,7 @@ func renderNoiseGroupSection(
 			for i := range noiseFiles {
 				file := noiseFiles[i]
 				fileKey := changeFileKey(file, data.AllowStaging, dupPaths)
-				renderChangeFileSection(c, state, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, false, headerBg, palette, diffLayout, reduced)
+				renderChangeFileSection(c, state, prefs, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, false, headerBg, palette, diffLayout, reduced)
 			}
 		}
 	})
@@ -118,6 +120,7 @@ func renderNoiseGroupSection(
 func renderChangeFileSection(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	file ChangeFile,
@@ -156,7 +159,7 @@ func renderChangeFileSection(
 
 		activeExpanded[fileKey] = true
 		entry := state.acquireDiffEntry(fileKey)
-		diffHeight := syncChangeDiffEntry(entry, file, diffLayout, state)
+		diffHeight := syncChangeDiffEntry(entry, file, diffLayout, state, prefs)
 		configureDiffAnnotations(state, data, o, file, fileKey, entry, fileNotes, reduced)
 
 		if sel, hasSel := entry.state.SelectedLines(); hasSel && (o.OnAttachToChat != nil || o.OnAddNote != nil || o.OnSendNoteNow != nil) {
@@ -541,8 +544,10 @@ func syncReadOnlyDiffBuffers(ds *editor.DiffState, filePath, language, oldText, 
 	ds.SetSelectedLines(editor.DiffLineRange{}, false)
 }
 
-func syncChangeDiffEntry(entry *changeDiffEntry, file ChangeFile, layout editor.DiffLayout, state *ChangesState) float32 {
-	key := makeChangesDiffKey(file, state.IgnoreWhitespace)
+func syncChangeDiffEntry(entry *changeDiffEntry, file ChangeFile, layout editor.DiffLayout, state *ChangesState, prefs *ChangesPrefs) float32 {
+	ignoreWS := prefs != nil && prefs.IgnoreWhitespace
+	wrapLines := prefs != nil && prefs.WrapLines
+	key := makeChangesDiffKey(file, ignoreWS)
 	if !entry.synced || entry.diffKey != key {
 		if entry.synced && state.draftActive && state.draftFileKey == entry.key &&
 			(entry.diffKey.revision != key.revision ||
@@ -553,7 +558,7 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file ChangeFile, layout editor.
 			clearInlineDraft(state)
 		}
 		oldSrc, newSrc := file.OldText, file.NewText
-		if state.IgnoreWhitespace {
+		if ignoreWS {
 			oldSrc, newSrc = textdiffcore.AlignIgnoreWhitespace(oldSrc, newSrc)
 		}
 		syncReadOnlyDiffBuffers(&entry.state, file.Path, file.Language, oldSrc, newSrc)
@@ -561,7 +566,7 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file ChangeFile, layout editor.
 		entry.synced = true
 	}
 	entry.state.Editable = false
-	entry.state.Wrap = state.WrapLines
+	entry.state.Wrap = wrapLines
 	entry.state.LineSelection = true
 	entry.state.Layout = layout
 

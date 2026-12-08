@@ -688,7 +688,7 @@ func TestNotificationCenterSemanticColors(t *testing.T) {
 				face.A = 255
 				edge := tok.Border.Floating
 				if mode == theme.AppearanceBlack {
-					edge = tok.OLEDCornerSpec(true, theme.CornerBracketRest).MidBorder
+					edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 				} else if highContrast {
 					edge = tok.Border.Strong
 				}

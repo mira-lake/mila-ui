@@ -3,6 +3,8 @@ package workbench_test
 import (
 	"image"
 	"math"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -98,9 +101,9 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		tt.Frame()
 	}
 
-	// Main workspace mounts the single B1 workspace tab strip at rest (no composer text field yet).
-	if fields := collectAccessRoles(tt.AccessAll(), ui.RoleTextField); len(fields) > 0 {
-		t.Fatalf("unexpected text fields mounted at rest: %v", fields)
+	// Main workspace mounts the single B1 workspace tab strip and active session composer at rest.
+	if fields := collectAccessRoles(tt.AccessAll(), ui.RoleTextField); len(fields) != 1 || fields[0] != "消息输入框" {
+		t.Fatalf("expected single active session composer text field at rest, got: %v", fields)
 	}
 	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 1 || tabLists[0] != "工作区标签页" {
 		t.Fatalf("expected single B1 workspace tab list at rest, got: %v", tabLists)
@@ -604,8 +607,8 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 		if !ok {
 			t.Fatal("missing sidebar toggle")
 		}
-		if math.Abs(float64(toggle.Bounds.X+toggle.Bounds.W/2-26)) > 1.5 {
-			t.Fatalf("ChromeWindows toggle center X = %.1f, want ~26", toggle.Bounds.X+toggle.Bounds.W/2)
+		if math.Abs(float64(toggle.Bounds.X+toggle.Bounds.W/2-22)) > 1.5 {
+			t.Fatalf("ChromeWindows toggle center X = %.1f, want ~22", toggle.Bounds.X+toggle.Bounds.W/2)
 		}
 		if _, ok := tt.AccessByRole(ui.RoleButton, "返回展厅"); ok {
 			t.Fatal("ChromeWindows must not render 返回展厅 button")
@@ -703,11 +706,11 @@ func TestWorkbenchPlatformChromeStyles(t *testing.T) {
 		}
 		toggle, okT := tt.AccessByRole(ui.RoleButton, "收起侧边栏")
 		home, okH := tt.AccessByRole(ui.RoleButton, "主页")
-		if !okT || !okH || toggle.Bounds.X+toggle.Bounds.W > 52 || toggle.Bounds.Y >= home.Bounds.Y {
+		if !okT || !okH || toggle.Bounds.X+toggle.Bounds.W > 44 || toggle.Bounds.Y >= home.Bounds.Y {
 			t.Fatalf("ChromeWeb toggle must sit at top of A1 above 主页: toggle=%+v home=%+v", toggle, home)
 		}
 		brandBtn, okB := tt.AccessByRole(ui.RoleButton, "MilaCode")
-		if !okB || brandBtn.Bounds.Y >= 36 || brandBtn.Bounds.X < 52 {
+		if !okB || brandBtn.Bounds.Y >= 36 || brandBtn.Bounds.X < 44 {
 			t.Fatalf("ChromeWeb MilaCode must sit inside 36-DIP sidebar top row: ok=%v bounds=%+v", okB, brandBtn.Bounds)
 		}
 		if err := tt.Click("MilaCode"); err != nil {
@@ -1441,12 +1444,33 @@ func TestWorkbenchCollaborationPanelAndOverviewBridge(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// FitViewport balances all three active sections evenly on one screen for the ~40-item dataset.
-	if !tt.HasText("上级与兄弟") || !tt.HasText("子会话") || !tt.HasText("子 Agent") || !tt.HasText("files-and-tabs") || !tt.HasText("token 对齐") || !tt.HasText("焦点回归") || !tt.HasText("审查已读状态的版本归属") || !tt.HasText("Fork") {
+	// FitViewport balances all three active sections evenly on one screen for the dataset.
+	if !tt.HasText("上级与兄弟") || !tt.HasText("子会话") || !tt.HasText("子 Agent") || !tt.HasText("files-and-tabs") || !tt.HasText("token 对齐") || !tt.HasText("焦点回归") || !tt.HasText("审查已读状态的版本归属") {
 		t.Fatalf("inspector CollaborationPanel did not mount expected split sections and balanced rows")
 	}
 	if tt.HasText("未订阅子节点") {
 		t.Fatal("unwatched fork child row must not expand before being subscribed")
+	}
+	// Slim main rows omit inline Fork, subscription, and runtime pills by default,
+	// and never render human unread status inside CollaborationPanel.
+	visibleTexts := tt.Texts()
+	for _, hidden := range []string{"Fork", "已订阅", "未订阅"} {
+		if slices.Contains(visibleTexts, hidden) {
+			t.Fatalf("main collaboration rows must omit inline %q pill by default", hidden)
+		}
+	}
+	collabRegion, ok := tt.AccessByRole(ui.RoleRegion, "协同")
+	if !ok {
+		t.Fatal("missing CollaborationPanel region")
+	}
+	for _, n := range tt.AccessAll() {
+		if n.Bounds.X >= collabRegion.Bounds.X-1 && (strings.Contains(n.Name, "未读") || strings.Contains(n.Description, "未读")) {
+			t.Fatalf("CollaborationPanel must never expose human unread status, found %+v", n)
+		}
+	}
+	hasCollabRuntime := func(label string) bool {
+		r, found := tt.Find(label)
+		return found && r.X >= collabRegion.Bounds.X-1
 	}
 	// Exact segment counts match Context (18) + Child Sessions (34) + Subagents (18) = 70, plus Completed (8) = 78.
 	if _, ok := tt.AccessByRole(ui.RoleRadio, "活跃 70"); !ok {
@@ -1455,31 +1479,40 @@ func TestWorkbenchCollaborationPanelAndOverviewBridge(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleRadio, "全部 78"); !ok {
 		t.Fatalf("expected 全部 78 filter segment, texts=%v", tt.Texts())
 	}
-	// Header bell toggle hides/restores inline subscription badges cleanly.
-	if !tt.HasText("已订阅") || !tt.HasText("未订阅") {
-		t.Fatal("expected inline subscription pills visible by default")
+	// Header runtime-tags toggle starts OFF and reveals/hides inline non-subagent runtime tags cleanly.
+	tagToggle, ok := tt.AccessByRole(ui.RoleButton, "显示运行形态")
+	if !ok || tagToggle.Checked {
+		t.Fatalf("expected unchecked header runtime-tags toggle button, ok=%v checked=%v", ok, tagToggle.Checked)
 	}
-	subToggle, ok := tt.AccessByRole(ui.RoleButton, "显示订阅状态")
-	if !ok || !subToggle.Checked {
-		t.Fatalf("expected checked header subscription toggle button, ok=%v checked=%v", ok, subToggle.Checked)
+	if hasCollabRuntime("运行类型：Agent") || hasCollabRuntime("运行类型：CLI") {
+		t.Fatal("runtime tags must stay hidden when header runtime-tags toggle is off")
 	}
-	tt.ClickAt(subToggle.Bounds.X+subToggle.Bounds.W/2, subToggle.Bounds.Y+subToggle.Bounds.H/2)
+	tt.ClickAt(tagToggle.Bounds.X+tagToggle.Bounds.W/2, tagToggle.Bounds.Y+tagToggle.Bounds.H/2)
 	tt.Frame()
-	if tt.HasText("已订阅") || tt.HasText("未订阅") {
-		t.Fatal("subscription pills should hide when header bell toggle is off")
+	if !hasCollabRuntime("运行类型：Agent") || !hasCollabRuntime("运行类型：CLI") {
+		t.Fatal("runtime tags should appear when header runtime-tags toggle is on")
 	}
-	tt.ClickAt(subToggle.Bounds.X+subToggle.Bounds.W/2, subToggle.Bounds.Y+subToggle.Bounds.H/2)
+	tt.ClickAt(tagToggle.Bounds.X+tagToggle.Bounds.W/2, tagToggle.Bounds.Y+tagToggle.Bounds.H/2)
 	tt.Frame()
-	if !tt.HasText("已订阅") || !tt.HasText("未订阅") {
-		t.Fatal("subscription pills should reappear when header bell toggle is on")
+	if hasCollabRuntime("运行类型：Agent") || hasCollabRuntime("运行类型：CLI") {
+		t.Fatal("runtime tags should hide again when header runtime-tags toggle is turned off")
 	}
-	// Sibling Fork row supports hover subscription toggle without expanding descendants.
+	// Sibling Fork row opens slow left-anchored HoverCard with delivery mode/origin/summary,
+	// and supports hover subscription toggle without expanding descendants.
 	forkSib, ok := tt.AccessByRole(ui.RoleTreeItem, "token 对齐")
 	if !ok {
 		t.Fatal("missing Fork sibling row")
 	}
 	tt.Move(forkSib.Bounds.X+28, forkSib.Bounds.Y+forkSib.Bounds.H/2)
 	tt.Frame()
+	tt.Advance(hovercard.SlowOpenDelay + 40*time.Millisecond)
+	if !tt.HasText("已订阅 · 排队") || !tt.HasText("Fork") || !tt.HasText("同级 Fork 会话且已订阅，保持单行平铺显示。") {
+		t.Fatalf("expected slow HoverCard to display subscription delivery, origin, and summary; texts=%v", tt.Texts())
+	}
+	sumRect, ok := tt.Find("同级 Fork 会话且已订阅，保持单行平铺显示。")
+	if !ok || sumRect.X+sumRect.W > forkSib.Bounds.X {
+		t.Fatalf("expected C1 HoverCard strictly left of row (row.X=%.1f), got %+v", forkSib.Bounds.X, sumRect)
+	}
 	sibUnsub, ok := tt.Find("取消订阅: token 对齐")
 	if !ok {
 		t.Fatal("missing Unsubscribe action on subscribed Fork sibling")
@@ -1567,13 +1600,21 @@ func TestWorkbenchCollaborationPanelAndOverviewBridge(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleRadio, "活跃 70"); !ok {
 		t.Fatalf("expected 活跃 70 after subscribing fork child and stopping subagent, texts=%v", tt.Texts())
 	}
-	// Switching filter to All reveals Completed · 9 (8 initial + 1 stopped).
+	// Switching filter to All reveals Completed · 9 (8 initial + 1 stopped), and expanding shows quiet CircleCheck status.
 	if err := tt.Click("全部 79"); err != nil {
 		t.Fatalf("click All filter: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("已完成 · 9") {
 		t.Fatal("expected stopped node folded into Completed · 9 in All mode")
+	}
+	if err := tt.Click("已完成 · 9"); err != nil {
+		t.Fatalf("expand Completed section: %v", err)
+	}
+	tt.Frame()
+	doneRow, ok := tt.AccessByRole(ui.RoleTreeItem, "检查审阅标记的视觉状态")
+	if !ok || !strings.Contains(doneRow.Description, "已完成") {
+		t.Fatalf("expected settled row in Completed section with quiet 已完成 status, ok=%v desc=%q", ok, doneRow.Description)
 	}
 
 	// In an independent worktree, clicking a sibling row activates that existing sibling tab in B1.
@@ -1942,8 +1983,9 @@ func TestWorkbenchB1RetireScopesOnPermanentDeletion(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTab, "新会话 #1"); !ok {
 		t.Fatal("clicking '+' in empty worktree did not create live session 新会话 #1")
 	}
-	if !tt.HasText("Worktree 汇总标签") {
-		t.Fatal("clicking '+' in empty worktree exited Worktree union view")
+	wtItem, ok := tt.AccessByRole(ui.RoleTreeItem, "chore/sandbox · usw1")
+	if !ok || !wtItem.Selected {
+		t.Fatalf("clicking '+' in empty worktree exited Worktree union view: ok=%v selected=%v", ok, wtItem.Selected)
 	}
 	// Hibernate the created session so chore/sandbox passes the safe-remove guard, then remove chore/sandbox.
 	newSessRect, ok := tt.Find("新会话 #1")
@@ -2607,9 +2649,11 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 		t.Fatalf("open Changes file actions menu: %v", err)
 	}
 	tt.Frame()
-	if err := tt.Click("Copy"); err != nil {
-		t.Fatalf("open Changes Copy submenu: %v", err)
+	copyItem, ok := tt.AccessByRole(ui.RoleMenuItem, "Copy")
+	if !ok {
+		t.Fatal("open Changes Copy submenu: missing Copy menu item")
 	}
+	tt.ClickAt(copyItem.Bounds.X+copyItem.Bounds.W/2, copyItem.Bounds.Y+copyItem.Bounds.H/2)
 	tt.Frame()
 	if err := tt.Click("Absolute Path"); err != nil {
 		t.Fatalf("click Changes Copy > Absolute Path: %v", err)
@@ -2634,9 +2678,9 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 	}
 	tt.Frame()
 
-	// Click a file path link in workspace session view -> reopens inspector to Files and appends tab alongside README.md!
-	if err := tt.Click("docs/review.md"); err != nil {
-		t.Fatalf("click workspace file path link docs/review.md: %v", err)
+	// Clicking @docs/review.md inside the B1 chat transcript reopens collapsed C1 Files directly to review.md alongside README.md!
+	if err := tt.Click("@docs/review.md"); err != nil {
+		t.Fatalf("click @docs/review.md chat link: %v", err)
 	}
 	tt.Frame()
 	tt.Frame()
@@ -2644,8 +2688,12 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 		t.Fatal("expected initial README.md tab kept open")
 	}
 	revTab, ok := tt.AccessByRole(ui.RoleTab, "review.md")
-	if !ok {
-		t.Fatal("expected review.md tab opened from workspace chat file link")
+	if !ok || !revTab.Selected {
+		t.Fatalf("expected @docs/review.md chat link to open and activate review.md tab alongside README.md; ok=%v selected=%v", ok, revTab.Selected)
+	}
+	// Verify Files docked tree also stays mounted and accessible.
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "review.md · M · Unsaved changes"); !ok {
+		t.Fatalf("missing docs/review.md tree item in docked Files tree; texts=%v", tt.Texts())
 	}
 	// Verify FilesPanel receives RootPath via Cmd+Alt+C shortcut.
 	tt.ClickAt(revTab.Bounds.X+revTab.Bounds.W/2, revTab.Bounds.Y+revTab.Bounds.H/2)
@@ -2679,5 +2727,995 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTree, "File tree"); !ok {
 		t.Fatal("expected file tree auto-opened when entering empty state")
+	}
+}
+
+func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Wide desktop (1440x900, B1 ~796 DIP >= 740 DIP): B2 renders docked alongside B1
+	// with 3 default visible cards in order: Environment -> Context -> Collaboration
+	// (Execution plan is optional and off by default because WorkingBar carries quick Todo).
+	b2Lane, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
+	if !ok {
+		t.Fatalf("expected docked B2 Companion panel in 1440x900 viewport; texts=%v", tt.Texts())
+	}
+	wantCards := []string{"Environment", "Context", "Collaboration"}
+	var prevCardY float32 = -1
+	for _, want := range wantCards {
+		cardBtn, ok := tt.AccessByRole(ui.RoleDisclosure, want)
+		if !ok {
+			t.Fatalf("expected B2 card disclosure %q in docked lane; texts=%v", want, tt.Texts())
+		}
+		if prevCardY >= 0 && cardBtn.Bounds.Y <= prevCardY {
+			t.Fatalf("expected B2 default card order %v: %q at Y=%.1f should be below previous Y=%.1f",
+				wantCards, want, cardBtn.Bounds.Y, prevCardY)
+		}
+		prevCardY = cardBtn.Bounds.Y
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execution plan"); ok {
+		t.Fatal("expected Execution plan card hidden in B2 by default (WorkingBar holds quick Todo)")
+	}
+	// WorkingBar TopTray stays mounted in quiet settled state above Composer, alongside B1 transcript controls.
+	if !tt.HasText("Completed") || !tt.HasText("Question") || !tt.HasText("Apply & confirm") {
+		t.Fatalf("expected settled WorkingBar and B1 transcript Q&A card mounted; texts=%v", tt.Texts())
+	}
+	composerInput, ok := tt.AccessByRole(ui.RoleTextField, "Message composer")
+	if !ok {
+		t.Fatal("expected session composer text field")
+	}
+	if composerInput.Bounds.X+composerInput.Bounds.W > b2Lane.Bounds.X+1 {
+		t.Fatalf("composer right edge %.1f overlaps docked B2 left edge %.1f",
+			composerInput.Bounds.X+composerInput.Bounds.W, b2Lane.Bounds.X)
+	}
+	dockedCenterX := composerInput.Bounds.X + composerInput.Bounds.W/2
+
+	// 2. Manual toggle via fixed top-right anchor collapses docked B2 (icon-only, no bare count) and re-centers composer right.
+	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+		t.Fatalf("collapse B2: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
+		t.Fatal("expected docked B2 lane hidden after collapsing")
+	}
+	collapsedAnchor, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel (right-click to configure)")
+	if !ok {
+		t.Fatal("expected collapsed B2 icon-only anchor button")
+	}
+	if collapsedAnchor.Bounds.W > 34 {
+		t.Fatalf("expected icon-only collapsed B2 anchor without bare count text; got width=%.1f", collapsedAnchor.Bounds.W)
+	}
+	composerCollapsed, ok := tt.AccessByRole(ui.RoleTextField, "Message composer")
+	if !ok {
+		t.Fatal("expected session composer after collapsing B2")
+	}
+	collapsedCenterX := composerCollapsed.Bounds.X + composerCollapsed.Bounds.W/2
+	if collapsedCenterX <= dockedCenterX+20 {
+		t.Fatalf("expected composer to shift right & re-center when B2 collapses: dockedCenter=%.1f collapsedCenter=%.1f",
+			dockedCenterX, collapsedCenterX)
+	}
+
+	// Re-expand docked B2 before testing C1 unlimited drag.
+	if err := tt.Click("Expand companion panel (right-click to configure)"); err != nil {
+		t.Fatalf("re-expand B2: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); !ok {
+		t.Fatal("expected docked B2 lane restored after expanding")
+	}
+
+	// 3. Drag C1 wide so B1 drops below 740 DIP: C1 must NOT be blocked by B2,
+	// docked B2 auto-collapses, narrow click opens floating overlay without moving C1,
+	// and dragging C1 back right auto-restores docked B2.
+	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	if !ok {
+		t.Fatal("missing Tool divider")
+	}
+	startDivX := toolDiv.Bounds.X
+	dx, dy := toolDiv.Bounds.X+toolDiv.Bounds.W/2, toolDiv.Bounds.Y+toolDiv.Bounds.H/2
+	tt.Press(dx, dy)
+	tt.Move(dx-420, dy)
+	tt.Release(dx-420, dy)
+	tt.Frame()
+	tt.Frame()
+	wideDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	if !ok {
+		t.Fatal("missing Tool divider after dragging C1 wide")
+	}
+	if startDivX-wideDiv.Bounds.X < 350 {
+		t.Fatalf("expected C1 unlimited drag without B2 blocking: startX=%.1f wideX=%.1f", startDivX, wideDiv.Bounds.X)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
+		t.Fatal("expected docked B2 to auto-collapse when C1 narrows B1 below 740 DIP")
+	}
+
+	// Narrow-mode left click opens floating overlay popover over B1 without pushing C1 back.
+	if err := tt.Click("Peek companion panel overlay (right-click to configure)"); err != nil {
+		t.Fatalf("open narrow B2 overlay: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Environment"); !ok {
+		t.Fatalf("expected Environment card inside narrow floating overlay; texts=%v", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Collaboration"); !ok {
+		t.Fatalf("expected Collaboration card inside narrow floating overlay; texts=%v", tt.Texts())
+	}
+	overlayDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+	if !ok || overlayDiv.Bounds.X != wideDiv.Bounds.X {
+		t.Fatalf("narrow B2 overlay must not push C1 divider: before=%.1f after=%.1f", wideDiv.Bounds.X, overlayDiv.Bounds.X)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Environment"); ok {
+		t.Fatal("expected Escape to dismiss narrow B2 floating overlay")
+	}
+
+	// Drag C1 back right -> B1 >= 740 DIP auto-restores docked B2!
+	wdx, wdy := wideDiv.Bounds.X+wideDiv.Bounds.W/2, wideDiv.Bounds.Y+wideDiv.Bounds.H/2
+	tt.Press(wdx, wdy)
+	tt.Move(wdx+420, wdy)
+	tt.Release(wdx+420, wdy)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); !ok {
+		t.Fatal("expected docked B2 to auto-restore after dragging C1 back right")
+	}
+
+	// 4. Right-click anchor configuration popover: drag-to-reorder cards, toggle card switch, & global disable.
+	anchor, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel (right-click to configure)")
+	if !ok {
+		t.Fatal("missing B2 anchor button")
+	}
+	tt.RightClickAt(anchor.Bounds.X+anchor.Bounds.W/2, anchor.Bounds.Y+anchor.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Companion cards") || !tt.HasText("Drag to reorder") || !tt.HasText("Disable docked panel globally") {
+		t.Fatalf("expected B2 right-click reorder config popover; texts=%v", tt.Texts())
+	}
+
+	// Enable Execution plan switch so all 4 cards render, then drag it to slot 1 above Environment.
+	planSwitch, ok := tt.AccessByRole(ui.RoleSwitch, "Execution plan")
+	if !ok {
+		t.Fatalf("missing Execution plan toggle switch; switches=%v", collectAccessRoles(tt.AccessAll(), ui.RoleSwitch))
+	}
+	tt.ClickAt(planSwitch.Bounds.X+planSwitch.Bounds.W/2, planSwitch.Bounds.Y+planSwitch.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+
+	// Drag "Execution plan" row (slot 4) up onto "Environment" row (slot 1) via reorderlist grip.
+	planGrip, hasPlanGrip := tt.AccessByRole(ui.RoleButton, "Execution plan, item 4 of 4")
+	envGrip, hasEnvGrip := tt.AccessByRole(ui.RoleButton, "Environment, item 1 of 4")
+	if !hasPlanGrip || !hasEnvGrip {
+		t.Fatalf("expected reorder handles for Execution plan and Environment in config popover; buttons=%v",
+			collectAccessRoles(tt.AccessAll(), ui.RoleButton))
+	}
+	px, py := planGrip.Bounds.X+planGrip.Bounds.W/2, planGrip.Bounds.Y+planGrip.Bounds.H/2
+	ex, ey := envGrip.Bounds.X+envGrip.Bounds.W/2, envGrip.Bounds.Y+envGrip.Bounds.H/2
+	tt.Press(px, py)
+	tt.Frame()
+	tt.Move(px, py-16)
+	tt.Frame()
+	tt.Move(ex, ey)
+	tt.Frame()
+	tt.Release(ex, ey)
+	tt.Frame()
+	tt.Frame()
+
+	// Verify live B2 docked lane now places Execution plan above Environment!
+	planAfter, okP := tt.AccessByRole(ui.RoleDisclosure, "Execution plan")
+	envAfter, okE := tt.AccessByRole(ui.RoleDisclosure, "Environment")
+	if !okP || !okE || planAfter.Bounds.Y >= envAfter.Bounds.Y {
+		t.Fatalf("expected dragged Execution plan above Environment in docked B2: planY=%.1f envY=%.1f (okP=%v okE=%v)",
+			planAfter.Bounds.Y, envAfter.Bounds.Y, okP, okE)
+	}
+
+	// Hide Environment card via its row switch (popover stays open).
+	envSwitch, ok := tt.AccessByRole(ui.RoleSwitch, "Environment")
+	if !ok {
+		t.Fatalf("missing Environment toggle switch; switches=%v", collectAccessRoles(tt.AccessAll(), ui.RoleSwitch))
+	}
+	tt.ClickAt(envSwitch.Bounds.X+envSwitch.Bounds.W/2, envSwitch.Bounds.Y+envSwitch.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+	// Toggle global disable switch -> hides docked lane while keeping anchor available for overlay peek!
+	globalSwitch, ok := tt.AccessByRole(ui.RoleSwitch, "Disable docked panel globally")
+	if !ok {
+		t.Fatalf("missing global disable switch; switches=%v", collectAccessRoles(tt.AccessAll(), ui.RoleSwitch))
+	}
+	tt.ClickAt(globalSwitch.Bounds.X+globalSwitch.Bounds.W/2, globalSwitch.Bounds.Y+globalSwitch.Bounds.H/2)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
+		t.Fatal("expected global disable to hide docked B2 lane even in wide viewport")
+	}
+	if err := tt.Click("Peek companion panel overlay (right-click to configure)"); err != nil {
+		t.Fatalf("expected faint anchor to remain clickable for floating peek when globally disabled: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execution plan"); !ok {
+		t.Fatal("expected Execution plan visible inside peek overlay while globally disabled")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Environment"); ok {
+		t.Fatal("expected unchecked Environment card to remain hidden inside peek overlay")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+
+	// Re-enable docked B2 globally via right-click popover.
+	peekAnchor, ok := tt.AccessByRole(ui.RoleButton, "Peek companion panel overlay (right-click to configure)")
+	if !ok {
+		t.Fatal("missing peek anchor button")
+	}
+	tt.RightClickAt(peekAnchor.Bounds.X+peekAnchor.Bounds.W/2, peekAnchor.Bounds.Y+peekAnchor.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+	globalSwitch2, ok := tt.AccessByRole(ui.RoleSwitch, "Disable docked panel globally")
+	if !ok {
+		t.Fatalf("missing global disable switch on re-open; switches=%v", collectAccessRoles(tt.AccessAll(), ui.RoleSwitch))
+	}
+	tt.ClickAt(globalSwitch2.Bounds.X+globalSwitch2.Bounds.W/2, globalSwitch2.Bounds.Y+globalSwitch2.Bounds.H/2)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); !ok {
+		t.Fatal("expected docked B2 restored after unchecking global disable")
+	}
+
+	// Global disable preserves manual collapse (userOpen=false) across off->on->off.
+	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+		t.Fatalf("manually collapse B2 before global toggle test: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	collapsedBtn, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel (right-click to configure)")
+	if !ok {
+		t.Fatal("missing collapsed expand anchor")
+	}
+	tt.RightClickAt(collapsedBtn.Bounds.X+collapsedBtn.Bounds.W/2, collapsedBtn.Bounds.Y+collapsedBtn.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+	gSw1, ok := tt.AccessByRole(ui.RoleSwitch, "Disable docked panel globally")
+	if !ok {
+		t.Fatal("missing global switch while manually collapsed")
+	}
+	tt.ClickAt(gSw1.Bounds.X+gSw1.Bounds.W/2, gSw1.Bounds.Y+gSw1.Bounds.H/2)
+	tt.Frame()
+	tt.ClickAt(gSw1.Bounds.X+gSw1.Bounds.W/2, gSw1.Bounds.Y+gSw1.Bounds.H/2)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
+		t.Fatal("toggling global disable on->off must preserve manual collapsed userOpen=false preference")
+	}
+	if err := tt.Click("Expand companion panel (right-click to configure)"); err != nil {
+		t.Fatalf("re-expand B2 after manual collapse test: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+
+	// 5. Clicking ↗ jump action in Collaboration reopens collapsed C1 directly to Collaboration.
+	if err := tt.Click("Collapse tool panel"); err != nil {
+		t.Fatalf("collapse C1: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Open collaboration panel"); err != nil {
+		t.Fatalf("click B2 open collaboration button: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	collabBtn, ok := tt.AccessByRole(ui.RoleButton, "Collaboration")
+	if !ok || !collabBtn.Checked {
+		t.Fatalf("expected B2 collaboration jump to reopen C1 on Collaboration panel; ok=%v checked=%v", ok, collabBtn.Checked)
+	}
+}
+
+func TestWorkbenchReviewRegressions(t *testing.T) {
+	t.Run("WorkingBar completes submitted turn and stops ticking", func(t *testing.T) {
+		s := workbench.New()
+		defer s.Close()
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		input, ok := tt.AccessByRole(ui.RoleTextField, "Message composer")
+		if !ok {
+			t.Fatal("missing message composer")
+		}
+		tt.ClickAt(input.Bounds.X+24, input.Bounds.Y+16)
+		tt.Type("Run quick turn")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("Run quick turn") {
+			t.Fatal("submitted message was not appended to transcript")
+		}
+		if !tt.HasText("Working") {
+			t.Fatalf("expected WorkingBar to enter Working state on submit; texts=%v", tt.Texts())
+		}
+		// Advance past finite simulated turn completion (4 * DurationSlow = 1120ms).
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("Completed") {
+			t.Fatalf("expected WorkingBar to settle back to Completed after turn finishes; texts=%v", tt.Texts())
+		}
+	})
+
+	t.Run("B2 transient popovers clear on canDock flip, tab switch, archived view, and Leave", func(t *testing.T) {
+		s := workbench.New()
+		defer s.Close()
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		// Manual collapse while wide, drag C1 wide (<740), open narrow overlay, drag C1 back wide (canDock=true, docked=false)
+		// -> overlay must clear cleanly and NOT pop back open when narrowing again!
+		if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+			t.Fatalf("collapse B2: %v", err)
+		}
+		tt.Frame()
+		div, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		if !ok {
+			t.Fatal("missing Tool divider")
+		}
+		dx, dy := div.Bounds.X+div.Bounds.W/2, div.Bounds.Y+div.Bounds.H/2
+		tt.Press(dx, dy)
+		tt.Move(dx-420, dy)
+		tt.Release(dx-420, dy)
+		tt.Frame()
+		tt.Frame()
+		if err := tt.Click("Peek companion panel overlay (right-click to configure)"); err != nil {
+			t.Fatalf("open narrow overlay: %v", err)
+		}
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Environment"); !ok {
+			t.Fatal("expected narrow overlay open")
+		}
+		// Drag C1 back wide -> canDock=true, docked=false -> overlayOpen must clear!
+		wideDiv, _ := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		wdx, wdy := wideDiv.Bounds.X+wideDiv.Bounds.W/2, wideDiv.Bounds.Y+wideDiv.Bounds.H/2
+		tt.Press(wdx, wdy)
+		tt.Move(wdx+420, wdy)
+		tt.Release(wdx+420, wdy)
+		tt.Frame()
+		tt.Frame()
+		// Drag narrow again -> overlay must stay closed!
+		backDiv, _ := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		bdx, bdy := backDiv.Bounds.X+backDiv.Bounds.W/2, backDiv.Bounds.Y+backDiv.Bounds.H/2
+		tt.Press(bdx, bdy)
+		tt.Move(bdx-420, bdy)
+		tt.Release(bdx-420, bdy)
+		tt.Frame()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Environment"); ok {
+			t.Fatal("narrow B2 overlay unexpectedly reopened after widening and narrowing again")
+		}
+
+		// Right-click config popover must close cleanly on Leave() and not reopen on return.
+		peekBtn, ok := tt.AccessByRole(ui.RoleButton, "Peek companion panel overlay (right-click to configure)")
+		if !ok {
+			t.Fatal("missing peek anchor")
+		}
+		tt.RightClickAt(peekBtn.Bounds.X+peekBtn.Bounds.W/2, peekBtn.Bounds.Y+peekBtn.Bounds.H/2)
+		tt.Frame()
+		if !tt.HasText("Drag to reorder") {
+			t.Fatal("expected B2 config popover open")
+		}
+		s.Leave()
+		tt.Frame()
+		if tt.HasText("Drag to reorder") {
+			t.Fatal("State.Leave() must dismiss B2 config popover")
+		}
+	})
+
+	t.Run("C1 unlimited drag past 850 DIP, 320 min B1, worktree environment sync, and locale task persistence", func(t *testing.T) {
+		s := workbench.New()
+		defer s.Close()
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		// Drag C1 from 340 DIP left by 700 DIP on 1600px viewport -> C1 easily exceeds 850 DIP without any ceiling!
+		div, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		if !ok {
+			t.Fatal("missing Tool divider")
+		}
+		dx, dy := div.Bounds.X+div.Bounds.W/2, div.Bounds.Y+div.Bounds.H/2
+		tt.Press(dx, dy)
+		tt.Move(dx-700, dy)
+		tt.Release(dx-700, dy)
+		tt.Frame()
+		tt.Frame()
+		wideDiv, _ := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
+		c1Width := 1600 - (wideDiv.Bounds.X + wideDiv.Bounds.W)
+		if c1Width < 850 {
+			t.Fatalf("expected C1 unlimited drag > 850 DIP on 1600px viewport; got C1 width=%.1f", c1Width)
+		}
+		// Clicking narrow overlay anchor -> overlay width <= 296 DIP, outside click dismisses it.
+		if err := tt.Click("Peek companion panel overlay (right-click to configure)"); err != nil {
+			t.Fatalf("open narrow overlay: %v", err)
+		}
+		tt.Frame()
+		envCard, ok := tt.AccessByRole(ui.RoleDisclosure, "Environment")
+		if !ok {
+			t.Fatal("expected Environment card in narrow overlay")
+		}
+		if envCard.Bounds.W > 296 {
+			t.Fatalf("narrow overlay card width=%.1f exceeds 296 DIP cap", envCard.Bounds.W)
+		}
+		// Click outside overlay on empty B1 canvas -> dismisses overlay cleanly without disturbing A2 tree.
+		tt.ClickAt(350, 500)
+		tt.Frame()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Environment"); ok {
+			t.Fatal("expected outside click to dismiss narrow B2 overlay")
+		}
+
+		// Drag C1 back to restore docked B2, then switch to L-PC session and verify B2 Environment reflects L-PC!
+		tt.Press(wideDiv.Bounds.X+wideDiv.Bounds.W/2, wdyCenter(wideDiv.Bounds))
+		tt.Move(wideDiv.Bounds.X+700, wdyCenter(wideDiv.Bounds))
+		tt.Release(wideDiv.Bounds.X+700, wdyCenter(wideDiv.Bounds))
+		tt.Frame()
+		tt.Frame()
+
+		lpcSess, ok := tt.AccessByRole(ui.RoleTreeItem, "Cross-review and regression check · 1 active background workers · A question or approval needs attention; execution may continue · Queue paused")
+		if !ok {
+			t.Fatalf("missing L-PC session row; items=%v", collectAccessRoles(tt.AccessAll(), ui.RoleTreeItem))
+		}
+		tt.ClickAt(lpcSess.Bounds.X+24, lpcSess.Bounds.Y+lpcSess.Bounds.H/2)
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("L-PC · feat/nav-bar") {
+			t.Fatalf("expected B2 Environment card to reflect active L-PC worktree node & branch; texts=%v", tt.Texts())
+		}
+
+		// Switch to non-worktree Notes session -> Environment reflects Local (no fake Worktree/usw1).
+		noteSess, ok := tt.AccessByRole(ui.RoleTreeItem, "Pre-release checklist · Idle, round finished or interrupted")
+		if !ok {
+			t.Fatalf("missing Notes session row; items=%v", collectAccessRoles(tt.AccessAll(), ui.RoleTreeItem))
+		}
+		tt.ClickAt(noteSess.Bounds.X+24, noteSess.Bounds.Y+noteSess.Bounds.H/2)
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("Local") {
+			t.Fatalf("expected B2 Environment card to show Local for non-worktree project; texts=%v", tt.Texts())
+		}
+
+		// Stop a background task in WorkingBar TaskMonitor, switch locale -> stopped state persists!
+		if err := tt.Click("Background tasks"); err != nil {
+			t.Fatalf("open WorkingBar task monitor: %v", err)
+		}
+		tt.Frame()
+		var stopBtn ui.AccessInfo
+		foundStop := false
+		for _, n := range tt.AccessAll() {
+			if n.Role == ui.RoleButton && strings.Contains(n.Name, "go test ./internal/showcase/workbench/...") && strings.Contains(n.Name, "Stop") {
+				stopBtn, foundStop = n, true
+				break
+			}
+		}
+		if !foundStop {
+			t.Fatalf("missing Stop button for running background task; buttons=%v", collectAccessRoles(tt.AccessAll(), ui.RoleButton))
+		}
+		tt.Move(stopBtn.Bounds.X+stopBtn.Bounds.W/2, stopBtn.Bounds.Y+stopBtn.Bounds.H/2)
+		tt.Frame()
+		tt.ClickAt(stopBtn.Bounds.X+stopBtn.Bounds.W/2, stopBtn.Bounds.Y+stopBtn.Bounds.H/2)
+		tt.Frame()
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.Frame()
+		for _, n := range tt.AccessAll() {
+			if n.Role == ui.RoleButton && strings.Contains(n.Name, "go test ./internal/showcase/workbench/...") && (strings.Contains(n.Name, "Stop") || strings.Contains(n.Name, "停止")) {
+				t.Fatalf("locale switch reset stopped background task back to running: %q", n.Name)
+			}
+		}
+	})
+
+	t.Run("Attachment-only submit and TurnChanges file routing work end-to-end", func(t *testing.T) {
+		s := workbench.New()
+		defer s.Close()
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		// Paste a large multi-line snippet (becomes a pasted snippet attachment) and submit with empty text.
+		input, ok := tt.AccessByRole(ui.RoleTextField, "Message composer")
+		if !ok {
+			t.Fatal("missing message composer")
+		}
+		tt.ClickAt(input.Bounds.X+24, input.Bounds.Y+16)
+		longSnippet := strings.Repeat("line of diagnostic log output\n", 14)
+		tt.SetClipboard(longSnippet)
+		tt.Key(ui.Cmd, ui.KeyV)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("Working") {
+			t.Fatalf("expected attachment/snippet-only submit to trigger WorkingBar turn; texts=%v", tt.Texts())
+		}
+		if !tt.HasText("14 lines") && !tt.HasText("line of diagnostic log output") {
+			t.Fatalf("expected submitted snippet preserved in transcript bubble; texts=%v", tt.Texts())
+		}
+	})
+}
+
+func wdyCenter(r ui.Rect) float32 {
+	return r.Y + r.H/2
+}
+
+func TestWorkbenchPublicComponentsScrollRailAndDragReorder(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. SessionCanvas mounted with top-left MessageNavigation-02 and floating B2 shorter than canvas height.
+	canvas, ok := tt.AccessByRole(ui.RoleRegion, "Session canvas")
+	if !ok {
+		t.Fatalf("missing Session canvas region; texts=%v", tt.Texts())
+	}
+	b2Lane, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
+	if !ok {
+		t.Fatal("missing docked Companion panel")
+	}
+	if b2Lane.Bounds.H >= canvas.Bounds.H-100 {
+		t.Fatalf("expected floating docked B2 height %.1f strictly shorter than canvas height %.1f so empty space passes wheel through",
+			b2Lane.Bounds.H, canvas.Bounds.H)
+	}
+	navRail, ok := tt.AccessByRole(ui.RoleNavigation, "Conversation outline")
+	if !ok {
+		t.Fatalf("missing top-left MessageNavigation-02 rail; navs=%v", collectAccessRoles(tt.AccessAll(), ui.RoleNavigation))
+	}
+	if navRail.Bounds.X-canvas.Bounds.X > 32 || navRail.Bounds.Y-canvas.Bounds.Y > 32 {
+		t.Fatalf("expected MessageNavigation-02 anchored top-left inside Session canvas: canvas=%+v nav=%+v", canvas.Bounds, navRail.Bounds)
+	}
+
+	// 2. Sidebar 3-level drag reorder is live: dragging second project above first reorders siblings cleanly.
+	p1, ok1 := tt.Find("studio-app")
+	p2, ok2 := tt.Find("docs-site")
+	if !ok1 || !ok2 {
+		t.Fatalf("missing sidebar projects: studio-app=%v docs-site=%v", ok1, ok2)
+	}
+	if p1.Y >= p2.Y {
+		t.Fatalf("expected studio-app above docs-site initially: p1=%.1f p2=%.1f", p1.Y, p2.Y)
+	}
+	tt.Press(p2.X+20, p2.Y+p2.H/2)
+	tt.Frame()
+	tt.Move(p2.X+20, p2.Y-20)
+	tt.Frame()
+	tt.Move(p1.X+20, p1.Y+2)
+	tt.Frame()
+	tt.Release(p1.X+20, p1.Y+2)
+	tt.Frame()
+	tt.Frame()
+	p1After, ok1After := tt.Find("studio-app")
+	p2After, ok2After := tt.Find("docs-site")
+	if !ok1After || !ok2After || p1After.W <= 0 || p1After.H <= 0 || p2After.W <= 0 || p2After.H <= 0 {
+		t.Fatalf("expected both sidebar projects present with non-zero bounds after reorder: studio-app=(%v, %+v) docs-site=(%v, %+v)",
+			ok1After, p1After, ok2After, p2After)
+	}
+	if p2After.Y >= p1After.Y {
+		t.Fatalf("expected dragging docs-site above studio-app to reorder projects: docs=%.1f studio=%.1f", p2After.Y, p1After.Y)
+	}
+}
+
+func wbInspectTranscriptAnchors(t *testing.T, s *workbench.State) (handles map[string]uintptr, states map[string]uintptr, scrollY float32) {
+	t.Helper()
+	sv := reflect.ValueOf(s).Elem()
+	sessions := sv.FieldByName("b1").FieldByName("sessions")
+	if !sessions.IsValid() || sessions.Kind() != reflect.Map {
+		t.Fatalf("unexpected workbench b1.sessions field: %v", sessions.Kind())
+	}
+	handles = make(map[string]uintptr)
+	states = make(map[string]uintptr)
+	for _, key := range sessions.MapKeys() {
+		bucket := sessions.MapIndex(key)
+		if bucket.IsNil() {
+			continue
+		}
+		anchor := bucket.Elem().FieldByName("anchor")
+		if anchor.IsNil() {
+			continue
+		}
+		sessionView := anchor.Elem().FieldByName("sessionView")
+		anchors := sessionView.FieldByName("transcript").FieldByName("anchors")
+		if anchors.Len() == 0 {
+			continue
+		}
+		scrollY = float32(sessionView.FieldByName("canvas").FieldByName("Scroll").FieldByName("Y").Float())
+		for _, ak := range anchors.MapKeys() {
+			hv := anchors.MapIndex(ak)
+			id := ak.String()
+			handles[id] = hv.Pointer()
+			if !hv.IsNil() {
+				states[id] = hv.Elem().FieldByName("state").Pointer()
+			}
+		}
+		break
+	}
+	return handles, states, scrollY
+}
+
+func TestWorkbenchTranscriptOutlineAnchorStabilityAndJump(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	// Use a 560-DIP height so the default transcript overflows vertically and
+	// outline jumps measurably scroll targets into the canvas viewport.
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Anchor *ui.Handle entries stay strictly identical across repeated renders (zero per-frame ref leaks).
+	wantIDs := []string{"turn-1", "turn-1-tools", "turn-1-changes", "turn-2", "turn-2-qa"}
+	initialHandles, initialStates, _ := wbInspectTranscriptAnchors(t, s)
+	for _, id := range wantIDs {
+		if initialHandles[id] == 0 || initialStates[id] == 0 {
+			t.Fatalf("missing bound anchor handle for %q: handles=%v states=%v", id, initialHandles, initialStates)
+		}
+	}
+	for range 25 {
+		tt.Frame()
+	}
+	afterHandles, afterStates, initialScrollY := wbInspectTranscriptAnchors(t, s)
+	if len(afterHandles) != len(initialHandles) {
+		t.Fatalf("anchor map length drifted across frames: before=%d after=%d", len(initialHandles), len(afterHandles))
+	}
+	for _, id := range wantIDs {
+		if afterHandles[id] != initialHandles[id] || afterStates[id] != initialStates[id] {
+			t.Fatalf("anchor %q handle recreated across frames: before=(0x%x, 0x%x) after=(0x%x, 0x%x)",
+				id, initialHandles[id], initialStates[id], afterHandles[id], afterStates[id])
+		}
+	}
+
+	canvas, ok := tt.AccessByRole(ui.RoleRegion, "Session canvas")
+	if !ok || canvas.Bounds.W <= 0 || canvas.Bounds.H <= 0 {
+		t.Fatalf("missing Session canvas region: ok=%v bounds=%+v", ok, canvas.Bounds)
+	}
+
+	// 2. Clicking a MessageNavigation-02 outline entry scrolls the target chapter into view.
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatalf("open MessageNavigation-02 directory: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Question · Confirm default companion cards"); err != nil {
+		t.Fatalf("click turn-2-qa outline entry: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+
+	_, _, afterClickScrollY := wbInspectTranscriptAnchors(t, s)
+	if afterClickScrollY <= initialScrollY+10 {
+		t.Fatalf("expected clicking turn-2-qa outline entry to scroll transcript down: before=%.1f after=%.1f",
+			initialScrollY, afterClickScrollY)
+	}
+	qaPrompt, ok := tt.Find("Default companion cards & Execution plan")
+	if !ok || qaPrompt.H <= 0 {
+		t.Fatalf("missing turn-2-qa target in transcript: ok=%v bounds=%+v", ok, qaPrompt)
+	}
+	if qaPrompt.Y < canvas.Bounds.Y-1 || qaPrompt.Y+qaPrompt.H > canvas.Bounds.Y+canvas.Bounds.H+1 {
+		t.Fatalf("expected turn-2-qa target scrolled into canvas viewport: target=%+v canvas=%+v", qaPrompt, canvas.Bounds)
+	}
+
+	// 3. Keyboard activation in MessageNavigation-02 scrolls turn-1 back into view.
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatalf("reopen MessageNavigation-02 directory: %v", err)
+	}
+	tt.Frame()
+	tt.Type("header")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+
+	_, _, afterKeyScrollY := wbInspectTranscriptAnchors(t, s)
+	if afterKeyScrollY >= afterClickScrollY-10 {
+		t.Fatalf("expected keyboard-activating turn-1 outline entry to scroll transcript back up: before=%.1f after=%.1f",
+			afterClickScrollY, afterKeyScrollY)
+	}
+	turn1Rect, ok := tt.Find("17:12")
+	if !ok || turn1Rect.H <= 0 {
+		t.Fatalf("missing turn-1 target after keyboard jump: ok=%v bounds=%+v", ok, turn1Rect)
+	}
+	if turn1Rect.Y < canvas.Bounds.Y-1 || turn1Rect.Y+turn1Rect.H > canvas.Bounds.Y+canvas.Bounds.H+1 {
+		t.Fatalf("expected turn-1 target scrolled into canvas viewport: target=%+v canvas=%+v", turn1Rect, canvas.Bounds)
+	}
+
+	// 4. Retiring workbench clears retained transcript anchor handles.
+	s.Close()
+	closedHandles, _, _ := wbInspectTranscriptAnchors(t, s)
+	if len(closedHandles) != 0 {
+		t.Fatalf("expected Close() to clear transcript anchors, got %d remaining", len(closedHandles))
+	}
+}
+
+func TestWorkbenchSharedPanelPrefsPersistence(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	clickC1Tab := func(name string) {
+		t.Helper()
+		var target ui.AccessInfo
+		found := false
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleButton && node.Name == name && node.Bounds.Y < 90 && node.Bounds.X > 900 {
+				target = node
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("missing C1 header tab button %q", name)
+		}
+		tt.ClickAt(target.Bounds.X+target.Bounds.W/2, target.Bounds.Y+target.Bounds.H/2)
+		tt.Frame()
+	}
+
+	// 1. CollaborationPrefs persists filter and ShowRuntimeTags across C1 tab switches.
+	clickC1Tab("Collaboration")
+	allRadio, ok := tt.AccessByRole(ui.RoleRadio, "All 78")
+	if !ok {
+		t.Fatalf("missing All 78 segment, texts=%v", tt.Texts())
+	}
+	tt.ClickAt(allRadio.Bounds.X+allRadio.Bounds.W/2, allRadio.Bounds.Y+allRadio.Bounds.H/2)
+	tt.Frame()
+	tagToggle, ok := tt.AccessByRole(ui.RoleButton, "Show runtime tags")
+	if !ok {
+		t.Fatal("missing Show runtime tags toggle")
+	}
+	tt.ClickAt(tagToggle.Bounds.X+tagToggle.Bounds.W/2, tagToggle.Bounds.Y+tagToggle.Bounds.H/2)
+	tt.Frame()
+	// Switch away to Overview and back to Collaboration to prove prefs survive panel unmount/remount.
+	clickC1Tab("Overview")
+	clickC1Tab("Collaboration")
+	if allAfter, ok := tt.AccessByRole(ui.RoleRadio, "All 78"); !ok || !allAfter.Checked {
+		t.Fatalf("expected All 78 filter persisted across panel switch: ok=%v checked=%v", ok, allAfter.Checked)
+	}
+	if tagAfter, ok := tt.AccessByRole(ui.RoleButton, "Show runtime tags"); !ok || !tagAfter.Checked {
+		t.Fatalf("expected Show runtime tags persisted across panel switch: ok=%v checked=%v", ok, tagAfter.Checked)
+	}
+
+	// 2. ChangesPrefs persists view options across panel switches.
+	clickC1Tab("Changes")
+	if err := tt.Click("Panel options"); err != nil {
+		t.Fatalf("open Changes panel options: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Ignore whitespace"); err != nil {
+		t.Fatalf("toggle Ignore whitespace: %v", err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	clickC1Tab("Overview")
+	clickC1Tab("Changes")
+	if err := tt.Click("Panel options"); err != nil {
+		t.Fatalf("reopen Changes panel options: %v", err)
+	}
+	tt.Frame()
+	if item, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Ignore whitespace"); !ok || !item.Checked {
+		t.Fatalf("expected Ignore whitespace persisted across Changes remount: ok=%v checked=%v", ok, item.Checked)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+
+	// 3. FilesPrefs is shared between C1 FilesPanel and promoted B1 FileView tabs.
+	clickC1Tab("Files")
+	if err := tt.Click("File view options"); err != nil {
+		t.Fatalf("open C1 Files view options: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Auto save"); err != nil {
+		t.Fatalf("toggle Auto save in C1 Files: %v", err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+
+	if err := tt.Click("Open in Tab"); err != nil {
+		t.Fatalf("promote active file to B1 tab: %v", err)
+	}
+	tt.Frame()
+	toolRect, ok := tt.Find("Tool Panel")
+	if !ok {
+		t.Fatal("missing Tool Panel bounds")
+	}
+	// Both C1 FilesPanel and B1 FileView expose "File view options"; click the one inside B1 (strictly left of Tool Panel).
+	var b1OptsBtn ui.AccessInfo
+	foundB1 := false
+	for _, node := range tt.AccessAll() {
+		if node.Name == "File view options" && node.Bounds.W > 0 && node.Bounds.H > 0 && node.Bounds.X < toolRect.X {
+			b1OptsBtn = node
+			foundB1 = true
+			break
+		}
+	}
+	if !foundB1 {
+		t.Fatalf("missing B1 FileView options button left of Tool Panel (x=%.1f)", toolRect.X)
+	}
+	tt.ClickAt(b1OptsBtn.Bounds.X+b1OptsBtn.Bounds.W/2, b1OptsBtn.Bounds.Y+b1OptsBtn.Bounds.H/2)
+	tt.Frame()
+	if item, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Auto save"); !ok || !item.Checked {
+		t.Fatalf("expected B1 FileView to share AutoSave=true from C1 FilesPanel: ok=%v checked=%v", ok, item.Checked)
+	}
+}
+
+func TestWorkbenchDragThenPaletteAndDrillDownStaySynced(t *testing.T) {
+	wb := workbench.New()
+	defer wb.Close()
+	wb.SetDragCollapse(true)
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		wb.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Drag A2 wider (+60 -> 320), then drag-collapse A2, then toggle it back via CommandPalette.
+	navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "导航分隔条")
+	if !ok {
+		t.Fatal("missing navigation divider")
+	}
+	navX, navY := navDiv.Bounds.X+navDiv.Bounds.W/2, navDiv.Bounds.Y+240
+	tt.Press(navX, navY)
+	tt.Move(navX+60, navY)
+	tt.Frame()
+	tt.Release(navX+60, navY)
+	tt.Frame()
+
+	navRect, ok := tt.Find("左侧栏")
+	if !ok || math.Abs(float64(navRect.W-320)) > 2 {
+		t.Fatalf("after drag A2 width = %.1f (ok=%v), want ~320", navRect.W, ok)
+	}
+
+	tt.Advance(time.Second)
+	navDiv, _ = tt.AccessByRole(ui.RoleSplitter, "导航分隔条")
+	navX = navDiv.Bounds.X + navDiv.Bounds.W/2
+	tt.Press(navX, navY)
+	tt.Move(10, navY)
+	tt.Frame()
+	tt.Release(10, navY)
+	tt.Frame()
+	if _, visible := tt.Find("左侧栏"); visible {
+		t.Fatal("drag-collapse did not hide navigation sidebar")
+	}
+
+	// Reopening via CommandPalette immediately restores A2 at the dragged width (~320).
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	tt.Type("切换左侧栏")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	navRect, ok = tt.Find("左侧栏")
+	if !ok || math.Abs(float64(navRect.W-320)) > 2 {
+		t.Fatalf("palette toggle after drag-collapse did not restore A2 at ~320: ok=%v bounds=%+v", ok, navRect)
+	}
+
+	// 2. Drag C1 wider (+240 -> 580, crossing FilesPanel WideSplitThreshold), verify immediate wide geometry.
+	tt.Advance(time.Second)
+	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
+	if !ok {
+		t.Fatal("missing tool divider")
+	}
+	toolX, toolY := toolDiv.Bounds.X+toolDiv.Bounds.W/2, toolDiv.Bounds.Y+240
+	tt.Press(toolX, toolY)
+	tt.Move(toolX-240, toolY)
+	tt.Frame()
+	tt.Release(toolX-240, toolY)
+	tt.Frame()
+	toolRect, ok := tt.Find("右侧面板")
+	if !ok || math.Abs(float64(toolRect.W-580)) > 2 {
+		t.Fatalf("after drag C1 width = %.1f (ok=%v), want ~580", toolRect.W, ok)
+	}
+
+	// 3. Drag-collapse C1, then reopen via CommandPalette and verify preserved width (~580).
+	tt.Advance(time.Second)
+	toolDiv, _ = tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
+	toolX = toolDiv.Bounds.X + toolDiv.Bounds.W/2
+	tt.Press(toolX, toolY)
+	tt.Move(1595, toolY)
+	tt.Frame()
+	tt.Release(1595, toolY)
+	tt.Frame()
+	if _, visible := tt.Find("右侧面板"); visible {
+		t.Fatal("drag-collapse did not hide tool panel")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "展开右侧面板"); !ok {
+		t.Fatal("B1 trailing expand button missing after C1 drag-collapse")
+	}
+
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	tt.Type("切换右侧面板")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	toolRect, ok = tt.Find("右侧面板")
+	if !ok || math.Abs(float64(toolRect.W-580)) > 2 {
+		t.Fatalf("palette toggle after C1 drag-collapse did not restore ~580: ok=%v bounds=%+v", ok, toolRect)
+	}
+
+	// 4. Drag-collapse C1 again, then drill down via B1 inline file tag (@docs/review.md) -> reopens C1 directly in wide FilesPanel at ~580!
+	tt.Advance(time.Second)
+	toolDiv, _ = tt.AccessByRole(ui.RoleSplitter, "工具分隔条")
+	toolX = toolDiv.Bounds.X + toolDiv.Bounds.W/2
+	tt.Press(toolX, toolY)
+	tt.Move(1595, toolY)
+	tt.Frame()
+	tt.Release(1595, toolY)
+	tt.Frame()
+	if _, visible := tt.Find("右侧面板"); visible {
+		t.Fatal("second C1 drag-collapse did not hide tool panel")
+	}
+	if err := tt.Click("@docs/review.md"); err != nil {
+		t.Fatalf("click B1 file reference drill-down: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	toolRect, ok = tt.Find("右侧面板")
+	if !ok || math.Abs(float64(toolRect.W-580)) > 2 {
+		t.Fatalf("B1 file drill-down after C1 drag-collapse did not restore ~580: ok=%v bounds=%+v", ok, toolRect)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSplitter, "调整文件目录宽度"); !ok {
+		t.Fatal("wide dragged C1 FilesPanel did not mount docked file tree splitter")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTree, "文件目录树"); !ok {
+		t.Fatal("wide dragged C1 FilesPanel did not mount docked file tree")
 	}
 }

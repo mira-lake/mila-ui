@@ -63,10 +63,8 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	if highContrast || tok.Mode == theme.AppearanceDark {
 		borderColor = tok.Border.Base
 	}
-	var oledSpec theme.CornerBracketSpec
 	if tok.Mode == theme.AppearanceBlack {
-		oledSpec = tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-		borderColor = oledSpec.MidBorder
+		borderColor = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 	}
 
 	panel := ownedDialog(c, owner, open, open, func(back, panel ui.Element) {
@@ -87,9 +85,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			Border(border, borderColor).
 			Clip()
 		if tok.Mode == theme.AppearanceBlack {
-			panel.NoShadow().DrawOver(func(p *ui.Painter, r ui.Rect) {
-				theme.PaintCornerBrackets(p, r, dialogRadius, oledSpec)
-			})
+			panel.NoShadow()
 		} else {
 			tok.Shadow.Modal.Apply(panel)
 			if tok.Mode == theme.AppearanceDark {

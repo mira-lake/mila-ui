@@ -46,7 +46,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	// Toggling ShowWorktreeNodes off hides worktree node badges and updates generated source.
 	tt.ClickAt(nodeSw.Bounds.X+nodeSw.Bounds.W/2, nodeSw.Bounds.Y+nodeSw.Bounds.H/2)
 	tt.Frame()
-	if s.NavWorkbench.Form.ShowWorktreeNodes {
+	if s.NavWorkbench.Form.Prefs.ShowWorktreeNodes() {
 		t.Fatal("ShowWorktreeNodesToggle did not toggle off")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "fix/scroll-clip · 1 个运行中会话"); !ok {
@@ -215,7 +215,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	}
 	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
 	tt.Frame()
-	if s.NavWorkbench.Form.ShowWorktrees || s.NavWorkbench.Module.initialized {
+	if s.NavWorkbench.Form.Prefs.ShowWorktrees() || s.NavWorkbench.Module.initialized {
 		t.Fatal("ShowWorktrees switch leaked out of ProjectNavigation-04 detail state")
 	}
 	if _, ok := tt.Find("Worktree：feat/session-nav"); !ok {

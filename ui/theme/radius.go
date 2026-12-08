@@ -1,6 +1,11 @@
 package theme
 
-import "math"
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"math"
+)
 
 // RadiusStyle selects the global corner-radius personality across controls,
 // cards, and floating panels. The zero value is RadiusCompact.
@@ -14,6 +19,50 @@ const (
 	// RadiusSoft applies generous rounding calibrated to the 24-44 DIP height ladder (3/5/8/10/12).
 	RadiusSoft
 )
+
+// IsZero reports whether r is the default RadiusCompact style.
+func (r RadiusStyle) IsZero() bool { return r == RadiusCompact }
+
+// String returns the canonical string name of the radius style.
+func (r RadiusStyle) String() string {
+	switch r {
+	case RadiusSharp:
+		return "sharp"
+	case RadiusSoft:
+		return "soft"
+	default:
+		return "compact"
+	}
+}
+
+// MarshalJSON encodes RadiusStyle as its canonical string name.
+func (r RadiusStyle) MarshalJSON() ([]byte, error) {
+	return json.Marshal(r.String())
+}
+
+// UnmarshalJSON decodes a string radius style ("", "compact", "sharp", "soft") or null.
+func (r *RadiusStyle) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("null")) {
+		*r = RadiusCompact
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(trimmed, &s); err != nil {
+		return err
+	}
+	switch s {
+	case "", "compact":
+		*r = RadiusCompact
+	case "sharp":
+		*r = RadiusSharp
+	case "soft":
+		*r = RadiusSoft
+	default:
+		return fmt.Errorf("theme: unknown radius style %q", s)
+	}
+	return nil
+}
 
 // RadiusTokens hold the resolved corner-radius ladder for an adopted appearance.
 // Pill stays 999 across all styles so true pills and circular controls remain locked.

@@ -2,10 +2,12 @@ package workbench
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -425,4 +427,239 @@ func TestSetActiveB1TabClosesImageViewerLightbox(t *testing.T) {
 	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
 		t.Fatal("lightbox auto-reopened after returning from cross-view switch")
 	}
+}
+
+func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) {
+	sessionIDs := func(sessions []sidebar.WorkspaceSession) []string {
+		out := make([]string, len(sessions))
+		for i, s := range sessions {
+			out[i] = s.ID
+		}
+		return out
+	}
+
+	makeProjects := func() ([]sidebar.WorkspaceProject, *bool, *bool) {
+		projOpen := true
+		wtOpen := true
+		return []sidebar.WorkspaceProject{
+			{
+				ID: "p-git", Label: "git-repo", Open: &projOpen,
+				Worktrees: []sidebar.WorkspaceWorktree{
+					{
+						ID: "wt-1", Branch: "main", Primary: true, Open: &wtOpen,
+						Sessions: []sidebar.WorkspaceSession{
+							{ID: "s-c", Title: "Charlie", Status: status.SessionStatusOptions{Tone: status.SessionError}},
+							{ID: "s-b", Title: "Bravo", Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
+							{ID: "s-a", Title: "Alpha", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						},
+					},
+					{
+						ID: "wt-2", Branch: "feat/other", Expanded: true,
+						Sessions: []sidebar.WorkspaceSession{
+							{ID: "s-z", Title: "Zulu", Status: status.SessionStatusOptions{Tone: status.SessionWaiting}},
+							{ID: "s-y", Title: "Yankee", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						},
+					},
+				},
+			},
+			{
+				ID: "p-notes", Label: "notes", Expanded: true,
+				Sessions: []sidebar.WorkspaceSession{
+					{ID: "s-n2", Title: "Note Two", Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
+					{ID: "s-n1", Title: "Note One", Status: status.SessionStatusOptions{Tone: status.SessionHibernated}},
+				},
+			},
+		}, &projOpen, &wtOpen
+	}
+
+	cases := []struct {
+		name        string
+		sortMode    string
+		firstTitle  string
+		secondTitle string
+		thirdTitle  string
+		wantWT1     []string
+		wantWT2     []string
+		wantNotes   []string
+	}{
+		{
+			name:        "name-sort",
+			sortMode:    sidebar.WorkspaceSortName,
+			firstTitle:  "Alpha",
+			secondTitle: "Bravo",
+			thirdTitle:  "Charlie",
+			wantWT1:     []string{"s-b", "s-a", "s-c"},
+			wantWT2:     []string{"s-y", "s-z"},
+			wantNotes:   []string{"s-n1", "s-n2"},
+		},
+		{
+			name:        "status-sort",
+			sortMode:    sidebar.WorkspaceSortStatus,
+			firstTitle:  "Charlie",
+			secondTitle: "Bravo",
+			thirdTitle:  "Alpha",
+			wantWT1:     []string{"s-b", "s-c", "s-a"},
+			wantWT2:     []string{"s-z", "s-y"},
+			wantNotes:   []string{"s-n2", "s-n1"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Verify both direct navState transition and live workbench pointer drag.
+			s := New()
+			defer s.Close()
+			s.nav.init("en")
+			projs, projOpen, wtOpen := makeProjects()
+			s.nav.projects = projs
+			s.nav.selectedID = "s-a"
+			s.nav.prefs.Sort = tc.sortMode
+
+			projPtrBefore := &s.nav.projects[0]
+			wtPtrBefore := &s.nav.projects[0].Worktrees[0]
+
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.SetTheme(app.Theme)
+				s.View(c, Host{Chrome: ChromeWindows})
+			}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			findRow := func(prefix string) ui.Rect {
+				t.Helper()
+				for _, info := range tt.AccessAll() {
+					if info.Role == ui.RoleTreeItem && strings.HasPrefix(info.Name, prefix) {
+						return info.Bounds
+					}
+				}
+				t.Fatalf("missing tree item %q", prefix)
+				return ui.Rect{}
+			}
+
+			first := findRow(tc.firstTitle)
+			second := findRow(tc.secondTitle)
+			third := findRow(tc.thirdTitle)
+			if !(first.Y < second.Y && second.Y < third.Y) {
+				t.Fatalf("expected displayed order %s < %s < %s, got Ys (%.1f, %.1f, %.1f)",
+					tc.firstTitle, tc.secondTitle, tc.thirdTitle, first.Y, second.Y, third.Y)
+			}
+
+			// Drag displayed index 0 onto displayed index 1 -> expect [second, first, third].
+			tt.Press(first.X+40, first.Y+first.H/2)
+			tt.Move(first.X+40, second.Y+second.H/2+4)
+			tt.Release(first.X+40, second.Y+second.H/2+4)
+			tt.Frame()
+
+			if s.nav.prefs.Sort != sidebar.WorkspaceSortManual {
+				t.Fatalf("sort after drag = %q, want %q", s.nav.prefs.Sort, sidebar.WorkspaceSortManual)
+			}
+			if &s.nav.projects[0] != projPtrBefore || &s.nav.projects[0].Worktrees[0] != wtPtrBefore {
+				t.Fatal("auto-sort materialization replaced project or worktree backing storage")
+			}
+			if s.nav.projects[0].Open != projOpen || s.nav.projects[0].Worktrees[0].Open != wtOpen {
+				t.Fatal("auto-sort materialization lost project or worktree Open pointer identity")
+			}
+			if got := sessionIDs(s.nav.projects[0].Worktrees[0].Sessions); !slices.Equal(got, tc.wantWT1) {
+				t.Fatalf("wt-1 order = %v, want %v", got, tc.wantWT1)
+			}
+			if got := sessionIDs(s.nav.projects[0].Worktrees[1].Sessions); !slices.Equal(got, tc.wantWT2) {
+				t.Fatalf("wt-2 sibling group jumped back: got %v, want %v", got, tc.wantWT2)
+			}
+			if got := sessionIDs(s.nav.projects[1].Sessions); !slices.Equal(got, tc.wantNotes) {
+				t.Fatalf("direct project sibling group jumped back: got %v, want %v", got, tc.wantNotes)
+			}
+		})
+	}
+}
+
+func TestNavStatePrefsAndTreeToggleCallbacks(t *testing.T) {
+	s := New()
+	defer s.Close()
+
+	var prefsEvents []sidebar.WorkspacePrefs
+	var projToggles []string
+	var wtToggles []string
+	s.nav.onPrefsChange = func(p sidebar.WorkspacePrefs) {
+		prefsEvents = append(prefsEvents, p)
+	}
+	s.nav.onProjectToggle = func(projectID string, expanded bool) {
+		projToggles = append(projToggles, projectID+":"+boolWord(expanded))
+	}
+	s.nav.onWorktreeToggle = func(projectID, worktreeID string, expanded bool) {
+		wtToggles = append(wtToggles, projectID+"/"+worktreeID+":"+boolWord(expanded))
+	}
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(app.Theme)
+		s.View(c, Host{Chrome: ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// Collapsing and expanding the Projects section updates WorkspacePrefs and fires OnPrefsChange.
+	if err := tt.Click("Projects"); err != nil {
+		t.Fatalf("collapse Projects section: %v", err)
+	}
+	tt.Frame()
+	if !s.nav.prefs.SectionCollapsed || len(prefsEvents) == 0 || !prefsEvents[len(prefsEvents)-1].SectionCollapsed {
+		t.Fatalf("section collapse did not persist/notify: collapsed=%v events=%+v", s.nav.prefs.SectionCollapsed, prefsEvents)
+	}
+	if err := tt.Click("Projects"); err != nil {
+		t.Fatalf("expand Projects section: %v", err)
+	}
+	tt.Frame()
+	if s.nav.prefs.SectionCollapsed || prefsEvents[len(prefsEvents)-1].SectionCollapsed {
+		t.Fatalf("section expand did not persist/notify: collapsed=%v", s.nav.prefs.SectionCollapsed)
+	}
+
+	// Clicking a project row and a worktree row fires OnProjectToggle and OnWorktreeToggle.
+	projRow, ok := tt.AccessByRole(ui.RoleTreeItem, "studio-app")
+	if !ok {
+		t.Fatal("missing studio-app project row")
+	}
+	tt.ClickAt(projRow.Bounds.X+40, projRow.Bounds.Y+projRow.Bounds.H/2)
+	tt.Frame()
+	if len(projToggles) != 1 || projToggles[0] != "wb-proj-ui:false" {
+		t.Fatalf("projToggles = %v, want [wb-proj-ui:false]", projToggles)
+	}
+	tt.ClickAt(projRow.Bounds.X+40, projRow.Bounds.Y+projRow.Bounds.H/2)
+	tt.Frame()
+	if len(projToggles) != 2 || projToggles[1] != "wb-proj-ui:true" {
+		t.Fatalf("projToggles after reopen = %v, want [wb-proj-ui:false wb-proj-ui:true]", projToggles)
+	}
+
+	wtBox, ok := tt.Find("feat/nav-bar")
+	if !ok {
+		t.Fatal("missing feat/nav-bar worktree row")
+	}
+	tt.ClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+	tt.Frame()
+	if len(wtToggles) != 1 || wtToggles[0] != "wb-proj-ui/wb-wt-ui-nav:false" {
+		t.Fatalf("wtToggles = %v, want [wb-proj-ui/wb-wt-ui-nav:false]", wtToggles)
+	}
+
+	// View menu toggle updates WorkspacePrefs and notifies OnPrefsChange.
+	s.nav.filter.ViewMenuOpen = true
+	tt.Frame()
+	if err := tt.Click("Link reveal highlight"); err != nil {
+		t.Fatalf("click Link reveal highlight: %v", err)
+	}
+	tt.Frame()
+	if s.nav.prefs.RevealHighlight() {
+		t.Fatalf("DisableReveal did not update prefs: %+v", s.nav.prefs)
+	}
+	if !prefsEvents[len(prefsEvents)-1].DisableReveal {
+		t.Fatalf("OnPrefsChange snapshot missing DisableReveal: %+v", prefsEvents[len(prefsEvents)-1])
+	}
+}
+
+func boolWord(v bool) string {
+	if v {
+		return "true"
+	}
+	return "false"
 }

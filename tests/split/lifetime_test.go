@@ -45,8 +45,8 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 	tt.CancelPress()
 	tt.Move(r.X+40, 100)
 	tt.Release(r.X+40, 100)
-	if width != 179 {
-		t.Fatalf("canceled drag continued resizing: %v", width)
+	if width != 490 {
+		t.Fatalf("canceled drag did not restore drag-start width: %v, want 490", width)
 	}
 
 	tt.SetSize(720, 240)
@@ -144,16 +144,19 @@ func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
 			}
 			mode = tc.mode
 			tt.Frame()
+			if width != 180 {
+				t.Fatalf("hiding rail mid-drag did not restore drag-start width: %v, want 180", width)
+			}
 			tt.Move(x-40, 100)
 			mode = split.SplitBoth
 			tt.Frame()
 			tt.Move(x-60, 100)
-			if width != 200 {
-				t.Errorf("reopened rail resumed the old drag: width %v, want 200", width)
+			if width != 180 {
+				t.Errorf("reopened rail resumed the old drag: width %v, want 180", width)
 			}
 			tt.Release(x-70, 100)
 			tt.Key(0, ui.KeyLeft)
-			if width != 200 || tt.Focused("Divider") {
+			if width != 180 || tt.Focused("Divider") {
 				t.Fatalf("old release or focus affected reopened rail: width=%v, focused=%v", width, tt.Focused("Divider"))
 			}
 
@@ -164,7 +167,7 @@ func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
 			tt.Press(rail.X, 100)
 			tt.Move(rail.X+20, 100)
 			tt.Release(rail.X+20, 100)
-			if width != 180 || !tt.Focused("Divider") {
+			if width != 160 || !tt.Focused("Divider") {
 				t.Fatalf("fresh drag did not resize and focus the reopened rail: width=%v, focused=%v", width, tt.Focused("Divider"))
 			}
 		})

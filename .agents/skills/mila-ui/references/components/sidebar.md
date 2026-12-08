@@ -16,8 +16,8 @@ Grouped navigation lists and expandable tree sidebars with caller-owned nodes, s
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/sidebar`.
-- Primary calls: `sidebar.Sidebar(c, nodes, o)` with `sidebar.SidebarNode` and `sidebar.Options`.
-- Row helpers: `sidebar.ActionRow(c, label, icon, o)` (`sidebar.ActionRowOptions` for standalone full-width command rows aligned with sidebar/workspace rows), `sidebar.StyleNavigationRow(c, row, depth, selected)`, `sidebar.RowAction(c, row, label, icon)`, `sidebar.StyleRowAction(row, action, active)`.
+- Primary calls: `sidebar.Sidebar(c, nodes, o)` with `sidebar.SidebarNode` and `sidebar.Options`; `sidebar.NavRail(c, items, o)` (`sidebar.NavRailItem`, `sidebar.NavRailOptions` for a 44-DIP vertical icon navigation rail with optional 36-DIP web header, flexible middle slot, and 36-DIP bottom band); `sidebar.Header(c, o)` (`sidebar.HeaderOptions`) and `sidebar.Footer(c, o)` (`sidebar.FooterOptions`) for 36-DIP skyline-aligned sidebar top/bottom chrome.
+- Row helpers: `sidebar.ActionRow(c, label, icon, o)` (`sidebar.ActionRowOptions` with optional `Count`/`ShowCount` for standalone full-width command rows aligned with sidebar/workspace rows), `sidebar.StyleNavigationRow(c, row, depth, selected)`, `sidebar.RowAction(c, row, label, icon)`, `sidebar.StyleRowAction(row, action, active)`.
 - Forms: `Sidebar-01..09` (grouped destinations with `Section` and `SelectOnFocus`, icon destinations, nested tree, `Accordion` disclosure, badges/status/disabled/danger rows, bounded middle scroller with `Header`/`Footer`, connected `TreeGuides` collapsible sidebar, `HideDisclosure` arrowless variant, icon-led connected tree).
 
 ## State, Identity & Host Ownership
@@ -42,5 +42,5 @@ Grouped navigation lists and expandable tree sidebars with caller-owned nodes, s
 
 ## Related & Next Hop
 
-- Project and workspace tree composition in the same package: [project-navigation.md](project-navigation.md)
+- Project and workspace tree composition (`WorkspaceTree`, `WorkspaceSectionBar`, `WorkspacePrefs`) in the same package: [project-navigation.md](project-navigation.md)
 - Semantic tokens and selection surfaces: [theme-and-tokens.md](../theme-and-tokens.md)

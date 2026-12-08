@@ -3,12 +3,14 @@ package threadpanel_test
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -82,7 +84,6 @@ func sampleCollabData() threadpanel.CollaborationData {
 				ParentID:  "child-sub",
 				Title:     "Schema diff subagent",
 				Relation:  threadpanel.CollabRelationSubagent,
-				Runtime:   status.RuntimeExec,
 				Tone:      status.SessionRunning,
 				StartedAt: now.Add(-12 * time.Second),
 				CanStop:   true,
@@ -129,8 +130,7 @@ func sampleCollabData() threadpanel.CollaborationData {
 				Relation:     threadpanel.CollabRelationChildSession,
 				Subscription: threadpanel.CollabSubscriptionUnwatched,
 				Origin:       threadpanel.CollabOriginCrossModelFork,
-				Runtime:      status.RuntimeShell,
-				RuntimeLabel: "zsh",
+				Runtime:      status.RuntimeCLI,
 				Tone:         status.SessionIdle,
 				CanStop:      true,
 			},
@@ -146,7 +146,6 @@ func sampleCollabData() threadpanel.CollaborationData {
 				ParentID:  "cur",
 				Title:     "Quick lint check",
 				Relation:  threadpanel.CollabRelationSubagent,
-				Runtime:   status.RuntimeExec,
 				Tone:      status.SessionRunning,
 				StartedAt: now.Add(-(time.Hour + 12*time.Minute)),
 				CanStop:   false,
@@ -159,15 +158,18 @@ func sampleCollabData() threadpanel.CollaborationData {
 				Tone:     status.SessionWaiting,
 			},
 			{
-				ID:        "done-1",
-				ParentID:  "cur",
-				Title:     "Finished unit sweep",
-				Relation:  threadpanel.CollabRelationChildSession,
-				Runtime:   status.RuntimeExec,
-				Tone:      status.SessionIdle,
-				Completed: true,
-				CanStop:   true,
-				Summary:   "All 42 assertions passed",
+				ID:         "done-1",
+				ParentID:   "cur",
+				Title:      "Finished unit sweep",
+				Relation:   threadpanel.CollabRelationChildSession,
+				Runtime:    status.RuntimeExec,
+				Tone:       status.SessionIdle,
+				StartedAt:  now.Add(-10*time.Minute - 18*time.Second),
+				FinishedAt: now.Add(-9 * time.Minute),
+				Duration:   time.Minute + 18*time.Second,
+				Completed:  true,
+				CanStop:    true,
+				Summary:    "All 42 assertions passed",
 			},
 		},
 	}
@@ -188,11 +190,13 @@ func TestCollaborationNilStatePanics(t *testing.T) {
 
 func TestCollaborationDefaultFilterAndCompletedSection(t *testing.T) {
 	var state threadpanel.CollaborationState
+	var prefs threadpanel.CollaborationPrefs
 	data := sampleCollabData()
 	var opened []string
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
+			Prefs:        &prefs,
 			ReduceMotion: true,
 			OnOpen:       func(id string) { opened = append(opened, id) },
 		})
@@ -200,8 +204,8 @@ func TestCollaborationDefaultFilterAndCompletedSection(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	if state.Filter != threadpanel.CollabFilterActive {
-		t.Fatalf("expected zero-value Filter to normalize to Active, got %q", state.Filter)
+	if prefs.EffectiveFilter() != threadpanel.CollabFilterActive {
+		t.Fatalf("expected zero-value Filter to normalize to Active, got %q", prefs.EffectiveFilter())
 	}
 	// sampleCollabData has 3 Context + 4 Child Sessions + 1 Subagent = 8 active rows,
 	// plus 1 Completed row = 9 total rows.
@@ -234,8 +238,8 @@ func TestCollaborationDefaultFilterAndCompletedSection(t *testing.T) {
 	// Switch to All: Completed section appears collapsed by default.
 	tt.ClickAt(allRadio.Bounds.X+allRadio.Bounds.W/2, allRadio.Bounds.Y+allRadio.Bounds.H/2)
 	tt.Frame()
-	if state.Filter != threadpanel.CollabFilterAll {
-		t.Fatalf("expected Filter to switch to All, got %q", state.Filter)
+	if prefs.Filter != threadpanel.CollabFilterAll {
+		t.Fatalf("expected Filter to switch to All, got %q", prefs.Filter)
 	}
 	if state.CompletedOpen == nil || *state.CompletedOpen {
 		t.Fatal("expected CompletedOpen initialized to false (collapsed)")
@@ -290,12 +294,14 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			var state threadpanel.CollaborationState
-			state.Filter = threadpanel.CollabFilterAll
+			prefs := threadpanel.CollaborationPrefs{Filter: threadpanel.CollabFilterAll}
 			open := true
 			state.CompletedOpen = &open
 			data := sampleCollabData()
-			// Explicitly subscribe the sibling in Section 1 to verify orthogonal Watched pill.
+			// Explicitly subscribe the sibling in Section 1 and try marking a subagent unwatched
+			// (subagent must remain forced Subscribed).
 			data.Members[2].Subscription = threadpanel.CollabSubscriptionSubscribed
+			data.Members[13].Subscription = threadpanel.CollabSubscriptionUnwatched
 			// Add duplicate ID and cycle to verify deduplication and cycle safety.
 			data.Members = append(data.Members,
 				threadpanel.CollabMember{ID: "child-sub", ParentID: "cur", Title: "Duplicate should be skipped"},
@@ -305,15 +311,22 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-				threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
+				threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
 			}, 440, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 
-			// All three active section headings plus orthogonal origin/subscription labels render.
-			for _, label := range []string{tc.secContext, tc.secChildren, tc.secSubagents, tc.forkOrigin, tc.crossOrigin, tc.unwatched, tc.watched, "(+2)"} {
+			// All three active section headings and (+2) pill render.
+			for _, label := range []string{tc.secContext, tc.secChildren, tc.secSubagents, "(+2)"} {
 				if !tt.HasText(label) {
 					t.Fatalf("locale %s: expected label %q to render", tc.locale, label)
+				}
+			}
+			// Main rows stay slim: inline Origin (Fork/Relay) and Subscription (Watched/Unwatched) pills
+			// must NOT appear visibly on main rows (they live in HoverCard and Description).
+			for _, inlineForbidden := range []string{tc.forkOrigin, tc.crossOrigin, tc.unwatched, tc.watched} {
+				if tt.HasText(inlineForbidden) {
+					t.Fatalf("locale %s: inline pill %q must not clutter main row", tc.locale, inlineForbidden)
 				}
 			}
 
@@ -449,12 +462,17 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 			if strings.Contains(l2Row.Description, "· "+tc.redundantText+" ·") {
 				t.Fatalf("unexpected redundant Layer-2 tag %q in %q", tc.redundantText, l2Row.Description)
 			}
+			// Subagents stay forced Subscribed even when caller passes Unwatched, and expose Immediate delivery.
 			subRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Quick lint check")
 			if !ok {
 				t.Fatal("missing Subagents tree item")
 			}
-			if strings.Contains(subRow.Description, tc.watched) || strings.Contains(subRow.Description, tc.unwatched) {
-				t.Fatalf("subagent row must not display subscription pills: %q", subRow.Description)
+			wantImmediate := "Immediate"
+			if tc.locale == "zh-Hans" {
+				wantImmediate = "立刻"
+			}
+			if !strings.Contains(subRow.Description, tc.watched) || !strings.Contains(subRow.Description, wantImmediate) || strings.Contains(subRow.Description, tc.unwatched) {
+				t.Fatalf("subagent row must normalize to %s · %s in Description, got %q", tc.watched, wantImmediate, subRow.Description)
 			}
 
 			// Sibling, Unwatched/Fork, Subagent, and Layer-3 rows must not be expandable.
@@ -526,7 +544,7 @@ func TestCollaborationCollapsedStatusPriorityBubbling(t *testing.T) {
 			wantTone: status.SessionWaiting,
 		},
 		{
-			name:       "error over unread and running",
+			name:       "error over running and sanitized unread",
 			parentTone: status.SessionRunning,
 			children: []threadpanel.CollabMember{
 				{ID: "c1", ParentID: "p", Title: "c1", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionUnread},
@@ -535,12 +553,20 @@ func TestCollaborationCollapsedStatusPriorityBubbling(t *testing.T) {
 			wantTone: status.SessionError,
 		},
 		{
-			name:       "unread over running",
+			name:       "unread sanitized to idle so running wins",
 			parentTone: status.SessionRunning,
 			children: []threadpanel.CollabMember{
-				{ID: "c1", ParentID: "p", Title: "c1", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionIdle, Unread: true},
+				{ID: "c1", ParentID: "p", Title: "c1", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionUnread},
 			},
-			wantTone: status.SessionUnread,
+			wantTone: status.SessionRunning,
+		},
+		{
+			name:       "standalone unread child sanitizes to idle",
+			parentTone: status.SessionIdle,
+			children: []threadpanel.CollabMember{
+				{ID: "c1", ParentID: "p", Title: "c1", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionUnread},
+			},
+			wantTone: status.SessionIdle,
 		},
 		{
 			name:       "running over idle",
@@ -745,7 +771,7 @@ func TestCollaborationHoverOrderHold(t *testing.T) {
 
 func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	var state threadpanel.CollaborationState
-	state.Filter = threadpanel.CollabFilterAll
+	prefs := threadpanel.CollaborationPrefs{Filter: threadpanel.CollabFilterAll}
 	openCompleted := true
 	state.CompletedOpen = &openCompleted
 	data := sampleCollabData()
@@ -759,6 +785,7 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		opts := threadpanel.CollaborationOptions{
+			Prefs:        &prefs,
 			ReduceMotion: true,
 			OnOpen:       func(id string) { opened = append(opened, id) },
 			OnOpenInTab:  func(id string) { openedTab = append(openedTab, id) },
@@ -932,11 +959,29 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	if _, ok := tt.Find("Unsubscribe: Quick lint check"); ok {
 		t.Fatal("subagent row must not render subscription toggle")
 	}
+	if _, ok := tt.Find("Subscribe: Quick lint check"); ok {
+		t.Fatal("subagent row must not render subscribe toggle")
+	}
 	curRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Refactor session layout")
 	tt.Move(curRow.Bounds.X+24, curRow.Bounds.Y+curRow.Bounds.H/2)
 	tt.Frame()
 	if _, ok := tt.Find("Subscribe: Refactor session layout"); ok {
 		t.Fatal("current session row must not render subscription toggle")
+	}
+	parRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Release coordinator")
+	tt.Move(parRow.Bounds.X+24, parRow.Bounds.Y+parRow.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.Find("Subscribe: Release coordinator"); ok {
+		t.Fatal("parent row must not render subscription toggle")
+	}
+	if _, ok := tt.Find("Unsubscribe: Release coordinator"); ok {
+		t.Fatal("parent row must not render unsubscribe toggle")
+	}
+	doneRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Finished unit sweep")
+	tt.Move(doneRow.Bounds.X+24, doneRow.Bounds.Y+doneRow.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.Find("Unsubscribe: Finished unit sweep"); ok {
+		t.Fatal("completed row must not render subscription toggle")
 	}
 
 	// Row click and Enter trigger OnOpen and update SelectedID.
@@ -961,6 +1006,9 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) {
 	now := sampleCollabNow()
 	var state threadpanel.CollaborationState
+	prefs := threadpanel.CollaborationPrefs{Filter: threadpanel.CollabFilterAll}
+	openCompleted := true
+	state.CompletedOpen = &openCompleted
 	data := threadpanel.CollaborationData{
 		CurrentID: "cur",
 		Now:       now,
@@ -994,6 +1042,16 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 				StartedAt:    now.Add(-8 * time.Minute),
 			},
 			{
+				ID:           "child-exec",
+				ParentID:     "cur",
+				Title:        "Headless contract check",
+				Relation:     threadpanel.CollabRelationChildSession,
+				Subscription: threadpanel.CollabSubscriptionSubscribed,
+				Runtime:      status.RuntimeExec,
+				Tone:         status.SessionRunning,
+				StartedAt:    now.Add(-3 * time.Minute),
+			},
+			{
 				ID:           "unwatched-idle",
 				ParentID:     "cur",
 				Title:        "Idle fork",
@@ -1008,25 +1066,37 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 				ParentID:  "cur",
 				Title:     "Doc sync",
 				Relation:  threadpanel.CollabRelationSubagent,
-				Runtime:   status.RuntimeExec,
+				Runtime:   status.RuntimeExec, // must be sanitized away for native subagents
 				Tone:      status.SessionWaiting,
 				StartedAt: now.Add(-2 * time.Minute),
+			},
+			{
+				ID:         "done-exec",
+				ParentID:   "cur",
+				Title:      "Done sweep",
+				Relation:   threadpanel.CollabRelationChildSession,
+				Runtime:    status.RuntimeExec,
+				Tone:       status.SessionIdle,
+				StartedAt:  now.Add(-15 * time.Minute),
+				FinishedAt: now.Add(-13 * time.Minute),
+				Completed:  true,
 			},
 		},
 	}
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
-	}, 420, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
+	}, 420, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// Active running rows show elapsed regardless of subscription; idle rows never show elapsed.
+	// Active running rows show elapsed regardless of subscription; idle and completed rows never show elapsed.
 	curRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Current running")
 	relayRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Relay benchmark")
 	idleRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Idle fork")
 	subRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Doc sync")
+	doneRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Done sweep")
 	if !strings.Contains(curRow.Description, "22m") {
 		t.Fatalf("active current row missing 22m elapsed: %q", curRow.Description)
 	}
@@ -1039,21 +1109,69 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 	if !strings.Contains(subRow.Description, "2m") {
 		t.Fatalf("active waiting subagent missing 2m elapsed: %q", subRow.Description)
 	}
+	if strings.Contains(doneRow.Description, "15m") || strings.Contains(doneRow.Description, "2m") {
+		t.Fatalf("completed row must omit main-row elapsed duration: %q", doneRow.Description)
+	}
+	if strings.Contains(subRow.Description, "Exec") {
+		t.Fatalf("native subagent must never report Exec runtime in Description: %q", subRow.Description)
+	}
+	if strings.Contains(curRow.Description, "zsh") {
+		t.Fatalf("RuntimeShell must be excluded from CollaborationPanel Description: %q", curRow.Description)
+	}
 
-	// All Runtime pills (Agent, zsh, CLI, Exec) across timed and untimed rows share the exact same X column.
+	// Default ShowRuntimeTags=false hides all runtime tags and reserves zero 48-DIP column space.
+	for _, hidden := range []string{"Runtime: Agent", "Runtime: CLI", "Runtime: Exec", "Runtime: zsh"} {
+		if _, found := tt.Find(hidden); found {
+			t.Fatalf("runtime tag %q must stay hidden when ShowRuntimeTags is false", hidden)
+		}
+	}
+	elapsedOff, ok := tt.Find("8m")
+	if !ok {
+		t.Fatal("missing 8m elapsed text while ShowRuntimeTags=false")
+	}
+
+	// Enable ShowRuntimeTags via header toggle: Agent, CLI, Exec align in one column,
+	// while RuntimeShell (zsh) and native Subagent (Exec) remain excluded.
+	tagBtn, ok := tt.AccessByRole(ui.RoleButton, "Show runtime tags")
+	if !ok {
+		t.Fatal("missing Show runtime tags header toggle")
+	}
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	tt.Frame()
+	if !prefs.ShowRuntimeTags {
+		t.Fatal("expected ShowRuntimeTags=true after clicking header toggle")
+	}
+
 	agentRect, ok := tt.Find("Runtime: Agent")
 	if !ok {
-		t.Fatal("missing Runtime: Agent badge")
+		t.Fatal("missing Runtime: Agent badge when ShowRuntimeTags=true")
 	}
-	for _, label := range []string{"Runtime: zsh", "Runtime: CLI", "Runtime: Exec"} {
+	for _, label := range []string{"Runtime: CLI", "Runtime: Exec"} {
 		r, ok := tt.Find(label)
 		if !ok {
-			t.Fatalf("missing %q badge", label)
+			t.Fatalf("missing %q badge when ShowRuntimeTags=true", label)
 		}
 		if r.X != agentRect.X || r.W != agentRect.W {
 			t.Fatalf("runtime column misaligned for %s: got X=%.1f W=%.1f want X=%.1f W=%.1f",
 				label, r.X, r.W, agentRect.X, agentRect.W)
 		}
+	}
+	if _, found := tt.Find("Runtime: zsh"); found {
+		t.Fatal("RuntimeShell (zsh) must never render in CollaborationPanel")
+	}
+	// Verify the subagent row ("Doc sync") has NO Runtime: Exec badge at its Y band.
+	for _, n := range tt.AccessAll() {
+		if n.Name == "Runtime: Exec" && n.Bounds.Y >= subRow.Bounds.Y-1 && n.Bounds.Y <= subRow.Bounds.Y+subRow.Bounds.H {
+			t.Fatalf("native subagent row unexpectedly rendered Runtime: Exec badge at %+v", n.Bounds)
+		}
+	}
+	// Elapsed column keeps its right edge pinned while runtime column expands to the left of elapsed.
+	elapsedOn, ok := tt.Find("8m")
+	if !ok {
+		t.Fatal("missing 8m elapsed text while ShowRuntimeTags=true")
+	}
+	if elapsedOn.X != elapsedOff.X {
+		t.Fatalf("elapsed X shifted unexpectedly when toggling runtime tags: off=%.1f on=%.1f", elapsedOff.X, elapsedOn.X)
 	}
 }
 
@@ -1226,21 +1344,23 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 	// Direct Close() is nil-safe and resets transient search state while preserving caller preferences.
 	var nilState *threadpanel.CollaborationState
 	nilState.Close()
+	directPrefs := threadpanel.CollaborationPrefs{
+		Filter:          threadpanel.CollabFilterAll,
+		ShowRuntimeTags: true,
+	}
 	directState := threadpanel.CollaborationState{
-		Filter:                 threadpanel.CollabFilterAll,
-		HideSubscriptionBadges: true,
-		SearchOpen:             true,
-		Query:                  "error",
+		SearchOpen: true,
+		Query:      "error",
 	}
 	directState.Close()
-	if directState.SearchOpen || directState.Query != "" || directState.Filter != threadpanel.CollabFilterAll || !directState.HideSubscriptionBadges {
-		t.Fatalf("unexpected state after direct Close(): %+v", directState)
+	if directState.SearchOpen || directState.Query != "" || directPrefs.Filter != threadpanel.CollabFilterAll || !directPrefs.ShowRuntimeTags {
+		t.Fatalf("unexpected state after direct Close(): state=%+v prefs=%+v", directState, directPrefs)
 	}
 
 	// Unmounting the panel invokes Close() via mount.Bind, resetting transient search state
 	// while preserving caller filter/disclosure.
 	var mountState threadpanel.CollaborationState
-	mountState.Filter = threadpanel.CollabFilterAll
+	mountPrefs := threadpanel.CollaborationPrefs{Filter: threadpanel.CollabFilterAll}
 	mountState.SearchOpen = true
 	mountState.Query = "waiting"
 	exp := true
@@ -1249,7 +1369,7 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 	mountTT := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		if mounted {
-			threadpanel.CollaborationPanel(c.Key("panel"), &mountState, staticData, threadpanel.CollaborationOptions{ReduceMotion: true})
+			threadpanel.CollaborationPanel(c.Key("panel"), &mountState, staticData, threadpanel.CollaborationOptions{Prefs: &mountPrefs, ReduceMotion: true})
 		} else {
 			ui.Box(c.Key("placeholder")).Fill()
 		}
@@ -1263,7 +1383,7 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 		t.Fatalf("expected unmount to reset transient search state, got SearchOpen=%v Query=%q",
 			mountState.SearchOpen, mountState.Query)
 	}
-	if mountState.Filter != threadpanel.CollabFilterAll || !*mountState.Expanded["w1"] {
+	if mountPrefs.Filter != threadpanel.CollabFilterAll || !*mountState.Expanded["w1"] {
 		t.Fatal("unmount must preserve caller-owned Filter and Expanded preferences")
 	}
 }
@@ -1412,6 +1532,9 @@ func TestCollaborationAnonymousRowsSuppressCallbacksAndActions(t *testing.T) {
 func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.T) {
 	now := sampleCollabNow()
 	var state threadpanel.CollaborationState
+	prefs := threadpanel.CollaborationPrefs{Filter: threadpanel.CollabFilterAll}
+	openCompleted := true
+	state.CompletedOpen = &openCompleted
 	data := threadpanel.CollaborationData{
 		CurrentID: "cur",
 		Now:       now,
@@ -1437,12 +1560,11 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 			{
 				ID:           "sib-unread",
 				ParentID:     "par",
-				Title:        "Unread sibling",
+				Title:        "Sanitized sibling",
 				ProviderIcon: brands.OpenAI(),
 				Relation:     threadpanel.CollabRelationSibling,
 				Runtime:      status.RuntimeAgent,
-				Tone:         status.SessionIdle,
-				Unread:       true,
+				Tone:         status.SessionUnread, // must normalize to SessionIdle with zero green tint
 			},
 			{
 				ID:           "child-paused",
@@ -1455,17 +1577,36 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 				QueuePaused:  true,
 				StartedAt:    now.Add(-3 * time.Minute),
 			},
+			{
+				ID:         "done-ok",
+				ParentID:   "cur",
+				Title:      "Settled worker",
+				Relation:   threadpanel.CollabRelationSubagent,
+				Tone:       status.SessionIdle,
+				FinishedAt: now.Add(-6 * time.Minute),
+				Completed:  true,
+			},
+			{
+				ID:         "done-err",
+				ParentID:   "cur",
+				Title:      "Failed worker",
+				Relation:   threadpanel.CollabRelationSubagent,
+				Tone:       status.SessionError,
+				FinishedAt: now.Add(-4 * time.Minute),
+				Completed:  true,
+			},
 		},
 	}
 
-	var idleLabel, unreadLabel, waitLabel string
+	var idleLabel, unreadLabel, waitLabel, errLabel string
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 		idleLabel = status.SessionStatusText(c, status.SessionIdle)
 		unreadLabel = status.SessionStatusText(c, status.SessionUnread)
 		waitLabel = status.SessionStatusText(c, status.SessionWaiting)
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
-	}, 440, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		errLabel = status.SessionStatusText(c, status.SessionError)
+		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
+	}, 440, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -1473,9 +1614,9 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 	if !ok {
 		t.Fatal("missing parent row")
 	}
-	sibRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Unread sibling")
+	sibRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Sanitized sibling")
 	if !ok {
-		t.Fatal("missing unread sibling row")
+		t.Fatal("missing sanitized sibling row")
 	}
 	pausedRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Paused worker")
 	if !ok {
@@ -1500,44 +1641,57 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 		return -1, color.RGBA{}
 	}
 	rowLeft := int(parRow.Bounds.X)
-	// Parent and Sibling both start their ProviderIcon cleanly on the exact same left axis
-	// (no awkward elbow arrow spacer), and unread sibling uses distinct unread tint.
+	// Parent and Sibling both start their ProviderIcon on the exact same left axis,
+	// and SessionUnread sibling renders identical neutral ink (zero green unread tint).
 	parIconX, parInk := firstInk(parRow, rowLeft+5, rowLeft+24)
 	sibIconX, sibInk := firstInk(sibRow, rowLeft+5, rowLeft+24)
 	if parIconX < 0 || parIconX != sibIconX {
 		t.Fatalf("expected aligned ProviderIcon X on parent (%d) and sibling (%d)", parIconX, sibIconX)
 	}
-	if parInk == sibInk {
-		t.Fatalf("expected unread sibling provider icon tinted differently from idle parent: both %v", parInk)
+	if parInk != sibInk {
+		t.Fatalf("expected SessionUnread sibling to have zero green unread tint (same ink as idle parent): parent=%v sib=%v", parInk, sibInk)
 	}
 
-	// Status dots occupy the fixed rightmost 28-DIP slot aligned across unpaused and paused rows.
+	// Zero unread status dots exist; SessionUnread sibling renders as SessionIdle.
+	if _, foundUnread := tt.Find(unreadLabel); foundUnread {
+		t.Fatalf("SessionUnread must be sanitized to SessionIdle, found %q", unreadLabel)
+	}
+	if !strings.Contains(sibRow.Description, idleLabel) {
+		t.Fatalf("expected sanitized sibling Description to contain %q, got %q", idleLabel, sibRow.Description)
+	}
+
+	// Status slots (active dots, quiet completed CircleCheck, and completed error dot)
+	// align on the exact same rightmost 28-DIP axis.
 	idleDot, ok := tt.Find(idleLabel)
 	if !ok {
 		t.Fatalf("missing idle status dot %q", idleLabel)
-	}
-	unreadDot, ok := tt.Find(unreadLabel)
-	if !ok {
-		t.Fatalf("missing unread status dot %q", unreadLabel)
 	}
 	pausedLabel := waitLabel + " · Queue paused"
 	pausedDot, ok := tt.Find(pausedLabel)
 	if !ok {
 		t.Fatalf("missing paused waiting status dot %q", pausedLabel)
 	}
+	completedMark, ok := tt.Find("Completed")
+	if !ok {
+		t.Fatal("missing quiet Completed CircleCheck status slot for settled non-error row")
+	}
+	errDot, ok := tt.Find(errLabel)
+	if !ok {
+		t.Fatalf("missing error status dot %q for failed completed row", errLabel)
+	}
 	titleRect, ok := tt.Find("Paused worker")
 	if !ok {
 		t.Fatal("missing Paused worker title")
 	}
-	for name, dot := range map[string]ui.Rect{"idle": idleDot, "unread": unreadDot, "paused": pausedDot} {
+	for name, dot := range map[string]ui.Rect{"idle": idleDot, "paused": pausedDot, "completed": completedMark, "error": errDot} {
 		if dot.W != 28 {
-			t.Fatalf("%s status dot width=%.1f, want fixed 28 DIP (ReservePauseSlot)", name, dot.W)
+			t.Fatalf("%s status slot width=%.1f, want fixed 28 DIP", name, dot.W)
 		}
 		if dot.X <= titleRect.X {
-			t.Fatalf("%s status dot (X=%.1f) must sit right of title (X=%.1f)", name, dot.X, titleRect.X)
+			t.Fatalf("%s status slot (X=%.1f) must sit right of title (X=%.1f)", name, dot.X, titleRect.X)
 		}
 		if dot.X != idleDot.X {
-			t.Fatalf("%s status dot misaligned: X=%.1f want %.1f", name, dot.X, idleDot.X)
+			t.Fatalf("%s status slot misaligned: X=%.1f want %.1f", name, dot.X, idleDot.X)
 		}
 	}
 	wantRight := pausedRow.Bounds.X + pausedRow.Bounds.W - 8
@@ -1546,9 +1700,10 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 	}
 }
 
-func TestCollaborationHeaderCountsSiblingWatchAndSubBadgeToggle(t *testing.T) {
+func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) {
 	now := sampleCollabNow()
 	var state threadpanel.CollaborationState
+	var prefs threadpanel.CollaborationPrefs
 	var toggled []string
 	data := threadpanel.CollaborationData{
 		CurrentID: "cur",
@@ -1581,7 +1736,7 @@ func TestCollaborationHeaderCountsSiblingWatchAndSubBadgeToggle(t *testing.T) {
 				Title:        "Schema worker",
 				Relation:     threadpanel.CollabRelationChildSession,
 				Subscription: threadpanel.CollabSubscriptionSubscribed,
-				Runtime:      status.RuntimeAgent,
+				Runtime:      status.RuntimeExec,
 				Tone:         status.SessionRunning,
 			},
 			{
@@ -1589,6 +1744,7 @@ func TestCollaborationHeaderCountsSiblingWatchAndSubBadgeToggle(t *testing.T) {
 				ParentID:  "cur",
 				Title:     "Done worker",
 				Relation:  threadpanel.CollabRelationSubagent,
+				Runtime:   status.RuntimeExec,
 				Tone:      status.SessionIdle,
 				Completed: true,
 			},
@@ -1598,6 +1754,7 @@ func TestCollaborationHeaderCountsSiblingWatchAndSubBadgeToggle(t *testing.T) {
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
+			Prefs:        &prefs,
 			ReduceMotion: true,
 			OnToggleSubscription: func(id string, sub bool) {
 				toggled = append(toggled, fmt.Sprintf("%s=%t", id, sub))
@@ -1614,51 +1771,54 @@ func TestCollaborationHeaderCountsSiblingWatchAndSubBadgeToggle(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleRadio, "All 6"); !ok {
 		t.Fatalf("expected All 6 segment, texts=%v", tt.Texts())
 	}
-	// Sibling Fork origin badge plus both Watched and Unwatched pills show by default.
-	for _, want := range []string{"Fork", "Watched", "Unwatched"} {
-		if !tt.HasText(want) {
-			t.Fatalf("expected %q visible by default", want)
+	// Main rows omit inline Origin, Subscription, and Runtime badges by default.
+	visibleTexts := tt.Texts()
+	for _, hidden := range []string{"Fork", "Watched", "Unwatched", "Agent", "CLI", "Exec"} {
+		if slices.Contains(visibleTexts, hidden) {
+			t.Fatalf("expected %q hidden from main rows by default, texts=%v", hidden, visibleTexts)
 		}
 	}
 
-	// Header bell toggle starts checked/selected (badges visible) and hides/restores pills cleanly.
-	bellBtn, ok := tt.AccessByRole(ui.RoleButton, "Show subscription status")
+	// Header runtime-tags toggle starts OFF (unchecked) and reveals/hides Agent/CLI/Exec cleanly.
+	tagBtn, ok := tt.AccessByRole(ui.RoleButton, "Show runtime tags")
 	if !ok {
-		t.Fatal("missing header subscription toggle button")
+		t.Fatal("missing header runtime-tags toggle button")
 	}
-	if !bellBtn.Checked {
-		t.Fatal("expected subscription toggle button checked when HideSubscriptionBadges is false")
+	if tagBtn.Checked || prefs.ShowRuntimeTags {
+		t.Fatal("expected ShowRuntimeTags default false and toggle button unchecked")
 	}
-	bellBgOn := tt.Image().RGBAAt(int(bellBtn.Bounds.X)+2, int(bellBtn.Bounds.Y)+2)
-	tt.ClickAt(bellBtn.Bounds.X+bellBtn.Bounds.W/2, bellBtn.Bounds.Y+bellBtn.Bounds.H/2)
+	tagBgOff := tt.Image().RGBAAt(int(tagBtn.Bounds.X)+2, int(tagBtn.Bounds.Y)+2)
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
 	tt.Frame()
-	if !state.HideSubscriptionBadges {
-		t.Fatal("expected HideSubscriptionBadges=true after clicking bell toggle")
+	if !prefs.ShowRuntimeTags {
+		t.Fatal("expected ShowRuntimeTags=true after clicking header tag toggle")
 	}
-	bellBtn, _ = tt.AccessByRole(ui.RoleButton, "Show subscription status")
-	if bellBtn.Checked {
-		t.Fatal("expected subscription toggle button unchecked when HideSubscriptionBadges is true")
+	tagBtn, _ = tt.AccessByRole(ui.RoleButton, "Show runtime tags")
+	if !tagBtn.Checked {
+		t.Fatal("expected header tag toggle button checked when ShowRuntimeTags is true")
 	}
 	// Move pointer away so hover background doesn't mask selected-vs-resting face comparison.
 	tt.Move(2, 2)
 	tt.Frame()
-	bellBgOff := tt.Image().RGBAAt(int(bellBtn.Bounds.X)+2, int(bellBtn.Bounds.Y)+2)
-	if bellBgOn == bellBgOff {
-		t.Fatalf("expected header bell toggle button to visually light up when ON: on=%v off=%v", bellBgOn, bellBgOff)
+	tagBgOn := tt.Image().RGBAAt(int(tagBtn.Bounds.X)+2, int(tagBtn.Bounds.Y)+2)
+	if tagBgOn == tagBgOff {
+		t.Fatalf("expected header tag toggle button to visually light up when ON: on=%v off=%v", tagBgOn, tagBgOff)
 	}
-	if tt.HasText("Watched") || tt.HasText("Unwatched") {
-		t.Fatalf("subscription pills must hide when HideSubscriptionBadges=true, texts=%v", tt.Texts())
+	for _, want := range []string{"Agent", "CLI", "Exec"} {
+		if !tt.HasText(want) {
+			t.Fatalf("expected runtime tag %q visible when ShowRuntimeTags=true, texts=%v", want, tt.Texts())
+		}
 	}
-	// Accessibility description keeps subscription context while visual pills are hidden.
+	// Accessibility description preserves Fork/Watched/Queued context even when inline pills are absent.
 	forkPeer, _ := tt.AccessByRole(ui.RoleTreeItem, "Forked peer")
-	if !strings.Contains(forkPeer.Description, "Watched") || !strings.Contains(forkPeer.Description, "Fork") {
-		t.Fatalf("expected sibling Description to keep Fork/Watched metadata, got %q", forkPeer.Description)
+	if !strings.Contains(forkPeer.Description, "Watched · Queued") || !strings.Contains(forkPeer.Description, "Fork") {
+		t.Fatalf("expected sibling Description to keep Fork and Watched · Queued metadata, got %q", forkPeer.Description)
 	}
-	// Click bell again to restore visible badges.
-	tt.ClickAt(bellBtn.Bounds.X+bellBtn.Bounds.W/2, bellBtn.Bounds.Y+bellBtn.Bounds.H/2)
+	// Click tag button again to hide runtime tags.
+	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
 	tt.Frame()
-	if state.HideSubscriptionBadges || !tt.HasText("Watched") || !tt.HasText("Unwatched") {
-		t.Fatal("expected subscription pills restored after second bell click")
+	if prefs.ShowRuntimeTags || tt.HasText("Agent") || tt.HasText("CLI") || tt.HasText("Exec") {
+		t.Fatalf("expected runtime tags hidden after second toggle click, texts=%v", tt.Texts())
 	}
 
 	// Hovering siblings exposes Subscribe / Unsubscribe callbacks.
@@ -1695,10 +1855,194 @@ func TestCollaborationHeaderCountsSiblingWatchAndSubBadgeToggle(t *testing.T) {
 	}
 }
 
+func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
+	now := sampleCollabNow()
+	for _, tc := range []struct {
+		locale        string
+		wantChildSub  string
+		wantSubSub    string
+		wantOrigin    string
+		wantCompleted string
+		wantFinished  string
+		wantStarted   string
+	}{
+		{
+			locale:        "en",
+			wantChildSub:  "Watched · Queued",
+			wantSubSub:    "Watched · Immediate",
+			wantOrigin:    "Fork",
+			wantCompleted: "Completed",
+			wantFinished:  "Finished · 9m",
+			wantStarted:   "Started · 4m",
+		},
+		{
+			locale:        "zh-Hans",
+			wantChildSub:  "已订阅 · 排队",
+			wantSubSub:    "已订阅 · 立刻",
+			wantOrigin:    "Fork",
+			wantCompleted: "已完成",
+			wantFinished:  "完成 · 9m",
+			wantStarted:   "开始 · 4m",
+		},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			var state threadpanel.CollaborationState
+			prefs := threadpanel.CollaborationPrefs{Filter: threadpanel.CollabFilterAll}
+			openCompleted := true
+			state.CompletedOpen = &openCompleted
+			data := threadpanel.CollaborationData{
+				CurrentID: "cur",
+				Now:       now,
+				Members: []threadpanel.CollabMember{
+					{
+						ID:       "cur",
+						Title:    "Focal session",
+						Relation: threadpanel.CollabRelationCurrent,
+						Runtime:  status.RuntimeAgent,
+						Tone:     status.SessionRunning,
+					},
+					{
+						ID:           "child-fork",
+						ParentID:     "cur",
+						Title:        "API contract worker",
+						ProviderIcon: brands.OpenAI(),
+						Relation:     threadpanel.CollabRelationChildSession,
+						Subscription: threadpanel.CollabSubscriptionSubscribed,
+						DeliveryMode: threadpanel.CollabDeliveryQueued,
+						Origin:       threadpanel.CollabOriginFork,
+						Runtime:      status.RuntimeAgent,
+						Worktree:     "wt/api-contract",
+						Tone:         status.SessionRunning,
+						StartedAt:    now.Add(-4 * time.Minute),
+						Summary:      "Checking request schema invariants",
+					},
+					{
+						ID:           "sub-forced",
+						ParentID:     "cur",
+						Title:        "Native lint subagent",
+						Relation:     threadpanel.CollabRelationSubagent,
+						Subscription: threadpanel.CollabSubscriptionUnwatched, // forced Subscribed
+						Runtime:      status.RuntimeExec,                      // stripped for Subagent
+						Tone:         status.SessionRunning,
+						StartedAt:    now.Add(-90 * time.Second),
+						Summary:      "Inspecting static rules",
+					},
+					{
+						ID:           "done-exec",
+						ParentID:     "cur",
+						Title:        "Headless vet sweep",
+						ProviderIcon: brands.Claude(),
+						Relation:     threadpanel.CollabRelationChildSession,
+						Subscription: threadpanel.CollabSubscriptionUnwatched,
+						Origin:       threadpanel.CollabOriginCrossModelFork,
+						Runtime:      status.RuntimeExec,
+						Tone:         status.SessionIdle,
+						StartedAt:    now.Add(-10*time.Minute - 18*time.Second),
+						FinishedAt:   now.Add(-9 * time.Minute),
+						Duration:     time.Minute + 18*time.Second,
+						Completed:    true,
+						Summary:      "All 42 assertions passed",
+					},
+				},
+			}
+
+			// Mount panel on the right side of an 860-DIP window so StartStart opens cleanly to the left.
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				ui.Row(c).Fill().Children(func() {
+					ui.Box(c.Key("left-space")).Grow(1).FillHeight()
+					ui.Box(c.Key("panel-slot")).Width(380).FillHeight().Children(func() {
+						threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
+							Prefs:        &prefs,
+							ReduceMotion: true,
+						})
+					})
+				})
+			}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			// 1. Slow dwell check on child-fork: closed right before SlowOpenDelay, opens to the LEFT after SlowOpenDelay.
+			childRow, ok := tt.AccessByRole(ui.RoleTreeItem, "API contract worker")
+			if !ok {
+				t.Fatal("missing API contract worker row")
+			}
+			tt.Move(childRow.Bounds.X+40, childRow.Bounds.Y+childRow.Bounds.H/2)
+			tt.Advance(hovercard.SlowOpenDelay - 50*time.Millisecond)
+			if tt.HasText("Checking request schema invariants") {
+				t.Fatal("slow HoverCard opened before SlowOpenDelay elapsed")
+			}
+			tt.Advance(80 * time.Millisecond)
+			for _, want := range []string{
+				"Checking request schema invariants",
+				tc.wantChildSub,
+				tc.wantOrigin,
+				"Agent",
+				"wt/api-contract",
+				tc.wantStarted,
+			} {
+				if !tt.HasText(want) {
+					t.Fatalf("locale %s: child HoverCard missing %q, texts=%v", tc.locale, want, tt.Texts())
+				}
+			}
+			summaryRect, ok := tt.Find("Checking request schema invariants")
+			if !ok || summaryRect.X+summaryRect.W > childRow.Bounds.X {
+				t.Fatalf("expected StartStart HoverCard strictly left of row (row.X=%.1f), got summary=%+v", childRow.Bounds.X, summaryRect)
+			}
+
+			// 2. Native subagent HoverCard shows forced Subscribed · Immediate and NEVER shows Exec.
+			subRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Native lint subagent")
+			if !ok {
+				t.Fatal("missing Native lint subagent row")
+			}
+			tt.Move(subRow.Bounds.X+40, subRow.Bounds.Y+subRow.Bounds.H/2)
+			tt.Advance(hovercard.SlowWarmDelay + 40*time.Millisecond)
+			for _, want := range []string{"Inspecting static rules", tc.wantSubSub, "1m 30s"} {
+				if !tt.HasText(want) {
+					t.Fatalf("locale %s: subagent HoverCard missing %q, texts=%v", tc.locale, want, tt.Texts())
+				}
+			}
+			if tt.HasText("Exec") {
+				t.Fatalf("locale %s: native subagent HoverCard must never display Exec, texts=%v", tc.locale, tt.Texts())
+			}
+
+			// 3. Completed headless child HoverCard shows Completed, Exec, total duration 1m 18s, and Finished · 9m.
+			doneRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Headless vet sweep")
+			if !ok {
+				t.Fatal("missing Headless vet sweep row")
+			}
+			tt.Move(doneRow.Bounds.X+40, doneRow.Bounds.Y+doneRow.Bounds.H/2)
+			tt.Advance(hovercard.SlowWarmDelay + 40*time.Millisecond)
+			for _, want := range []string{
+				"All 42 assertions passed",
+				tc.wantCompleted,
+				"Exec",
+				"1m 18s",
+				tc.wantFinished,
+			} {
+				if !tt.HasText(want) {
+					t.Fatalf("locale %s: completed HoverCard missing %q, texts=%v", tc.locale, want, tt.Texts())
+				}
+			}
+
+			// 4. CollaborationState.Close() dismisses active HoverCard immediately while preserving preferences.
+			prefs.ShowRuntimeTags = true
+			state.Close()
+			tt.Frame()
+			if tt.HasText("All 42 assertions passed") {
+				t.Fatal("CollaborationState.Close() did not dismiss active HoverCard")
+			}
+			if !prefs.ShowRuntimeTags || prefs.Filter != threadpanel.CollabFilterAll {
+				t.Fatalf("Close() must preserve ShowRuntimeTags and Filter: %+v", prefs)
+			}
+		})
+	}
+}
+
 func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 	now := sampleCollabNow()
 	var collabState threadpanel.CollaborationState
-	collabState.Filter = threadpanel.CollabFilterAll
+	collabPrefs := threadpanel.CollaborationPrefs{Filter: threadpanel.CollabFilterAll}
 	collabData := threadpanel.CollaborationData{
 		CurrentID: "cur",
 		Now:       now,
@@ -1713,7 +2057,7 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &collabState, collabData, threadpanel.CollaborationOptions{})
+		threadpanel.CollaborationPanel(c, &collabState, collabData, threadpanel.CollaborationOptions{Prefs: &collabPrefs})
 	}, 400, 520, ui.TesterOptions{})
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
@@ -1817,5 +2161,295 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 	ctxLimAfter, _, subLimAfter := fitState.CollaborationAutoLimits()
 	if ctxLimAfter != ctxLim || subLimAfter != subLim || !fitTT.HasText("Current focal") {
 		t.Fatalf("expanding one section must not shrink sibling sections or hide current session: before=(%d,%d) after=(%d,%d)", ctxLim, subLim, ctxLimAfter, subLimAfter)
+	}
+}
+
+func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
+	now := sampleCollabNow()
+	var state threadpanel.CollaborationState
+	var opened []string
+	includeLeading := true
+
+	makeData := func() threadpanel.CollaborationData {
+		members := []threadpanel.CollabMember{
+			{ID: "cur", Title: "Focal session", Relation: threadpanel.CollabRelationCurrent, Tone: status.SessionRunning},
+		}
+		if includeLeading {
+			members = append(members, threadpanel.CollabMember{
+				ID:       "lead-dispatched",
+				ParentID: "cur",
+				Title:    "Leading child",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionRunning,
+				Summary:  "Leading child summary",
+			})
+		}
+		members = append(members,
+			threadpanel.CollabMember{
+				ID:       "",
+				ParentID: "cur",
+				Title:    "Anon child",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionRunning,
+				Summary:  "Anonymous child summary",
+			},
+			threadpanel.CollabMember{
+				ID:       "anon-0",
+				ParentID: "cur",
+				Title:    "Real anon-0",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionRunning,
+				Summary:  "Real anon-0 summary",
+			},
+			threadpanel.CollabMember{
+				ID:       "idx-0",
+				ParentID: "cur",
+				Title:    "Real idx-0",
+				Relation: threadpanel.CollabRelationChildSession,
+				Tone:     status.SessionRunning,
+				Summary:  "Real idx-0 summary",
+			},
+			threadpanel.CollabMember{
+				ID:       "dup-a",
+				ParentID: "cur",
+				Title:    "Shared title",
+				Relation: threadpanel.CollabRelationSubagent,
+				Tone:     status.SessionRunning,
+				Summary:  "Shared title A summary",
+			},
+			threadpanel.CollabMember{
+				ID:       "dup-b",
+				ParentID: "cur",
+				Title:    "Shared title",
+				Relation: threadpanel.CollabRelationSubagent,
+				Tone:     status.SessionWaiting,
+				Summary:  "Shared title B summary",
+			},
+		)
+		return threadpanel.CollaborationData{
+			CurrentID: "cur",
+			Now:       now,
+			Members:   members,
+		}
+	}
+
+	// Also verify index-0 anonymous entry alongside real "anon-0" in the same snapshot.
+	t.Run("index-zero-anon-and-real-anon-0-coexist", func(t *testing.T) {
+		var zeroState threadpanel.CollaborationState
+		var zeroOpened []string
+		zeroData := threadpanel.CollaborationData{
+			CurrentID: "cur",
+			Now:       now,
+			Members: []threadpanel.CollabMember{
+				{ID: "", ParentID: "cur", Title: "Anon zero", Relation: threadpanel.CollabRelationChildSession, Tone: status.SessionRunning},
+				{ID: "anon-0", ParentID: "cur", Title: "Real anon-0", Relation: threadpanel.CollabRelationChildSession, Tone: status.SessionRunning},
+				{ID: "cur", Title: "Focal session", Relation: threadpanel.CollabRelationCurrent, Tone: status.SessionIdle},
+			},
+		}
+		ztt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.CollaborationPanel(c, &zeroState, zeroData, threadpanel.CollaborationOptions{
+				OnOpen:       func(id string) { zeroOpened = append(zeroOpened, id) },
+				ReduceMotion: true,
+			})
+		}, 380, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		ztt.SetLocale("en")
+		ztt.Frame()
+
+		if _, ok := ztt.AccessByRole(ui.RoleTreeItem, "Anon zero"); !ok {
+			t.Fatal("expected index-0 anonymous row to mount without being merged with real anon-0")
+		}
+		if _, ok := ztt.AccessByRole(ui.RoleTreeItem, "Real anon-0"); !ok {
+			t.Fatal("expected real anon-0 row to mount alongside index-0 anonymous row")
+		}
+		if err := ztt.Click("Anon zero"); err != nil {
+			t.Fatal(err)
+		}
+		ztt.Frame()
+		if len(zeroOpened) != 0 {
+			t.Fatalf("clicking anonymous row must not invoke OnOpen with empty ID, got %v", zeroOpened)
+		}
+		if err := ztt.Click("Real anon-0"); err != nil {
+			t.Fatal(err)
+		}
+		ztt.Frame()
+		if !slices.Equal(zeroOpened, []string{"anon-0"}) {
+			t.Fatalf("expected clicking Real anon-0 to dispatch \"anon-0\", got %v", zeroOpened)
+		}
+	})
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Row(c).Fill().Children(func() {
+			ui.Box(c.Key("left")).Grow(1).FillHeight()
+			ui.Box(c.Key("panel")).Width(380).FillHeight().Children(func() {
+				threadpanel.CollaborationPanel(c, &state, makeData(), threadpanel.CollaborationOptions{
+					OnOpen:       func(id string) { opened = append(opened, id) },
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Duplicate titles with distinct IDs both mount and report their own IDs.
+	var dupRows []ui.AccessInfo
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleTreeItem && node.Name == "Shared title" {
+			dupRows = append(dupRows, node)
+		}
+	}
+	if len(dupRows) != 2 {
+		t.Fatalf("expected 2 tree items with duplicate title and distinct IDs, got %d", len(dupRows))
+	}
+	for _, row := range dupRows {
+		tt.ClickAt(row.Bounds.X+40, row.Bounds.Y+row.Bounds.H/2)
+		tt.Frame()
+	}
+	if !slices.Equal(opened, []string{"dup-a", "dup-b"}) {
+		t.Fatalf("duplicate title OnOpen IDs = %v, want [dup-a dup-b]", opened)
+	}
+
+	// Hover anonymous row, open HoverCard, then delete preceding item before anonymous row.
+	anonRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Anon child")
+	if !ok {
+		t.Fatal("missing Anon child row")
+	}
+	tt.Move(anonRow.Bounds.X+40, anonRow.Bounds.Y+anonRow.Bounds.H/2)
+	tt.Advance(hovercard.SlowOpenDelay + 40*time.Millisecond)
+	if !tt.HasText("Anonymous child summary") {
+		t.Fatalf("expected Anon child HoverCard open before deletion, texts=%v", tt.Texts())
+	}
+
+	includeLeading = false
+	tt.Frame()
+	tt.Frame()
+	// Deleting leading item shifts anonymous index without colliding with real anon-0 or idx-0.
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Anon child"); !ok {
+		t.Fatal("missing Anon child after deleting preceding item")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Real anon-0"); !ok {
+		t.Fatal("missing Real anon-0 after deleting preceding item")
+	}
+	if err := tt.Click("Real anon-0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Real idx-0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !slices.Equal(opened[len(opened)-2:], []string{"anon-0", "idx-0"}) {
+		t.Fatalf("expected real anon-0 and idx-0 callbacks after shift, got %v", opened)
+	}
+}
+
+func TestCollaborationCurrentIDSwitchCancelsHoverCard(t *testing.T) {
+	now := sampleCollabNow()
+	var state threadpanel.CollaborationState
+	prefs := threadpanel.CollaborationPrefs{
+		Filter:          threadpanel.CollabFilterAll,
+		ShowRuntimeTags: true,
+	}
+	completedOpen := true
+	state.CompletedOpen = &completedOpen
+	expOpen := true
+	state.Expanded = map[string]*bool{"collab-wt-files": &expOpen}
+
+	snapA := threadpanel.CollaborationData{
+		CurrentID: "cur-a",
+		Now:       now,
+		Members: []threadpanel.CollabMember{
+			{ID: "cur-a", Title: "Focal A", Relation: threadpanel.CollabRelationCurrent, Tone: status.SessionRunning},
+			{
+				ID:       "collab-wt-files",
+				ParentID: "cur-a",
+				Title:    "Files worker",
+				Relation: threadpanel.CollabRelationChildSession,
+				Runtime:  status.RuntimeAgent,
+				Tone:     status.SessionRunning,
+				Summary:  "Summary from session A",
+			},
+			{ID: "sub-a", ParentID: "collab-wt-files", Title: "Nested A", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionIdle},
+		},
+	}
+	snapB := threadpanel.CollaborationData{
+		CurrentID: "cur-b",
+		Now:       now,
+		Members: []threadpanel.CollabMember{
+			{ID: "cur-b", Title: "Focal B", Relation: threadpanel.CollabRelationCurrent, Tone: status.SessionRunning},
+			{
+				ID:       "collab-wt-files",
+				ParentID: "cur-b",
+				Title:    "Files worker",
+				Relation: threadpanel.CollabRelationChildSession,
+				Runtime:  status.RuntimeAgent,
+				Tone:     status.SessionRunning,
+				Summary:  "Summary from session B",
+			},
+			{ID: "sub-b", ParentID: "collab-wt-files", Title: "Nested B", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionIdle},
+		},
+	}
+	activeData := snapA
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Row(c).Fill().Children(func() {
+			ui.Box(c.Key("left")).Grow(1).FillHeight()
+			ui.Box(c.Key("panel")).Width(380).FillHeight().Children(func() {
+				threadpanel.CollaborationPanel(c, &state, activeData, threadpanel.CollaborationOptions{
+					Prefs:        &prefs,
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Case 1: Pending dwell cancels when CurrentID switches even though "collab-wt-files" is reused.
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Files worker")
+	if !ok {
+		t.Fatal("missing Files worker row in snapA")
+	}
+	tt.Move(row.Bounds.X+40, row.Bounds.Y+row.Bounds.H/2)
+	tt.Advance(hovercard.SlowOpenDelay - 100*time.Millisecond)
+	if tt.HasText("Summary from session A") {
+		t.Fatal("HoverCard opened before SlowOpenDelay elapsed")
+	}
+
+	activeData = snapB
+	tt.Frame()
+	tt.Advance(160 * time.Millisecond)
+	if tt.HasText("Summary from session A") || tt.HasText("Summary from session B") {
+		t.Fatalf("pending dwell must cancel across CurrentID switch with shared member ID, texts=%v", tt.Texts())
+	}
+
+	// Case 2: Already-open HoverCard dismisses immediately when CurrentID switches.
+	tt.Move(10, 10)
+	tt.Frame()
+	rowB, ok := tt.AccessByRole(ui.RoleTreeItem, "Files worker")
+	if !ok {
+		t.Fatal("missing Files worker row in snapB")
+	}
+	tt.Move(rowB.Bounds.X+40, rowB.Bounds.Y+rowB.Bounds.H/2)
+	tt.Advance(hovercard.SlowOpenDelay + 40*time.Millisecond)
+	if !tt.HasText("Summary from session B") {
+		t.Fatalf("expected HoverCard to open on fresh dwell in snapB, texts=%v", tt.Texts())
+	}
+
+	activeData = snapA
+	tt.Frame()
+	if tt.HasText("Summary from session B") || tt.HasText("Summary from session A") {
+		t.Fatalf("already-open HoverCard must dismiss immediately on CurrentID switch, texts=%v", tt.Texts())
+	}
+
+	// Switching CurrentID preserves user preferences (Filter, ShowRuntimeTags, Expanded, CompletedOpen).
+	if prefs.Filter != threadpanel.CollabFilterAll || !prefs.ShowRuntimeTags || state.CompletedOpen == nil || !*state.CompletedOpen {
+		t.Fatalf("CurrentID switch must preserve Filter, ShowRuntimeTags, and CompletedOpen: prefs=%+v state=%+v", prefs, state)
+	}
+	if state.Expanded["collab-wt-files"] == nil || !*state.Expanded["collab-wt-files"] {
+		t.Fatal("CurrentID switch must preserve caller Expanded disclosure map")
 	}
 }

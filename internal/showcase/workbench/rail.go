@@ -6,11 +6,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
 const (
@@ -21,7 +20,7 @@ const (
 	railIDUsage       = "usage"
 	railIDSettings    = "settings"
 
-	railQuotaPoolSize   float32 = 34
+	railQuotaPoolSize   float32 = 28
 	quotaRefreshElapsed         = 650 * time.Millisecond
 )
 
@@ -142,38 +141,62 @@ func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, 
 	pools := slices.Clone(s.quotaPools)
 	s.quotaRefresh.apply(c, locale, pools)
 
-	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(bg).
-		AlignItems(ui.Center).Label(wbText(locale, "导航轨", "Navigation Rail")).
-		Children(func() {
-			if chrome == ChromeWeb {
-				ui.Box(c).FillWidth().Height(shellHeaderHeight).Shrink(0).Center().Children(func() {
-					s.renderSidebarToggleButton(c, locale, button.Small, reduced)
-				})
-			}
-			// Primary global destinations.
-			topPad := theme.SpaceTight
-			if chrome == ChromeWeb {
-				topPad = theme.SpaceMicro
-			}
-			ui.Column(c).FillWidth().Shrink(0).Padding(topPad, 0, theme.SpaceMicro, 0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-				s.renderRailNavButton(c, railIDWorkspace, wbText(locale, "主页", "Home"), icons.Home(), reduced, func() {
-					s.activeRailID = railIDWorkspace
-					if s.navClosed {
-						s.navClosed = false
-					}
-				})
-				s.renderRailNavButton(c, railIDTasks, wbText(locale, "任务", "Tasks"), icons.ListChecks(), reduced, func() {
-					s.activeRailID = railIDTasks
-				})
-				s.renderRailNavButton(c, railIDAutomations, wbText(locale, "自动化", "Automations"), icons.Clock(), reduced, func() {
-					s.activeRailID = railIDAutomations
-				})
-				s.renderRailNavButton(c, railIDExtensions, wbText(locale, "扩展", "Extensions"), icons.Blocks(), reduced, func() {
-					s.activeRailID = railIDExtensions
-				})
-			})
+	var topHeader func(*ui.Context)
+	if chrome == ChromeWeb {
+		topHeader = func(c *ui.Context) {
+			s.renderSidebarToggleButton(c, locale, button.Small, reduced)
+		}
+	}
 
-			// Lower flexible region: live subscription quota pools anchored toward the bottom.
+	items := []sidebar.NavRailItem{
+		{
+			ID:    railIDWorkspace,
+			Label: wbText(locale, "主页", "Home"),
+			Icon:  icons.Home(),
+			OnClick: func() {
+				s.activeRailID = railIDWorkspace
+				if s.layoutPrefs.NavigationClosed {
+					s.setNavClosed(false)
+				}
+			},
+		},
+		{
+			ID:    railIDTasks,
+			Label: wbText(locale, "任务", "Tasks"),
+			Icon:  icons.ListChecks(),
+			OnClick: func() {
+				s.activeRailID = railIDTasks
+			},
+		},
+		{
+			ID:    railIDAutomations,
+			Label: wbText(locale, "自动化", "Automations"),
+			Icon:  icons.Clock(),
+			OnClick: func() {
+				s.activeRailID = railIDAutomations
+			},
+		},
+		{
+			ID:    railIDExtensions,
+			Label: wbText(locale, "扩展", "Extensions"),
+			Icon:  icons.Blocks(),
+			OnClick: func() {
+				s.activeRailID = railIDExtensions
+			},
+		},
+	}
+
+	c.Key("wb-nav-rail")
+	sidebar.NavRail(c, items, sidebar.NavRailOptions{
+		Label:        wbText(locale, "导航轨", "Navigation Rail"),
+		ActiveID:     s.activeRailID,
+		Width:        shellRailWidth,
+		HeaderHeight: shellHeaderHeight,
+		FooterHeight: shellFooterHeight,
+		Background:   bg,
+		ReduceMotion: reduced,
+		TopHeader:    topHeader,
+		Middle: func(c *ui.Context) {
 			ui.Box(c).FillWidth().Grow(1).MinHeight(80).Children(func() {
 				c.Key("wb-rail-quotapool")
 				quotapool.Rail(c, &s.quotaRail, pools, quotapool.RailOptions{
@@ -191,32 +214,25 @@ func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, 
 					},
 				})
 			})
-
-			// Usage dashboard entry grouped directly beneath the live quota pools, above the settings divider.
-			ui.Box(c).FillWidth().Shrink(0).Padding(0, 0, theme.SpaceTight, 0).Center().Children(func() {
-				s.renderRailNavButton(c, railIDUsage, wbText(locale, "用量", "Usage"), icons.Gauge(), reduced, func() {
-					s.activeRailID = railIDUsage
-				})
+		},
+		Lower: func(c *ui.Context) {
+			s.renderRailNavButton(c, railIDUsage, wbText(locale, "用量", "Usage"), icons.Gauge(), reduced, func() {
+				s.activeRailID = railIDUsage
 			})
-
-			// Bottom utility anchor aligned horizontally with the sidebar archived footer band.
-			hairline := theme.TokensOf(c).Mode != theme.AppearanceLight
-			ui.Column(c).FillWidth().Shrink(0).Children(func() {
-				divider.Divider(c, divider.Options{Hairline: hairline, Decorative: true})
-				ui.Box(c).FillWidth().Height(shellFooterHeight).Shrink(0).Center().Children(func() {
-					s.renderRailNavButton(c, railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings(), reduced, func() {
-						s.activeRailID = railIDSettings
-					})
-				})
+		},
+		Footer: func(c *ui.Context) {
+			s.renderRailNavButton(c, railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings(), reduced, func() {
+				s.activeRailID = railIDSettings
 			})
-		})
+		},
+	})
 }
 
 func (s *State) renderRailNavButton(c *ui.Context, id, label string, icon *ui.SVG, reduced bool, onClick func()) {
 	c.Key("wb-rail-" + id)
 	button.IconButton(c, label, icon, button.Style{
 		Variant:      button.Quiet,
-		Size:         button.Medium,
+		Size:         button.Small,
 		Selected:     s.activeRailID == id,
 		ReduceMotion: reduced,
 	}).Tooltip(label).OnClick(onClick)

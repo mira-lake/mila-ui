@@ -140,8 +140,8 @@ starts background work or timers.
   and depletes clockwise from the top-left corner while keeping a quiet base
   track underneath; `Unknown: true` (or a non-finite `Remaining`) falls back to
   a full neutral border. `UsageBorderMonochrome` (default) uses quiet neutral
-  strokes and omits OLED corner brackets, elevating luminance and focus stroke
-  width on hover/focus without filling the depleted gap. `UsageBorderSemantic`
+  strokes, elevating luminance and focus stroke width on hover/focus without
+  filling the depleted gap. `UsageBorderSemantic`
   colors the arc green above `WarnAt` (default `DefaultUsageWarnAt`, 25), amber
   at or below `WarnAt`, and red at or below `DangerAt` (default
   `DefaultUsageDangerAt`, 10).

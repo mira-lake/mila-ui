@@ -296,14 +296,13 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	if activeOutline && !showingDetail {
 		toolCallActivity(c, root, tok, false, activity)
 	} else if tok.Mode == theme.AppearanceBlack && edge.A > 0 && !attentionFrame && !o.Failed {
-		state := theme.CornerBracketRest
+		state := theme.OLEDFrameRest
 		if showingDetail && !root.IsDisabled() {
-			state = theme.CornerBracketFocus
+			state = theme.OLEDFrameFocus
 		} else if root.Hovered() && !root.IsDisabled() {
-			state = theme.CornerBracketHover
+			state = theme.OLEDFrameHover
 		}
-		spec := tok.OLEDCornerSpec(false, state)
-		root.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, spec.MidBorder).Radius(tok.Radius.Card).NoShadow()
+		tok.ApplyOLEDFrame(root, tok.Radius.Card, state)
 	}
 	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
 	trigger := handlepool.Local(c, root, "trigger-handle")

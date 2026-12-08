@@ -1,7 +1,7 @@
 package sidebar
 
 import (
-	"strings"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -70,6 +70,8 @@ type workspaceVirtualPlan struct {
 	focusRowIdx    int
 	focusY         float32
 	focusBottom    float32
+	dragFound      bool
+	dragRowIdx     int
 }
 
 func (p *workspaceVirtualPlan) jumpSlotFor(pi, wi, si int) int {
@@ -89,7 +91,8 @@ func workspaceInspectVirtualTree(
 	animation *workspaceMotionState,
 	spotlight *workspaceSpotlightFrame,
 	wantRevealID string,
-	wantFocusKey string,
+	wantFocusKey workspaceNodeID,
+	wantDragID workspaceNodeID,
 ) workspaceVirtualPlan {
 	var plan workspaceVirtualPlan
 	rowIdx := 0
@@ -108,7 +111,7 @@ func workspaceInspectVirtualTree(
 		return ry, rb, idx
 	}
 
-	inspectSessionRun := func(pi, wi int, projID, wtID string, sessions []WorkspaceSession, parentDisabled bool) {
+	inspectSessionRun := func(pi, wi int, projID, wtID string, hasWorktree bool, sessions []WorkspaceSession, parentDisabled bool) {
 		n := len(sessions)
 		if n == 0 {
 			return
@@ -123,16 +126,27 @@ func workspaceInspectVirtualTree(
 
 		needJump := !parentDisabled && plan.jumpCount < len(plan.jumpLocs)
 		needReveal := wantRevealID != "" && !plan.revealFound
-		needFocus := wantFocusKey != "" && !plan.focusFound && strings.HasPrefix(wantFocusKey, "s:")
+		needFocus := wantFocusKey.kind == workspaceDragSession && !plan.focusFound &&
+			wantFocusKey.projectID == projID && wantFocusKey.hasWorktree == hasWorktree && wantFocusKey.worktreeID == wtID
+		needDrag := wantDragID.kind == workspaceDragSession && !plan.dragFound &&
+			wantDragID.projectID == projID && wantDragID.hasWorktree == hasWorktree && wantDragID.worktreeID == wtID
 
 		if parentDisabled {
-			if needReveal {
+			if needReveal || needDrag {
 				for si := range sessions {
-					if sessions[si].ID == wantRevealID {
+					if needReveal && sessions[si].ID == wantRevealID {
 						plan.revealFound = true
 						plan.revealRowIdx = runStart + si
 						plan.revealY = firstY + float32(si)*workspaceSessionPitch
 						plan.revealBottom = plan.revealY + workspaceSessionHeight
+						needReveal = false
+					}
+					if needDrag && sessions[si].ID == wantDragID.itemID {
+						plan.dragFound = true
+						plan.dragRowIdx = runStart + si
+						needDrag = false
+					}
+					if !needReveal && !needDrag {
 						break
 					}
 				}
@@ -153,7 +167,7 @@ func workspaceInspectVirtualTree(
 						needJump = plan.jumpCount < len(plan.jumpLocs)
 					}
 				}
-				if needFocus && workspaceMatchesKey("s:", s.ID, wantFocusKey) {
+				if needFocus && s.ID == wantFocusKey.itemID {
 					plan.focusFound = true
 					plan.focusRowIdx = runStart + si
 					plan.focusY = firstY + float32(si)*workspaceSessionPitch
@@ -168,6 +182,11 @@ func workspaceInspectVirtualTree(
 				plan.revealBottom = plan.revealY + workspaceSessionHeight
 				needReveal = false
 			}
+			if needDrag && s.ID == wantDragID.itemID {
+				plan.dragFound = true
+				plan.dragRowIdx = runStart + si
+				needDrag = false
+			}
 		}
 	}
 
@@ -175,8 +194,9 @@ func workspaceInspectVirtualTree(
 		proj := &projects[pi]
 		projDisabled := treeDisabled || proj.Disabled
 		projOpen := *workspaceProjectOpen(proj)
+		pNodeID := workspaceProjectNodeID(proj.ID)
 		if projOpen {
-			animation.nextOpen[workspaceProjectKey(proj.ID)] = true
+			animation.nextOpen[pNodeID] = true
 		}
 		projTop := float32(0)
 		if pi > 0 {
@@ -185,12 +205,16 @@ func workspaceInspectVirtualTree(
 		py, pb, pIdx := stepSingle(projTop, workspaceProjectHeight)
 		if !projDisabled {
 			plan.totalNavigable++
-			if wantFocusKey != "" && !plan.focusFound && wantFocusKey == workspaceProjectKey(proj.ID) {
+			if wantFocusKey.valid() && !plan.focusFound && wantFocusKey == pNodeID {
 				plan.focusFound = true
 				plan.focusRowIdx = pIdx
 				plan.focusY = py
 				plan.focusBottom = pb
 			}
+		}
+		if wantDragID.valid() && !plan.dragFound && wantDragID == pNodeID {
+			plan.dragFound = true
+			plan.dragRowIdx = pIdx
 		}
 		if !projOpen {
 			continue
@@ -202,8 +226,9 @@ func workspaceInspectVirtualTree(
 				wtDisabled := projDisabled || wt.Disabled
 				hasSessions := len(wt.Sessions) > 0
 				wtOpen := hasSessions && *workspaceWorktreeOpen(wt)
+				wNodeID := workspaceWorktreeNodeID(proj.ID, wt.ID)
 				if wtOpen {
-					animation.nextOpen[workspaceWorktreeKey(wt.ID)] = true
+					animation.nextOpen[wNodeID] = true
 				}
 				wtTop := float32(0)
 				if wi > 0 {
@@ -212,12 +237,16 @@ func workspaceInspectVirtualTree(
 				wy, wb, wIdx := stepSingle(wtTop, workspaceWorktreeHeight)
 				if !wtDisabled {
 					plan.totalNavigable++
-					if wantFocusKey != "" && !plan.focusFound && wantFocusKey == workspaceWorktreeKey(wt.ID) {
+					if wantFocusKey.valid() && !plan.focusFound && wantFocusKey == wNodeID {
 						plan.focusFound = true
 						plan.focusRowIdx = wIdx
 						plan.focusY = wy
 						plan.focusBottom = wb
 					}
+				}
+				if wantDragID.valid() && !plan.dragFound && wantDragID == wNodeID {
+					plan.dragFound = true
+					plan.dragRowIdx = wIdx
 				}
 				if wantRevealID != "" && !plan.revealFound && wt.ID == wantRevealID {
 					plan.revealFound = true
@@ -226,7 +255,7 @@ func workspaceInspectVirtualTree(
 					plan.revealBottom = wb
 				}
 				if wtOpen {
-					inspectSessionRun(pi, wi, proj.ID, wt.ID, wt.Sessions, wtDisabled)
+					inspectSessionRun(pi, wi, proj.ID, wt.ID, true, wt.Sessions, wtDisabled)
 				}
 			}
 			continue
@@ -235,11 +264,11 @@ func workspaceInspectVirtualTree(
 		if len(proj.Worktrees) > 0 {
 			for wi := range proj.Worktrees {
 				wt := &proj.Worktrees[wi]
-				inspectSessionRun(pi, wi, proj.ID, wt.ID, wt.Sessions, projDisabled || wt.Disabled)
+				inspectSessionRun(pi, wi, proj.ID, wt.ID, true, wt.Sessions, projDisabled || wt.Disabled)
 			}
 			continue
 		}
-		inspectSessionRun(pi, -1, proj.ID, "", proj.Sessions, projDisabled)
+		inspectSessionRun(pi, -1, proj.ID, "", false, proj.Sessions, projDisabled)
 	}
 
 	plan.totalRows = rowIdx
@@ -406,25 +435,18 @@ type workspaceVirtualRowRef struct {
 	bottom         float32
 }
 
-func workspaceRowWanted(idx, startRow, endRow, pinA, pinB int) bool {
-	return (idx >= startRow && idx < endRow) || idx == pinA || idx == pinB
-}
-
 func workspaceCollectVirtualRows(
 	dst []workspaceVirtualRowRef,
 	projects []WorkspaceProject,
 	treeDisabled bool,
 	o WorkspaceTreeOptions,
 	plan *workspaceVirtualPlan,
-	startRow, endRow, pinA, pinB int,
+	ranges []workspaceRowRange,
 ) []workspaceVirtualRowRef {
-	maxWanted := endRow - 1
-	if pinA > maxWanted {
-		maxWanted = pinA
+	if len(ranges) == 0 {
+		return dst
 	}
-	if pinB > maxWanted {
-		maxWanted = pinB
-	}
+	maxWanted := ranges[len(ranges)-1].end - 1
 	if maxWanted < 0 {
 		return dst
 	}
@@ -452,11 +474,23 @@ func workspaceCollectVirtualRows(
 		y = firstY + float32(n-1)*workspaceSessionPitch + workspaceSessionHeight
 		rowIdx = runEnd
 
-		// Check whether any wanted row falls inside [runStart, runEnd).
-		hasWin := startRow < runEnd && endRow > runStart
-		hasPinA := pinA >= runStart && pinA < runEnd
-		hasPinB := pinB >= runStart && pinB < runEnd
-		if !hasWin && !hasPinA && !hasPinB {
+		// Check whether any wanted range overlaps [runStart, runEnd).
+		hasWanted := false
+		lastLocal := -1
+		for _, r := range ranges {
+			if r.start >= runEnd {
+				break
+			}
+			if r.end <= runStart {
+				continue
+			}
+			hasWanted = true
+			hi := min(n-1, r.end-1-runStart)
+			if hi > lastLocal {
+				lastLocal = hi
+			}
+		}
+		if !hasWanted {
 			if !parentDisabled && runEnd <= maxWanted {
 				for si := range sessions {
 					if !sessions[si].Disabled && !sessions[si].Exiting {
@@ -467,64 +501,43 @@ func workspaceCollectVirtualRows(
 			return
 		}
 
-		// Compute the highest local session index needed in this run.
-		lastLocal := -1
-		if hasWin {
-			lastLocal = min(n-1, endRow-1-runStart)
-		}
-		if hasPinA && pinA-runStart > lastLocal {
-			lastLocal = pinA - runStart
-		}
-		if hasPinB && pinB-runStart > lastLocal {
-			lastLocal = pinB - runStart
-		}
-
 		if parentDisabled {
-			emitOne := func(si int) {
-				sy := firstY + float32(si)*workspaceSessionPitch
-				guide := workspaceGuideNone
-				if drawGuide {
-					guide = workspaceGuideLine
-					if si == 0 {
-						guide |= workspaceGuideFirst
-					}
-					if si == n-1 {
-						guide |= workspaceGuideLast
-					}
+			for _, r := range ranges {
+				if r.start >= runEnd {
+					break
 				}
-				dst = append(dst, workspaceVirtualRowRef{
-					kind:           workspaceRowSession,
-					pi:             pi,
-					wi:             wi,
-					si:             si,
-					rowIdx:         runStart + si,
-					navPos:         0,
-					parentDisabled: true,
-					level:          level,
-					indent:         indent,
-					guide:          guide,
-					y:              sy,
-					bottom:         sy + workspaceSessionHeight,
-				})
-			}
-			if hasPinA && pinA < startRow {
-				emitOne(pinA - runStart)
-			}
-			if hasPinB && pinB < startRow {
-				emitOne(pinB - runStart)
-			}
-			if hasWin {
-				lo := max(0, startRow-runStart)
-				hi := min(n, endRow-runStart)
+				if r.end <= runStart {
+					continue
+				}
+				lo := max(0, r.start-runStart)
+				hi := min(n, r.end-runStart)
 				for si := lo; si < hi; si++ {
-					emitOne(si)
+					sy := firstY + float32(si)*workspaceSessionPitch
+					guide := workspaceGuideNone
+					if drawGuide {
+						guide = workspaceGuideLine
+						if si == 0 {
+							guide |= workspaceGuideFirst
+						}
+						if si == n-1 {
+							guide |= workspaceGuideLast
+						}
+					}
+					dst = append(dst, workspaceVirtualRowRef{
+						kind:           workspaceRowSession,
+						pi:             pi,
+						wi:             wi,
+						si:             si,
+						rowIdx:         runStart + si,
+						navPos:         0,
+						parentDisabled: true,
+						level:          level,
+						indent:         indent,
+						guide:          guide,
+						y:              sy,
+						bottom:         sy + workspaceSessionHeight,
+					})
 				}
-			}
-			if hasPinA && pinA >= endRow {
-				emitOne(pinA - runStart)
-			}
-			if hasPinB && pinB >= endRow {
-				emitOne(pinB - runStart)
 			}
 			return
 		}
@@ -542,7 +555,7 @@ func workspaceCollectVirtualRows(
 				navPos = navRunning
 			}
 			idx := runStart + si
-			if !workspaceRowWanted(idx, startRow, endRow, pinA, pinB) {
+			if !workspaceRowInRanges(idx, ranges) {
 				continue
 			}
 			sy := firstY + float32(si)*workspaceSessionPitch
@@ -595,7 +608,7 @@ func workspaceCollectVirtualRows(
 			navRunning++
 			pNav = navRunning
 		}
-		if workspaceRowWanted(rowIdx, startRow, endRow, pinA, pinB) {
+		if workspaceRowInRanges(rowIdx, ranges) {
 			dst = append(dst, workspaceVirtualRowRef{
 				kind:           workspaceRowProject,
 				pi:             pi,
@@ -638,7 +651,7 @@ func workspaceCollectVirtualRows(
 					navRunning++
 					wNav = navRunning
 				}
-				if workspaceRowWanted(rowIdx, startRow, endRow, pinA, pinB) {
+				if workspaceRowInRanges(rowIdx, ranges) {
 					dst = append(dst, workspaceVirtualRowRef{
 						kind:           workspaceRowWorktree,
 						pi:             pi,
@@ -687,10 +700,18 @@ func workspacePredictScrollNearest(cur, itemTop, itemBottom, viewH, maxScroll fl
 	return cur
 }
 
+var workspaceMidSpacerKeys = [12]string{
+	"virtual-mid-0", "virtual-mid-1", "virtual-mid-2", "virtual-mid-3",
+	"virtual-mid-4", "virtual-mid-5", "virtual-mid-6", "virtual-mid-7",
+	"virtual-mid-8", "virtual-mid-9", "virtual-mid-10", "virtual-mid-11",
+}
+
 func renderWorkspaceVirtualTree(
 	c *ui.Context,
+	treeRoot ui.Element,
 	animation *workspaceMotionState,
 	focus *workspaceFocusState,
+	dragFrame *workspaceDragFrame,
 	spotlight *workspaceSpotlightFrame,
 	tok theme.Tokens,
 	black, rtl bool,
@@ -701,28 +722,34 @@ func renderWorkspaceVirtualTree(
 	scrollState *ui.ScrollState,
 	padTop, padBottom float32,
 	treeFocusWithin bool,
-	wantFocusKey string,
+	wantFocusKey workspaceNodeID,
 	wantFocusReveal bool,
 	navMove workspaceNavMove,
-	prevFocusKey string,
+	prevFocusKey workspaceNodeID,
 	hadFocusWithin bool,
 	pendingRowFocused *bool,
+	recordProjectToggle func(projectID string, expanded bool),
+	recordWorktreeToggle func(projectID, worktreeID string, expanded bool),
 ) {
 	revealLookup := ""
 	if shouldReveal && o.RevealID != "" {
 		revealLookup = o.RevealID
 	}
-	focusLookup := ""
+	var focusLookup workspaceNodeID
 	switch {
-	case wantFocusKey != "":
+	case wantFocusKey.valid():
 		focusLookup = wantFocusKey
-	case focus.pendingKey != "":
+	case focus.pendingKey.valid():
 		focusLookup = focus.pendingKey
-	case treeFocusWithin && focus.key != "":
+	case treeFocusWithin && focus.key.valid():
 		focusLookup = focus.key
 	}
+	var dragLookup workspaceNodeID
+	if dragFrame != nil && dragFrame.state != nil && dragFrame.state.pressID.valid() {
+		dragLookup = dragFrame.state.pressID
+	}
 
-	plan := workspaceInspectVirtualTree(projects, treeDisabled, o, animation, spotlight, revealLookup, focusLookup)
+	plan := workspaceInspectVirtualTree(projects, treeDisabled, o, animation, spotlight, revealLookup, focusLookup, dragLookup)
 	if plan.totalRows == 0 {
 		return
 	}
@@ -734,7 +761,7 @@ func renderWorkspaceVirtualTree(
 	maxScroll := max(float32(0), padTop+plan.totalH+padBottom-viewH)
 	curScrollY := max(float32(0), min(scrollState.Y, maxScroll))
 
-	predictFocusScroll := wantFocusReveal || (focus.pendingKey != "" && focus.pendingReveal)
+	predictFocusScroll := wantFocusReveal || (focus.pendingKey.valid() && focus.pendingReveal)
 	if shouldReveal && plan.revealFound {
 		curScrollY = workspacePredictScrollNearest(curScrollY, padTop+plan.revealY, padTop+plan.revealBottom, viewH, maxScroll)
 	} else if predictFocusScroll && plan.focusFound {
@@ -745,23 +772,21 @@ func renderWorkspaceVirtualTree(
 	viewBottom := curScrollY + viewH - padTop
 	startRow, endRow := workspaceVirtualWindowRange(projects, o.ShowWorktrees, plan.totalRows, viewTop, viewBottom)
 
-	pinA, pinB := -1, -1
-	if focusLookup != "" && plan.focusFound && (plan.focusRowIdx < startRow || plan.focusRowIdx >= endRow) {
-		pinA = plan.focusRowIdx
+	var rangeBuf [16]workspaceRowRange
+	ranges := workspaceAddRowRange(rangeBuf[:0], startRow, endRow, plan.totalRows)
+	if focusLookup.valid() && plan.focusFound {
+		ranges = workspaceAddRowRange(ranges, plan.focusRowIdx, plan.focusRowIdx+1, plan.totalRows)
 	}
-	if shouldReveal && plan.revealFound && (plan.revealRowIdx < startRow || plan.revealRowIdx >= endRow) {
-		if pinA < 0 {
-			pinA = plan.revealRowIdx
-		} else if plan.revealRowIdx != pinA {
-			pinB = plan.revealRowIdx
-			if pinB < pinA {
-				pinA, pinB = pinB, pinA
-			}
-		}
+	if shouldReveal && plan.revealFound {
+		ranges = workspaceAddRowRange(ranges, plan.revealRowIdx, plan.revealRowIdx+1, plan.totalRows)
 	}
+	if dragLookup.valid() && plan.dragFound {
+		ranges = workspaceAddRowRange(ranges, plan.dragRowIdx, plan.dragRowIdx+1, plan.totalRows)
+	}
+	ranges = workspaceAppendVirtualDragRanges(ranges, dragFrame, treeRoot, projects, treeDisabled, o, plan.totalRows, viewTop, viewBottom, reduced)
 
-	var mountedBuf [64]workspaceVirtualRowRef
-	mounted := workspaceCollectVirtualRows(mountedBuf[:0], projects, treeDisabled, o, &plan, startRow, endRow, pinA, pinB)
+	var mountedBuf [96]workspaceVirtualRowRef
+	mounted := workspaceCollectVirtualRows(mountedBuf[:0], projects, treeDisabled, o, &plan, ranges)
 	if len(mounted) == 0 {
 		return
 	}
@@ -782,9 +807,11 @@ func renderWorkspaceVirtualTree(
 			if r.rowIdx > prev.rowIdx+1 {
 				midH := r.y - r.topMargin - prev.bottom - 2*theme.SpaceHairline
 				if midH > 0 {
-					key := "virtual-mid-0"
-					if midSpacerCount > 0 {
-						key = "virtual-mid-1"
+					var key string
+					if midSpacerCount < len(workspaceMidSpacerKeys) {
+						key = workspaceMidSpacerKeys[midSpacerCount]
+					} else {
+						key = "virtual-mid-" + strconv.Itoa(midSpacerCount)
 					}
 					midSpacerCount++
 					ui.Box(c.Key(key)).FillWidth().Height(midH).Shrink(0).AccessHidden(true)
@@ -797,46 +824,82 @@ func renderWorkspaceVirtualTree(
 		if r.wi >= 0 {
 			wt = &proj.Worktrees[r.wi]
 		}
-		parentKey := ""
+		var parentKey workspaceNodeID
 		switch r.kind {
 		case workspaceRowWorktree:
-			parentKey = workspaceProjectKey(proj.ID)
+			parentKey = workspaceProjectNodeID(proj.ID)
 		case workspaceRowSession:
 			if o.ShowWorktrees && wt != nil {
-				parentKey = workspaceWorktreeKey(wt.ID)
+				parentKey = workspaceWorktreeNodeID(proj.ID, wt.ID)
 			} else {
-				parentKey = workspaceProjectKey(proj.ID)
+				parentKey = workspaceProjectNodeID(proj.ID)
 			}
 		}
 
 		rb := workspaceRowBuild{
-			virtual:           true,
-			navPos:            r.navPos,
-			totalNavigable:    plan.totalNavigable,
-			rowIdx:            r.rowIdx,
-			parentKey:         parentKey,
-			wantFocusKey:      wantFocusKey,
-			wantFocusReveal:   wantFocusReveal,
-			focus:             focus,
-			navMove:           navMove,
-			prevFocusKey:      prevFocusKey,
-			hadFocusWithin:    hadFocusWithin,
-			pendingRowFocused: pendingRowFocused,
+			virtual:              true,
+			navPos:               r.navPos,
+			totalNavigable:       plan.totalNavigable,
+			rowIdx:               r.rowIdx,
+			projectIdx:           r.pi,
+			worktreeIdx:          r.wi,
+			sessionIdx:           r.si,
+			staticY:              r.y,
+			parentKey:            parentKey,
+			wantFocusKey:         wantFocusKey,
+			wantFocusReveal:      wantFocusReveal,
+			focus:                focus,
+			navMove:              navMove,
+			prevFocusKey:         prevFocusKey,
+			hadFocusWithin:       hadFocusWithin,
+			pendingRowFocused:    pendingRowFocused,
+			drag:                 dragFrame,
+			recordProjectToggle:  recordProjectToggle,
+			recordWorktreeToggle: recordWorktreeToggle,
 		}
 		var noTree ui.TreeParts
 		switch r.kind {
 		case workspaceRowProject:
-			renderWorkspaceProjectRow(c, noTree, &rb, animation, spotlight, tok, black, rtl, proj, r.hasTopGap, r.parentDisabled, o, false)
+			_, row, projDisabled, _, _, projFocusVisible := renderWorkspaceProjectRow(c, noTree, &rb, animation, spotlight, tok, black, rtl, proj, r.hasTopGap, r.parentDisabled, o, false)
+			dragFrame.register(workspaceDragEntry{
+				kind:         workspaceDragProject,
+				nodeID:       workspaceProjectNodeID(proj.ID),
+				projectID:    proj.ID,
+				itemID:       proj.ID,
+				projectIdx:   r.pi,
+				worktreeIdx:  -1,
+				sessionIdx:   -1,
+				staticY:      r.y,
+				eligible:     !projDisabled && o.OnReorderProject != nil && len(projects) > 1 && proj.ID != "",
+				focusVisible: projFocusVisible,
+			}, row, row)
 		case workspaceRowWorktree:
-			renderWorkspaceWorktreeRow(c, noTree, &rb, animation, spotlight, tok, black, rtl, proj, wt, r.hasTopGap, r.showNodeColumn, r.parentDisabled, o, false, reduced, shouldReveal)
+			_, row, wtDisabled, _, _, _, wtSelected, wtFocusVisible := renderWorkspaceWorktreeRow(c, noTree, &rb, animation, spotlight, tok, black, rtl, proj, wt, r.hasTopGap, r.showNodeColumn, r.parentDisabled, o, false, reduced, shouldReveal)
+			dragFrame.register(workspaceDragEntry{
+				kind:         workspaceDragWorktree,
+				nodeID:       workspaceWorktreeNodeID(proj.ID, wt.ID),
+				projectID:    proj.ID,
+				worktreeID:   wt.ID,
+				hasWorktree:  true,
+				itemID:       wt.ID,
+				projectIdx:   r.pi,
+				worktreeIdx:  r.wi,
+				sessionIdx:   -1,
+				staticY:      r.y,
+				eligible:     !wtDisabled && o.OnReorderWorktree != nil && len(proj.Worktrees) > 1 && proj.ID != "" && wt.ID != "",
+				selected:     wtSelected,
+				focusVisible: wtFocusVisible,
+			}, row, row)
 		case workspaceRowSession:
 			var sess WorkspaceSession
+			siblingCount := len(proj.Sessions)
 			if wt != nil {
 				sess = wt.Sessions[r.si]
+				siblingCount = len(wt.Sessions)
 			} else {
 				sess = proj.Sessions[r.si]
 			}
-			renderWorkspaceSession(c, noTree, &rb, animation, spotlight, tok, black, rtl, proj, wt, sess, r.parentDisabled, r.level, r.indent, r.jumpSlot, r.guide, o, false, reduced, shouldReveal)
+			renderWorkspaceSession(c, noTree, &rb, animation, spotlight, tok, black, rtl, proj, wt, sess, siblingCount, r.parentDisabled, r.level, r.indent, r.jumpSlot, r.guide, o, false, reduced, shouldReveal)
 		}
 	}
 

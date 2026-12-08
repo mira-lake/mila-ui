@@ -108,11 +108,10 @@ func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 			tok := app.Tokens()
 			face, edge := app.Overlay, tok.Border.Control
 			if mode == theme.AppearanceBlack {
-				spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-				face, edge = ui.RGB(0, 0, 0), spec.MidBorder
-				// The custom action shares the toolbar's OLED corner drawing callback.
-				if got := opaque.RGBAAt(640-16-14, 12); got != opaquePixel(spec.Bracket) {
-					t.Errorf("OLED toolbar corner = %v, want %v", got, spec.Bracket)
+				edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
+				face = ui.RGB(0, 0, 0)
+				if got := opaque.RGBAAt(640-16-14, 12); got != opaquePixel(edge) {
+					t.Errorf("OLED toolbar near-corner border = %v, want %v", got, edge)
 				}
 			}
 			for _, panel := range panels {

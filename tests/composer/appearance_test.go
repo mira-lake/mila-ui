@@ -258,9 +258,8 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 			assertPixel("shell face", 320, 20, tok.Surface.Raised)
 			wantRestEdge := tok.Border.Control
 			if tc.options.Mode == theme.AppearanceBlack {
-				restSpec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
-				wantRestEdge = restSpec.MidBorder
-				assertPixel("OLED rest corner bracket", 24, 16, restSpec.Bracket)
+				wantRestEdge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
+				assertPixel("OLED rest near-corner edge", 24, 16, wantRestEdge)
 			}
 			assertPixel("shell boundary", 320, 16, wantRestEdge)
 			if editorBounds.W <= 0 {
@@ -273,9 +272,8 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 			tt.Frame()
 			wantFocusEdge := tok.Focus.Ring
 			if tc.options.Mode == theme.AppearanceBlack {
-				focusSpec := tok.OLEDCornerSpec(true, theme.CornerBracketFocus)
-				wantFocusEdge = focusSpec.MidBorder
-				assertPixel("OLED focused corner bracket", 24, 16, focusSpec.Bracket)
+				wantFocusEdge = tok.OLEDFrameBorder(theme.OLEDFrameFocus)
+				assertPixel("OLED focused near-corner edge", 24, 16, wantFocusEdge)
 			}
 			assertPixel("focused shell boundary", 320, 16, wantFocusEdge)
 			if tc.options.HighContrast {

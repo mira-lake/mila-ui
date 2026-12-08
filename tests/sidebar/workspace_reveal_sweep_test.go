@@ -343,21 +343,19 @@ func TestWorkspaceTreeVirtualRevealSweepExpandsScrollsAndSettles(t *testing.T) {
 func TestWorkspaceSectionBarRevealHighlightPrefMenuToggleAndReset(t *testing.T) {
 	projects := sampleFilterProjects()
 	var st sidebar.WorkspaceFilterState
-	showWT := true
-	showGuides := true
-	showHover := true
-	revealHL := true
-	var revealPtr *bool
+	var prefs sidebar.WorkspacePrefs
+	offerReveal := false
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Column(c).Width(280).Height(480).Children(func() {
 			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
-				Display: sidebar.WorkspaceDisplayPrefs{
-					ShowWorktrees:      &showWT,
-					ShowWorktreeGuides: &showGuides,
-					HoverEnabled:       &showHover,
-					RevealHighlight:    revealPtr,
+				Prefs: &prefs,
+				DisplayControls: sidebar.WorkspaceDisplayControls{
+					Worktrees:       true,
+					WorktreeGuides:  true,
+					HoverCard:       true,
+					RevealHighlight: offerReveal,
 				},
 			})
 		})
@@ -365,18 +363,18 @@ func TestWorkspaceSectionBarRevealHighlightPrefMenuToggleAndReset(t *testing.T) 
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// Nil pointer omits the menu entry completely.
+	// Omitted control omits the menu entry completely.
 	st.ViewMenuOpen = true
 	tt.Frame()
 	if tt.HasText("Link reveal highlight") {
-		t.Fatal("nil RevealHighlight unexpectedly rendered menu entry")
+		t.Fatal("omitted RevealHighlight unexpectedly rendered menu entry")
 	}
 
-	// Non-nil pointer exposes localized switch without altering Visibility submenu count (2).
-	revealPtr = &revealHL
+	// Enabled control exposes localized switch without altering Visibility submenu count (2).
+	offerReveal = true
 	tt.Frame()
 	if !tt.HasText("Link reveal highlight") {
-		t.Fatal("non-nil RevealHighlight missing English switch entry")
+		t.Fatal("enabled RevealHighlight missing English switch entry")
 	}
 	if tt.HasText("Reset") {
 		t.Fatal("default true RevealHighlight should not mark View menu modified")
@@ -385,7 +383,7 @@ func TestWorkspaceSectionBarRevealHighlightPrefMenuToggleAndReset(t *testing.T) 
 		t.Fatalf("click RevealHighlight switch: %v", err)
 	}
 	tt.Frame()
-	if revealHL {
+	if prefs.RevealHighlight() {
 		t.Fatal("clicking switch did not toggle RevealHighlight to false")
 	}
 	if !tt.HasText("Reset") {
@@ -396,7 +394,7 @@ func TestWorkspaceSectionBarRevealHighlightPrefMenuToggleAndReset(t *testing.T) 
 		t.Fatalf("click Reset: %v", err)
 	}
 	tt.Frame()
-	if !revealHL {
+	if !prefs.RevealHighlight() {
 		t.Fatal("Reset did not restore RevealHighlight to default true")
 	}
 
@@ -404,6 +402,6 @@ func TestWorkspaceSectionBarRevealHighlightPrefMenuToggleAndReset(t *testing.T) 
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	if !tt.HasText("联动扫光提示") {
-		t.Fatal("non-nil RevealHighlight missing zh-Hans switch entry 联动扫光提示")
+		t.Fatal("enabled RevealHighlight missing zh-Hans switch entry 联动扫光提示")
 	}
 }

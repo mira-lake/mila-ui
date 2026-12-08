@@ -14,7 +14,8 @@ func TestNavigatorKeepsScrolledTextClearOfFooter(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, height := range []int{340, 700} {
 			t.Run(fmt.Sprintf("dark=%v/height=%d", dark, height), func(t *testing.T) {
-				state := messagenav.NavigatorState{Open: true, Pinned: true}
+				state := messagenav.NavigatorState{Open: true}
+				prefs := messagenav.NavigatorPrefs{Pinned: true}
 				state.Directory.Query = "journal"
 				entries := make([]messagenav.Entry, 20)
 				for i := range entries {
@@ -27,7 +28,7 @@ func TestNavigatorKeepsScrolledTextClearOfFooter(t *testing.T) {
 					} else {
 						c.SetTheme(ui.LightTheme())
 					}
-					messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { chosen = id }}})
+					messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { chosen = id }}, Prefs: &prefs})
 				}, 640, height)
 				tt.SetLocale("en")
 				first, ok := tt.Find(entries[0].Detail)
@@ -80,6 +81,7 @@ func TestNavigatorKeepsScrolledTextClearOfFooter(t *testing.T) {
 
 func TestNavigatorSearchNumberPinAndOriginalHistory(t *testing.T) {
 	var state messagenav.NavigatorState
+	var prefs messagenav.NavigatorPrefs
 	chosen := ""
 	refreshes, outside := 0, 0
 	entries := []messagenav.Entry{
@@ -90,7 +92,7 @@ func TestNavigatorSearchNumberPinAndOriginalHistory(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Row(c).FillWidth().Gap(30).Children(func() {
-			messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{Label: "Turns", ActiveID: "turn-a", ReduceMotion: true, OnNavigate: func(id string) { chosen = id }}, TotalTurns: 2, SavedTurns: 3, OnRefresh: func() { refreshes++ }, OnLatest: func() { chosen = "latest" }})
+			messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{Label: "Turns", ActiveID: "turn-a", ReduceMotion: true, OnNavigate: func(id string) { chosen = id }}, Prefs: &prefs, TotalTurns: 2, SavedTurns: 3, OnRefresh: func() { refreshes++ }, OnLatest: func() { chosen = "latest" }})
 			ui.Button(c, "Reader action").MarginStart(440).OnClick(func() { outside++ })
 		})
 	}, 800, 650)
@@ -135,13 +137,13 @@ func TestNavigatorSearchNumberPinAndOriginalHistory(t *testing.T) {
 	if err := tt.Click("Pin directory"); err != nil {
 		t.Fatal(err)
 	}
-	if !state.Pinned {
+	if !prefs.Pinned {
 		t.Fatal("pin did not bind")
 	}
 	if err := tt.Click("Include reverted history"); err != nil {
 		t.Fatal(err)
 	}
-	if !state.IncludeReverted {
+	if !prefs.IncludeReverted {
 		t.Fatal("history toggle did not bind")
 	}
 	if err := tt.Click("Old proposal"); err != nil {
@@ -214,17 +216,21 @@ func TestNavigatorUnmountDismissesItsPanel(t *testing.T) {
 }
 
 func TestNavigatorSearchStartsAtFirstMatchWithPinnedFocus(t *testing.T) {
-	state := messagenav.NavigatorState{Pinned: true}
+	var state messagenav.NavigatorState
+	prefs := messagenav.NavigatorPrefs{Pinned: true}
 	var chosen []string
 	entries := []messagenav.Entry{
 		{ID: "first", Round: 4, Label: "Original turn"},
 		{ID: "chapter", Round: 4, Label: "Later chapter", Kind: messagenav.Chapter},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{
-			Label: "Turns", ActiveID: "chapter", ReduceMotion: true,
-			OnNavigate: func(id string) { chosen = append(chosen, id) },
-		}})
+		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{
+			Options: messagenav.Options{
+				Label: "Turns", ActiveID: "chapter", ReduceMotion: true,
+				OnNavigate: func(id string) { chosen = append(chosen, id) },
+			},
+			Prefs: &prefs,
+		})
 	}, 360, 540)
 	tt.SetLocale("en")
 	if err := tt.Click("Open turn directory"); err != nil {
@@ -253,13 +259,17 @@ func TestNavigatorSearchStartsAtFirstMatchWithPinnedFocus(t *testing.T) {
 }
 
 func TestNavigatorEscapeFromRailClosesPinnedPanel(t *testing.T) {
-	state := messagenav.NavigatorState{Pinned: true}
+	var state messagenav.NavigatorState
+	prefs := messagenav.NavigatorPrefs{Pinned: true}
 	entries := []messagenav.Entry{{ID: "original", Label: "Original source"}}
 	var chosen []string
 	tt := ui.NewTester(func(c *ui.Context) {
-		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{
-			Label: "Turns", ReduceMotion: true, OnNavigate: func(id string) { chosen = append(chosen, id) },
-		}})
+		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{
+			Options: messagenav.Options{
+				Label: "Turns", ReduceMotion: true, OnNavigate: func(id string) { chosen = append(chosen, id) },
+			},
+			Prefs: &prefs,
+		})
 	}, 800, 550)
 	tt.SetLocale("en")
 	if err := tt.Click("Open turn directory"); err != nil {
@@ -297,16 +307,20 @@ func TestNavigatorSmallWindowAndHostFailure(t *testing.T) {
 }
 
 func TestNavigatorKeepsDistinctPopupOwnersAcrossResizeAndReopen(t *testing.T) {
-	first := messagenav.NavigatorState{Open: true, Pinned: true}
+	first := messagenav.NavigatorState{Open: true}
+	firstPrefs := messagenav.NavigatorPrefs{Pinned: true}
 	first.Directory.Query = "#4"
-	second := messagenav.NavigatorState{Pinned: true}
+	var second messagenav.NavigatorState
+	secondPrefs := messagenav.NavigatorPrefs{Pinned: true}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).Children(func() {
 			messagenav.Navigator(c.Key("first"), &first, []messagenav.Entry{{ID: "a", Round: 4, Label: "First source"}}, messagenav.NavigatorOptions{
 				Options: messagenav.Options{Label: "First directory", ReduceMotion: true},
+				Prefs:   &firstPrefs,
 			})
 			messagenav.Navigator(c.Key("second"), &second, []messagenav.Entry{{ID: "b", Round: 7, Label: "Second source"}}, messagenav.NavigatorOptions{
 				Options: messagenav.Options{Label: "Second directory", ReduceMotion: true},
+				Prefs:   &secondPrefs,
 			})
 		})
 	}, 820, 500)
@@ -330,7 +344,7 @@ func TestNavigatorKeepsDistinctPopupOwnersAcrossResizeAndReopen(t *testing.T) {
 	tt.SetSize(820, 500)
 	tt.SetWindowHidden(true)
 	tt.SetWindowHidden(false)
-	if first.Open || second.Open || first.Directory.Query != "#4" || !first.Pinned {
+	if first.Open || second.Open || first.Directory.Query != "#4" || !firstPrefs.Pinned {
 		t.Fatal("hide/show did not dismiss both popups and retain query and pin")
 	}
 	first.Open = true
@@ -429,12 +443,13 @@ func TestNavigatorHostCloseReturnsFocusFromDirectory(t *testing.T) {
 }
 
 func TestNavigatorLatestArrowFollowsReadingDirection(t *testing.T) {
-	state := messagenav.NavigatorState{Open: true, Pinned: true}
+	state := messagenav.NavigatorState{Open: true}
+	prefs := messagenav.NavigatorPrefs{Pinned: true}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(ui.LightTheme())
 		ui.Column(c).Padding(20).Children(func() {
 			messagenav.Navigator(c, &state, []messagenav.Entry{{ID: "first", Round: 1, Label: "Opening"}}, messagenav.NavigatorOptions{
-				Options: messagenav.Options{ReduceMotion: true}, OnLatest: func() {},
+				Options: messagenav.Options{ReduceMotion: true}, Prefs: &prefs, OnLatest: func() {},
 			})
 		})
 	}, 640, 600)
@@ -482,7 +497,8 @@ func TestNavigatorLatestArrowFollowsReadingDirection(t *testing.T) {
 func TestNavigatorRetiresDirectoryWithUnavailableTrigger(t *testing.T) {
 	for _, cause := range []string{"hidden", "disabled", "disabled after children"} {
 		t.Run(cause, func(t *testing.T) {
-			state := messagenav.NavigatorState{Pinned: true}
+			var state messagenav.NavigatorState
+			prefs := messagenav.NavigatorPrefs{Pinned: true}
 			state.Directory.Query = "#4"
 			unavailable := false
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -490,6 +506,7 @@ func TestNavigatorRetiresDirectoryWithUnavailableTrigger(t *testing.T) {
 				route.Children(func() {
 					messagenav.Navigator(c, &state, nil, messagenav.NavigatorOptions{
 						Options: messagenav.Options{Label: "Sources", ReduceMotion: true},
+						Prefs:   &prefs,
 					})
 				})
 				if cause == "disabled after children" {
@@ -515,7 +532,7 @@ func TestNavigatorRetiresDirectoryWithUnavailableTrigger(t *testing.T) {
 			}
 			unavailable = false
 			tt.Frame()
-			if state.Open || !state.Pinned || state.Directory.Query != "#4" {
+			if state.Open || !prefs.Pinned || state.Directory.Query != "#4" {
 				t.Fatal("restoring the trigger lost presentation preferences or reopened the directory")
 			}
 			if err := tt.Click("Open turn directory"); err != nil || !tt.Focused("Search conversation") {
@@ -529,14 +546,16 @@ func TestNavigatorReleaseAsParentDisables(t *testing.T) {
 	for _, action := range []string{"Refresh directory", "Return to latest", "Pin directory", "Include reverted history"} {
 		t.Run(action, func(t *testing.T) {
 			s := messagenav.NavigatorState{Open: true}
+			var prefs messagenav.NavigatorPrefs
 			disabled, calls := false, 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				route := ui.Column(c).Fill()
 				route.Children(func() {
 					messagenav.Navigator(c, &s, nil, messagenav.NavigatorOptions{
-						Options:   messagenav.Options{ReduceMotion: true},
-						OnRefresh: func() { calls++ }, OnLatest: func() { calls++ },
-						OnIncludeRevertedChange: func(bool) { calls++ },
+						Options:       messagenav.Options{ReduceMotion: true},
+						Prefs:         &prefs,
+						OnPrefsChange: func(messagenav.NavigatorPrefs) { calls++ },
+						OnRefresh:     func() { calls++ }, OnLatest: func() { calls++ },
 					})
 				})
 				route.Disabled(disabled)
@@ -550,8 +569,8 @@ func TestNavigatorReleaseAsParentDisables(t *testing.T) {
 			tt.Press(x, y)
 			disabled = true
 			tt.Release(x, y)
-			if calls != 0 || s.Open || s.Pinned || s.IncludeReverted {
-				t.Fatalf("disabled release: callbacks=%d open=%v pinned=%v includeReverted=%v", calls, s.Open, s.Pinned, s.IncludeReverted)
+			if calls != 0 || s.Open || prefs.Pinned || prefs.IncludeReverted {
+				t.Fatalf("disabled release: callbacks=%d open=%v pinned=%v includeReverted=%v", calls, s.Open, prefs.Pinned, prefs.IncludeReverted)
 			}
 		})
 	}

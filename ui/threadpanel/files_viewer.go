@@ -17,6 +17,7 @@ import (
 func renderFilesViewerPane(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	data FilesData,
 	o FilesOptions,
 	kind FileKind,
@@ -75,21 +76,21 @@ func renderFilesViewerPane(
 
 		switch kind {
 		case FileKindMarkdown:
-			renderFilesMarkdownViewer(c, state, data, o, viewerH, readOnly, reduced)
+			renderFilesMarkdownViewer(c, state, prefs, data, o, viewerH, readOnly, reduced)
 		case FileKindImage:
-			if state.PreviewMode || doc.Content == "" {
-				renderFilesImageViewer(c, state, doc, viewerW, viewerH, reduced)
+			if prefs.PreviewMode() || doc.Content == "" {
+				renderFilesImageViewer(c, state, prefs, doc, o.OnPrefsChange, viewerW, viewerH, reduced)
 			} else {
-				renderFilesCodeViewer(c, state, doc, o, kind, viewerH, readOnly)
+				renderFilesCodeViewer(c, state, prefs, doc, o, kind, viewerH, readOnly)
 			}
 		case FileKindHTML:
-			if state.PreviewMode || doc.Content == "" {
-				renderFilesHTMLViewer(c, state, doc, o, reduced)
+			if prefs.PreviewMode() || doc.Content == "" {
+				renderFilesHTMLViewer(c, state, prefs, doc, o, reduced)
 			} else {
-				renderFilesCodeViewer(c, state, doc, o, kind, viewerH, readOnly)
+				renderFilesCodeViewer(c, state, prefs, doc, o, kind, viewerH, readOnly)
 			}
 		default:
-			renderFilesCodeViewer(c, state, doc, o, kind, viewerH, readOnly)
+			renderFilesCodeViewer(c, state, prefs, doc, o, kind, viewerH, readOnly)
 		}
 	})
 }
@@ -131,6 +132,7 @@ func resolveFilesViewerWidth(c *ui.Context, state *FilesState) float32 {
 func renderFilesMarkdownViewer(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	data FilesData,
 	o FilesOptions,
 	viewerH float32,
@@ -139,14 +141,14 @@ func renderFilesMarkdownViewer(
 	doc := data.Document
 	docPath := doc.Path
 	var onChange, onSave func(string)
-	if !readOnly && (o.OnChange != nil || (state.AutoSave && o.OnSave != nil) || (state.PreviewTab && state.PreviewPath == docPath)) {
+	if !readOnly && (o.OnChange != nil || (prefs.AutoSave && o.OnSave != nil) || (state.PreviewTab && state.PreviewPath == docPath)) {
 		cb := o.OnChange
 		onChange = func(md string) {
 			if state.PreviewPath == docPath {
 				state.PreviewPath = ""
 			}
-			if state.AutoSave && o.OnSave != nil {
-				state.scheduleAutoSave(c, docPath, FileKindMarkdown, state.Markdown.Dirty(), readOnly)
+			if prefs.AutoSave && o.OnSave != nil {
+				state.scheduleAutoSave(c, prefs.AutoSave, docPath, FileKindMarkdown, state.Markdown.Dirty(), readOnly)
 			}
 			if cb != nil {
 				cb(docPath, md)
@@ -165,13 +167,13 @@ func renderFilesMarkdownViewer(
 		Label:        docPath,
 		Frameless:    true,
 		HideToolbar:  true,
-		HideStatus:   false,
+		HideStatus:   true,
 		Height:       viewerH,
 		ReadOnly:     readOnly,
 		CodeStyle:    o.CodeStyle,
 		ColorMode:    o.ColorMode,
 		ReduceMotion: reduced,
-		AutoSave:     state.AutoSave && !readOnly && o.OnSave != nil,
+		AutoSave:     prefs.AutoSave && !readOnly && o.OnSave != nil,
 		OnChange:     onChange,
 		OnSave:       onSave,
 	})
@@ -180,6 +182,7 @@ func renderFilesMarkdownViewer(
 func renderFilesCodeViewer(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	doc *FileDocument,
 	o FilesOptions,
 	kind FileKind,
@@ -224,8 +227,8 @@ func renderFilesCodeViewer(
 			if state.PreviewPath == doc.Path {
 				state.PreviewPath = ""
 			}
-			if state.AutoSave && o.OnSave != nil {
-				state.scheduleAutoSave(c, doc.Path, kind, state.Code.Buffer.Modified(), readOnly)
+			if prefs.AutoSave && o.OnSave != nil {
+				state.scheduleAutoSave(c, prefs.AutoSave, doc.Path, kind, state.Code.Buffer.Modified(), readOnly)
 			}
 			if o.OnChange != nil {
 				o.OnChange(doc.Path, state.Code.Buffer.String())
@@ -237,7 +240,9 @@ func renderFilesCodeViewer(
 func renderFilesImageViewer(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	doc *FileDocument,
+	onPrefsChange func(FilesPrefs),
 	viewerW, viewerH float32,
 	reduced bool,
 ) {
@@ -250,7 +255,12 @@ func renderFilesImageViewer(
 		actionLabel := ""
 		if doc.Content != "" {
 			actionLabel = panelText(c, "threadPanelFilesViewSource", nil)
-			viewSource = func() { state.PreviewMode = false }
+			viewSource = func() {
+				if !prefs.DisablePreview {
+					prefs.DisablePreview = true
+					notifyFilesPrefsChange(onPrefsChange, prefs)
+				}
+			}
 		}
 		renderFilesNoticeCard(c, icons.Image(),
 			panelText(c, "threadPanelFilesImageUnavailable", nil),
@@ -309,6 +319,7 @@ func renderFilesImageViewer(
 func renderFilesHTMLViewer(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	doc *FileDocument,
 	o FilesOptions,
 	reduced bool,
@@ -323,7 +334,12 @@ func renderFilesHTMLViewer(
 	actionLabel := ""
 	if doc.Content != "" {
 		actionLabel = panelText(c, "threadPanelFilesViewSource", nil)
-		viewSource = func() { state.PreviewMode = false }
+		viewSource = func() {
+			if !prefs.DisablePreview {
+				prefs.DisablePreview = true
+				notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+			}
+		}
 	}
 	renderFilesNoticeCard(c, icons.Globe(),
 		panelText(c, "threadPanelFilesHTMLNoticeTitle", nil),

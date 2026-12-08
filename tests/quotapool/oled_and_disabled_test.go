@@ -13,13 +13,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestDetailCardOLEDCornerBracketsAndFloatingSurface(t *testing.T) {
+func TestDetailCardOLEDFrameAndFloatingSurface(t *testing.T) {
 	pool := samplePools()[0]
 	for _, hc := range []bool{false, true} {
 		t.Run(fmt.Sprintf("oled/hc=%t", hc), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc})
 			tok := app.Tokens()
-			spec := tok.OLEDCornerSpec(true, theme.CornerBracketRest)
+			edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
 			host := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 
 			var bounds ui.Rect
@@ -38,17 +38,16 @@ func TestDetailCardOLEDCornerBracketsAndFloatingSurface(t *testing.T) {
 			midX := int(bounds.X + bounds.W/2)
 			topY := int(bounds.Y)
 			gotMid := img.RGBAAt(midX, topY)
-			wantMid := color.RGBA{R: spec.MidBorder.R, G: spec.MidBorder.G, B: spec.MidBorder.B, A: spec.MidBorder.A}
-			if gotMid != wantMid {
-				t.Fatalf("OLED DetailCard top mid-edge at (%d,%d) = %v, want %v", midX, topY, gotMid, wantMid)
+			wantEdge := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
+			if gotMid != wantEdge {
+				t.Fatalf("OLED DetailCard top mid-edge at (%d,%d) = %v, want %v", midX, topY, gotMid, wantEdge)
 			}
 
-			// Floating panel bracket arm is 18 DIP; RadiusPanel is 10 DIP -> sample at left+13.
-			armX := int(bounds.X) + 13
-			gotArm := img.RGBAAt(armX, topY)
-			wantArm := color.RGBA{R: spec.Bracket.R, G: spec.Bracket.G, B: spec.Bracket.B, A: spec.Bracket.A}
-			if gotArm != wantArm {
-				t.Fatalf("OLED DetailCard corner bracket at (%d,%d) = %v, want %v", armX, topY, gotArm, wantArm)
+			// Near-corner edge shares the same uniform OLED hairline without bright brackets.
+			cornerX := int(bounds.X) + 13
+			gotCorner := img.RGBAAt(cornerX, topY)
+			if gotCorner != wantEdge {
+				t.Fatalf("OLED DetailCard near-corner edge at (%d,%d) = %v, want %v", cornerX, topY, gotCorner, wantEdge)
 			}
 
 			// Interior padding pixel near bottom-right should be pure OLED black.

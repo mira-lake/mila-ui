@@ -145,10 +145,12 @@ func openOptionsMenu(t *testing.T, tt *ui.Tester) {
 func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	data := sampleChangesData()
 	state := &threadpanel.ChangesState{}
+	prefs := &threadpanel.ChangesPrefs{}
 	var selectedPaths []string
 	var changedScope threadpanel.ChangeScope
 	expandToggles := 0
 	opts := threadpanel.ChangesOptions{
+		Prefs: prefs,
 		Width: 360,
 		OnSelectFile: func(path string) {
 			selectedPaths = append(selectedPaths, path)
@@ -160,9 +162,9 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 
 	tt := newChangesTester(state, &data, &opts, 360, 760, theme.AppearanceDark, "en")
 
-	// Lazy defaults initialized.
-	if state.SeparateNoiseFiles == nil || !*state.SeparateNoiseFiles {
-		t.Fatal("expected SeparateNoiseFiles lazily initialized to true")
+	// Zero-value ChangesPrefs enables SeparateNoiseFiles by default.
+	if !prefs.SeparateNoiseFiles() {
+		t.Fatal("expected zero-value ChangesPrefs SeparateNoiseFiles() == true")
 	}
 	if state.StagedOpen == nil || !*state.StagedOpen || state.UnstagedOpen == nil || !*state.UnstagedOpen {
 		t.Fatal("expected StagedOpen/UnstagedOpen lazily initialized to true")
@@ -262,29 +264,29 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 		t.Fatalf("OnSelectFile = %v, want [ui/app/panel.go]", selectedPaths)
 	}
 
-	// Wide (1000 DIP): NO automatic Split when SplitModeOverride == 0 (stays DiffUnified!).
+	// Wide (1000 DIP): NO automatic Split when SplitMode is default (stays DiffUnified!).
 	opts.Width = 1000
 	tt.SetSize(1000, 760)
 	tt.Frame()
 	tt.Frame()
 	if state.DiffState.Layout != editor.DiffUnified {
-		t.Fatalf("at 1000 DIP default (SplitModeOverride=0) must remain DiffUnified, got %v", state.DiffState.Layout)
+		t.Fatalf("at 1000 DIP default SplitMode must remain DiffUnified, got %v", state.DiffState.Layout)
 	}
 
-	// Explicit manual Split selection switches to DiffSplit; dragging narrower temporarily falls back to Unified without erasing override!
+	// Explicit manual Split selection switches to DiffSplit; dragging narrower temporarily falls back to Unified without erasing preference!
 	openOptionsMenu(t, tt)
 	if err := tt.Click("Split"); err != nil {
 		t.Fatalf("click Split option: %v", err)
 	}
 	tt.Frame()
-	if state.DiffState.Layout != editor.DiffSplit || state.SplitModeOverride != 2 {
-		t.Fatalf("expected Split override active, got layout=%v override=%d", state.DiffState.Layout, state.SplitModeOverride)
+	if state.DiffState.Layout != editor.DiffSplit || prefs.SplitMode != threadpanel.DiffSplitSideBySide {
+		t.Fatalf("expected Split preference active, got layout=%v split=%q", state.DiffState.Layout, prefs.SplitMode)
 	}
 	opts.Width = 420
 	tt.SetSize(420, 760)
 	tt.Frame()
-	if state.DiffState.Layout != editor.DiffUnified || state.SplitModeOverride != 2 {
-		t.Fatalf("expected temporary Unified fallback preserving SplitModeOverride=2 at 420 DIP, got layout=%v override=%d", state.DiffState.Layout, state.SplitModeOverride)
+	if state.DiffState.Layout != editor.DiffUnified || prefs.SplitMode != threadpanel.DiffSplitSideBySide {
+		t.Fatalf("expected temporary Unified fallback preserving DiffSplitSideBySide at 420 DIP, got layout=%v split=%q", state.DiffState.Layout, prefs.SplitMode)
 	}
 	opts.Width = 1000
 	tt.SetSize(1000, 760)
@@ -292,20 +294,20 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	if state.DiffState.Layout != editor.DiffSplit {
 		t.Fatalf("expected Split restored after returning wide, got %v", state.DiffState.Layout)
 	}
-	state.SplitModeOverride = 0
+	prefs.SplitMode = threadpanel.DiffSplitUnified
 	tt.Frame()
 
 	// Close and reopen docked right-side index via [☰].
 	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	if !state.IndexDockedClosed {
-		t.Fatal("expected IndexDockedClosed=true after toggling at 1000 DIP")
+	if !prefs.IndexClosed {
+		t.Fatal("expected IndexClosed=true after toggling at 1000 DIP")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
-		t.Fatal("docked index should be hidden when IndexDockedClosed=true")
+		t.Fatal("docked index should be hidden when IndexClosed=true")
 	}
 	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	if state.IndexDockedClosed {
-		t.Fatal("expected IndexDockedClosed=false after second toggle")
+	if prefs.IndexClosed {
+		t.Fatal("expected IndexClosed=false after second toggle")
 	}
 
 	// Optional expand panel toggle button works and flips label.
@@ -553,8 +555,10 @@ func TestChangesPanelNoiseGroupLargeAndBinaryFiles(t *testing.T) {
 		Files: files,
 	}
 	state := &threadpanel.ChangesState{}
+	prefs := &threadpanel.ChangesPrefs{}
 	var opened []string
 	opts := threadpanel.ChangesOptions{
+		Prefs:             prefs,
 		Width:             860,
 		OnOpenInWorkspace: func(p string) { opened = append(opened, p) },
 	}
@@ -606,7 +610,7 @@ func TestChangesPanelNoiseGroupLargeAndBinaryFiles(t *testing.T) {
 		t.Fatalf("toggle SeparateNoiseFiles: %v", err)
 	}
 	tt.Frame()
-	if *state.SeparateNoiseFiles {
+	if prefs.SeparateNoiseFiles() || !prefs.DisableNoiseGrouping {
 		t.Fatal("expected SeparateNoiseFiles=false after toggling off")
 	}
 	if tt.HasText("Generated & lock files (3)") {
@@ -644,9 +648,11 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	})
 	state := &threadpanel.ChangesState{}
 	state.SetExpanded("ws.go", true)
+	prefs := &threadpanel.ChangesPrefs{}
 	var staged, unstaged, reverted, opened, external []string
 	var attached []threadpanel.ChangeSelectionRef
 	opts := threadpanel.ChangesOptions{
+		Prefs:             prefs,
 		Width:             960,
 		OnStageFile:       func(p string) { staged = append(staged, p) },
 		OnUnstageFile:     func(p string) { unstaged = append(unstaged, p) },
@@ -674,8 +680,8 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 
-	if !state.IgnoreWhitespace || !state.WrapLines || !state.HideTests || !state.ListMode {
-		t.Fatalf("options mismatch: ws=%v wrap=%v hideTests=%v list=%v", state.IgnoreWhitespace, state.WrapLines, state.HideTests, state.ListMode)
+	if !prefs.IgnoreWhitespace || !prefs.WrapLines || !prefs.HideTests || !prefs.ListMode {
+		t.Fatalf("options mismatch: ws=%v wrap=%v hideTests=%v list=%v", prefs.IgnoreWhitespace, prefs.WrapLines, prefs.HideTests, prefs.ListMode)
 	}
 	if tt.HasText("engine_test.go") || tt.HasText("panel_test.go") {
 		t.Fatal("expected test files hidden when HideTests=true")
@@ -686,7 +692,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	}
 
 	// Disable IgnoreWhitespace, then enable ShowWholeFile on ws.go -> separator disappears because ContextLines covers full buffer.
-	state.IgnoreWhitespace = false
+	prefs.IgnoreWhitespace = false
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	if !tt.HasText("unmodified lines") {
@@ -794,7 +800,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 
 	// Toggle back from flat List mode to Tree mode via index header icon button.
 	clickCenter(t, tt, ui.RoleButton, "Tree view")
-	if state.ListMode {
+	if prefs.ListMode {
 		t.Fatal("expected ListMode=false after clicking index header Tree view toggle")
 	}
 }
@@ -823,7 +829,8 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 			},
 		},
 	}
-	state := &threadpanel.ChangesState{SplitModeOverride: 1} // Unified layout
+	state := &threadpanel.ChangesState{}
+	prefs := &threadpanel.ChangesPrefs{SplitMode: threadpanel.DiffSplitUnified}
 	state.ExpandAll(data.Files)
 	var attached []threadpanel.ChangeSelectionRef
 	var addedNotes, sentNow, sentBatch []threadpanel.ChangeReviewNote
@@ -831,6 +838,7 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 	var selected []string
 	noteSeq := 0
 	opts := threadpanel.ChangesOptions{
+		Prefs:        prefs,
 		Width:        600,
 		OnSelectFile: func(p string) { selected = append(selected, p) },
 		OnAttachToChat: func(ref threadpanel.ChangeSelectionRef) {
@@ -1570,7 +1578,8 @@ func TestChangesPanelDeduplicatesSameStageDuplicatePaths(t *testing.T) {
 func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	data := sampleChangesData()
 	state := &threadpanel.ChangesState{}
-	opts := threadpanel.ChangesOptions{Width: 820, ReduceMotion: true}
+	prefs := &threadpanel.ChangesPrefs{}
+	opts := threadpanel.ChangesOptions{Prefs: prefs, Width: 820, ReduceMotion: true}
 	tt := newChangesTester(state, &data, &opts, 820, 640, theme.AppearanceDark, "en")
 
 	// Wide (>= 620 DIP): docked index visible with draggable splitter.
@@ -1585,8 +1594,8 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	tt.Frame()
 	tt.Release(sx-60, sy)
 	tt.Frame()
-	if state.IndexWidth < 276 || state.IndexWidth > 284 {
-		t.Fatalf("IndexWidth after drag = %.1f, want ~280", state.IndexWidth)
+	if prefs.IndexWidth < 276 || prefs.IndexWidth > 284 {
+		t.Fatalf("IndexWidth after drag = %.1f, want ~280", prefs.IndexWidth)
 	}
 	// Double-click splitter resets IndexWidth to 220 DIP.
 	splitter, _ = tt.AccessByRole(ui.RoleSplitter, "File index divider")
@@ -1594,8 +1603,8 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	tt.ClickAt(sx, sy)
 	tt.ClickAt(sx, sy)
 	tt.Frame()
-	if state.IndexWidth < 219 || state.IndexWidth > 221 {
-		t.Fatalf("IndexWidth after double-click reset = %.1f, want 220", state.IndexWidth)
+	if prefs.IndexWidth < 219 || prefs.IndexWidth > 221 {
+		t.Fatalf("IndexWidth after double-click reset = %.1f, want 220", prefs.IndexWidth)
 	}
 
 	// Switch IndexPosition to FilesTreeLeft via ··· menu.
@@ -1608,8 +1617,8 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 		t.Fatalf("select Left index position: %v", err)
 	}
 	tt.Frame()
-	if state.IndexPosition != threadpanel.FilesTreeLeft {
-		t.Fatalf("IndexPosition = %v, want FilesTreeLeft", state.IndexPosition)
+	if prefs.IndexPosition != threadpanel.FilesTreeLeft {
+		t.Fatalf("IndexPosition = %v, want FilesTreeLeft", prefs.IndexPosition)
 	}
 	treeRow, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4")
 	if !ok {
@@ -1640,10 +1649,10 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 		t.Fatal("expected docked index restored after narrow -> wide resize")
 	}
 
-	// Wide (closed via [☰]) -> narrow -> wide: keeps IndexDockedClosed=true.
+	// Wide (closed via [☰]) -> narrow -> wide: keeps IndexClosed=true.
 	clickCenter(t, tt, ui.RoleButton, "Toggle file list")
-	if !state.IndexDockedClosed {
-		t.Fatal("expected IndexDockedClosed=true")
+	if !prefs.IndexClosed {
+		t.Fatal("expected IndexClosed=true")
 	}
 	opts.Width = 480
 	tt.SetSize(480, 640)
@@ -1651,8 +1660,8 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	opts.Width = 820
 	tt.SetSize(820, 640)
 	tt.Frame()
-	if !state.IndexDockedClosed {
-		t.Fatal("expected IndexDockedClosed preserved across narrow -> wide resize")
+	if !prefs.IndexClosed {
+		t.Fatal("expected IndexClosed preserved across narrow -> wide resize")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
 		t.Fatal("docked index must remain closed after returning wide")

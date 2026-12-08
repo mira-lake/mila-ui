@@ -61,9 +61,10 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 	state.EnsureInitialized(data)
 	reduced := motion.Reduced(c, o.ReduceMotion)
 
+	hasArtifacts := len(data.Artifacts) > 0 || o.OnOpenArtifacts != nil
 	if o.FitViewport {
 		detectOverviewUserToggles(state)
-		applyOverviewViewportFit(c, state, data, len(data.Artifacts) > 0 || o.OnOpenArtifacts != nil)
+		applyOverviewViewportFit(c, state, data, hasArtifacts)
 		recordOverviewOpenSnapshot(state)
 	}
 
@@ -77,8 +78,8 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 					renderOverviewAutomations(c, state, data, reduced)
 				}
 				renderOverviewCollaboration(c, state, data, o, reduced)
-				renderOverviewGit(c, state, data, o, reduced)
-				if len(data.Artifacts) > 0 || o.OnOpenArtifacts != nil {
+				renderOverviewGit(c, state, data, o, reduced, hasArtifacts)
+				if hasArtifacts {
 					renderOverviewArtifacts(c, state, data, o, reduced)
 				}
 			})
@@ -709,33 +710,35 @@ func overviewTimestampWidth(c *ui.Context, ts, now time.Time) float32 {
 	return float32(math.Ceil(float64(w))) + 2*overviewRelativeTimeInset
 }
 
-func renderOverviewGit(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced bool) {
+func renderOverviewGit(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced, trailingDivider bool) {
 	tok := theme.TokensOf(c)
 	gitTitle := panelText(c, "threadPanelGitTitle", nil)
-	ui.Column(c.Key("git")).FillWidth().MinWidth(0).
-		Role(ui.RoleGroup).Label(gitTitle).
-		BorderWidth(0, 0, 1, 0).BorderColor(seamColor(tok)).
-		Children(func() {
-			ui.Text(c, gitTitle).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).Padding(10, 12, 0)
-			if len(data.Forks) > 0 {
-				renderOverviewForks(c, state, data, reduced)
-			}
-			renderOverviewCommits(c, state, data, o, reduced)
+	gitCol := ui.Column(c.Key("git")).FillWidth().MinWidth(0).
+		Role(ui.RoleGroup).Label(gitTitle)
+	if trailingDivider {
+		gitCol.BorderWidth(0, 0, 1, 0).BorderColor(seamColor(tok))
+	}
+	gitCol.Children(func() {
+		ui.Text(c, gitTitle).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).Padding(10, 12, 0)
+		if len(data.Forks) > 0 {
+			renderOverviewForks(c, state, data, reduced)
+		}
+		renderOverviewCommits(c, state, data, o, reduced)
+		renderOverviewFileSection(
+			c, state, "files",
+			panelText(c, "threadPanelOverviewFilesChanged", nil),
+			panelText(c, "threadPanelOverviewCommittedStats", nil),
+			data.CommittedFiles, data, o, reduced,
+		)
+		if len(data.UncommittedFiles) > 0 {
 			renderOverviewFileSection(
-				c, state, "files",
-				panelText(c, "threadPanelOverviewFilesChanged", nil),
-				panelText(c, "threadPanelOverviewCommittedStats", nil),
-				data.CommittedFiles, data, o, reduced,
+				c, state, "uncommitted",
+				panelText(c, "threadPanelOverviewUncommitted", nil),
+				panelText(c, "threadPanelOverviewWorkingStats", nil),
+				data.UncommittedFiles, data, o, reduced,
 			)
-			if len(data.UncommittedFiles) > 0 {
-				renderOverviewFileSection(
-					c, state, "uncommitted",
-					panelText(c, "threadPanelOverviewUncommitted", nil),
-					panelText(c, "threadPanelOverviewWorkingStats", nil),
-					data.UncommittedFiles, data, o, reduced,
-				)
-			}
-		})
+		}
+	})
 }
 
 func renderOverviewForks(c *ui.Context, state *OverviewState, data OverviewData, reduced bool) {

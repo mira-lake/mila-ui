@@ -223,7 +223,7 @@ func (m *Model) View(c *ui.Context) {
 }
 ```
 
-Project and worktree disclosures write through `Open` when supplied, otherwise into the retained slice element’s `Expanded` field. Internal row keys use `p:`, `w:` and `s:` prefixes. Keep raw worktree and session IDs unique across the tree because `SelectedID` and `RevealID` match those IDs directly. Set `RevealID` and advance a nonzero `RevealSeq` when the row is present to expand collapsed ancestors and request one scroll; enable `WorkspaceTreeOptions.RevealHighlight: true` to pair each reveal with a one-shot 520 ms soft reveal sweep across the targeted worktree or session row (paint-only, suppressed under reduced motion, disabled state, inactive/hidden windows, or missing/filtered targets). Bind `WorkspaceDisplayPrefs.RevealHighlight` (`*bool`, defaulting to `true` when non-nil) inside `WorkspaceSectionBarOptions.Display` to expose the localized top-level View Options switch (`Link reveal highlight` / `联动扫光提示`) and include it in view reset detection without altering the Visibility submenu count. Set `WorkspaceSectionBarOptions.Collapsed` (`*bool`) to make the entire section header row clickable with a hover-revealed trailing chevron and collapsed item count (`CollapsedCount` / `CollapsedCountSet`), and optionally set `OnManage` / `ManageLabel` for a hover-revealed management action button alongside quiet `Text.Faint` resting toolbar icons.
+Project and worktree disclosures write through `Open` when supplied, otherwise into the retained slice element’s `Expanded` field; set `WorkspaceTreeOptions.OnProjectToggle` and `WorkspaceTreeOptions.OnWorktreeToggle` to observe user-initiated pointer and keyboard expand/collapse changes for immediate persistence. Internal row keys use `p:`, `w:` and `s:` prefixes. Keep raw worktree and session IDs unique across the tree because `SelectedID` and `RevealID` match those IDs directly. Set `RevealID` and advance a nonzero `RevealSeq` when the row is present to expand collapsed ancestors and request one scroll; enable `WorkspaceTreeOptions.RevealHighlight: true` to pair each reveal with a one-shot 520 ms soft reveal sweep across the targeted worktree or session row (paint-only, suppressed under reduced motion, disabled state, inactive/hidden windows, or missing/filtered targets). Store persistent sort, filter, visibility, display, and section collapse settings in pure-value `sidebar.WorkspacePrefs` (whose zero value selects all statuses/runtimes/projects, default display toggles on, recent sort, and expanded section, marshaling to `"{}"`), pass `Prefs` and `OnPrefsChange` on `WorkspaceSectionBarOptions` (and `WorkspaceEmptyFilterOptions`), and keep only ephemeral search/menu/override state in `sidebar.WorkspaceFilterState`. Enable `WorkspaceDisplayControls.RevealHighlight` inside `WorkspaceSectionBarOptions.DisplayControls` to expose the localized top-level View Options switch (`Link reveal highlight` / `联动扫光提示`) backed by `WorkspacePrefs.DisableReveal` and included in view reset detection without altering the Visibility submenu count. Set `WorkspaceSectionBarOptions.Collapsible: true` to make the entire section header row clickable (mutating `WorkspacePrefs.SectionCollapsed` and firing `OnPrefsChange`) with a hover-revealed trailing chevron and collapsed item count (`CollapsedCount` / `CollapsedCountSet`), and optionally set `OnManage` / `ManageLabel` for a hover-revealed management action button alongside quiet `Text.Faint` resting toolbar icons.
 
 Key each sibling overlay in a row callback by kind and object ID. In tail callbacks the host builds and styles its actions with `sidebar.RowAction` or `sidebar.StyleRowAction`. Return true from `OnSessionTail` while its action should occupy the status slot. Flattening keeps the owning worktree pointer and ID for Git sessions. Direct project sessions receive nil and the empty worktree ID.
 
@@ -303,6 +303,38 @@ persistent session hierarchy with live dynamic creation and removal motion:
   without nested double-collapse. Once visible rows exceed `48` (virtualized
   mode), `AnimateChanges` is automatically suppressed and row updates settle
   immediately.
+- **Direct 3-level sibling drag-to-reorder**: supply `OnReorderProject`,
+  `OnReorderWorktree`, and/or `OnReorderSession` on `WorkspaceTreeOptions` to
+  enable direct whole-row pointer drag-to-reorder without permanent grip icons
+  (nil callbacks keep their level non-draggable with zero input overhead).
+  Holding briefly or moving slightly gives quiet pre-lift feedback, and
+  crossing the `6 DIP` vertical threshold activates dragging while keeping
+  single-click selection/disclosure, worktree double-click, hover tail actions,
+  and right-click context menus unaffected. Reordering is strictly order-only
+  within the same sibling container—projects reorder among projects, worktrees
+  reorder within their project (including primary worktrees), and sessions
+  reorder within their exact parent worktree (or direct non-Git project) without
+  ever re-parenting across containers. Keep container and item IDs non-empty
+  and unique within each sibling container (ambiguous empty container or item
+  IDs disable drag-to-reorder). During an active drag, the grabbed row or
+  expanded project/worktree block elevates into a floating card
+  (`tok.Surface.Overlay` with `tok.Selection.Mark` border and
+  `tok.Shadow.Floating`, or `tok.Surface.Hover` in pure black) with a grabbing
+  cursor while crossed siblings spring out of the way (or shift immediately
+  under reduced motion) to expose a recessed landing well (`tok.Surface.Inset`
+  fill, `tok.Selection.Border` rim, and a leading `2.5 DIP` `tok.Selection.Mark`
+  accent rail respecting LTR and RTL) across both standard and virtualized
+  trees, with bounded edge auto-scroll. On drop, release commits only after
+  re-validating committed layout visibility, enabled state, parent disclosure,
+  and sibling order; accepted moves spring smoothly into place with a brief
+  `150ms` `tok.Selection.Mark` drop glow, while declined drops, `Esc`, system
+  press cancellation, leaving the window, or `DisableReorder: true` (for
+  example while `FilterProjects` reports active filtering) abort or spring back
+  cleanly. When `WorkspacePrefs.SwitchToManualSort()` reports a transition into
+  `WorkspaceSortManual`, persist the currently displayed sibling session order
+  from `WorkspaceFilterState.FilterProjects` back into the authoritative project
+  slice before applying `toIndex` so the drop lands at the dragged slot and
+  untouched sibling groups keep their displayed order.
 - **Assembled sidebar chrome, composable view/filter menu, hover cards, and context menus**:
   `ProjectNavigation-04` wires a compact 4-icon top bar (inline quick search,
   a right-opening `menu.DropdownMenu` view and filter control menu combining

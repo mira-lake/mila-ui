@@ -224,47 +224,19 @@ func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 	tok := theme.TokensOf(c)
 	styled := table.
 		FillWidth().MinWidth(0).FontSize(tok.Typography.Body).
-		Background(tok.Surface.Canvas).Border(1, tok.Border.Base).FocusRingColor(tok.Focus.Ring).
-		Radius(tok.Radius.Card).Label(label)
+		FocusRingColor(tok.Focus.Ring).Label(label)
 	if tok.Mode == theme.AppearanceBlack {
-		r := tok.Radius.Card
-		brState := theme.CornerBracketRest
+		frameState := theme.OLEDFrameRest
 		if table.FocusVisible() {
-			brState = theme.CornerBracketFocus
+			frameState = theme.OLEDFrameFocus
 		}
-		spec := tok.OLEDCornerSpec(true, brState)
-		focused := table.FocusVisible()
-		ringColor := tok.Focus.Ring
-		ringWidth := tok.Focus.Width
-		if ringWidth <= 0 {
-			ringWidth = theme.BorderWidthStrong
-		}
-		ringExpand := tok.Focus.Offset + ringWidth
-		styled.Background(tok.Surface.Canvas).
-			Border(theme.BorderWidthBase, spec.MidBorder).
-			Radius(r).
-			NoShadow().
-			DrawOver(func(p *ui.Painter, box ui.Rect) {
-				theme.PaintCornerBrackets(p, box, r, spec)
-				if focused {
-					// Preserve native outer focus ring geometry without painting over
-					// the corner brackets: MyGo ui.Table sets flagOwnRing and relies on
-					// DrawOver to draw its focus ring. OLED Black omits the focus halo.
-					outer := ui.Rect{
-						X: box.X - ringExpand,
-						Y: box.Y - ringExpand,
-						W: box.W + 2*ringExpand,
-						H: box.H + 2*ringExpand,
-					}
-					p.Stroke(outer, ringColor, max(0, r+ringExpand), ringWidth)
-				}
-			})
+		return tok.ApplyOLEDFrame(styled, tok.Radius.Card, frameState)
 	}
-	return styled
+	return styled.Background(tok.Surface.Canvas).Border(1, tok.Border.Base).Radius(tok.Radius.Card)
 }
 
 // ApplyBorderlessStyle applies shared table width, typography, canvas surface,
-// focus ring and label without an outer box border or corner frame, so full-page
+// focus ring and label without an outer box border or frame, so full-page
 // directory and collection tables sit directly on the surrounding canvas.
 func ApplyBorderlessStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 	tok := theme.TokensOf(c)

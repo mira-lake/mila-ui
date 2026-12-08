@@ -37,11 +37,14 @@ func TestShellLayoutGalleryRoute(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
 		t.Fatal("compact form exposed a native divider")
 	}
+	if got := s.Layouts.Code.Navigation; got != 260 {
+		t.Fatalf("hiding wide divider mid-drag did not restore drag-start width: A2=%v, want 260", got)
+	}
 	tt.SetSize(1440, 900)
 	tt.Frame()
 	tt.Release(x+40, y)
-	if got := s.Layouts.Code.Navigation; got != 280 {
-		t.Fatalf("wide form resumed the old drag after restoring wide mode: A2=%v", got)
+	if got := s.Layouts.Code.Navigation; got != 260 {
+		t.Fatalf("wide form resumed the old drag after restoring wide mode: A2=%v, want 260", got)
 	}
 
 	tt.SetSize(390, 900)
@@ -77,14 +80,15 @@ func TestShellGalleryCapturedRailPresentation(t *testing.T) {
 				if toolRail {
 					x, delta = 1400-340, -20
 				}
+				start := [2]float32{260, 340}
 				tt.Press(x, 300)
 				tt.Move(x+delta, 300)
-				want := [2]float32{280, 340}
+				midDrag := [2]float32{280, 340}
 				if toolRail {
-					want = [2]float32{260, 360}
+					midDrag = [2]float32{260, 360}
 				}
-				if got := [2]float32{d.Navigation, d.Tool}; got != want {
-					t.Fatalf("actual caller native drag: %v, want %v", got, want)
+				if got := [2]float32{d.Navigation, d.Tool}; got != midDrag {
+					t.Fatalf("actual caller native drag: %v, want %v", got, midDrag)
 				}
 				if compact {
 					width = 390
@@ -95,8 +99,8 @@ func TestShellGalleryCapturedRailPresentation(t *testing.T) {
 				tt.Frame()
 				tt.Move(x+2*delta, 300)
 				tt.Release(x+2*delta, 300)
-				if got := [2]float32{d.Navigation, d.Tool}; got != want {
-					t.Fatalf("actual caller hidden drag overwrote preferences: %v, want %v", got, want)
+				if got := [2]float32{d.Navigation, d.Tool}; got != start {
+					t.Fatalf("hiding rail mid-drag did not restore drag-start preferences: %v, want %v", got, start)
 				}
 				if err := tt.Click("02"); err != nil {
 					t.Fatal(err)
@@ -105,8 +109,8 @@ func TestShellGalleryCapturedRailPresentation(t *testing.T) {
 				d.NavigationClosed, d.ToolClosed = false, false
 				tt.SetSize(1400, 600)
 				tt.Frame()
-				if got := [2]float32{d.Navigation, d.Tool}; got != want {
-					t.Fatalf("tool choice/restore overwrote preferences: %v, want %v", got, want)
+				if got := [2]float32{d.Navigation, d.Tool}; got != start {
+					t.Fatalf("tool choice/restore overwrote preferences: %v, want %v", got, start)
 				}
 			})
 		}

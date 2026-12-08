@@ -149,33 +149,34 @@ func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
 func (s *State) handlePaletteChoice(locale, id string) {
 	switch id {
 	case "act:new-session":
-		s.navClosed = false
+		s.setNavClosed(false)
 		s.showArchived = false
 		s.nav.createSessionInActiveTarget(locale)
 	case "act:new-project":
-		s.navClosed = false
+		s.setNavClosed(false)
 		s.nav.createProject(locale)
 	case "act:toggle-attention":
-		s.navClosed = false
-		s.nav.filter.AttentionOnly = !s.nav.filter.AttentionOnly
-		if s.nav.filter.AttentionOnly {
-			s.nav.projectsCollapsed = false
+		s.setNavClosed(false)
+		s.nav.prefs.AttentionOnly = !s.nav.prefs.AttentionOnly
+		if s.nav.prefs.AttentionOnly {
+			s.nav.prefs.SectionCollapsed = false
 		}
+		s.nav.notifyPrefsChange()
 	case "act:open-archived":
 		s.showArchived = true
 	case "act:toggle-nav":
-		s.navClosed = !s.navClosed
+		s.setNavClosed(!s.layoutPrefs.NavigationClosed)
 	case "act:toggle-tool":
-		s.toolClosed = !s.toolClosed
+		s.setToolClosed(!s.layoutPrefs.ToolClosed)
 	default:
 		if sessID, ok := strings.CutPrefix(id, "sess:"); ok {
-			s.navClosed = false
+			s.setNavClosed(false)
 			s.showArchived = false
 			s.nav.jumpToSession(sessID)
 			return
 		}
 		if wtID, ok := strings.CutPrefix(id, "wt:"); ok {
-			s.navClosed = false
+			s.setNavClosed(false)
 			s.showArchived = false
 			s.nav.jumpToWorktree(wtID)
 		}
@@ -189,9 +190,14 @@ func (d *navState) jumpToSession(sessionID string) {
 			w := &p.Worktrees[wi]
 			for si := range w.Sessions {
 				if w.Sessions[si].ID == sessionID {
-					d.projectsCollapsed = false
-					if d.filter.AttentionOnly && !sidebar.SessionNeedsAttention(w.Sessions[si]) {
-						d.filter.AttentionOnly = false
+					changed := d.prefs.SectionCollapsed
+					d.prefs.SectionCollapsed = false
+					if d.prefs.AttentionOnly && !sidebar.SessionNeedsAttention(w.Sessions[si]) {
+						d.prefs.AttentionOnly = false
+						changed = true
+					}
+					if changed {
+						d.notifyPrefsChange()
 					}
 					p.Expanded = true
 					w.Expanded = true
@@ -204,9 +210,14 @@ func (d *navState) jumpToSession(sessionID string) {
 		}
 		for si := range p.Sessions {
 			if p.Sessions[si].ID == sessionID {
-				d.projectsCollapsed = false
-				if d.filter.AttentionOnly && !sidebar.SessionNeedsAttention(p.Sessions[si]) {
-					d.filter.AttentionOnly = false
+				changed := d.prefs.SectionCollapsed
+				d.prefs.SectionCollapsed = false
+				if d.prefs.AttentionOnly && !sidebar.SessionNeedsAttention(p.Sessions[si]) {
+					d.prefs.AttentionOnly = false
+					changed = true
+				}
+				if changed {
+					d.notifyPrefsChange()
 				}
 				p.Expanded = true
 				p.Sessions[si].Status.Unread = false
@@ -223,8 +234,7 @@ func (d *navState) jumpToWorktree(worktreeID string) {
 		p := &d.projects[pi]
 		for wi := range p.Worktrees {
 			if p.Worktrees[wi].ID == worktreeID {
-				d.projectsCollapsed = false
-				d.filter.AttentionOnly = false
+				d.clearCollapsedAndAttention()
 				p.Expanded = true
 				p.Worktrees[wi].Expanded = true
 				d.selectID(worktreeID)

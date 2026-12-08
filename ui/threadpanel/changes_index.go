@@ -24,6 +24,7 @@ func renderChangesJumpPopover(
 	c *ui.Context,
 	anchor ui.Element,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	dupPaths map[string]bool,
@@ -41,7 +42,7 @@ func renderChangesJumpPopover(
 		Padding:   theme.SpaceTight,
 		Gap:       theme.SpaceMicro,
 	}, func() {
-		matches := filterChangeFiles(data.Files, state.HideTests, state.jumpQuery)
+		matches := filterChangeFiles(data.Files, prefs.HideTests, state.jumpQuery)
 		items := make([]list.Item, 0, len(matches))
 		fileByID := make(map[string]ChangeFile, len(matches))
 		seen := make(map[string]bool, len(matches))
@@ -77,7 +78,7 @@ func renderChangesJumpPopover(
 		jumpTo := func(id string) {
 			if file, ok := fileByID[id]; ok {
 				state.jumpOpen = false
-				jumpToChangeFile(state, file, data.AllowStaging, dupPaths, o.OnSelectFile)
+				jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, o.OnSelectFile)
 			}
 		}
 
@@ -125,6 +126,7 @@ func renderChangesJumpPopover(
 func renderChangesIndexPane(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	filtered []ChangeFile,
@@ -136,7 +138,7 @@ func renderChangesIndexPane(
 	filterLabel := panelText(c, "threadPanelChangesFilter", nil)
 	modeLabel := panelText(c, "threadPanelChangesListMode", nil)
 	modeIcon := icons.List()
-	if state.ListMode {
+	if prefs.ListMode {
 		modeLabel = panelText(c, "threadPanelChangesTreeMode", nil)
 		modeIcon = icons.FolderTree()
 	}
@@ -155,7 +157,8 @@ func renderChangesIndexPane(
 			Size:         button.Compact,
 			ReduceMotion: reduced,
 		}).Tooltip(modeLabel).OnClick(func() {
-			state.ListMode = !state.ListMode
+			prefs.ListMode = !prefs.ListMode
+			notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 		})
 	})
 
@@ -166,7 +169,7 @@ func renderChangesIndexPane(
 		return
 	}
 
-	separateNoise := state.separateNoiseEnabled()
+	separateNoise := prefs.SeparateNoiseFiles()
 	normalFiles, noiseFiles := splitNoiseChangeFiles(filtered, separateNoise)
 	staged, unstaged := partitionChangeFiles(normalFiles)
 	hasNoise := separateNoise && len(noiseFiles) > 0
@@ -175,10 +178,10 @@ func renderChangesIndexPane(
 		FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
 		ui.Column(c.Key("index-content")).FillWidth().MinWidth(0).Padding(theme.SpaceMicro, 0).Children(func() {
 			if data.AllowStaging && len(staged) > 0 {
-				renderIndexGroup(c, state, data, o, "staged", panelText(c, "threadPanelChangesStaged", nil),
+				renderIndexGroup(c, state, prefs, data, o, "staged", panelText(c, "threadPanelChangesStaged", nil),
 					state.StagedOpen, staged, &state.stagedTree, &state.stagedList, dupPaths, palette, len(unstaged) == 0 && !hasNoise)
 				if len(unstaged) > 0 {
-					renderIndexGroup(c, state, data, o, "unstaged", panelText(c, "threadPanelChangesUnstaged", nil),
+					renderIndexGroup(c, state, prefs, data, o, "unstaged", panelText(c, "threadPanelChangesUnstaged", nil),
 						state.UnstagedOpen, unstaged, &state.unstagedTree, &state.unstagedList, dupPaths, palette, !hasNoise)
 				}
 			} else {
@@ -186,14 +189,14 @@ func renderChangesIndexPane(
 					state.stagedTree.sync("staged", nil)
 				}
 				if len(normalFiles) > 0 {
-					renderIndexCollection(c, state, data, o, "unstaged", panelText(c, "threadPanelChangesIndexLabel", nil),
+					renderIndexCollection(c, state, prefs, data, o, "unstaged", panelText(c, "threadPanelChangesIndexLabel", nil),
 						normalFiles, &state.unstagedTree, &state.unstagedList, dupPaths, palette, false)
 				}
 			}
 
 			if hasNoise {
 				noiseTitle := panelText(c, "threadPanelChangesNoiseGroup", map[string]any{"count": len(noiseFiles)})
-				renderIndexGroup(c, state, data, o, "noise", noiseTitle,
+				renderIndexGroup(c, state, prefs, data, o, "noise", noiseTitle,
 					&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, palette, true)
 			} else if state.noiseTree.initialized && len(state.noiseTree.snapshot) > 0 {
 				state.noiseTree.sync("noise", nil)
@@ -205,6 +208,7 @@ func renderChangesIndexPane(
 func renderIndexGroup(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	groupID, title string,
@@ -229,7 +233,7 @@ func renderIndexGroup(
 		},
 	}, func() {
 		ui.Column(c).MinWidth(0).Margin(0, -theme.SpaceTight).Children(func() {
-			renderIndexCollection(c, state, data, o, groupID, title, files, tree, listState, dupPaths, palette, true)
+			renderIndexCollection(c, state, prefs, data, o, groupID, title, files, tree, listState, dupPaths, palette, true)
 		})
 	})
 	if isLast {
@@ -240,6 +244,7 @@ func renderIndexGroup(
 func renderIndexCollection(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	groupID, label string,
@@ -250,11 +255,11 @@ func renderIndexCollection(
 	palette icons.FileTypePalette,
 	inGroup bool,
 ) {
-	if state.ListMode {
-		renderIndexFlatList(c, state, data, o, groupID, label, files, listState, dupPaths, palette, inGroup)
+	if prefs.ListMode {
+		renderIndexFlatList(c, state, prefs, data, o, groupID, label, files, listState, dupPaths, palette, inGroup)
 		return
 	}
-	renderIndexTree(c, state, data, o, groupID, label, files, tree, dupPaths)
+	renderIndexTree(c, state, prefs, data, o, groupID, label, files, tree, dupPaths)
 }
 
 func renderIndexTrailing(c *ui.Context, file ChangeFile, viewed bool) {
@@ -271,6 +276,7 @@ func renderIndexTrailing(c *ui.Context, file ChangeFile, viewed bool) {
 func renderIndexTree(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	groupID, label string,
@@ -312,7 +318,7 @@ func renderIndexTree(
 		OpenInTab:     openInTab,
 		Activate: func(item filetree.Item, _ bool) {
 			if file, ok := tree.files[item.ID]; ok {
-				jumpToChangeFile(state, file, data.AllowStaging, dupPaths, o.OnSelectFile)
+				jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, o.OnSelectFile)
 			}
 		},
 		Trailing: func(c *ui.Context, item filetree.Item) {
@@ -332,6 +338,7 @@ func renderIndexTree(
 func renderIndexFlatList(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	groupID, label string,
@@ -386,12 +393,12 @@ func renderIndexFlatList(
 			TrailingWidth: changesIndexStatsSlotWidth,
 			OnSelect: func(id string) {
 				if f, ok := fileByPath[id]; ok {
-					jumpToChangeFile(state, f, data.AllowStaging, dupPaths, o.OnSelectFile)
+					jumpToChangeFile(state, prefs, f, data.AllowStaging, dupPaths, o.OnSelectFile)
 				}
 			},
 			OnActivate: func(id string) {
 				if f, ok := fileByPath[id]; ok {
-					jumpToChangeFile(state, f, data.AllowStaging, dupPaths, o.OnSelectFile)
+					jumpToChangeFile(state, prefs, f, data.AllowStaging, dupPaths, o.OnSelectFile)
 				}
 			},
 		})

@@ -1,6 +1,12 @@
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // PresetID identifies a built-in palette within its appearance mode.
 type PresetID string
@@ -38,6 +44,46 @@ const (
 	// PanelTranslucent uses the preset's translucent finish when permitted.
 	PanelTranslucent
 )
+
+// IsZero reports whether m is the default PanelSolid material.
+func (m PanelMaterial) IsZero() bool { return m == PanelSolid }
+
+// String returns the canonical string name of the panel material.
+func (m PanelMaterial) String() string {
+	switch m {
+	case PanelTranslucent:
+		return "translucent"
+	default:
+		return "solid"
+	}
+}
+
+// MarshalJSON encodes PanelMaterial as its canonical string name.
+func (m PanelMaterial) MarshalJSON() ([]byte, error) {
+	return json.Marshal(m.String())
+}
+
+// UnmarshalJSON decodes a string panel material ("", "solid", "translucent") or null.
+func (m *PanelMaterial) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("null")) {
+		*m = PanelSolid
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(trimmed, &s); err != nil {
+		return err
+	}
+	switch s {
+	case "", "solid":
+		*m = PanelSolid
+	case "translucent":
+		*m = PanelTranslucent
+	default:
+		return fmt.Errorf("theme: unknown panel material %q", s)
+	}
+	return nil
+}
 
 type paletteSpec struct {
 	PresetInfo

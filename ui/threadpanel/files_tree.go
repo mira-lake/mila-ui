@@ -16,12 +16,13 @@ import (
 func renderFilesTreePane(
 	c *ui.Context,
 	state *FilesState,
+	prefs *FilesPrefs,
 	data FilesData,
 	o FilesOptions,
 	openFiles []string,
 	isNarrowSwap, reduced bool,
 ) {
-	syncFilesTree(state, data)
+	syncFilesTree(state, prefs, data)
 	changedCount := data.ChangedCount
 	if changedCount <= 0 {
 		changedCount = state.syncedChangedCount
@@ -31,7 +32,7 @@ func renderFilesTreePane(
 	searchLabel := panelText(c, "threadPanelFilesSearch", nil)
 	filterLabel := panelText(c, "threadPanelFilesFilterLabel", nil)
 
-	if state.FilterChangedOnly {
+	if prefs.FilterChangedOnly {
 		state.treeFilterMode = filesFilterModeChanged
 	} else {
 		state.treeFilterMode = filesFilterModeAll
@@ -64,12 +65,16 @@ func renderFilesTreePane(
 			Block:        true,
 			ReduceMotion: reduced,
 			OnChange: func(id string) {
-				state.FilterChangedOnly = id == filesFilterModeChanged
+				next := id == filesFilterModeChanged
+				if prefs.FilterChangedOnly != next {
+					prefs.FilterChangedOnly = next
+					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+				}
 			},
 		})
 	})
 
-	if state.FilterChangedOnly && len(state.Tree.Nodes) == 0 {
+	if prefs.FilterChangedOnly && len(state.Tree.Nodes) == 0 {
 		ui.Column(c.Key("tree-empty-changed")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
 			renderEmptyPanelState(c, icons.Filter(), panelText(c, "threadPanelFilesNoChanged", nil), "")
 		})
@@ -170,18 +175,19 @@ func renderFilesTreePane(
 	})
 }
 
-func syncFilesTree(state *FilesState, data FilesData) {
+func syncFilesTree(state *FilesState, prefs *FilesPrefs, data FilesData) {
+	filterChangedOnly := prefs != nil && prefs.FilterChangedOnly
 	sig, changedCount := buildFilesTreeSig(data.Tree)
 	if state.hasSyncedTree &&
 		state.syncedRootPath == data.RootPath &&
-		state.syncedTreeFilter == state.FilterChangedOnly &&
+		state.syncedTreeFilter == filterChangedOnly &&
 		slices.Equal(state.syncedTreeSig, sig) {
 		state.syncedChangedCount = changedCount
 		return
 	}
 
 	var projected []*filetree.FileNode
-	if state.FilterChangedOnly {
+	if filterChangedOnly {
 		projected = filterChangedFileNodes(data.Tree)
 	} else {
 		projected = cloneFileNodes(data.Tree)
@@ -197,8 +203,8 @@ func syncFilesTree(state *FilesState, data FilesData) {
 		state.savedExpanded = nil
 	}
 
-	filterChanged := state.hasSyncedTree && state.syncedTreeFilter != state.FilterChangedOnly
-	if filterChanged && state.FilterChangedOnly && !rootChanged {
+	filterChanged := state.hasSyncedTree && state.syncedTreeFilter != filterChangedOnly
+	if filterChanged && filterChangedOnly && !rootChanged {
 		state.savedExpanded = captureExpandedDirs(state.Tree.Nodes)
 	}
 
@@ -207,7 +213,7 @@ func syncFilesTree(state *FilesState, data FilesData) {
 		state.Tree.Invalidate()
 	} else {
 		state.Tree.Replace(projected)
-		if state.FilterChangedOnly {
+		if filterChangedOnly {
 			expandAllProjectedDirs(state.Tree.Nodes)
 			state.Tree.Invalidate()
 		} else if filterChanged && state.savedExpanded != nil {
@@ -217,7 +223,7 @@ func syncFilesTree(state *FilesState, data FilesData) {
 		}
 	}
 	state.syncedRootPath = data.RootPath
-	state.syncedTreeFilter = state.FilterChangedOnly
+	state.syncedTreeFilter = filterChangedOnly
 	state.syncedTreeSig = sig
 	state.syncedChangedCount = changedCount
 	state.syncedPathIndex = buildFilesPathIndex(state.Tree.Nodes)

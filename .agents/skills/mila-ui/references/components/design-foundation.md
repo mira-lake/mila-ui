@@ -18,7 +18,7 @@ Semantic token system, light/dark/OLED-black appearance modes, built-in palette 
 
 - Import `github.com/mira-lake/mila-ui/ui/theme`.
 - Appearance & token resolution: `theme.NewAppearance`, `theme.Adopt`, `theme.WithAppearance`, `theme.AppearanceOf`, `theme.TokensOf`, `theme.TokensFor`, `theme.PresetsFor`, `theme.ModeOf`, `theme.Catalog`, and `theme.Theme`.
-- Options & structs: `theme.Appearance`, `theme.AppearanceOptions`, `theme.Tokens`, `theme.AppearanceMode` (`theme.AppearanceLight`, `theme.AppearanceDark`, `theme.AppearanceBlack`), `theme.PresetID` (`theme.PresetMoon`, `theme.PresetPaperSlate`, `theme.PresetMistSlate`, `theme.PresetPaperInk`, `theme.PresetQuietNoir`, `theme.PresetGraphiteEmber`, `theme.PresetMidnightSlate`), `theme.RadiusStyle` (`theme.RadiusCompact`, `theme.RadiusSharp`, `theme.RadiusSoft`), `theme.PanelMaterial` (`theme.PanelSolid`, `theme.PanelTranslucent`), `theme.Tint` (`theme.TintPercent`, `theme.TintAmount`), and `theme.TypographyOptions`.
+- Options & structs: `theme.Appearance`, `theme.AppearanceOptions`, `theme.AppearancePrefs` (`theme.AppearancePrefsFrom`, `AppearancePrefs.ToOptions`), `theme.Tokens`, `theme.AppearanceMode` (`theme.AppearanceLight`, `theme.AppearanceDark`, `theme.AppearanceBlack`), `theme.PresetID` (`theme.PresetMoon`, `theme.PresetPaperSlate`, `theme.PresetMistSlate`, `theme.PresetPaperInk`, `theme.PresetQuietNoir`, `theme.PresetGraphiteEmber`, `theme.PresetMidnightSlate`), `theme.RadiusStyle` (`theme.RadiusCompact`, `theme.RadiusSharp`, `theme.RadiusSoft`), `theme.PanelMaterial` (`theme.PanelSolid`, `theme.PanelTranslucent`), `theme.Tint` (`theme.TintPercent`, `theme.TintAmount`), and `theme.TypographyOptions`.
 - Token families & helpers: `theme.SurfaceTokens`, `theme.BorderTokens`, `theme.TextTokens`, `theme.DisabledTokens`, `theme.ActionTokens`, `theme.StatusTokens`, `theme.AccentTokens`, `theme.FocusTokens`, `theme.SelectionTokens`, `theme.ShadowTokens`, `theme.ChartTokens`, `theme.DiffTokens`, `theme.ProgressTokens`, `theme.TextRole` (`theme.TextDisplay`, `theme.TextTitle`, `theme.TextHeading`, `theme.TextSection`, `theme.TextSubheading`, `theme.TextReading`, `theme.TextBody`, `theme.TextLabel`, `theme.TextCaption`, `theme.TextCode`, `theme.TextMono`), `theme.NestedRadius`, `theme.OuterRadius`, `theme.ContrastRatio`, `theme.ContrastInk`, `theme.ContrastGradeFor`, `theme.StepZoom`, and `theme.ZoomLevels`.
 - Forms: `DesignFoundation-01..04` (design foundations overview, semantic color system, typography and spacing/radius scales, component states and governance).
 
@@ -26,7 +26,7 @@ Semantic token system, light/dark/OLED-black appearance modes, built-in palette 
 
 - Construct `*theme.Appearance` outside rendering (or only recreate when `AppearanceOptions` changes) and retain it on the window owner; `theme.TokensOf(c)` resolves tokens with zero heap allocations per frame.
 - No public `Close()` method exists on `ui/theme`.
-- The host owns user appearance preferences (mode, preset, accent, high contrast, radius style, zoom); `AppearanceOptions` represents resolved visual inputs rather than persistence state.
+- The host owns user appearance persistence; serialize `theme.AppearancePrefs` (pure-value JSON snapshot whose zero value marshals to `{}` with string-backed `RadiusStyle`/`PanelMaterial` enums and numeric/null `Tint`) and convert via `AppearancePrefs.ToOptions` / `theme.AppearancePrefsFrom` while keeping `AppearanceOptions` as resolved runtime inputs.
 
 ## Key Contracts & Pitfalls
 

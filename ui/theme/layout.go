@@ -65,3 +65,7 @@ func StepZoom(current float32, dir int) float32 {
 		return best
 	}
 }
+
+func finiteFloat32(v float32) bool {
+	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+}

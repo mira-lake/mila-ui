@@ -45,9 +45,8 @@ type archivedSessionRecord struct {
 }
 
 type navState struct {
-	bots              []string
-	botsCollapsed     bool
-	projectsCollapsed bool
+	bots          []string
+	botsCollapsed bool
 
 	projects     []sidebar.WorkspaceProject
 	selectedID   string
@@ -61,15 +60,13 @@ type navState struct {
 	archivedVersion uint64
 	archivedOrder   int64
 
-	showWorktrees      bool
-	showWorktreeGuides bool
-	showWorktreeNodes  bool
-	showWorkerBadges   bool
-	showRuntimeTag     bool
-	hoverEnabled       bool
-	revealHighlight    bool
+	prefs sidebar.WorkspacePrefs
 
 	filter sidebar.WorkspaceFilterState
+
+	onPrefsChange    func(sidebar.WorkspacePrefs)
+	onProjectToggle  func(projectID string, expanded bool)
+	onWorktreeToggle func(projectID, worktreeID string, expanded bool)
 
 	hoverScope    hovercard.Scope
 	worktreeMenus map[string]*menu.ActionMenuState
@@ -90,16 +87,35 @@ func (d *navState) selectID(id string) {
 	d.selectGen++
 }
 
+func (d *navState) applyPrefsChange(next sidebar.WorkspacePrefs) {
+	d.prefs = next
+	if d.onPrefsChange != nil {
+		d.onPrefsChange(next.Clone())
+	}
+}
+
+func (d *navState) notifyPrefsChange() {
+	if d.onPrefsChange != nil {
+		d.onPrefsChange(d.prefs.Clone())
+	}
+}
+
+func (d *navState) handleProjectToggle(projectID string, expanded bool) {
+	if d.onProjectToggle != nil {
+		d.onProjectToggle(projectID, expanded)
+	}
+}
+
+func (d *navState) handleWorktreeToggle(projectID, worktreeID string, expanded bool) {
+	if d.onWorktreeToggle != nil {
+		d.onWorktreeToggle(projectID, worktreeID, expanded)
+	}
+}
+
 func (d *navState) init(locale string) {
 	if !d.initialized {
 		d.bots = []string{"Bot 1", "Bot 2", "Bot 3"}
-		d.showWorktrees = true
-		d.showWorktreeGuides = true
-		d.showWorktreeNodes = true
-		d.showWorkerBadges = true
-		d.showRuntimeTag = true
-		d.hoverEnabled = true
-		d.revealHighlight = true
+		d.prefs = sidebar.WorkspacePrefs{}
 		d.filter.Reset()
 		d.worktreeMenus = make(map[string]*menu.ActionMenuState)
 		d.sessionMenus = make(map[string]*menu.ActionMenuState)
@@ -149,7 +165,7 @@ func (d *navState) close() {
 }
 
 func (d *navState) runtimeTagMode() sidebar.RuntimeTagMode {
-	if !d.showRuntimeTag {
+	if !d.prefs.ShowRuntimeTag() {
 		return sidebar.RuntimeTagHidden
 	}
 	return sidebar.RuntimeTagHover
@@ -782,16 +798,23 @@ func (d *navState) createBot() {
 	d.bots = append(d.bots, fmt.Sprintf("Bot %d", len(d.bots)+1))
 }
 
+func (d *navState) clearCollapsedAndAttention() {
+	if !d.prefs.SectionCollapsed && !d.prefs.AttentionOnly {
+		return
+	}
+	d.prefs.SectionCollapsed = false
+	d.prefs.AttentionOnly = false
+	d.notifyPrefsChange()
+}
+
 func (d *navState) createSessionInActiveTarget(locale string) {
-	d.projectsCollapsed = false
-	d.filter.AttentionOnly = false
+	d.clearCollapsedAndAttention()
 	pID, wID := d.targetProjectAndWorktree()
 	d.createSessionInTarget(locale, pID, wID)
 }
 
 func (d *navState) createProject(locale string) {
-	d.projectsCollapsed = false
-	d.filter.AttentionOnly = false
+	d.clearCollapsedAndAttention()
 	d.nextSeq++
 	seq := d.nextSeq
 	projID := fmt.Sprintf("wb-gen-p-%d", seq)
@@ -822,8 +845,7 @@ func (d *navState) createSessionInTarget(locale, projectID, worktreeID string) {
 }
 
 func (d *navState) createSessionInWorktree(locale, projectID, worktreeID string, selectCreated bool) string {
-	d.projectsCollapsed = false
-	d.filter.AttentionOnly = false
+	d.clearCollapsedAndAttention()
 	for pi := range d.projects {
 		p := &d.projects[pi]
 		if projectID != "" && p.ID != projectID {
@@ -879,7 +901,10 @@ func (d *navState) createSessionInWorktree(locale, projectID, worktreeID string,
 }
 
 func (d *navState) expandAllWorktrees() {
-	d.projectsCollapsed = false
+	if d.prefs.SectionCollapsed {
+		d.prefs.SectionCollapsed = false
+		d.notifyPrefsChange()
+	}
 	for pi := range d.projects {
 		d.projects[pi].Expanded = true
 		for wi := range d.projects[pi].Worktrees {
@@ -1159,7 +1184,10 @@ func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar
 		d.selectID(sess.ID)
 		d.markSessionRead(sess.ID)
 	case sidebar.SessionActionFork:
-		d.filter.AttentionOnly = false
+		if d.prefs.AttentionOnly {
+			d.prefs.AttentionOnly = false
+			d.notifyPrefsChange()
+		}
 		d.createSessionInTarget(locale, projID, wtID)
 	case sidebar.SessionActionHibernate:
 		d.toggleHibernateByID(sess.ID)
@@ -1172,4 +1200,160 @@ func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar
 		return true
 	}
 	return false
+}
+
+func moveSliceItem[T any](items []T, from, to int) bool {
+	if from < 0 || from >= len(items) || to < 0 || to >= len(items) || from == to {
+		return false
+	}
+	item := items[from]
+	if from < to {
+		copy(items[from:to], items[from+1:to+1])
+	} else {
+		copy(items[to+1:from+1], items[to:from])
+	}
+	items[to] = item
+	return true
+}
+
+func (d *navState) reorderProject(projectID string, toIndex int) {
+	if projectID == "" {
+		return
+	}
+	for i := range d.projects {
+		if d.projects[i].ID == projectID {
+			moveSliceItem(d.projects, i, toIndex)
+			return
+		}
+	}
+}
+
+func (d *navState) reorderWorktree(projectID, worktreeID string, toIndex int) {
+	if projectID == "" || worktreeID == "" {
+		return
+	}
+	for pi := range d.projects {
+		if d.projects[pi].ID != projectID {
+			continue
+		}
+		for wi := range d.projects[pi].Worktrees {
+			if d.projects[pi].Worktrees[wi].ID == worktreeID {
+				moveSliceItem(d.projects[pi].Worktrees, wi, toIndex)
+				return
+			}
+		}
+		return
+	}
+}
+
+func reorderSessionsByDisplayedOrder(auth, displayed []sidebar.WorkspaceSession) {
+	if len(auth) <= 1 || len(displayed) == 0 {
+		return
+	}
+	if len(auth) == len(displayed) {
+		same := true
+		for i := range auth {
+			if auth[i].ID != displayed[i].ID {
+				same = false
+				break
+			}
+		}
+		if same {
+			return
+		}
+	}
+	byID := make(map[string]int, len(auth))
+	for i := range auth {
+		if _, exists := byID[auth[i].ID]; !exists {
+			byID[auth[i].ID] = i
+		}
+	}
+	used := make([]bool, len(auth))
+	reordered := make([]sidebar.WorkspaceSession, 0, len(auth))
+	for _, ds := range displayed {
+		if idx, ok := byID[ds.ID]; ok && !used[idx] {
+			reordered = append(reordered, auth[idx])
+			used[idx] = true
+		}
+	}
+	for i := range auth {
+		if !used[i] {
+			reordered = append(reordered, auth[i])
+		}
+	}
+	copy(auth, reordered)
+}
+
+// syncDisplayedSessionOrder materializes the session order currently rendered
+// by FilterProjects back into authoritative d.projects by matching project,
+// worktree, and session IDs in place so project, worktree, and disclosure
+// identities stay intact.
+func (d *navState) syncDisplayedSessionOrder(displayed []sidebar.WorkspaceProject) {
+	for di := range displayed {
+		dp := &displayed[di]
+		var ap *sidebar.WorkspaceProject
+		for pi := range d.projects {
+			if d.projects[pi].ID == dp.ID {
+				ap = &d.projects[pi]
+				break
+			}
+		}
+		if ap == nil {
+			continue
+		}
+		if len(ap.Worktrees) > 0 {
+			for dwi := range dp.Worktrees {
+				dw := &dp.Worktrees[dwi]
+				for wi := range ap.Worktrees {
+					if ap.Worktrees[wi].ID == dw.ID {
+						reorderSessionsByDisplayedOrder(ap.Worktrees[wi].Sessions, dw.Sessions)
+						break
+					}
+				}
+			}
+			continue
+		}
+		reorderSessionsByDisplayedOrder(ap.Sessions, dp.Sessions)
+	}
+}
+
+func (d *navState) reorderSessionFromView(displayed []sidebar.WorkspaceProject, projectID, worktreeID, sessionID string, toIndex int) {
+	if d.prefs.SwitchToManualSort() {
+		d.syncDisplayedSessionOrder(displayed)
+		d.notifyPrefsChange()
+	}
+	d.reorderSession(projectID, worktreeID, sessionID, toIndex)
+}
+
+func (d *navState) reorderSession(projectID, worktreeID, sessionID string, toIndex int) {
+	if projectID == "" || sessionID == "" {
+		return
+	}
+	for pi := range d.projects {
+		if d.projects[pi].ID != projectID {
+			continue
+		}
+		if worktreeID != "" {
+			for wi := range d.projects[pi].Worktrees {
+				if d.projects[pi].Worktrees[wi].ID != worktreeID {
+					continue
+				}
+				for si := range d.projects[pi].Worktrees[wi].Sessions {
+					if d.projects[pi].Worktrees[wi].Sessions[si].ID == sessionID {
+						moveSliceItem(d.projects[pi].Worktrees[wi].Sessions, si, toIndex)
+						return
+					}
+				}
+				return
+			}
+			return
+		}
+		for si := range d.projects[pi].Sessions {
+			if d.projects[pi].Sessions[si].ID == sessionID {
+				moveSliceItem(d.projects[pi].Sessions, si, toIndex)
+				return
+			}
+		}
+		return
+	}
 }

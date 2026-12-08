@@ -221,8 +221,7 @@ func Card(c *ui.Context, kind CardKind) ui.Element {
 	e := ui.Column(c).Gap(theme.SpaceControl).Padding(padding).Radius(tok.Radius.Card).Background(tok.Surface.Base)
 	if kind != CardQuestion {
 		if tok.Mode == theme.AppearanceBlack {
-			spec := tok.OLEDCornerSpec(false, theme.CornerBracketRest)
-			return theme.ApplyCornerBrackets(e, tok.Radius.Card, spec)
+			return tok.ApplyOLEDFrame(e, tok.Radius.Card, theme.OLEDFrameRest)
 		}
 		edge := tok.Border.Subtle
 		if tok.HighContrast {

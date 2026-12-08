@@ -62,6 +62,34 @@ no animation.
 The separate [workbench shell layout](shell-layout.md) composes A1–C2.
 Its B2 floats over B1 rather than becoming another resizable column.
 
+## Cross-platform window title bar
+
+`split.TitleBar` renders a full-width, draggable desktop window title bar configured by `split.TitleBarOptions` and `split.ChromeStyle` (`ChromeAuto`, `ChromeWindows`, `ChromeMac`, `ChromeWeb`). Use `split.ResolveChromeStyle` to detect whether the active host renders desktop chrome before mounting `ShellLayoutSlots.TitleBar`:
+
+```go
+var titleBarSlot func()
+if split.ResolveChromeStyle(host.Chrome) != split.ChromeWeb {
+    titleBarSlot = func() {
+        split.TitleBar(c, split.TitleBarOptions{
+            Chrome:    host.Chrome,
+            RailWidth: 44,
+            Leading:   renderSidebarToggle,
+            WindowControls: &split.WindowControlsOptions{
+                Maximized:        host.Maximized,
+                OnMinimize:       host.OnMinimize,
+                OnToggleMaximize: host.OnToggleMaximize,
+                OnClose:          host.OnClose,
+            },
+        })
+    }
+}
+```
+
+- `Height` defaults to `34` DIP (matching `ShellLayout`'s default `TitleBarHeight`) and caps to 100% of its parent slot height so `TitleBar` fits inside `ShellLayoutSlots.TitleBar` without clipping its bottom seam.
+- `RailWidth` defaults to `44` DIP so `Leading` centers directly above a 44-DIP navigation rail on `ChromeWindows`, while `ChromeMac` clears `Context.TitleBar().Left` with compact horizontal padding before `Leading` and omits `WindowControls`.
+- `Background` defaults to the active theme surface token across Light, Dark, and OLED Pure Black appearances when its alpha is zero.
+- On `ChromeWeb`, `TitleBar` safely returns a hidden zero-footprint element without invoking slot callbacks or painting Windows caption controls.
+
 The catalog module is 可调分栏 / Resizable Panels; existing `Resizable-*` identities and split APIs are retained.
 
 [Implementation](../../ui/split)

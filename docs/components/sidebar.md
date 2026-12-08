@@ -29,6 +29,10 @@ Discoverable showcase forms:
 
 ```go
 func Sidebar(c *ui.Context, nodes []SidebarNode, o sidebar.Options) ui.Element
+func NavRail(c *ui.Context, items []NavRailItem, o sidebar.NavRailOptions) ui.Element
+func Header(c *ui.Context, o sidebar.HeaderOptions) ui.Element
+func Footer(c *ui.Context, o sidebar.FooterOptions) ui.Element
+func ActionRow(c *ui.Context, label string, icon *ui.SVG, o sidebar.ActionRowOptions) ui.Element
 func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element
 func RowAction(c *ui.Context, row ui.Element, label string, icon *ui.SVG) ui.Element
 func StyleRowAction(row, action ui.Element, active bool) ui.Element
@@ -177,6 +181,13 @@ to let the folder indicate expansion. `NeutralSelection` keeps the selected
 title and icon in normal foreground ink while the tree guides mark the selected
 path. The Gallery's copied usage includes the retained nodes, folder icon
 update and group margin.
+
+## Desktop rail and sidebar chrome
+
+- `sidebar.NavRail` renders a fixed-width vertical icon navigation rail (default `44 DIP`, `ui.RoleNavigation`) with an optional `TopHeader` slot (`36 DIP` default with a theme-aware bottom seam border), primary `[]NavRailItem` icon buttons (`button.Quiet`, `button.Small`, `ActiveID` selection), a flexible `Grow(1)` `Middle` region, a `Lower` utility slot directly above the footer divider, and a `Footer` band (`36 DIP` default) below a theme-aware `divider.Divider` (hairline in Dark/Black, subtle in Light).
+- `sidebar.Header` renders a skyline-aligned `36 DIP` top bar with a theme-aware bottom seam border (`HideBottomBorder` to omit), `Leading` and `Trailing` slots, and a flexible middle spacer that enables native window dragging by default (`NoDrag: true` to disable).
+- `sidebar.Footer` renders a theme-aware top divider paired with a `36 DIP` vertically centered content band (`HideTopDivider` to omit) aligned horizontally with `NavRail`'s bottom band.
+- `sidebar.ActionRow` accepts optional `Count` / `ShowCount` fields on `ActionRowOptions` to display a tabular-numeral trailing count when `Trailing` is nil (preserving full precedence for explicit `Trailing` builders).
 
 The [ordinary Gallery examples](../../internal/gallery/sidebar.go) retain their own
 destination trees. For an example that adds conversation status, archive actions

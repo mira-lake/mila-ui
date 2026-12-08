@@ -102,7 +102,7 @@ func renderBackdropStage(c *ui.Context, d *backdropDemo, preview bool) {
 	frame := ui.Box(c).FillWidth().Height(height).Background(tok.Surface.Canvas).
 		Radius(tok.Radius.Panel).Clip()
 	if tok.Mode == theme.AppearanceBlack {
-		frame = theme.ApplyCornerBrackets(frame, tok.Radius.Panel, tok.OLEDCornerSpec(false, theme.CornerBracketRest))
+		frame = tok.ApplyOLEDFrame(frame, tok.Radius.Panel, theme.OLEDFrameRest)
 	} else {
 		frame.Border(theme.BorderWidthBase, tok.Border.Subtle)
 	}

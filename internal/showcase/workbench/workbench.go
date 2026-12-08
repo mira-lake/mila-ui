@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -19,9 +18,9 @@ import (
 
 const (
 	shellTitleBarHeight   float32 = 34
-	shellRailWidth        float32 = 52
+	shellRailWidth        float32 = 44
 	shellHeaderHeight     float32 = 36
-	shellFooterHeight     float32 = 44
+	shellFooterHeight     float32 = 36
 	shellNavDefaultWidth  float32 = 260
 	shellNavMinWidth      float32 = 220
 	shellNavMaxWidth      float32 = 420
@@ -32,31 +31,21 @@ const (
 )
 
 // ChromeStyle selects which platform window chrome the workbench renders.
-type ChromeStyle uint8
+type ChromeStyle = split.ChromeStyle
 
 const (
 	// ChromeAuto selects macOS on darwin, Web on js/wasip1, and Windows/Linux elsewhere.
-	ChromeAuto ChromeStyle = iota
+	ChromeAuto ChromeStyle = split.ChromeAuto
 	// ChromeWindows renders a 34-DIP TitleBar with right-aligned desktop caption buttons.
-	ChromeWindows
+	ChromeWindows ChromeStyle = split.ChromeWindows
 	// ChromeMac renders a 34-DIP TitleBar respecting c.TitleBar().Left with no Windows caption buttons.
-	ChromeMac
+	ChromeMac ChromeStyle = split.ChromeMac
 	// ChromeWeb omits the desktop TitleBar and places the sidebar toggle inside A1.
-	ChromeWeb
+	ChromeWeb ChromeStyle = split.ChromeWeb
 )
 
 func resolveChromeStyle(style ChromeStyle) ChromeStyle {
-	if style != ChromeAuto {
-		return style
-	}
-	switch runtime.GOOS {
-	case "darwin":
-		return ChromeMac
-	case "js", "wasip1":
-		return ChromeWeb
-	default:
-		return ChromeWindows
-	}
+	return split.ResolveChromeStyle(style)
 }
 
 // Host supplies optional native window controls and platform chrome hints so
@@ -76,10 +65,7 @@ type Host struct {
 type State struct {
 	closed bool
 
-	navWidth     float32
-	toolWidth    float32
-	navClosed    bool
-	toolClosed   bool
+	layoutPrefs  split.ShellLayoutPrefs
 	cardsClosed  bool
 	dragCollapse bool
 
@@ -95,20 +81,45 @@ type State struct {
 	showArchived bool
 	archivedView sidebar.ArchivedSessionsState
 	b1           b1TabsState
+	b2Prefs      threadpanel.CompanionPrefs
 	c1Panel      c1Panel
 	c1           c1PanelsState
 }
 
 // New creates a fullscreen workbench state with the standard desktop shell
-// proportions (rail=52, navigation=260 [220..420], workspace>=420,
-// tool=340 [280..800]).
+// proportions (rail=44, navigation=260 [220..420], workspace>=320,
+// tool=340 [280..]).
 func New() *State {
 	return &State{
-		navWidth:     shellNavDefaultWidth,
-		toolWidth:    shellToolDefaultWidth,
+		layoutPrefs: split.ShellLayoutPrefs{
+			NavigationWidth: shellNavDefaultWidth,
+			ToolWidth:       shellToolDefaultWidth,
+		},
 		cardsClosed:  true,
 		activeRailID: railIDWorkspace,
 	}
+}
+
+func (s *State) effectiveNavWidth() float32 {
+	if s.layoutPrefs.NavigationWidth > 0 {
+		return s.layoutPrefs.NavigationWidth
+	}
+	return shellNavDefaultWidth
+}
+
+func (s *State) effectiveToolWidth() float32 {
+	if s.layoutPrefs.ToolWidth > 0 {
+		return s.layoutPrefs.ToolWidth
+	}
+	return shellToolDefaultWidth
+}
+
+func (s *State) setNavClosed(closed bool) {
+	s.layoutPrefs.NavigationClosed = closed
+}
+
+func (s *State) setToolClosed(closed bool) {
+	s.layoutPrefs.ToolClosed = closed
 }
 
 // DragCollapse reports whether dragging the navigation or tool pane past its
@@ -139,6 +150,7 @@ func (s *State) Leave() {
 	s.quotaRail.Dismiss()
 	s.nav.dismissTransient()
 	s.archivedView.DismissTransient()
+	s.dismissB1Transient()
 	s.palette.Open = false
 }
 
@@ -203,13 +215,13 @@ func (s *State) View(c *ui.Context, host Host) {
 	s.ensureQuotaPools(locale)
 
 	registerModShortcut(c, ui.KeyB, func() {
-		s.navClosed = !s.navClosed
+		s.setNavClosed(!s.layoutPrefs.NavigationClosed)
 	})
 	registerModShortcut(c, ui.KeyJ, func() {
-		s.toolClosed = !s.toolClosed
+		s.setToolClosed(!s.layoutPrefs.ToolClosed)
 	})
 	registerModShortcut(c, ui.KeyN, func() {
-		s.navClosed = false
+		s.setNavClosed(false)
 		s.showArchived = false
 		s.nav.createSessionInActiveTarget(locale)
 	})
@@ -228,26 +240,22 @@ func (s *State) View(c *ui.Context, host Host) {
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).Children(func() {
 		c.Key("workbench-shell")
 		split.ShellLayout(c, split.ShellLayoutOptions{
-			Width:                w,
-			TitleBarHeight:       shellTitleBarHeight,
-			CardsTopInset:        shellHeaderHeight + 16,
-			NavigationWidth:      &s.navWidth,
-			ToolWidth:            &s.toolWidth,
-			NavigationReset:      shellNavDefaultWidth,
-			ToolReset:            shellToolDefaultWidth,
-			NavigationMin:        shellNavMinWidth,
-			NavigationMax:        shellNavMaxWidth,
-			NavigationMaxRatio:   shellNavMaxRatio,
-			ToolMin:              shellToolMinWidth,
-			ConversationMin:      shellConversationMin,
-			DragCollapse:         s.dragCollapse,
-			OnNavigationCollapse: func() { s.navClosed = true },
-			OnToolCollapse:       func() { s.toolClosed = true },
-			NavigationClosed:     s.navClosed,
-			ToolClosed:           s.toolClosed,
-			CardsClosed:          s.cardsClosed,
-			Pane:                 split.WorkbenchAll,
-			ReduceMotion:         reduced,
+			Width:              w,
+			TitleBarHeight:     shellTitleBarHeight,
+			RailWidth:          shellRailWidth,
+			CardsTopInset:      shellHeaderHeight + 16,
+			Prefs:              &s.layoutPrefs,
+			NavigationReset:    shellNavDefaultWidth,
+			ToolReset:          shellToolDefaultWidth,
+			NavigationMin:      shellNavMinWidth,
+			NavigationMax:      shellNavMaxWidth,
+			NavigationMaxRatio: shellNavMaxRatio,
+			ToolMin:            shellToolMinWidth,
+			ConversationMin:    shellConversationMin,
+			DragCollapse:       s.dragCollapse,
+			CardsClosed:        s.cardsClosed,
+			Pane:               split.WorkbenchAll,
+			ReduceMotion:       reduced,
 		}, split.ShellLayoutSlots{
 			TitleBar: titleBarSlot,
 			NavigationRail: func() {
@@ -269,7 +277,7 @@ func (s *State) View(c *ui.Context, host Host) {
 
 func (s *State) renderSidebarToggleButton(c *ui.Context, locale string, size button.Size, reduced bool) {
 	toggleLabel := wbText(locale, "收起侧边栏", "Collapse sidebar")
-	if s.navClosed {
+	if s.layoutPrefs.NavigationClosed {
 		toggleLabel = wbText(locale, "展开侧边栏", "Expand sidebar")
 	}
 	c.Key("wb-rail-toggle-nav")
@@ -278,38 +286,31 @@ func (s *State) renderSidebarToggleButton(c *ui.Context, locale string, size but
 		Size:         size,
 		ReduceMotion: reduced,
 	}).Tooltip(toggleLabel).OnClick(func() {
-		s.navClosed = !s.navClosed
+		s.setNavClosed(!s.layoutPrefs.NavigationClosed)
 	})
 }
 
 func (s *State) renderTitleBar(c *ui.Context, locale string, chrome ChromeStyle, bg ui.Color, reduced bool, host Host) {
-	bar := c.TitleBar()
-	ui.Row(c).Fill().MinWidth(0).Background(bg).AlignItems(ui.Center).Children(func() {
-		if chrome == ChromeMac && bar.Left > 0 {
-			ui.Box(c).Width(bar.Left).Shrink(0)
-			ui.Box(c).Padding(0, theme.SpaceTight, 0, theme.SpaceTight).Shrink(0).Center().Children(func() {
-				s.renderSidebarToggleButton(c, locale, button.Compact, reduced)
-			})
-		} else {
-			// Center the sidebar toggle straight above the 52-DIP A1 rail icons.
-			ui.Box(c).Width(shellRailWidth).Shrink(0).Center().Children(func() {
-				s.renderSidebarToggleButton(c, locale, button.Compact, reduced)
-			})
+	var winCtrls *split.WindowControlsOptions
+	if chrome == ChromeWindows {
+		maximized := host.OnToggleMaximize != nil && host.IsMaximized != nil && host.IsMaximized()
+		winCtrls = &split.WindowControlsOptions{
+			Maximized:        maximized,
+			OnMinimize:       host.OnMinimize,
+			OnToggleMaximize: host.OnToggleMaximize,
+			OnClose:          host.OnExit,
 		}
-
-		// Open full-width titlebar drag area.
-		ui.Box(c).Grow(1).MinWidth(0).FillHeight().DragWindow()
-
-		if chrome == ChromeWindows {
-			maximized := host.OnToggleMaximize != nil && host.IsMaximized != nil && host.IsMaximized()
-			c.Key("wb-win-controls")
-			split.WindowControls(c, split.WindowControlsOptions{
-				Maximized:        maximized,
-				OnMinimize:       host.OnMinimize,
-				OnToggleMaximize: host.OnToggleMaximize,
-				OnClose:          host.OnExit,
-			})
-		}
+	}
+	c.Key("wb-titlebar")
+	split.TitleBar(c, split.TitleBarOptions{
+		Chrome:         chrome,
+		Height:         shellTitleBarHeight,
+		RailWidth:      shellRailWidth,
+		Background:     bg,
+		WindowControls: winCtrls,
+		Leading: func(c *ui.Context) {
+			s.renderSidebarToggleButton(c, locale, button.Compact, reduced)
+		},
 	})
 }
 
@@ -355,7 +356,7 @@ func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canva
 				}
 			},
 			OnCollapse: func() {
-				s.toolClosed = true
+				s.setToolClosed(true)
 			},
 		})
 

@@ -47,7 +47,7 @@ func TestDescriptionsNonFiniteWidthOptionsFallback(t *testing.T) {
 	}
 }
 
-func TestDescriptionsBorderedOLEDBracketsAndMidEdge(t *testing.T) {
+func TestDescriptionsBorderedOLEDFrame(t *testing.T) {
 	items := []descriptions.DescriptionItem{
 		{ID: "model", Label: "Model", Value: "Sol"},
 		{ID: "region", Label: "Region", Value: "US West"},
@@ -59,7 +59,7 @@ func TestDescriptionsBorderedOLEDBracketsAndMidEdge(t *testing.T) {
 			t.Run(fmt.Sprintf("hc=%t/minCol=%.0f", hc, minCol), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc})
 				tok := app.Tokens()
-				spec := tok.OLEDCornerSpec(false, theme.CornerBracketRest)
+				edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
 				host := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 
 				var rootBounds ui.Rect
@@ -80,17 +80,16 @@ func TestDescriptionsBorderedOLEDBracketsAndMidEdge(t *testing.T) {
 				midX := int(rootBounds.X + rootBounds.W/2)
 				topY := int(rootBounds.Y)
 				gotMid := img.RGBAAt(midX, topY)
-				wantMid := color.RGBA{R: spec.MidBorder.R, G: spec.MidBorder.G, B: spec.MidBorder.B, A: spec.MidBorder.A}
-				if gotMid != wantMid {
-					t.Fatalf("top mid-edge pixel at (%d,%d) = %v, want %v", midX, topY, gotMid, wantMid)
+				wantEdge := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
+				if gotMid != wantEdge {
+					t.Fatalf("top mid-edge pixel at (%d,%d) = %v, want %v", midX, topY, gotMid, wantEdge)
 				}
 
-				// Top corner bracket arm spans RadiusCard..Arm (8..14 DIP from left edge).
-				armX := int(rootBounds.X) + 10
-				gotArm := img.RGBAAt(armX, topY)
-				wantArm := color.RGBA{R: spec.Bracket.R, G: spec.Bracket.G, B: spec.Bracket.B, A: spec.Bracket.A}
-				if gotArm != wantArm {
-					t.Fatalf("top-left OLED corner bracket pixel at (%d,%d) = %v, want %v", armX, topY, gotArm, wantArm)
+				// Near-corner edge shares the same uniform OLED hairline without bright brackets.
+				cornerX := int(rootBounds.X) + 10
+				gotCorner := img.RGBAAt(cornerX, topY)
+				if gotCorner != wantEdge {
+					t.Fatalf("top-left OLED edge pixel at (%d,%d) = %v, want %v", cornerX, topY, gotCorner, wantEdge)
 				}
 
 				// Outside pixel below border must stay pure host color (no shadow bleed).

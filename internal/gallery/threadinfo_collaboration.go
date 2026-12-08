@@ -15,6 +15,7 @@ import (
 
 type threadInfoCollaborationModel struct {
 	State           threadpanel.CollaborationState
+	Prefs           threadpanel.CollaborationPrefs
 	Wide            bool
 	SimulateWaiting bool
 	Stopped         map[string]bool
@@ -46,7 +47,7 @@ func (m *threadInfoCollaborationModel) reset() {
 	clear(m.Stopped)
 	clear(m.Subscriptions)
 	m.SimulateWaiting = false
-	m.State.HideSubscriptionBadges = false
+	m.Prefs = threadpanel.CollaborationPrefs{}
 	open := true
 	if m.State.Expanded == nil {
 		m.State.Expanded = make(map[string]*bool)
@@ -90,19 +91,17 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 		if m.Stopped[member.ID] {
 			member.Completed = true
 			member.Tone = status.SessionIdle
-			member.Unread = false
 			member.CanStop = false
+			member.FinishedAt = m.Now
 			member.UpdatedAt = m.Now
 		}
 		return member
 	}
 
 	subArchTone := status.SessionRunning
-	subArchUnread := false
 	subArchSummary := t("CollabSubArchSummary")
 	if m.SimulateWaiting && !m.Stopped["sub-arch"] {
 		subArchTone = status.SessionWaiting
-		subArchUnread = true
 		subArchSummary = t("CollabSubArchWaiting")
 	}
 
@@ -113,10 +112,10 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        t("CollabParentTitle"),
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationParent,
-			Subscription: m.subFor("parent", threadpanel.CollabSubscriptionUnwatched),
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
 			Summary:      t("CollabParentSummary"),
+			UpdatedAt:    m.Now.Add(-12 * time.Minute),
 		},
 		{
 			ID:           "current",
@@ -136,10 +135,11 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ProviderIcon: brands.Gemini(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: m.subFor("sibling", threadpanel.CollabSubscriptionUnwatched),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
-			Unread:       true,
 			Summary:      t("CollabSiblingSummary"),
+			UpdatedAt:    m.Now.Add(-5 * time.Minute),
 		},
 		{
 			ID:           "sibling-fork",
@@ -148,6 +148,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationSibling,
 			Subscription: m.subFor("sibling-fork", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionRunning,
@@ -163,6 +164,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Subscription: m.subFor("sibling-cli", threadpanel.CollabSubscriptionUnwatched),
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionHibernated,
+			UpdatedAt:    m.Now.Add(-40 * time.Minute),
 		},
 		// Section 2 (Child Sessions): subscribed child worktree expanding Layer-3 children.
 		applyStop(threadpanel.CollabMember{
@@ -172,6 +174,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: m.subFor("wt-files", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionAgents,
 			Worktree:     "feat/files-and-tabs",
@@ -180,16 +183,15 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			CanStop:      true,
 			DefaultOpen:  true,
 		}),
-		// Layer 3 under wt-files: varied-length subagents and child sessions.
+		// Layer 3 under wt-files: native subagents and child sessions.
 		applyStop(threadpanel.CollabMember{
 			ID:           "sub-arch",
 			ParentID:     "wt-files",
 			Title:        t("CollabSubArchTitle"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         subArchTone,
-			Unread:       subArchUnread,
 			Summary:      subArchSummary,
 			StartedAt:    m.Now.Add(-4 * time.Minute),
 			CanStop:      true,
@@ -200,8 +202,9 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        "lint",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
+			UpdatedAt:    m.Now.Add(-3 * time.Minute),
 			CanStop:      true,
 		}),
 		// Layer 3 under wt-files: subscribed child session carrying 2 hidden deeper descendants -> (+2).
@@ -212,6 +215,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ProviderIcon: brands.Gemini(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: m.subFor("child-verify", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
 			QueuePaused:  true,
@@ -219,6 +223,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			StartedAt:    m.Now.Add(-6 * time.Minute),
 			CanStop:      true,
 		}),
+		// Headless non-interactive exec child session.
 		applyStop(threadpanel.CollabMember{
 			ID:           "child-contrast",
 			ParentID:     "wt-files",
@@ -226,8 +231,10 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: m.subFor("child-contrast", threadpanel.CollabSubscriptionSubscribed),
-			Runtime:      status.RuntimeAgent,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
+			Runtime:      status.RuntimeExec,
 			Tone:         status.SessionError,
+			UpdatedAt:    m.Now.Add(-2 * time.Minute),
 			CanStop:      true,
 		}),
 		{
@@ -236,7 +243,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        t("CollabDeepPixelsTitle"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 		},
 		{
@@ -245,7 +252,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        t("CollabDeepFocusTitle"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 		},
 		// Section 2 (Child Sessions): default-collapsed subscribed worktree with nested tasks.
@@ -256,9 +263,11 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ProviderIcon: brands.Qwen(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: m.subFor("wt-tokens", threadpanel.CollabSubscriptionSubscribed),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
 			Worktree:     "chore/token-audit",
+			UpdatedAt:    m.Now.Add(-7 * time.Minute),
 			CanStop:      true,
 			DefaultOpen:  false,
 		}),
@@ -268,7 +277,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        t("CollabOLEDAuditTitle"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    m.Now.Add(-5 * time.Minute),
 			CanStop:      true,
@@ -279,7 +288,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        "ratchet",
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionIdle,
 			CanStop:      true,
 		}),
@@ -291,10 +300,12 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ProviderIcon: brands.Claude(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: m.subFor("fork-style", threadpanel.CollabSubscriptionUnwatched),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginFork,
 			Runtime:      status.RuntimeAgent,
 			Tone:         status.SessionIdle,
 			Summary:      t("CollabForkSummary"),
+			UpdatedAt:    m.Now.Add(-11 * time.Minute),
 			CanStop:      true,
 		}),
 		{
@@ -302,7 +313,6 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ParentID: "fork-style",
 			Title:    t("CollabForkChildTitle"),
 			Relation: threadpanel.CollabRelationSubagent,
-			Runtime:  status.RuntimeExec,
 			Tone:     status.SessionRunning,
 		},
 		// Section 2 (Child Sessions): Cross-model Fork + Unwatched.
@@ -313,6 +323,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ProviderIcon: brands.Kimi(),
 			Relation:     threadpanel.CollabRelationChildSession,
 			Subscription: m.subFor("cross-bench", threadpanel.CollabSubscriptionUnwatched),
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
 			Origin:       threadpanel.CollabOriginCrossModelFork,
 			Runtime:      status.RuntimeCLI,
 			Tone:         status.SessionRunning,
@@ -325,7 +336,6 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			ParentID: "cross-bench",
 			Title:    t("CollabCrossForkChildTitle"),
 			Relation: threadpanel.CollabRelationSubagent,
-			Runtime:  status.RuntimeExec,
 			Tone:     status.SessionRunning,
 		},
 		// Section 3 (Subagents): directly dispatched native subagents with varied lengths.
@@ -335,7 +345,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        t("CollabFocusShortTitle"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    m.Now.Add(-38 * time.Second),
 			CanStop:      true,
@@ -346,7 +356,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        t("CollabDocsTitle"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeExec,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionWaiting,
 			Summary:      t("CollabDocsSummary"),
 			StartedAt:    m.Now.Add(-2 * time.Minute),
@@ -358,31 +368,39 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        t("CollabScrollLongTitle"),
 			Relation:     threadpanel.CollabRelationSubagent,
 			Subscription: threadpanel.CollabSubscriptionSubscribed,
-			Runtime:      status.RuntimeCLI,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
 			Tone:         status.SessionRunning,
 			StartedAt:    m.Now.Add(-7 * time.Minute),
 			CanStop:      true,
 		}),
 		// Section 4 (Completed): folded into default-collapsed Completed · 3 in All mode.
 		{
-			ID:        "done-tokens",
-			ParentID:  "current",
-			Title:     t("CollabDoneTokensTitle"),
-			Relation:  threadpanel.CollabRelationSubagent,
-			Runtime:   status.RuntimeExec,
-			Tone:      status.SessionIdle,
-			Completed: true,
-			UpdatedAt: m.Now.Add(-9 * time.Minute),
+			ID:           "done-tokens",
+			ParentID:     "current",
+			Title:        t("CollabDoneTokensTitle"),
+			Relation:     threadpanel.CollabRelationSubagent,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
+			Tone:         status.SessionIdle,
+			Summary:      t("CollabSubArchSummary"),
+			StartedAt:    m.Now.Add(-10*time.Minute - 18*time.Second),
+			FinishedAt:   m.Now.Add(-9 * time.Minute),
+			Duration:     time.Minute + 18*time.Second,
+			Completed:    true,
+			UpdatedAt:    m.Now.Add(-9 * time.Minute),
 		},
 		{
-			ID:        "done-locales",
-			ParentID:  "current",
-			Title:     t("CollabDoneLocalesTitle"),
-			Relation:  threadpanel.CollabRelationSubagent,
-			Runtime:   status.RuntimeExec,
-			Tone:      status.SessionIdle,
-			Completed: true,
-			UpdatedAt: m.Now.Add(-18 * time.Minute),
+			ID:           "done-locales",
+			ParentID:     "current",
+			Title:        t("CollabDoneLocalesTitle"),
+			Relation:     threadpanel.CollabRelationSubagent,
+			DeliveryMode: threadpanel.CollabDeliveryImmediate,
+			Tone:         status.SessionIdle,
+			Summary:      t("CollabDocsSummary"),
+			StartedAt:    m.Now.Add(-18*time.Minute - 34*time.Second),
+			FinishedAt:   m.Now.Add(-18 * time.Minute),
+			Duration:     34 * time.Second,
+			Completed:    true,
+			UpdatedAt:    m.Now.Add(-18 * time.Minute),
 		},
 		{
 			ID:           "done-vet",
@@ -390,8 +408,14 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 			Title:        t("CollabDoneVetTitle"),
 			ProviderIcon: brands.OpenAI(),
 			Relation:     threadpanel.CollabRelationChildSession,
-			Runtime:      status.RuntimeCLI,
+			Subscription: threadpanel.CollabSubscriptionSubscribed,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
+			Runtime:      status.RuntimeExec,
 			Tone:         status.SessionIdle,
+			Summary:      t("CollabWorktreeSummary"),
+			StartedAt:    m.Now.Add(-29 * time.Minute),
+			FinishedAt:   m.Now.Add(-27 * time.Minute),
+			Duration:     2 * time.Minute,
 			Completed:    true,
 			UpdatedAt:    m.Now.Add(-27 * time.Minute),
 		},
@@ -420,6 +444,10 @@ func renderThreadInfoCollaborationPanel(c *ui.Context, m *threadInfoCollaboratio
 		Border(1, tok.Border.Base).Radius(tok.Radius.Card).Clip().
 		Children(func() {
 			threadpanel.CollaborationPanel(c.Key("thread-collaboration"), &m.State, data, threadpanel.CollaborationOptions{
+				Prefs: &m.Prefs,
+				OnPrefsChange: func(next threadpanel.CollaborationPrefs) {
+					m.Prefs = next
+				},
 				OnOpen: func(id string) {
 					m.Feedback = fmt.Sprintf("open %s", id)
 				},
@@ -498,6 +526,8 @@ func (s *State) threadInfoCollaborationDetail() documentDetail {
 		Stages: []documentStage{stage},
 		Code: `c.Key("thread-collaboration")
 threadpanel.CollaborationPanel(c, &state.Collaboration, data, threadpanel.CollaborationOptions{
+    Prefs:                &prefs.Collaboration,
+    OnPrefsChange:        saveCollabPrefs,
     OnOpen:               focusMember,
     OnOpenInTab:          openMemberInMainTab,
     OnToggleSubscription: toggleMemberSubscription,

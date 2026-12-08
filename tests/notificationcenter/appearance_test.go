@@ -146,9 +146,10 @@ func TestCenterScopedOverlay(t *testing.T) {
 				assertDefaultFrame(t, tt, control, host, "OLED scoped overlay")
 				tt.SetPreferences(ui.Preferences{HighContrast: true})
 				r := panelBounds(t, tt)
-				bracket := theme.TokensFor(host).OLEDCornerSpec(true, theme.CornerBracketRest)
-				assertCenterPixel(t, tt.Image(), int(r.X+bracket.Arm-2), int(r.Y), bracket.Bracket, "OLED corner bracket")
-				assertCenterPixel(t, tt.Image(), int(r.X+r.W/2), int(r.Y), bracket.MidBorder, "OLED perimeter")
+				tok := theme.TokensFor(host)
+				edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
+				assertCenterPixel(t, tt.Image(), int(r.X+tok.Radius.Panel+4), int(r.Y), edge, "OLED near-corner border")
+				assertCenterPixel(t, tt.Image(), int(r.X+r.W/2), int(r.Y), edge, "OLED perimeter")
 				return
 			}
 			if got, want := panelPixel(t, tt, 5), opaquePixel(tint.Overlay); got != want {

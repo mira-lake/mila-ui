@@ -521,6 +521,7 @@ func renderInlineDraftCard(c *ui.Context, state *ChangesState, o ChangesOptions,
 func renderChangesNotesTray(
 	c *ui.Context,
 	state *ChangesState,
+	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
 	dupPaths map[string]bool,
@@ -567,7 +568,7 @@ func renderChangesNotesTray(
 				Disabled:     navDisabled,
 				ReduceMotion: reduced,
 			}).OnClick(func() {
-				stepReviewNote(state, data, dupPaths, -1, o.OnSelectFile)
+				stepReviewNote(state, prefs, data, dupPaths, -1, o.OnSelectFile)
 			})
 			if wide {
 				ui.Text(c.Key("note-counter"), fmt.Sprintf("%d/%d", activeIdx+1, total)).
@@ -580,7 +581,7 @@ func renderChangesNotesTray(
 				Disabled:     navDisabled,
 				ReduceMotion: reduced,
 			}).OnClick(func() {
-				stepReviewNote(state, data, dupPaths, 1, o.OnSelectFile)
+				stepReviewNote(state, prefs, data, dupPaths, 1, o.OnSelectFile)
 			})
 
 			button.CopyButton(c.Key("copy-notes"), copyLabel, formatted, button.CopyButtonOptions{
@@ -651,7 +652,7 @@ func renderChangesNotesTray(
 										ReduceMotion: reduced,
 									},
 								}).Padding(0, theme.SpaceHairline).Font(tok.Typography.MonoFont).OnClick(func() {
-									jumpToReviewNote(state, data, dupPaths, idx, o.OnSelectFile)
+									jumpToReviewNote(state, prefs, data, dupPaths, idx, o.OnSelectFile)
 								})
 							}
 							ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
@@ -688,17 +689,17 @@ func clampNoteIndex(index, total int) int {
 	return index
 }
 
-func stepReviewNote(state *ChangesState, data ChangesData, dupPaths map[string]bool, delta int, onSelect func(string)) {
+func stepReviewNote(state *ChangesState, prefs *ChangesPrefs, data ChangesData, dupPaths map[string]bool, delta int, onSelect func(string)) {
 	total := len(data.Notes)
 	if total <= 1 {
 		return
 	}
 	cur := clampNoteIndex(state.ActiveNoteIndex, total)
 	next := (cur + delta%total + total) % total
-	jumpToReviewNote(state, data, dupPaths, next, onSelect)
+	jumpToReviewNote(state, prefs, data, dupPaths, next, onSelect)
 }
 
-func jumpToReviewNote(state *ChangesState, data ChangesData, dupPaths map[string]bool, index int, onSelect func(string)) {
+func jumpToReviewNote(state *ChangesState, prefs *ChangesPrefs, data ChangesData, dupPaths map[string]bool, index int, onSelect func(string)) {
 	total := len(data.Notes)
 	if total == 0 {
 		return
@@ -725,7 +726,7 @@ func jumpToReviewNote(state *ChangesState, data ChangesData, dupPaths map[string
 	if !ok {
 		return
 	}
-	jumpToChangeFile(state, file, data.AllowStaging, dupPaths, onSelect)
+	jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, onSelect)
 	if note.Line > 0 {
 		state.pendingScrollFileKey = changeFileKey(file, data.AllowStaging, dupPaths)
 		state.pendingScrollLine = note.Line
